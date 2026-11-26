@@ -1,0 +1,197 @@
+"""Tests that a member can change the vote of an open ballot."""
+
+import datetime
+import re
+
+import pytest
+
+from django.contrib.auth.models import Permission, User
+from django.urls import reverse
+from django.utils import timezone
+
+from apps.indexer.models import Indexer
+from apps.stddata.models import Country
+from apps.voting.models import Agenda, Receipt, Topic, Vote, VoteType, \
+                               TYPE_PASS_FAIL
+
+ALREADY = 'You have already voted on this ballot.'
+NOT_OPEN = 'This ballot is not open for votes.'
+CHANGE = 'value="Change My Vote"'
+CONTACT = 'contact an administrator'
+CHECKED = re.compile(r'value="(\d+)"\s+checked>')
+
+
+def _voter(username='voter'):
+    """Return a user with an indexer record who may vote."""
+    user = User.objects.create_user(username)
+    country = Country.objects.get_or_create(code='XZZ',
+                                            name='Test Country')[0]
+    Indexer.objects.create(user=user, country=country)
+    user.user_permissions.add(Permission.objects.get(
+      content_type__app_label='indexer', codename='can_vote'))
+    return user
+
+
+def _ballot(secret=False, ranked=False):
+    """
+    Return a topic open until tomorrow with the options For and Against,
+    on a secret agenda or not, with one choice or ranked.
+    """
+    agenda = Agenda.objects.create(
+      name='Test Agenda', secret_ballot=secret,
+      permission=Permission.objects.get(content_type__app_label='indexer',
+                                        codename='can_vote'))
+    if ranked:
+        vote_type = VoteType.objects.get_or_create(
+          name='Ranked Choice',
+          defaults={'max_votes': None, 'max_winners': 1})[0]
+    else:
+        vote_type = VoteType.objects.get_or_create(
+          name=TYPE_PASS_FAIL, defaults={'max_votes': 1, 'max_winners': 1})[0]
+    topic = Topic.objects.create(
+      name='Test Motion', text='A motion.', agenda=agenda,
+      vote_type=vote_type, open=True,
+      author=User.objects.get_or_create(username='author')[0],
+      deadline=timezone.now() + datetime.timedelta(days=1))
+    if ranked:
+        topic.options.create(name='For', ballot_position=0)
+        topic.options.create(name='Against', ballot_position=1)
+    return topic
+
+
+def _vote(client, topic, name):
+    """Vote for the option `name` of `topic` and return the page shown."""
+    return client.post(reverse('vote'),
+                       {'option': topic.options.get(name=name).id},
+                       follow=True)
+
+
+def _rank(client, topic, ranks):
+    """Rank the options of `topic`, given by name, and return the page."""
+    data = {'option_%d' % topic.options.get(name=name).id: rank
+            for name, rank in ranks.items()}
+    return client.post(reverse('vote'), data, follow=True)
+
+
+def _names(votes):
+    """Return the option names of `votes`, in order."""
+    return [vote.option.name for vote in votes.order_by('option__name')]
+
+
+@pytest.mark.django_db
+def test_second_vote_replaces_the_first(client):
+    """
+    On an open ballot that is not secret, a second vote of a member
+    replaces the first one; the vote of another member stays.
+    """
+    topic = _ballot()
+    other = _voter('other')
+    Vote.objects.create(option=topic.options.get(name='For'), voter=other)
+    client.force_login(_voter())
+    _vote(client, topic, 'For')
+
+    response = _vote(client, topic, 'Against')
+
+    assert ALREADY not in response.content.decode()
+    assert _names(Vote.objects.filter(voter__username='voter')) == \
+        ['Against']
+    assert _names(Vote.objects.filter(voter=other)) == ['For']
+
+
+@pytest.mark.django_db
+def test_changed_ranks_replace_the_old_ones(client):
+    """A changed vote on a ranked ballot keeps only the new ranks."""
+    topic = _ballot(ranked=True)
+    client.force_login(_voter())
+    _rank(client, topic, {'For': 1, 'Against': 2})
+
+    _rank(client, topic, {'For': 2, 'Against': 1})
+
+    assert {vote.option.name: vote.rank for vote in Vote.objects.all()} == \
+        {'For': 2, 'Against': 1}
+    assert Vote.objects.count() == 2
+
+
+@pytest.mark.django_db
+def test_second_vote_on_a_secret_ballot_is_refused(client):
+    """On a secret ballot a second vote is refused, as before."""
+    topic = _ballot(secret=True)
+    voter = _voter()
+    Vote.objects.create(option=topic.options.get(name='For'), voter=None)
+    Receipt.objects.create(topic=topic, voter=voter, vote_key='key')
+    client.force_login(voter)
+
+    response = _vote(client, topic, 'Against')
+
+    assert ALREADY in response.content.decode()
+    assert _names(Vote.objects.all()) == ['For']
+
+
+@pytest.mark.django_db
+def test_change_on_a_counted_ballot_is_refused(client):
+    """Once the result of a ballot is counted, a vote stays as it is."""
+    topic = _ballot()
+    client.force_login(_voter())
+    _vote(client, topic, 'For')
+    topic.result_calculated = True
+    topic.save()
+
+    response = _vote(client, topic, 'Against')
+
+    assert NOT_OPEN in response.content.decode()
+    assert _names(Vote.objects.all()) == ['For']
+
+
+@pytest.mark.django_db
+def test_ballot_page_offers_to_change_the_vote(client):
+    """
+    A member who voted on an open ballot that is not secret sees the
+    form with the current choice checked and the button to change it.
+    """
+    topic = _ballot()
+    client.force_login(_voter())
+    _vote(client, topic, 'Against')
+
+    page = client.get(topic.get_absolute_url()).content.decode()
+
+    assert CHANGE in page
+    assert CONTACT not in page
+    assert re.findall(CHECKED, page) == \
+        [str(topic.options.get(name='Against').id)]
+
+
+@pytest.mark.django_db
+def test_ballot_page_shows_the_current_ranks(client):
+    """On a ranked ballot the form shows the current rank of each option."""
+    topic = _ballot(ranked=True)
+    client.force_login(_voter())
+    _rank(client, topic, {'For': 2, 'Against': 1})
+
+    page = client.get(topic.get_absolute_url()).content.decode()
+
+    assert CHANGE in page
+    for name, rank in (('For', 2), ('Against', 1)):
+        field = r'name="option_%d"\s+value="%d"' % (
+          topic.options.get(name=name).id, rank)
+        assert re.search(field, page)
+
+
+@pytest.mark.django_db
+def test_ballot_page_before_a_vote_and_on_a_secret_ballot(client):
+    """
+    Before a vote the form has the Vote button and nothing checked;
+    after a vote on a secret ballot there is no form, as before.
+    """
+    topic = _ballot()
+    secret = _ballot(secret=True)
+    voter = _voter()
+    Receipt.objects.create(topic=secret, voter=voter, vote_key='key')
+    client.force_login(voter)
+
+    page = client.get(topic.get_absolute_url()).content.decode()
+    secret_page = client.get(secret.get_absolute_url()).content.decode()
+
+    assert 'value="Vote"' in page
+    assert not re.findall(CHECKED, page)
+    assert CONTACT in secret_page
+    assert 'name="option"' not in secret_page

@@ -380,9 +380,12 @@ def vote(request):
                                                   voter=request.user)
                 already_voted = receipts.count() > 0
             else:
+                # While the ballot is open, a new vote replaces the old
+                # one, in the transaction of the request.
                 voter = request.user
-                already_voted = Vote.objects.filter(
-                  option__topic=topic, voter=request.user).count() > 0
+                Vote.objects.filter(option__topic=topic,
+                                    voter=voter).delete()
+                already_voted = False
 
             if already_voted:
                 return render_error(

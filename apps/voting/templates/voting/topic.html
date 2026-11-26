@@ -76,7 +76,7 @@ Your current vote{{ votes.count|pluralize }}:
         {% endif %}
       {% endif %}
 
-      {% if not closed %}
+      {% if topic.agenda.secret_ballot %}
 If you wish to change your vote, please
 <a href="mailto:{{ settings.EMAIL_VOTING_ADMIN }}">contact an administrator</a>.
 Vote changing will be implemented in the future.
@@ -103,7 +103,9 @@ Total number of voters: {{ topic.num_voters }}
       {% endif %}
     {% endif %}
 </p>
-  {% else %}
+  {% endif %}
+  {% if not closed and not topic.pending %}
+    {% if not voted or not topic.agenda.secret_ballot %}
 <form method=POST action="{% url "vote" %}">
     {% csrf_token %}
     {% if topic.token %}
@@ -159,9 +161,11 @@ Total number of voters: {{ topic.num_voters }}
           {% if max_votes <= topic.vote_type.max_winners %}
   <div>
             {% if max_votes == 1 %}
-    <input class="me-2" type="radio" name="option" value="{{ option.id }}">{{ option.name }}
+    <input class="me-2" type="radio" name="option" value="{{ option.id }}"
+           {% if option in votes %}checked{% endif %}>{{ option.name }}
             {% else %}
-    <input class="me-2" type="checkbox" name="option" value="{{ option.id }}">{{ option.name }}
+    <input class="me-2" type="checkbox" name="option" value="{{ option.id }}"
+           {% if option in votes %}checked{% endif %}>{{ option.name }}
             {% endif %}
             {% if option.text %}
     <div class="option_text">{{ option.text }}</div>
@@ -173,7 +177,10 @@ Total number of voters: {{ topic.num_voters }}
     <div class="option_text">{{ option.text }}</div>
           {% endif %}
   <div>
-    <input class="me-2" type="text" name="option_{{ option.id }}">{{ option.name }}
+    <input class="me-2" type="text" name="option_{{ option.id }}"
+          {% if option in votes %}
+           value="{{ option|show_rank:request.user }}"
+          {% endif %}>{{ option.name }}
   </div>
         {% endif %}
     {% empty %}
@@ -183,8 +190,10 @@ Total number of voters: {{ topic.num_voters }}
     </div>
       {% endfor %}
     {% endwith %}
-  <button class="btn btn-blue-editing"><input id="vote" type="submit" value="Vote"/></button>
+  <button class="btn btn-blue-editing"><input id="vote" type="submit"
+    value="{% if voted %}Change My Vote{% else %}Vote{% endif %}"/></button>
 </form>
+    {% endif %}
   {% endif %}
 
 {% endblock %}
