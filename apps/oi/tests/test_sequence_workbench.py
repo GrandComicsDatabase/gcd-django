@@ -1,4 +1,5 @@
 import json
+import re
 from unittest.mock import patch
 from copy import deepcopy
 from decimal import Decimal
@@ -564,6 +565,30 @@ def test_hidden_type_rule_matches_full_editor(workbench):
     request.user = user
     messages = validate_revision_for_transition(story, request)
     assert 'The sequence type cannot have a genre.' in messages
+
+
+def test_page_field_shows_the_count_with_a_point(workbench):
+    """
+    The page field is a text field, as in the full sequence form, so the
+    browser shows the count with a point, as in the summary, whatever its
+    language; its pattern takes the counts that the server saves.
+    """
+    changeset, issue, story, user = workbench
+    story.page_count = Decimal('2.5')
+    story.save()
+    html = render_to_string('oi/bits/sequence_row.html', {
+        'story': story, 'issue_revision': issue, 'changeset': changeset,
+        'sequence_types': StoryType.objects.all(), 'CTYPES': CTYPES,
+    })
+    field = re.search(r'<input data-field="pages"[^>]*>', html).group()
+    assert 'type="text"' in field
+    assert 'inputmode="decimal"' in field
+    assert 'value="2.5"' in field
+    pattern = re.search(r'pattern="([^"]*)"', field).group(1)
+    for pages in ['', '2', '0.5', '2.001', '9999999.999']:
+        assert re.fullmatch(pattern, pages)
+    for pages in ['2,5', '1.2345', '-1', '.', '12345678']:
+        assert not re.fullmatch(pattern, pages)
 
 
 def test_insert_accepts_unknown_page_count_inline(workbench):
