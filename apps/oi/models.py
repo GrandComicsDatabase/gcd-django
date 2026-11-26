@@ -6322,10 +6322,10 @@ class StoryRevision(Revision):
                     revision.feature_name.add(translation.official_name())
                 revision.feature_name.remove(feature_name)
             for story_arc in revision.story_arc.all():
-                # translations = story_arc.get_translations_in_language(
-                #   revision.issue.series.language)
-                # if translations.count() == 1:
-                #     revision.story_arc.add(translations.get())
+                translation = story_arc.translation_in(
+                  issue_revision.series.language)
+                if translation is not None:
+                    revision.story_arc.add(translation)
                 revision.story_arc.remove(story_arc)
 
         if not copy_characters:

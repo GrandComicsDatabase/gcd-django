@@ -14,7 +14,7 @@ import django_tables2 as tables
 
 from apps.stddata.models import Language
 
-from .gcddata import GcdData, GcdLink
+from .gcddata import GcdData, GcdLink, TranslatedMixin
 from .award import ReceivedAward
 from .character import CharacterNameDetail, CharacterRelation, Group, \
                        GroupNameDetail, Universe, Multiverse
@@ -824,7 +824,7 @@ class StoryArcRelationType(models.Model):
         return self.name
 
 
-class StoryArc(GcdData):
+class StoryArc(TranslatedMixin, GcdData):
     class Meta:
         app_label = 'gcd'
         ordering = ('sort_name', 'language__name')
@@ -860,6 +860,25 @@ class StoryArc(GcdData):
     def translations(self):
         return self.from_related_story_arc.filter(relation_type__id=2) | \
                self.to_related_story_arc.filter(relation_type__id=2)
+
+    def translated_from(self):
+        """Return the story arc this one is translated from, or None."""
+        sources = list(StoryArc.objects.filter(
+          to_related_story_arc__to_story_arc=self,
+          to_related_story_arc__relation_type_id=2)[:2])
+        return sources[0] if len(sources) == 1 else None
+
+    def translations_in(self, language):
+        """
+        Return the story arcs in the language linked to this one by a
+        translation, as its translations or as its source.
+        """
+        return StoryArc.objects.filter(
+          Q(to_related_story_arc__to_story_arc=self,
+            to_related_story_arc__relation_type_id=2) |
+          Q(from_related_story_arc__from_story_arc=self,
+            from_related_story_arc__relation_type_id=2),
+          language=language, deleted=False).distinct()
 
     def object_page_name(self):
         return str('%s (%s)' % (self.name, self.language.name))
