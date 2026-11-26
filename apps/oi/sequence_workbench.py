@@ -212,13 +212,15 @@ def sequence_snapshot(changeset):
                                       for f in names],
                 'feature_text': story.feature,
                 'type': story.type_id, 'pages': page_text(story.page_count),
+                'uncertain': story.page_count_uncertain,
                 'sequence': story.sequence_number, 'deleted': story.deleted,
                 'allowed_types': allowed[key],
             })
         declared = issue.page_count
         issues.append({'id': issue.pk, 'rows': rows,
                        'declared': str(declared)
-                       if declared is not None else None})
+                       if declared is not None else None,
+                       'uncertain': issue.page_count_uncertain})
     return issues
 
 
@@ -226,10 +228,11 @@ def sequence_version(changeset):
     """Version of the sequence data the workbench edits, in two queries.
 
     Every path that changes a sequence saves its revision, which updates
-    ``modified``; of the issue, the workbench shows only the page count.
+    ``modified``; of the issue, the workbench shows only the page count
+    and whether it is uncertain.
     """
     issues = list(changeset.issuerevisions.order_by('pk')
-                  .values_list('pk', 'page_count'))
+                  .values_list('pk', 'page_count', 'page_count_uncertain'))
     stories = list(changeset.storyrevisions.order_by('pk')
                    .values_list('pk', 'modified'))
     return hashlib.sha256(repr((issues, stories)).encode()).hexdigest()
