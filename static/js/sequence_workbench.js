@@ -163,6 +163,11 @@
       state.version = result.version;
       state.issues.forEach(calculate);
       updateMigrationCount();
+      // The migrated sequence opens in its editor, as in the classic view.
+      if (rowId) {
+        window.location.assign(
+          `/story/revision/${encodeURIComponent(rowId)}/edit/`);
+      }
     } catch (err) {
       message(err.message === 'Failed to fetch' ? 'Connection unavailable. Reconnect before migrating.' : err.message);
     } finally {
@@ -172,7 +177,6 @@
       if (focus?.disabled) { form.tabIndex = -1; form.focus({preventScroll: true}); }
       else focus?.focus({preventScroll: true});
       window.scrollTo(scroll);
-      if (rowId) window.location.assign(`/story/revision/${encodeURIComponent(rowId)}/edit/`);
     }
   });
   function postJSON(url, data, keepalive = false) {
