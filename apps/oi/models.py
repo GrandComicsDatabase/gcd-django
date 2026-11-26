@@ -6316,36 +6316,10 @@ class StoryRevision(Revision):
             credits = credits.exclude(credit_type_id=CREDIT_TYPES['letters'])
             revision.feature_logo.clear()
             for feature_name in revision.feature_name.all():
-                # TODO this works for now, but make consistent with
-                # StoryCharacterRevision.copied_translation and
-                # extend to StoryArcs
-                # in particular, use .translation_in(language)
-                translations = feature_name.feature.translations().filter(
-                  to_feature__language=issue_revision.series.language)
-                if translations.count() == 1:
-                    # revision is a translation from original
-                    revision.feature_name.add(translations.get()
-                                              .to_feature.official_name())
-                elif (translations.count() == 0 and
-                      feature_name.feature.translated_from() is not None):
-                    translated_from = feature_name.feature.translated_from()
-                    if translated_from.language == \
-                       issue_revision.series.language:
-                        # revision is the source of a translation
-                        revision.feature_name.add(translated_from
-                                                  .official_name())
-                    else:
-                        lang = issue_revision.series.language
-                        other_translations = (
-                            feature_name.feature.translated_from()
-                            .translations()
-                            .filter(to_feature__language=lang)
-                        )
-                        if other_translations.count() == 1:
-                            # revision is a translation from another language
-                            revision.feature_name.add(
-                              other_translations.get().to_feature
-                                                .official_name())
+                translation = feature_name.feature.translation_in(
+                  issue_revision.series.language)
+                if translation is not None:
+                    revision.feature_name.add(translation.official_name())
                 revision.feature_name.remove(feature_name)
             for story_arc in revision.story_arc.all():
                 # translations = story_arc.get_translations_in_language(
@@ -7060,11 +7034,10 @@ class StoryRevision(Revision):
               self, interactive=False)
             if feature_name.count() == 1:
                 feature_other_language = feature_name.get().feature
-                translations = feature_other_language.translations().filter(
-                  to_feature__language=series.language)
-                if translations.count() == 1:
-                    self.feature_name.add(translations.get().to_feature
-                                                            .official_name())
+                translation = feature_other_language.translation_in(
+                  series.language)
+                if translation is not None:
+                    self.feature_name.add(translation.official_name())
                     return True
         return False
 

@@ -12,7 +12,7 @@ from taggit.managers import TaggableManager
 import django_tables2 as tables
 
 from apps.stddata.models import Language
-from .gcddata import GcdData, GcdLink
+from .gcddata import GcdData, GcdLink, TranslatedMixin
 from .image import Image
 from .support_tables import TW_COLUMN_ALIGN_RIGHT, DailyChangesTable
 from .datasource import ExternalLink
@@ -46,7 +46,7 @@ class FeatureType(models.Model):
         return self.name
 
 
-class Feature(GcdData):
+class Feature(TranslatedMixin, GcdData):
     class Meta:
         app_label = 'gcd'
         ordering = ('sort_name', 'language__name')
@@ -105,8 +105,21 @@ class Feature(GcdData):
             return other_translations.exclude(to_feature=self)
         return None
 
-    def translations(self):
-        return self.to_related_feature.filter(relation_type__id=1)
+    def translations_in(self, language):
+        """
+        Return the translations of this feature in the language or, if
+        there are none, the feature in the language it is translated from.
+        """
+        translations = Feature.objects.filter(
+          language=language, deleted=False,
+          from_related_feature__from_feature=self,
+          from_related_feature__relation_type_id=1)
+        if translations.exists():
+            return translations
+        return Feature.objects.filter(
+          language=language, deleted=False,
+          to_related_feature__to_feature=self,
+          to_related_feature__relation_type_id=1)
 
     def get_absolute_url(self):
         return urlresolvers.reverse(
