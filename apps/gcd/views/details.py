@@ -20,6 +20,7 @@ from django.shortcuts import get_object_or_404, \
                              render
 from django.http import HttpResponseRedirect, Http404, JsonResponse, \
                         HttpResponse
+from django.contrib.auth.decorators import login_required
 from django.contrib.auth.models import User
 from django.contrib.contenttypes.models import ContentType
 from django.template.defaultfilters import pluralize
@@ -1079,8 +1080,16 @@ def cover_checklist_by_id(request, creator_id, series_id=None,
     return generic_sortable_list(request, issues, table, template, context)
 
 
+@login_required
 def checklist_by_name(request, creator, country=None, language=None,
                       to_be_migrated=False):
+    """
+    Lists the issues with `creator` in the text of their story credits.
+
+    The checklist also adds the linked credits of a creator of that name.
+    The text search runs over the credits of all sequences, so only
+    signed-in users get it.
+    """
     creator = creator.replace('+', ' ').title()
     context = {
         'item_name': 'issue',
