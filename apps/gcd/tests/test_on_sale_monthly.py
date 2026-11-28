@@ -32,7 +32,8 @@ def test_years_start_after_dates_without_a_full_year(client, series,
                                                      partial_date):
     """
     A date without a full year, which sorts before the full dates, leaves
-    the years to choose from to the oldest date with a full year.
+    the years to choose from to the oldest date with a full year; they run
+    down to its year, that year included.
     """
     Issue.objects.create(number='1', series=series, sort_code=1,
                          publication_date='1950', key_date='1950-05-00',
@@ -45,4 +46,4 @@ def test_years_start_after_dates_without_a_full_year(client, series,
                                   kwargs={'year': 1950, 'month': 5}))
 
     assert response.status_code == 200
-    assert response.context['years'] == range(date.today().year, 1950, -1)
+    assert response.context['years'] == range(date.today().year, 1949, -1)

@@ -3434,7 +3434,9 @@ def do_on_sale_monthly(request, year=None, month=None):
 
     vars = {
         'items': issues_on_sale,
-        'years': range(date.today().year, int(oldest.on_sale_date[:4]), -1),
+        'years': range(date.today().year,
+                       int(oldest.on_sale_date[:4]) - 1,
+                       -1),
         'heading': heading,
         'choose_url': choose_url,
         'choose_url_after': choose_url_after,
