@@ -28,6 +28,7 @@ from django.contrib.auth import update_session_auth_hash
 from django.utils.safestring import mark_safe
 from django.utils.html import conditional_escape as esc
 from django.utils.translation import gettext as _
+from django.views.decorators.debug import sensitive_post_parameters
 
 from django_contact_form.views import ContactFormView
 
@@ -117,6 +118,7 @@ def error_view(request, error_text=''):
     return render(request, 'indexer/error.html', {'error_text': error_text})
 
 
+@sensitive_post_parameters('password')
 def login(request, template_name, landing_view='default_profile'):
     """
     Do some pre-checking before handing off to the standard login view.
@@ -189,6 +191,7 @@ def logout(request):
                         'Cannot logout because you are not logged in.')
 
 
+@sensitive_post_parameters('password', 'confirm_password')
 def register(request):
     """
     Handle the registration form.
@@ -503,6 +506,8 @@ thanks,
           'this was done in error.')
 
 
+@sensitive_post_parameters('old_password', 'new_password',
+                           'confirm_new_password')
 def profile(request, user_id=None, edit=False):
     """
     View method to display (with this method) or edit (using the
