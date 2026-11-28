@@ -1630,6 +1630,14 @@ def used_search(search_values):
     return target, method, logic, used_search_terms
 
 
+def _advanced_result_count(items, target):
+    if target == 'issue':
+        # Related rows can duplicate an Issue. Deduplicate just its ID,
+        # leaving the original queryset and its ordering for pagination.
+        return items.order_by().values('pk').distinct().count()
+    return items.count()
+
+
 def process_advanced(request, export_csv=False):
     """
     Runs advanced searches.
@@ -1666,7 +1674,7 @@ def process_advanced(request, export_csv=False):
     display_target, method, logic, used_search_terms = used_search(get_copy)
     query_string = urlencode(parse_qsl(query_string))
 
-    total_results = items.count()
+    total_results = _advanced_result_count(items, target)
     if total_results > 50000:
         return render_error(
           request,
