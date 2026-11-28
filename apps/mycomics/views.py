@@ -830,6 +830,7 @@ def select_issues_from_preselection(request, issues, cancel,
 
 
 def select_from_on_sale_weekly(request, year=None, week=None):
+    """List the issues on sale in a week, to add them to a collection."""
     issues_on_sale, context = do_on_sale_weekly(request, year, week)
     if context is None:
         return issues_on_sale
@@ -843,10 +844,9 @@ def select_from_on_sale_weekly(request, year=None, week=None):
                     'plural_suffix': 's',
                     'no_bulk_edit': True,
                     'all_pre_selected': True,
-                    'heading': 'Issues'
                     })
     return paginate_response(request, issues_on_sale,
-                             'gcd/status/issues_on_sale.html', context,
+                             'gcd/search/issue_list.html', context,
                              per_page=max(1, issues_on_sale.count()))
 
 
