@@ -1,0 +1,66 @@
+{% extends "mycomics/tw_base_view.html" %}
+{% load i18n %}
+
+{% block title %}{{ site_name }}{% endblock %}
+
+{% block view_body %}
+<h1>{{ item.issue.full_name }}</h1>
+<p>
+  {% trans "Editing item in collection" %}
+  <a href="{% url 'view_item' item_id=item.id collection_id=collection.id %}">
+    {{ collection.name }}</a>
+</p>
+{% if messages %}
+<ul class="bg-red-100 rounded px-1 mt-1">
+  {% for message in messages %}
+  <li>{{ message }}</li>
+  {% endfor %}
+</ul>
+{% endif %}
+<form action="{% url 'save_item' item.id collection.id %}" method="POST">
+  {% csrf_token %}
+  <table class="editing">
+    {{ item_form.as_table }}
+    {% if acquisition_date_form %}
+    {{ acquisition_date_form.as_table }}
+    <tr>
+      <th></th>
+      <td>
+        <button type="button" class="btn-blue-editing inline"
+                onclick="set_today('id_acquisition_date-date');"
+                aria-label="{% trans "Today (acquisition date)" %}">
+          {% trans "Today" %}
+        </button>
+      </td>
+    </tr>
+    {% endif %}
+    {% if sell_date_form %}
+    {{ sell_date_form.as_table }}
+    <tr>
+      <th></th>
+      <td>
+        <button type="button" class="btn-blue-editing inline"
+                onclick="set_today('id_sell_date-date');"
+                aria-label="{% trans "Today (sell date)" %}">
+          {% trans "Today" %}
+        </button>
+      </td>
+    </tr>
+    {% endif %}
+  </table>
+  <button class="btn-blue-editing inline" type="submit" name="cancel"
+          formnovalidate>{% trans "Cancel" %}</button>
+  <input class="btn-blue-editing inline" type="submit" name="submit"
+         value="{% trans "Submit" %}">
+</form>
+<script>
+  function set_today(field_id) {
+    // Write today's date, in the visitor's own time, into a date field.
+    var now = new Date();
+    var month = ('0' + (now.getMonth() + 1)).slice(-2);
+    var day = ('0' + now.getDate()).slice(-2);
+    document.getElementById(field_id).value =
+      now.getFullYear() + '-' + month + '-' + day;
+  }
+</script>
+{% endblock %}

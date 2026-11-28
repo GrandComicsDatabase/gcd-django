@@ -7,53 +7,6 @@
 {% block modals %}
   {{ block.super }}
   {% if request.user.collector == collection.collector %}
-  <div id="edit-item" class="modal fade" tabindex="-1" style="display: none;">
-    <div class="modal-dialog">
-      <div class="modal-content">
-        <form action="{% url "save_item" item.id collection.id %}" method="POST"
-              class="form-horizontal">
-          <div class="modal-header">
-            <button type="button" class="close" data-dismiss="modal"><span aria-hidden="true">&times;</span><span class="sr-only">{% trans "Close" %}</span></button>
-            <h4 class="modal-title">{% trans "Editing item in collection" %}</h4>
-          </div>
-          <div class="modal-body">
-              {% csrf_token %}
-              {% bootstrap_form item_form layout='horizontal' %}
-              {% if acquisition_date_form %}
-                {% bootstrap_form acquisition_date_form layout='horizontal' %}
-                <div class="form-group">
-                  <div class="col-xs-offset-4 col-xs-8
-                              col-sm-offset-3 col-sm-9">
-                    <button type="button" class="btn btn-default"
-                            onclick="set_today('id_acquisition_date-date');"
-                            aria-label="{% trans "Today (acquisition date)" %}">
-                      {% trans "Today" %}
-                    </button>
-                  </div>
-                </div>
-              {% endif %}
-              {% if sell_date_form %}
-                {% bootstrap_form sell_date_form layout='horizontal' %}
-                <div class="form-group">
-                  <div class="col-xs-offset-4 col-xs-8
-                              col-sm-offset-3 col-sm-9">
-                    <button type="button" class="btn btn-default"
-                            onclick="set_today('id_sell_date-date');"
-                            aria-label="{% trans "Today (sell date)" %}">
-                      {% trans "Today" %}
-                    </button>
-                  </div>
-                </div>
-              {% endif %}
-          </div>
-          <div class="modal-footer">
-            <button type="button" class="btn btn-default" data-dismiss="modal">{% trans "Cancel" %}</button>
-            <input type="submit" class="btn btn-primary" name="submit" value="{% trans "Submit" %}">
-          </div>
-        </form>
-      </div><!-- /.modal-content -->
-    </div><!-- /.modal-dialog -->
-  </div><!-- /.modal -->
   <form action="url_placeholder" method="POST" id="remove_item_form_id">
     {% csrf_token %}
   </form>
@@ -77,14 +30,6 @@
             }
             });
         }
-    function set_today(field_id) {
-      // Write today's date, in the visitor's own time, into a date field.
-      var now = new Date();
-      var month = ('0' + (now.getMonth() + 1)).slice(-2);
-      var day = ('0' + now.getDate()).slice(-2);
-      document.getElementById(field_id).value =
-        now.getFullYear() + '-' + month + '-' + day;
-    }
   </script>
     {% if collection_form %}
   <div id="move-collection-item" class="modal fade" tabindex="-1" style="display: none;">
@@ -132,9 +77,9 @@
           <a href="{% url "view_item" item_id=item.id collection_id=other_collection.id %}">{{ other_collection.name }}</a>
         {% endfor %}
       {% endif %}
-      <button type="button" class="btn btn-primary pull-right"
-              data-toggle="modal" href="#edit-item">{% trans "Edit" %}
-      </button>
+      <a class="btn btn-primary pull-right"
+         href="{% url "edit_item" item.id collection.id %}">{% trans "Edit" %}
+      </a>
       <button type="button" class="btn btn-primary pull-right" onclick="remove_issue('{% url "delete_item" item.id collection.id %}');"
               id="remove-item" data-toggle="modal" data-issue="{{ item.issue.full_name }}" data-collection="{{ collection.name }}">{% trans "Delete from collection" %}
       </button>
@@ -207,13 +152,4 @@
       {% endif %}
     </div>
   </div>
-
-<script type="text/javascript">
-$(document).ready(function() {
-
-  if(window.location.href.indexOf('#edit-item') != -1) {
-    $('#edit-item').modal('show');
-  }
-});
-</script>
 {% endblock %}
