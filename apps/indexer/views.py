@@ -656,7 +656,7 @@ def mentor(request, user_id):
             return HttpResponseRedirect(request.META['HTTP_REFERER'])
 
     indexer.refresh_from_db()
-    return render(request, 'indexer/mentor.html', {'user': user,
+    return render(request, 'indexer/mentor.html', {'profile_user': user,
                                                    'indexer': indexer})
 
 
