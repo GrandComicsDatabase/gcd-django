@@ -6,10 +6,14 @@ import pytest
 from django.db import connection
 from django.test import RequestFactory
 from django.test.utils import CaptureQueriesContext
+from django.utils.html import escape
 from django_tables2.paginators import LazyPaginator
 from haystack.models import SearchResult
 
-from apps.gcd.models import Issue, Publisher, Series, Story, StoryType
+from apps.gcd.models import (
+    Feature, FeatureNameDetail, FeatureType, Issue, Publisher, Series, Story,
+    StoryType,
+)
 from apps.gcd.models.story import HaystackMatchedStoryTable, HaystackStoryTable
 from apps.stddata.models import Country, Language
 
@@ -58,12 +62,62 @@ def test_batches_only_visible_hits_and_their_display_relations(story_hits,
             assert story.issue.series.publisher.name == 'Story Search Publisher'
             assert story.issue.series.publisher.country.code == 'xy'
 
-    assert len(queries) == 1
-    sql = queries[0]['sql'].replace('`', '').replace('"', '')
-    scope = re.search(r'\bgcd_story\.id\s+IN\s*\(([\d, ]+)\)', sql, re.I)
-    assert scope and set(map(int, scope[1].split(','))) == {
-        int(hit.pk) for hit in visible
-    }
+    assert len(queries) == 2
+    visible_ids = {int(hit.pk) for hit in visible}
+    columns = ('gcd_story.id', 'gcd_story_feature_name.story_id')
+    for query, column in zip(queries, columns):
+        sql = query['sql'].replace('`', '').replace('"', '')
+        scope = re.search(rf'\b{re.escape(column)}\s+IN\s*\(([\d, ]+)\)', sql, re.I)
+        assert scope and set(map(int, scope[1].split(','))) == visible_ids
+
+
+def test_visible_feature_batch_preserves_rendering_without_per_row_queries(story_hits):
+    mixed, linked, plain, empty, lookahead = story_hits
+    language = mixed.object.issue.series.language
+    feature_type = FeatureType.objects.create(name='Story search fixture feature type')
+
+    def make_linked_name(name, sort_name, year):
+        feature = Feature.objects.create(name=name, sort_name=sort_name,
+                                         language=language, feature_type=feature_type,
+                                         year_first_published=year)
+        return FeatureNameDetail.objects.create(feature=feature, name=name,
+                                                sort_name=sort_name)
+
+    late = make_linked_name('Late feature', 'alpha', 1990)
+    last = make_linked_name('Last feature', 'zulu', 1940)
+    early = make_linked_name('Early & <feature>', 'alpha', 1950)
+    mixed.object.feature_name.add(late, last, early)
+    linked.object.feature_name.add(late)
+    lookahead.object.feature_name.add(last)
+    Story.objects.filter(pk=mixed.pk).update(feature='Extra <feature>')
+    Story.objects.filter(pk=plain.pk).update(feature='Plain & simple')
+
+    def rendered_feature(story):
+        return story.show_feature() if story.has_feature() else ''
+
+    def rendered_link(item):
+        return f'<a href="{item.get_absolute_url()}">{escape(item.name)}</a>'
+
+    legacy = [rendered_feature(Story.objects.get(pk=hit.pk))
+              for hit in (mixed, linked, plain, empty)]
+    assert legacy == [
+        '; '.join([rendered_link(item) for item in (early, late, last)]
+                  + ['Extra &lt;feature&gt;']),
+        rendered_link(late),
+        'Plain &amp; simple',
+        '',
+    ]
+
+    # Fresh search hits, as if these rows had not yet been rendered.
+    hits = [SearchResult('gcd', 'story', hit.pk, score=1) for hit in story_hits]
+    table = HaystackStoryTable(hits)
+    table.paginate(paginator_class=LazyPaginator, per_page=4, page=1)
+    table.before_render(RequestFactory().get('/'))
+
+    with CaptureQueriesContext(connection) as queries:
+        actual = [rendered_feature(row.record.object) for row in table.paginated_rows]
+    assert actual == legacy
+    assert len(queries) == 0
 
 
 def test_missing_hits_are_not_removed_or_reordered(story_hits):

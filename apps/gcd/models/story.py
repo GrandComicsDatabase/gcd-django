@@ -1443,6 +1443,7 @@ class HaystackStoryTable(tables.Table):
         stories = (
             hits[0].searchindex.read_queryset()
             .select_related('type', 'issue__series__publisher__country')
+            .prefetch_related('feature_name')
             .in_bulk([hit.pk for hit in hits])
         )
         stories_by_id = {str(pk): story for pk, story in stories.items()}
