@@ -1426,6 +1426,27 @@ class HaystackStoryTable(tables.Table):
                                      verbose_name='Publication Date',
                                      empty_values=('9999-99-99'))
 
+    def before_render(self, request):
+        super().before_render(request)
+        if not hasattr(self, 'page'):
+            return
+        # Populate the existing hits after sorting and pagination. Export
+        # uses as_values() rather than this HTML rendering hook.
+        hits = [row.record for row in self.paginated_rows
+                if row.record.model is Story]
+        if not hits:
+            return
+        stories = (
+            hits[0].searchindex.read_queryset()
+            .select_related('type', 'issue__series__publisher__country')
+            .in_bulk([hit.pk for hit in hits])
+        )
+        stories_by_id = {str(pk): story for pk, story in stories.items()}
+        for hit in hits:
+            story = stories_by_id.get(str(hit.pk))
+            if story is not None:
+                hit.object = story
+
     def order_publisher(self, query_set, is_descending):
         direction = '-' if is_descending else ''
         query_set = query_set.order_by(direction +
