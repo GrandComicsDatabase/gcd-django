@@ -15,8 +15,8 @@ from apps.stddata.models import Country, Language
 # The marked texts and their test translations.
 ITALIAN = {
   'Download: (JSON)': 'Scarica: (JSON)',
-  'Login required to download the JSON file.':
-    'Accesso richiesto per scaricare il file JSON.',
+  'Login required to download the JSON file.': (
+    'Accesso richiesto per scaricare il file JSON.'),
 }
 
 
