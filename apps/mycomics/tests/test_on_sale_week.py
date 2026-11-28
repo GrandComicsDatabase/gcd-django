@@ -29,8 +29,8 @@ CHOOSER = ('<div class="flex-1 font-bold text-lg"></div> '
 
 
 @pytest.fixture
-def week_response(client, db, settings):
-    """The page of the week as my.comics.org shows it, with a variant."""
+def series(client, db, settings):
+    """A series on my.comics.org, with a user logged in."""
     settings.ROOT_URLCONF = __name__
     settings.MYCOMICS = True
     country = Country.objects.get_or_create(
@@ -39,15 +39,20 @@ def week_response(client, db, settings):
         code='zz', defaults={'name': 'Test Language'})[0]
     publisher = Publisher.objects.create(
         name='Test Publisher', country=country, year_began=2025)
-    series = Series.objects.create(
+    client.force_login(User.objects.create_user('some_collector'))
+    return Series.objects.create(
         name='Test Series', sort_name='Test Series', publisher=publisher,
         country=country, language=language, year_began=2025)
+
+
+@pytest.fixture
+def week_response(client, series):
+    """The page of the week as my.comics.org shows it, with a variant."""
     issue = Issue.objects.create(series=series, number='1', sort_code=1,
                                  on_sale_date='2025-03-12')
     Issue.objects.create(series=series, number='1', sort_code=2,
                          variant_of=issue, variant_name='Some Variant',
                          on_sale_date='2025-03-12')
-    client.force_login(User.objects.create_user('some_collector'))
     response = client.get(reverse('on_sale_weekly', kwargs=WEEK))
     assert response.status_code == 200
     return response
@@ -93,3 +98,26 @@ def test_variant_listed_without_a_switch(week_page):
     assert 'Some Variant' in week_page
     assert 'Show With Variants' not in week_page
     assert 'Show Without Variants' not in week_page
+
+
+def test_box_links_to_the_same_week_on_www(week_page):
+    """A box on the right links to the same week on www.comics.org."""
+    url = 'https://www.comics.org' + reverse('on_sale_weekly', kwargs=WEEK)
+    assert ('<div class="flex justify-end"> <div class="bg-gcd mt-1 '
+            'font-bold px-2 py-1 text-center rounded"> <a class="text-white '
+            'visited:text-white" href="%s"> Weekly on-sale list at '
+            'www.comics.org</a> </div> </div>' % url) in week_page
+
+
+def test_other_selection_list_has_no_link_to_www(client, series):
+    """The issues of a series offered for selection get no such box."""
+    Issue.objects.create(series=series, number='1', sort_code=1)
+    response = client.get(
+        reverse('my_series_issues', kwargs={'series_id': series.id}),
+        {'which_issues': 'all_issues'})
+    assert response.status_code == 200
+    names = {template.name for template in response.templates}
+    assert 'gcd/search/issue_list.html' in names
+    page = ' '.join(response.content.decode().split())
+    assert 'Test Series' in page
+    assert 'at www.comics.org</a>' not in page

@@ -844,6 +844,7 @@ def select_from_on_sale_weekly(request, year=None, week=None):
                     'plural_suffix': 's',
                     'no_bulk_edit': True,
                     'all_pre_selected': True,
+                    'www_list_name': 'Weekly on-sale list',
                     })
     return paginate_response(request, issues_on_sale,
                              'gcd/search/issue_list.html', context,
