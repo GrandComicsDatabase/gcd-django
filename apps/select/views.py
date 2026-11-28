@@ -1783,9 +1783,11 @@ def form_filter_facets(things, fields, content_call={}, dates=False):
     class FilterSearchForm(forms.Form):
         def __init__(self, *args, **kwargs):
             super(FilterSearchForm, self).__init__(*args, **kwargs)
+            # Haystack can run the facet query on a fresh clone on each call.
+            facet_counts = things.facet_counts() if fields or dates else {}
             for field in fields:
                 values = []
-                for value in things.facet_counts()['fields'][field]:
+                for value in facet_counts['fields'][field]:
                     if content_call.get(field, None):
                         label = content_call[field](value[0])
                     else:
@@ -1796,9 +1798,9 @@ def form_filter_facets(things, fields, content_call={}, dates=False):
                     choices=values,
                     required=False
                 )
-            if dates and 'dates' in things.facet_counts():
+            if dates and 'dates' in facet_counts:
                 values = []
-                for value in things.facet_counts()['dates']['date']:
+                for value in facet_counts['dates']['date']:
                     if value[1] > 0:
                         values.append((value[0].strftime("%Y"),
                                        '%s (%d)' % (value[0].strftime("%Y"),
