@@ -393,12 +393,12 @@ def creator_sequences(request, creator_id, series_id=None,
         signature = get_gcd_object(CreatorSignature, creator_id)
         creator = signature.creator
         creator_names = creator.creator_names.filter(deleted=False)
-    elif to_check:
-        creator = get_gcd_object(Creator, creator_id)
-        creator_names = _creator_names_to_check(creator)
     else:
         creator = get_gcd_object(Creator, creator_id)
-        creator_names = _get_creator_names_for_checklist(creator)
+        if to_check:
+            creator_names = _creator_names_to_check(creator)
+        else:
+            creator_names = _get_creator_names_for_checklist(creator)
 
     # one filter(), so that all the conditions hold for the same credit
     credits = Q(credits__creator__in=creator_names, credits__deleted=False)
