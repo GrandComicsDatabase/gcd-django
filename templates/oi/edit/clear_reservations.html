@@ -7,6 +7,13 @@ GCD :: Clearing Reservations
 
 {% block view_body %}
 
+{% if ongoing_list %}
+  <h2>Changes from ongoing reservations</h2>
+  {% for change in ongoing_list %}
+    {{ change }}<br>
+  {% endfor %}
+{% endif %}
+
 <h2>Changes submitted</h2>
 {% for change in submitted_list %}
 {{ change }}<br>
