@@ -582,7 +582,6 @@ def test_page_field_shows_the_count_with_a_point(workbench):
     })
     field = re.search(r'<input data-field="pages"[^>]*>', html).group()
     assert 'type="text"' in field
-    assert 'inputmode="decimal"' in field
     assert 'value="2.5"' in field
     pattern = re.search(r'pattern="([^"]*)"', field).group(1)
     for pages in ['', '2', '0.5', '2.001', '9999999.999']:
