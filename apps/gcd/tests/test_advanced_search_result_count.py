@@ -1,4 +1,4 @@
-"""Advanced search uses the same exact count for the guard and paging."""
+"""Advanced Search Issue totals and page fetching."""
 
 import re
 from unittest.mock import MagicMock
@@ -6,6 +6,7 @@ from unittest.mock import MagicMock
 import pytest
 from django.contrib.auth.models import AnonymousUser
 from django.db import connection
+from django.db.models import QuerySet
 from django.http import HttpResponse
 from django.test import RequestFactory
 from django.test.utils import CaptureQueriesContext
@@ -40,49 +41,71 @@ def count_series(db):
 
 
 @pytest.mark.django_db
-def test_advanced_issue_page_uses_only_one_exact_count(client, count_series):
+def test_advanced_issue_count_and_page_queries(client, count_series):
     Issue.objects.bulk_create([
         Issue(series=count_series, number=str(i), sort_code=i, deleted=(i == 103))
         for i in range(1, 104)
     ])
     matching = list(Issue.objects.filter(series=count_series, deleted=False)
-                    .order_by('sort_code'))
+                    .order_by('-sort_code'))
 
     # Keep the existing table behavior for an out-of-range request: the
     # header's paginator clamps to page two, while the table falls back
     # to page one. The count reuse does not change either paginator.
-    for requested_page, visible, absent in (
-        (2, matching[-2:], matching[-3]),
-        (99, matching[:100], matching[-1]),
+    for requested_page, header_page, visible, absent, has_next, slice_count in (
+        (1, 1, matching[:100], matching[100], True, 1),
+        (2, 2, matching[-2:], matching[-3], False, 1),
+        (99, 2, matching[:100], matching[-1], True, 2),
     ):
         with CaptureQueriesContext(connection) as captured:
             response = client.get(PROCESS, {
                 'target': 'issue', 'series': SERIES, 'method': 'iexact',
-                'sort': 'issue', 'page': requested_page,
+                'sort': '-issue', 'page': requested_page,
             })
         assert response.status_code == 200
         page = response.context['page']
-        assert page.number == 2
+        assert page.number == header_page
         assert page.paginator.count == 102
         assert page.paginator.per_page == 100
-        assert [row.record.pk for row in response.context['table'].paginated_rows] == [
-            issue.pk for issue in visible
-        ]
+        table = response.context['table']
+        records = [row.record for row in table.paginated_rows]
+        assert table.page.has_next() == has_next
+        assert [record.pk for record in records] == [issue.pk for issue in visible]
+        with CaptureQueriesContext(connection) as related_reads:
+            for record in records:
+                assert not record.get_deferred_fields()
+                assert record.series.publisher == count_series.publisher
+        assert not related_reads
         body = response.content.decode()
         for issue in visible:
             assert f'href="{issue.get_absolute_url()}"' in body
         assert f'href="{absent.get_absolute_url()}"' not in body
 
         counts = []
+        page_selects = []
+        hydrations = []
         for stat in captured:
             sql = stat['sql'].lower().replace('`', '').replace('"', '')
             if re.match(r'\s*select count\(\*\) from \(select distinct gcd_issue\.id\b',
                         sql):
                 counts.append(sql)
+            if sql.startswith('select distinct gcd_issue.id') and 'limit 101' in sql:
+                page_selects.append(sql.split(' from ', 1)[0])
+            if sql.startswith('select gcd_issue.id') and 'gcd_issue.id in (' in sql:
+                hydrations.append(sql)
         assert len(counts) == 1
         assert re.match(
             r'\s*select count\(\*\) from \(select distinct gcd_issue\.id'
             r'(?:\s+as\s+\w+)?\s+from\b', counts[0])
+        assert len(page_selects) == slice_count
+        for projection in page_selects:
+            assert 'gcd_series.sort_name' in projection
+            assert 'gcd_issue.sort_code' in projection
+            assert 'gcd_issue.notes' not in projection
+            assert 'gcd_publisher.' not in projection
+        assert len(hydrations) == 1
+        assert 'join gcd_series' in hydrations[0] and 'join gcd_publisher' in hydrations[0]
+        assert ' order by ' not in hydrations[0]
 
 
 @pytest.mark.django_db
@@ -123,18 +146,20 @@ def test_advanced_issue_count_leaves_multibrand_ordering_unchanged(
     client, count_series,
 ):
     issue = Issue.objects.create(series=count_series, number='1', sort_code=1)
+    middle = Issue.objects.create(series=count_series, number='2', sort_code=2)
     group = count_series.publisher.brandgroup_set.create(name='Fixture Group')
     issue.brand_emblem.add(group.brand_set.create(name='First Emblem'),
-                           group.brand_set.create(name='Second Emblem'))
+                           group.brand_set.create(name='Third Emblem'))
+    middle.brand_emblem.add(group.brand_set.create(name='Second Emblem'))
 
     response = client.get(PROCESS, {
         'target': 'issue', 'series': SERIES, 'method': 'iexact', 'order1': 'brand',
     })
 
     assert response.status_code == 200
-    assert response.context['page'].paginator.count == 1
+    assert response.context['page'].paginator.count == 2
     assert [row.record.pk for row in response.context['table'].paginated_rows] == [
-        issue.pk, issue.pk,
+        issue.pk, middle.pk, issue.pk,
     ]
 
 
@@ -151,6 +176,49 @@ def test_advanced_issue_count_with_populated_keywords(client, count_series):
 
     assert response.status_code == 200
     assert response.context['page'].paginator.count == 1
+    assert [row.record.pk for row in response.context['table'].paginated_rows] == [
+        issue.pk,
+    ]
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(('options', 'status'), [
+    ({'sort': 'issue', '_export': 'db_json'}, 403),
+    ({'sort': 'issue', 'per_page': 101}, 200),
+    ({}, 200),
+])
+def test_advanced_issue_page_keeps_original_fetch_outside_optimized_scope(
+    client, count_series, monkeypatch, options, status,
+):
+    issue = Issue.objects.create(series=count_series, number='1', sort_code=1)
+    hydrate = MagicMock(side_effect=AssertionError('Should use the original fetch'))
+    monkeypatch.setattr(QuerySet, 'in_bulk', hydrate)
+
+    response = client.get(PROCESS, dict(
+        target='issue', series=SERIES, method='iexact', **options))
+
+    assert response.status_code == status
+    hydrate.assert_not_called()
+    if status == 200:
+        assert [row.record.pk for row in response.context['table'].paginated_rows] == [
+            issue.pk,
+        ]
+
+
+@pytest.mark.django_db
+def test_advanced_issue_page_refetches_if_hydration_is_incomplete(
+    client, count_series, monkeypatch,
+):
+    issue = Issue.objects.create(series=count_series, number='1', sort_code=1)
+    hydrate = MagicMock(return_value={})
+    monkeypatch.setattr(QuerySet, 'in_bulk', hydrate)
+
+    response = client.get(PROCESS, {
+        'target': 'issue', 'series': SERIES, 'method': 'iexact', 'sort': 'issue',
+    })
+
+    assert response.status_code == 200
+    hydrate.assert_called_once_with([issue.pk])
     assert [row.record.pk for row in response.context['table'].paginated_rows] == [
         issue.pk,
     ]
