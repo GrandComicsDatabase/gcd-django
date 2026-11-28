@@ -2,6 +2,7 @@
 from django.conf import settings
 from django.db import models
 from django.utils.safestring import mark_safe
+from django.utils.translation import gettext_lazy
 import django.urls as urlresolvers
 from django.template import engines
 
@@ -242,12 +243,14 @@ class CoverSeriesTable(CoverIssuePublisherEditTable):
 
 class CoverIssueStoryTable(IssueTable):
     cover = CoverColumn(accessor='active_covers',
-                        verbose_name='Cover', orderable=False)
-    issue = IssueColumn(accessor='id', verbose_name='Issue',
+                        verbose_name=gettext_lazy('Cover'),
+                        orderable=False)
+    issue = IssueColumn(accessor='id', verbose_name=gettext_lazy('Issue'),
                         template_name='gcd/bits/sortable_issue_overview.html',
                         )
     longest_story = tables.Column(
-      accessor='longest_story_id', verbose_name='Longest Story',
+      accessor='longest_story_id',
+      verbose_name=gettext_lazy('Longest Story'),
       orderable=False, empty_values=[])
 
     class Meta:

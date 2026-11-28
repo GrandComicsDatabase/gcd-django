@@ -22,6 +22,7 @@ from django.contrib.contenttypes.models import ContentType
 from django.template.defaultfilters import pluralize
 from django.views.decorators.clickjacking import xframe_options_sameorigin
 from django.utils.safestring import mark_safe
+from django.utils.translation import gettext as _
 
 from django_tables2 import RequestConfig
 from django_tables2.paginators import LazyPaginator
@@ -2299,7 +2300,8 @@ def series_overview(request, series_id):
                                                         'sequence_number')[:1])
                              )
 
-    heading = 'with covers and longest comic story for series %s' % (series)
+    heading = _('with covers and longest comic story for series '
+                '%(series)s') % {'series': series}
 
     context = {
         'item_name': 'issue',

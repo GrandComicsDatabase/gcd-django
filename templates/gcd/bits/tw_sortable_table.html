@@ -88,11 +88,11 @@
   <div class="flex items-center">
     <div class="me-1 sm:w-1/2">
       <a class="hover:no-underline" href="{{ table.context.json_download_url }}">
-        <btn class="btn btn-blue-editing"> Download: (JSON)</btn>
+        <btn class="btn btn-blue-editing"> {% trans "Download: (JSON)" %}</btn>
       </a>
     </div>
     {% if not request.user.is_authenticated %}
-    Login required to download the JSON file.
+    {% trans "Login required to download the JSON file." %}
     {% endif %}
   </div>
 {% else %}

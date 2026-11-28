@@ -10,6 +10,7 @@ from django.db.models import Sum, Value
 from django.db.models.functions import NullIf
 from django.utils.safestring import mark_safe
 from django.utils.html import conditional_escape as esc
+from django.utils.translation import gettext_lazy
 import django.urls as urlresolvers
 
 import django_tables2 as tables
@@ -779,8 +780,9 @@ class IssueTable(tables.Table):
     issue = IssueColumn(accessor='id', verbose_name='Issue',
                         template_name='gcd/bits/sortable_issue_entry.html',
                         )
-    publication_date = tables.Column(verbose_name='Publication Date')
-    on_sale_date = tables.Column(verbose_name='On-sale')
+    publication_date = tables.Column(
+      verbose_name=gettext_lazy('Publication Date'))
+    on_sale_date = tables.Column(verbose_name=gettext_lazy('On-sale'))
 
     class Meta:
         model = Issue
