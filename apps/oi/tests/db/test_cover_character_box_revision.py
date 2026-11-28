@@ -13,14 +13,14 @@ from django.utils import timezone
 
 from apps.gcd.models.cover import VALID_BOX_COVER
 from apps.gcd.models import (
-    Character, CharacterNameDetail, Cover, CoverCharacterBox,
+    Character, CharacterNameDetail, CodeNumberType, Cover, CoverCharacterBox,
     Issue,
     StoryCharacter, StoryType, Universe, STORY_TYPES)
 from apps.gcd.models.story import CharacterRole
 from apps.indexer.models import Indexer
 from apps.oi.models import (
-    Changeset, CoverCharacterBoxRevision, CoverRevision, IssueRevision,
-    RevisionLock,
+    BiblioEntryRevision, Changeset, CoverCharacterBoxRevision, CoverRevision,
+    IssueRevision, PublisherCodeNumberRevision, RevisionLock,
     StoryCharacterRevision, StoryRevision, CTYPES,
     _get_revision_lock)
 from apps.oi import states
@@ -1151,6 +1151,30 @@ def _compare_rows(story_revision, changeset):
                  for cell in row.split('<td>')[1:]]
         rows.append((row_class, cells))
     return rows
+
+
+@pytest.mark.django_db
+def test_other_revisions_in_the_compare_show_no_box_table(box_world):
+    """
+    The compare of a sequence also serves code numbers and bibliographic
+    entries: they show no table of boxes, even when the sequence of the
+    change has a changed box.
+    """
+    changeset, story_revision, _, revision = edited_box(box_world)
+    move_box(revision)
+    code_number = PublisherCodeNumberRevision.objects.create(
+        changeset=changeset, number='123',
+        number_type=CodeNumberType.objects.create(name='Some Type'),
+        issue_revision=IssueRevision.clone(
+            data_object=box_world['cover'].issue, changeset=changeset))
+    # as the add_story view makes the entry of a sequence
+    entry = BiblioEntryRevision(storyrevision_ptr=story_revision)
+    entry.__dict__.update(story_revision.__dict__)
+    entry.save()
+
+    assert _compare_rows(story_revision, changeset)
+    assert _compare_rows(code_number, changeset) is None
+    assert _compare_rows(entry, changeset) is None
 
 
 @pytest.mark.django_db

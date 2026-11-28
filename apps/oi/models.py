@@ -2471,6 +2471,14 @@ class Revision(models.Model):
     def has_keywords(self):
         return self.keywords != ''
 
+    def cover_boxes_changed(self):
+        """
+        Whether the compare shows the table of changed boxes of characters
+        on covers. Derived classes with boxes override it; by default
+        there are none.
+        """
+        return False
+
 
 class OngoingReservation(models.Model):
     """
@@ -6672,6 +6680,13 @@ class StoryRevision(Revision):
                 if previous != current:
                     self.changed['genre'] = True
 
+    def cover_boxes_changed(self):
+        """
+        Whether compare_changes found changed boxes of the appearances of
+        this sequence on the covers.
+        """
+        return self.changed['cover_boxes']
+
     def cover_box_tags(self):
         """
         The covers of the boxes from compare_changes, each with its
@@ -7855,6 +7870,13 @@ class BiblioEntryRevision(StoryRevision):
     def calculate_imps(self):
         imps = super(StoryRevision, self).calculate_imps()
         return imps
+
+    def cover_boxes_changed(self):
+        """
+        No boxes: compare_changes of an entry skips the one of
+        StoryRevision, which looks for them; the sequence shows them.
+        """
+        return False
 
     def _get_blank_values(self):
         return {

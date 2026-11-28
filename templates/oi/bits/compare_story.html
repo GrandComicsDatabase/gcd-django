@@ -12,7 +12,7 @@
 {% with 'story' as changeset_type %}
   {{ revision.compare_changes|default:'' }}
   {% include 'oi/bits/compare.html' %}
-  {% if revision.source_name == 'story' and revision.changed.cover_boxes %}
+  {% if revision.cover_boxes_changed %}
 <div class="flex flex-wrap gap-2 mt-2">
     {% for cover_tag in revision.cover_box_tags %}
   {{ cover_tag }}
