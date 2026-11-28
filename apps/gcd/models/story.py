@@ -1430,6 +1430,11 @@ class HaystackStoryTable(tables.Table):
                                      verbose_name='Publication Date',
                                      empty_values=('9999-99-99'))
 
+    def _story_queryset_for_page(self, queryset):
+        return queryset.select_related(
+            'type', 'issue__series__publisher__country',
+        ).prefetch_related('feature_name')
+
     def before_render(self, request):
         super().before_render(request)
         if not hasattr(self, 'page'):
@@ -1440,12 +1445,9 @@ class HaystackStoryTable(tables.Table):
                 if row.record.model is Story]
         if not hits:
             return
-        stories = (
-            hits[0].searchindex.read_queryset()
-            .select_related('type', 'issue__series__publisher__country')
-            .prefetch_related('feature_name')
-            .in_bulk([hit.pk for hit in hits])
-        )
+        stories = self._story_queryset_for_page(
+            hits[0].searchindex.read_queryset(),
+        ).in_bulk([hit.pk for hit in hits])
         stories_by_id = {str(pk): story for pk, story in stories.items()}
         for hit in hits:
             story = stories_by_id.get(str(hit.pk))
@@ -1521,6 +1523,39 @@ class HaystackMatchedStoryTable(HaystackStoryTable):
     def __init__(self, *args, **kwargs):
         self.target = kwargs.pop('target')
         super(HaystackMatchedStoryTable, self).__init__(*args, **kwargs)
+
+    def _story_queryset_for_page(self, queryset):
+        queryset = super()._story_queryset_for_page(queryset)
+        any_credit = self.target.startswith('any:')
+        editor_search = self.target.startswith('editing_search:')
+        if any_credit:
+            credit_types = tuple(CREDIT_TYPES.values())
+        elif editor_search:
+            credit_types = (CREDIT_TYPES['editing'],)
+        elif self.target in CREDIT_TYPES:
+            credit_types = (CREDIT_TYPES[self.target],)
+        else:
+            return queryset
+
+        creator_fields = ('creator__creator', 'creator__type', 'creator__in_script')
+        story_credits = StoryCredit.objects.filter(
+            deleted=False, credit_type_id__in=credit_types,
+        ).select_related(*creator_fields, 'signature').order_by('pk')
+        # These filtered lists are only for the matched cell, not the
+        # regular related manager used by other renderers.
+        queryset = queryset.prefetch_related(models.Prefetch(
+            'credits', queryset=story_credits, to_attr='_matched_search_credits',
+        ))
+        if any_credit or editor_search:
+            from .issue import IssueCredit
+            issue_credits = IssueCredit.objects.filter(
+                deleted=False, credit_type_id=CREDIT_TYPES['editing'],
+            ).select_related(*creator_fields).order_by('pk')
+            queryset = queryset.prefetch_related(models.Prefetch(
+                'issue__credits', queryset=issue_credits,
+                to_attr='_matched_search_credits',
+            ))
+        return queryset
 
     def value_matched_search(self, record):
         # TODO refactor render_method to use for both, maybe with

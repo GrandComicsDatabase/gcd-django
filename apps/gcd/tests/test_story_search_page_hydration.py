@@ -11,11 +11,13 @@ from django_tables2.paginators import LazyPaginator
 from haystack.models import SearchResult
 
 from apps.gcd.models import (
-    Feature, FeatureNameDetail, FeatureType, Issue, Publisher, Series, Story,
-    StoryType,
+    Creator, CreatorNameDetail, CreditType, Feature, FeatureNameDetail,
+    FeatureType, Issue, IssueCredit, NameType, Publisher, Series, Story,
+    StoryCredit, StoryType,
 )
-from apps.gcd.models.story import HaystackMatchedStoryTable, HaystackStoryTable
-from apps.stddata.models import Country, Language
+from apps.gcd.models.creator import NAME_TYPES
+from apps.gcd.models.story import CREDIT_TYPES, HaystackMatchedStoryTable, HaystackStoryTable
+from apps.stddata.models import Country, Language, Script
 
 
 @pytest.fixture
@@ -62,9 +64,11 @@ def test_batches_only_visible_hits_and_their_display_relations(story_hits,
             assert story.issue.series.publisher.name == 'Story Search Publisher'
             assert story.issue.series.publisher.country.code == 'xy'
 
-    assert len(queries) == 2
     visible_ids = {int(hit.pk) for hit in visible}
     columns = ('gcd_story.id', 'gcd_story_feature_name.story_id')
+    if table_options:
+        columns += ('gcd_story_credit.story_id',)
+    assert len(queries) == len(columns)
     for query, column in zip(queries, columns):
         sql = query['sql'].replace('`', '').replace('"', '')
         scope = re.search(rf'\b{re.escape(column)}\s+IN\s*\(([\d, ]+)\)', sql, re.I)
@@ -118,6 +122,109 @@ def test_visible_feature_batch_preserves_rendering_without_per_row_queries(story
         actual = [rendered_feature(row.record.object) for row in table.paginated_rows]
     assert actual == legacy
     assert len(queries) == 0
+
+
+def make_search_credit_name(name, type_id=1):
+    script, _ = Script.objects.get_or_create(
+        pk=Script.LATIN_PK,
+        defaults={'code': 'Latn', 'name': 'Latin', 'number': Script.LATIN_PK},
+    )
+    name_type, _ = NameType.objects.get_or_create(pk=type_id, defaults={'type': name})
+    creator = Creator.objects.create(gcd_official_name=name, sort_name=name)
+    return CreatorNameDetail.objects.create(
+        name=name, creator=creator, is_official_name=True,
+        type=name_type, in_script=script,
+    )
+
+
+def search_credit_type(role):
+    role_id = CREDIT_TYPES[role]
+    return CreditType.objects.get_or_create(
+        pk=role_id, defaults={'name': role, 'sort_code': role_id},
+    )[0]
+
+
+def matched_credit_table(story_hits, target):
+    hits = [SearchResult('gcd', 'story', hit.pk, score=1) for hit in story_hits]
+    table = HaystackMatchedStoryTable(hits, target=target)
+    table.paginate(paginator_class=LazyPaginator, per_page=2, page=1)
+    return table
+
+
+def test_visible_writer_credits_preserve_display_without_per_row_queries(story_hits):
+    first, second, lookahead, *_ = story_hits
+    script = search_credit_type('script')
+    for name, role, deleted in (
+        ('Zeta & Writer', script, False),
+        ('Wrong role', search_credit_type('inks'), False),
+        ('Removed writer', script, True),
+        ('Alpha Writer', script, False),
+    ):
+        StoryCredit.objects.create(story=first.object, credit_type=role,
+                                   creator=make_search_credit_name(name), deleted=deleted)
+    StoryCredit.objects.create(story=lookahead.object, credit_type=script,
+                               creator=make_search_credit_name('Off-page writer'))
+    Story.objects.filter(pk=first.pk).update(script='Legacy <writer>')
+
+    legacy_table = matched_credit_table(story_hits, 'script')
+    legacy = [legacy_table.render_matched_search(row.record)
+              for row in legacy_table.paginated_rows]
+    assert [row.record.pk for row in legacy_table.paginated_rows] == [first.pk, second.pk]
+    assert legacy[0].index('Zeta &amp; Writer') < legacy[0].index('Alpha Writer')
+    assert 'Legacy &lt;writer&gt;' in legacy[0]
+    assert 'Wrong role' not in legacy[0] and 'Removed writer' not in legacy[0]
+    assert legacy[1] == ''
+
+    table = matched_credit_table(story_hits, 'script')
+    table.before_render(RequestFactory().get('/'))
+    with CaptureQueriesContext(connection) as queries:
+        actual = [table.render_matched_search(row.record) for row in table.paginated_rows]
+    assert actual == legacy
+    assert len(queries) == 0
+
+
+@pytest.mark.parametrize('target', ['editing_search:Legacy Editor', 'any:Legacy Editor'],
+                         ids=['editor', 'any-credit'])
+def test_shared_issue_credit_formats_each_row_like_a_fresh_credit(story_hits, target):
+    first, second = story_hits[:2]
+    issue = first.object.issue
+    assert second.object.issue_id == issue.pk
+    Issue.objects.filter(pk=issue.pk).update(editing='Legacy Editor')
+    Story.objects.filter(pk=first.pk).update(editing='Legacy Editor on story')
+    editing = search_credit_type('editing')
+    IssueCredit.objects.create(
+        issue=issue, credit_type=editing, credit_name='Editor role',
+        creator=make_search_credit_name('House Editor', NAME_TYPES['house']),
+    )
+    StoryCredit.objects.create(
+        story=first.object, credit_type=editing,
+        creator=make_search_credit_name('Story Editor'),
+    )
+
+    legacy_table = matched_credit_table(story_hits, target)
+    legacy = [legacy_table.render_matched_search(row.record)
+              for row in legacy_table.paginated_rows]
+    assert 'Story Editor' in legacy[0] and 'Story Editor' not in legacy[1]
+    assert all('Issue Editing' in html and '(Editor role, house name)' in html
+               for html in legacy)
+
+    table = matched_credit_table(story_hits, target)
+    table.before_render(RequestFactory().get('/'))
+    with CaptureQueriesContext(connection) as queries:
+        actual = [table.render_matched_search(row.record) for row in table.paginated_rows]
+    assert actual == legacy
+    assert len(queries) == 0
+
+
+@pytest.mark.parametrize('target', ['feature', 'characters:Batman'])
+def test_non_credit_targets_do_not_prefetch_creator_credits(story_hits, target):
+    table = matched_credit_table(story_hits, target)
+
+    with CaptureQueriesContext(connection) as queries:
+        table.before_render(RequestFactory().get('/'))
+
+    assert len(queries) == 2
+    assert all('_credit' not in q['sql'] for q in queries)
 
 
 def test_missing_hits_are_not_removed_or_reordered(story_hits):
