@@ -129,6 +129,35 @@ def test_state_changes_at_the_same_moment(any_indexer, any_added_publisher,
 
 
 @pytest.mark.django_db
+def test_the_mentor_page_leads_to_the_changes_it_gave(any_country):
+    """
+    An editor who takes on a new indexer from the mentor page goes to
+    the changes under their review if they got changes of the indexer,
+    and back to the page they came from if there were none.
+    """
+    taking_on = _client(_editor('mentor', any_country))
+    mentee, changes = _new_indexer_with_pending('mentee', any_country)
+    page = reverse('mentor', kwargs={'user_id': mentee.id})
+
+    response = taking_on.post(page, HTTP_REFERER=page)
+
+    assert response.status_code == 302
+    assert response.url == reverse('reviewing')
+    for change in changes:
+        change.refresh_from_db()
+        assert change.state == states.REVIEWING
+
+    mentee = User.objects.create_user('no_changes', password='no_changes')
+    Indexer.objects.create(user=mentee, country=any_country, is_new=True)
+    page = reverse('mentor', kwargs={'user_id': mentee.id})
+
+    response = taking_on.post(page, HTTP_REFERER=page)
+
+    assert response.status_code == 302
+    assert response.url == page
+
+
+@pytest.mark.django_db
 def test_adding_points_leaves_the_other_columns(any_indexer):
     """
     Points are added to a row read earlier, which must not write back what
