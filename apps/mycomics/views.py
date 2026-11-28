@@ -1221,9 +1221,10 @@ def view_reading_order(request, reading_order_id):
                                   per_page=get_default_per_page(request),
                                   vars=vars)
     page_number = paginator.paginate(request).number
-    RequestConfig(request, paginate={"paginator_class": LazyPaginator,
-                                     'per_page': get_default_per_page(request),
-                                     'page': page_number}).configure(table)
+    # The page of the paginator above, as in generic_sortable_list.
+    RequestConfig(request, paginate=False).configure(table)
+    table.paginate(paginator_class=LazyPaginator,
+                   per_page=get_default_per_page(request), page=page_number)
 
     return render(request, READING_ORDER_TEMPLATE, vars)
 

@@ -44,12 +44,12 @@ def test_advanced_issue_page_uses_only_one_exact_count(client):
     matching = list(Issue.objects.filter(series=series, deleted=False)
                     .order_by('sort_code'))
 
-    # Keep the existing table behavior for an out-of-range request: the
-    # header's paginator clamps to page two, while the table falls back
-    # to page one. The count reuse does not change either paginator.
+    # An out-of-range request shows the last page: the header's paginator
+    # clamps to page two and the table shows the rows of that page. The
+    # count reuse does not change either paginator.
     for requested_page, visible, absent in (
         (2, matching[-2:], matching[-3]),
-        (99, matching[:100], matching[-1]),
+        (99, matching[-2:], matching[-3]),
     ):
         with CaptureQueriesContext(connection) as captured:
             response = client.get(PROCESS, {

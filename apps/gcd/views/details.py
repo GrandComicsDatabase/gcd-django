@@ -200,9 +200,11 @@ def generic_sortable_list(request, items, table, template, context,
     request_get = request.GET.copy()
     request_get.pop('page', None)
     query_string = request_get.urlencode()
-    RequestConfig(request, paginate={"paginator_class": LazyPaginator,
-                                     'per_page': per_page,
-                                     'page': page_number}).configure(table)
+    # The table shows the page of the paginator above, which moves a page
+    # past the end to the last one; RequestConfig would take ?page as is.
+    RequestConfig(request, paginate=False).configure(table)
+    table.paginate(paginator_class=LazyPaginator, per_page=per_page,
+                   page=page_number)
     export_format = request.GET.get("_export", None)
     if TableExport.is_valid_format(export_format):
         if request.user.is_authenticated:
