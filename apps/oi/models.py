@@ -2282,6 +2282,14 @@ class Revision(models.Model):
             self._post_rev = self.next_revision
         return self._post_rev
 
+    def cover_boxes_changed(self):
+        """
+        Whether the compare shows the table of changed boxes of characters
+        on covers. Derived classes with boxes override it; by default
+        there are none.
+        """
+        return False
+
     def compare_changes(self, compare_revision=None):
         """
         Set up the 'changed' property so that it can be accessed conveniently
@@ -2470,14 +2478,6 @@ class Revision(models.Model):
 
     def has_keywords(self):
         return self.keywords != ''
-
-    def cover_boxes_changed(self):
-        """
-        Whether the compare shows the table of changed boxes of characters
-        on covers. Derived classes with boxes override it; by default
-        there are none.
-        """
-        return False
 
 
 class OngoingReservation(models.Model):
