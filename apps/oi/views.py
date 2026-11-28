@@ -2549,45 +2549,40 @@ def add_series(request, publisher_id):
         return render_error(request, REACHED_CHANGE_LIMIT)
 
     # Process add form if this is a POST.
-    try:
-        publisher = Publisher.objects.get(id=publisher_id)
-        if publisher.deleted or publisher.pending_deletion():
-            return render_error(
-              request, 'Cannot add series '
-              'since "%s" is deleted or pending deletion.' % publisher)
-
-        if request.method != 'POST':
-            initial = {}
-            initial['country'] = publisher.country.id
-            # TODO: make these using same code as get_blank_values
-            initial['has_barcode'] = True
-            initial['has_isbn'] = True
-            initial['is_comics_publication'] = True
-            form = get_series_revision_form(publisher,
-                                            user=request.user)(initial=initial)
-            return _display_add_series_form(request, publisher, form)
-
-        if 'cancel' in request.POST:
-            return HttpResponseRedirect(urlresolvers.reverse(
-              'show_publisher',
-              kwargs={'publisher_id': publisher_id}))
-
-        form = get_series_revision_form(publisher,
-                                        user=request.user)(request.POST)
-        if not form.is_valid():
-            return _display_add_series_form(request, publisher, form)
-
-        changeset = Changeset(indexer=request.user, state=states.OPEN,
-                              change_type=CTYPES['series'])
-        changeset.save()
-        revision = form.save(commit=False)
-        revision.save_added_revision(changeset=changeset,
-                                     publisher=publisher)
-        return submit(request, changeset.id)
-
-    except (Publisher.DoesNotExist, Publisher.MultipleObjectsReturned):
+    publisher = get_object_or_404(Publisher, id=publisher_id)
+    if publisher.deleted or publisher.pending_deletion():
         return render_error(
-          request, 'Could not find publisher for id %d' % publisher_id)
+          request, 'Cannot add series '
+          'since "%s" is deleted or pending deletion.' % publisher)
+
+    if request.method != 'POST':
+        initial = {}
+        initial['country'] = publisher.country.id
+        # TODO: make these using same code as get_blank_values
+        initial['has_barcode'] = True
+        initial['has_isbn'] = True
+        initial['is_comics_publication'] = True
+        form = get_series_revision_form(publisher,
+                                        user=request.user)(initial=initial)
+        return _display_add_series_form(request, publisher, form)
+
+    if 'cancel' in request.POST:
+        return HttpResponseRedirect(urlresolvers.reverse(
+          'show_publisher',
+          kwargs={'publisher_id': publisher_id}))
+
+    form = get_series_revision_form(publisher,
+                                    user=request.user)(request.POST)
+    if not form.is_valid():
+        return _display_add_series_form(request, publisher, form)
+
+    changeset = Changeset(indexer=request.user, state=states.OPEN,
+                          change_type=CTYPES['series'])
+    changeset.save()
+    revision = form.save(commit=False)
+    revision.save_added_revision(changeset=changeset,
+                                 publisher=publisher)
+    return submit(request, changeset.id)
 
 
 def _display_add_series_form(request, publisher, form):

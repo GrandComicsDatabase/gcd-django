@@ -18,13 +18,11 @@ def logged_in(client, any_indexer):
 
 @pytest.mark.django_db
 def test_add_series_to_an_unknown_publisher(logged_in):
-    """Adding a series to a publisher that does not exist shows an error."""
+    """Adding a series to a publisher that does not exist finds nothing."""
     response = logged_in.get(reverse('add_series',
-                                     kwargs={'publisher_id': 999999}),
-                             follow=True)
+                                     kwargs={'publisher_id': 999999}))
 
-    assert 'Could not find publisher for id 999999' in \
-        response.content.decode()
+    assert response.status_code == 404
 
 
 @pytest.mark.django_db
