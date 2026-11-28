@@ -989,15 +989,23 @@ def add_series_issues_to_collection(request, series_id):
             for chunk in request.FILES['import_my_issues_to_series'].chunks():
                 os.write(tmpfile_handle, chunk)
             os.close(tmpfile_handle)
-            tmpfile = open(tmpfile_name)
+            tmpfile = open(tmpfile_name, encoding='utf-8')
             issue_numbers = []
-            for line in tmpfile:
-                issue_numbers.append(line.strip(' \n').lstrip('#'))
+            try:
+                for line in tmpfile:
+                    issue_numbers.append(line.strip(' \n').lstrip('#'))
+            except UnicodeDecodeError:
+                messages.error(request, _('The file could not be read. Please'
+                                          ' upload a text file in UTF-8 with'
+                                          ' one issue number per line.'))
+                return HttpResponseRedirect(urlresolvers.reverse(
+                  'show_series', kwargs={'series_id': series_id}))
+            finally:
+                tmpfile.close()
+                os.remove(tmpfile_name)
             issues = Issue.objects.filter(series__id=series_id,
                                           number__in=issue_numbers)
             issues = issues.distinct()
-            tmpfile.close()
-            os.remove(tmpfile_name)
         elif 'which_issues' in request.GET:
             # allow user to choose which issues to add to selected collection
             if request.GET['which_issues'] == 'base_issues':

@@ -1,4 +1,6 @@
 """Import Issues From File on the page of a series."""
+import tempfile
+
 import pytest
 from django.contrib.auth.models import User
 from django.contrib.messages import get_messages
@@ -9,6 +11,9 @@ from apps.gcd.models import Issue, Publisher, Series
 from apps.indexer.models import Indexer
 from apps.mycomics.models import Collector, ConditionGradeScale
 from apps.stddata.models import Country, Language
+
+UNREADABLE = ('The file could not be read. Please upload a text file in'
+              ' UTF-8 with one issue number per line.')
 
 
 @pytest.fixture
@@ -79,3 +84,30 @@ def test_import_of_unknown_numbers_goes_back_to_the_series(client, series,
     assert [str(message) for message in
             get_messages(response.wsgi_request)] == \
         ['no corresponding issues found']
+
+
+def test_import_of_a_file_not_in_utf8_goes_back_with_an_error(client, series,
+                                                              collector):
+    """A file that is not UTF-8 text leads back to the series, with why."""
+    client.force_login(collector)
+
+    response = _import(client, series, '1\n2\n'.encode('utf-16'))
+
+    assert response.status_code == 302
+    assert response['Location'] == reverse(
+      'show_series', kwargs={'series_id': series.id})
+    assert [str(message) for message in
+            get_messages(response.wsgi_request)] == [UNREADABLE]
+
+
+@pytest.mark.parametrize('encoding', ['utf-8', 'utf-16'])
+def test_import_removes_its_copy_of_the_file(client, series, collector,
+                                             tmp_path, monkeypatch, encoding):
+    """The copy of the upload is removed, whether it could be read or not."""
+    monkeypatch.setattr(tempfile, 'tempdir', str(tmp_path))
+    client.force_login(collector)
+    client.raise_request_exception = False
+
+    _import(client, series, '1\n2\n'.encode(encoding))
+
+    assert list(tmp_path.iterdir()) == []
