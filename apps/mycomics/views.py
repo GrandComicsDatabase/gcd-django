@@ -3,6 +3,7 @@ import tempfile
 import chardet
 
 from datetime import datetime
+from functools import wraps
 
 from django.contrib.auth.decorators import login_required
 from django.contrib import messages
@@ -23,7 +24,8 @@ import csv
 
 from apps.indexer.views import render_error, ErrorWithMessage
 from apps.gcd.models import Issue, Series, StoryArc
-from apps.gcd.models.issue import ReadingOrderItemCoverTable
+from apps.gcd.models.issue import CollectionItemCoverTable, \
+                                  ReadingOrderItemCoverTable
 from apps.gcd.views import ResponsePaginator, paginate_response
 from apps.gcd.views.details import do_on_sale_weekly, TW_SORT_GRID_TEMPLATE
 from apps.gcd.templatetags.credits import show_keywords_comma
@@ -46,10 +48,9 @@ from apps.mycomics.models import Collection, CollectionItem, Subscription, \
 from django.utils.translation import gettext as _
 
 INDEX_TEMPLATE = 'mycomics/index.html'
-COLLECTION_TEMPLATE = 'mycomics/collection.html'
+COLLECTION_TEMPLATE = 'mycomics/tw_collection.html'
 COLLECTION_SERIES_TEMPLATE = 'mycomics/collection_series.html'
 COLLECTION_LIST_TEMPLATE = 'mycomics/collections.html'
-GENERIC_FORM_TEMPLATE = 'mycomics/generic_edit_form.html'
 TW_GENERIC_FORM_TEMPLATE = 'mycomics/tw_generic_edit_form.html'
 COLLECTION_ITEM_TEMPLATE = 'mycomics/collection_item.html'
 COLLECTION_SUBSCRIPTIONS_TEMPLATE = 'mycomics/collection_subscriptions.html'
@@ -72,6 +73,23 @@ def get_default_per_page(request):
       request.user.indexer.items_per_page > 0:
         return request.user.indexer.items_per_page
     return DEFAULT_PER_PAGE
+
+
+def htmx_redirect(view):
+    """
+    Lets a request sent by htmx follow the redirect of the view: htmx gets
+    the address in the HX-Redirect header and loads that page in full.
+    """
+    @wraps(view)
+    def wrapper(request, *args, **kwargs):
+        response = view(request, *args, **kwargs)
+        if request.headers.get('HX-Request') and \
+           isinstance(response, HttpResponseRedirect):
+            htmx_response = HttpResponse()
+            htmx_response['HX-Redirect'] = response['Location']
+            return htmx_response
+        return response
+    return wrapper
 
 
 def index(request):
@@ -145,9 +163,11 @@ def view_collection(request, collection_id):
        collection.collector == request.user.collector:
         locations = request.user.collector.location_set.all()
         purchase_locations = request.user.collector.purchaselocation_set.all()
+        csrf_token = csrf.get_token(request)
     else:
         locations = None
         purchase_locations = None
+        csrf_token = None
     f = CollectionItemFilter(request.GET, queryset=items,
                              collection=collection, publishers=publishers,
                              series=series, locations=locations,
@@ -156,7 +176,7 @@ def view_collection(request, collection_id):
     paginator = ResponsePaginator(f.qs, vars=vars,
                                   per_page=get_default_per_page(request),
                                   alpha=True)
-    paginator.paginate(request)
+    page_number = paginator.paginate(request).number
     get_copy = request.GET.copy()
     get_copy.pop('page', None)
     if get_copy:
@@ -164,6 +184,19 @@ def view_collection(request, collection_id):
     else:
         extra_query_string = ''
     vars['extra_query_string'] = extra_query_string
+    vars['query_string'] = get_copy.urlencode()
+    vars['search_inside_url'] = urlresolvers.reverse(
+        "advanced_search") + \
+        "?target=issue&in_collection=%s" \
+        "&in_selected_collection=on" % collection_id
+    table = CollectionItemCoverTable(f.qs,
+                                     template_name=TW_SORT_GRID_TEMPLATE,
+                                     collection=collection,
+                                     csrf_token=csrf_token)
+    RequestConfig(request, paginate={'paginator_class': LazyPaginator,
+                                     'per_page': get_default_per_page(request),
+                                     'page': page_number}).configure(table)
+    vars['table'] = table
 
     return render(request, COLLECTION_TEMPLATE, vars)
 
@@ -224,6 +257,8 @@ def edit_collection(request, collection_id=None):
     else:
         collection = Collection(collector=request.user.collector)
 
+    if 'cancel' in request.POST:
+        return HttpResponseRedirect(urlresolvers.reverse('collections_list'))
     if request.method == 'POST':
         form = CollectionForm(request.POST, instance=collection)
         if form.is_valid():
@@ -235,9 +270,9 @@ def edit_collection(request, collection_id=None):
     else:
         form = CollectionForm(instance=collection)
 
-    return render(request, GENERIC_FORM_TEMPLATE, {'form': form,
-                                                   'heading':
-                                                   'Editing Collection'})
+    return render(request, TW_GENERIC_FORM_TEMPLATE, {'form': form,
+                                                      'heading':
+                                                      'Editing Collection'})
 
 
 @login_required
@@ -357,6 +392,7 @@ def get_collection_for_owner(request, collection_id):
 
 
 @login_required
+@htmx_redirect
 def delete_item(request, item_id, collection_id):
     if request.method != 'POST':
         raise ErrorWithMessage("This page may only be accessed through the "
@@ -646,6 +682,12 @@ def edit_collection_items(request, collection_id):
     else:
         extra_query_string = ''
 
+    collection_url = '%s?page=1%s' % (
+      urlresolvers.reverse('view_collection',
+                           kwargs={'collection_id': collection_id}),
+      extra_query_string)
+    if 'cancel' in request.POST:
+        return HttpResponseRedirect(collection_url)
     if request.method == 'POST':
         edit_form = CollectionItemsForm(collector,
                                         request.POST,
@@ -684,10 +726,7 @@ def edit_collection_items(request, collection_id):
                 item.save()
 
             messages.success(request, _('Items saved.'))
-            return HttpResponseRedirect(urlresolvers.reverse(
-              'view_collection',
-              kwargs={'collection_id': collection_id}) +
-              "?page=%d%s" % (1, extra_query_string))
+            return HttpResponseRedirect(collection_url)
         else:
             messages.error(request, _('Some data was entered incorrectly.'))
     else:
@@ -703,10 +742,10 @@ def edit_collection_items(request, collection_id):
                 'changing it will <b>override</b> the value for all ' \
                 'selected items.' % (items.count(), collection.name)
 
-    return render(request, GENERIC_FORM_TEMPLATE, {'form': edit_form,
-                                                   'help_text': help_text,
-                                                   'heading':
-                                                   'Editing Collection Items'})
+    return render(request, TW_GENERIC_FORM_TEMPLATE,
+                  {'form': edit_form,
+                   'help_text': help_text,
+                   'heading': 'Editing Collection Items'})
 
 
 def create_collection_item(issue, collection):

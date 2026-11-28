@@ -10,6 +10,14 @@
   {% if help_text %}
     <p>{{ help_text|safe }}</p>
   {% endif %}
+  {% if messages %}
+<ul class="bg-red-100 rounded px-1 mt-1">
+    {% for message in messages %}
+  <li{% if message.tags %} class="{{ message.tags }}"{% endif %}>
+    {{ message }}</li>
+    {% endfor %}
+</ul>
+  {% endif %}
 
 <form action="" method="POST">
   {% csrf_token %}
@@ -38,13 +46,16 @@
     </tbody>
   </table>
 {% endif %}
-  <input class="btn-blue-editing inline" type="submit" name="cancel" value="{% trans 'Cancel' %}">
+  <input class="btn-blue-editing inline" type="submit" name="cancel"
+         value="{% trans 'Cancel' %}" formnovalidate>
   <input class="btn-blue-editing inline" type="submit" name="submit" value="{% trans 'Submit' %}">
 </form>
+{% if reading_order.id %}
 <script type='text/javascript' src="https://cdn.jsdelivr.net/npm/sortablejs@latest/Sortable.min.js"></script>
 <script type='text/javascript' src='{% static "js/oi/ordering.js" %}'></script>
 <script>
 const tbody = document.querySelector('#reorder_reading_list tbody');
 initializeSortableReorder(tbody, 'sequence_number');
 </script>
+{% endif %}
 {% endblock %}
