@@ -11,7 +11,7 @@ from stdnum import isbn as stdisbn
 from random import randint
 
 from django.db.models import Q, Count, Min, Case, When, Value, F, Exists, \
-                             OuterRef
+                             OuterRef, prefetch_related_objects
 from django.conf import settings
 from django.http import HttpResponseRedirect
 import django.urls as urlresolvers
@@ -1680,6 +1680,23 @@ class _AdvancedIssuePageData(TableQuerysetData):
         return [issues[issue_id] for issue_id in issue_ids]
 
 
+class AdvancedSearchIssueTable(IssuePublisherTable):
+    """Prepare display relations only for the visible HTML results."""
+
+    class Meta(IssuePublisherTable.Meta):
+        pass
+
+    def before_render(self, request):
+        super().before_render(request)
+        if hasattr(self, 'page'):
+            # The paginator has already materialized the visible Issue rows.
+            # Load countries without widening the DISTINCT search query.
+            prefetch_related_objects(
+                [row.record for row in self.paginated_rows],
+                'series__publisher__country',
+            )
+
+
 def process_advanced(request, export_csv=False):
     """
     Runs advanced searches.
@@ -1757,8 +1774,8 @@ def process_advanced(request, export_csv=False):
         table_items = items
         if '_export' not in request.GET and 'random_search' not in request.GET:
             table_items = _AdvancedIssuePageData(items)
-        table = IssuePublisherTable(table_items,
-                                    template_name=TW_SORT_TABLE_TEMPLATE)
+        table = AdvancedSearchIssueTable(table_items,
+                                         template_name=TW_SORT_TABLE_TEMPLATE)
         context['item_name'] = 'issue'
         if request.user.has_perm('indexer.can_reserve') and \
            not settings.MYCOMICS:
