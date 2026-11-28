@@ -989,15 +989,17 @@ def add_series_issues_to_collection(request, series_id):
             for chunk in request.FILES['import_my_issues_to_series'].chunks():
                 os.write(tmpfile_handle, chunk)
             os.close(tmpfile_handle)
-            tmpfile = open(tmpfile_name, encoding='utf-8')
+            with open(tmpfile_name, 'rb') as rawfile:
+                encoding = chardet.detect(rawfile.read())['encoding']
+            tmpfile = open(tmpfile_name, encoding=encoding)
             issue_numbers = []
             try:
                 for line in tmpfile:
                     issue_numbers.append(line.strip(' \n').lstrip('#'))
             except UnicodeDecodeError:
                 messages.error(request, _('The file could not be read. Please'
-                                          ' upload a text file in UTF-8 with'
-                                          ' one issue number per line.'))
+                                          ' upload a text file with one'
+                                          ' issue number per line.'))
                 return HttpResponseRedirect(urlresolvers.reverse(
                   'show_series', kwargs={'series_id': series_id}))
             finally:

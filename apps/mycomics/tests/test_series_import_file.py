@@ -12,8 +12,10 @@ from apps.indexer.models import Indexer
 from apps.mycomics.models import Collector, ConditionGradeScale
 from apps.stddata.models import Country, Language
 
-UNREADABLE = ('The file could not be read. Please upload a text file in'
-              ' UTF-8 with one issue number per line.')
+UNREADABLE = ('The file could not be read. Please upload a text file with'
+              ' one issue number per line.')
+# Bytes for which chardet finds no encoding and that are not UTF-8 either.
+UNDECODABLE = b'1\n\x81\x8d\x8f\x90\x9d\n'
 
 
 @pytest.fixture
@@ -86,12 +88,25 @@ def test_import_of_unknown_numbers_goes_back_to_the_series(client, series,
         ['no corresponding issues found']
 
 
-def test_import_of_a_file_not_in_utf8_goes_back_with_an_error(client, series,
-                                                              collector):
-    """A file that is not UTF-8 text leads back to the series, with why."""
+@pytest.mark.parametrize('encoding', ['utf-16', 'utf-8-sig'])
+def test_import_finds_the_encoding_of_the_file(client, series, collector,
+                                               encoding):
+    """A file in UTF-16 or with a byte order mark is read as well."""
     client.force_login(collector)
 
-    response = _import(client, series, '1\n2\n'.encode('utf-16'))
+    response = _import(client, series, '1\n#2\n99\n'.encode(encoding))
+
+    assert response.status_code == 200
+    assert {issue.number for issue in response.context['items']} == \
+        {'1', '2'}
+
+
+def test_import_of_an_unreadable_file_goes_back_with_an_error(client, series,
+                                                              collector):
+    """A file that cannot be read as text leads back to the series."""
+    client.force_login(collector)
+
+    response = _import(client, series, UNDECODABLE)
 
     assert response.status_code == 302
     assert response['Location'] == reverse(
@@ -100,14 +115,14 @@ def test_import_of_a_file_not_in_utf8_goes_back_with_an_error(client, series,
             get_messages(response.wsgi_request)] == [UNREADABLE]
 
 
-@pytest.mark.parametrize('encoding', ['utf-8', 'utf-16'])
+@pytest.mark.parametrize('content', [b'1\n2\n', UNDECODABLE])
 def test_import_removes_its_copy_of_the_file(client, series, collector,
-                                             tmp_path, monkeypatch, encoding):
+                                             tmp_path, monkeypatch, content):
     """The copy of the upload is removed, whether it could be read or not."""
     monkeypatch.setattr(tempfile, 'tempdir', str(tmp_path))
     client.force_login(collector)
     client.raise_request_exception = False
 
-    _import(client, series, '1\n2\n'.encode(encoding))
+    _import(client, series, content)
 
     assert list(tmp_path.iterdir()) == []
