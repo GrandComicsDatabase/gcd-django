@@ -11,6 +11,7 @@ import yaml
 from django.contrib.auth.models import Permission
 from django.contrib.messages.storage.fallback import FallbackStorage
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.http import Http404
 from django.test import RequestFactory
 
 from apps.gcd.models import (
@@ -881,3 +882,19 @@ def test_hand_written_yaml_is_imported(importer, credited_story):
     credit, = story_revision.story_credit_revisions.all()
     assert (credit.creator.name, credit.credit_type.name,
             credit.is_credited) == ('Jane Doe', 'script', True)
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('view', [import_export.import_issue_from_file,
+                                  import_export.import_sequences_from_file])
+def test_import_for_an_issue_not_in_the_change(importer, any_added_issue,
+                                               view):
+    """An import for an issue without a revision in the change finds
+    nothing."""
+    changeset = Changeset.objects.create(indexer=importer, state=states.OPEN,
+                                         change_type=CTYPES['issue'])
+    request = _request(importer, 'post', {
+      'flatfile': SimpleUploadedFile('issue.csv', b''), 'csv': '1'})
+
+    with pytest.raises(Http404):
+        view(request, any_added_issue.id, changeset.id)

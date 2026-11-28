@@ -292,12 +292,8 @@ def import_issue_from_file(request, issue_id, changeset_id, use_csv=False):
     changeset_url = urlresolvers.reverse('edit', kwargs={'id': changeset.id})
     if request.method != 'POST' or 'flatfile' not in request.FILES:
         return HttpResponseRedirect(changeset_url)
-    try:
-        issue_revision = changeset.issuerevisions.get(issue=issue_id)
-    except IssueRevision.DoesNotExist:
-        return render_error(
-          request, 'Could not find issue for id %s and changeset %s'
-          % (issue_id, changeset_id))
+    issue_revision = get_object_or_404(changeset.issuerevisions,
+                                       issue=issue_id)
     if StoryRevision.objects.filter(changeset=changeset).count():
         return render_error(
           request,
@@ -329,12 +325,8 @@ def import_sequences_from_file(request, issue_id, changeset_id, use_csv=False):
     changeset_url = urlresolvers.reverse('edit', kwargs={'id': changeset.id})
     if request.method != 'POST' or 'flatfile' not in request.FILES:
         return HttpResponseRedirect(changeset_url)
-    try:
-        issue_revision = changeset.issuerevisions.get(issue=issue_id)
-    except IssueRevision.DoesNotExist:
-        return render_error(
-          request, 'Could not find issue for id %s and changeset %s'
-          % (issue_id, changeset_id))
+    issue_revision = get_object_or_404(changeset.issuerevisions,
+                                       issue=issue_id)
     try:
         records = _read_records(request.FILES['flatfile'],
                                 _file_format(request), sequences_only=True)
