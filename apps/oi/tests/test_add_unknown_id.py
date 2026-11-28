@@ -28,27 +28,18 @@ def test_add_series_to_an_unknown_publisher(logged_in):
 
 
 @pytest.mark.django_db
+@pytest.mark.parametrize('button', [None, 'copy', 'copy_cover'])
 def test_add_sequence_to_an_unknown_issue_revision(logged_in,
-                                                   any_editing_changeset):
-    """Adding a sequence to a revision not in the change shows an error."""
+                                                   any_editing_changeset,
+                                                   button):
+    """Adding or copying a sequence to a revision not in the change finds
+    nothing."""
+    query = {'added_sequence_number': '1'}
+    if button:
+        query[button] = '1'
     response = logged_in.get(
       reverse('add_story', kwargs={'issue_revision_id': 999999,
                                    'changeset_id': any_editing_changeset.id}),
-      follow=True)
-
-    assert 'Could not find issue revision for id 999999' in \
-        response.content.decode()
-
-
-@pytest.mark.django_db
-@pytest.mark.parametrize('button', ['copy', 'copy_cover'])
-def test_copy_sequence_to_an_unknown_issue_revision(logged_in,
-                                                    any_editing_changeset,
-                                                    button):
-    """The copy buttons with a revision not in the change find nothing."""
-    response = logged_in.get(
-      reverse('add_story', kwargs={'issue_revision_id': 999999,
-                                   'changeset_id': any_editing_changeset.id}),
-      {button: '1', 'added_sequence_number': '1'})
+      query)
 
     assert response.status_code == 404

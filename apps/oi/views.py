@@ -3790,10 +3790,10 @@ def add_story(request, issue_revision_id, changeset_id):
     if request.user != changeset.indexer:
         return render_error(
           request, 'Only the reservation holder may add stories.')
+    issue_revision = get_object_or_404(changeset.issuerevisions,
+                                       id=issue_revision_id)
     # check if this is a request to add a copy of a sequence
     if 'copy' in request.GET or 'copy_cover' in request.GET:
-        issue_revision = get_object_or_404(changeset.issuerevisions,
-                                           id=issue_revision_id)
         seq = request.GET.get('added_sequence_number')
         initial = _get_initial_add_story_data(request, issue_revision, seq)
         if 'copy_cover' in request.GET:
@@ -3810,7 +3810,6 @@ def add_story(request, issue_revision_id, changeset_id):
 
     # Process add form if this is a POST.
     try:
-        issue_revision = changeset.issuerevisions.get(id=issue_revision_id)
         issue = issue_revision.issue
         if issue_revision.variant_of and \
            issue_revision.active_stories().count():
@@ -3932,11 +3931,6 @@ def add_story(request, issue_revision_id, changeset_id):
 
     except ViewTerminationError as vte:
         return vte.response
-
-    except (IssueRevision.DoesNotExist, IssueRevision.MultipleObjectsReturned):
-        return render_error(
-          request,
-          'Could not find issue revision for id %d' % issue_revision_id)
 
 
 def _get_initial_add_story_data(request, issue_revision, seq):
