@@ -1431,9 +1431,19 @@ class HaystackStoryTable(tables.Table):
                                      empty_values=('9999-99-99'))
 
     def _story_queryset_for_page(self, queryset):
+        from .issue import PublisherCodeNumber
+
+        # Match Issue._descriptor_addon: all type-1 rows, including deleted
+        # ones, count toward the exactly-one rule for the issue label.
+        publisher_codes = PublisherCodeNumber.objects.filter(
+            number_type_id=1,
+        ).only('issue_id', 'number')
         return queryset.select_related(
             'type', 'issue__series__publisher__country',
-        ).prefetch_related('feature_name')
+        ).prefetch_related('feature_name', models.Prefetch(
+            'issue__code_number', queryset=publisher_codes,
+            to_attr='_story_search_publisher_codes',
+        ))
 
     def before_render(self, request):
         super().before_render(request)

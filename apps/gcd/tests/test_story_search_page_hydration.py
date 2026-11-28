@@ -11,9 +11,9 @@ from django_tables2.paginators import LazyPaginator
 from haystack.models import SearchResult
 
 from apps.gcd.models import (
-    Creator, CreatorNameDetail, CreditType, Feature, FeatureNameDetail,
-    FeatureType, Issue, IssueCredit, NameType, Publisher, Series, Story,
-    StoryCredit, StoryType,
+    CodeNumberType, Creator, CreatorNameDetail, CreditType, Feature,
+    FeatureNameDetail, FeatureType, Issue, IssueCredit, NameType, Publisher,
+    PublisherCodeNumber, Series, Story, StoryCredit, StoryType,
 )
 from apps.gcd.models.creator import NAME_TYPES
 from apps.gcd.models.story import CREDIT_TYPES, HaystackMatchedStoryTable, HaystackStoryTable
@@ -43,6 +43,12 @@ def story_hits(db):
             for story in reversed(stories)]
 
 
+def assert_in_scope(query, column, ids):
+    sql = query['sql'].replace('`', '').replace('"', '')
+    scope = re.search(rf'\b{re.escape(column)}\s+IN\s*\(([\d, ]+)\)', sql, re.I)
+    assert scope and sorted(map(int, scope[1].split(','))) == sorted(ids)
+
+
 @pytest.mark.parametrize('table_options', [{}, {'target': 'script'}],
                          ids=['title', 'matched-credit'])
 def test_batches_only_visible_hits_and_their_display_relations(story_hits,
@@ -65,14 +71,17 @@ def test_batches_only_visible_hits_and_their_display_relations(story_hits,
             assert story.issue.series.publisher.country.code == 'xy'
 
     visible_ids = {int(hit.pk) for hit in visible}
-    columns = ('gcd_story.id', 'gcd_story_feature_name.story_id')
+    issue_ids = {hit.object.issue_id for hit in visible}
+    scopes = [
+        ('gcd_story.id', visible_ids),
+        ('gcd_story_feature_name.story_id', visible_ids),
+        ('gcd_issue_code_number.issue_id', issue_ids),
+    ]
     if table_options:
-        columns += ('gcd_story_credit.story_id',)
-    assert len(queries) == len(columns)
-    for query, column in zip(queries, columns):
-        sql = query['sql'].replace('`', '').replace('"', '')
-        scope = re.search(rf'\b{re.escape(column)}\s+IN\s*\(([\d, ]+)\)', sql, re.I)
-        assert scope and set(map(int, scope[1].split(','))) == visible_ids
+        scopes.append(('gcd_story_credit.story_id', visible_ids))
+    assert len(queries) == len(scopes)
+    for query, (column, ids) in zip(queries, scopes):
+        assert_in_scope(query, column, ids)
 
 
 def test_visible_feature_batch_preserves_rendering_without_per_row_queries(story_hits):
@@ -223,8 +232,74 @@ def test_non_credit_targets_do_not_prefetch_creator_credits(story_hits, target):
     with CaptureQueriesContext(connection) as queries:
         table.before_render(RequestFactory().get('/'))
 
-    assert len(queries) == 2
+    assert len(queries) == 3
     assert all('_credit' not in q['sql'] for q in queries)
+
+
+def test_publisher_code_batch_preserves_visible_issue_links(story_hits):
+    example = story_hits[0].object
+    base = example.issue
+    publisher_code, _ = CodeNumberType.objects.get_or_create(
+        pk=1, defaults={'name': 'Story search publisher code'},
+    )
+    other_code = CodeNumberType.objects.create(name='Story search other code')
+    PublisherCodeNumber.objects.create(issue=base, number_type=publisher_code,
+                                       number='Base issue code')
+
+    def labeled_issue(number, label, codes=(), **fields):
+        sort_code = fields.pop('sort_code', int(number))
+        issue = Issue.objects.create(series=base.series, number=number,
+                                     sort_code=sort_code, **fields)
+        for code, deleted in codes:
+            PublisherCodeNumber.objects.create(issue=issue, number_type=publisher_code,
+                                               number=code, deleted=deleted)
+        return issue, label
+
+    no_publisher = labeled_issue('2', '#2')
+    single = labeled_issue('3', '#3 (A-03)', [('A-03', False)])
+    for issue, _ in (no_publisher, single):
+        PublisherCodeNumber.objects.create(issue=issue, number_type=other_code,
+                                           number='Different code type')
+
+    visible = [
+        no_publisher,
+        single,
+        labeled_issue('4', '#4', [('First code', False), ('Second code', False)]),
+        labeled_issue('5', '#5', [('Live code', False), ('Deleted duplicate', True)]),
+        labeled_issue('6', '#6 (Deleted only)', [('Deleted only', True)]),
+        labeled_issue('7', '#7 ()', [('', False)]),
+        labeled_issue('1', '#1 [Cover B] (Variant code)', [('Variant code', False)],
+                      sort_code=8, variant_of=base, variant_name='Cover B'),
+        labeled_issue('1', '#1 [unnamed variant]', sort_code=9, variant_of=base),
+        single,
+    ]
+    offpage = labeled_issue('99', '#99 (Off page)', [('Off page', False)])
+    hits = []
+    for sequence, (issue, _) in enumerate([*visible, offpage]):
+        story = Story.objects.create(issue=issue, type=example.type,
+                                     sequence_number=sequence)
+        hits.append(SearchResult('gcd', 'story', str(story.pk), score=1))
+    table = HaystackStoryTable(hits)
+    table.paginate(paginator_class=LazyPaginator, per_page=len(visible), page=1)
+
+    legacy_links = []
+    for issue, label in visible:
+        fresh = Issue.objects.get(pk=issue.pk)
+        assert fresh.display_full_descriptor == label
+        legacy_links.append(fresh.show_series_and_issue_link())
+
+    with CaptureQueriesContext(connection) as hydration_queries:
+        table.before_render(RequestFactory().get('/'))
+    with CaptureQueriesContext(connection) as render_queries:
+        visible_issues = [row.record.object.issue for row in table.paginated_rows]
+        assert [issue.show_series_and_issue_link() for issue in visible_issues] == legacy_links
+        assert all('(' not in issue.issue_page_descriptor for issue in visible_issues)
+
+    code_reads = [q for q in hydration_queries if 'gcd_issue_code_number' in q['sql']]
+    assert len(code_reads) == 1
+    assert_in_scope(code_reads[0], 'gcd_issue_code_number.issue_id',
+                    {issue.pk for issue, _ in visible})
+    assert all('gcd_issue_code_number' not in q['sql'] for q in render_queries)
 
 
 def test_missing_hits_are_not_removed_or_reordered(story_hits):
