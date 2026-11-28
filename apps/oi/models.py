@@ -2327,6 +2327,15 @@ class Revision(models.Model):
                                                   StoryRevision]:
             self.is_changed = self.has_reprint_revisions()
 
+    def possible_duplicates(self):
+        """
+        What the compare page of an added object lists as its possible
+        duplicates: a heading, the existing objects and the revisions in
+        the queue that add the same. Derived classes override it; by
+        default there is nothing to list.
+        """
+        return '', [], []
+
     def _start_imp_sum(self):
         """
         Hook for subclasses to initialize state for an IMP calculation.
@@ -2460,15 +2469,6 @@ class Revision(models.Model):
 
     def has_keywords(self):
         return self.keywords != ''
-
-    def possible_duplicates(self):
-        """
-        What the compare page of an added object lists as its possible
-        duplicates: a heading, the existing objects and the revisions in
-        the queue that add the same. Derived classes override it; by
-        default there is nothing to list.
-        """
-        return '', [], []
 
 
 class OngoingReservation(models.Model):
