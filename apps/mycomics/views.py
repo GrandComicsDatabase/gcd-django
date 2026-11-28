@@ -498,26 +498,25 @@ def move_item(request, item_id, collection_id):
 def view_item(request, item_id, collection_id):
     collection = get_object_or_404(Collection, id=collection_id)
     collector = collection.collector
+    is_owner = request.user.is_authenticated and \
+        collector == request.user.collector
     share_key = ''
-    if request.user.is_authenticated and \
-       collector == request.user.collector:
-        item = get_item_for_collector(item_id, request.user.collector)
-    elif collection.public is True:
-        item = get_item_for_collector(item_id, collector)
-    elif 'key' in request.GET:
-        share_key = get_share_key(request, collection)
-        item = get_item_for_collector(item_id, collector)
-    elif not request.user.is_authenticated:
-        return redirect('%s?next=%s' % (settings.LOGIN_URL, request.path))
-    else:
-        raise PermissionDenied
+    # the owner, a public collection and the secret link show the item
+    if not is_owner and collection.public is not True:
+        if 'key' in request.GET:
+            share_key = get_share_key(request, collection)
+        elif not request.user.is_authenticated:
+            return redirect('%s?next=%s' % (settings.LOGIN_URL,
+                                            request.path))
+        else:
+            raise PermissionDenied
+    item = get_item_for_collector(item_id, collector)
 
     check_item_is_in_collection(request, item, collection)
 
     sell_date_form = None
     acquisition_date_form = None
-    if request.user.is_authenticated and \
-       collector == request.user.collector:
+    if is_owner:
         initial = {}
         if collector.default_currency:
             if not item.price_paid_currency:
