@@ -379,6 +379,45 @@ def test_preview_downloads_are_one_control(importer, story_with_characters,
         issue_revision.id)
 
 
+class _ImportButtonParser(HTMLParser):
+    """Reads the label and the classes of each Import Issues button."""
+
+    def __init__(self):
+        """Starts with no button found."""
+        super().__init__()
+        self.buttons = []
+
+    def handle_starttag(self, tag, attrs):
+        """A submit input labelled Import Issues is one button."""
+        attrs = dict(attrs)
+        if tag == 'input' and attrs.get('type') == 'submit' and \
+           attrs.get('value', '').startswith('Import Issues ('):
+            self.buttons.append((attrs['value'], attrs.get('class', '')))
+
+
+@pytest.mark.django_db
+def test_add_issues_import_buttons_share_one_width(importer,
+                                                    story_with_characters,
+                                                    client):
+    """
+    The Import Issues buttons of the one form of the Add Issues page,
+    one per format, have one fixed width: the same classes, a width among
+    them.
+    """
+    client.force_login(importer)
+    response = client.get(reverse('add_issues', kwargs={
+      'series_id': story_with_characters.issue.series_id}))
+    assert response.status_code == 200
+    parser = _ImportButtonParser()
+    parser.feed(response.content.decode())
+
+    assert [label for label, _ in parser.buttons] == [
+      'Import Issues (%s)' % name for name in ('TSV', 'CSV', 'JSON', 'YAML')]
+    class_lists = {class_list for _, class_list in parser.buttons}
+    assert len(class_lists) == 1
+    assert any(name.startswith('w-') for name in class_lists.pop().split())
+
+
 @pytest.mark.django_db
 def test_series_import_reads_format_1_0_variants(importer, credited_story):
     issue = credited_story.issue
