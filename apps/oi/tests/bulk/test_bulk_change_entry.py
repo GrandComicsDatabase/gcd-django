@@ -30,7 +30,7 @@ from apps.select.views import store_select_data
 
 SEARCH = {'target': 'issue', 'method': 'iexact', 'logic': 'False',
           'series': 'Series for Issues'}
-LINK = 'Use all objects of this list for a'
+LINK = 'Use this search result for a'
 
 
 @pytest.fixture
@@ -99,7 +99,10 @@ def test_fields_of_the_edit_form_have_a_policy():
 ])
 def test_link_on_a_list(client, settings, request, any_added_issue, user,
                         enabled, shown, legacy):
-    """Only an indexer who may reserve sees the link, and only if on."""
+    """
+    Only an indexer who may reserve sees the sentence of the search
+    result; its link starts a bulk change if on, the old one if off.
+    """
     settings.BULK_CHANGE_ENABLED = enabled
     if user != 'anonymous':
         client.force_login(request.getfixturevalue(user))
@@ -107,18 +110,19 @@ def test_link_on_a_list(client, settings, request, any_added_issue, user,
     response = client.get(reverse('process_advanced_search'), SEARCH)
 
     content = response.content.decode()
-    assert (LINK in content) is shown
+    assert (LINK in content) is (shown or legacy)
     assert ('_export=bulk' in content) is shown
     assert (reverse('edit_issues_in_bulk') in content) is legacy
 
 
 @pytest.mark.django_db
-def test_link_is_one_button_above_the_list(client, settings,
-                                           reserving_indexer,
-                                           any_added_issue):
+def test_link_is_the_sentence_of_the_search_result(client, settings,
+                                                   reserving_indexer,
+                                                   any_added_issue):
     """
-    The list shows the link once, above its rows, as a button that
-    holds the whole sentence.
+    With bulk changes on, the search result keeps its sentence for a bulk
+    change, in its place above the rows, and only its link changes: no
+    button is added.
     """
     settings.BULK_CHANGE_ENABLED = True
     client.force_login(reserving_indexer)
@@ -127,11 +131,15 @@ def test_link_is_one_button_above_the_list(client, settings,
                          SEARCH).content.decode()
 
     at = content.index('_export=bulk')
-    link = content[content.rindex('<a ', 0, at):content.index('</a>', at)]
+    start = content.rindex('<a ', 0, at)
+    end = content.index('</a>', at) + len('</a>.')
+    sentence = content[content.rindex(LINK, 0, start):end]
     assert content.count('_export=bulk') == 1
+    assert content.count(LINK) == 1
     assert at < content.index('sortable_heading')
-    assert 'class="btn-blue-editing inline-block visited:text-black"' in link
-    assert ' '.join(strip_tags(link).split()) == LINK + ' bulk change'
+    assert ' '.join(strip_tags(sentence).split()) == LINK + ' bulk change.'
+    assert 'class=' not in content[start:end]
+    assert 'Use all objects' not in content
 
 
 @pytest.mark.django_db
@@ -210,15 +218,13 @@ def test_entry_needs_a_list_of_issues(settings, reserving_indexer,
 
 
 @pytest.mark.django_db
-@pytest.mark.parametrize('no_export, no_bulk_edit, empty, shown', [
-    (False, False, False, True), (True, False, False, False),
-    (False, True, False, False), (False, False, True, False)])
-def test_link_needs_an_exportable_list_with_objects(
-      settings, reserving_indexer, approved_issues, no_export, no_bulk_edit,
-      empty, shown):
+@pytest.mark.parametrize('bulk_edit, empty, shown', [
+    (True, False, True), (False, False, False), (True, True, False)])
+def test_link_needs_the_sentence_and_a_list_with_objects(
+      settings, reserving_indexer, approved_issues, bulk_edit, empty, shown):
     """
-    A list without downloads, one that its page keeps from bulk edits, or
-    one without objects has no link.
+    Only a list whose page offers the sentence for a bulk change, as the
+    search result of issues does, and that has objects, gets the link.
     """
     settings.BULK_CHANGE_ENABLED = True
     request = RequestFactory().get('/list/')
@@ -226,14 +232,40 @@ def test_link_needs_an_exportable_list_with_objects(
     items = Issue.objects.none() if empty else Issue.objects.all()
     table = IssuePublisherTable(items,
                                 template_name=TW_SORT_TABLE_TEMPLATE)
-    table.no_export = no_export
+    context = {'item_name': 'issue', 'plural_suffix': 's'}
+    if bulk_edit:
+        context['bulk_edit'] = reverse('edit_issues_in_bulk')
 
     generic_sortable_list(request, items, table,
                           'gcd/search/tw_generic_list_sortable.html',
-                          {'item_name': 'issue', 'plural_suffix': 's',
-                           'no_bulk_edit': no_bulk_edit})
+                          context)
 
     assert table.bulk_change is shown
+
+
+@pytest.mark.django_db
+def test_no_entry_from_another_list_of_issues(client, settings,
+                                              reserving_indexer,
+                                              approved_issues):
+    """
+    The issues of a series, a list without the sentence, show no link,
+    and their address with _export=bulk shows the list and starts no bulk
+    change.
+    """
+    settings.BULK_CHANGE_ENABLED = True
+    client.force_login(reserving_indexer)
+    url = reverse('series_details',
+                  kwargs={'series_id': approved_issues[0].series_id})
+
+    content = client.get(url).content.decode()
+    export = client.get(url, {'_export': 'bulk'})
+
+    assert 'sortable_heading' in content
+    assert '_export=bulk' not in content
+    assert LINK not in content
+    assert 'Use all objects' not in content
+    assert export.status_code == 200
+    assert bulk.SELECTION_KEY not in client.session
 
 
 @pytest.mark.django_db
@@ -301,13 +333,15 @@ def test_a_list_address_keeps_its_escapes(client, settings,
     a path, so %3A comes back as the same address with a plain colon.
     """
     settings.BULK_CHANGE_ENABLED = True
-    Issue.objects.filter(id__in=[issue.id for issue in approved_issues]) \
-                 .update(barcode='9781234567897')
     client.force_login(reserving_indexer)
     path = '/barcode/9781234567897/sort/alpha%0ACheckpoint%3A%20never%0Ax/'
     kept = '/barcode/9781234567897/sort/alpha%0ACheckpoint:%20never%0Ax/'
+    request = RequestFactory().get(path, {'_export': 'bulk'})
+    request.user = reserving_indexer
+    request.session = client.session
 
-    response = client.get(path + '?_export=bulk')
+    response = bulk.start_from_list(request, Issue.objects.all())
+    request.session.save()
     page = client.get(response['Location'])
 
     source = client.session[bulk.SELECTION_KEY]['source']
