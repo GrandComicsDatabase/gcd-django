@@ -100,6 +100,10 @@ def test_title_has_title_case_button(indexer_client, any_edit_story_rev,
     assert re.search(
       r'<button type="button" [^>]*'
       r'onclick="titleCaseField\(this\.parentElement\.control\)"', label)
+    # behind the field name, as To Official in the creator tab: the name,
+    # its colon, then the button, and no colon after the button
+    assert re.match(r'\s*Title: <br class="max-sm:hidden"><button ', label)
+    assert re.search(r'</button>(\s*<a [^>]*>\[\?\]</a>)?\s*$', label)
     # the rule of the button comes from a static script
     assert 'src="/static/js/oi/title_case.js"' in page
     # only the title has it: the feature keeps the spelling it is given
