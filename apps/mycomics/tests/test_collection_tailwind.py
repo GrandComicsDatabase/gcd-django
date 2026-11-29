@@ -92,28 +92,33 @@ def _page(response):
 
 
 def _templates(response):
+    """The names of the templates that built the response."""
     return {template.name for template in response.templates}
 
 
 class _Buttons(HTMLParser):
     """Collects the attributes of the buttons that post with htmx."""
     def __init__(self):
+        """Starts with no buttons."""
         super().__init__()
         self.buttons = []
 
     def handle_starttag(self, tag, attrs):
+        """Keeps the attributes of an element that posts with htmx."""
         attrs = dict(attrs)
         if 'hx-post' in attrs:
             self.buttons.append(attrs)
 
 
 def _htmx_buttons(response):
+    """The attributes of the elements of the page that post with htmx."""
     parser = _Buttons()
     parser.feed(response.content.decode())
     return parser.buttons
 
 
 def _view(client, site, user, query=''):
+    """The response to the collection page, as the user gets it."""
     return _get(client, user, 'view_collection', query,
                 collection_id=site['collection'].id)
 

@@ -941,6 +941,10 @@ class CollectionItemCoverTable(IssueCoverTable):
                                 orderable=False)
 
     def __init__(self, *args, **kwargs):
+        """
+        Takes the collection and the CSRF token of its owner; without the
+        token the column of the remove buttons is hidden.
+        """
         self.csrf_token = kwargs.pop('csrf_token')
         self.collection = kwargs.pop('collection')
         super().__init__(*args, **kwargs)

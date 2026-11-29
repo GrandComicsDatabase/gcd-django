@@ -82,6 +82,7 @@ def htmx_redirect(view):
     """
     @wraps(view)
     def wrapper(request, *args, **kwargs):
+        """Calls the view and hands its redirect to htmx in HX-Redirect."""
         response = view(request, *args, **kwargs)
         if request.headers.get('HX-Request') and \
            isinstance(response, HttpResponseRedirect):
