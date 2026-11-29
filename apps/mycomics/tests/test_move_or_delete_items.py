@@ -6,14 +6,18 @@ from types import SimpleNamespace
 import pytest
 from django.conf import settings
 from django.contrib.auth.models import User
+from django.contrib.contenttypes.models import ContentType
+from django.db import connection
 from django.test import override_settings
+from django.test.utils import CaptureQueriesContext
 from django.urls import clear_url_caches, reverse
+from taggit.models import TaggedItem
 
 from apps.gcd.models import Issue, Publisher, Series
 from apps.indexer.models import Indexer
 from apps.mycomics import urls as mycomics_urls
 from apps.mycomics.models import CollectionItem, Collector, ConditionGradeScale
-from apps.stddata.models import Country, Language
+from apps.stddata.models import Country, Date, Language
 
 
 def _reload_urls():
@@ -172,6 +176,51 @@ def test_refused_requests_change_nothing(client, data, method, source,
     assert data.have.items.count() == 3
     assert list(data.other_have.items.all()) == [data.foreign]
     assert not data.other_want.items.exists()
+
+
+def _new_items(data, count):
+    """New items of the owner's have collection, each with a keyword and
+    its acquisition and sell dates."""
+    series = data.first.issue.series
+    items = []
+    for _ in range(count):
+        sort_code = Issue.objects.filter(series=series).count() + 10
+        item = CollectionItem.objects.create(
+          issue=Issue.objects.create(
+            number=str(sort_code), series=series, sort_code=sort_code,
+            publication_date='1990', key_date='1990-01-00'),
+          acquisition_date=Date.objects.create(year='1990'),
+          sell_date=Date.objects.create(year='1991'))
+        item.collections.add(data.have)
+        item.keywords.add('some tag')
+        items.append(item)
+    return items
+
+
+@pytest.mark.parametrize('action', ['move', 'delete'])
+def test_queries_do_not_grow_with_the_selection(client, data, action):
+    """Move Selected and Remove Selected send as many queries for five
+    items as for two; the first request, which fills the caches, is not
+    compared. Removed items go with their dates and keywords."""
+    counts = []
+    for count in (1, 2, 5):
+        items = _new_items(data, count)
+        ids = [item.id for item in items]
+        dates = [date for item in items
+                 for date in (item.acquisition_date_id, item.sell_date_id)]
+        with CaptureQueriesContext(connection) as queries:
+            _post(client, data.have, action, items, collection=data.want.id)
+        counts.append(len(queries))
+        assert not data.have.items.filter(id__in=ids).exists()
+        if action == 'move':
+            assert data.want.items.filter(id__in=ids).count() == count
+            continue
+        assert not CollectionItem.objects.filter(id__in=ids).exists()
+        assert not Date.objects.filter(id__in=dates).exists()
+        assert not TaggedItem.objects.filter(
+          content_type=ContentType.objects.get_for_model(CollectionItem),
+          object_id__in=ids).exists()
+    assert counts[1] == counts[2], counts
 
 
 def _form(page, source):

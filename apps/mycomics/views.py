@@ -421,18 +421,22 @@ def get_collection_for_owner(request, collection_id):
     return collection, None
 
 
-def remove_item_from_collection(item, collection):
-    """Removes the item from the collection and deletes the item if it is
-    in no other collection. Returns whether the item was deleted."""
-    collection.items.remove(item)
-    if item.collections.exists():
-        return False
-    if item.acquisition_date:
-        item.acquisition_date.delete()
-    if item.sell_date:
-        item.sell_date.delete()
-    item.delete()
-    return True
+def remove_items_from_collection(items, collection):
+    """
+    Removes the items from the collection and deletes those that are in
+    no other collection, with their acquisition and sell dates. The
+    statements are the same few for any number of items. Returns the ids
+    of the deleted items.
+    """
+    collection.items.remove(*items)
+    rows = list(CollectionItem.objects.filter(
+      id__in=[item.id for item in items], collections=None).order_by()
+      .values_list('id', 'acquisition_date', 'sell_date'))
+    deleted = [row[0] for row in rows]
+    CollectionItem.objects.filter(id__in=deleted).delete()
+    Date.objects.filter(id__in=[date for row in rows for date in row[1:]
+                                if date]).delete()
+    return deleted
 
 
 @login_required
@@ -469,7 +473,7 @@ def delete_item(request, item_id, collection_id):
       mark_safe(_("Item <b>%s</b> removed from %s" % (
                   esc(item.issue.full_name()),
                   esc(collection)))))
-    if not remove_item_from_collection(item, collection):
+    if not remove_items_from_collection([item], collection):
         return HttpResponseRedirect(urlresolvers.reverse(
           'view_item',
           kwargs={'item_id': item.id,
@@ -597,8 +601,7 @@ def move_or_delete_items(request, collection_id):
     if not items:
         messages.error(request, _("No items were selected."))
     elif request.POST.get('action') == 'delete':
-        for item in items:
-            remove_item_from_collection(item, collection)
+        remove_items_from_collection(items, collection)
         messages.success(request, mark_safe(_(
           "Items removed from <b>%s</b>: %d") % (esc(collection), len(items))))
     elif request.POST.get('action') == 'move' and collection_form.is_valid():
