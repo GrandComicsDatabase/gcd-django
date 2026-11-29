@@ -194,9 +194,11 @@ def view_collection(request, collection_id):
                                      template_name=TW_SORT_GRID_TEMPLATE,
                                      collection=collection,
                                      csrf_token=csrf_token)
-    RequestConfig(request, paginate={'paginator_class': LazyPaginator,
-                                     'per_page': get_default_per_page(request),
-                                     'page': page_number}).configure(table)
+    # The table shows the page of the paginator above, which moves a page
+    # past the end to the last one; RequestConfig would take ?page as is.
+    RequestConfig(request, paginate=False).configure(table)
+    table.paginate(paginator_class=LazyPaginator,
+                   per_page=get_default_per_page(request), page=page_number)
     vars['table'] = table
 
     return render(request, COLLECTION_TEMPLATE, vars)

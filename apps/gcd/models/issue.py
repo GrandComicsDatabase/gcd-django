@@ -964,11 +964,19 @@ class CollectionItemCoverTable(IssueCoverTable):
                                'collection_id': self.collection.id})
 
     def render_cover(self, record):
-        """Shows the first cover of the issue, linked to the item page."""
+        """
+        Shows the first cover of the issue, linked to the item page. A cover
+        with a limited display may only be shown small, so it is.
+        """
+        from apps.gcd.models.cover import ZOOM_SMALL, ZOOM_MEDIUM
         from apps.gcd.views.covers import get_image_tag
         issue = record.issue
         covers = issue.active_covers()
-        image = get_image_tag(covers[0] if covers else None, zoom_level=2,
+        cover = covers[0] if covers else None
+        zoom_level = ZOOM_MEDIUM
+        if cover and cover.limit_display:
+            zoom_level = ZOOM_SMALL
+        image = get_image_tag(cover, zoom_level=zoom_level,
                               alt_text='Cover for %s' % issue.full_name(),
                               can_have_cover=issue.can_have_cover())
         return format_html('<a href="{}">{}</a>', self.item_url(record),

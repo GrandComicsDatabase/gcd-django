@@ -49,10 +49,12 @@
       <input class="btn-blue-editing" type="submit"
              value="{% trans 'Submit' %}">
     </form>
+  {% if request.user.collector == collection.collector %}
     {% url 'edit_collection_items' collection.id as edit_items_url %}
     <a class="btn-blue-editing"
        href="{{ edit_items_url }}?{{ extra_query_string }}">
       {% trans "Edit Shown Items" %}</a>
+  {% endif %}
   {% if collection_list %}
     <h3>{% trans "Collections" %}:</h3>
     <ul>

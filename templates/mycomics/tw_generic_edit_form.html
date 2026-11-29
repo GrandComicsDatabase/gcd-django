@@ -46,9 +46,10 @@
     </tbody>
   </table>
 {% endif %}
+  <input class="btn-blue-editing inline" type="submit" name="submit"
+         value="{% trans 'Submit' %}">
   <input class="btn-blue-editing inline" type="submit" name="cancel"
          value="{% trans 'Cancel' %}" formnovalidate>
-  <input class="btn-blue-editing inline" type="submit" name="submit" value="{% trans 'Submit' %}">
 </form>
 {% if reading_order.id %}
 <script type='text/javascript' src="https://cdn.jsdelivr.net/npm/sortablejs@latest/Sortable.min.js"></script>

@@ -8,7 +8,7 @@ from django.contrib.auth.models import User
 from django.test import override_settings
 from django.urls import clear_url_caches, reverse
 
-from apps.gcd.models import Issue, Publisher, Series
+from apps.gcd.models import Cover, Issue, Publisher, Series
 from apps.indexer.models import Indexer
 from apps.mycomics import urls as mycomics_urls
 from apps.mycomics.models import CollectionItem, Collector, \
@@ -117,6 +117,32 @@ def _htmx_buttons(response):
     return parser.buttons
 
 
+class _Forms(HTMLParser):
+    """Collects the names of the submit buttons of each form, in order."""
+    def __init__(self):
+        """Starts with no forms."""
+        super().__init__()
+        self.forms = []
+        self.in_form = False
+
+    def handle_starttag(self, tag, attrs):
+        """Opens a form, or keeps the name of a submit button in it."""
+        attrs = dict(attrs)
+        if tag == 'form':
+            self.forms.append([])
+            self.in_form = True
+        elif self.in_form and tag in ('input', 'button'):
+            # A button without a type submits; an input without one is text.
+            default = 'submit' if tag == 'button' else 'text'
+            if attrs.get('type', default) == 'submit':
+                self.forms[-1].append(attrs.get('name'))
+
+    def handle_endtag(self, tag):
+        """Closes the form."""
+        if tag == 'form':
+            self.in_form = False
+
+
 def _view(client, site, user, query=''):
     """The response to the collection page, as the user gets it."""
     return _get(client, user, 'view_collection', query,
@@ -178,6 +204,9 @@ def test_reader_of_a_public_collection_gets_no_owner_buttons(client, site):
     assert _htmx_buttons(response) == []
     url = reverse('edit_collection', kwargs={'collection_id': collection.id})
     assert 'href="%s"' % url not in page
+    url = reverse('edit_collection_items',
+                  kwargs={'collection_id': collection.id})
+    assert url not in page
     assert 'cover_needed=on' not in page
     assert 'Default want collection' not in page
     assert 'Collection Details: Default have collection / Some Owner' \
@@ -194,6 +223,28 @@ def test_cover_and_name_lead_to_the_item_page(client, site):
     assert page.count('<a href="%s">' % url) == 2
     assert '<a href="%s">Alpha &lt;i&gt;Series&lt;/i&gt; &amp; Co' % url \
         in page
+
+
+def test_cover_with_a_limited_display_is_shown_small(client, site):
+    """A cover that may only be shown small is shown small, not replaced
+    by the image of a missing cover."""
+    cover = Cover.objects.create(issue=site['items'][0].issue,
+                                 limit_display=True)
+    with override_settings(FAKE_IMAGES=False):
+        page = _page(_view(client, site, site['owner']))
+    assert '/w100/%d.jpg' % cover.id in page
+
+
+def test_page_past_the_end_shows_the_last_page(client, site):
+    """A page number past the end shows the covers of the last page."""
+    collection = site['collection']
+    page = _page(_view(client, site, site['owner'], '?page=99'))
+    first, last = [reverse('view_item',
+                           kwargs={'item_id': item.id,
+                                   'collection_id': collection.id})
+                   for item in site['items']]
+    assert 'href="%s"' % last in page
+    assert 'href="%s"' % first not in page
 
 
 def test_filter_and_page_links_keep_the_filter(client, site):
@@ -265,6 +316,21 @@ def test_forms_are_on_tailwind(client, site, name):
     page = _page(response)
     assert 'name="cancel"' in page
     assert 'Sortable' not in page
+
+
+@pytest.mark.parametrize('name', ['add_collection', 'edit_collection',
+                                  'edit_collection_items',
+                                  'add_reading_order'])
+def test_enter_in_a_form_saves_it(client, site, name):
+    """Enter in a field sends the first submit button of its form: Submit
+    comes before Cancel, which saves nothing."""
+    kwargs = {}
+    if name in ('edit_collection', 'edit_collection_items'):
+        kwargs['collection_id'] = site['collection'].id
+    parser = _Forms()
+    parser.feed(_get(client, site['owner'], name, **kwargs).content.decode())
+    assert [names for names in parser.forms if 'cancel' in names] == [
+      ['submit', 'cancel']]
 
 
 def test_cancel_leaves_the_collection_as_it_was(client, site):
