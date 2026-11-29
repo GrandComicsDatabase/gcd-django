@@ -140,8 +140,8 @@ def test_item_page_links_to_the_edit_page(client, item):
     page = response.content.decode()
     names = {template.name for template in response.templates}
     assert 'mycomics/collection_item.html' in names
-    assert re.search(r'<a class="btn btn-primary pull-right"\s+href="%s">'
-                     r'Edit\s*</a>' % _url('edit_item', item), page)
+    assert re.search(r'<a class="btn-blue-editing"\s+href="%s">Edit</a>'
+                     % _url('edit_item', item), page)
     assert 'id="edit-item"' not in page and 'set_today(' not in page
 
 
