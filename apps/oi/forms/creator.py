@@ -99,6 +99,10 @@ class MoveCreatorNameForm(forms.Form):
         """Keep the name that the form moves, for the checks."""
         super().__init__(*args, **kwargs)
         self.name = name
+        # A creator chosen before shows as in the list, with its
+        # disambiguation.
+        self.fields['creator'].label_from_instance = \
+            Creator.search_result_name
 
     def clean_creator(self):
         """Refuse the present creator, one being deleted, one with the name."""

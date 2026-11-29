@@ -699,6 +699,11 @@ def test_the_creator_page_opens_the_move_in_a_modal(client, creators,
     assert 'js/htmx.min.js' in html
     assert 'jquery' in html
     assert 'autocomplete_light' in html and 'select2' in html
+    # htmx gives the new field no classes of the old one: select2 hides
+    # the field by a class, so a field shown again would sit next to it.
+    meta = re.search(r'<meta name="htmx-config"[^>]*>', html)
+    assert meta
+    assert '"attributesToSettle": []' in meta.group(0)
 
 
 @pytest.mark.django_db
@@ -722,8 +727,10 @@ def test_the_form_comes_as_a_modal(client, creators, editor):
     assert _in_modal(html)
     form = re.search(r'<form[^>]*>', html).group(0)
     assert 'hx-post="%s"' % _url(name) in form
-    assert 'hx-target="#modal"' in form
-    assert 'hx-select="#modal"' in form
+    # The answer replaces the inside of the modal, which stays open.
+    assert '<div id="move-creator-name">' in html
+    assert 'hx-target="#move-creator-name"' in form
+    assert 'hx-select="#move-creator-name"' in form
     assert 'hx-swap="outerHTML"' in form
     # The list of the autocomplete opens inside the modal.
     assert 'data-dropdown-parent="#modal"' in html
@@ -746,6 +753,20 @@ def test_an_invalid_move_comes_back_in_the_modal(client, creators, editor):
     assert _in_modal(html)
     assert 'already belongs to this creator' in html
     assert not _open_changes()
+
+
+@pytest.mark.django_db
+def test_the_refused_creator_keeps_its_disambiguation(client, creators,
+                                                      editor):
+    """The creator chosen before shows as in the list of the autocomplete."""
+    wrong = creators[0]
+    wrong.disambiguation = 'inker'
+    wrong.save()
+
+    html = client.post(_url(_other_name(wrong)),
+                       {'creator': wrong.id}).content.decode()
+
+    assert '>Wrong Creator [inker]</option>' in html
 
 
 @pytest.mark.django_db
