@@ -3362,6 +3362,9 @@ class CoverRevision(Revision):
                 issue_rev = self.changeset.issuerevisions\
                                           .exclude(issue=old_issue).get()
                 cover.issue = issue_rev.issue
+                # a cover shown first in the old issue comes as uploaded
+                # among the covers of the new one
+                cover.position = 0
                 cover.save()
                 if issue_rev.series != old_issue.series:
                     if (issue_rev.series.language !=

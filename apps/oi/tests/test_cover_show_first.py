@@ -16,6 +16,8 @@ from django.urls import reverse
 from apps.api.serializers import IssueSerializer
 from apps.gcd.models import Cover, Issue
 from apps.indexer.models import Indexer
+from apps.oi import states
+from apps.oi.models import Changeset, CoverRevision, CTYPES
 
 OLD = datetime(2000, 1, 1, tzinfo=timezone.utc)
 
@@ -217,3 +219,47 @@ def test_cover_of_another_issue_is_not_found(client, any_added_issue,
     assert response.status_code == 404
     assert not_a_number.status_code == 404
     assert _order(any_added_issue) == [first.id, second.id]
+
+
+def _approved_cover(issue, indexer):
+    """A cover of the issue with its approved upload, as a move needs."""
+    cover = Cover.objects.create(issue=issue)
+    upload = Changeset.objects.create(
+      indexer=indexer, state=states.APPROVED, change_type=CTYPES['cover'])
+    CoverRevision.objects.create(changeset=upload, cover=cover, issue=issue,
+                                 committed=True)
+    return cover
+
+
+@pytest.mark.django_db
+def test_cover_moved_to_another_issue_comes_as_uploaded(
+      client, any_added_issue, any_added_variant, any_indexer):
+    """A cover shown first and moved by an approved change of two issues
+    takes its upload order among the covers of the other issue; the old
+    issue keeps the order chosen for its other covers."""
+    any_indexer.is_superuser = True
+    any_indexer.save()
+    any_indexer.indexer.max_reservations = 10
+    any_indexer.indexer.save()
+    others = [Cover.objects.create(issue=any_added_variant).id
+              for i in range(2)]
+    first, second, third = [_approved_cover(any_added_issue, any_indexer)
+                            for i in range(3)]
+    _show_first(client, any_indexer, any_added_issue, third.id)
+    _show_first(client, any_indexer, any_added_issue, second.id)
+    assert _order(any_added_issue) == [second.id, third.id, first.id]
+    client.post(reverse('reserve_two_issues', kwargs={
+      'issue_one_id': any_added_issue.id,
+      'issue_two_id': any_added_variant.id}))
+    changeset = Changeset.objects.get(change_type=CTYPES['two_issues'])
+    client.post(reverse('move_cover', kwargs={'id': changeset.id,
+                                              'cover_id': second.id}))
+
+    changeset.submit(notes='')
+    changeset = Changeset.objects.get(id=changeset.id)
+    changeset.assign(approver=any_indexer, notes='')
+    Changeset.objects.get(id=changeset.id).approve(notes='')
+
+    assert Cover.objects.get(id=second.id).issue == any_added_variant
+    assert _order(any_added_variant) == others + [second.id]
+    assert _order(any_added_issue) == [third.id, first.id]
