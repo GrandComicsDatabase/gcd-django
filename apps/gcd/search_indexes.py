@@ -40,10 +40,10 @@ class ObjectIndex(object):
     # this likely doesn't work
     # use prepare with check on deleted, remove_object and raise SkipDocument ?
     def should_update(self, instance, **kwargs):
-        """Overide to check if we need to remove an object from the index."""
-        if instance.object.deleted:
+        """Override to check if we need to remove an object from the index."""
+        if instance.deleted:
             self.remove_object(instance, **kwargs)
-        return not instance.object.deleted
+        return not instance.deleted
 
 
 class IssueIndex(ObjectIndex, indexes.SearchIndex, indexes.Indexable):

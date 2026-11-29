@@ -1,11 +1,12 @@
 """Regression tests for Haystack search index preparation."""
 
 from datetime import date
+from unittest.mock import patch
 
 import pytest
 
-from apps.gcd.models import Creator
-from apps.gcd.search_indexes import CreatorIndex
+from apps.gcd.models import Creator, Publisher
+from apps.gcd.search_indexes import CreatorIndex, PublisherIndex
 from apps.stddata.models import Date
 
 
@@ -32,3 +33,19 @@ def test_creator_index_preserves_existing_birth_year_handling(
 
     assert index.prepare_year(creator) == expected_year
     assert index.prepare_date(creator) == expected_date
+
+
+def test_should_update_uses_model_instance():
+    """The save signal passes a model instance, not a SearchResult."""
+    assert PublisherIndex().should_update(Publisher(deleted=False)) is True
+
+
+def test_should_update_removes_soft_deleted_instance():
+    """Soft-deleted objects are removed from the index and not re-added."""
+    index = PublisherIndex()
+    publisher = Publisher(deleted=True)
+
+    with patch.object(index, 'remove_object') as remove_object:
+        assert index.should_update(publisher) is False
+
+    remove_object.assert_called_once_with(publisher)
