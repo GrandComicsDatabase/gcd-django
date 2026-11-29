@@ -1,7 +1,7 @@
 """robots.txt closes searches and page variants to every crawler."""
 import re
 from pathlib import Path
-from urllib.parse import unquote, urlsplit
+from urllib.parse import urlsplit
 from urllib.robotparser import RobotFileParser
 
 import pytest
@@ -61,23 +61,41 @@ def robots():
     return parser
 
 
-def _pattern(rule):
+def _general_rules():
+    """The Allow and Disallow lines of the group for all crawlers, as
+    (path, allowed) pairs. Read from the file itself: the parser of the
+    standard library does not keep this group in the same place in every
+    Python release."""
+    rules, agents, in_rules = [], [], False
+    for line in ROBOTS.read_text(encoding='utf-8').splitlines():
+        field, _, value = line.split('#', 1)[0].partition(':')
+        field, value = field.strip().lower(), value.strip()
+        if field == 'user-agent':
+            if in_rules:
+                agents, in_rules = [], False
+            agents.append(value)
+        elif field:
+            in_rules = True
+            if '*' in agents and field in ('allow', 'disallow') and value:
+                rules.append((value, field == 'allow'))
+    return rules
+
+
+def _pattern(path):
     """The regular expression of an RFC 9309 path pattern."""
-    path = unquote(rule.path)
     end = '$' if path.endswith('$') else ''
     return re.compile('.*'.join(
         re.escape(part) for part in path.rstrip('$').split('*')) + end)
 
 
-def _general_rules_allow(robots, url):
+def _general_rules_allow(url):
     """Whether the group for all crawlers allows the url, read as RFC 9309
     does: the longest matching rule decides, Allow wins a tie."""
     best, allowed = -1, True
-    for rule in robots.default_entry.rulelines:
-        length = len(unquote(rule.path))
-        if _pattern(rule).match(url) and (
-                length > best or (length == best and rule.allowance)):
-            best, allowed = length, rule.allowance
+    for path, allowance in _general_rules():
+        if _pattern(path).match(url) and (
+                len(path) > best or (len(path) == best and allowance)):
+            best, allowed = len(path), allowance
     return allowed
 
 
@@ -97,23 +115,23 @@ def test_every_crawler_follows_the_general_rules(robots, agent):
 
 
 @pytest.mark.parametrize('path', SEARCHES)
-def test_searches_and_the_api_are_closed(robots, path):
+def test_searches_and_the_api_are_closed(path):
     """The searches of the search bar and the API are closed."""
-    assert not _general_rules_allow(robots, path)
+    assert not _general_rules_allow(path)
 
 
 @pytest.mark.parametrize('path', VARIANTS)
-def test_page_variants_are_closed(robots, path):
+def test_page_variants_are_closed(path):
     """Dated, sorted, other-layout, translated and further pages are
     closed; they use patterns that only RFC 9309 matching reads."""
-    assert not _general_rules_allow(robots, path)
+    assert not _general_rules_allow(path)
 
 
 @pytest.mark.parametrize('path', OPEN)
 def test_catalogue_pages_stay_open(robots, path):
     """Catalogue pages, today's calendars among them, stay open."""
     assert robots.can_fetch('Googlebot', SITE + path)
-    assert _general_rules_allow(robots, path)
+    assert _general_rules_allow(path)
 
 
 def test_sitemap_is_named(robots):
