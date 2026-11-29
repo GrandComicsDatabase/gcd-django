@@ -204,6 +204,14 @@ def generic_sortable_list(request, items, table, template, context,
                                      'per_page': per_page,
                                      'page': page_number}).configure(table)
     export_format = request.GET.get("_export", None)
+    # Imported here, as apps.oi.views imports this module.
+    from apps.oi import bulk
+    # Only a list whose page offers the link for a bulk change starts one.
+    table.bulk_change = (bool(context.get('bulk_edit')) and
+                         paginator.p.count > 0 and
+                         bulk.entry_allowed(request.user, items))
+    if export_format == 'bulk' and table.bulk_change:
+        return bulk.start_from_list(request, items)
     if TableExport.is_valid_format(export_format):
         if request.user.is_authenticated:
             exporter = TableExport(export_format, table)
