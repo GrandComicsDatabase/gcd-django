@@ -146,8 +146,8 @@ def test_the_sort_stays(client):
 
 def test_keep_writes_a_cookie_for_a_year():
     """Keep stores the filters in a cookie that lasts a year."""
-    from apps.gcd.views.search_haystack import default_filters, \
-                                               set_default_filters
+    from apps.gcd.views.search_haystack import (default_filters,
+                                                set_default_filters)
     kept = [('country', 'Testland A'), ('language', 'q4')]
     response = HttpResponse()
     set_default_filters(response, kept)
