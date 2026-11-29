@@ -1,11 +1,11 @@
 from django import template
 from diff_match_patch import diff_match_patch
 from django.conf import settings
-from django.db.models import Sum
 from django.template.defaultfilters import yesno, linebreaksbr, urlize, \
                                            pluralize
 from django.utils.safestring import mark_safe
 from django.utils.html import conditional_escape as esc
+from django.db.models import Sum
 
 from stdnum import ean as stdean
 
