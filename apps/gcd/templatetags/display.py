@@ -11,7 +11,6 @@ from django import template
 from django.template.defaultfilters import title
 
 from apps.oi import states
-from apps.oi.models import CTYPES
 from apps.gcd.templatetags.credits import show_page_count
 from apps.gcd.models import Creator, CreatorMembership, ReceivedAward, \
                                     CreatorArtInfluence, CreatorNonComicWork, \
@@ -407,12 +406,7 @@ def changed_fields(changeset, object):
         return ""
 
     changed_list = []
-    if changeset.change_type == CTYPES['bulk']:
-        # A bulk change lists its exact changes, as its own page shows them.
-        changed_list = [field_name(name) for name in
-                        _exact_changes(type(revision), [revision.id])
-                        [revision.id]]
-    elif revision.added:
+    if revision.added:
         # Only list the initial add of the object.
         # Otherwise too many fields to list.
         changed_list = ['%s added' % title(revision.source_name
@@ -421,62 +415,31 @@ def changed_fields(changeset, object):
         changed_list = ['%s deleted' %
                         title(revision.source_name.replace('_', ' '))]
     else:
-        revision.compare_changes()
-        for field in revision._field_list():
-            if revision.changed[field]:
-                changed_list.append(field_name(field))
+        for field in changeset.changed_field_names([revision])[revision.id]:
+            changed_list.append(field_name(field))
     return ", ".join(changed_list)
-
-
-def _exact_changes(rev_class, revision_ids):
-    """
-    Return the exact changes of the revisions of a bulk change, as
-    apps.oi.bulk.exact_diff gives them.
-    """
-    # Imported here, as apps.oi.bulk imports this module.
-    from apps.oi.bulk import exact_diff
-    return exact_diff(rev_class, revision_ids)
 
 
 @register.filter
 def changed_story_list(changeset, object=None):
     """
-    get a bulleted list of changes at the sequence level; for a bulk
-    change, only those in the given issue
+    get a bulleted list of changes at the sequence level, for the
+    sequences that the changeset lists in the history of the object
     """
-    if changeset.issuerevisions.count() and \
-       changeset.change_type not in [CTYPES['series'],
-                                     CTYPES['issue_bulk']]:
-        # only relevant for single issue changesets
-        story_revisions = changeset.storyrevisions.all()\
-                                   .order_by('sequence_number')
-        if changeset.change_type == CTYPES['bulk']:
-            if not isinstance(object, Issue):
-                return ''
-            story_revisions = story_revisions.filter(issue=object)
-    else:
-        return ''
+    story_revisions = changeset.history_story_revisions(object)
 
     output = ''
     if story_revisions.count() > 0:
-        if changeset.change_type == CTYPES['bulk']:
-            changes = _exact_changes(
-              story_revisions.model,
-              [story_revision.id for story_revision in story_revisions])
+        changes = changeset.changed_field_names(story_revisions)
         for story_revision in story_revisions:
             story_changed_list = []
-            if changeset.change_type == CTYPES['bulk']:
-                story_changed_list = [field_name(name) for name in
-                                      changes[story_revision.id]]
-            elif story_revision.added:
+            if story_revision.added:
                 story_changed_list = ['Sequence added']
             elif story_revision.deleted:
                 story_changed_list = ['Sequence deleted']
             else:
-                story_revision.compare_changes()
-                for field in story_revision._field_list():
-                    if story_revision.changed[field]:
-                        story_changed_list.append(field_name(field))
+                for field in changes[story_revision.id]:
+                    story_changed_list.append(field_name(field))
             if story_changed_list:
                 output += '<li>Sequence %s : %s' % \
                           (story_revision.sequence_number,
