@@ -321,7 +321,8 @@ def test_enter_in_a_field_saves(client, item, dialog, buttons):
 def test_save_address_takes_only_a_post(client, item):
     """The save address of the old dialog has no page; a POST saves."""
     assert client.get(_url('save_item', item)).status_code == 404
-    response = client.post(_url('save_item', item), {'notes': 'Some notes'})
+    response = client.post(_url('save_item', item),
+                           {'notes': 'Some notes', 'issue': item.issue_id})
     item.refresh_from_db()
     assert response.status_code == 302
     assert response.url == _url('view_item', item)
@@ -334,7 +335,8 @@ def test_date_as_year_month_day_is_saved(client, item):
     page = _page(client, item)
     name = re.search(r'name="([^"]+)"[^>]*id="%s"' % _targets(page)[0], page)
     response = client.post(_url('edit_item', item),
-                           {name.group(1): '2026-11-09'})
+                           {name.group(1): '2026-11-09',
+                            'issue': item.issue_id})
     item.refresh_from_db()
     assert response.status_code == 302
     assert response.url == _url('view_item', item)
@@ -360,7 +362,8 @@ def test_wrong_data_shows_the_edit_page_again(client, item, data, message):
     """Wrong data shows the edit page again, with the error, unsaved."""
     Collection.objects.filter(pk=1).update(acquisition_date_used=True)
     response = client.post(_url('edit_item', item),
-                           dict(data, notes='Some notes'))
+                           dict(data, notes='Some notes',
+                                issue=item.issue_id))
     page = response.content.decode()
     names = {template.name for template in response.templates}
     item.refresh_from_db()

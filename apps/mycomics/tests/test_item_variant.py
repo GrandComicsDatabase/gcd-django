@@ -1,8 +1,16 @@
 """The issue of a collection item can be changed to another variant."""
+import importlib
+import re
+
 import pytest
+from django.conf import settings
 from django.contrib.auth.models import User
+from django.test import override_settings
+from django.urls import clear_url_caches, reverse
 
 from apps.gcd.models import Issue, Publisher, Series
+from apps.indexer.models import Indexer
+from apps.mycomics import urls as mycomics_urls
 from apps.mycomics.forms import CollectionItemForm
 from apps.mycomics.models import Collection, CollectionItem, Collector, \
                                  ConditionGradeScale
@@ -88,3 +96,60 @@ def test_item_saved_as_a_variant_keeps_its_other_data(issues, item):
     assert item.issue == issues['variant']
     assert (item.notes, item.own) == ('Some notes', False)
     assert [c.name for c in item.collections.all()] == ['Some Collection']
+
+
+def _reload_urls():
+    """Builds the url patterns again from the current settings."""
+    importlib.reload(mycomics_urls)
+    importlib.reload(importlib.import_module(settings.ROOT_URLCONF))
+    clear_url_caches()
+
+
+@pytest.fixture
+def owner(client, item):
+    """On My Comics, the owner of the item is logged in."""
+    user = item.collections.get().collector.user
+    Indexer.objects.create(user=user, country=item.issue.series.country)
+    client.force_login(user)
+    with override_settings(MYCOMICS=True):
+        _reload_urls()
+        yield user
+    _reload_urls()
+
+
+def _url(name, item):
+    """The address of a view of the item in its collection."""
+    return reverse(name, kwargs={'item_id': item.id,
+                                 'collection_id': item.collections.get().id})
+
+
+@pytest.mark.parametrize('dialog', [True, False], ids=['dialog', 'page'])
+def test_edit_form_starts_with_the_issue_list(client, issues, item, owner,
+                                              dialog):
+    """The Edit dialog of the item page, and the edit page, start their
+    form table with the Issue list: the base issue, selected, and its
+    active variant."""
+    headers = {'HX-Request': 'true'} if dialog else {}
+    page = client.get(_url('edit_item', item),
+                      headers=headers).content.decode()
+    table = page[page.index('<table class="editing">'):]
+    table = table[:table.index('</table>')]
+    first_row = table[:table.index('</tr>')]
+    assert '<label for="id_issue">Issue:</label>' in first_row
+    options = re.findall(r'<option value="(\d+)"( selected)?>', first_row)
+    assert options == [(str(issues['base'].id), ' selected'),
+                       (str(issues['variant'].id), '')]
+
+
+def test_submit_of_the_edit_form_moves_the_item(client, issues, item, owner):
+    """Submit with the variant chosen moves the item to it and keeps its
+    data, then the item page shows."""
+    response = client.post(_url('edit_item', item),
+                           {'issue': issues['variant'].id,
+                            'notes': 'Some notes', 'own': 'False',
+                            'submit': 'Submit'})
+    item.refresh_from_db()
+    assert response.status_code == 302
+    assert response.url == _url('view_item', item)
+    assert item.issue == issues['variant']
+    assert (item.notes, item.own) == ('Some notes', False)
