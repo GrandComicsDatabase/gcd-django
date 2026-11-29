@@ -1412,6 +1412,11 @@ def save_reading_order_item(request, item_id, reading_order_id):
 
     item_form = ReadingOrderItemForm(request.POST or None, instance=item)
     if request.method == 'POST':
+        if 'cancel' in request.POST:
+            return HttpResponseRedirect(
+              urlresolvers.reverse('view_reading_order',
+                                   kwargs={'reading_order_id':
+                                           reading_order_id}))
         item_form_valid = item_form.is_valid()
 
         if not item_form_valid:
