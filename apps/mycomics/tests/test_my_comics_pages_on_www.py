@@ -1,22 +1,26 @@
 """
 On www.comics.org the pages of collections and reading lists go to
-my.comics.org.
+my.comics.org, and the links of www.comics.org lead straight to them.
 """
 import importlib
+from html.parser import HTMLParser
 
 import pytest
 from django.conf import settings
 from django.contrib.auth.models import User
 from django.test import override_settings
 from django.urls import clear_url_caches, reverse
+from django.utils import timezone
 
 from apps.gcd.models import Issue, Publisher, Series
 from apps.indexer.models import Indexer
 from apps.mycomics import urls as mycomics_urls
 from apps.mycomics.models import CollectionItem, Collector, \
                                  ConditionGradeScale, ReadingOrder, \
-                                 ReadingOrderItem
+                                 ReadingOrderItem, Subscription
 from apps.stddata.models import Country, Language
+
+MY_COMICS = 'https://my.comics.org'
 
 # The pages of my.comics.org that www.comics.org routes too.
 PAGES = ('view_collection', 'subscriptions_collection', 'view_item',
@@ -28,6 +32,38 @@ def _reload_urls():
     importlib.reload(mycomics_urls)
     importlib.reload(importlib.import_module(settings.ROOT_URLCONF))
     clear_url_caches()
+
+
+def _get_on_my_comics(client, path):
+    """Opens `path` with the url patterns of my.comics.org."""
+    try:
+        with override_settings(MYCOMICS=True):
+            _reload_urls()
+            return client.get(path)
+    finally:
+        _reload_urls()
+
+
+class _Targets(HTMLParser):
+    """Collects the addresses of the links and buttons of a page."""
+
+    def __init__(self):
+        """Starts with no addresses."""
+        super().__init__()
+        self.targets = []
+
+    def handle_starttag(self, tag, attrs):
+        """Keeps the address that a link or a button leads to."""
+        self.targets += [value for name, value in attrs
+                         if name in ('href', 'formaction')]
+
+
+def _targets(response):
+    """The addresses of the links and buttons of the page."""
+    assert response.status_code == 200
+    parser = _Targets()
+    parser.feed(response.content.decode())
+    return parser.targets
 
 
 @pytest.fixture
@@ -97,7 +133,7 @@ def test_page_on_www_goes_to_my_comics(client, lists, page, username):
     response = client.get(path)
 
     assert response.status_code == 302
-    assert response['Location'] == 'https://my.comics.org' + path
+    assert response['Location'] == MY_COMICS + path
 
 
 @pytest.mark.parametrize('page', PAGES)
@@ -106,12 +142,7 @@ def test_link_of_www_opens_the_page_on_my_comics(client, lists, page):
     path = _path(page, lists)
     client.force_login(User.objects.get(username='owner'))
 
-    try:
-        with override_settings(MYCOMICS=True):
-            _reload_urls()
-            response = client.get(path)
-    finally:
-        _reload_urls()
+    response = _get_on_my_comics(client, path)
 
     assert response.status_code == 200
     assert response.resolver_match.url_name == page
@@ -133,12 +164,73 @@ def test_old_reading_list_address_opens_on_my_comics(client, lists,
 
     assert response.status_code == 302
     path = '/reading_list/%d/?page=2' % reading_order_id
-    assert response['Location'] == 'https://my.comics.org' + path
-    try:
-        with override_settings(MYCOMICS=True):
-            _reload_urls()
-            response = client.get(path)
-    finally:
-        _reload_urls()
+    assert response['Location'] == MY_COMICS + path
+    response = _get_on_my_comics(client, path)
     assert response.status_code == 200
     assert response.resolver_match.url_name == 'view_reading_order'
+
+
+def _item_path(lists):
+    """The path of the page of the item in the collection."""
+    collection = lists['collection']
+    return reverse('view_item',
+                   kwargs={'item_id': collection.items.get().id,
+                           'collection_id': collection.id})
+
+
+def _issue_page(lists):
+    """The path of the page of the issue in the collection."""
+    issue = lists['collection'].items.get().issue
+    return reverse('show_issue', kwargs={'issue_id': issue.id})
+
+
+def test_issue_page_of_www_links_the_item_on_my_comics(client, lists):
+    """
+    On the issue page of www.comics.org the collection of the item and its
+    Change button lead straight to the item page on my.comics.org.
+    """
+    client.force_login(User.objects.get(username='owner'))
+    path = _item_path(lists)
+
+    targets = _targets(client.get(_issue_page(lists)))
+
+    assert MY_COMICS + path in targets
+    assert MY_COMICS + path + '#edit-item' in targets
+    response = _get_on_my_comics(client, path)
+    assert response.status_code == 200
+    assert response.resolver_match.url_name == 'view_item'
+
+
+def test_issue_page_of_my_comics_links_the_item_on_the_site(client, lists):
+    """On my.comics.org the same links keep the path on the site."""
+    client.force_login(User.objects.get(username='owner'))
+    path = _item_path(lists)
+
+    targets = _targets(_get_on_my_comics(client, _issue_page(lists)))
+
+    assert path in targets
+    assert path + '#edit-item' in targets
+
+
+def test_series_page_of_www_links_the_subscriptions_on_my_comics(client,
+                                                                 lists):
+    """
+    On the series page of www.comics.org the collection that subscribes the
+    series leads straight to its subscriptions page on my.comics.org.
+    """
+    collection = lists['collection']
+    series = collection.items.get().issue.series
+    Series.objects.filter(id=series.id).update(is_current=True)
+    Subscription.objects.create(collection=collection, series=series,
+                                last_pulled=timezone.now())
+    client.force_login(User.objects.get(username='owner'))
+    path = reverse('subscriptions_collection',
+                   kwargs={'collection_id': collection.id})
+
+    targets = _targets(client.get(
+      reverse('show_series', kwargs={'series_id': series.id})))
+
+    assert MY_COMICS + path in targets
+    response = _get_on_my_comics(client, path)
+    assert response.status_code == 200
+    assert response.resolver_match.url_name == 'subscriptions_collection'

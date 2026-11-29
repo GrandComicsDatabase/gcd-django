@@ -39,7 +39,10 @@
         {% if forloop.first %}
   <ul class="ms-1 list-disc list-inside">
         {% endif %}
-    <li>{% trans "subscribed for" %} <a href="{% if not MYCOMICS %}https://my.comics.org/{% endif %}{% url 'subscriptions_collection' collection_id=subscription.collection.id %}">{{ subscription.collection }}</a></li>
+        {% url 'subscriptions_collection' subscription.collection.id as link %}
+    <li>{% trans "subscribed for" %}
+      <a href="{% if not MYCOMICS %}https://my.comics.org{% endif %}{{ link }}">
+        {{ subscription.collection }}</a></li>
         {% if forloop.last %}
   </ul>
         {% endif %}
