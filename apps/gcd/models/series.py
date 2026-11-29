@@ -15,7 +15,7 @@ from taggit.managers import TaggableManager
 from apps.stddata.models import Country, Language
 from .gcddata import GcdData
 from .publisher import Publisher, Brand, IndiciaPublisher
-from .story import Story, AD_TYPES
+from .story import Story, AD_TYPES, CORE_TYPES
 from .issue import Issue, INDEXED
 from .cover import Cover
 from .seriesbond import SeriesRelativeBond
@@ -364,6 +364,21 @@ class Series(GcdData):
         issue_edits = self.active_issues().exclude(Q(editing='') |
                                                    Q(editing__startswith='?'))
         return issues | issue_edits
+
+    def text_character_stories(self):
+        """
+        The sequences of the series with a characters text, of the types
+        that the Character List counts.
+        """
+        stories = Story.objects.filter(issue__series=self,
+                                       issue__deleted=False, deleted=False,
+                                       type__id__in=CORE_TYPES)
+        return stories.exclude(characters='')
+
+    @cached_property
+    def has_text_characters(self):
+        """Whether a sequence of the series has a characters text."""
+        return self.text_character_stories().exists()
 
     def _date_uncertain(self, flag):
         return ' ?' if flag else ''
