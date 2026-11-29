@@ -10,13 +10,6 @@ class Migration(migrations.Migration):
     ]
 
     operations = [
-        migrations.AlterModelOptions(
-            name='cover',
-            options={'get_latest_by': 'id',
-                     'ordering': ['issue', 'position', 'id'],
-                     'permissions': (('can_upload_cover',
-                                      'can upload cover'),)},
-        ),
         migrations.AddField(
             model_name='cover',
             name='position',

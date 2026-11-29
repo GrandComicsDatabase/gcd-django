@@ -262,8 +262,7 @@ def edit_covers(request, issue_id):
     if issue.has_covers():
         covers = get_image_tags_per_issue(issue, "current covers", ZOOM_MEDIUM,
                                           as_list=True, variants=True)
-        own_ids = issue.cover_set.exclude(deleted=True) \
-                                 .values_list('id', flat=True)
+        own_ids = issue._active_covers().values_list('id', flat=True)
         return render(
           request,
           'oi/edit/edit_covers.html',
