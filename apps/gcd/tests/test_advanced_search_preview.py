@@ -1,4 +1,4 @@
-"""Preview searches hand the same filters to the Classic search engine."""
+"""Verify the preview filters, results and compatibility with Classic."""
 
 from collections import Counter
 from urllib.parse import parse_qs, urlsplit
@@ -8,11 +8,16 @@ from django.contrib.auth import get_user_model
 from django.http import QueryDict
 from django.urls import reverse
 
-from apps.gcd.models import Cover, Issue, Publisher, Series, Story, StoryType
+from apps.gcd.models import (
+    Cover, CreditType, Issue, IssueCredit, Publisher, Series, Story,
+    StoryCredit, StoryType,
+)
+from apps.gcd.models.creator import Creator, CreatorNameDetail
+from apps.gcd.models.story import CREDIT_TYPES
 from apps.gcd.views import search_preview
 from apps.indexer.models import Indexer
 from apps.mycomics.models import CollectionItem, Collector, ConditionGradeScale
-from apps.stddata.models import Country, Language
+from apps.stddata.models import Country, Language, Script
 
 
 PREVIEW = 'gcd/search/advanced_preview.html'
@@ -20,6 +25,8 @@ PREVIEW_RESULTS = 'gcd/search/advanced_preview_results.html'
 CLASSIC = 'gcd/search/advanced.html'
 CLASSIC_RESULTS = 'gcd/search/tw_generic_list_sortable.html'
 SERIES = 'Preview Test Series'
+STORY_ROLES = {'script': 'Preview Writer', 'pencils': 'Preview Penciller'}
+MATCHING_TITLE = 'Preview Matching Title'
 pytestmark = pytest.mark.django_db
 
 
@@ -209,6 +216,178 @@ def test_story_preview_combines_credit_roles_and_round_trips_more_filters(
     assert more_fields[other_role].value() == roles[other_role]
     assert not more_fields[primary_role].value()
     assert edit.context['form']['notes'].value() == notes
+
+
+@pytest.fixture
+def story_matching_catalog(series):
+    story_type, _ = StoryType.objects.get_or_create(
+        name='Preview Test Story', defaults={'sort_code': 99009})
+    latin, _ = Script.objects.get_or_create(
+        pk=Script.LATIN_PK,
+        defaults={'code': 'Latn', 'number': Script.LATIN_PK, 'name': 'Latin'})
+    credits = {}
+    for role, name in STORY_ROLES.items():
+        creator = Creator.objects.create(gcd_official_name=name, sort_name=name)
+        credited_name = CreatorNameDetail.objects.create(
+            name=name, creator=creator, in_script=latin)
+        credit_type, _ = CreditType.objects.get_or_create(
+            pk=CREDIT_TYPES[role],
+            defaults={'name': role, 'sort_code': CREDIT_TYPES[role]})
+        credits[role] = {'creator': credited_name, 'credit_type': credit_type}
+
+    issues, stories = {}, {}
+
+    def issue(label):
+        number = len(issues) + 1
+        issues[label] = make_issue(series, number, key_date=f'2001-01-{number:02}')
+        return issues[label]
+
+    def story(label, parent, *, seq=0, text=(), linked=(), deleted_link=(), **fields):
+        item = Story.objects.create(
+            issue=parent, type=story_type, sequence_number=seq,
+            job_number=str(seq), **fields,
+            **{role: STORY_ROLES[role] for role in text})
+        for role in linked:
+            StoryCredit.objects.create(story=item, **credits[role])
+        for role in deleted_link:
+            StoryCredit.objects.create(story=item, deleted=True, **credits[role])
+        stories[label] = item
+
+    story('text_same', issue('text_same'), text=STORY_ROLES, title=MATCHING_TITLE)
+    text_split = issue('text_split')
+    story('text_writer', text_split, text=['script'])
+    story('text_penciller', text_split, seq=1, text=['pencils'], title=MATCHING_TITLE)
+
+    linked_same = issue('linked_same')
+    story('linked_same', linked_same, linked=STORY_ROLES, title=MATCHING_TITLE)
+    story('linked_same_second', linked_same, seq=1, linked=STORY_ROLES)
+    linked_split = issue('linked_split')
+    story('linked_writer', linked_split, linked=['script'])
+    story('linked_penciller', linked_split, seq=1, linked=['pencils'],
+          title=MATCHING_TITLE)
+
+    story('mixed_same', issue('mixed_same'), linked=['script'], text=['pencils'],
+          title=MATCHING_TITLE)
+    story('mixed_reversed', issue('mixed_reversed'), text=['script'],
+          linked=['pencils'])
+    mixed_split = issue('mixed_split')
+    story('mixed_writer', mixed_split, linked=['script'])
+    story('mixed_penciller', mixed_split, seq=1, text=['pencils'])
+    title_split = issue('title_split')
+    story('title_split_writer', title_split, linked=['script'])
+    story('title_split_title', title_split, seq=1, title=MATCHING_TITLE)
+
+    deleted_story = issue('deleted_story')
+    story('deleted_story', deleted_story, linked=STORY_ROLES, deleted=True,
+          title=MATCHING_TITLE)
+    story('unrelated_sibling', deleted_story, seq=1)
+    story('deleted_credit', issue('deleted_credit'), linked=['pencils'],
+          deleted_link=['script'])
+    return issues, stories
+
+
+def assert_credit_search(client, records, target, preview, classic, **filters):
+    query = dict(target=target, series=SERIES, method='iexact', order1='date',
+                 **filters)
+    if target == 'sequence':
+        query['order2'] = 'job_number'
+    for route, template, expected in (
+        ('process_advanced_search_preview', PREVIEW_RESULTS, preview),
+        ('process_advanced_search', CLASSIC_RESULTS, classic),
+    ):
+        response = client.get(reverse(route), query)
+        assert result_ids(response, template, len(expected)) == [
+            records[label].pk for label in expected]
+        if template == PREVIEW_RESULTS:
+            assert response.context['preview_same_story'] == (target == 'issue')
+
+
+@pytest.mark.parametrize('source,preview,classic', [
+    ('False', ['text_same'], ['text_same']),
+    ('', ['linked_same'], ['linked_same', 'linked_split', 'deleted_story']),
+    ('True', ['text_same', 'linked_same', 'mixed_same', 'mixed_reversed'],
+     ['text_same', 'linked_same', 'linked_split', 'deleted_story']),
+], ids=['transcribed', 'linked', 'either'])
+def test_issue_preview_matches_both_roles_on_one_active_story(
+    client, story_matching_catalog, source, preview, classic,
+):
+    issues, _ = story_matching_catalog
+    assert_credit_search(client, issues, 'issue', preview, classic,
+                         credit_is_linked=source, logic='False', **STORY_ROLES)
+
+
+def test_issue_preview_matches_title_and_linked_credit_on_one_story(
+    client, story_matching_catalog,
+):
+    issues, _ = story_matching_catalog
+    assert_credit_search(client, issues, 'issue', ['linked_same', 'mixed_same'],
+                         ['linked_same', 'linked_split', 'mixed_same', 'title_split'],
+                         credit_is_linked='', logic='False', title=MATCHING_TITLE,
+                         script=STORY_ROLES['script'])
+
+
+def test_issue_preview_or_needs_at_least_one_role_on_the_story_with_the_title(
+    client, story_matching_catalog,
+):
+    issues, _ = story_matching_catalog
+    expected = ['text_same', 'text_split', 'linked_same', 'linked_split', 'mixed_same']
+    assert_credit_search(client, issues, 'issue', expected, expected,
+                         credit_is_linked='True', logic='True', title=MATCHING_TITLE,
+                         **STORY_ROLES)
+
+
+def test_story_preview_keeps_classic_credit_matching(client, story_matching_catalog):
+    _, stories = story_matching_catalog
+    expected = ['text_same', 'linked_same', 'linked_same_second']
+    assert_credit_search(client, stories, 'sequence', expected, expected,
+                         credit_is_linked='True', logic='False', **STORY_ROLES)
+
+
+def test_issue_preview_does_not_discard_unmatched_linked_names(
+    client, story_matching_catalog,
+):
+    issues, _ = story_matching_catalog
+    assert_credit_search(client, issues, 'issue', [], [], credit_is_linked='',
+                         logic='False', script=STORY_ROLES['script'] + '; Other Writer')
+
+
+def test_issue_preview_keeps_issue_editor_separate_from_story_credits(
+    client, series, story_matching_catalog,
+):
+    issues, _ = story_matching_catalog
+    editor = 'Preview Issue Editor'
+    edited_issue = issues['linked_same']
+    Issue.objects.filter(pk=edited_issue.pk).update(editing=editor)
+    edited_without_story = make_issue(series, 20, key_date='2001-01-20',
+                                      editing=editor)
+    expected = [edited_issue.pk, edited_without_story.pk]
+    search = {'target': 'issue', 'series': SERIES, 'method': 'iexact',
+              'order1': 'date', 'credit_is_linked': 'True', 'issue_editing': editor}
+
+    preview = client.get(reverse('process_advanced_search_preview'), search)
+    classic = client.get(reverse('process_advanced_search'), search)
+    assert result_ids(preview, PREVIEW_RESULTS, 2) == expected
+    assert result_ids(classic, CLASSIC_RESULTS, 2) == expected
+
+    # The editor is on the Issue, while the writer is linked to a Story.
+    with_writer = client.get(reverse('process_advanced_search_preview'),
+                             dict(search, script=STORY_ROLES['script']))
+    assert result_ids(with_writer, PREVIEW_RESULTS, 1) == [edited_issue.pk]
+
+    latin = Script.objects.get(pk=Script.LATIN_PK)
+    creator = Creator.objects.create(gcd_official_name=editor, sort_name=editor)
+    alias = CreatorNameDetail.objects.create(
+        creator=creator, name='Credited Alias', in_script=latin)
+    editing_type, _ = CreditType.objects.get_or_create(
+        pk=CREDIT_TYPES['editing'],
+        defaults={'name': 'editing', 'sort_code': CREDIT_TYPES['editing']})
+    IssueCredit.objects.create(issue=edited_issue, creator=alias,
+                               credit_type=editing_type)
+    for name in (editor, alias.name):
+        linked = client.get(reverse('process_advanced_search_preview'), dict(
+            search, credit_is_linked='', issue_editing=name,
+            script=STORY_ROLES['script']))
+        assert result_ids(linked, PREVIEW_RESULTS, 1) == [edited_issue.pk]
 
 
 def test_preview_rejects_conflicting_names_for_same_credit_role(client, series):

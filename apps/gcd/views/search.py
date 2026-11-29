@@ -32,8 +32,9 @@ from apps.stddata.models import Country, Language
 from apps.indexer.models import Indexer
 from apps.indexer.views import ViewTerminationError, render_error
 
-from apps.gcd.models import Publisher, Series, Issue, Cover, Story, \
-                            StoryType, STORY_TYPES, CREDIT_TYPES, \
+from apps.gcd.models import Publisher, Series, Issue, IssueCredit, Cover, \
+                            Story, StoryCredit, StoryType, \
+                            STORY_TYPES, CREDIT_TYPES, \
                             BrandGroup, Brand, IndiciaPublisher, Feature, \
                             Creator, CreatorMembership, \
                             CreatorArtInfluence, CreatorNonComicWork, \
@@ -1381,7 +1382,7 @@ def advanced_search(request):
                                               initial=search_values)})
 
 
-def do_advanced_search(request, *, form_renderer=None):
+def do_advanced_search(request, *, form_renderer=None, issue_preview=False):
     """
     Runs advanced searches.
     """
@@ -1404,8 +1405,8 @@ def do_advanced_search(request, *, form_renderer=None):
     op = str(data['method'] or 'iregex')
 
     try:
-        stq_obj, linked_credits_q_objs, other_stq_obj = search_stories(data,
-                                                                       op)
+        stq_obj, linked_credits_q_objs, other_stq_obj = search_stories(
+            data, op, issue_preview=issue_preview)
         iq_obj = search_issues(data, op)
         sq_obj = search_series(data, op)
         ipq_obj = search_indicia_publishers(data, op)
@@ -1711,7 +1712,8 @@ def process_advanced(request, export_csv=False, *, preview=False):
     try:
         if preview:
             items, target = do_advanced_search(
-                request, form_renderer=search_preview.render_form)
+                request, form_renderer=search_preview.render_form,
+                issue_preview=True)
         else:
             items, target = do_advanced_search(request)
     except ViewTerminationError as response:
@@ -2364,19 +2366,34 @@ def _linked_story_credit_filters(search_value, credit_field, prefix, op):
     return filters
 
 
-def search_stories(data, op):
-    """
-    Build the query against the story table.  As it is the lowest
-    table in the hierarchy, there are no possible subqueries to run.
-    """
+def _issue_preview_credit_q(data, value, field, op, *, issue_level=False):
+    """Match one role on the candidate Story or, for Issue editing, its Issue."""
+    text_lookup = 'issue__editing' if issue_level else field
+    text = Q(**{f'{text_lookup}__{op}': value})
+    source = data['credit_is_linked']
+    if source is False:
+        return text
+
+    if issue_level:
+        credits = IssueCredit.objects.filter(issue_id=OuterRef('issue_id'))
+        names = [value]
+    else:
+        credits = StoryCredit.objects.filter(story_id=OuterRef('pk'))
+        names = [name.strip() for name in value.split(';') if name.strip()]
+    credits = credits.filter(deleted=False, credit_type_id=CREDIT_TYPES[field])
+    linked_conditions = [Q(Exists(credits.filter(
+        Q(**{f'creator__name__{op}': name}) |
+        Q(**{f'creator__creator__gcd_official_name__{op}': name}),
+    ))) for name in names]
+    # Keep the existing semicolon rules for linked names. In both-source
+    # mode the choice is per role, not per name within a role.
+    linked = compute_qobj(data, [], linked_conditions) or Q(pk__in=[])
+    return linked if source is None else text | linked
+
+
+def search_stories(data, op, *, issue_preview=False):
+    """Build Story criteria for the selected Advanced Search target."""
     target = data['target']
-    prefix = compute_prefix(target, 'sequence')
-
-    q_objs = []
-    text_credits_q_objs = []
-    linked_credits_q_objs = []
-    q_and_only = []
-
     story_credit_fields = {
         'script': 'script',
         'pencils': 'pencils',
@@ -2385,9 +2402,23 @@ def search_stories(data, op):
         'letters': 'letters',
         'story_editing': 'editing',
     }
+    same_story = (issue_preview and target == 'issue' and
+                  any(data[field] for field in story_credit_fields))
+    prefix = '' if same_story else compute_prefix(target, 'sequence')
+
+    q_objs = []
+    text_credits_q_objs = []
+    linked_credits_q_objs = []
+    q_and_only = []
+
     for search_field, credit_field in story_credit_fields.items():
         search_value = data[search_field]
         if not search_value:
+            continue
+
+        if same_story:
+            q_objs.append(_issue_preview_credit_q(
+                data, search_value, credit_field, op))
             continue
 
         text_credits_q_objs.append(
@@ -2461,6 +2492,18 @@ def search_stories(data, op):
     if data['pages_uncertain'] is not None:
         q_objs.append(Q(**{'%spage_count_uncertain' %
                            prefix: data['pages_uncertain']}))
+
+    if same_story:
+        if data['issue_editing']:
+            # Issue editing belongs to the parent, not the candidate Story.
+            q_objs.append(_issue_preview_credit_q(
+                data, data['issue_editing'], 'editing', op, issue_level=True))
+        # Correlate all Story criteria to one non-deleted row instead of
+        # joining a separate set of Stories for each linked credit.
+        matching_story = Story.objects.filter(
+            compute_qobj(data, q_and_only, q_objs),
+            issue_id=OuterRef('pk'), deleted=False)
+        return Q(Exists(matching_story)), None, None
 
     if q_and_only or q_objs or text_credits_q_objs or linked_credits_q_objs:
         q_and_only.append(Q(**{'%sdeleted__exact' % prefix: False}))

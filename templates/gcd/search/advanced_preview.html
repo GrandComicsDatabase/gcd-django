@@ -67,6 +67,8 @@
           </div>
           {% if group.label == "Cover scans" %}
             <p class="mt-2 text-sm">Includes issues with no active scan or with a scan marked for replacement.</p>
+          {% elif group.label == "Related story credits" %}
+            <p class="mt-2 text-sm">Story credits and related story details are checked on the same non-deleted story. With both sources selected, each role can match a linked or text credit.</p>
           {% elif group.label == "Additional credits" %}
             <p class="mt-2 text-sm">Add other roles to the credit in Essentials. Use one input per role.</p>
           {% elif target_key == 'sequence' and group.label == "Publication" %}

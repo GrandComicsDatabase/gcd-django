@@ -349,8 +349,10 @@ def results_context(request, used_search_terms):
             'label': label, 'value': value,
             'remove_url': search_url('process_advanced_search_preview', remaining),
         })
+    has_story_credits = any(params.get(role, '').strip()
+                            for role in CREDIT_LABELS)
     credit_source = None
-    if any(params.get(role) for role in (*CREDIT_LABELS, 'issue_editing')):
+    if has_story_credits or params.get('issue_editing'):
         credit_source = {
             None: 'linked credits only', False: 'text credits only',
             True: 'both linked and text credits',
@@ -364,4 +366,5 @@ def results_context(request, used_search_terms):
         'preview_classic_url': _classic_link(params),
         'preview_active_filters': active_filters,
         'preview_credit_source': credit_source,
+        'preview_same_story': target == 'issue' and has_story_credits,
     }

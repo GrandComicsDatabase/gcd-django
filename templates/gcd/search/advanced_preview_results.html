@@ -19,6 +19,7 @@
     <p class="text-sm">
       Text match: {{ method }} · {{ logic }}
       {% if preview_credit_source %} · Credit source: {{ preview_credit_source }}{% endif %}
+      {% if preview_same_story %} · Same-story matching{% endif %}
     </p>
     <p class="flex flex-wrap gap-4">
       <a class="underline" href="{{ preview_edit_url }}">Edit search</a>
