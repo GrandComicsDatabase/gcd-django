@@ -98,6 +98,40 @@ def _parse(response):
     return parser
 
 
+class _TagParser(HTMLParser):
+    """
+    Collects the start tags of a page with their attributes, in order.
+    """
+    def __init__(self):
+        """
+        Starts with no tags.
+        """
+        super().__init__()
+        self.tags = []
+
+    def handle_starttag(self, tag, attrs):
+        """
+        Keeps the tag and its attributes.
+        """
+        self.tags.append((tag, dict(attrs)))
+
+
+def _tags(response):
+    """
+    The start tags of a rendered page, as pairs of name and attributes.
+    """
+    parser = _TagParser()
+    parser.feed(response.content.decode())
+    return parser.tags
+
+
+def _classes(attrs):
+    """
+    The set of the classes of a tag.
+    """
+    return set((attrs.get('class') or '').split())
+
+
 def _add_appearance(name, story, language, approved_story_revision):
     """
     An approved appearance of a new character in the story.
@@ -263,6 +297,48 @@ def test_page_lists_appearances_with_their_boxes(client, world):
     # A single cover needs no choice.
     assert '?cover=' not in content
     assert 'can be marked on each of these covers' not in content
+
+
+def test_action_bar_buttons_share_one_width(client, world):
+    """
+    The four buttons of the action bar fill the equal columns of one grid,
+    so that they share one width instead of each taking its label's.
+    """
+    client.force_login(world['user'])
+
+    tags = _tags(client.get(world['url']))
+
+    bar = next(number for number, (tag, attrs) in enumerate(tags)
+               if 'sticky-action-bar' in _classes(attrs))
+    grid_tag, grid = tags[bar + 1]
+    assert grid_tag == 'div'
+    assert {'grid', 'grid-cols-2', 'w-full'} <= _classes(grid)
+    buttons = [attrs for tag, attrs in tags[bar:]
+               if attrs.get('type') == 'submit']
+    assert [attrs.get('name') for attrs in buttons] == [
+      'save', 'save_return', 'return_sequence', 'cancel']
+    for attrs in buttons:
+        assert {'btn-blue-editing', 'm-0', 'w-full'} <= _classes(attrs)
+
+
+def test_box_table_has_border_around_and_between_rows(client, world):
+    """
+    The table of the characters has a border around it and between its
+    rows, as the other lists of the editing pages.
+    """
+    client.force_login(world['user'])
+
+    tags = _tags(client.get(world['url']))
+
+    first_row = next(number for number, (tag, attrs) in enumerate(tags)
+                     if tag == 'tr' and 'data-box-row' in attrs)
+    table = [attrs for tag, attrs in tags[:first_row] if tag == 'table'][-1]
+    assert {'border', 'border-gray-200'} <= _classes(table)
+    rows = [attrs for tag, attrs in tags
+            if tag == 'tr' and 'data-box-row' in attrs]
+    assert len(rows) == 2
+    for attrs in rows:
+        assert {'border', 'border-gray-200'} <= _classes(attrs)
 
 
 def test_page_uses_w400_scan_and_w200_for_wraparound(client, world,

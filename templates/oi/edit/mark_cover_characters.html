@@ -83,9 +83,9 @@ another one.</p>
     {% endif %}
   </div>
   <div class="flex-1 min-w-0">
-    <table class="w-full">
+    <table class="w-full border border-gray-200">
       <thead>
-        <tr class="bg-blue-100">
+        <tr class="bg-blue-100 [&>th]:px-1.5">
           <th class="text-left">Mark</th>
           <th class="text-left">No.</th>
           <th class="text-left">Character</th>
@@ -96,7 +96,8 @@ another one.</p>
       <tbody>
       {% for row in rows %}
         <tr data-box-row data-box-number="{{ row.number }}"
-            class="align-top [&>td]:pe-1 hover:bg-blue-50">
+            class="align-top border border-gray-200 hover:bg-blue-50
+                   [&>td]:px-1.5">
           <td>
             <input type="radio" name="mark" value="{{ row.number }}"
                    id="box-mark-{{ row.number }}" data-box-select
@@ -146,14 +147,16 @@ another one.</p>
       </tbody>
     </table>
     <div class="sticky-action-bar">
-    <input type="submit" name="save" value="Save And Continue Marking"
-           class="btn-blue-editing inline">
-    <input type="submit" name="save_return" value="Save And Return To Changeset"
-           class="btn-blue-editing inline">
-    <input type="submit" name="return_sequence" value="Return To Sequence"
-           class="btn-blue-editing inline">
-    <input type="submit" name="cancel" value="Cancel"
-           class="btn-blue-editing inline">
+      <div class="grid w-full grid-cols-2 gap-1">
+        <button class="btn-blue-editing m-0 w-full" type="submit"
+                name="save">Save And Continue Marking</button>
+        <button class="btn-blue-editing m-0 w-full" type="submit"
+                name="save_return">Save And Return To Changeset</button>
+        <button class="btn-blue-editing m-0 w-full" type="submit"
+                name="return_sequence">Return To Sequence</button>
+        <button class="btn-blue-editing m-0 w-full" type="submit"
+                name="cancel">Cancel</button>
+      </div>
     </div>
   </div>
 </div>
