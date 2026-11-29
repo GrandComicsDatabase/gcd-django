@@ -3684,9 +3684,11 @@ class SeriesRevision(Revision):
         the new series in the queue with that sort name.
         """
         name = self._sort_name()
-        queued = self.publisher.series_revisions.filter(
-          previous_revision=None, changeset__state__in=states.ACTIVE)\
-          .exclude(changeset=self.changeset_id).select_related('changeset')
+        queued = (self.publisher.series_revisions
+                  .filter(previous_revision=None,
+                          changeset__state__in=states.ACTIVE)
+                  .exclude(changeset=self.changeset_id)
+                  .select_related('changeset'))
         return ('Series with the same name at this publisher',
                 self.publisher.active_series().filter(sort_name=name),
                 [series for series in queued
