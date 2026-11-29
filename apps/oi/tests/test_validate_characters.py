@@ -15,7 +15,7 @@ BUTTON = re.compile(r'<button type="button"\s+class="mx-0 btn-blue-editing '
                     r'inline"\s+hx-post="([^"]+)"\s+hx-params="([^"]+)"\s+'
                     r'hx-target="#characters-check">Validate Characters'
                     r'</button>')
-BOX = '<div id="characters-check"></div>'
+BOX = '<div id="characters-check" aria-live="polite"></div>'
 
 
 @pytest.fixture
@@ -89,7 +89,11 @@ def test_the_button_sends_the_text_of_the_page(story_revision, use_tabs,
 @pytest.mark.parametrize('use_tabs', [True, False])
 @pytest.mark.parametrize('page', [_edit_url, _add_url])
 def test_the_button_sits_next_to_the_field(story_revision, use_tabs, page):
-    """The button is in the label cell of the field, the box under it."""
+    """The button is in the label cell of the field, the box under it.
+
+    The box is a polite live region, so a screen reader reads the result
+    while the focus stays on the button.
+    """
     indexer = story_revision.changeset.indexer
     indexer.indexer.use_tabs = use_tabs
     indexer.indexer.save()
