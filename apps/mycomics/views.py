@@ -13,6 +13,7 @@ from django.http import HttpResponseRedirect, Http404, HttpResponse
 from django.core.exceptions import PermissionDenied
 from django.conf import settings
 from django.middleware import csrf
+from django.utils.cache import patch_vary_headers
 from django.utils.html import conditional_escape as esc
 from django.utils.html import mark_safe
 from django.views.decorators.vary import vary_on_headers
@@ -55,6 +56,13 @@ COLLECTION_LIST_TEMPLATE = 'mycomics/collections.html'
 TW_GENERIC_FORM_TEMPLATE = 'mycomics/tw_generic_edit_form.html'
 TW_GENERIC_FORM_MODAL_TEMPLATE = 'mycomics/bits/tw_generic_form_modal.html'
 COLLECTION_ITEM_TEMPLATE = 'mycomics/collection_item.html'
+COLLECTION_ITEM_EDIT_TEMPLATE = 'mycomics/tw_collection_item_edit.html'
+COLLECTION_ITEM_EDIT_DIALOG_TEMPLATE = \
+    'mycomics/bits/tw_collection_item_edit_modal.html'
+COLLECTION_ITEM_MOVE_DIALOG_TEMPLATE = \
+    'mycomics/bits/tw_collection_item_move_modal.html'
+COLLECTION_ITEM_DELETE_DIALOG_TEMPLATE = \
+    'mycomics/bits/tw_collection_item_delete_modal.html'
 COLLECTION_SUBSCRIPTIONS_TEMPLATE = 'mycomics/collection_subscriptions.html'
 READING_ORDER_TEMPLATE = 'mycomics/tw_reading_order.html'
 READING_ORDER_LIST_TEMPLATE = 'mycomics/reading_orders.html'
@@ -368,6 +376,10 @@ def export_collection(request, collection_id):
         field_header_map["sell_price_currency__code"] = ""
     export_data.append("notes")
     export_data.append("id")
+    export_data.append("issue__isbn")
+    field_header_map["issue__isbn"] = "isbn"
+    export_data.append("issue__barcode")
+    field_header_map["issue__barcode"] = "barcode"
 
     items = collection.items.all()
 
@@ -411,6 +423,16 @@ def get_collection_for_owner(request, collection_id):
 @htmx_redirect
 def delete_item(request, item_id, collection_id):
     if request.method != 'POST':
+        if request.headers.get('HX-Request'):
+            # Delete from collection of the item page asks for the dialog
+            # that posts here.
+            collection = get_object_or_404(Collection, id=collection_id)
+            item = get_item_for_collector(item_id, request.user.collector)
+            check_item_is_in_collection(request, item, collection)
+            response = render(request, COLLECTION_ITEM_DELETE_DIALOG_TEMPLATE,
+                              {'item': item, 'collection': collection})
+            patch_vary_headers(response, ['HX-Request'])
+            return response
         raise ErrorWithMessage("This page may only be accessed through the "
                                "proper form.")
 
@@ -452,13 +474,23 @@ def delete_item(request, item_id, collection_id):
 
 
 @login_required
+@vary_on_headers('HX-Request')
 def move_item(request, item_id, collection_id):
-    if request.method != 'POST':
+    """Copies or moves an item to another collection of its owner. The
+    To other collection button of the item page asks it with htmx for the
+    dialog that does it."""
+    if request.method != 'POST' and not request.headers.get('HX-Request'):
         raise ErrorWithMessage("This page may only be accessed through the "
                                "proper form.")
     from_collection = get_object_or_404(Collection, id=collection_id)
     item = get_item_for_collector(item_id, request.user.collector)
     check_item_is_in_collection(request, item, from_collection)
+    if request.method != 'POST':
+        collection_form = CollectionSelectForm(
+          request.user.collector, excluded_collections=item.collections.all())
+        return render(request, COLLECTION_ITEM_MOVE_DIALOG_TEMPLATE,
+                      {'item': item, 'collection': from_collection,
+                       'collection_form': collection_form})
     collection_form = CollectionSelectForm(request.user.collector, None,
                                            request.POST)
     if collection_form.is_valid():
@@ -537,33 +569,12 @@ def view_item(request, item_id, collection_id):
 
     check_item_is_in_collection(request, item, collection)
 
-    sell_date_form = None
-    acquisition_date_form = None
     if request.user.is_authenticated and \
        collector == request.user.collector:
-        initial = {}
-        if collector.default_currency:
-            if not item.price_paid_currency:
-                initial['price_paid_currency'] = collector.default_currency
-            if not item.sell_price_currency:
-                initial['sell_price_currency'] = collector.default_currency
-            if not item.market_value_currency:
-                initial['market_value_currency'] = collector.default_currency
-        item_form = CollectionItemForm(collector, instance=item,
-                                       initial=initial)
-        if item.collections.filter(sell_date_used=True).exists():
-            sell_date_form = DateForm(instance=item.sell_date,
-                                      prefix='sell_date')
-            sell_date_form.fields['date'].label = _('Sell date')
-        if item.collections.filter(acquisition_date_used=True).exists():
-            acquisition_date_form = DateForm(instance=item.acquisition_date,
-                                             prefix='acquisition_date')
-            acquisition_date_form.fields['date'].label = _('Acquisition date')
         collection_form = CollectionSelectForm(
           collector, excluded_collections=item.collections.all())
         other_collections = item.collections.exclude(id=collection.id)
     else:
-        item_form = None
         collection_form = None
         other_collections = None
 
@@ -596,85 +607,101 @@ def view_item(request, item_id, collection_id):
         item_after = item_after[0]
 
     return render(request, COLLECTION_ITEM_TEMPLATE,
-                  {'item': item, 'item_form': item_form,
+                  {'item': item,
                    'item_before': item_before,
                    'item_after': item_after,
                    'page': page,
                    'collection': collection,
                    'other_collections': other_collections,
-                   'sell_date_form': sell_date_form,
-                   'acquisition_date_form': acquisition_date_form,
                    'collection_form': collection_form})
+
+
+def get_item_edit_forms(collector, item, data=None):
+    """The item form and the date forms in use, for the edit page."""
+    initial = {}
+    if collector.default_currency:
+        if not item.price_paid_currency:
+            initial['price_paid_currency'] = collector.default_currency
+        if not item.sell_price_currency:
+            initial['sell_price_currency'] = collector.default_currency
+        if not item.market_value_currency:
+            initial['market_value_currency'] = collector.default_currency
+    item_form = CollectionItemForm(collector, data, instance=item,
+                                   initial=initial)
+    sell_date_form = None
+    acquisition_date_form = None
+    if item.collections.filter(sell_date_used=True).exists():
+        sell_date_form = DateForm(data, instance=item.sell_date,
+                                  prefix='sell_date')
+        sell_date_form.fields['date'].label = _('Sell date')
+    if item.collections.filter(acquisition_date_used=True).exists():
+        acquisition_date_form = DateForm(data, instance=item.acquisition_date,
+                                         prefix='acquisition_date')
+        acquisition_date_form.fields['date'].label = _('Acquisition date')
+    return item_form, sell_date_form, acquisition_date_form
+
+
+@login_required
+@vary_on_headers('HX-Request')
+def edit_item(request, item_id, collection_id):
+    """The edit page of an item in a collection; a valid POST saves it.
+    The Edit button of the item page asks it with htmx for the same form
+    in a dialog."""
+    collection = get_object_or_404(Collection, id=collection_id)
+    item = get_item_for_collector(item_id, request.user.collector)
+    check_item_is_in_collection(request, item, collection)
+    item_url = urlresolvers.reverse('view_item',
+                                    kwargs={'item_id': item_id,
+                                            'collection_id': collection_id})
+    if 'cancel' in request.POST:
+        return HttpResponseRedirect(item_url)
+
+    data = request.POST if request.method == 'POST' else None
+    item_form, sell_date_form, acquisition_date_form = \
+        get_item_edit_forms(request.user.collector, item, data)
+    if data is not None:
+        date_forms = [form for form in (sell_date_form, acquisition_date_form)
+                      if form]
+        if not item_form.is_valid():
+            messages.error(request, _('Some data was entered incorrectly.'))
+        elif not all([form.is_valid() for form in date_forms]):
+            messages.error(request, _('Date was entered in wrong format.'))
+        else:
+            if sell_date_form:
+                sell_date = sell_date_form.save()
+            else:
+                sell_date = None
+            if acquisition_date_form:
+                acquisition_date = acquisition_date_form.save()
+            else:
+                acquisition_date = None
+            item = item_form.save(commit=False)
+            item.acquisition_date = acquisition_date
+            item.sell_date = sell_date
+            item.save()
+            item_form.save_m2m()
+
+            messages.success(request, _('Item saved.'))
+            return HttpResponseRedirect(item_url)
+
+    if request.headers.get('HX-Request'):
+        template = COLLECTION_ITEM_EDIT_DIALOG_TEMPLATE
+    else:
+        template = COLLECTION_ITEM_EDIT_TEMPLATE
+    return render(request, template,
+                  {'item': item, 'item_form': item_form,
+                   'collection': collection,
+                   'sell_date_form': sell_date_form,
+                   'acquisition_date_form': acquisition_date_form})
 
 
 @login_required
 def save_item(request, item_id, collection_id):
-    if request.method == 'POST':
-        collection = get_object_or_404(Collection, id=collection_id)
-        item = get_item_for_collector(item_id, request.user.collector)
-        item_form = CollectionItemForm(request.user.collector, request.POST,
-                                       instance=item)
-        item_form_valid = item_form.is_valid()
-
-        if item.collections.filter(sell_date_used=True).exists():
-            sell_date_form = DateForm(request.POST, instance=item.sell_date,
-                                      prefix='sell_date')
-            sell_date_form_valid = sell_date_form.is_valid()
-        else:
-            sell_date_form = None
-            sell_date_form_valid = True
-
-        if item.collections.filter(acquisition_date_used=True).exists():
-            acquisition_date_form = DateForm(request.POST,
-                                             instance=item.acquisition_date,
-                                             prefix='acquisition_date')
-            acquisition_date_form_valid = acquisition_date_form.is_valid()
-        else:
-            acquisition_date_form = None
-            acquisition_date_form_valid = True
-
-        if item_form_valid:
-            if sell_date_form_valid and acquisition_date_form_valid:
-                if sell_date_form:
-                    sell_date = sell_date_form.save()
-                else:
-                    sell_date = None
-                if acquisition_date_form:
-                    acquisition_date = acquisition_date_form.save()
-                else:
-                    acquisition_date = None
-                item = item_form.save(commit=False)
-                item.acquisition_date = acquisition_date
-                item.sell_date = sell_date
-                item.save()
-                item_form.save_m2m()
-
-                messages.success(request, _('Item saved.'))
-            else:
-                if sell_date_form:
-                    sell_date_form.fields['date'].label = _('Sell date')
-                if acquisition_date_form:
-                    acquisition_date_form.fields['date'].label = \
-                                                        _('Acquisition date')
-                messages.error(request, _('Date was entered in wrong format.'))
-                return render(request, COLLECTION_ITEM_TEMPLATE,
-                              {'item': item, 'item_form': item_form,
-                               'collection': collection,
-                               'sell_date_form': sell_date_form,
-                               'acquisition_date_form': acquisition_date_form})
-        else:
-            messages.error(request, _('Some data was entered incorrectly.'))
-            return render(request, COLLECTION_ITEM_TEMPLATE,
-                          {'item': item, 'item_form': item_form,
-                           'collection': collection,
-                           'sell_date_form': sell_date_form,
-                           'acquisition_date_form': acquisition_date_form})
-        return HttpResponseRedirect(
-            urlresolvers.reverse('view_item',
-                                 kwargs={'item_id': item_id,
-                                         'collection_id': collection_id}))
-
-    raise Http404
+    """Saves an item posted to the address of the old dialog, which has
+    no page of its own."""
+    if request.method != 'POST':
+        raise Http404
+    return edit_item(request, item_id, collection_id)
 
 
 @login_required
