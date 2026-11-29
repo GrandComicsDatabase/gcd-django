@@ -203,14 +203,16 @@ def configure_table(request, table, page):
     RequestConfig would take ?page as is, and the LazyPaginator serves the
     first page for an empty one. A per_page in the address still sets the
     rows of the table, as with RequestConfig; past the last page of the
-    table at that size, the table shows its last page.
+    table at that size, the table shows its last page. A per_page under 1,
+    or one that is not a number, keeps the per_page of the view.
     """
     RequestConfig(request, paginate=False).configure(table)
-    per_page = page.paginator.per_page
     try:
         per_page = int(request.GET[table.prefixed_per_page_field])
     except (KeyError, ValueError):
-        pass
+        per_page = 0
+    if per_page < 1:
+        per_page = page.paginator.per_page
     last_page = max(1, ceil(page.paginator.count / per_page))
     table.paginate(paginator_class=LazyPaginator, per_page=per_page,
                    page=min(page.number, last_page))

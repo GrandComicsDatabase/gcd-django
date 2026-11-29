@@ -51,6 +51,15 @@ def test_publisher_issues_per_page_past_the_end(client, issues):
         (2, issues)
 
 
+@pytest.mark.parametrize('per_page', ['0', '-5'])
+def test_publisher_issues_per_page_under_one(client, issues, per_page):
+    """A per_page under 1 in the address keeps 100 issues a page."""
+    url = '/publisher/%d/issues/' % issues[0].series.publisher_id
+
+    assert shown(client.get(url, {'page': 99, 'per_page': per_page})) == \
+        (2, issues[-2:])
+
+
 def test_reading_list_page_past_the_end(client, issues):
     """25 issues a page: page 99 of a list of 26 issues shows the last."""
     user = User.objects.create_user('some.reader')
