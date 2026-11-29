@@ -112,6 +112,7 @@ from apps.gcd.models.cover import CoverIssuePublisherTable, \
                                   BOX_SIZE_LARGE, BOX_SIZE_SMALL, \
                                   ZOOM_SMALL, ZOOM_MEDIUM, ZOOM_LARGE
 from apps.gcd.forms import get_generic_select_form
+from apps.gcd.templatetags.display import sum_page_counts
 from apps.oi import states
 from apps.oi.models import IssueRevision, SeriesRevision, PublisherRevision, \
                            BrandGroupRevision, BrandRevision, CoverRevision, \
@@ -1103,7 +1104,8 @@ def checklist_by_name(request, creator, country=None, language=None,
 
 def creator_name_issues(request, creator_name_id, character_id=None,
                         group_id=None, feature_id=None, series_id=None,
-                        country=None, language=None, universe_id=None):
+                        country=None, language=None, universe_id=None,
+                        publisher_id=None):
     return creator_name_checklist(request=request,
                                   creator_name_id=creator_name_id,
                                   character_id=character_id,
@@ -1112,13 +1114,15 @@ def creator_name_issues(request, creator_name_id, character_id=None,
                                   series_id=series_id,
                                   country=country,
                                   language=language,
-                                  universe_id=universe_id
+                                  universe_id=universe_id,
+                                  publisher_id=publisher_id
                                   )
 
 
 def creator_name_checklist(request, creator_name_id, character_id=None,
                            group_id=None, feature_id=None, series_id=None,
-                           country=None, language=None, universe_id=None):
+                           country=None, language=None, universe_id=None,
+                           publisher_id=None):
     """
     Provides checklists for a CreatorNameDetail.
     """
@@ -1182,6 +1186,10 @@ def creator_name_checklist(request, creator_name_id, character_id=None,
         issues = issues.filter(story__credits__creator=creator,
                                story__issue__series=series)
         heading_addon = 'on series %s' % (series)
+    if publisher_id:
+        publisher = get_gcd_object(Publisher, publisher_id)
+        issues = issues.filter(series__publisher=publisher)
+        heading_addon = 'for publisher %s' % (publisher)
     if country:
         country = get_object_or_404(Country, code=country)
         issues = issues.filter(series__country=country)
@@ -5843,6 +5851,8 @@ def show_issue(request, issue, preview=False):
     # to send the cover and interior stories to the UI separately, as the
     # UI should not be concerned with the designation of story 0 as the cover.
     cover_story, stories = issue.shown_stories()
+    indexed_pages = sum_page_counts([cover_story] + stories if cover_story
+                                    else stories)
 
     # get reservations which got approved and make unique for indexers
     oi_indexers = []
@@ -5881,6 +5891,7 @@ def show_issue(request, issue, preview=False):
        'next_issue': next_issue,
        'cover_story': cover_story,
        'stories': stories,
+       'indexed_pages': indexed_pages,
        'oi_indexers': oi_indexers,
        'image_tag': image_tag,
        'variant_image_tags': variant_image_tags,
