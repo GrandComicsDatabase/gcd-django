@@ -224,10 +224,11 @@ def validated_isbn(entered_isbn):
 def remove_leading_article(name):
     '''
     returns the name with the leading article (separated by "'"
-    or whitespace) removed
+    or whitespace) removed; a name with nothing after the article
+    has no leading article and is returned unchanged
     '''
     article_match = re.match(r"\S?\w+['\s]\s*(.*)$", name, re.UNICODE)
-    if article_match:
+    if article_match and article_match.group(1):
         return article_match.group(1)
     else:
         return name
@@ -4221,6 +4222,7 @@ class IssueRevision(Revision):
         has_volume = ('series', 'has_volume')
         has_ind_freq = ('series', 'has_indicia_frequency')
         has_ind_print = ('series', 'has_indicia_printer')
+        has_rating = ('series', 'has_rating')
         return {
             'title': has_title,
             'no_title': has_title,
@@ -4231,11 +4233,15 @@ class IssueRevision(Revision):
             'valid_isbn': has_isbn,
             'volume': has_volume,
             'no_volume': has_volume,
+            'volume_not_printed': has_volume,
             'display_volume_with_number': has_volume,
             'indicia_frequency': has_ind_freq,
             'no_indicia_frequency': has_ind_freq,
             'indicia_printer': has_ind_print,
             'indicia_printer_not_printed': has_ind_print,
+            'indicia_printer_sourced_by': has_ind_print,
+            'rating': has_rating,
+            'no_rating': has_rating,
         }
 
     @classmethod
@@ -4999,6 +5005,7 @@ class IssueRevision(Revision):
            self.changeset.change_type != CTYPES['issue_bulk']:
             fields.remove('indicia_printer')
             fields.remove('indicia_printer_not_printed')
+            fields.remove('indicia_printer_sourced_by')
         if not self.series.has_isbn and \
            self.changeset.change_type != CTYPES['issue_bulk']:
             fields.remove('isbn')
@@ -5007,6 +5014,10 @@ class IssueRevision(Revision):
            self.changeset.change_type != CTYPES['issue_bulk']:
             fields.remove('title')
             fields.remove('no_title')
+        if not self.series.has_rating and \
+           self.changeset.change_type != CTYPES['issue_bulk']:
+            fields.remove('rating')
+            fields.remove('no_rating')
         if not self.series.has_volume and \
            self.changeset.change_type != CTYPES['issue_bulk']:
             fields.remove('volume')
@@ -5996,6 +6007,14 @@ def _order_civilian_after_alias(story_characters):
     return character_list
 
 
+# Data of a sequence that a copy can leave out, because it usually belongs
+# to the original only. Credits, feature, characters, universe and type are
+# not here: the universe stays, as it does for the characters.
+STORY_DETAIL_FIELDS = frozenset({
+    'first_line', 'job_number', 'story_arc', 'keywords', 'synopsis',
+    'notes', 'reprint_notes'})
+
+
 class StoryRevision(Revision):
     class Meta:
         db_table = 'oi_story_revision'
@@ -6073,12 +6092,16 @@ class StoryRevision(Revision):
     @classmethod
     def copied_revision(cls, story, changeset, issue_revision,
                         copy_credit_info=False,
-                        copy_characters=False):
+                        copy_characters=False,
+                        omit_story_details=False):
         """
         Given an existing story, create a new revision based on it for a
         new story with the copied data. 'fork' is set to true in such a case.
+        With omit_story_details the STORY_DETAIL_FIELDS stay empty.
         """
-        revision = StoryRevision.clone(story, changeset, fork=True)
+        revision = StoryRevision.clone(
+          story, changeset, fork=True,
+          exclude=STORY_DETAIL_FIELDS if omit_story_details else frozenset())
         revision.issue = issue_revision.issue
         revision.sequence_number = issue_revision.next_sequence_number()
         if revision.type.id == STORY_TYPES['cover']:
@@ -6199,14 +6222,17 @@ class StoryRevision(Revision):
     @classmethod
     def clone_revision(cls, story_revision, changeset, issue_revision,
                        copy_credit_info=False,
-                       copy_characters=False):
+                       copy_characters=False,
+                       omit_story_details=False):
         """
         Given an existing story revision of the changeset, create a new
         revision based on it for a new story with the copied data.
         'fork' is set to true in such a case.
+        With omit_story_details the STORY_DETAIL_FIELDS stay empty.
         """
+        omitted = STORY_DETAIL_FIELDS if omit_story_details else {'keywords'}
         new_revision = StoryRevision.clone(story_revision, changeset,
-                                           fork=True, exclude={'keywords'})
+                                           fork=True, exclude=omitted)
         new_revision.issue = issue_revision.issue
         new_revision.sequence_number = issue_revision.next_sequence_number()
         new_revision.save()
@@ -9390,9 +9416,11 @@ class PreviewReceivedAward(ReceivedAward):
 
     @property
     def data_source(self):
+        # sources removed in this changeset are deleted on approval
         return DataSourceRevision.objects.filter(
           revision_id=self.revision.id,
-          content_type=ContentType.objects.get_for_model(self.revision))
+          content_type=ContentType.objects.get_for_model(self.revision),
+          deleted=False)
 
 
 class DataSourceRevisionManager(RevisionManager):
@@ -9938,9 +9966,11 @@ class PreviewCreator(Creator):
 
     @property
     def data_source(self):
+        # sources removed in this changeset are deleted on approval
         return DataSourceRevision.objects.filter(
           revision_id=self.revision.id,
-          content_type=ContentType.objects.get_for_model(self.revision))
+          content_type=ContentType.objects.get_for_model(self.revision),
+          deleted=False)
 
 
 class CreatorRelationRevision(Revision):
@@ -10306,9 +10336,11 @@ class PreviewCreatorSchool(CreatorSchool):
 
     @property
     def data_source(self):
+        # sources removed in this changeset are deleted on approval
         return DataSourceRevision.objects.filter(
           revision_id=self.revision.id,
-          content_type=ContentType.objects.get_for_model(self.revision))
+          content_type=ContentType.objects.get_for_model(self.revision),
+          deleted=False)
 
 
 class CreatorDegreeRevision(Revision):
@@ -10401,9 +10433,11 @@ class PreviewCreatorDegree(CreatorDegree):
 
     @property
     def data_source(self):
+        # sources removed in this changeset are deleted on approval
         return DataSourceRevision.objects.filter(
           revision_id=self.revision.id,
-          content_type=ContentType.objects.get_for_model(self.revision))
+          content_type=ContentType.objects.get_for_model(self.revision),
+          deleted=False)
 
 
 class CreatorMembershipRevision(Revision):
@@ -10514,9 +10548,11 @@ class PreviewCreatorMembership(CreatorMembership):
 
     @property
     def data_source(self):
+        # sources removed in this changeset are deleted on approval
         return DataSourceRevision.objects.filter(
           revision_id=self.revision.id,
-          content_type=ContentType.objects.get_for_model(self.revision))
+          content_type=ContentType.objects.get_for_model(self.revision),
+          deleted=False)
 
 
 class CreatorArtInfluenceRevision(Revision):
@@ -10604,9 +10640,11 @@ class PreviewCreatorArtInfluence(CreatorArtInfluence):
 
     @property
     def data_source(self):
+        # sources removed in this changeset are deleted on approval
         return DataSourceRevision.objects.filter(
           revision_id=self.revision.id,
-          content_type=ContentType.objects.get_for_model(self.revision))
+          content_type=ContentType.objects.get_for_model(self.revision),
+          deleted=False)
 
 
 class MultiURLValidator(URLValidator):
@@ -10769,6 +10807,8 @@ class PreviewCreatorNonComicWork(CreatorNonComicWork):
 
     @property
     def data_source(self):
+        # sources removed in this changeset are deleted on approval
         return DataSourceRevision.objects.filter(
           revision_id=self.revision.id,
-          content_type=ContentType.objects.get_for_model(self.revision))
+          content_type=ContentType.objects.get_for_model(self.revision),
+          deleted=False)
