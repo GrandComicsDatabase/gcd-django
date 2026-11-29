@@ -1,0 +1,16 @@
+<div class="min-w-0">
+  {% if field.use_fieldset %}
+    <fieldset>
+      {{ field.legend_tag }}
+      {{ field.errors }}
+      {{ field }}
+    </fieldset>
+  {% else %}
+    {{ field.label_tag }}
+    {{ field.errors }}
+    <div>{{ field }}</div>
+  {% endif %}
+  {% if field.help_text %}
+    <div id="{{ field.auto_id }}_helptext" class="text-sm">{{ field.help_text }}</div>
+  {% endif %}
+</div>

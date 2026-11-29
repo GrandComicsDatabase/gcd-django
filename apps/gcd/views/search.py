@@ -55,7 +55,7 @@ from apps.gcd.models.publisher import PublisherSearchTable, \
 from apps.gcd.models.story import StoryTable, MatchedSearchStoryTable, \
                                   HaystackMatchedStoryTable, HaystackStoryTable
 from apps.gcd.models.series import SeriesPublisherTable, TypedSeriesPublisherTable
-from apps.gcd.views import paginate_response, ORDER_ALPHA, ORDER_CHRONO
+from apps.gcd.views import paginate_response, ORDER_ALPHA, ORDER_CHRONO, search_preview
 from apps.gcd.forms.search import AdvancedSearch, \
                                   PAGE_RANGE_REGEXP, COUNT_RANGE_REGEXP
 from apps.gcd.views.details import issue, IS_EMPTY, \
@@ -1381,15 +1381,24 @@ def advanced_search(request):
                                               initial=search_values)})
 
 
-def do_advanced_search(request):
+def do_advanced_search(request, *, form_renderer=None):
     """
     Runs advanced searches.
     """
     form = AdvancedSearch(request.GET, user=request.user)
+
+    def invalid_search(error_text=None):
+        if form_renderer is not None:
+            response = form_renderer(request, form, error_text=error_text)
+        else:
+            context = {'form': form}
+            if error_text is not None:
+                context['error_text'] = error_text
+            response = render(request, 'gcd/search/advanced.html', context)
+        raise ViewTerminationError(response=response)
+
     if not form.is_valid():
-        raise ViewTerminationError(
-          response=render(request, 'gcd/search/advanced.html',
-                          {'form': form}))
+        invalid_search()
 
     data = form.cleaned_data
     op = str(data['method'] or 'iregex')
@@ -1417,20 +1426,10 @@ def do_advanced_search(request):
                                      pq_obj, bq_obj, bgq_obj, ipq_obj, cq_obj)
         terms = compute_order(data)
     except SearchError as se:
-        raise ViewTerminationError(render(
-          request, 'gcd/search/advanced.html',
-          {
-              'form': form,
-              'error_text': '%s' % se,
-          }))
+        invalid_search(str(se))
 
     if (not query) and (not data['keywords']):
-        raise ViewTerminationError(render(
-          request, 'gcd/search/advanced.html',
-          {
-            'form': form,
-            'error_text': "Please enter at least one search term "
-          }))
+        invalid_search("Please enter at least one search term ")
 
     items = []
     if data['target'] == 'publisher':
@@ -1697,13 +1696,24 @@ class AdvancedSearchIssueTable(IssuePublisherTable):
             )
 
 
-def process_advanced(request, export_csv=False):
+def process_advanced_preview(request):
+    response = search_preview.submission_response(request)
+    if response is not None:
+        return response
+    return process_advanced(request, preview=True)
+
+
+def process_advanced(request, export_csv=False, *, preview=False):
     """
     Runs advanced searches.
     """
 
     try:
-        items, target = do_advanced_search(request)
+        if preview:
+            items, target = do_advanced_search(
+                request, form_renderer=search_preview.render_form)
+        else:
+            items, target = do_advanced_search(request)
     except ViewTerminationError as response:
         return response.response
 
@@ -1739,7 +1749,8 @@ def process_advanced(request, export_csv=False):
           request,
           'More than 50,000 results, please limit the search range. '
           '<a href="%s?%s">Return to Advanced Search</a>' % (
-            urlresolvers.reverse(advanced_search), query_string),
+            (urlresolvers.reverse('advanced_search_preview') if preview
+             else urlresolvers.reverse(advanced_search)), query_string),
           redirect=False, is_safe=True)
 
     heading = mark_safe('matching your <a href="#search_terms">query</a>')
@@ -1756,6 +1767,9 @@ def process_advanced(request, export_csv=False):
                }
 
     template = 'gcd/search/tw_generic_list_sortable.html'
+    if preview:
+        template = 'gcd/search/advanced_preview_results.html'
+        context.update(search_preview.results_context(request, used_search_terms))
 
     if target in ['cover', 'issue_cover']:
         context['item_name'] = 'cover'
@@ -1768,7 +1782,10 @@ def process_advanced(request, export_csv=False):
 
     if target == 'sequence':
         table = StoryTable(items, template_name=TW_SORT_TABLE_TEMPLATE)
-        context['item_name'] = 'sequence'
+        if preview:
+            context.update(item_name='stor', plural_suffix='y,ies')
+        else:
+            context['item_name'] = 'sequence'
 
     if target == 'issue':
         table_items = items

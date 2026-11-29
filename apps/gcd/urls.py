@@ -8,6 +8,7 @@ from apps.gcd.views.search_haystack import EverythingSearchView, \
 from apps.gcd.views.health import health
 
 from apps.gcd import views as gcd_views
+from apps.gcd.views import search_preview
 import apps.gcd.views.search
 import apps.gcd.views.redirect
 
@@ -31,6 +32,10 @@ urlpatterns = [
     path('search/', gcd_views.search.search, name='basic_search'),
     path('search/advanced/', gcd_views.search.advanced_search,
          name='advanced_search'),
+    path('search/advanced/preview/', search_preview.advanced_search_preview,
+         name='advanced_search_preview'),
+    path('search/advanced/preview/results/', gcd_views.search.process_advanced_preview,
+         name='process_advanced_search_preview'),
     path('search/advanced/process/csv/', gcd_views.search.process_advanced,
          {'export_csv': True}, name='process_advanced_search_csv'),
     path('search/advanced/process/', gcd_views.search.process_advanced,
