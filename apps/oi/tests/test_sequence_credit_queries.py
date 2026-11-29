@@ -1,10 +1,13 @@
 """
 The compare page, the preview and the edit page of an issue change read
 the credits of its sequences together, not once for each sequence, and
-show the same credits as before.
+show the same credits as before. The total of the page counts is a sum
+in the database, and the pages that list the sequences without their
+credits read no credit.
 """
 
 import re
+from decimal import Decimal
 from html.parser import HTMLParser
 
 import pytest
@@ -15,12 +18,14 @@ from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
 from apps.gcd.models import (Creator, CreatorNameDetail, CreditType,
-                             NameType, StoryType)
+                             NameType, Story, StoryType)
 from apps.gcd.models.creator import NAME_TYPES
 from apps.gcd.models.story import CREDIT_TYPES
 from apps.oi import states
 from apps.oi.models import (Changeset, CTYPES, IssueRevision,
-                            StoryCreditRevision, StoryRevision)
+                            ReprintRevision, StoryCreditRevision,
+                            StoryRevision)
+from apps.oi.templatetags.compare import field_value
 from apps.stddata.models import Date, Script
 
 PAGES = ('compare', 'preview', 'edit page')
@@ -349,3 +354,128 @@ def test_credit_cells_are_unchanged(client, editor, people, any_added_issue,
     cells = {page: _credit_cells(_page(client, editor, changeset, page))
              for page in PAGES}
     assert cells == EXPECTED_CELLS[kind]
+
+
+def _statements(queries, table):
+    """The statements of queries on table."""
+    return [query['sql'] for query in queries.captured_queries
+            if '`%s`' % table in query['sql']]
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('kind', ['add', 'edit'])
+def test_page_count_reads_no_sequence(client, editor, people,
+                                      any_added_issue, kind):
+    """
+    The total of the page counts of the sequences on the compare page
+    reads no credit and no sequence, only a count and a sum, with as many
+    statements for 5 sequences as for 2.
+    """
+    statements = []
+    for issue, n in ((any_added_issue, 2),
+                     (_another_issue(editor, any_added_issue), 5)):
+        changeset = _add(client, editor, issue, n, people)
+        if kind == 'edit':
+            changeset = _edit(client, editor, changeset)
+        revision = changeset.issuerevisions.get()
+        with CaptureQueriesContext(connection) as queries:
+            text = field_value(revision, 'page_count')
+        assert text.endswith('total sum of story page counts is %d)' % n)
+        assert _statements(queries, 'oi_story_credit_revision') == []
+        assert all('COUNT(' in sql or 'SUM(' in sql
+                   for sql in _statements(queries, 'oi_story_revision'))
+        statements.append(len(queries.captured_queries))
+    assert statements[0] == statements[1]
+
+
+@pytest.mark.django_db
+def test_page_count_total_of_an_issue(client, editor, people,
+                                      any_added_issue):
+    """
+    The total of the page counts of an issue keeps quarter pages and
+    leaves out a deleted sequence and one without a page count, as on
+    beta.
+    """
+    changeset = _add(client, editor, any_added_issue, 3, people)
+    sequences = list(changeset.storyrevisions.order_by('sequence_number'))
+    for sequence, page_count in zip(sequences,
+                                    (Decimal('0.25'), None, Decimal('1.5'))):
+        StoryRevision.objects.filter(id=sequence.id).update(
+          page_count=page_count)
+    StoryRevision.objects.create(
+      changeset=changeset, issue=any_added_issue, type=sequences[0].type,
+      sequence_number=3, page_count=7, deleted=True)
+    text = field_value(changeset.issuerevisions.get(), 'page_count')
+    assert text.endswith('total sum of story page counts is 1.75)')
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('case, total', [
+  ('a cover of its own', '14.5'), ('no cover of its own', '13.5'),
+  ('the base issue in the change', '12')])
+def test_page_count_total_of_a_variant(request, editor, any_added_issue,
+                                       case, total):
+    """
+    The total of the page counts of a new variant, as on beta: its cover
+    sequence, if it has one, and the other sequences of the base issue,
+    from the change when the base issue is in it; deleted sequences do
+    not count.
+    """
+    issue = any_added_issue
+    comic = StoryType.objects.get(name='comic story')
+    cover = StoryType.objects.get(name='cover')
+    for number, page_count, deleted in ((0, 1, False), (1, 10, False),
+                                        (2, Decimal('2.5'), False),
+                                        (3, 5, True)):
+        Story.objects.create(issue=issue, type=cover if number == 0 else comic,
+                             sequence_number=number, page_count=page_count,
+                             deleted=deleted)
+    if case == 'the base issue in the change':
+        changeset = Changeset.objects.create(
+          state=states.OPEN, indexer=editor, change_type=CTYPES['variant_add'])
+        IssueRevision.objects.create(
+          changeset=changeset, issue=issue, series=issue.series,
+          number=issue.number, indicia_publisher=issue.indicia_publisher)
+        for story in issue.active_stories():
+            StoryRevision.objects.create(
+              changeset=changeset, issue=issue, type=story.type,
+              sequence_number=story.sequence_number,
+              page_count=story.page_count, deleted=story.sequence_number == 2)
+        variant = IssueRevision.objects.create(
+          changeset=changeset, variant_of=issue, variant_name='Shiny',
+          series=issue.series, indicia_publisher=issue.indicia_publisher)
+    else:
+        variant = request.getfixturevalue('any_added_variant_rev')
+    StoryRevision.objects.create(
+      changeset=variant.changeset, issue=None, type=cover, sequence_number=0,
+      page_count=2, deleted=case == 'no cover of its own')
+    text = field_value(variant, 'page_count')
+    assert text.endswith('total sum of story page counts is %s)' % total)
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('page', ['reprint links', 'internal reprint'])
+def test_sequence_lists_read_no_credits(client, editor, people,
+                                        any_added_issue, page):
+    """
+    The pages that list the sequences of a change without their credits,
+    the reprint links of the issue and the choice of one of its sequences
+    for a side of a reprint link, read no credit.
+    """
+    changeset = _add(client, editor, any_added_issue, 3, people)
+    if page == 'reprint links':
+        url = reverse('list_issue_reprints',
+                      kwargs={'id': changeset.issuerevisions.get().id})
+    else:
+        reprint = ReprintRevision.objects.create(
+          changeset=changeset,
+          origin_issue=_another_issue(editor, any_added_issue),
+          target_revision=changeset.storyrevisions.first(),
+          target_issue=any_added_issue)
+        url = reverse('edit_reprint', kwargs={'id': reprint.id,
+                                              'which_side': 'target_internal'})
+    with CaptureQueriesContext(connection) as queries:
+        response = client.get(url)
+    assert response.status_code == 200
+    assert b'Some Artist' not in response.content
+    assert _statements(queries, 'oi_story_credit_revision') == []

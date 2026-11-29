@@ -4965,7 +4965,11 @@ class IssueRevision(Revision):
 
     @property
     def story_set(self):
-        return self.ordered_story_revisions()
+        """
+        The sequence revisions in order, without their credits: for counts,
+        sums and pages that do not show the credits.
+        """
+        return self._story_revisions().order_by('sequence_number')
 
     def _story_revisions(self):
         if self.source is None:
@@ -4975,6 +4979,10 @@ class IssueRevision(Revision):
                              .select_related('changeset', 'issue', 'type')
 
     def ordered_story_revisions(self):
+        """
+        The sequence revisions in order, with their credits, for the pages
+        that show them; a slice of it reads the credits of the slice only.
+        """
         return self._story_revisions().order_by('sequence_number')\
                    .prefetch_related(*StoryRevision.credit_prefetches())
 
@@ -5271,7 +5279,8 @@ class PreviewIssue(Issue):
         return self.revision.indicia_printer.all()
 
     def active_stories(self):
-        stories = self.revision.story_set.exclude(deleted=True)\
+        # with their credits, which the preview shows
+        stories = self.revision.ordered_story_revisions().exclude(deleted=True)\
                                      .order_by('sequence_number')\
                                      .select_related('type')
         active_stories = []

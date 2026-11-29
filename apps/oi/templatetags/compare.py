@@ -1,6 +1,7 @@
 from django import template
 from diff_match_patch import diff_match_patch
 from django.conf import settings
+from django.db.models import Sum
 from django.template.defaultfilters import yesno, linebreaksbr, urlize, \
                                            pluralize
 from django.utils.safestring import mark_safe
@@ -8,8 +9,7 @@ from django.utils.html import conditional_escape as esc
 
 from stdnum import ean as stdean
 
-from apps.gcd.templatetags.display import absolute_url, \
-                                          sum_page_counts, show_barcode, \
+from apps.gcd.templatetags.display import absolute_url, show_barcode, \
                                           show_isbn
 from apps.gcd.templatetags.credits import format_page_count, \
                                           split_reprint_string
@@ -99,6 +99,15 @@ def check_changed(changed, field):
     if changed:
         return changed[field]
     return False
+
+
+def _sum_page_counts(sequences):
+    """
+    The sum of the page counts of the sequences that are not deleted, as
+    sum_page_counts gives it, in one statement that reads no sequence.
+    """
+    return sequences.filter(deleted=False).aggregate(
+      total=Sum('page_count'))['total'] or 0
 
 
 # display certain similar fields' data in the same way
@@ -293,7 +302,7 @@ def field_value(revision, field):
         if revision.source_name == 'issue' and \
            revision.changeset.storyrevisions.count():
             # only calculate total sum for issue not sequences
-            total_pages = sum_page_counts(revision.active_stories())
+            total_pages = _sum_page_counts(revision.active_stories())
             if revision.variant_of:
                 if revision.changeset.issuerevisions.count() > 1:
                     stories = revision.changeset.storyrevisions\
@@ -303,10 +312,10 @@ def field_value(revision, field):
                 if revision.active_stories().count():
                     # variant has cover sequence, add page counts without cover
                     stories = stories.exclude(sequence_number=0)
-                    total_pages += sum_page_counts(stories)
+                    total_pages += _sum_page_counts(stories)
                 else:
                     # variant has no extra cover sequence
-                    total_pages = sum_page_counts(stories)
+                    total_pages = _sum_page_counts(stories)
             sum_story_pages = format_page_count(total_pages)
 
             return '%s (note: total sum of story page counts is %s)' % \

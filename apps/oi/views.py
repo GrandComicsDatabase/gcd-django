@@ -6323,7 +6323,7 @@ def remove_variant_revision(request, id):
     if changeset.coverrevisions.exists():
         return render_error(
           request, 'Please undo the cover move before removing the variant.')
-    stories = revision.ordered_story_revisions()
+    stories = revision.story_set
     if stories.filter(story__isnull=False).exists():
         return render_error(
           request, 'A sequence was moved to this variant. Please use Move To'
