@@ -1329,6 +1329,10 @@ class IssueColumn(tables.TemplateColumn):
                                        'sequence_number')
         return (query_set, True)
 
+    def render(self, record, **kwargs):
+        """Render the template with the issue of the sequence as record."""
+        return super().render(record=record.issue, **kwargs)
+
     def value(self, record):
         return str(record.issue)
 
