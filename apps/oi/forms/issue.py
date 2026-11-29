@@ -953,9 +953,12 @@ class BulkIssueRevisionForm(forms.ModelForm):
         fields = list(self.fields)
 
         credit_start = fields.index('editing')
-        field_list = [BaseField(Field(field,
-                                      template='oi/bits/uni_field.html'))
-                      for field in fields[:credit_start]]
+        # The unit of "Repeat every" is shown in the row of its number.
+        templates = {'date_interval': 'oi/bits/date_interval_field.html'}
+        field_list = [BaseField(Field(field, template=templates.get(
+                                  field, 'oi/bits/uni_field.html')))
+                      for field in fields[:credit_start]
+                      if field != 'date_unit']
         field_list.append(Formset('credits_formset'))
         field_list.extend([BaseField(Field(field,
                                            template='oi/bits/uni_field.html'))

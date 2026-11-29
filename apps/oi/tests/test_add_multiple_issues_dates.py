@@ -748,6 +748,40 @@ def test_date_block_errors_are_on_their_fields(any_added_series):
     assert form_class(dict(data, first_date='')).is_valid()
 
 
+def _row_of(html, name):
+    """Return the table row of a page that holds the field name."""
+    field = html.index('name="%s"' % name)
+    start = html.rindex('<tr', 0, field)
+    return html[start:html.index('</tr>', field)]
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('method', METHODS)
+def test_interval_and_unit_share_one_row(adding_client, any_added_series,
+                                         method):
+    """The number and the unit of "Repeat every" are side by side, the
+    help text of the unit under them."""
+    html = adding_client.get(_url(any_added_series, method)).content.decode()
+
+    row = _row_of(html, 'date_interval')
+    assert 'Repeat every' in row
+    assert 'name="date_unit"' in row
+    assert row.index('name="date_interval"') < row.index('name="date_unit"')
+    assert html.count('name="date_unit"') == 1
+    assert 'For weeks, tick the weekdays below.' in row
+
+
+@pytest.mark.django_db
+def test_errors_of_interval_and_unit_show_in_their_row(
+      adding_client, any_added_series, add_values):
+    """A missing number and a missing unit both show in that row."""
+    response = _list(adding_client, any_added_series, add_values,
+                     date_interval='', date_unit='')
+
+    row = _row_of(response.content.decode(), 'date_interval')
+    assert row.count('This field is required.') == 2
+
+
 @pytest.mark.django_db
 def test_preview_without_first_date_asks_for_it(
       adding_client, any_added_series, add_values):
