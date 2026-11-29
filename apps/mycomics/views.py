@@ -15,6 +15,7 @@ from django.conf import settings
 from django.middleware import csrf
 from django.utils.html import conditional_escape as esc
 from django.utils.html import mark_safe
+from django.views.decorators.vary import vary_on_headers
 
 from django_tables2 import RequestConfig
 from django_tables2.paginators import LazyPaginator
@@ -52,6 +53,7 @@ COLLECTION_TEMPLATE = 'mycomics/tw_collection.html'
 COLLECTION_SERIES_TEMPLATE = 'mycomics/collection_series.html'
 COLLECTION_LIST_TEMPLATE = 'mycomics/collections.html'
 TW_GENERIC_FORM_TEMPLATE = 'mycomics/tw_generic_edit_form.html'
+TW_GENERIC_FORM_MODAL_TEMPLATE = 'mycomics/bits/tw_generic_form_modal.html'
 COLLECTION_ITEM_TEMPLATE = 'mycomics/collection_item.html'
 COLLECTION_SUBSCRIPTIONS_TEMPLATE = 'mycomics/collection_subscriptions.html'
 READING_ORDER_TEMPLATE = 'mycomics/tw_reading_order.html'
@@ -91,6 +93,16 @@ def htmx_redirect(view):
             return htmx_response
         return response
     return wrapper
+
+
+def generic_form_template(request):
+    """
+    The template of the Tailwind form of My Comics: the page, or the same
+    form in a modal when a button of another page asks for it with htmx.
+    """
+    if request.headers.get('HX-Request'):
+        return TW_GENERIC_FORM_MODAL_TEMPLATE
+    return TW_GENERIC_FORM_TEMPLATE
 
 
 def index(request):
@@ -248,11 +260,13 @@ def view_collection_series(request, collection_id):
 
 
 @login_required
+@vary_on_headers('HX-Request')
 def edit_collection(request, collection_id=None):
     """
     View for editing and adding of collections. First request comes as GET,
     which results in displaying page with form. Second request with POST saves
-    this form.
+    this form. The Edit button of the collection page asks it with htmx for
+    the form in a modal.
     """
     if collection_id:
         collection = get_object_or_404(Collection, id=collection_id,
@@ -273,9 +287,8 @@ def edit_collection(request, collection_id=None):
     else:
         form = CollectionForm(instance=collection)
 
-    return render(request, TW_GENERIC_FORM_TEMPLATE, {'form': form,
-                                                      'heading':
-                                                      'Editing Collection'})
+    return render(request, generic_form_template(request),
+                  {'form': form, 'heading': 'Editing Collection'})
 
 
 @login_required
@@ -665,7 +678,13 @@ def save_item(request, item_id, collection_id):
 
 
 @login_required
+@vary_on_headers('HX-Request')
 def edit_collection_items(request, collection_id):
+    """
+    Sets the values of the form on all the items that the collection page
+    shows with the same filter; Edit Shown Items of that page asks it with
+    htmx for the form in a modal.
+    """
     collection = get_object_or_404(Collection, id=collection_id)
     if collection.collector != request.user.collector:
         raise PermissionDenied
@@ -745,7 +764,7 @@ def edit_collection_items(request, collection_id):
                 'changing it will <b>override</b> the value for all ' \
                 'selected items.' % (items.count(), collection.name)
 
-    return render(request, TW_GENERIC_FORM_TEMPLATE,
+    return render(request, generic_form_template(request),
                   {'form': edit_form,
                    'help_text': help_text,
                    'heading': 'Editing Collection Items'})

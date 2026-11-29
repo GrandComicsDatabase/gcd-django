@@ -143,6 +143,99 @@ class _Forms(HTMLParser):
             self.in_form = False
 
 
+class _SideButtons(HTMLParser):
+    """Collects the classes of the Submit button of the filter form and of
+    the Edit Shown Items link."""
+    def __init__(self, edit_items_url):
+        """Starts with no buttons; the link is found by its address."""
+        super().__init__()
+        self.edit_items_url = edit_items_url
+        self.classes = {}
+        self.in_filter = False
+
+    def handle_starttag(self, tag, attrs):
+        """Keeps the classes of the two buttons."""
+        attrs = dict(attrs)
+        if tag == 'form':
+            self.in_filter = attrs.get('method') == 'get'
+        elif tag == 'input' and self.in_filter and \
+                attrs.get('type') == 'submit':
+            self.classes['submit'] = attrs.get('class', '').split()
+        elif tag == 'a' and \
+                attrs.get('href', '').startswith(self.edit_items_url):
+            self.classes['edit'] = attrs.get('class', '').split()
+
+    def handle_endtag(self, tag):
+        """Closes the form."""
+        if tag == 'form':
+            self.in_filter = False
+
+
+class _CollectionList(HTMLParser):
+    """Collects the classes of the list of collections and, for each
+    collection in it, the title and the address of its icon."""
+    def __init__(self, urls):
+        """Starts with no list; the collections are found by address."""
+        super().__init__()
+        self.urls = urls
+        self.lists = []
+        self.ul_classes = None
+        self.icons = {}
+        self.url = None
+
+    def handle_starttag(self, tag, attrs):
+        """Keeps the classes of a list and the icon of each collection."""
+        attrs = dict(attrs)
+        if tag == 'ul':
+            self.lists.append(attrs.get('class', '').split())
+        elif tag == 'a' and attrs.get('href') in self.urls:
+            self.url = attrs['href']
+            self.ul_classes = self.lists[-1]
+            self.icons[self.url] = None
+        elif tag == 'img' and self.url:
+            self.icons[self.url] = (attrs.get('title'),
+                                    attrs.get('src', '').split('/')[-1])
+
+    def handle_endtag(self, tag):
+        """Closes a list or the link of a collection."""
+        if tag == 'ul':
+            self.lists.pop()
+        elif tag == 'a':
+            self.url = None
+
+
+class _Elements(HTMLParser):
+    """Collects the tag and the attributes of every element, in order."""
+    def __init__(self):
+        """Starts with no elements."""
+        super().__init__()
+        self.elements = []
+
+    def handle_starttag(self, tag, attrs):
+        """Keeps the tag and the attributes of the element."""
+        self.elements.append((tag, dict(attrs)))
+
+
+def _elements(response):
+    """The tag and the attributes of each element of the response."""
+    parser = _Elements()
+    parser.feed(response.content.decode())
+    return parser.elements
+
+
+def _links(response, url):
+    """The attributes of the links of the page whose address starts with
+    the url."""
+    return [attrs for tag, attrs in _elements(response)
+            if tag == 'a' and attrs.get('href', '').startswith(url)]
+
+
+def _widths(attrs):
+    """The width classes of an element."""
+    return {name for name in attrs.get('class', '').split()
+            if name.startswith('w-')}
+
+
 def _view(client, site, user, query=''):
     """The response to the collection page, as the user gets it."""
     return _get(client, user, 'view_collection', query,
@@ -267,6 +360,109 @@ def test_filter_and_page_links_keep_the_filter(client, site):
     url = reverse('edit_collection_items',
                   kwargs={'collection_id': collection.id})
     assert 'href="%s?&amp;%s"' % (url, query) in page
+
+
+def test_submit_and_edit_shown_items_have_the_same_width(client, site):
+    """The Submit button of the filters and the Edit Shown Items link both
+    take the whole width of the column, without side margins: an input
+    does not stretch as a block link does."""
+    url = reverse('edit_collection_items',
+                  kwargs={'collection_id': site['collection'].id})
+    parser = _SideButtons(url)
+    parser.feed(_view(client, site, site['owner']).content.decode())
+    submit, edit = parser.classes['submit'], parser.classes['edit']
+    assert sorted(submit) == sorted(edit)
+    assert {'w-full', 'mx-0'} <= set(submit)
+
+
+def test_list_of_collections_has_borders_and_public_icons(client, site):
+    """The list of collections has a border around it and between the
+    collections, and each collection an icon that says whether it is
+    public, as the old page had."""
+    collection = site['collection']
+    collection.public = True
+    collection.save()
+    want = site['owner'].collector.default_want_collection
+    public_url, other_url = [
+      reverse('view_collection', kwargs={'collection_id': each.id})
+      for each in (collection, want)]
+    parser = _CollectionList({public_url, other_url})
+    parser.feed(_view(client, site, site['owner']).content.decode())
+    assert {'border', 'rounded', 'divide-y'} <= set(parser.ul_classes)
+    assert parser.icons == {
+      public_url: ('public collection', 'view-reveal-symbolic.svg'),
+      other_url: ('non-public collection', 'view-conceal-symbolic.svg')}
+
+
+def test_buttons_of_a_row_share_one_width(client, site):
+    """The buttons above the covers share one width, and so do the
+    searches below them."""
+    collection = site['collection']
+    response = _view(client, site, site['owner'])
+    above = [_links(response, reverse(name, kwargs={
+               'collection_id': collection.id}))[0]
+             for name in ('view_collection_series', 'export_collection',
+                          'subscriptions_collection', 'edit_collection')]
+    below = [attrs for tag, attrs in _elements(response)
+             if tag == 'a' and 'in_collection=%d' % collection.id
+             in attrs.get('href', '')]
+    assert (len(above), len(below)) == (4, 3)
+    for row in (above, below):
+        widths = [_widths(attrs) for attrs in row]
+        assert len(widths[0]) == 1
+        assert widths == [widths[0]] * len(row)
+
+
+def test_edit_buttons_open_their_form_in_a_modal(client, site):
+    """Edit and Edit Shown Items ask their form with htmx and add it to
+    the page as a modal; the page has each of them once."""
+    collection = site['collection']
+    response = _view(client, site, site['owner'], '?series=0')
+    for name in ('edit_collection', 'edit_collection_items'):
+        links = _links(response, reverse(
+          name, kwargs={'collection_id': collection.id}))
+        assert len(links) == 1
+        assert links[0]['hx-get'] == links[0]['href']
+        assert links[0]['hx-target'] == 'body'
+        assert links[0]['hx-swap'] == 'beforeend'
+
+
+@pytest.mark.parametrize('name', ['edit_collection', 'edit_collection_items'])
+def test_form_asked_by_htmx_is_a_modal(client, site, name):
+    """Asked by htmx, the address of the form answers with the form alone
+    in a modal: it posts to the same address, and its Cancel closes the
+    modal without a request."""
+    url = reverse(name, kwargs={'collection_id': site['collection'].id})
+    client.force_login(site['owner'])
+    response = client.get(url + '?series=0', HTTP_HX_REQUEST='true')
+    assert response.status_code == 200
+    names = _templates(response)
+    assert 'mycomics/bits/tw_generic_form_modal.html' in names
+    assert 'mycomics/tw_base_view.html' not in names
+    assert 'HX-Request' in response['Vary']
+    elements = _elements(response)
+    assert ('div', {'id': 'modal', 'class': 'overflow-y-auto',
+                    '_': 'on closeModal add .closing then wait for '
+                         'animationend then remove me'}) in elements
+    assert [attrs['action'] for tag, attrs in elements
+            if tag == 'form'] == [url + '?series=0']
+    buttons = [attrs for tag, attrs in elements
+               if tag in ('input', 'button') and
+               attrs.get('type') in ('submit', 'button')]
+    assert [(attrs.get('name'), attrs.get('_')) for attrs in buttons] == [
+      ('submit', None), (None, 'on click trigger closeModal')]
+    assert _widths(buttons[0]) == _widths(buttons[1]) == {'w-24'}
+
+
+@pytest.mark.parametrize('name', ['edit_collection', 'edit_collection_items'])
+def test_form_page_buttons_share_one_width(client, site, name):
+    """On the page of the form, Submit and Cancel have one width."""
+    response = _get(client, site['owner'], name,
+                    collection_id=site['collection'].id)
+    buttons = [attrs for tag, attrs in _elements(response)
+               if attrs.get('name') in ('submit', 'cancel')]
+    assert [attrs['name'] for attrs in buttons] == ['submit', 'cancel']
+    assert _widths(buttons[0]) == _widths(buttons[1]) == {'w-24'}
 
 
 def test_deleted_issues_are_listed(client, site):
