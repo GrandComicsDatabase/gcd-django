@@ -836,9 +836,7 @@ def sequences_page(context, revision):
     for gcd/bits/tw_pagination_bar.html.
     Comparing several hundred sequences at once does not fit in one request.
     '''
-    # a deleted sequence can keep the number of another one
-    sequences = revision.ordered_story_revisions().order_by('sequence_number',
-                                                            'id')
+    sequences = revision.ordered_story_revisions()
     paginator = ResponsePaginator(sequences,
                                   per_page=COMPARE_SEQUENCES_PER_PAGE)
     return paginator.paginate(context['request'])

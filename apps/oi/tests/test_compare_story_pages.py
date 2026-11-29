@@ -4,7 +4,7 @@
 import html
 import re
 from types import SimpleNamespace
-from unittest.mock import Mock, patch
+from unittest.mock import patch
 
 import pytest
 
@@ -73,14 +73,20 @@ def five_sequences(client, any_indexer, any_added_issue):
 def test_a_page_has_at_most_one_hundred_sequences(count, shown, more):
     """Up to one hundred sequences nothing changes on the page."""
     from apps.oi.templatetags.compare import sequences_page
-    ordered = Mock()
-    ordered.order_by.return_value = list(range(count))
-    revision = SimpleNamespace(ordered_story_revisions=lambda: ordered)
+    revision = SimpleNamespace(ordered_story_revisions=lambda: range(count))
     page = sequences_page({'request': SimpleNamespace(GET={})}, revision)
     assert len(page) == shown
     assert page.has_other_pages() is more
-    # the id settles the order of the sequences that share a number
-    ordered.order_by.assert_called_once_with('sequence_number', 'id')
+
+
+@pytest.mark.django_db
+def test_ordered_sequences_have_a_unique_order(any_indexer,
+                                               any_added_issue):
+    """The id settles the order of the sequences that share a number."""
+    changeset = _change(any_indexer, any_added_issue)
+    revision = changeset.issuerevisions.get()
+    assert revision.ordered_story_revisions().query.order_by == (
+      'sequence_number', 'id')
 
 
 @pytest.mark.django_db

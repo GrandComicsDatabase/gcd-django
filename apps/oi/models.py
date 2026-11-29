@@ -4974,7 +4974,9 @@ class IssueRevision(Revision):
                              .select_related('changeset', 'issue', 'type')
 
     def ordered_story_revisions(self):
-        return self._story_revisions().order_by('sequence_number')
+        # a deleted sequence can keep the number of another one, the id
+        # makes the order unique
+        return self._story_revisions().order_by('sequence_number', 'id')
 
     def code_number_revisions(self):
         return self.changeset.publishercodenumberrevisions.filter(
