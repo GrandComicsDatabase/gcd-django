@@ -63,6 +63,8 @@ COLLECTION_ITEM_MOVE_DIALOG_TEMPLATE = \
     'mycomics/bits/tw_collection_item_move_modal.html'
 COLLECTION_ITEM_DELETE_DIALOG_TEMPLATE = \
     'mycomics/bits/tw_collection_item_delete_modal.html'
+COLLECTION_ITEMS_DIALOG_TEMPLATE = \
+    'mycomics/bits/tw_collection_items_modal.html'
 COLLECTION_SUBSCRIPTIONS_TEMPLATE = 'mycomics/collection_subscriptions.html'
 READING_ORDER_TEMPLATE = 'mycomics/tw_reading_order.html'
 READING_ORDER_LIST_TEMPLATE = 'mycomics/reading_orders.html'
@@ -562,15 +564,34 @@ def move_item(request, item_id, collection_id):
 
 
 @login_required
+@vary_on_headers('HX-Request')
 def move_or_delete_items(request, collection_id):
-    if request.method != 'POST':
+    """
+    Moves the selected items of a collection to another collection of its
+    owner, or removes them from it. Move Selected and Remove Selected of
+    the collection page ask it with htmx for the dialog that posts the
+    selection here; the page and filter of the collection page come back.
+    """
+    dialog = request.method != 'POST'
+    if dialog and (not request.headers.get('HX-Request') or
+                   request.GET.get('action') not in ('move', 'delete')):
         raise ErrorWithMessage("This page may only be accessed through the "
                                "proper form.")
     collection = get_object_or_404(Collection, id=collection_id,
                                    collector=request.user.collector)
-    ids = [i for i in request.POST.getlist('items')
-           if i.isascii() and i.isdigit()]
+    data = request.GET if dialog else request.POST
+    ids = [i for i in data.getlist('items') if i.isascii() and i.isdigit()]
     items = list(collection.items.filter(id__in=ids))
+    if dialog:
+        query = request.GET.copy()
+        for key in ('action', 'items'):
+            query.pop(key, None)
+        return render(request, COLLECTION_ITEMS_DIALOG_TEMPLATE,
+                      {'action': request.GET['action'],
+                       'collection': collection, 'items': items,
+                       'query': query.urlencode(),
+                       'collection_form': CollectionSelectForm(
+                         request.user.collector, [collection])})
     collection_form = CollectionSelectForm(request.user.collector,
                                            [collection], request.POST)
     if not items:
