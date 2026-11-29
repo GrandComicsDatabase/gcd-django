@@ -4,6 +4,7 @@ import io
 import json
 from collections import Counter
 from decimal import Decimal
+from html.parser import HTMLParser
 
 import pytest
 import yaml
@@ -13,6 +14,7 @@ from django.contrib.messages.storage.fallback import FallbackStorage
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.http import Http404
 from django.test import RequestFactory
+from django.urls import reverse
 
 from apps.gcd.models import (
     Brand, Character, CharacterNameDetail, CreditType, Creator,
@@ -264,6 +266,117 @@ def test_import_reads_the_json_of_the_issue_page(importer,
     # the characters are text, as before
     assert story_revision.characters
     assert not story_revision.story_character_revisions.exists()
+
+
+class _DownloadParser(HTMLParser):
+    """
+    Reads the Download controls of a page: each element whose own text is
+    the label Download, with the text and the address of each link inside
+    it.
+    """
+    VOID = {'area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input',
+            'link', 'meta', 'source', 'track', 'wbr'}
+
+    def __init__(self):
+        """Starts outside any element, with no control found."""
+        super().__init__()
+        self.depth = 0
+        self.controls = []
+        self.open_controls = []
+        self.link = None
+
+    def handle_starttag(self, tag, attrs):
+        """A link inside a control is added to the innermost control."""
+        if tag in self.VOID:
+            return
+        self.depth += 1
+        if tag == 'a' and self.open_controls:
+            self.link = {'href': dict(attrs).get('href'), 'text': ''}
+            self.open_controls[-1]['links'].append(self.link)
+
+    def handle_endtag(self, tag):
+        """The end of an element closes the controls it held."""
+        if tag in self.VOID:
+            return
+        self.depth -= 1
+        if tag == 'a':
+            self.link = None
+        while self.open_controls and \
+              self.open_controls[-1]['depth'] > self.depth:
+            self.open_controls.pop()
+
+    def handle_data(self, data):
+        """Text of a link, or the label that opens a control."""
+        if self.link is not None:
+            self.link['text'] += data
+        elif data.strip() in ('Download', 'Download:'):
+            control = {'depth': self.depth, 'links': []}
+            self.controls.append(control)
+            self.open_controls.append(control)
+
+
+def _download_links(client, address):
+    """
+    The text and the address of each link of the one Download control of
+    the page at the address.
+    """
+    response = client.get(address)
+    assert response.status_code == 200
+    parser = _DownloadParser()
+    parser.feed(response.content.decode())
+    assert len(parser.controls) == 1
+    return [(' '.join(link['text'].split()), link['href'])
+            for link in parser.controls[0]['links']]
+
+
+def _file_links(view_names, object_id):
+    """The links to the issue files of each format, in their order."""
+    return [('(%s)' % label, reverse(view_name, args=[object_id]))
+            for label, view_name in zip(['CSV', 'TSV', 'JSON', 'YAML'],
+                                        view_names)]
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('logged_in', [False, True])
+def test_issue_page_downloads_are_one_control(importer,
+                                              story_with_characters,
+                                              client, logged_in):
+    """
+    The files of each format and, for everyone, the JSON of the API that
+    the page offered before are the links of one Download control.
+    """
+    issue = story_with_characters.issue
+    api_link = ('(API JSON)', '/api%s?format=json' % reverse(
+      'show_issue', kwargs={'issue_id': issue.id}))
+    links = [api_link]
+    if logged_in:
+        client.force_login(importer)
+        links = _file_links(['export_issue_csv', 'export_issue',
+                             'export_issue_json', 'export_issue_yaml'],
+                            issue.id) + links
+
+    assert _download_links(client, issue.get_absolute_url()) == links
+    assert b'"api_url"' in client.get(api_link[1]).content
+
+
+@pytest.mark.django_db
+def test_preview_downloads_are_one_control(importer, story_with_characters,
+                                           client):
+    """
+    The API has only approved data: the Download control of a preview
+    holds the files of the revision only.
+    """
+    changeset = Changeset.objects.create(indexer=importer, state=states.OPEN,
+                                         change_type=CTYPES['issue'])
+    issue_revision = IssueRevision.clone(story_with_characters.issue,
+                                         changeset)
+    client.force_login(importer)
+
+    assert _download_links(client, reverse('preview_revision', kwargs={
+      'model_name': 'issue', 'id': issue_revision.id})) == _file_links(
+        ['export_issue_revision_csv', 'export_issue_revision',
+         'export_issue_revision_json', 'export_issue_revision_yaml'],
+        issue_revision.id)
 
 
 @pytest.mark.django_db
