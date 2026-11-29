@@ -107,8 +107,62 @@ CTYPES = {
     'group_relation': 35,
     'universe': 36,
     'story_arc': 37,
-    'story_arc_relation': 38
+    'story_arc_relation': 38,
+    'bulk': 39
 }
+
+# Revision sets of a 'bulk' changeset, in canonical order.  Parents come
+# first; for sequences the unchanged issue revisions that anchor their
+# issues come before the sequence revisions.
+BULK_REVISION_ORDER = (
+    'publisherrevisions',
+    'indiciapublisherrevisions',
+    'brandgrouprevisions',
+    'brandrevisions',
+    'printerrevisions',
+    'indiciaprinterrevisions',
+    'seriesrevisions',
+    'issuerevisions',
+    'storyrevisions',
+)
+
+# The order of the objects of a set of a 'bulk' changeset on its page, as
+# in their lists: issues as in their series, sequences as in their issues,
+# series by name; any other object by its id.  The id of a series keeps
+# apart two series of one name and year.
+BULK_OBJECT_ORDER = {
+    'seriesrevisions': ('series',),
+    'issuerevisions': ('issue__series', 'issue__series_id',
+                       'issue__sort_code'),
+    'storyrevisions': ('issue__series', 'issue__series_id',
+                       'issue__sort_code', 'sequence_number'),
+}
+
+# Singular and plural names of the objects of a 'bulk' changeset, as in
+# the queues.
+BULK_OBJECT_NAMES = {
+    'publisherrevisions': ('publisher', 'publishers'),
+    'indiciapublisherrevisions': ('indicia / colophon publisher',
+                                  'indicia / colophon publishers'),
+    'brandgrouprevisions': ('brand group', 'brand groups'),
+    'brandrevisions': ('brand emblem', 'brand emblems'),
+    'printerrevisions': ('printer', 'printers'),
+    'indiciaprinterrevisions': ('indicia printer', 'indicia printers'),
+    'seriesrevisions': ('series', 'series'),
+    'issuerevisions': ('issue', 'issues'),
+    'storyrevisions': ('sequence', 'sequences'),
+}
+
+
+def bulk_object_name(revision):
+    """
+    Name of the object of a revision in a 'bulk' changeset: a sequence by
+    its issue and number, any other object as itself.
+    """
+    if revision.source_name == 'story':
+        return '%s sequence %s' % (revision.issue, revision.sequence_number)
+    return str(revision)
+
 
 CTYPES_INLINE = frozenset((CTYPES['publisher'],
                            CTYPES['brand'],
@@ -148,6 +202,15 @@ CTYPES_INLINE = frozenset((CTYPES['publisher'],
 # Change types that *might* be bulk changes.  But might just have one revision.
 CTYPES_BULK = frozenset((CTYPES['issue_bulk'],
                          CTYPES['issue_add']))
+
+# What the activity queues call a change that is not edited inline, by its
+# type; they call any other such change an issue variant add.
+QUEUE_LABELS = {
+    CTYPES['issue']: 'issue',
+    CTYPES['issue_add']: 'issue skeletons',
+    CTYPES['issue_bulk']: 'issue bulk changes',
+    CTYPES['bulk']: 'bulk changes',
+}
 
 ACTION_ADD = 'bg-green-400'
 ACTION_DELETE = 'bg-red-400'
@@ -336,6 +399,10 @@ class Changeset(models.Model):
         self._inline_revision = None
 
     def _revision_sets(self):
+        if self.change_type == CTYPES['bulk']:
+            return tuple(self._bulk_revision_set(name)
+                         for name in BULK_REVISION_ORDER)
+
         if self.change_type in [CTYPES['issue'], CTYPES['variant_add'],
                                 CTYPES['two_issues']]:
             return (self.issuerevisions.all(),
@@ -516,6 +583,53 @@ class Changeset(models.Model):
                     self.imagerevisions.all(),
                     self.datasourcerevisions.all())
 
+    def _bulk_revision_set(self, name):
+        """
+        Return the revisions of one set of a 'bulk' changeset, with the
+        objects that their names need.
+        """
+        related = {
+            'seriesrevisions': ('series',),
+            'issuerevisions': ('issue', 'series'),
+            'storyrevisions': ('story', 'issue__series'),
+        }
+        revisions = getattr(self, name).all()
+        if name in related:
+            revisions = revisions.select_related(*related[name])
+        return revisions
+
+    def bulk_target(self):
+        """
+        Return the name and the revisions, in BULK_OBJECT_ORDER, of the
+        set that holds the changed objects of a 'bulk' changeset: the last
+        non-empty set, since earlier sets only hold anchors, such as the
+        issues of changed sequences.  Return (None, None) when every set
+        is empty.
+        """
+        for name in reversed(BULK_REVISION_ORDER):
+            revisions = self._bulk_revision_set(name).order_by(
+              *BULK_OBJECT_ORDER.get(name, ()), 'id')
+            if revisions.exists():
+                return name, revisions
+        return None, None
+
+    def _bulk_name(self):
+        """
+        Name of a 'bulk' changeset: its first changed object and the number
+        of the others.
+        """
+        name, revisions = self.bulk_target()
+        if name is None:
+            return 'Empty bulk change'
+        count = revisions.count()
+        first_name = bulk_object_name(revisions[0])
+        others = count - 1
+        if not others:
+            return first_name
+        singular, plural = BULK_OBJECT_NAMES[name]
+        return '%s and %d other %s' % (first_name, others,
+                                       singular if others == 1 else plural)
+
     @property
     def revisions(self):
         """
@@ -614,6 +728,8 @@ class Changeset(models.Model):
         return self.issuerevisions.order_by('revision_sort_code', 'id')
 
     def queue_name(self):
+        if self.change_type == CTYPES['bulk']:
+            return self._bulk_name()
         if self.change_type in CTYPES_BULK:
             ir_count = self.issuerevisions.count()
             if self.change_type == CTYPES['issue_bulk']:
@@ -658,7 +774,64 @@ class Changeset(models.Model):
             return '[ADDED]'
         elif self.change_type == CTYPES['variant_add']:
             return '[VARIANT + BASE]'
+        elif self.change_type == CTYPES['bulk']:
+            return '[BULK]'
         return next(self.cached_revisions).queue_descriptor()
+
+    def queue_label(self):
+        """
+        Return the kind of change that the activity queues show, linked to
+        its compare page: the type of the object of a change edited inline,
+        otherwise a name for its change type.
+        """
+        if self.inline():
+            return self.inline_revision().source_name
+        return QUEUE_LABELS.get(self.change_type,
+                                'issue variant add (with base)')
+
+    def history_story_revisions(self, data_object):
+        """
+        Return the sequence revisions that the change history of
+        data_object lists for this changeset: all of them, by sequence
+        number, in a change with issues, but none in a change of a series
+        or in an issue bulk change.  A bulk change lists only those in
+        data_object, and only when it is an issue.
+        """
+        if (not self.issuerevisions.count() or
+                self.change_type in [CTYPES['series'], CTYPES['issue_bulk']]):
+            return self.storyrevisions.none()
+        story_revisions = self.storyrevisions.order_by('sequence_number')
+        if self.change_type == CTYPES['bulk']:
+            if not isinstance(data_object, Issue):
+                return self.storyrevisions.none()
+            story_revisions = story_revisions.filter(issue=data_object)
+        return story_revisions
+
+    def changed_field_names(self, revisions):
+        """
+        Return {revision id: names of its changed fields} for revisions of
+        one class in this changeset that are neither added nor deleted, as
+        its change history lists them.  A revision is compared with its
+        previous one; a bulk change gives its exact changes, as its own
+        page shows them, with the same queries for any number of revisions.
+        """
+        revisions = [revision for revision in revisions
+                     if not revision.added and not revision.deleted]
+        if not revisions:
+            return {}
+        if self.change_type == CTYPES['bulk']:
+            # imported here, as apps.oi.bulk imports this module
+            from apps.oi.bulk import exact_diff
+            changes = exact_diff(type(revisions[0]),
+                                 [revision.id for revision in revisions])
+            return {revision_id: list(fields)
+                    for revision_id, fields in changes.items()}
+        names = {}
+        for revision in revisions:
+            revision.compare_changes()
+            names[revision.id] = [field for field in revision._field_list()
+                                  if revision.changed[field]]
+        return names
 
     def changeset_action(self):
         """
@@ -667,7 +840,7 @@ class Changeset(models.Model):
         """
         if self.change_type in [CTYPES['issue_add'], CTYPES['variant_add']]:
             return ACTION_ADD
-        elif self.change_type == CTYPES['issue_bulk']:
+        elif self.change_type in [CTYPES['issue_bulk'], CTYPES['bulk']]:
             return ACTION_MODIFY
         revision = next(self.cached_revisions)
         if revision.deleted:
@@ -938,7 +1111,12 @@ class Changeset(models.Model):
         to the database.
         """
         self.imps = 0
-        if self.change_type in CTYPES_BULK and self.issuerevisions.count() > 1:
+        if self.change_type == CTYPES['bulk']:
+            # imported here, as apps.oi.bulk imports this module
+            from apps.oi.bulk import changeset_imps
+            self.imps = changeset_imps(self)
+        elif (self.change_type in CTYPES_BULK and
+              self.issuerevisions.count() > 1):
             # Currently, bulk changes are only allowed when the changes
             # are uniform across all revisions in the change.  When we
             # allow non-uniform changes we may need to calculate all of
@@ -1011,7 +1189,8 @@ class Changeset(models.Model):
     def __str__(self):
         if self.inline():
             return str(self.inline_revision())
-        if self.change_type in CTYPES_BULK:
+        if self.change_type in CTYPES_BULK or \
+           self.change_type == CTYPES['bulk']:
             return self.queue_name()
         if self.change_type == CTYPES['issue']:
             return str(self.issuerevisions.all()[0])
@@ -4262,7 +4441,9 @@ class IssueRevision(Revision):
         super(IssueRevision, self).compare_changes(
           compare_revision=compare_revision)
         if not self.deleted and not self.changed['editing']:
-            if self.changeset.change_type == CTYPES['issue_bulk']:
+            # a bulk change without credit revisions keeps the credits
+            if self.changeset.change_type in [CTYPES['issue_bulk'],
+                                              CTYPES['bulk']]:
                 if not self.changeset.issuecreditrevisions.exists():
                     return
             credits = self.issue_credit_revisions.filter(
@@ -6263,7 +6444,12 @@ class StoryRevision(Revision):
     def compare_changes(self, compare_revision=None):
         super(StoryRevision, self).compare_changes(
           compare_revision=compare_revision)
-        for credit_type in CREDIT_TYPES:
+        credit_types = CREDIT_TYPES
+        if self.changeset.change_type == CTYPES['bulk'] and \
+           not self.changeset.storycreditrevisions.exists():
+            # a bulk change without credit revisions keeps the credits
+            credit_types = ()
+        for credit_type in credit_types:
             if not self.deleted and not self.changed[credit_type]:
                 credits = self.story_credit_revisions.filter(
                                credit_type__name=credit_type)
