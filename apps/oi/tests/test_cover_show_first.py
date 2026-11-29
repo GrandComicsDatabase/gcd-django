@@ -186,6 +186,24 @@ def test_user_who_is_not_an_editor_gets_an_error(client, any_added_issue,
 
 
 @pytest.mark.django_db
+@pytest.mark.parametrize('editor', [True, False])
+def test_post_that_is_not_show_first_gets_the_page(client, any_added_issue,
+                                                   any_country, editor):
+    """A POST without the Show first field gets the page and moves no
+    cover, for editors and for other users."""
+    first, second = _two_covers(any_added_issue)
+    client.force_login(_user('poster', any_country, editor=editor))
+
+    response = client.post(reverse('edit_covers',
+                                   kwargs={'issue_id': any_added_issue.id}),
+                           {'other': second.id})
+
+    assert response.status_code == 200
+    assert 'oi/edit/edit_covers.html' in [t.name for t in response.templates]
+    assert _order(any_added_issue) == [first.id, second.id]
+
+
+@pytest.mark.django_db
 def test_cover_of_another_issue_is_not_found(client, any_added_issue,
                                              any_added_variant, any_country):
     """A cover of another issue, or a value not a number, gives 404."""

@@ -257,7 +257,7 @@ def edit_covers(request, issue_id):
     """
 
     issue = get_object_or_404(Issue, id=issue_id)
-    if request.method == 'POST':
+    if request.method == 'POST' and 'first' in request.POST:
         return _show_cover_first(request, issue)
     if issue.has_covers():
         covers = get_image_tags_per_issue(issue, "current covers", ZOOM_MEDIUM,
