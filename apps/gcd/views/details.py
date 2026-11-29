@@ -108,6 +108,7 @@ from apps.gcd.models.cover import CoverIssuePublisherTable, \
                                   CoverSeriesTable, \
                                   ZOOM_SMALL, ZOOM_MEDIUM, ZOOM_LARGE
 from apps.gcd.forms import get_generic_select_form
+from apps.gcd.templatetags.display import sum_page_counts
 from apps.oi import states
 from apps.oi.models import IssueRevision, SeriesRevision, PublisherRevision, \
                            BrandGroupRevision, BrandRevision, CoverRevision, \
@@ -646,12 +647,13 @@ def creator_overview(request, creator_id):
 
 def creator_issues(request, creator_id, series_id=None, feature_id=None,
                    character_id=None, group_id=None, publisher_id=None,
-                   country=None, language=None, universe_id=None):
+                   country=None, language=None, universe_id=None,
+                   story_arc_id=None):
     return checklist_by_id(request, creator_id, series_id=series_id,
                            feature_id=feature_id, character_id=character_id,
                            group_id=group_id, publisher_id=publisher_id,
                            country=country, language=language,
-                           universe_id=universe_id)
+                           universe_id=universe_id, story_arc_id=story_arc_id)
 
 
 def creator_edited_issues(request, creator_id, series_id=None,
@@ -745,7 +747,7 @@ def creator_series(request, creator_id, country=None, language=None):
 def checklist_by_id(request, creator_id, series_id=None, character_id=None,
                     feature_id=None, co_creator_id=None, group_id=None,
                     publisher_id=None, edits=False, country=None,
-                    language=None, universe_id=None):
+                    language=None, universe_id=None, story_arc_id=None):
     """
     Provides checklists for a Creator. These include results for all
     CreatorNames and for the overall House Name all uses of that House Name.
@@ -834,6 +836,15 @@ def checklist_by_id(request, creator_id, series_id=None, character_id=None,
                                story__deleted=False).distinct()
         heading = 'for creator %s on feature %s' % (creator,
                                                     feature)
+    elif story_arc_id:
+        story_arc = get_gcd_object(StoryArc, story_arc_id)
+        issues = issues.filter(story__credits__creator__creator=creator,
+                               story__type__id__in=story_types,
+                               story__credits__credit_type__id__lt=6,
+                               story__story_arc=story_arc,
+                               story__credits__deleted=False,
+                               story__deleted=False).distinct()
+        heading = 'for creator %s on story arc %s' % (creator, story_arc)
     elif edits:
         heading = 'edited by creator %s' % (creator)
     elif co_creator_id:
@@ -1099,7 +1110,8 @@ def checklist_by_name(request, creator, country=None, language=None,
 
 def creator_name_issues(request, creator_name_id, character_id=None,
                         group_id=None, feature_id=None, series_id=None,
-                        country=None, language=None, universe_id=None):
+                        country=None, language=None, universe_id=None,
+                        publisher_id=None):
     return creator_name_checklist(request=request,
                                   creator_name_id=creator_name_id,
                                   character_id=character_id,
@@ -1108,13 +1120,15 @@ def creator_name_issues(request, creator_name_id, character_id=None,
                                   series_id=series_id,
                                   country=country,
                                   language=language,
-                                  universe_id=universe_id
+                                  universe_id=universe_id,
+                                  publisher_id=publisher_id
                                   )
 
 
 def creator_name_checklist(request, creator_name_id, character_id=None,
                            group_id=None, feature_id=None, series_id=None,
-                           country=None, language=None, universe_id=None):
+                           country=None, language=None, universe_id=None,
+                           publisher_id=None):
     """
     Provides checklists for a CreatorNameDetail.
     """
@@ -1178,6 +1192,10 @@ def creator_name_checklist(request, creator_name_id, character_id=None,
         issues = issues.filter(story__credits__creator=creator,
                                story__issue__series=series)
         heading_addon = 'on series %s' % (series)
+    if publisher_id:
+        publisher = get_gcd_object(Publisher, publisher_id)
+        issues = issues.filter(series__publisher=publisher)
+        heading_addon = 'for publisher %s' % (publisher)
     if country:
         country = get_object_or_404(Country, code=country)
         issues = issues.filter(series__country=country)
@@ -3591,6 +3609,31 @@ def show_story_arc(request, story_arc, preview=False):
     return render(request, 'gcd/details/tw_story_arc.html', context)
 
 
+def story_arc_creators(request, story_arc_id):
+    """
+    List the creators with a linked credit in the stories of a story arc.
+    """
+    story_arc = get_gcd_object(StoryArc, story_arc_id)
+    creators = Creator.objects.filter(
+      creator_names__storycredit__story__story_arc=story_arc,
+      creator_names__storycredit__story__type__id__in=CORE_TYPES,
+      creator_names__storycredit__deleted=False,
+      creator_names__storycredit__credit_type__id__lt=6).distinct()
+    creators = _annotate_creator_list(creators)
+
+    context = {
+        'result_disclaimer': MIGRATE_DISCLAIMER,
+        'item_name': 'creator',
+        'plural_suffix': 's',
+        'heading': 'working on Story Arc %s' % (story_arc)
+    }
+    template = 'gcd/search/tw_list_sortable.html'
+    table = _table_creators_list_or_grid(request, creators, context,
+                                         resolve_name='story_arc',
+                                         object=story_arc)
+    return generic_sortable_list(request, creators, table, template, context)
+
+
 def story_arc_relation(request, story_arc_relation_id):
     story_arc_relation = get_object_or_404(StoryArcRelation,
                                            id=story_arc_relation_id)
@@ -5769,6 +5812,8 @@ def show_issue(request, issue, preview=False):
     # to send the cover and interior stories to the UI separately, as the
     # UI should not be concerned with the designation of story 0 as the cover.
     cover_story, stories = issue.shown_stories()
+    indexed_pages = sum_page_counts([cover_story] + stories if cover_story
+                                    else stories)
 
     # get reservations which got approved and make unique for indexers
     oi_indexers = []
@@ -5807,6 +5852,7 @@ def show_issue(request, issue, preview=False):
        'next_issue': next_issue,
        'cover_story': cover_story,
        'stories': stories,
+       'indexed_pages': indexed_pages,
        'oi_indexers': oi_indexers,
        'image_tag': image_tag,
        'variant_image_tags': variant_image_tags,
