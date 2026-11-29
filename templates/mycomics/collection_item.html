@@ -42,7 +42,8 @@
 {% endif %}
 <div class="flex flex-wrap items-center justify-between">
   <div class="mt-1">
-    In: <a href="{% url "view_collection" collection.id %}?page={{ page }}"
+    {% trans "In:" %} <a
+      href="{% url "view_collection" collection.id %}?page={{ page }}"
       >{{ collection.name }}</a>
   {% if request.user.collector == collection.collector %}
     {% if other_collections %}

@@ -33,8 +33,6 @@ GERMAN = {
         'deine Sammlung.',
     'non-public collection': 'nicht oeffentliche Sammlung',
     'Issue added %(date)s': 'Heft hinzugefuegt %(date)s',
-    'Move %(issue)s To Another Collection':
-        'Verschiebe %(issue)s in eine andere Sammlung',
     'In:': 'Enthalten in:',
     'I own this comic.': 'Ich besitze dieses Heft.',
     'Sequence Number': 'Laufende Nummer',
@@ -251,6 +249,11 @@ def _have(data):
     return {'collection_id': data['have'].id}
 
 
+def _item(data):
+    """The keyword arguments of the item in the default have collection."""
+    return {'item_id': data['item'].id, 'collection_id': data['have'].id}
+
+
 # Page name, its keyword arguments, query, the German and the English texts.
 PAGES = {
   'collection list': (
@@ -278,12 +281,11 @@ PAGES = {
     ['>Heft hinzugefuegt 2026-01-02</div>'],
     ['>Issue added 2026-01-02</div>']),
   'item': (
-    'view_item',
-    lambda d: {'item_id': d['item'].id, 'collection_id': d['have'].id}, '',
-    ['in eine andere Sammlung </h4>', '<h4>Enthalten in: <a',
-     'Ich besitze dieses Heft.<br>', '>Besitz</label>'],
-    ['To Another Collection </h4>', '<h4>In: <a', 'I own this comic.<br>',
-     '>Ownership</label>']),
+    'view_item', _item, '',
+    ['Enthalten in: <a', 'Ich besitze dieses Heft.<br>'],
+    ['In: <a', 'I own this comic.<br>']),
+  'edit item': (
+    'edit_item', _item, '', ['>Besitz:</label>'], ['>Ownership:</label>']),
   'reading list item': (
     'view_reading_order_item',
     lambda d: {'item_id': d['reading_item'].id,
