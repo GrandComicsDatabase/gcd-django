@@ -108,6 +108,7 @@ from apps.gcd.models.cover import CoverIssuePublisherTable, \
                                   CoverSeriesTable, \
                                   ZOOM_SMALL, ZOOM_MEDIUM, ZOOM_LARGE
 from apps.gcd.forms import get_generic_select_form
+from apps.gcd.templatetags.display import sum_page_counts
 from apps.oi import states
 from apps.oi.models import IssueRevision, SeriesRevision, PublisherRevision, \
                            BrandGroupRevision, BrandRevision, CoverRevision, \
@@ -193,8 +194,9 @@ def get_gcd_object(model, object_id, model_name=None):
 
 
 def generic_sortable_list(request, items, table, template, context,
-                          per_page=100):
-    paginator = ResponsePaginator(items, per_page=per_page, vars=context)
+                          per_page=100, *, known_count=None):
+    paginator = ResponsePaginator(items, per_page=per_page, vars=context,
+                                  known_count=known_count)
     page_number = paginator.paginate(request).number
     request_get = request.GET.copy()
     request_get.pop('page', None)
@@ -415,7 +417,7 @@ def creator_sequences(request, creator_id, series_id=None,
         'item_name': 'sequence',
         'plural_suffix': 's',
         'heading': heading,
-        'filter_form': filter.form
+        'filter_form': filter.form if filter else None
     }
     template = 'gcd/search/tw_list_sortable.html'
     table = StoryTable(stories, attrs={'class': 'sortable_listing'},
@@ -1098,7 +1100,8 @@ def checklist_by_name(request, creator, country=None, language=None,
 
 def creator_name_issues(request, creator_name_id, character_id=None,
                         group_id=None, feature_id=None, series_id=None,
-                        country=None, language=None, universe_id=None):
+                        country=None, language=None, universe_id=None,
+                        publisher_id=None):
     return creator_name_checklist(request=request,
                                   creator_name_id=creator_name_id,
                                   character_id=character_id,
@@ -1107,13 +1110,15 @@ def creator_name_issues(request, creator_name_id, character_id=None,
                                   series_id=series_id,
                                   country=country,
                                   language=language,
-                                  universe_id=universe_id
+                                  universe_id=universe_id,
+                                  publisher_id=publisher_id
                                   )
 
 
 def creator_name_checklist(request, creator_name_id, character_id=None,
                            group_id=None, feature_id=None, series_id=None,
-                           country=None, language=None, universe_id=None):
+                           country=None, language=None, universe_id=None,
+                           publisher_id=None):
     """
     Provides checklists for a CreatorNameDetail.
     """
@@ -1177,6 +1182,10 @@ def creator_name_checklist(request, creator_name_id, character_id=None,
         issues = issues.filter(story__credits__creator=creator,
                                story__issue__series=series)
         heading_addon = 'on series %s' % (series)
+    if publisher_id:
+        publisher = get_gcd_object(Publisher, publisher_id)
+        issues = issues.filter(series__publisher=publisher)
+        heading_addon = 'for publisher %s' % (publisher)
     if country:
         country = get_object_or_404(Country, code=country)
         issues = issues.filter(series__country=country)
@@ -4572,7 +4581,7 @@ def character_issues_group(request, character_id, group_id,
 
     heading = _build_universe_filter_and_heading(
       universe_id, link_universe_id, query,
-      'appearing_characters__',
+      'story__appearing_characters__',
       'for %s with %s with origin %s',
       'for %s with %s',
       (character, group))
@@ -5768,6 +5777,8 @@ def show_issue(request, issue, preview=False):
     # to send the cover and interior stories to the UI separately, as the
     # UI should not be concerned with the designation of story 0 as the cover.
     cover_story, stories = issue.shown_stories()
+    indexed_pages = sum_page_counts([cover_story] + stories if cover_story
+                                    else stories)
 
     # get reservations which got approved and make unique for indexers
     oi_indexers = []
@@ -5806,6 +5817,7 @@ def show_issue(request, issue, preview=False):
        'next_issue': next_issue,
        'cover_story': cover_story,
        'stories': stories,
+       'indexed_pages': indexed_pages,
        'oi_indexers': oi_indexers,
        'image_tag': image_tag,
        'variant_image_tags': variant_image_tags,
