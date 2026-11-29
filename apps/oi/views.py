@@ -1278,11 +1278,12 @@ def assign(request, id):
               changeset.approver.indexer,
               redirect=False)
 
-    # One statement, so that of two editors only one becomes the mentor.
+    # One statement, so that of two editors only one becomes the mentor,
+    # and only of an indexer who is still new.
     if changeset.indexer.indexer.is_new and \
        changeset.change_type is not CTYPES['cover'] and \
        Indexer.objects.filter(id=changeset.indexer.indexer.id,
-                              mentor__isnull=True) \
+                              mentor__isnull=True, is_new=True) \
               .update(mentor=request.user):
         changeset.indexer.indexer.assign_pending_changes(request.user)
 
@@ -1396,13 +1397,14 @@ def discuss(request, id):
           request,
           'Only EDITING OR REVIEWING changes can be put into discussion.')
 
-    comment_text = request.POST['comments'].strip()
+    comment_text = request.POST.get('comments', '').strip()
+    if not comment_text:
+        return render_error(
+          request, 'A comment is required to put a change into discussion.')
+
     changeset.discuss(commenter=request.user, notes=comment_text)
 
-    if comment_text:
-        email_comments = ' with the comment:\n"%s"' % comment_text
-    else:
-        email_comments = '.'
+    email_comments = ' with the comment:\n"%s"' % comment_text
 
     if request.user == changeset.indexer:
         action_by = 'indexer %s' % str(changeset.indexer.indexer)
@@ -1433,11 +1435,8 @@ thanks,
        settings.SITE_NAME,
        settings.SITE_URL)
 
-    if comment_text:
-        subject = 'GCD change put into discussion with a comment'
-        send_comment_observer(request, changeset, comment_text)
-    else:
-        subject = 'GCD change put into discussion'
+    subject = 'GCD change put into discussion with a comment'
+    send_comment_observer(request, changeset, comment_text)
 
     if request.user == changeset.indexer:
         changeset.approver.email_user(subject, email_body,
@@ -4035,10 +4034,12 @@ def copy_story_revision(request, issue_revision_id, changeset_id=None,
         story_revision = changeset.storyrevisions.get(id=story_revision_id)
         copy_credit_info = request.POST.get('copy_credit_info', False)
         copy_characters = request.POST.get('copy_characters', False)
+        omit_details = request.POST.get('omit_story_details', False)
         rev = StoryRevision.clone_revision(story_revision, changeset,
                                            issue_revision=issue_revision,
                                            copy_credit_info=copy_credit_info,
-                                           copy_characters=copy_characters)
+                                           copy_characters=copy_characters,
+                                           omit_story_details=omit_details)
 
         return HttpResponseRedirect(urlresolvers.reverse(
           'edit_revision', kwargs={'id': rev.id, 'model_name': 'story'}))
@@ -5056,6 +5057,7 @@ def _single_copy_context(request, issue_revision, story, position,
         'cover_plan': token, 'copy_plan_changed': changed,
         'copy_credit_info': 'copy_credit_info' in request.POST,
         'copy_characters': 'copy_characters' in request.POST,
+        'omit_story_details': 'omit_story_details' in request.POST,
     }
 
 
@@ -5242,7 +5244,8 @@ def copy_cached_sequences(request, data, select_key):
         story.id: {
             option: (str(story.id) in request.POST.getlist(option + '_ids')
                      if per_sequence else option in request.POST)
-            for option in ('copy_credit_info', 'copy_characters')
+            for option in ('copy_credit_info', 'copy_characters',
+                           'omit_story_details')
         }
         for story in stories
     }
@@ -5391,9 +5394,11 @@ def copy_sequence(request, issue_revision_id, story_id=None,
                                      sequence_number, placement, changed=True))
         copy_credit_info = request.POST.get('copy_credit_info', False)
         copy_characters = request.POST.get('copy_characters', False)
+        omit_details = request.POST.get('omit_story_details', False)
         story_revision = StoryRevision.copied_revision(
           story, issue_revision.changeset, issue_revision=issue_revision,
-          copy_credit_info=copy_credit_info, copy_characters=copy_characters)
+          copy_credit_info=copy_credit_info, copy_characters=copy_characters,
+          omit_story_details=omit_details)
         # sequence number should be determined in add_story
         # but this routine could be called differently as well
         if placement['cover_mode']:
