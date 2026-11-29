@@ -4975,7 +4975,8 @@ class IssueRevision(Revision):
                              .select_related('changeset', 'issue', 'type')
 
     def ordered_story_revisions(self):
-        return self._story_revisions().order_by('sequence_number')
+        return self._story_revisions().order_by('sequence_number')\
+                   .prefetch_related(*StoryRevision.credit_prefetches())
 
     def code_number_revisions(self):
         return self.changeset.publishercodenumberrevisions.filter(
@@ -6068,6 +6069,23 @@ class StoryRevision(Revision):
     def source(self, value):
         self.story = value
 
+    @staticmethod
+    def credit_prefetches():
+        """
+        The prefetches of the credits of sequence revisions and of their
+        previous revisions, with the rows that comparing and showing a
+        credit read, as Issue.shown_stories does for the sequences of an
+        issue. The readers walk story_credit_revisions.all() to use them.
+        """
+        shown = StoryCreditRevision.objects.select_related(
+          'creator__creator', 'creator__type', 'credit_type', 'signature')
+        compared = shown.select_related('previous_revision__creator',
+                                        'previous_revision__credit_type',
+                                        'previous_revision__signature')
+        return (models.Prefetch('story_credit_revisions', queryset=compared),
+                models.Prefetch('previous_revision__story_credit_revisions',
+                                queryset=shown))
+
     @classmethod
     def _get_stats_category_field_tuples(cls):
         return frozenset({('issue', 'series', 'country',),
@@ -6265,13 +6283,17 @@ class StoryRevision(Revision):
           compare_revision=compare_revision)
         for credit_type in CREDIT_TYPES:
             if not self.deleted and not self.changed[credit_type]:
-                credits = self.story_credit_revisions.filter(
-                               credit_type__name=credit_type)
+                # .all() uses the credits prefetched with the sequences
+                credits = [credit for credit in
+                           self.story_credit_revisions.all()
+                           if credit.credit_type_id ==
+                           CREDIT_TYPES[credit_type]]
                 if not compare_revision:
                     compare_revision = self.previous()
                 if not credits and compare_revision and \
-                    compare_revision.story_credit_revisions.filter(
-                      credit_type_id=CREDIT_TYPES[credit_type]).exists():
+                    any(credit.credit_type_id == CREDIT_TYPES[credit_type]
+                        for credit in
+                        compare_revision.story_credit_revisions.all()):
                     self.changed[credit_type] = True
                     self.is_changed = True
                 elif credits:
@@ -7344,7 +7366,9 @@ class PreviewStory(Story):
 
     @property
     def credits(self):
-        return self.revision.story_credit_revisions.exclude(deleted=True)
+        # all credits, the deleted ones too, as Story.credits; so that
+        # credits.all() uses the credits prefetched with the sequences
+        return self.revision.story_credit_revisions
 
     @property
     def active_credits(self):
@@ -7372,7 +7396,7 @@ class PreviewStory(Story):
                 self.colors or
                 self.letters or
                 self.editing or
-                self.active_credits.exists())
+                any(not credit.deleted for credit in self.credits.all()))
 
     def has_content(self):
         """

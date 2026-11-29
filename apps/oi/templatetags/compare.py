@@ -124,9 +124,11 @@ def field_value(revision, field):
                     credit_type__id=CREDIT_TYPES[field],
                     deleted=False)
         else:
-            credits = revision.story_credit_revisions.filter(
-                               credit_type__id=CREDIT_TYPES[field],
-                               deleted=False)
+            # .all() uses the credits prefetched with the sequences
+            credits = [credit for credit in
+                       revision.story_credit_revisions.all()
+                       if credit.credit_type_id == CREDIT_TYPES[field] and
+                       not credit.deleted]
         if value and credits:
             value += '; '
         for credit in credits:
@@ -746,10 +748,13 @@ def show_credit_status(story):
     """
     status = []
     required_remaining = 5
+    # the types of all its credits, the deleted ones too; .all() uses the
+    # credits prefetched with the sequences
+    credit_types = {credit.credit_type_id
+                    for credit in story.story_credit_revisions.all()}
 
     if story.script or story.no_script or \
-       story.story_credit_revisions.filter(credit_type__name='script')\
-                                   .exists():
+       CREDIT_TYPES['script'] in credit_types:
         if story.no_script:
             status.append(
               '<span style="margin-top:-3px; background: linear-gradient('
@@ -760,8 +765,7 @@ def show_credit_status(story):
         required_remaining -= 1
 
     if story.pencils or story.no_pencils or \
-       story.story_credit_revisions.filter(credit_type__name='pencils')\
-                                   .exists():
+       CREDIT_TYPES['pencils'] in credit_types:
         if story.no_pencils:
             status.append(
               '<span style="margin-top:-3px; background: linear-gradient('
@@ -772,8 +776,7 @@ def show_credit_status(story):
         required_remaining -= 1
 
     if story.inks or story.no_inks or \
-       story.story_credit_revisions.filter(credit_type__name='inks')\
-                                   .exists():
+       CREDIT_TYPES['inks'] in credit_types:
         if story.no_inks:
             status.append(
               '<span style="margin-top:-3px; background: linear-gradient('
@@ -784,8 +787,7 @@ def show_credit_status(story):
         required_remaining -= 1
 
     if story.colors or story.no_colors or \
-       story.story_credit_revisions.filter(credit_type__name='colors')\
-                                   .exists():
+       CREDIT_TYPES['colors'] in credit_types:
         if story.no_colors:
             status.append(
               '<span style="margin-top:-3px; background: linear-gradient('
@@ -796,8 +798,7 @@ def show_credit_status(story):
         required_remaining -= 1
 
     if story.letters or story.no_letters or \
-       story.story_credit_revisions.filter(credit_type__name='letters')\
-                                   .exists():
+       CREDIT_TYPES['letters'] in credit_types:
         if story.no_letters:
             status.append(
               '<span style="margin-top:-3px; background: linear-gradient('
@@ -808,8 +809,7 @@ def show_credit_status(story):
         required_remaining -= 1
 
     if story.editing or story.no_editing or \
-       story.story_credit_revisions.filter(credit_type__name='editing')\
-                                   .exists():
+       CREDIT_TYPES['editing'] in credit_types:
         if story.no_editing:
             status.append(
               '<span style="margin-top:-3px; background: linear-gradient('
