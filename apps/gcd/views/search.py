@@ -57,6 +57,7 @@ from apps.gcd.models.story import StoryTable, MatchedSearchStoryTable, \
                                   HaystackMatchedStoryTable, HaystackStoryTable
 from apps.gcd.models.series import SeriesPublisherTable, TypedSeriesPublisherTable
 from apps.gcd.views import paginate_response, ORDER_ALPHA, ORDER_CHRONO, search_preview
+from apps.gcd.views import issue_preview_search
 from apps.gcd.forms.search import AdvancedSearch, \
                                   PAGE_RANGE_REGEXP, COUNT_RANGE_REGEXP
 from apps.gcd.views.details import issue, IS_EMPTY, \
@@ -1383,9 +1384,14 @@ def advanced_search(request):
 
 
 def do_advanced_search(request, *, form_renderer=None, issue_preview=False):
-    """
-    Runs advanced searches.
-    """
+    """Return the queryset and target for callers that don't paginate here."""
+    items, target, _ = _build_advanced_search(
+        request, form_renderer=form_renderer, issue_preview=issue_preview)
+    return items, target
+
+
+def _build_advanced_search(request, *, form_renderer=None, issue_preview=False):
+    """Build the result queryset and a count if the preview already has one."""
     form = AdvancedSearch(request.GET, user=request.user)
 
     def invalid_search(error_text=None):
@@ -1403,10 +1409,13 @@ def do_advanced_search(request, *, form_renderer=None, issue_preview=False):
 
     data = form.cleaned_data
     op = str(data['method'] or 'iregex')
+    use_story_ids = issue_preview and issue_preview_search.use_story_ids(
+        request, data, op)
 
     try:
-        stq_obj, linked_credits_q_objs, other_stq_obj = search_stories(
-            data, op, issue_preview=issue_preview)
+        stq_obj, linked_credits_q_objs, other_stq_obj, matching_stories = (
+            search_stories(data, op, issue_preview=issue_preview,
+                           use_story_ids=use_story_ids))
         iq_obj = search_issues(data, op)
         sq_obj = search_series(data, op)
         ipq_obj = search_indicia_publishers(data, op)
@@ -1426,10 +1435,12 @@ def do_advanced_search(request, *, form_renderer=None, issue_preview=False):
             query_linked = combine_q(data, other_stq_obj, iq_obj, sq_obj,
                                      pq_obj, bq_obj, bgq_obj, ipq_obj, cq_obj)
         terms = compute_order(data)
+    except issue_preview_search.CandidateLimitExceeded:
+        invalid_search(issue_preview_search.REFINE_SEARCH)
     except SearchError as se:
         invalid_search(str(se))
 
-    if (not query) and (not data['keywords']):
+    if not query and matching_stories is None and not data['keywords']:
         invalid_search("Please enter at least one search term ")
 
     items = []
@@ -1535,7 +1546,11 @@ def do_advanced_search(request, *, form_renderer=None, issue_preview=False):
                                                                d.month,
                                                                d.day))
 
-    return items, data['target']
+    known_count = None
+    if matching_stories is not None:
+        items, known_count = issue_preview_search.project_issues(
+            items, matching_stories)
+    return items, data['target'], known_count
 
 
 def used_search(search_values):
@@ -1709,9 +1724,10 @@ def process_advanced(request, export_csv=False, *, preview=False):
     Runs advanced searches.
     """
 
+    known_count = None
     try:
         if preview:
-            items, target = do_advanced_search(
+            items, target, known_count = _build_advanced_search(
                 request, form_renderer=search_preview.render_form,
                 issue_preview=True)
         else:
@@ -1745,8 +1761,9 @@ def process_advanced(request, export_csv=False, *, preview=False):
     display_target, method, logic, used_search_terms = used_search(get_copy)
     query_string = urlencode(parse_qsl(query_string))
 
-    total_results = _advanced_result_count(items, target)
-    if total_results > 50000:
+    total_results = (_advanced_result_count(items, target)
+                     if known_count is None else known_count)
+    if total_results > issue_preview_search.ISSUE_RESULT_LIMIT:
         return render_error(
           request,
           'More than 50,000 results, please limit the search range. '
@@ -2366,13 +2383,18 @@ def _linked_story_credit_filters(search_value, credit_field, prefix, op):
     return filters
 
 
-def _issue_preview_credit_q(data, value, field, op, *, issue_level=False):
+def _issue_preview_credit_q(data, value, field, op, *, issue_level=False,
+                           use_story_ids=False):
     """Match one role on the candidate Story or, for Issue editing, its Issue."""
     text_lookup = 'issue__editing' if issue_level else field
     text = Q(**{f'{text_lookup}__{op}': value})
     source = data['credit_is_linked']
     if source is False:
         return text
+
+    if use_story_ids:
+        linked = issue_preview_search.linked_story_id_predicate(value, field, op)
+        return linked if source is None else text | linked
 
     if issue_level:
         credits = IssueCredit.objects.filter(issue_id=OuterRef('issue_id'))
@@ -2391,8 +2413,8 @@ def _issue_preview_credit_q(data, value, field, op, *, issue_level=False):
     return linked if source is None else text | linked
 
 
-def search_stories(data, op, *, issue_preview=False):
-    """Build Story criteria for the selected Advanced Search target."""
+def search_stories(data, op, *, issue_preview=False, use_story_ids=False):
+    """Build Story predicates, or a standalone queryset for the ID path."""
     target = data['target']
     story_credit_fields = {
         'script': 'script',
@@ -2418,7 +2440,8 @@ def search_stories(data, op, *, issue_preview=False):
 
         if same_story:
             q_objs.append(_issue_preview_credit_q(
-                data, search_value, credit_field, op))
+                data, search_value, credit_field, op,
+                use_story_ids=use_story_ids))
             continue
 
         text_credits_q_objs.append(
@@ -2500,10 +2523,12 @@ def search_stories(data, op, *, issue_preview=False):
                 data, data['issue_editing'], 'editing', op, issue_level=True))
         # Correlate all Story criteria to one non-deleted row instead of
         # joining a separate set of Stories for each linked credit.
-        matching_story = Story.objects.filter(
-            compute_qobj(data, q_and_only, q_objs),
-            issue_id=OuterRef('pk'), deleted=False)
-        return Q(Exists(matching_story)), None, None
+        matching_stories = Story.objects.filter(
+            compute_qobj(data, q_and_only, q_objs), deleted=False)
+        if use_story_ids:
+            return None, None, None, matching_stories
+        story_exists = Exists(matching_stories.filter(issue_id=OuterRef('pk')))
+        return Q(story_exists), None, None, None
 
     if q_and_only or q_objs or text_credits_q_objs or linked_credits_q_objs:
         q_and_only.append(Q(**{'%sdeleted__exact' % prefix: False}))
@@ -2547,13 +2572,13 @@ def search_stories(data, op, *, issue_preview=False):
         if data['credit_is_linked'] is None:
             linked_credits_q_objs.extend(q_objs)
             return compute_qobj(data, q_and_only, linked_credits_q_objs), \
-                None, None
+                None, None, None
         elif data['credit_is_linked'] is True:
             text_credits_q_objs.extend(linked_credits_q_objs)
-        return compute_qobj(data, q_and_only, text_credits_q_objs), None, None
+        return compute_qobj(data, q_and_only, text_credits_q_objs), None, None, None
     else:  # AND credits
         return compute_qobj(data, q_and_only, text_credits_q_objs), \
-          linked_credits_q_objs, compute_qobj(data, q_and_only, q_objs),
+          linked_credits_q_objs, compute_qobj(data, q_and_only, q_objs), None
 
 
 def compute_prefix(target, current):
