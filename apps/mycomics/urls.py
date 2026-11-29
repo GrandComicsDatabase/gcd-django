@@ -49,7 +49,7 @@ if settings.MYCOMICS:
         path('item/<int:item_id>/collection/<int:collection_id>/save/',
             mycomics_views.save_item, name='save_item'),
         path('item/<int:item_id>/collection/<int:collection_id>/edit/',
-             mycomics_views.save_item, name='edit_item'),
+             mycomics_views.edit_item, name='edit_item'),
         path('item/<int:item_id>/collection/<int:collection_id>/move/',
             mycomics_views.move_item, name='move_item'),
         path('item/<int:item_id>/collection/<int:collection_id>/delete/',
@@ -140,8 +140,13 @@ else:
             mycomics_views.add_single_issue_to_collection, name='my_issue'),
         path('item/<int:item_id>/collection/<int:collection_id>/view/',
             mycomics_views.view_item, name='view_item'),
+        # The Change button of an issue page links to the edit page on
+        # my.comics.org; the address on www leads there.
         path('item/<int:item_id>/collection/<int:collection_id>/edit/',
-             mycomics_views.save_item, name='edit_item'),
+             bv.RedirectView.as_view(
+               url='https://my.comics.org/item/%(item_id)s/collection/'
+                   '%(collection_id)s/edit/'),
+             name='edit_item'),
         re_path(r'^collection/(?P<collection_id>\d+)/',
             mycomics_views.view_collection,
             name='view_collection'),

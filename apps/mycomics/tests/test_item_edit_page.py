@@ -1,5 +1,6 @@
 """The page to edit an item of a My Comics collection."""
 import re
+from html.parser import HTMLParser
 from runpy import run_path
 
 import pytest
@@ -48,6 +49,32 @@ def _edit_page(client, item):
 def _page(client, item):
     """The text of the edit page of the item."""
     return _edit_page(client, item).content.decode()
+
+
+class _Forms(HTMLParser):
+    """Collects the names of the submit buttons of each form, in order."""
+    def __init__(self):
+        """Starts with no forms."""
+        super().__init__()
+        self.forms = []
+        self.in_form = False
+
+    def handle_starttag(self, tag, attrs):
+        """Opens a form, or keeps the name of a submit button in it."""
+        attrs = dict(attrs)
+        if tag == 'form':
+            self.forms.append([])
+            self.in_form = True
+        elif self.in_form and tag in ('input', 'button'):
+            # A button without a type submits; an input without one is text.
+            default = 'submit' if tag == 'button' else 'text'
+            if attrs.get('type', default) == 'submit':
+                self.forms[-1].append(attrs.get('name'))
+
+    def handle_endtag(self, tag):
+        """Closes the form."""
+        if tag == 'form':
+            self.in_form = False
 
 
 def _targets(page):
@@ -150,8 +177,11 @@ def test_visitor_of_a_public_collection_has_no_edit_link(client, item):
     Collection.objects.filter(pk=1).update(public=True)
     client.logout()
     response = client.get(_url('view_item', item))
+    page = response.content.decode()
     assert response.status_code == 200
-    assert _url('edit_item', item) not in response.content.decode()
+    # Built by hand: the old site has no such address to reverse.
+    assert _url('view_item', item).replace('/view/', '/edit/') not in page
+    assert 'href="#edit-item"' not in page
 
 
 def test_edit_page_is_for_the_owner(client, item):
@@ -186,12 +216,47 @@ def test_change_on_the_issue_page_opens_the_edit_page(client, item,
     assert '#edit-item' not in page
 
 
+def test_edit_address_on_www_leads_to_my_comics(client, item, settings):
+    """On www the address of the edit page leads to it on my.comics.org."""
+    settings.ROOT_URLCONF = 'urls'
+    edit = reverse('edit_item', kwargs={'item_id': item.id,
+                                        'collection_id': 1})
+    response = client.get(edit)
+    assert response.status_code == 302
+    assert response.url == 'https://my.comics.org' + edit
+
+
+def test_form_posts_to_the_edit_page(client, item):
+    """The form posts to the address of the edit page itself."""
+    assert '<form action="%s" method="POST">' % _url('edit_item', item) \
+        in _page(client, item)
+
+
+def test_enter_in_a_field_saves(client, item):
+    """Enter in a field sends the first submit button of the form: Submit
+    comes before Cancel, which saves nothing."""
+    parser = _Forms()
+    parser.feed(_page(client, item))
+    assert [names for names in parser.forms if 'cancel' in names] == [
+      ['submit', 'cancel']]
+
+
+def test_save_address_takes_only_a_post(client, item):
+    """The save address of the old dialog has no page; a POST saves."""
+    assert client.get(_url('save_item', item)).status_code == 404
+    response = client.post(_url('save_item', item), {'notes': 'Some notes'})
+    item.refresh_from_db()
+    assert response.status_code == 302
+    assert response.url == _url('view_item', item)
+    assert item.notes == 'Some notes'
+
+
 def test_date_as_year_month_day_is_saved(client, item):
     """A date written as YYYY-MM-DD is saved, then the item page shows."""
     Collection.objects.filter(pk=1).update(acquisition_date_used=True)
     page = _page(client, item)
     name = re.search(r'name="([^"]+)"[^>]*id="%s"' % _targets(page)[0], page)
-    response = client.post(_url('save_item', item),
+    response = client.post(_url('edit_item', item),
                            {name.group(1): '2026-11-09'})
     item.refresh_from_db()
     assert response.status_code == 302
@@ -201,7 +266,7 @@ def test_date_as_year_month_day_is_saved(client, item):
 
 def test_cancel_saves_nothing(client, item):
     """Cancel goes back to the item page and leaves the item as it was."""
-    response = client.post(_url('save_item', item),
+    response = client.post(_url('edit_item', item),
                            {'notes': 'Some notes', 'cancel': 'Cancel'})
     item.refresh_from_db()
     assert response.status_code == 302
@@ -217,7 +282,7 @@ def test_cancel_saves_nothing(client, item):
 def test_wrong_data_shows_the_edit_page_again(client, item, data, message):
     """Wrong data shows the edit page again, with the error, unsaved."""
     Collection.objects.filter(pk=1).update(acquisition_date_used=True)
-    response = client.post(_url('save_item', item),
+    response = client.post(_url('edit_item', item),
                            dict(data, notes='Some notes'))
     page = response.content.decode()
     names = {template.name for template in response.templates}

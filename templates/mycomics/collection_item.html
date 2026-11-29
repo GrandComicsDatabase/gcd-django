@@ -41,11 +41,11 @@
       >{{ collection.name }}</a>
   {% if request.user.collector == collection.collector %}
     {% if other_collections %}
-    {% trans "Also in:" %}
+      {% trans "Also in:" %}
       {% for other_collection in other_collections %}
         {% if not forloop.first %}/{% endif %}
-    <a href="{% url "view_item" item.id other_collection.id %}"
-      >{{ other_collection.name }}</a>
+        <a href="{% url "view_item" item.id other_collection.id %}"
+          >{{ other_collection.name }}</a>
       {% endfor %}
     {% endif %}
   {% else %}

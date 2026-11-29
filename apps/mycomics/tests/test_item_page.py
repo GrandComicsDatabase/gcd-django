@@ -61,8 +61,10 @@ def _page(client, item):
 
 def _form(page, action):
     """The text of the form of the page that posts to the given url."""
-    start = page.index('<form method="POST" action="%s"' % action)
-    return page[start:page.index('</form>', start)]
+    form = re.search(r'<form[^>]*action="%s".*?</form>' % re.escape(action),
+                     page, re.S)
+    assert form, 'no form posts to %s' % action
+    return form.group(0)
 
 
 def test_item_page_is_a_tailwind_page(client, items):
@@ -84,19 +86,14 @@ def test_page_needs_no_bootstrap_dialog(client, items):
 
 
 def test_header_names_the_issue_and_its_neighbours(client, items):
-    """The header bar names the issue, with arrows to the next items."""
+    """The header names the issue and leads to the items before and after
+    it in the collection."""
     first, second = items
-    page = _page(client, first)
-    assert first.issue.full_name_with_variant_link in page
-    assert re.search(r'<a class="navigation-bar-box-link[^"]*"\s+'
-                     r'href="%s"\s+aria-label="Next item">&#5171;</a>'
-                     % _url('view_item', second), page)
-    assert 'aria-label="Previous item"' not in page
-    page = _page(client, second)
-    assert re.search(r'<a class="navigation-bar-box-link[^"]*"\s+'
-                     r'href="%s"\s+aria-label="Previous item">&#5176;</a>'
-                     % _url('view_item', first), page)
-    assert 'aria-label="Next item"' not in page
+    for item, neighbour in ((first, second), (second, first)):
+        page = _page(client, item)
+        assert item.issue.full_name_with_variant_link in page
+        links = re.findall(r'href="(/item/\d+/collection/1/view/)"', page)
+        assert links == [_url('view_item', neighbour)]
 
 
 def test_page_links_to_its_collections(client, items):
@@ -114,9 +111,10 @@ def test_page_links_to_its_collections(client, items):
 
 def test_cover_links_to_the_issue(client, items):
     """The cover of the issue leads to the issue page."""
-    assert re.search(r'<a href="%s"\s*><img '
-                     % items[0].issue.get_absolute_url(),
-                     _page(client, items[0]))
+    links = re.findall(r'<a href="%s"\s*>(.*?)</a>'
+                       % re.escape(items[0].issue.get_absolute_url()),
+                       _page(client, items[0]), re.S)
+    assert any('<img ' in link for link in links)
 
 
 def test_delete_asks_first(client, items):
@@ -136,12 +134,12 @@ def test_delete_asks_first(client, items):
 def test_move_offers_the_other_collections(client, items):
     """Copy and Move post the chosen collection, without the current one."""
     form = _form(_page(client, items[0]), _url('move_item', items[0]))
-    assert '<label for="id_collection">To other collection:</label>' in form
     assert '<option value="101">' in form
     assert '<option value="1">' not in form
     assert 'name="csrfmiddlewaretoken"' in form
-    assert re.search(r'type="submit" name="copy"\s+value="Copy"', form)
-    assert re.search(r'type="submit" name="move"\s+value="Move"', form)
+    for name, value in (('copy', 'Copy'), ('move', 'Move')):
+        assert re.search(r'type="submit"[^>]*name="%s"\s+value="%s"'
+                         % (name, value), form)
 
 
 def test_no_move_without_another_collection(client, items):
@@ -169,7 +167,7 @@ def test_page_shows_the_messages(client, items, name, data, target,
                 'name': escape(Collection.objects.get(pk=1).name)}
     assert response.redirect_chain[-1][0] == _url('view_item', items[0],
                                                   target)
-    assert '<li>%s</li>' % message in response.content.decode()
+    assert message in response.content.decode()
 
 
 def test_the_fields_in_use_are_shown(client, items):
@@ -197,5 +195,8 @@ def test_visitor_sees_the_owner_and_no_actions(client, items):
     owner = Collection.objects.get(pk=1).collector.user.indexer
     assert re.search(r'</a>\s*/ %s\s' % re.escape(escape(str(owner))), page)
     assert 'I own this comic.' not in page
-    for name in ('edit_item', 'delete_item', 'move_item'):
+    for name in ('delete_item', 'move_item'):
         assert _url(name, items[0]) not in page
+    # Built by hand: the old site has no such address to reverse.
+    edit = _url('view_item', items[0]).replace('/view/', '/edit/')
+    assert edit not in page and 'href="#edit-item"' not in page

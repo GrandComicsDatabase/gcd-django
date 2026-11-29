@@ -1,3 +1,4 @@
+"""The ISBN and the barcode in the export of a My Comics collection."""
 import csv
 from io import StringIO
 from runpy import run_path

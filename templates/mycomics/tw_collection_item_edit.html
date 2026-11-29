@@ -17,7 +17,7 @@
   {% endfor %}
 </ul>
 {% endif %}
-<form action="{% url 'save_item' item.id collection.id %}" method="POST">
+<form action="{% url 'edit_item' item.id collection.id %}" method="POST">
   {% csrf_token %}
   <table class="editing">
     {{ item_form.as_table }}
@@ -48,10 +48,10 @@
     </tr>
     {% endif %}
   </table>
-  <button class="btn-blue-editing inline" type="submit" name="cancel"
-          formnovalidate>{% trans "Cancel" %}</button>
   <input class="btn-blue-editing inline" type="submit" name="submit"
          value="{% trans "Submit" %}">
+  <button class="btn-blue-editing inline" type="submit" name="cancel"
+          formnovalidate>{% trans "Cancel" %}</button>
 </form>
 <script>
   function set_today(field_id) {

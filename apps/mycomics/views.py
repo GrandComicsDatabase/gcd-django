@@ -8,7 +8,7 @@ from django.contrib.auth.decorators import login_required
 from django.contrib import messages
 from django.shortcuts import render, get_object_or_404, redirect
 import django.urls as urlresolvers
-from django.http import HttpResponseRedirect, HttpResponse
+from django.http import HttpResponseRedirect, Http404, HttpResponse
 from django.core.exceptions import PermissionDenied
 from django.conf import settings
 from django.middleware import csrf
@@ -563,7 +563,7 @@ def get_item_edit_forms(collector, item, data=None):
 
 
 @login_required
-def save_item(request, item_id, collection_id):
+def edit_item(request, item_id, collection_id):
     """The edit page of an item in a collection; a valid POST saves it."""
     collection = get_object_or_404(Collection, id=collection_id)
     item = get_item_for_collector(item_id, request.user.collector)
@@ -607,6 +607,15 @@ def save_item(request, item_id, collection_id):
                    'collection': collection,
                    'sell_date_form': sell_date_form,
                    'acquisition_date_form': acquisition_date_form})
+
+
+@login_required
+def save_item(request, item_id, collection_id):
+    """Saves an item posted to the address of the old dialog, which has
+    no page of its own."""
+    if request.method != 'POST':
+        raise Http404
+    return edit_item(request, item_id, collection_id)
 
 
 @login_required
