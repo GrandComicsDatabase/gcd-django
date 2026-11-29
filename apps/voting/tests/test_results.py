@@ -7,7 +7,7 @@ from django.test import override_settings
 from django.utils import timezone
 
 from apps.voting.models import Agenda, AgendaMailingList, MailingList, \
-                               Topic, Vote, VoteType, \
+                               Option, Topic, Vote, VoteType, \
                                TYPE_CHARTER, TYPE_PASS_FAIL
 from apps.voting.views import _calculate_results
 
@@ -91,6 +91,18 @@ def test_pass_fail_abstentions_do_not_decide():
 
 
 @pytest.mark.django_db
+def test_pass_fail_with_a_renamed_option_takes_the_general_path():
+    """Without its For option a motion is counted like other topics."""
+    topic = _topic(TYPE_PASS_FAIL)
+    topic.options.filter(name='For').update(name='Yes')
+    _vote(topic, Yes=1, Against=1)
+
+    _calculate_results([topic])
+
+    assert _result(topic) == (True, ['Yes', 'Against'])
+
+
+@pytest.mark.django_db
 @pytest.mark.parametrize(('votes', 'winner'), (
     ({'For': 2, 'Against': 1}, 'For'),
     ({'For': 1, 'Against': 1}, 'Against'),
@@ -104,6 +116,19 @@ def test_charter_needs_two_thirds(votes, winner):
     _calculate_results([topic])
 
     assert _result(topic) == (False, [winner])
+
+
+@pytest.mark.django_db
+def test_charter_with_a_renamed_option_raises():
+    """The 2/3 majority needs both options: no result by plain majority."""
+    topic = _topic(TYPE_CHARTER)
+    topic.options.filter(name='Against').update(name='No')
+    _vote(topic, For=3, No=2)
+
+    with pytest.raises(Option.DoesNotExist):
+        _calculate_results([topic])
+
+    assert _result(topic) == (False, [])
 
 
 @pytest.mark.django_db

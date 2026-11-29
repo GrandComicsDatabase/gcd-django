@@ -103,15 +103,18 @@ def _for_and_against(topic):
     """
     The For and Against options of a Pass / Fail or Charter topic, with
     their vote counts also when they got no votes.  None for other types,
-    or if the options were renamed.
+    and for a Pass / Fail topic that lacks one of them (renamed, say): it
+    takes the general path.  The 2/3 majority of a Charter topic needs
+    both, so there a missing one raises Option.DoesNotExist.
     """
     if topic.vote_type.name not in (TYPE_PASS_FAIL, TYPE_CHARTER):
         return None
+    if topic.vote_type.name == TYPE_PASS_FAIL:
+        names = set(topic.options.values_list('name', flat=True))
+        if not {'For', 'Against'} <= names:
+            return None
     options = topic.counted_options()
-    try:
-        return options.get(name='For'), options.get(name='Against')
-    except Option.DoesNotExist:
-        return None
+    return options.get(name='For'), options.get(name='Against')
 
 
 def _calculate_results(unresolved):
