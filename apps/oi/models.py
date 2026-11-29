@@ -203,6 +203,15 @@ CTYPES_INLINE = frozenset((CTYPES['publisher'],
 CTYPES_BULK = frozenset((CTYPES['issue_bulk'],
                          CTYPES['issue_add']))
 
+# What the activity queues call a change that is not edited inline, by its
+# type; they call any other such change an issue variant add.
+QUEUE_LABELS = {
+    CTYPES['issue']: 'issue',
+    CTYPES['issue_add']: 'issue skeletons',
+    CTYPES['issue_bulk']: 'issue bulk changes',
+    CTYPES['bulk']: 'bulk changes',
+}
+
 ACTION_ADD = 'bg-green-400'
 ACTION_DELETE = 'bg-red-400'
 ACTION_MODIFY = 'bg-yellow-400'
@@ -778,6 +787,61 @@ class Changeset(models.Model):
         elif self.change_type == CTYPES['bulk']:
             return '[BULK]'
         return next(self.cached_revisions).queue_descriptor()
+
+    def queue_label(self):
+        """
+        Return the kind of change that the activity queues show, linked to
+        its compare page: the type of the object of a change edited inline,
+        otherwise a name for its change type.
+        """
+        if self.inline():
+            return self.inline_revision().source_name
+        return QUEUE_LABELS.get(self.change_type,
+                                'issue variant add (with base)')
+
+    def history_story_revisions(self, data_object):
+        """
+        Return the sequence revisions that the change history of
+        data_object lists for this changeset: all of them, by sequence
+        number, in a change with issues, but none in a change of a series
+        or in an issue bulk change.  A bulk change lists only those in
+        data_object, and only when it is an issue.
+        """
+        if (not self.issuerevisions.count() or
+                self.change_type in [CTYPES['series'], CTYPES['issue_bulk']]):
+            return self.storyrevisions.none()
+        story_revisions = self.storyrevisions.order_by('sequence_number')
+        if self.change_type == CTYPES['bulk']:
+            if not isinstance(data_object, Issue):
+                return self.storyrevisions.none()
+            story_revisions = story_revisions.filter(issue=data_object)
+        return story_revisions
+
+    def changed_field_names(self, revisions):
+        """
+        Return {revision id: names of its changed fields} for revisions of
+        one class in this changeset that are neither added nor deleted, as
+        its change history lists them.  A revision is compared with its
+        previous one; a bulk change gives its exact changes, as its own
+        page shows them, with the same queries for any number of revisions.
+        """
+        revisions = [revision for revision in revisions
+                     if not revision.added and not revision.deleted]
+        if not revisions:
+            return {}
+        if self.change_type == CTYPES['bulk']:
+            # imported here, as apps.oi.bulk imports this module
+            from apps.oi.bulk import exact_diff
+            changes = exact_diff(type(revisions[0]),
+                                 [revision.id for revision in revisions])
+            return {revision_id: list(fields)
+                    for revision_id, fields in changes.items()}
+        names = {}
+        for revision in revisions:
+            revision.compare_changes()
+            names[revision.id] = [field for field in revision._field_list()
+                                  if revision.changed[field]]
+        return names
 
     def changeset_action(self):
         """
