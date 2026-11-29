@@ -1,16 +1,6 @@
 {% extends "gcd/search/base_list.html" %}
 
 {% block list_contents %}
-  {% if www_list_name %}
-    <div class="flex justify-end">
-      <div class="bg-gcd mt-1 font-bold px-2 py-1 text-center rounded">
-        <a class="text-white visited:text-white"
-           href="https://www.comics.org{{ request.path }}">
-          {{ www_list_name }} at www.comics.org</a>
-      </div>
-    </div>
-  {% endif %}
-
   {% if request.user.is_authenticated and items and not no_bulk_edit and not MYCOMICS %}
     <div id="bulk_change_info">
       {% if page.paginator.num_pages == 1 %}
