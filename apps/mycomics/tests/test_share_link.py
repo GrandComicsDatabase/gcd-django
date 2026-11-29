@@ -104,7 +104,7 @@ def test_owner_creates_and_withdraws_the_secret_link(client, data):
     edit_url = reverse('edit_collection', kwargs={'collection_id': want.id})
     box = re.compile(r'<input type="checkbox" name="shared"[^>]*>')
     assert box.findall(client.get(edit_url).content.decode()) == [
-      '<input type="checkbox" name="shared" class="" '
+      '<input type="checkbox" name="shared" '
       'aria-describedby="id_shared_helptext" id="id_shared">']
     assert 'id="share-url"' not in client.get(
       _collection_url(want)).content.decode()
@@ -146,7 +146,7 @@ def test_the_link_reads_the_collection_without_owner_controls(
     for item in data.items:
         assert 'href="%s"' % _item_url(item, want, key) in page
     assert '<input type="hidden" name="key" value="%s">' % key in page
-    for control in ('id="share-url"', 'Edit Shown Items', 'remove_issue(',
+    for control in ('id="share-url"', 'Edit Shown Items', 'hx-post=',
                     reverse('edit_collection',
                             kwargs={'collection_id': want.id}),
                     reverse('export_collection',
@@ -162,10 +162,12 @@ def test_the_link_reads_the_collection_without_owner_controls(
     assert 'href="%s"' % _item_url(second, want, key) in page
     assert 'href="%s?page=1&amp;key=%s"' % (_collection_url(want), key) \
         in page
+    item_kwargs = {'item_id': first.id, 'collection_id': want.id}
     for control in ('Delete from collection', 'To other collection',
-                    'href="#edit-item"', 'I want this comic.',
-                    reverse('delete_item', kwargs={
-                      'item_id': first.id, 'collection_id': want.id})):
+                    'I want this comic.',
+                    reverse('edit_item', kwargs=item_kwargs),
+                    reverse('move_item', kwargs=item_kwargs),
+                    reverse('delete_item', kwargs=item_kwargs)):
         assert control not in page
 
 
@@ -177,7 +179,7 @@ def test_the_deleted_issues_notice_keeps_the_key(client, data):
     first = data.items[0]
     Issue.objects.filter(id=first.issue_id).update(deleted=True)
     page = client.get(_collection_url(want, key)).content.decode()
-    notice = re.search(r'<div class="alert alert-warning">(.*?)</div>',
+    notice = re.search(r'were deleted from the GCD:(.*?)</div>',
                        page, re.S).group(1)
     assert 'href="%s"' % _item_url(first, want, key) in notice
 

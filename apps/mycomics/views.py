@@ -238,7 +238,8 @@ def view_collection(request, collection_id):
     table = CollectionItemCoverTable(f.qs,
                                      template_name=TW_SORT_GRID_TEMPLATE,
                                      collection=collection,
-                                     csrf_token=csrf_token)
+                                     csrf_token=csrf_token,
+                                     key_query=vars['key_query'])
     # The table shows the page of the paginator above, which moves a page
     # past the end to the last one; RequestConfig would take ?page as is.
     RequestConfig(request, paginate=False).configure(table)
