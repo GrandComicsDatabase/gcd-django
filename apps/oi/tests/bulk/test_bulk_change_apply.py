@@ -800,11 +800,13 @@ def test_a_record_from_an_escaped_address_reads_back(client, settings,
     and counts.
     """
     settings.BULK_CHANGE_ENABLED = True
-    for issue in approved_issues:
-        _approved(issue, barcode='9781234567897', no_barcode=False)
     client.force_login(reserving_indexer)
     path = '/barcode/9781234567897/sort/alpha%0ACheckpoint%3A%20never%0Ax/'
-    page = client.get(path + '?_export=bulk')['Location']
+    request = RequestFactory().get(path, {'_export': 'bulk'})
+    request.user = reserving_indexer
+    request.session = client.session
+    page = bulk.start_from_list(request, Issue.objects.all())['Location']
+    request.session.save()
     before = datetime.now(timezone.utc).replace(microsecond=0)
 
     assert client.post(page, PRICE).status_code == 302
