@@ -789,7 +789,7 @@ def edit_collection_items(request, collection_id):
                 '<br><b>Only</b> if all items have the <b>same value</b> ' \
                 'for a field, the value of that field is pre-filled, and ' \
                 'changing it will <b>override</b> the value for all ' \
-                'selected items.' % (items.count(), collection.name)
+                'selected items.' % (items.count(), esc(collection.name))
 
     return render(request, generic_form_template(request),
                   {'form': edit_form,
