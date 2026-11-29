@@ -1,6 +1,6 @@
 <div class="min-w-0">
   {% if field.use_fieldset %}
-    <fieldset>
+    <fieldset{% if field.aria_describedby %} aria-describedby="{{ field.aria_describedby }}"{% endif %}>
       {{ field.legend_tag }}
       {{ field.errors }}
       {{ field }}

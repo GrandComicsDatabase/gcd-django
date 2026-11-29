@@ -115,6 +115,23 @@ def test_preview_links_to_matching_and_limitations_guide(client, target):
     assert b'All methods case-insensitive.' not in response.content
 
 
+def test_preview_associates_checkbox_group_with_validation_error(client):
+    response = client.get(reverse('process_advanced_search_preview'), {
+        'target': 'issue', 'series': SERIES, 'method': 'iexact',
+        'language': 'unavailable-language',
+    })
+    assert response.status_code == 200
+    assert PREVIEW in [template.name for template in response.templates]
+    assert response.context['form']['language'].errors
+    html = response.content.decode(response.charset)
+    fieldset = re.search(
+        r'<fieldset\b[^>]*\baria-describedby="([^"]+)"[^>]*>\s*'
+        r'<legend[^>]*>Language:</legend>', html)
+    assert fieldset
+    assert 'id_language_error' in fieldset[1].split()
+    assert 'id="id_language_error"' in html
+
+
 def assert_all_classic_fields_shown(response, target):
     form = response.context['form']
     shown = ['target', *(field.name for field in response.context['essentials'])]
@@ -440,6 +457,10 @@ def test_preview_rejects_conflicting_names_for_same_credit_role(client, series):
     assert response.status_code == 200
     assert PREVIEW in [item.name for item in response.templates]
     assert response.context['error_text'] or response.context['credit_form'].errors
+    assert query_url(response.context['classic_url'], 'advanced_search') == {
+        'target': ['sequence'], 'series': [SERIES], 'method': ['iexact'],
+        'pencils': ['More Filters Penciller'],
+    }
     assert (
         response.context['credit_form']['credit_name'].value()
         == 'Essentials Penciller'
@@ -588,6 +609,27 @@ def test_invalid_role_does_not_run_a_broader_search(client, series):
     assert response.context['credit_form']['credit_name'].value() == 'Preview Creator'
 
 
+@pytest.mark.parametrize('credits,expected', [
+    ({'credit_name': ' Preview Creator & Co. ', 'credit_role': 'pencils'},
+     {'pencils': ['Preview Creator & Co.']}),
+    ({'credit_name': 'Essentials Penciller', 'credit_role': 'pencils',
+      'pencils': 'More Filters Penciller'}, {'pencils': ['More Filters Penciller']}),
+    ({'credit_name': 'Preview Creator', 'credit_role': 'unknown'}, {}),
+    ({'pencils': 'Canonical Penciller'}, {'pencils': ['Canonical Penciller']}),
+], ids=['raw_credit', 'keep_existing', 'invalid_role', 'canonical'])
+def test_story_preview_form_classic_link_preserves_credit_filters(client, credits, expected):
+    response = client.get(reverse('advanced_search_preview'), {
+        'target': 'sequence', 'method': 'iexact', 'series': SERIES,
+        'language': ['en', 'fr'], 'page': '2', **credits,
+    })
+    assert response.status_code == 200
+    assert PREVIEW in [item.name for item in response.templates]
+    assert query_url(response.context['classic_url'], 'advanced_search') == {
+        'target': ['sequence'], 'method': ['iexact'], 'series': [SERIES],
+        'language': ['en', 'fr'], **expected,
+    }
+
+
 def test_explicit_false_checkboxes_stay_unchecked_when_editing(client):
     response = client.get(reverse('advanced_search_preview'), {
         'target': 'issue', 'series': SERIES, 'method': 'iexact',
@@ -599,15 +641,21 @@ def test_explicit_false_checkboxes_stay_unchecked_when_editing(client):
     assert response.context['form']['use_on_sale_date'].value() is False
 
 
-def test_story_credit_is_translated_even_on_classic_fallback(client):
-    response = client.get(reverse('process_advanced_search_preview'), {
+@pytest.mark.parametrize('preview_route,classic_route', [
+    ('advanced_search_preview', 'advanced_search'),
+    ('process_advanced_search_preview', 'process_advanced_search'),
+])
+def test_story_credit_is_translated_even_on_classic_fallback(
+    client, preview_route, classic_route,
+):
+    response = client.get(reverse(preview_route), {
         'target': 'sequence', 'method': 'iexact', 'unknown_filter': 'Outside preview',
         'credit_name': 'Preview Creator', 'credit_role': 'pencils',
         'credit_is_linked': 'False', 'language': ['en', 'fr'],
     })
 
     assert response.status_code == 302
-    assert query_url(response['Location'], 'process_advanced_search') == {
+    assert query_url(response['Location'], classic_route) == {
         'target': ['sequence'], 'method': ['iexact'],
         'unknown_filter': ['Outside preview'],
         'pencils': ['Preview Creator'], 'credit_is_linked': ['False'],

@@ -105,6 +105,26 @@ def edit_params(params):
     return values
 
 
+def _story_credit_params(params, credits):
+    """Translate validated preview credit inputs without replacing an existing role."""
+    values = params.copy()
+    for key in CREDIT_INPUTS:
+        values.pop(key, None)
+    name, role = credits['credit_name'], credits['credit_role']
+    if name and not credits[role]:
+        values[role] = name
+    return values
+
+
+def _classic_credit_params(params):
+    """Translate Story credits for Classic only when the preview inputs are valid."""
+    if params.get('target') == 'sequence' and CREDIT_INPUTS.intersection(params):
+        form = PreviewCreditForm(params)
+        if form.is_valid():
+            return _story_credit_params(params, form.cleaned_data)
+    return params
+
+
 def _groups(target, user):
     collections = (('My Comics collections', COLLECTION_FIELDS),) if user.is_authenticated else ()
     return (*MORE[target], *collections, ('Match and sort', MATCHING))
@@ -182,6 +202,7 @@ def _classic_link(params):
     # The Classic form does not restore every multi-select input, nor the
     # omitted collection checkbox that means exclude. Use its results URL
     # for those queries so the exact filters stay active on handoff.
+    params = edit_params(_classic_credit_params(params))
     unsupported_edit = any(
         params.get(name) and _supports_multiple_values(name)
         and name not in CLASSIC_EDIT_MULTI_VALUES for name in params)
@@ -250,7 +271,7 @@ def render_form(request, form=None, *, error_text=None, credit_form=None):
         'target_label': TARGETS[target],
         'essentials': [form[name] for name in ESSENTIALS[target]],
         'groups': groups,
-        'classic_url': _classic_link(original),
+        'classic_url': _classic_link(params),
         'sort_values': params.getlist('sort'),
         'per_page': params.get('per_page'),
         'error_text': error_text,
@@ -262,7 +283,8 @@ def advanced_search_preview(request):
     if _collection_login_required(request):
         return HttpResponseBadRequest('Sign in to search your collections.')
     if not supports_preview(request.GET, request.user):
-        return HttpResponseRedirect(search_url('advanced_search', request.GET))
+        return HttpResponseRedirect(search_url('advanced_search',
+                                               _classic_credit_params(request.GET)))
     return render_form(request)
 
 
@@ -281,9 +303,6 @@ def submission_response(request):
     credit_form = PreviewCreditForm(params)
     if not credit_form.is_valid():
         return render_form(request, credit_form=credit_form)
-    values = params.copy()
-    for key in CREDIT_INPUTS:
-        values.pop(key, None)
     name = credit_form.cleaned_data['credit_name']
     if name:
         role = credit_form.cleaned_data['credit_role']
@@ -291,8 +310,7 @@ def submission_response(request):
         if other_name and other_name != name:
             credit_form.add_error(role, 'Use one input per role. This role is already set in Essentials.')
             return render_form(request, credit_form=credit_form)
-        if not other_name:
-            values[role] = name
+    values = _story_credit_params(params, credit_form.cleaned_data)
     # Even a search that needs Classic must keep the translated credit.
     route = ('process_advanced_search_preview' if supports_preview(values, request.user)
              else 'process_advanced_search')
@@ -367,7 +385,7 @@ def results_context(request, used_search_terms):
                   if forms.BooleanField(required=False).to_python(params.get('logic'))
                   else 'AND all fields'),
         'preview_edit_url': search_url('advanced_search_preview', params),
-        'preview_classic_url': _classic_link(params),
+        'preview_classic_url': _classic_link(request.GET),
         'preview_active_filters': active_filters,
         'preview_credit_source': credit_source,
         'preview_same_story': target == 'issue' and has_story_credits,
