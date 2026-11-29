@@ -1,4 +1,4 @@
-"""The page to edit an item of a My Comics collection."""
+"""The dialog and the page to edit an item of a My Comics collection."""
 import re
 from html.parser import HTMLParser
 from runpy import run_path
@@ -39,16 +39,25 @@ def _url(name, item, collection_id=1):
                                  'collection_id': collection_id})
 
 
-def _edit_page(client, item):
-    """The edit page of the item, as rendered for the current user."""
-    response = client.get(_url('edit_item', item))
+def _edit_page(client, item, dialog=False):
+    """The edit page of the item, or with dialog the dialog that htmx asks
+    the same address for, as rendered for the current user."""
+    headers = {'HX-Request': 'true'} if dialog else {}
+    response = client.get(_url('edit_item', item), headers=headers)
     assert response.status_code == 200
     return response
 
 
-def _page(client, item):
-    """The text of the edit page of the item."""
-    return _edit_page(client, item).content.decode()
+def _page(client, item, dialog=False):
+    """The text of the edit page of the item, or of its dialog."""
+    return _edit_page(client, item, dialog).content.decode()
+
+
+def _attributes(page, text):
+    """The attributes of the one link or button of the page with the text."""
+    tags = re.findall(r'<(?:a|button) ([^>]*)>\s*%s\s*</' % text, page)
+    assert len(tags) == 1, tags
+    return dict(re.findall(r'([\w-]+)="([^"]*)"', tags[0]))
 
 
 class _Forms(HTMLParser):
@@ -79,7 +88,7 @@ class _Forms(HTMLParser):
 
 def _targets(page):
     """The ids of the date fields filled by the Today buttons of the page."""
-    return re.findall(r'<button type="button" class="btn-blue-editing inline"'
+    return re.findall(r'<button type="button" class="btn-blue-editing[^"]*"'
                       r"\s+onclick=\"set_today\('([^']+)'\);\""
                       r'(?:\s+aria-label="[^"]*")?>\s*Today\s*</button>', page)
 
@@ -123,6 +132,34 @@ def test_each_date_field_in_use_has_a_button(client, item, dates, targets):
     assert all('id="%s"' % target in page for target in targets)
 
 
+@pytest.mark.parametrize('dialog', [False, True])
+@pytest.mark.parametrize('field', ['acquisition_date-date', 'sell_date-date'])
+def test_today_is_beside_its_date_field(client, item, dialog, field):
+    """Each Today button follows its date field, on the same line."""
+    Collection.objects.filter(pk=1).update(acquisition_date_used=True,
+                                           sell_date_used=True)
+    page = _page(client, item, dialog)
+    assert re.search(r'<input [^>]*id="id_%s"[^>]*>\s*'
+                     r'<button type="button" class="btn-blue-editing[^"]*"'
+                     r"\s+onclick=\"set_today\('id_%s'\);\""
+                     % (field, field), page)
+
+
+@pytest.mark.parametrize('dialog', [False, True])
+def test_buttons_of_the_form_share_one_width(client, item, dialog):
+    """Today, Today, Submit and Cancel are as wide as each other."""
+    Collection.objects.filter(pk=1).update(acquisition_date_used=True,
+                                           sell_date_used=True)
+    page = _page(client, item, dialog)
+    form = page[page.index('<form action="%s"' % _url('edit_item', item)):]
+    form = form[:form.index('</form>')]
+    widths = [' '.join(name for name in names.split()
+                       if name.startswith('w-'))
+              for names in re.findall(r'class="([^"]*btn-blue-editing'
+                                      r'[^"]*)"', form)]
+    assert widths == ['w-24'] * 4
+
+
 def test_each_button_names_its_date_field(client, item):
     """A screen reader tells the two Today buttons apart by their names."""
     Collection.objects.filter(pk=1).update(acquisition_date_used=True,
@@ -161,15 +198,49 @@ def test_page_names_the_issue_and_the_collection(client, item):
                      % (_url('view_item', item), re.escape(name)), page)
 
 
-def test_item_page_links_to_the_edit_page(client, item):
-    """The Edit button of the item page opens the edit page."""
+def test_edit_on_the_item_page_opens_the_dialog(client, item):
+    """Edit asks the edit address with htmx and adds the dialog to the item
+    page; without JavaScript its link opens the edit page."""
     response = client.get(_url('view_item', item))
     page = response.content.decode()
     names = {template.name for template in response.templates}
+    attributes = _attributes(page, 'Edit')
     assert 'mycomics/collection_item.html' in names
-    assert re.search(r'<a class="btn-blue-editing"\s+href="%s">Edit</a>'
-                     % _url('edit_item', item), page)
-    assert 'id="edit-item"' not in page and 'set_today(' not in page
+    assert 'js/htmx.min.js' in page
+    assert attributes['href'] == attributes['hx-get'] == _url('edit_item',
+                                                              item)
+    assert attributes['hx-target'] == 'body'
+    assert attributes['hx-swap'] == 'beforeend'
+    assert 'set_today(' not in page
+
+
+def test_item_page_opens_the_dialog_for_edit_item(client, item):
+    """The item page opens the dialog when its address ends with #edit-item,
+    as the old page did."""
+    attributes = _attributes(
+      client.get(_url('view_item', item)).content.decode(), 'Edit')
+    assert attributes['hx-trigger'] == \
+        "click, load[location.hash == '#edit-item']"
+
+
+def test_dialog_holds_the_form_of_the_edit_page(client, item):
+    """Asked by htmx, the edit address answers with the dialog alone."""
+    response = _edit_page(client, item, dialog=True)
+    page = response.content.decode()
+    names = {template.name for template in response.templates}
+    assert 'mycomics/bits/tw_collection_item_edit_modal.html' in names
+    assert 'gcd/tw_base.html' not in names
+    assert '<div id="modal"' in page
+    assert 'css/gcd/default/modal.css' in page
+    assert 'Editing item in collection' in page
+    assert 'HX-Request' in response.get('Vary', '')
+
+
+def test_cancel_of_the_dialog_closes_it(client, item):
+    """Cancel of the dialog closes it in the browser and posts nothing."""
+    attributes = _attributes(_page(client, item, dialog=True), 'Cancel')
+    assert attributes['type'] == 'button'
+    assert attributes['_'] == 'on click trigger closeModal'
 
 
 def test_visitor_of_a_public_collection_has_no_edit_link(client, item):
@@ -184,14 +255,17 @@ def test_visitor_of_a_public_collection_has_no_edit_link(client, item):
     assert 'href="#edit-item"' not in page
 
 
-def test_edit_page_is_for_the_owner(client, item):
+@pytest.mark.parametrize('dialog', [False, True])
+def test_edit_page_is_for_the_owner(client, item, dialog):
     """A visitor goes to the login, another user is refused."""
+    headers = {'HX-Request': 'true'} if dialog else {}
     Collection.objects.filter(pk=1).update(public=True)
     client.logout()
-    response = client.get(_url('edit_item', item))
+    response = client.get(_url('edit_item', item), headers=headers)
     assert response.status_code == 302 and '/login/' in response.url
     client.force_login(User.objects.get(pk=2))
-    assert client.get(_url('edit_item', item)).status_code == 403
+    assert client.get(_url('edit_item', item),
+                      headers=headers).status_code == 403
 
 
 def test_edit_page_of_an_item_not_in_the_collection(client, item):
@@ -201,19 +275,16 @@ def test_edit_page_of_an_item_not_in_the_collection(client, item):
     assert 'name="submit"' not in page
 
 
-def test_change_on_the_issue_page_opens_the_edit_page(client, item,
-                                                      settings):
-    """On www the Change button of an item leads to its edit page."""
+def test_change_on_the_issue_page_opens_the_dialog(client, item, settings):
+    """On www the Change button of an item leads to the item page on
+    my.comics.org with #edit-item, which opens the dialog."""
     settings.ROOT_URLCONF = 'urls'
     page = client.get(reverse('show_issue', kwargs={
       'issue_id': item.issue.id})).content.decode()
-    edit = reverse('edit_item', kwargs={'item_id': item.id,
+    view = reverse('view_item', kwargs={'item_id': item.id,
                                         'collection_id': 1})
-    assert re.search(r'<form class="inline-block"\s+'
-                     r"action='https://my\.comics\.org%s'>\s*"
-                     r'<button class="m-0 mb-0.5 btn btn-blue-editing">'
-                     r'Change</button>' % edit, page)
-    assert '#edit-item' not in page
+    assert re.search(r"formaction='https://my\.comics\.org/+%s#edit-item'"
+                     r'>Change</button>' % re.escape(view.lstrip('/')), page)
 
 
 def test_edit_address_on_www_leads_to_my_comics(client, item, settings):
@@ -226,19 +297,25 @@ def test_edit_address_on_www_leads_to_my_comics(client, item, settings):
     assert response.url == 'https://my.comics.org' + edit
 
 
-def test_form_posts_to_the_edit_page(client, item):
+@pytest.mark.parametrize('dialog', [False, True])
+def test_form_posts_to_the_edit_page(client, item, dialog):
     """The form posts to the address of the edit page itself."""
     assert '<form action="%s" method="POST">' % _url('edit_item', item) \
-        in _page(client, item)
+        in _page(client, item, dialog)
 
 
-def test_enter_in_a_field_saves(client, item):
-    """Enter in a field sends the first submit button of the form: Submit
-    comes before Cancel, which saves nothing."""
+@pytest.mark.parametrize('dialog, buttons', [
+    (False, ['submit', 'cancel']),
+    (True, ['submit']),
+])
+def test_enter_in_a_field_saves(client, item, dialog, buttons):
+    """Enter in a field sends the first submit button of the form, Submit:
+    on the page Cancel comes after it, in the dialog Cancel submits
+    nothing."""
     parser = _Forms()
-    parser.feed(_page(client, item))
-    assert [names for names in parser.forms if 'cancel' in names] == [
-      ['submit', 'cancel']]
+    parser.feed(_page(client, item, dialog))
+    assert [names for names in parser.forms if 'submit' in names] == [
+      buttons]
 
 
 def test_save_address_takes_only_a_post(client, item):

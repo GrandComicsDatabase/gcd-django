@@ -1,9 +1,14 @@
 {% extends "mycomics/tw_base_view.html" %}
+{% load static %}
 {% load i18n %}
 {% load collecting %}
 {% load credits %}
 
 {% block title %}{{ site_name }}{% endblock %}
+
+{% block css_raw %}
+<script type="text/javascript" src="{% static 'js/htmx.min.js' %}"></script>
+{% endblock %}
 
 {% block nav_bar %}
   {{ block.super }}
@@ -54,8 +59,11 @@
   </div>
   {% if request.user.collector == collection.collector %}
   <div class="flex flex-wrap items-center">
-    <a class="btn-blue-editing"
-       href="{% url "edit_item" item.id collection.id %}">{% trans "Edit" %}</a>
+    {% url "edit_item" item.id collection.id as edit %}
+    <a class="btn-blue-editing w-48" href="{{ edit }}" hx-get="{{ edit }}"
+       hx-target="body" hx-swap="beforeend"
+       hx-trigger="click, load[location.hash == '#edit-item']"
+      >{% trans "Edit" %}</a>
     {% with issue=item.issue.full_name name=collection.name %}
       {% blocktrans trimmed asvar question %}
         Do you want to remove the issue {{ issue }} from the collection
@@ -65,20 +73,15 @@
           data-question="{{ question }}"
           onsubmit="return confirm(this.dataset.question);">
       {% csrf_token %}
-      <button class="btn-blue-editing" type="submit"
+      <button class="btn-blue-editing w-48" type="submit"
         >{% trans "Delete from collection" %}</button>
     </form>
     {% endwith %}
     {% if collection_form.fields.collection.choices %}
-    <form method="POST" action="{% url "move_item" item.id collection.id %}">
-      {% csrf_token %}
-      <label for="id_collection">{% trans "To other collection:" %}</label>
-      {{ collection_form.collection }}
-      <input class="btn-blue-editing inline" type="submit" name="copy"
-             value="{% trans "Copy" %}">
-      <input class="btn-blue-editing inline" type="submit" name="move"
-             value="{% trans "Move" %}">
-    </form>
+    <button class="btn-blue-editing w-48" type="button"
+            hx-get="{% url "move_item" item.id collection.id %}"
+            hx-target="body" hx-swap="beforeend"
+      >{% trans "To other collection" %}</button>
     {% endif %}
   </div>
   {% endif %}
@@ -91,7 +94,7 @@
 </div>
 {% endif %}
 <div class="flex flex-wrap mt-1">
-  <div>
+  <div class="border border-gray-200 rounded p-1">
     <a href="{{ item.issue.get_absolute_url }}"
       >{{ item.issue|show_cover_tag_medium }}</a>
   </div>

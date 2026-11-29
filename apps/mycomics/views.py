@@ -14,6 +14,7 @@ from django.conf import settings
 from django.middleware import csrf
 from django.utils.html import conditional_escape as esc
 from django.utils.html import mark_safe
+from django.views.decorators.vary import vary_on_headers
 
 from django_tables2 import RequestConfig
 from django_tables2.paginators import LazyPaginator
@@ -53,6 +54,10 @@ GENERIC_FORM_TEMPLATE = 'mycomics/generic_edit_form.html'
 TW_GENERIC_FORM_TEMPLATE = 'mycomics/tw_generic_edit_form.html'
 COLLECTION_ITEM_TEMPLATE = 'mycomics/collection_item.html'
 COLLECTION_ITEM_EDIT_TEMPLATE = 'mycomics/tw_collection_item_edit.html'
+COLLECTION_ITEM_EDIT_DIALOG_TEMPLATE = \
+    'mycomics/bits/tw_collection_item_edit_modal.html'
+COLLECTION_ITEM_MOVE_DIALOG_TEMPLATE = \
+    'mycomics/bits/tw_collection_item_move_modal.html'
 COLLECTION_SUBSCRIPTIONS_TEMPLATE = 'mycomics/collection_subscriptions.html'
 READING_ORDER_TEMPLATE = 'mycomics/tw_reading_order.html'
 READING_ORDER_LIST_TEMPLATE = 'mycomics/reading_orders.html'
@@ -405,13 +410,23 @@ def delete_item(request, item_id, collection_id):
 
 
 @login_required
+@vary_on_headers('HX-Request')
 def move_item(request, item_id, collection_id):
-    if request.method != 'POST':
+    """Copies or moves an item to another collection of its owner. The
+    To other collection button of the item page asks it with htmx for the
+    dialog that does it."""
+    if request.method != 'POST' and not request.headers.get('HX-Request'):
         raise ErrorWithMessage("This page may only be accessed through the "
                                "proper form.")
     from_collection = get_object_or_404(Collection, id=collection_id)
     item = get_item_for_collector(item_id, request.user.collector)
     check_item_is_in_collection(request, item, from_collection)
+    if request.method != 'POST':
+        collection_form = CollectionSelectForm(
+          request.user.collector, excluded_collections=item.collections.all())
+        return render(request, COLLECTION_ITEM_MOVE_DIALOG_TEMPLATE,
+                      {'item': item, 'collection': from_collection,
+                       'collection_form': collection_form})
     collection_form = CollectionSelectForm(request.user.collector, None,
                                            request.POST)
     if collection_form.is_valid():
@@ -563,8 +578,11 @@ def get_item_edit_forms(collector, item, data=None):
 
 
 @login_required
+@vary_on_headers('HX-Request')
 def edit_item(request, item_id, collection_id):
-    """The edit page of an item in a collection; a valid POST saves it."""
+    """The edit page of an item in a collection; a valid POST saves it.
+    The Edit button of the item page asks it with htmx for the same form
+    in a dialog."""
     collection = get_object_or_404(Collection, id=collection_id)
     item = get_item_for_collector(item_id, request.user.collector)
     check_item_is_in_collection(request, item, collection)
@@ -602,7 +620,11 @@ def edit_item(request, item_id, collection_id):
             messages.success(request, _('Item saved.'))
             return HttpResponseRedirect(item_url)
 
-    return render(request, COLLECTION_ITEM_EDIT_TEMPLATE,
+    if request.headers.get('HX-Request'):
+        template = COLLECTION_ITEM_EDIT_DIALOG_TEMPLATE
+    else:
+        template = COLLECTION_ITEM_EDIT_TEMPLATE
+    return render(request, template,
                   {'item': item, 'item_form': item_form,
                    'collection': collection,
                    'sell_date_form': sell_date_form,

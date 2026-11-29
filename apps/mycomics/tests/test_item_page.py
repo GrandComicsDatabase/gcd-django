@@ -67,6 +67,21 @@ def _form(page, action):
     return form.group(0)
 
 
+def _attributes(page, text):
+    """The attributes of the one link or button of the page with the text."""
+    tags = re.findall(r'<(?:a|button) ([^>]*)>\s*%s\s*</' % text, page)
+    assert len(tags) == 1, tags
+    return dict(re.findall(r'([\w-]+)="([^"]*)"', tags[0]))
+
+
+def _dialog(client, item):
+    """The dialog that copies or moves the item, as htmx asks for it."""
+    response = client.get(_url('move_item', item),
+                          headers={'HX-Request': 'true'})
+    assert response.status_code == 200
+    return response
+
+
 def test_item_page_is_a_tailwind_page(client, items):
     """The page is built on the Tailwind base of My Comics."""
     names = {template.name
@@ -79,7 +94,7 @@ def test_item_page_is_a_tailwind_page(client, items):
 
 
 def test_page_needs_no_bootstrap_dialog(client, items):
-    """Delete and Move are plain forms, without the Bootstrap dialogs."""
+    """Delete is a plain form, and the dialogs are not Bootstrap ones."""
     page = _page(client, items[0])
     assert 'BootstrapDialog' not in page
     assert 'data-toggle' not in page
@@ -125,6 +140,33 @@ def test_cover_links_to_the_issue(client, items):
     assert any('<img ' in link for link in links)
 
 
+def test_cover_has_a_border(client, items):
+    """The cover sits in a box with a border, as on the old page."""
+    assert re.search(r'<div class="border border-gray-200 rounded p-1">\s*'
+                     r'<a href="%s"'
+                     % re.escape(items[0].issue.get_absolute_url()),
+                     _page(client, items[0]))
+
+
+def _widths(html):
+    """The width classes of each button of a part of a page."""
+    return [' '.join(name for name in names.split() if name.startswith('w-'))
+            for names in re.findall(r'class="([^"]*btn-blue-editing[^"]*)"',
+                                    html)]
+
+
+def test_buttons_of_the_page_share_one_width(client, items):
+    """Edit, Delete from collection and To other collection are as wide as
+    each other."""
+    assert _widths(_page(client, items[0])) == ['w-48'] * 3
+
+
+def test_buttons_of_the_dialog_share_one_width(client, items):
+    """Copy, Move and Cancel of the dialog are as wide as each other."""
+    assert _widths(_dialog(client, items[0]).content.decode()) == \
+        ['w-24'] * 3
+
+
 def test_delete_asks_first(client, items):
     """Delete posts its form after the browser asked for a confirmation."""
     Collection.objects.filter(pk=1).update(name='Tom & "Jerry"')
@@ -135,27 +177,65 @@ def test_delete_asks_first(client, items):
     assert 'data-question="%s"' % question in form
     assert 'onsubmit="return confirm(this.dataset.question);"' in form
     assert 'name="csrfmiddlewaretoken"' in form
-    assert re.search(r'<button class="btn-blue-editing" type="submit"\s*>'
-                     r'Delete from collection</button>', form)
+    assert re.search(r'<button class="btn-blue-editing[^"]*" type="submit"'
+                     r'\s*>Delete from collection</button>', form)
 
 
-def test_move_offers_the_other_collections(client, items):
-    """Copy and Move post the chosen collection, without the current one."""
-    form = _form(_page(client, items[0]), _url('move_item', items[0]))
+def test_to_other_collection_opens_a_dialog(client, items):
+    """To other collection asks the move address with htmx and adds the
+    dialog to the page, which has no list of collections of its own."""
+    page = _page(client, items[0])
+    move = _url('move_item', items[0])
+    attributes = _attributes(page, 'To other collection')
+    assert 'js/htmx.min.js' in page
+    assert attributes['type'] == 'button'
+    assert attributes['hx-get'] == move
+    assert attributes['hx-target'] == 'body'
+    assert attributes['hx-swap'] == 'beforeend'
+    assert 'name="collection"' not in page
+    assert 'action="%s"' % move not in page
+
+
+def test_dialog_offers_the_other_collections(client, items):
+    """Copy and Move of the dialog post the chosen collection, without the
+    current one; Cancel closes the dialog."""
+    response = _dialog(client, items[0])
+    page = response.content.decode()
+    names = {template.name for template in response.templates}
+    assert 'mycomics/bits/tw_collection_item_move_modal.html' in names
+    assert 'gcd/tw_base.html' not in names
+    assert '<div id="modal"' in page
+    assert 'HX-Request' in response.get('Vary', '')
+    heading = ' '.join(re.search(r'<h2[^>]*>(.*?)</h2>', page, re.S)
+                       .group(1).split())
+    assert heading == 'Copy or move %s to another collection' \
+        % escape(items[0].issue.full_name())
+    form = _form(page, _url('move_item', items[0]))
     assert '<option value="101">' in form
     assert '<option value="1">' not in form
     assert 'name="csrfmiddlewaretoken"' in form
     for name, value in (('copy', 'Copy'), ('move', 'Move')):
         assert re.search(r'type="submit"[^>]*name="%s"\s+value="%s"'
                          % (name, value), form)
+    # Copy and Move follow the list they act on, on its line.
+    assert re.search(r'</select>\s*<input [^>]*name="copy"', form)
+    cancel = _attributes(form, 'Cancel')
+    assert cancel['type'] == 'button'
+    assert cancel['_'] == 'on click trigger closeModal'
+
+
+def test_move_address_has_no_page(client, items):
+    """Without htmx the move address answers only to its form, as before."""
+    page = client.get(_url('move_item', items[0])).content.decode()
+    assert 'This page may only be accessed through the proper form.' in page
 
 
 def test_no_move_without_another_collection(client, items):
-    """An item in all the collections of its owner has no Move form."""
+    """An item in all the collections of its owner has no Move button."""
     items[0].collections.add(101)
     page = _page(client, items[0])
     assert _url('move_item', items[0]) not in page
-    assert 'To other collection:' not in page
+    assert 'To other collection' not in page
 
 
 @pytest.mark.parametrize('name, data, target, message', [
