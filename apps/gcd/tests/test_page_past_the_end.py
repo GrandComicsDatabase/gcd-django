@@ -43,6 +43,14 @@ def test_publisher_issues_page_past_the_end(client, issues):
     assert shown(client.get(url, {'page': 99})) == (2, issues[-2:])
 
 
+def test_publisher_issues_per_page_past_the_end(client, issues):
+    """A per_page of 200 in the address: the 102 issues are one page."""
+    url = '/publisher/%d/issues/' % issues[0].series.publisher_id
+
+    assert shown(client.get(url, {'page': 2, 'per_page': 200})) == \
+        (2, issues)
+
+
 def test_reading_list_page_past_the_end(client, issues):
     """25 issues a page: page 99 of a list of 26 issues shows the last."""
     user = User.objects.create_user('some.reader')

@@ -3,6 +3,7 @@
 """View methods for pages displaying entity details."""
 
 import re
+from math import ceil
 from urllib.parse import urlencode, quote
 from datetime import date, datetime, time, timedelta
 from operator import attrgetter
@@ -192,19 +193,37 @@ def get_gcd_object(model, object_id, model_name=None):
     return object
 
 
+def configure_table(request, table, page):
+    """
+    Orders the table from the request and shows the rows of the page that
+    the paginator of the view chose.
+
+    That paginator moves a page past the end to the last page, while
+    RequestConfig would take ?page as is, and the LazyPaginator serves the
+    first page for an empty one. A per_page in the address still sets the
+    rows of the table, as with RequestConfig; past the last page of the
+    table at that size, the table shows its last page.
+    """
+    RequestConfig(request, paginate=False).configure(table)
+    per_page = page.paginator.per_page
+    try:
+        per_page = int(request.GET[table.prefixed_per_page_field])
+    except (KeyError, ValueError):
+        pass
+    last_page = max(1, ceil(page.paginator.count / per_page))
+    table.paginate(paginator_class=LazyPaginator, per_page=per_page,
+                   page=min(page.number, last_page))
+
+
 def generic_sortable_list(request, items, table, template, context,
                           per_page=100, *, known_count=None):
     paginator = ResponsePaginator(items, per_page=per_page, vars=context,
                                   known_count=known_count)
-    page_number = paginator.paginate(request).number
+    page = paginator.paginate(request)
     request_get = request.GET.copy()
     request_get.pop('page', None)
     query_string = request_get.urlencode()
-    # The table shows the page of the paginator above, which moves a page
-    # past the end to the last one; RequestConfig would take ?page as is.
-    RequestConfig(request, paginate=False).configure(table)
-    table.paginate(paginator_class=LazyPaginator, per_page=per_page,
-                   page=page_number)
+    configure_table(request, table, page)
     export_format = request.GET.get("_export", None)
     if TableExport.is_valid_format(export_format):
         if request.user.is_authenticated:
