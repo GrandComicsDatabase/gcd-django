@@ -89,18 +89,8 @@
     </button>
   </div>
   <div class="facet-filter px-1 sm:px-2 flex flex-col w-48 max-sm:mt-8 max-sm:hidden max-sm:absolute max-sm:left-0 bg-white overflow-hidden">
-    <form method="GET" class="flex-col">
+    <form method="GET" class="{% if keeps_filters %}flex {% endif %}flex-col">
       <button class="btn btn-blue ml-1 mb-2 h-8">Filter Results</button>
-  {% if keeps_filters %}
-      <button name="keep" value="1" class="btn btn-blue ml-1 mb-2">
-        Keep for my next searches
-      </button>
-    {% if kept_filters %}
-      <button name="forget" value="1" class="btn btn-blue ml-1 mb-2 h-8">
-        Forget
-      </button>
-    {% endif %}
-  {% endif %}
   {% if request.GET.sort %}
       <input type="hidden" name="sort" value="{{ request.GET.sort }}">
   {% endif %}
@@ -130,6 +120,16 @@
         </div>
       </details>
   {% endfor %}
+  {% if keeps_filters %}
+      <button name="keep" value="1" class="btn btn-blue ml-1 mb-2">
+        Remember<br>Countries And Languages
+      </button>
+    {% if kept_filters %}
+      <button name="forget" value="1" class="btn btn-blue ml-1 mb-2">
+        Forget<br>Countries And Languages
+      </button>
+    {% endif %}
+  {% endif %}
     </form>
   </div>
   <div class="flex-1 ">
