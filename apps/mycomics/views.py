@@ -12,6 +12,7 @@ from django.http import HttpResponseRedirect, Http404, HttpResponse
 from django.core.exceptions import PermissionDenied
 from django.conf import settings
 from django.middleware import csrf
+from django.utils.cache import patch_vary_headers
 from django.utils.html import conditional_escape as esc
 from django.utils.html import mark_safe
 from django.views.decorators.vary import vary_on_headers
@@ -58,6 +59,8 @@ COLLECTION_ITEM_EDIT_DIALOG_TEMPLATE = \
     'mycomics/bits/tw_collection_item_edit_modal.html'
 COLLECTION_ITEM_MOVE_DIALOG_TEMPLATE = \
     'mycomics/bits/tw_collection_item_move_modal.html'
+COLLECTION_ITEM_DELETE_DIALOG_TEMPLATE = \
+    'mycomics/bits/tw_collection_item_delete_modal.html'
 COLLECTION_SUBSCRIPTIONS_TEMPLATE = 'mycomics/collection_subscriptions.html'
 READING_ORDER_TEMPLATE = 'mycomics/tw_reading_order.html'
 READING_ORDER_LIST_TEMPLATE = 'mycomics/reading_orders.html'
@@ -369,6 +372,16 @@ def get_collection_for_owner(request, collection_id):
 @login_required
 def delete_item(request, item_id, collection_id):
     if request.method != 'POST':
+        if request.headers.get('HX-Request'):
+            # Delete from collection of the item page asks for the dialog
+            # that posts here.
+            collection = get_object_or_404(Collection, id=collection_id)
+            item = get_item_for_collector(item_id, request.user.collector)
+            check_item_is_in_collection(request, item, collection)
+            response = render(request, COLLECTION_ITEM_DELETE_DIALOG_TEMPLATE,
+                              {'item': item, 'collection': collection})
+            patch_vary_headers(response, ['HX-Request'])
+            return response
         raise ErrorWithMessage("This page may only be accessed through the "
                                "proper form.")
 

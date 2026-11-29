@@ -74,10 +74,10 @@ def _attributes(page, text):
     return dict(re.findall(r'([\w-]+)="([^"]*)"', tags[0]))
 
 
-def _dialog(client, item):
-    """The dialog that copies or moves the item, as htmx asks for it."""
-    response = client.get(_url('move_item', item),
-                          headers={'HX-Request': 'true'})
+def _dialog(client, item, name='move_item'):
+    """The dialog that copies or moves the item, or the one of the given
+    view, as htmx asks for it."""
+    response = client.get(_url(name, item), headers={'HX-Request': 'true'})
     assert response.status_code == 200
     return response
 
@@ -167,18 +167,62 @@ def test_buttons_of_the_dialog_share_one_width(client, items):
         ['w-24'] * 3
 
 
-def test_delete_asks_first(client, items):
-    """Delete posts its form after the browser asked for a confirmation."""
+def test_delete_opens_a_dialog(client, items):
+    """Delete from collection asks the delete address with htmx and adds
+    the dialog to the page; the browser asks nothing."""
+    page = _page(client, items[0])
+    delete = _url('delete_item', items[0])
+    attributes = _attributes(page, 'Delete from collection')
+    assert attributes['type'] == 'button'
+    assert attributes['hx-get'] == delete
+    assert attributes['hx-target'] == 'body'
+    assert attributes['hx-swap'] == 'beforeend'
+    assert 'confirm(' not in page
+    assert 'action="%s"' % delete not in page
+
+
+def test_delete_dialog_asks_first(client, items):
+    """The dialog asks before the item is removed: Delete posts its form,
+    Cancel closes the dialog; both are as wide as each other."""
     Collection.objects.filter(pk=1).update(name='Tom & "Jerry"')
-    form = _form(_page(client, items[0]), _url('delete_item', items[0]))
-    question = 'Do you want to remove the issue %s from the collection %s?' \
-               % (escape(items[0].issue.full_name()),
-                  'Tom &amp; &quot;Jerry&quot;')
-    assert 'data-question="%s"' % question in form
-    assert 'onsubmit="return confirm(this.dataset.question);"' in form
+    response = _dialog(client, items[0], 'delete_item')
+    page = response.content.decode()
+    names = {template.name for template in response.templates}
+    assert 'mycomics/bits/tw_collection_item_delete_modal.html' in names
+    assert 'gcd/tw_base.html' not in names
+    assert '<div id="modal"' in page
+    assert 'HX-Request' in response.get('Vary', '')
+    heading = ' '.join(re.search(r'<h2[^>]*>(.*?)</h2>', page, re.S)
+                       .group(1).split())
+    assert heading == 'Do you want to remove the issue %s from the ' \
+        'collection %s?' % (escape(items[0].issue.full_name()),
+                            'Tom &amp; &quot;Jerry&quot;')
+    form = _form(page, _url('delete_item', items[0]))
+    assert 'method="POST"' in form
     assert 'name="csrfmiddlewaretoken"' in form
-    assert re.search(r'<button class="btn-blue-editing[^"]*" type="submit"'
-                     r'\s*>Delete from collection</button>', form)
+    assert re.search(r'type="submit"\s+value="Delete"', form)
+    cancel = _attributes(form, 'Cancel')
+    assert cancel['type'] == 'button'
+    assert cancel['_'] == 'on click trigger closeModal'
+    assert _widths(page) == ['w-24'] * 2
+    assert items[0].collections.filter(pk=1).exists()
+
+
+def test_delete_address_has_no_page(client, items):
+    """Without htmx the delete address answers only to its form, as
+    before, and removes nothing."""
+    page = client.get(_url('delete_item', items[0])).content.decode()
+    assert 'This page may only be accessed through the proper form.' in page
+    assert items[0].collections.filter(pk=1).exists()
+
+
+def test_delete_dialog_of_an_item_not_in_the_collection(client, items):
+    """The dialog answers only for a collection that holds the item."""
+    response = client.get(_url('delete_item', items[0], 101),
+                          headers={'HX-Request': 'true'})
+    page = response.content.decode()
+    assert 'belong to given collection.' in page
+    assert '<div id="modal"' not in page
 
 
 def test_to_other_collection_opens_a_dialog(client, items):

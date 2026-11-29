@@ -64,19 +64,10 @@
        hx-target="body" hx-swap="beforeend"
        hx-trigger="click, load[location.hash == '#edit-item']"
       >{% trans "Edit" %}</a>
-    {% with issue=item.issue.full_name name=collection.name %}
-      {% blocktrans trimmed asvar question %}
-        Do you want to remove the issue {{ issue }} from the collection
-        {{ name }}?
-      {% endblocktrans %}
-    <form method="POST" action="{% url "delete_item" item.id collection.id %}"
-          data-question="{{ question }}"
-          onsubmit="return confirm(this.dataset.question);">
-      {% csrf_token %}
-      <button class="btn-blue-editing w-48" type="submit"
-        >{% trans "Delete from collection" %}</button>
-    </form>
-    {% endwith %}
+    <button class="btn-blue-editing w-48" type="button"
+            hx-get="{% url "delete_item" item.id collection.id %}"
+            hx-target="body" hx-swap="beforeend"
+      >{% trans "Delete from collection" %}</button>
     {% if collection_form.fields.collection.choices %}
     <button class="btn-blue-editing w-48" type="button"
             hx-get="{% url "move_item" item.id collection.id %}"
