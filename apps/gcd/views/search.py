@@ -20,6 +20,7 @@ from django.utils.safestring import mark_safe
 from urllib.parse import quote, unquote_plus
 
 from djqscsv import render_to_csv_response
+from django_tables2.data import TableQuerysetData
 from haystack.query import SearchQuerySet
 
 from apps.gcd.views.search_haystack import GcdNameQuery
@@ -1630,6 +1631,37 @@ def used_search(search_values):
     return target, method, logic, used_search_terms
 
 
+def _advanced_result_count(items, target):
+    if target == 'issue':
+        # Related rows can duplicate an Issue. Deduplicate just its ID,
+        # leaving the original queryset and its ordering for pagination.
+        return items.order_by().values('pk').distinct().count()
+    return items.count()
+
+
+class _AdvancedIssuePageData(TableQuerysetData):
+    def __getitem__(self, key):
+        items = self.data
+        # Keep the default 100-row page plus one lookahead row bounded.
+        # Larger custom pages and non-page access keep the original fetch.
+        if (not isinstance(key, slice) or key.step is not None or key.stop is None
+                or not 0 < key.stop - (key.start or 0) <= 101
+                or not items.ordered):
+            return super().__getitem__(key)
+
+        # The table has already applied its sort. DISTINCT keeps any
+        # additional sort columns, so the same Issue can appear twice.
+        issue_ids = list(
+            items.select_related(None).values_list('pk', flat=True)[key])
+        issues = (Issue.objects.using(items.db).filter(deleted=False).order_by()
+                  .select_related('series__publisher').in_bulk(issue_ids))
+        if len(issues) != len(set(issue_ids)):
+            # An Issue disappeared between the two queries. Refetch the
+            # original page rather than returning it with missing rows.
+            return super().__getitem__(key)
+        return [issues[issue_id] for issue_id in issue_ids]
+
+
 def process_advanced(request, export_csv=False):
     """
     Runs advanced searches.
@@ -1666,7 +1698,8 @@ def process_advanced(request, export_csv=False):
     display_target, method, logic, used_search_terms = used_search(get_copy)
     query_string = urlencode(parse_qsl(query_string))
 
-    if items.count() > 50000:
+    total_results = _advanced_result_count(items, target)
+    if total_results > 50000:
         return render_error(
           request,
           'More than 50,000 results, please limit the search range. '
@@ -1696,14 +1729,17 @@ def process_advanced(request, export_csv=False):
         table = CoverIssuePublisherEditTable(
           items, template_name=TW_SORT_GRID_TEMPLATE)
         return generic_sortable_list(request, items, table, template, context,
-                                     50)
+                                     50, known_count=total_results)
 
     if target == 'sequence':
         table = StoryTable(items, template_name=TW_SORT_TABLE_TEMPLATE)
         context['item_name'] = 'sequence'
 
     if target == 'issue':
-        table = IssuePublisherTable(items,
+        table_items = items
+        if '_export' not in request.GET and 'random_search' not in request.GET:
+            table_items = _AdvancedIssuePageData(items)
+        table = IssuePublisherTable(table_items,
                                     template_name=TW_SORT_TABLE_TEMPLATE)
         context['item_name'] = 'issue'
         if request.user.has_perm('indexer.can_reserve') and \
@@ -1736,7 +1772,8 @@ def process_advanced(request, export_csv=False):
           items, template_name=TW_SORT_TABLE_TEMPLATE)
         context['item_name'] = 'brand emblem'
 
-    return generic_sortable_list(request, items, table, template, context)
+    return generic_sortable_list(request, items, table, template, context,
+                                 known_count=total_results)
 
     raise ValueError
 
