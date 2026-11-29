@@ -51,13 +51,18 @@ NOTES_HELP = (
     'For stories and issues there is also a format to show the date, e.g. '
     '[gcd_link_story_with_date](754).')
 
-# toTitleCase is in static/js/oi/title_case.js, the media of the forms
+# titleCaseField is in static/js/oi/title_case.js, the media of the forms
 TITLE_CASE_LABEL = (
     '<button type="button" class="mx-0 btn-blue-editing inline" '
     'title="Capitalizes the words by the English rules of the wiki page '
     'Title Capitalization. Check the result." '
-    'onclick="const field = this.parentElement.control; '
-    'field.value = toTitleCase(field.value)">To Title Case</button> Title')
+    'onclick="titleCaseField(this.parentElement.control)">To Title Case'
+    '</button> Title')
+# shown under the field by the button after it changed a title in capitals
+TITLE_CASE_WARNING = (
+    '<p data-title-case="warning" class="hidden font-medium text-red-700">'
+    'The title was in capitals only: check the abbreviations and names such '
+    'as USA or iTunes, which lost their capitals.</p>')
 
 GENERIC_ERROR_MESSAGE = (
     'Please correct the field errors.  Scroll down to see the specific error '
@@ -691,13 +696,16 @@ def _set_help_labels(self, help_links):
                 (DOC_URL, help_links[field]))
 
 
-def _set_title_case_label(form, language):
+def _set_title_case_button(form, language):
     """
-    Put the To Title Case button in the label of the title field, only for
-    a series in English: the button applies the English rules.
+    Put the To Title Case button in the label of the title field and its
+    warning in the help text, only for a series in English: the button
+    applies the English rules.
     """
     if language.code == 'en':
-        form.fields['title'].label = TITLE_CASE_LABEL
+        title = form.fields['title']
+        title.label = TITLE_CASE_LABEL
+        title.help_text += TITLE_CASE_WARNING
 
 
 def _init_no_isbn(series, revision):

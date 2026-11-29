@@ -2,7 +2,7 @@
 // Title Capitalization: each word starts with a capital, except inside the
 // title the articles, the coordinating conjunctions, "to" and the
 // prepositions of fewer than five letters below. A word with a capital
-// after its first letter, such as USA, X-Men or McCoy, stays as it is; a
+// after its first letter, such as USA, iTunes or McCoy, stays as it is; a
 // title entered in capitals only is put in lower case first.
 function toTitleCase(title) {
     const prepositions = ['amid', 'as', 'at', 'atop', 'by', 'down', 'for',
@@ -13,7 +13,7 @@ function toTitleCase(title) {
     const smallWords = prepositions.concat(['a', 'an', 'and', 'but', 'nor',
                                             'or', 'the']);
     const bare = word => word.replace(/\P{L}/gu, '').toLowerCase();
-    if (title === title.toUpperCase()) {
+    if (inCapitalsOnly(title)) {
         title = title.toLowerCase();
     }
     const end = title.trimEnd().length;
@@ -40,4 +40,25 @@ function toTitleCase(title) {
         return word.replace(/^[^\p{L}\p{N}]*\p{L}/u,
                             start => start.toUpperCase());
     });
+}
+
+// A title typed in capitals only, such as THE END: it has letters, and none
+// of them in lower case
+function inCapitalsOnly(title) {
+    return title === title.toUpperCase() && title !== title.toLowerCase();
+}
+
+// The To Title Case button of a title field. A title in capitals only loses
+// the capitals of its abbreviations, so the warning next to the field asks
+// to check them, until the field is edited or the button is used on a title
+// that is not in capitals only.
+function titleCaseField(field) {
+    const typed = field.value;
+    const warning = field.parentElement.querySelector(
+        '[data-title-case=warning]');
+    field.value = toTitleCase(typed);
+    warning.classList.toggle('hidden',
+                             !inCapitalsOnly(typed) || field.value === typed);
+    field.addEventListener('input', () => warning.classList.add('hidden'),
+                           {once: true});
 }
