@@ -1,5 +1,6 @@
 """Verify the preview filters, results and compatibility with Classic."""
 
+import re
 from collections import Counter
 from urllib.parse import parse_qs, urlsplit
 
@@ -62,6 +63,7 @@ def query_url(url, route):
 
 
 def test_classic_and_preview_forms_have_distinct_routes(client):
+    assert reverse('advanced_search') == '/search/advanced/'
     assert reverse('advanced_search_preview') == '/search/advanced/preview/'
     assert reverse('process_advanced_search_preview') == (
         '/search/advanced/preview/results/')
@@ -73,6 +75,31 @@ def test_classic_and_preview_forms_have_distinct_routes(client):
     assert PREVIEW in [item.name for item in preview.templates]
     assert CLASSIC in [item.name for item in classic.templates]
     assert PREVIEW not in [item.name for item in classic.templates]
+
+
+def test_classic_preview_link_starts_a_fresh_search(client):
+    classic = client.get(reverse('advanced_search'), {
+        'target': 'sequence', 'series': SERIES, 'title': MATCHING_TITLE,
+        'script': STORY_ROLES['script'], 'page': '2', 'sort': '-issue',
+    })
+    assert classic.status_code == 200
+    assert classic.context['form']['series'].value() == SERIES
+    html = classic.content.decode(classic.charset)
+    assert 'The preview currently supports Issues and Stories.' in html
+    link = re.search(
+        r'<a\b[^>]*\bhref="([^"]+)"[^>]*>\s*'
+        r'Try the new Advanced Search \(preview\)\s*</a>', html)
+    assert link
+    assert link[1] == reverse('advanced_search_preview')
+
+    preview = client.get(link[1])
+    assert preview.status_code == 200
+    assert PREVIEW in [item.name for item in preview.templates]
+    assert preview.context['target_key'] == 'issue'
+    assert all(not preview.context['form'][key].value()
+               for key in ('series', 'title', 'script'))
+    assert not preview.context['sort_values']
+    assert 'table' not in preview.context
 
 
 def assert_all_classic_fields_shown(response, target):
