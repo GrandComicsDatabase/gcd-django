@@ -1399,15 +1399,18 @@ class StoryRevisionForm(KeywordBaseForm):
                                                                    '14']:
                         seq_type_found = True
 
+            # the tabbed view opens the tab of the fields named for an error
             if cd['type'].id in NON_OPTIONAL_TYPES:
                 if not cd['no_%s' % seq_type] and cd[seq_type] == "" \
                    and not seq_type_found:
+                    self.form_error_fields = [seq_type, 'no_%s' % seq_type]
                     raise forms.ValidationError(
                         ['%s field or No %s checkbox must be filled in.' %
                          (seq_type.capitalize(), seq_type.capitalize())])
 
             if cd['no_%s' % seq_type] and (cd[seq_type] != "" or
                                            seq_type_found):
+                self.form_error_fields = [seq_type, 'no_%s' % seq_type]
                 raise forms.ValidationError(
                     ['%s field and No %s checkbox cannot both be filled in.' %
                      (seq_type.capitalize(), seq_type.capitalize())])
