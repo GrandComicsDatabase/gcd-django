@@ -84,8 +84,8 @@ def test_one_row_for_each_changed_object(client, bulk_change,
 
 
 @pytest.mark.parametrize('old, new, shown', [
-  ('X', 'A  B', "<span class='added'>A  B</span>"),
-  ('X', 'A	B', "<span class='added'>A B</span>"),
+  ('X', 'A  B', "<span class='added'>A\xa0\xa0B</span>"),
+  ('X', 'A\tB', "<span class='added'>A\xa0B</span>"),
   ('X', 'A B', "<span class='added'>A B</span>")])
 def test_changed_text_keeps_the_spaces_html_hides(old, new, shown):
     """
