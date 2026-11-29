@@ -45,7 +45,7 @@ def _get_on_my_comics(client, path):
 
 
 class _Targets(HTMLParser):
-    """Collects the addresses of the links and buttons of a page."""
+    """Collects the addresses of the links, buttons and forms of a page."""
 
     def __init__(self):
         """Starts with no addresses."""
@@ -53,13 +53,13 @@ class _Targets(HTMLParser):
         self.targets = []
 
     def handle_starttag(self, tag, attrs):
-        """Keeps the address that a link or a button leads to."""
+        """Keeps the address that a link, a button or a form leads to."""
         self.targets += [value for name, value in attrs
-                         if name in ('href', 'formaction')]
+                         if name in ('href', 'formaction', 'action')]
 
 
 def _targets(response):
-    """The addresses of the links and buttons of the page."""
+    """The addresses of the links, buttons and forms of the page."""
     assert response.status_code == 200
     parser = _Targets()
     parser.feed(response.content.decode())
@@ -234,3 +234,20 @@ def test_series_page_of_www_links_the_subscriptions_on_my_comics(client,
     response = _get_on_my_comics(client, path)
     assert response.status_code == 200
     assert response.resolver_match.url_name == 'subscriptions_collection'
+
+
+def test_series_page_of_www_selects_the_issues_on_my_comics(client, lists):
+    """
+    On the series page of www.comics.org the form to select issues of the
+    series leads straight to the selection on my.comics.org.
+    """
+    series = lists['collection'].items.get().issue.series
+    client.force_login(User.objects.get(username='owner'))
+    path = reverse('my_series_issues', kwargs={'series_id': series.id})
+
+    targets = _targets(client.get(
+      reverse('show_series', kwargs={'series_id': series.id})))
+
+    assert MY_COMICS + path in targets
+    response = _get_on_my_comics(client, path)
+    assert response.resolver_match.url_name == 'my_series_issues'
