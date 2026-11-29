@@ -20,7 +20,7 @@ from apps.stddata.models import Country, Language
 
 # The pages of my.comics.org that www.comics.org routes too.
 PAGES = ('view_collection', 'subscriptions_collection', 'view_item',
-         'view_reading_order', 'view_reading_order_item')
+         'edit_item', 'view_reading_order', 'view_reading_order_item')
 
 
 def _reload_urls():
@@ -75,6 +75,8 @@ def _path(page, lists):
       'view_collection': {'collection_id': collection.id},
       'subscriptions_collection': {'collection_id': collection.id},
       'view_item': {'collection_id': collection.id,
+                    'item_id': collection.items.get().id},
+      'edit_item': {'collection_id': collection.id,
                     'item_id': collection.items.get().id},
       'view_reading_order': {'reading_order_id': reading_order.id},
       'view_reading_order_item': {'reading_order_id': reading_order.id,

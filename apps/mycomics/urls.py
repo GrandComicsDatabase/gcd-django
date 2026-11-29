@@ -140,13 +140,8 @@ else:
             mycomics_views.add_single_issue_to_collection, name='my_issue'),
         path('item/<int:item_id>/collection/<int:collection_id>/view/',
             mycomics_views.page_on_my_comics, name='view_item'),
-        # The item page builds the address of its edit page on www too;
-        # there it leads to the edit page on my.comics.org.
         path('item/<int:item_id>/collection/<int:collection_id>/edit/',
-             bv.RedirectView.as_view(
-               url='https://my.comics.org/item/%(item_id)s/collection/'
-                   '%(collection_id)s/edit/'),
-             name='edit_item'),
+             mycomics_views.page_on_my_comics, name='edit_item'),
         re_path(r'^collection/(?P<collection_id>\d+)/',
             mycomics_views.page_on_my_comics,
             name='view_collection'),
