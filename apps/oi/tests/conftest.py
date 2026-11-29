@@ -716,11 +716,17 @@ def story_with_characters(any_added_story, any_language):
         GroupNameDetail, StoryCharacter, StoryGroup, Universe)
 
     def universe(multiverse, name, designation):
+        """
+        A new universe of the multiverse, the name and the designation.
+        """
         return Universe.objects.create(multiverse=multiverse, name=name,
                                        designation=designation,
                                        description='', notes='')
 
     def character(name, disambiguation):
+        """
+        The official name of a new character of the language.
+        """
         character = Character.objects.create(
           name=name, sort_name=name, disambiguation=disambiguation,
           language=any_language, description='', notes='')
@@ -750,6 +756,10 @@ def story_with_characters(any_added_story, any_language):
                               notes='@home')
 
     def appearance(name, groups=(), group_names=(), **values):
+        """
+        An appearance of the character name in the story, with its groups,
+        group names and values.
+        """
         values = {'universe': None, 'group_universe': None, 'role': None,
                   'notes': '', **values}
         story_character = StoryCharacter.objects.create(

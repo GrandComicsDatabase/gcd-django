@@ -8,10 +8,12 @@ from apps.oi.interchange import (
 
 
 def text_of(tokens):
+    """The characters of the tokens."""
     return ''.join(token[0] for token in tokens)
 
 
 def plain(tokens):
+    """True if no token is escaped."""
     return not any(token[1] for token in tokens)
 
 
@@ -20,6 +22,7 @@ def plain(tokens):
     '!death', '#1 Fan', ' leading', 'trailing ', ';;', '  ',
     'two\r\nlines\ttab'])
 def test_escaped_name_and_note(text):
+    """An escaped text reads back as the same name and note."""
     item, = parse_items('%s (%s)' % (escape(text), escape(text)))
     assert item.name.label == text
     (kind, value, position), = item.qualifiers
@@ -30,6 +33,7 @@ def test_escaped_name_and_note(text):
     ('cameo', '^cameo'), ('flashback, death', '^flashback, death'),
     ('napping', 'n^apping'), ('a (b)', 'a ^(b^)')])
 def test_note_read_as_keyword_has_an_escape(note, escaped):
+    """A note which reads as a keyword gets an escape and stays a note."""
     assert escape(note, keyword=True) == escaped
     item, = parse_items('A (%s)' % escaped)
     (kind, value, position), = item.qualifiers
@@ -44,6 +48,7 @@ def test_note_read_as_keyword_has_an_escape(note, escaped):
     ('cameo, villain', None), ('death, death', None), ('Corpse, 2', None),
     ('villain, introduction', None), (' ', None)])
 def test_role_and_flags_share_a_qualifier(text, keywords):
+    """A qualifier holds flags and at most one role, else it is a note."""
     assert keywords_of(text, {'cameo': 'cameo', 'villain': 'villain'}) == \
         keywords
 
@@ -59,6 +64,7 @@ def test_role_and_flags_share_a_qualifier(text, keywords):
     ('a^b {c}', '', 'a^^b ^{c^}')])
 def test_lists_of_linked_objects_escape_little(name, disambiguation,
                                                 written):
+    """A list of linked objects escapes only ^ ; { } and reads back."""
     assert render_ref(name, disambiguation, reserved=LIST_RESERVED) == \
         written
     item, = split_items(tokens_of(written), brackets={'{': '}'})
@@ -67,6 +73,7 @@ def test_lists_of_linked_objects_escape_little(name, disambiguation,
 
 
 def test_single_linked_object_keeps_semicolons():
+    """A single linked object escapes no semicolon and reads back."""
     written = render_ref('A Seita C.R.L.; Geomais, Lda. (x)',
                          reserved=REF_RESERVED)
     assert written == 'A Seita C.R.L.; Geomais, Lda. (x)'
@@ -75,12 +82,14 @@ def test_single_linked_object_keeps_semicolons():
 
 
 def test_anchor_id_and_disambiguation():
+    """An anchor of # and digits is an id, any other a disambiguation."""
     items = parse_items('A {#711}; B {711}; C {^#711}; D {^{x^}}; E {}')
     assert [(item.name.id, item.name.disambiguation) for item in items] == [
         (711, None), (None, '711'), (None, '#711'), (None, '{x}'), (None, '')]
 
 
 def test_qualifier_sigils():
+    """The sigil of a qualifier gives its kind, without one it is text."""
     item, = parse_items(
       'A (@Marvel: mainstream) (&The ^(Team^) {#5}) (&&Team {^#1}) '
       '(&@Test: Earth-2^; ^[alt^]) (flashback, death) (cameo) '
@@ -100,6 +109,7 @@ def test_qualifier_sigils():
 
 
 def test_empty_sigils():
+    """A sigil without a name is read with the value None."""
     item, = parse_items('A (@) (&@)')
     assert [(kind, value) for kind, value, position in item.qualifiers] == [
         ('universe', None), ('group_universe', None)]
@@ -110,6 +120,7 @@ def test_empty_sigils():
 
 
 def test_tree():
+    """Universes, groups and characters nest in square brackets."""
     universe, spider = parse_items(
       '@Marvel: mainstream [&The ^(Team^) {^#1} (as ^[guests^]) '
       '[Jane (cameo); Ben (@)]; Logan]; Spider-Man [Peter Parker]')
@@ -132,12 +143,14 @@ def test_tree():
     ('A; B', None, 2),
     ('', None, 0)])
 def test_free_text(text, free_text, count):
+    """The first ';;' outside brackets starts the free text."""
     tokens, found = split_free_text(tokens_of(text))
     assert found == free_text
     assert len(split_items(tokens)) == count
 
 
 def test_free_text_escapes_only_caret_and_controls():
+    """In the free text only ^ and the control characters are escaped."""
     tokens, free_text = split_free_text(tokens_of(';; a ( ;; [ ^^ ^n'))
     assert free_text == 'a ( ;; [ ^ \n'
 
@@ -160,6 +173,7 @@ def test_free_text_escapes_only_caret_and_controls():
     ('@', 1, ''),
     ('A (& {x})', 4, '')])
 def test_syntax_errors(text, position, token):
+    """A syntax error gives the position and the token where it is."""
     with pytest.raises(NotationError) as error:
         parse_items(text)
     assert error.value.kind == 'syntax'
@@ -167,6 +181,7 @@ def test_syntax_errors(text, position, token):
 
 
 def test_second_anchor_names_the_owner():
+    """A second anchor names the owner, a third or an empty one is wrong."""
     item, = parse_items('Warlock {Marvel} {Adam Warlock} (cameo)')
     assert (item.name.label, item.name.disambiguation, item.name.owner) == (
       'Warlock', 'Marvel', 'Adam Warlock')
@@ -180,6 +195,7 @@ def test_second_anchor_names_the_owner():
 
 
 def test_empty_disambiguation_before_the_second_anchor():
+    """An owner without disambiguation follows an empty first anchor."""
     from apps.oi.interchange import render_ref
     assert escape('') == ''
     text = render_ref('X', '', owner='@A')

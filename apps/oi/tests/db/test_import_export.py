@@ -34,6 +34,7 @@ BUTTONS = {'csv': 'csv', 'tsv': 'tab', 'json': 'json', 'yaml': 'yaml'}
 
 
 def _request(user, method='get', data=None):
+    """A request of the method with the data, by the user."""
     request = getattr(RequestFactory(), method)('/', data=data or {})
     request.user = user
     request.session = {}
@@ -43,6 +44,7 @@ def _request(user, method='get', data=None):
 
 @pytest.fixture
 def importer(any_indexer):
+    """The indexer of the fixtures, allowed to reserve."""
     any_indexer.user_permissions.add(
       Permission.objects.get(codename='can_reserve'))
     return type(any_indexer).objects.get(id=any_indexer.id)
@@ -50,6 +52,10 @@ def importer(any_indexer):
 
 @pytest.fixture
 def credited_story(story_with_characters):
+    """
+    The story with characters, two credits of one creator with a generic
+    and a specific signature, and notes with control characters.
+    """
     story = story_with_characters
     script = Script.objects.get_or_create(
       id=Script.LATIN_PK,
@@ -106,6 +112,7 @@ def namesakes(story_with_characters, any_language):
 
 
 def _export(user, issue_id, file_format, revision=False):
+    """The file of the issue, or of the revision, in the format."""
     if file_format in ('csv', 'tsv'):
         return import_export.export_issue_to_file(
           _request(user), issue_id, use_csv=file_format == 'csv',
@@ -116,6 +123,7 @@ def _export(user, issue_id, file_format, revision=False):
 
 
 def _load(content, file_format):
+    """The rows of a CSV or TSV file, the data of a JSON or YAML file."""
     text = content.decode('utf-8')
     if file_format == 'csv':
         return list(csv.reader(io.StringIO(text, newline='')))
@@ -127,6 +135,10 @@ def _load(content, file_format):
 
 
 def _import_into_new_changeset(user, issue, content, file_format):
+    """
+    Imports the file into a new change of the issue, returns the response
+    and the issue revision.
+    """
     changeset = Changeset.objects.create(indexer=user, state=states.OPEN,
                                          change_type=CTYPES['issue'])
     issue_revision = IssueRevision.clone(issue, changeset)
@@ -139,6 +151,7 @@ def _import_into_new_changeset(user, issue, content, file_format):
 
 
 def _error_text(response):
+    """The text of the error page which the response leads to."""
     return Error.objects.get(
       error_key=response['Location'].split('=')[-1]).error_text
 
@@ -146,6 +159,7 @@ def _error_text(response):
 @pytest.mark.django_db
 @pytest.mark.parametrize('file_format', FORMATS)
 def test_issue_round_trip(importer, credited_story, namesakes, file_format):
+    """An exported issue imports back and exports as the same file."""
     issue = credited_story.issue
     exported = _export(importer, issue.id, file_format)
     assert b'{#' not in exported
@@ -177,6 +191,7 @@ LEGACY_STORIES = [
 
 
 def _legacy_file(file_format):
+    """The file of format 1.0 of LEGACY_ISSUE in the format."""
     from apps.oi.interchange import LEGACY_ISSUE_FIELDS, LEGACY_STORY_FIELDS
     if file_format in ('json', 'yaml'):
         data = dict(zip(LEGACY_ISSUE_FIELDS, LEGACY_ISSUE))
@@ -197,6 +212,7 @@ def _legacy_file(file_format):
 @pytest.mark.parametrize('file_format', FORMATS)
 def test_import_reads_format_1_0_as_before(importer, credited_story,
                                            file_format):
+    """Format 1.0 is read as before, its credits and characters as text."""
     issue = credited_story.issue
     response, issue_revision = _import_into_new_changeset(
       importer, issue, _legacy_file(file_format), file_format)
@@ -230,6 +246,7 @@ def test_import_reads_format_1_0_as_before(importer, credited_story,
 @pytest.mark.parametrize('file_format', FORMATS)
 def test_format_1_0_skips_fields_not_used_by_the_series(
       importer, credited_story, file_format):
+    """Format 1.0 leaves the fields which the series does not use alone."""
     # GCD read them unseen, the empty volume of the file set no_volume
     issue = credited_story.issue
     Series.objects.filter(id=issue.series_id).update(has_volume=False)
@@ -249,6 +266,7 @@ def test_format_1_0_skips_fields_not_used_by_the_series(
 def test_import_reads_the_json_of_the_issue_page(importer,
                                                  story_with_characters,
                                                  client):
+    """The JSON of the API which the issue page offers is imported."""
     # the issue page offers the JSON of the API for download; GCD did not
     # find names with a trailing space, as the brand of the fixture, either
     issue = story_with_characters.issue
@@ -420,6 +438,7 @@ def test_add_issues_import_buttons_share_one_width(importer,
 
 @pytest.mark.django_db
 def test_series_import_reads_format_1_0_variants(importer, credited_story):
+    """A series import reads a variant of format 1.0 with its cover."""
     issue = credited_story.issue
     variant = [issue.number] + LEGACY_ISSUE[1:] + ['Sketch Cover',
                                                    'artwork difference']
@@ -448,6 +467,7 @@ def test_series_import_reads_format_1_0_variants(importer, credited_story):
 @pytest.mark.parametrize('file_format', ['json', 'tsv'])
 def test_export_is_not_read_as_format_1_0(importer, credited_story,
                                           file_format):
+    """An export is not read as format 1.0: its characters are linked."""
     exported = _export(importer, credited_story.issue.id, file_format)
     if file_format == 'json':
         assert json.loads(exported)['record'] == 'issue'
@@ -462,6 +482,7 @@ def test_export_is_not_read_as_format_1_0(importer, credited_story,
 @pytest.mark.parametrize('file_format', FORMATS)
 def test_series_import_adds_issues_without_sequences(importer, credited_story,
                                                      file_format):
+    """A series import adds the issue without its sequences."""
     issue = credited_story.issue
     response = import_export.import_issues_to_series(
       _request(importer, 'post', {
@@ -487,6 +508,7 @@ def test_series_import_adds_issues_without_sequences(importer, credited_story,
     ('ARTWORK_DIFFERENCE', 'is not of type cover')])
 def test_series_import_checks_the_cover_of_a_variant(importer, credited_story,
                                                      status, message):
+    """A variant brings only a cover sequence, of an artwork difference."""
     issue = credited_story.issue
     data = json.loads(_export(importer, issue.id, 'json'))
     data.update({'variant_of': issue.number, 'variant_name': 'Sketch Cover',
@@ -504,6 +526,10 @@ def test_series_import_checks_the_cover_of_a_variant(importer, credited_story,
 
 
 def _flat_with(user, story, column, value):
+    """
+    The TSV file of the issue of the story, with the value in the column
+    of the first sequence and the notes of the issue changed.
+    """
     rows = _load(_export(user, story.issue.id, 'tsv'), 'tsv')
     rows[2][rows[0].index(column)] = value
     rows[1][rows[0].index('notes')] = 'changed by the import'
@@ -528,6 +554,7 @@ def _flat_with(user, story, column, value):
     ('title_inferred', 'maybe', 'expected &quot;yes&quot;')])
 def test_import_is_all_or_nothing(importer, credited_story, column, value,
                                   message):
+    """A wrong value fails the import with its message, nothing changes."""
     issue = credited_story.issue
     response, issue_revision = _import_into_new_changeset(
       importer, issue, _flat_with(importer, credited_story, column, value),
@@ -541,6 +568,7 @@ def test_import_is_all_or_nothing(importer, credited_story, column, value,
 
 @pytest.mark.django_db
 def test_credits_text(credited_story, namesakes):
+    """The credits are written with their flags, keys and signatures."""
     story, = [story for story in issue_record(credited_story.issue)[
                'story_set'] if 'credits' in story]
     assert story['credits'] == (
@@ -554,10 +582,12 @@ def test_credits_text(credited_story, namesakes):
 
 @pytest.mark.django_db
 def test_disambiguation_only_for_namesakes(any_language):
+    """A name gets its disambiguation for a namesake of its language."""
     other_language = Language.objects.get_or_create(
       code='XZY', name='Other Language')[0]
 
     def character(name, disambiguation, language=any_language):
+        """The official name of a new character of the language."""
         return CharacterNameDetail.objects.create(
           name=name, sort_name=name, is_official_name=True,
           character=Character.objects.create(
@@ -578,6 +608,7 @@ def test_disambiguation_only_for_namesakes(any_language):
 
 @pytest.mark.django_db
 def test_fields_not_used_by_the_series(importer, credited_story):
+    """A field which the series does not use is not exported nor imported."""
     issue = credited_story.issue
     Series.objects.filter(id=issue.series_id).update(has_isbn=False)
     Issue.objects.filter(id=issue.id).update(isbn='123', no_isbn=True)
@@ -595,6 +626,7 @@ def test_fields_not_used_by_the_series(importer, credited_story):
 
 @pytest.mark.django_db
 def test_rows_without_header_are_format_1_0(importer, credited_story):
+    """Rows without header row are read, and checked, as format 1.0."""
     rows = _load(_export(importer, credited_story.issue.id, 'tsv'), 'tsv')
     content = '\r\n'.join('\t'.join(row) for row in rows[1:])
 
@@ -607,6 +639,7 @@ def test_rows_without_header_are_format_1_0(importer, credited_story):
 
 @pytest.mark.django_db
 def test_import_by_names_with_some_columns(importer, credited_story):
+    """A file of some columns links names written without anchors."""
     # names without disambiguation, which are unique
     content = 'record\tnumber\ttitle\ttype\tcharacters\tcredits\r\n' \
               'issue\t1\t\t\t\t\r\n' \
@@ -644,6 +677,7 @@ def duplicate_jane(story_with_characters, any_language):
 @pytest.mark.django_db
 def test_ambiguous_names_list_the_candidates(importer, credited_story,
                                              duplicate_jane):
+    """An ambiguous name fails the import and lists its candidates."""
     # the duplicate is used in the series as well
     StoryCharacter.objects.create(
       story=credited_story, character=CharacterNameDetail.objects.exclude(
@@ -661,6 +695,7 @@ def test_ambiguous_names_list_the_candidates(importer, credited_story,
 @pytest.mark.django_db
 def test_names_used_in_the_series_are_preferred(importer, credited_story,
                                                 duplicate_jane):
+    """Of two names alike, the one used in the series is taken."""
     response, issue_revision = _import_into_new_changeset(
       importer, credited_story.issue,
       _export(importer, credited_story.issue.id, 'json'), 'json')
@@ -682,11 +717,13 @@ def _state(groups, appearances, free_text):
     The characters as multisets, the database stores no order.
     """
     def ids(objects):
+        """The sorted ids of the objects, of a manager too."""
         if hasattr(objects, 'all'):
             objects = objects.all()
         return tuple(sorted(related.id for related in objects))
 
     def value(values, name):
+        """The id of the value of the name, None for none."""
         return values[name].id if values[name] else None
 
     return (
@@ -701,6 +738,7 @@ def _state(groups, appearances, free_text):
 
 
 def _story_state(story):
+    """The characters of the story as _state gives them."""
     return _state(
       [{name: getattr(group, name) for name in GROUP_FIELDS}
        for group in story.active_groups],
@@ -710,7 +748,9 @@ def _story_state(story):
 
 
 def _rows(groups, appearances):
+    """The resolved groups and appearances as the rows of a sequence."""
     def by_id(objects):
+        """The objects in the order of their ids."""
         return sorted(objects, key=lambda related: related.id)
 
     return (
@@ -725,11 +765,13 @@ def _rows(groups, appearances):
 
 
 def _series_resolver(story):
+    """A resolver of the language and the series of the story."""
     # as the import into the series of the story reads
     return Resolver(story.issue.series.language, story.issue.series)
 
 
 def _resolved_state(story, characters):
+    """The characters as the resolver of the series resolves them."""
     groups, appearances = _series_resolver(story).resolve(characters)
     return _state(groups, appearances, characters.free_text)
 
@@ -750,6 +792,7 @@ CHARACTERS = (
 
 @pytest.mark.django_db
 def test_characters_round_trip(story_with_characters, namesakes):
+    """The characters are written as CHARACTERS and read back the same."""
     story = Story.objects.get(id=story_with_characters.id)
     text = characters_text(story)
     assert text == CHARACTERS
@@ -822,11 +865,13 @@ def legacy_story(any_added_story, any_language):
         StoryCharacter, StoryGroup, Universe)
 
     def universe(name):
+        """A new universe of the multiverse DC with the name."""
         return Universe.objects.create(multiverse='DC', name=name,
                                        designation='', description='',
                                        notes='')
 
     def name(model, text):
+        """The official name of a new group or character of the text."""
         related = model.objects.create(
           name=text, sort_name=text, language=any_language,
           description='', notes='')
@@ -865,6 +910,7 @@ def legacy_story(any_added_story, any_language):
                               universe=earth_1, notes='first team')
 
     def appearance(character, universe, group=None, **values):
+        """An appearance in the universe, a member of the group if given."""
         story_character = StoryCharacter.objects.create(
           story=story, character=character, universe=universe,
           group_universe=universe if group else None,
@@ -884,6 +930,7 @@ def legacy_story(any_added_story, any_language):
 
 @pytest.mark.django_db
 def test_export_writes_civilian_identities_as_gcd(legacy_story):
+    """Civilian identities follow in square brackets, as GCD shows them."""
     story = Story.objects.get(id=legacy_story.id)
 
     text = characters_text(story)
@@ -897,6 +944,7 @@ def test_export_writes_civilian_identities_as_gcd(legacy_story):
 
 @pytest.mark.django_db
 def test_note_of_keywords_stays_a_note(legacy_story):
+    """A note made of keywords gets an escape and is read as a note."""
     story = Story.objects.get(id=legacy_story.id)
     StoryCharacter.objects.filter(story=story, character__name='Clark') \
         .update(notes='guest, death')
@@ -915,6 +963,7 @@ def test_note_of_keywords_stays_a_note(legacy_story):
 @pytest.mark.django_db
 def test_names_alike_get_the_official_name(story_with_characters,
                                            any_language):
+    """A name alike of another character gets its owner as anchor."""
     # another character with a name of the same name and disambiguation
     jane = CharacterNameDetail.objects.get(name='Doe; Jane')
     other = Character.objects.create(
@@ -941,6 +990,7 @@ def test_names_alike_get_the_official_name(story_with_characters,
 @pytest.mark.django_db
 def test_the_language_of_the_series_before_the_official_name(
       story_with_characters, any_language):
+    """The language of the series counts before the official name."""
     other_language = Language.objects.get_or_create(
       code='XZY', name='Other Language')[0]
     # Twitch, also named Twitch Williams, and a character of another
@@ -971,6 +1021,7 @@ def test_the_language_of_the_series_before_the_official_name(
 
 @pytest.mark.django_db
 def test_ghost_names_of_creators(credited_story):
+    """A creator name of another creator gets its owner as anchor."""
     # Tony Isabella wrote as Len Wein
     script = Script.objects.get(id=Script.LATIN_PK)
     wein = Creator.objects.create(gcd_official_name='Len Wein',
@@ -1013,6 +1064,7 @@ story_set:
 
 @pytest.mark.django_db
 def test_hand_written_yaml_is_imported(importer, credited_story):
+    """A YAML file written by hand, names without anchors, is imported."""
     response, issue_revision = _import_into_new_changeset(
       importer, credited_story.issue, HAND_WRITTEN.encode(), 'yaml')
 

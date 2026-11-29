@@ -101,8 +101,16 @@ IDENTITY_RELATION = 2
 
 
 class NotationError(Exception):
+    """
+    An error in a notation or in its resolution: its kind ('syntax',
+    'invalid', 'ambiguous' or 'not_found'), the message, where it is, the
+    token and the candidates of an ambiguous or unknown name.
+    """
     def __init__(self, kind, message, position=None, token='',
                  candidates=()):
+        """
+        Keeps the parts, the text of the exception is the one of __str__.
+        """
         self.kind = kind
         self.message = message
         self.position = position
@@ -111,6 +119,10 @@ class NotationError(Exception):
         super().__init__(str(self))
 
     def __str__(self):
+        """
+        The message with the token, the position (counted from one, or a
+        path such as a field name) and the candidates.
+        """
         text = self.message
         if self.token:
             text += ' "%s"' % self.token
@@ -125,11 +137,19 @@ class NotationError(Exception):
 
 
 def _syntax_error(message, position, token=''):
+    """
+    A NotationError of kind 'syntax'.
+    """
     return NotationError('syntax', message, position, token)
 
 
 @dataclass
 class Ref:
+    """
+    A reference to a linked object as written: its name, the id or the
+    disambiguation of its anchor, where it is, the official name of the
+    owner of the name of its second anchor.
+    """
     label: str
     id: int = None
     # None means that no disambiguation was given
@@ -141,6 +161,10 @@ class Ref:
 
 @dataclass
 class GroupEntry:
+    """
+    A group of the characters of a sequence as read: the group name, its
+    universe, its note and where it is.
+    """
     name: Ref
     universe: Ref = None
     notes: str = ''
@@ -149,6 +173,10 @@ class GroupEntry:
 
 @dataclass
 class AppearanceEntry:
+    """
+    A character of the characters of a sequence as read: the values of its
+    appearance, the group it is a member of and the names around it.
+    """
     name: Ref
     universe: Ref = None
     groups: list = field(default_factory=list)
@@ -169,26 +197,42 @@ class AppearanceEntry:
 
 @dataclass
 class Characters:
+    """
+    The characters of a sequence as read: the groups, the appearances and
+    the free text.
+    """
     groups: list = field(default_factory=list)
     appearances: list = field(default_factory=list)
     free_text: str = ''
 
 
 def universe_label(universe):
+    """
+    The universe as written in the notation, 'multiverse: universe'.
+    """
     return '%s: %s' % (universe.multiverse, universe.universe_name())
 
 
 def _sorted(objects):
+    """
+    The objects in the order of their ids.
+    """
     return sorted(objects, key=lambda related: related.id)
 
 
 def _flags(appearance):
+    """
+    The flags set on the appearance, in the order of FLAGS.
+    """
     return [flag for flag in FLAGS if getattr(appearance, 'is_' + flag)]
 
 
 # notation
 
 def _escaped(char):
+    """
+    The escape of a character, ^n ^t ^r for the control characters.
+    """
     return '^' + CONTROLS.get(char, char)
 
 
@@ -225,6 +269,10 @@ def escape_text(text):
 
 
 def unescape_text(raw, position=None):
+    """
+    The text with its escapes undone, a syntax error at position for a ^
+    at the end.
+    """
     text = ''
     index = 0
     while index < len(raw):
@@ -241,6 +289,10 @@ def unescape_text(raw, position=None):
 
 def render_ref(label, disambiguation='', object_id=None, owner=None,
                reserved=RESERVED):
+    """
+    Writes a name with its anchors: the id, else the disambiguation, then
+    the official name of the owner.
+    """
     text = escape(label, reserved=reserved)
     if object_id is not None:
         text += ' {#%d}' % object_id
@@ -258,6 +310,10 @@ def render_ref(label, disambiguation='', object_id=None, owner=None,
 # unescaped characters have a meaning.
 
 def tokens_of(text, offset=0):
+    """
+    The tokens of the text, their positions counted from offset; a syntax
+    error for a ^ at the end.
+    """
     tokens = []
     index = 0
     while index < len(text):
@@ -276,6 +332,9 @@ def tokens_of(text, offset=0):
 
 
 def _text(tokens):
+    """
+    The characters of the tokens, the escapes undone.
+    """
     return ''.join(token[0] for token in tokens)
 
 
@@ -289,10 +348,16 @@ def _end(tokens):
 
 
 def _is(token, chars):
+    """
+    True if the token is one of the chars, not escaped.
+    """
     return not token[1] and token[0] in chars
 
 
 def _is_space(token):
+    """
+    True if the token is a space, not escaped.
+    """
     return not token[1] and token[0].isspace()
 
 
@@ -304,6 +369,9 @@ def _plain(tokens):
 
 
 def _strip(tokens):
+    """
+    The tokens without the spaces, not escaped, at both ends.
+    """
     start, end = 0, len(tokens)
     while start < end and _is_space(tokens[start]):
         start += 1
@@ -399,6 +467,10 @@ def split_free_text(tokens):
 
 @dataclass
 class Item:
+    """
+    An item of a notation as parsed: its sigil, its name, its qualifiers
+    and the items in its square brackets.
+    """
     sigil: str
     name: Ref
     # (kind, value, position): kind is a sigil kind with a Ref or None, or
@@ -416,6 +488,9 @@ QUALIFIER_SIGILS = (('&@', 'group_universe'), ('&&', 'group_name'),
 
 
 def _check_escaped(tokens, reserved=RESERVED):
+    """
+    A syntax error at the first reserved character which is not escaped.
+    """
     for token in tokens:
         if _is(token, reserved):
             raise _syntax_error('unescaped reserved character', token[2],
@@ -490,6 +565,10 @@ def parse_ref(tokens, position, empty=False, reserved=RESERVED):
 
 
 def _qualifier(tokens, position, sigils):
+    """
+    The kind and value of the text in round brackets: the kind of its
+    sigil with its Ref, None for no name, or 'text' with the tokens.
+    """
     tokens = _strip(tokens)
     if not tokens:
         raise _syntax_error('empty qualifier', position)
@@ -552,15 +631,25 @@ def parse_item(tokens, sigils=True):
 
 
 def parse_items(text, sigils=True):
+    """
+    The items of the text, sigils read as such only if sigils is set.
+    """
     return [parse_item(item, sigils)
             for item in split_items(tokens_of(text))]
 
 
 def _render_parsed(ref):
+    """
+    Writes a parsed reference back as text.
+    """
     return render_ref(ref.label, ref.disambiguation, ref.id, ref.owner)
 
 
 def _render_qualifier(kind, value):
+    """
+    Writes a parsed qualifier back as text, a note written with an escape
+    keeps one.
+    """
     if kind == 'text':
         return escape(_text(value), keyword=not _plain(value))
     sigil = {kind: sigil for sigil, kind in QUALIFIER_SIGILS}[kind]
@@ -576,26 +665,42 @@ OWNERS = {CharacterNameDetail: 'character', GroupNameDetail: 'group',
 
 
 def _field_names(model):
+    """
+    The names of the fields of the model.
+    """
     return {field.name for field in model._meta.get_fields()}
 
 
 def _owner_model(model):
+    """
+    The model of the owner of a name, the model itself if not a name.
+    """
     if model in OWNERS:
         return model._meta.get_field(OWNERS[model]).related_model
     return model
 
 
 def _owner_object(model, related):
+    """
+    The owner of a name, the object itself if not a name.
+    """
     return getattr(related, OWNERS[model]) if model in OWNERS else related
 
 
 def label_of(model, related):
+    """
+    The name of the object as written, of a universe as universe_label.
+    """
     if model is Universe:
         return universe_label(related)
     return related.name
 
 
 def disambiguation_of(model, related):
+    """
+    The disambiguation of the object or of the owner of the name, '' for
+    a model without one.
+    """
     return getattr(_owner_object(model, related), 'disambiguation', '')
 
 
@@ -606,10 +711,17 @@ OFFICIAL_NAMES = {CharacterNameDetail: 'name', GroupNameDetail: 'name',
 
 
 def official_name(model, related):
+    """
+    The official name of the owner of the name.
+    """
     return getattr(_owner_object(model, related), OFFICIAL_NAMES[model])
 
 
 def _describe(model, candidate):
+    """
+    A candidate as an error lists it: name, disambiguation, the language
+    of the owner if it has one, and the id.
+    """
     owner = _owner_object(model, candidate)
     text = label_of(model, candidate)
     if getattr(owner, 'disambiguation', ''):
@@ -621,6 +733,9 @@ def _describe(model, candidate):
 
 
 def _raise_all(errors):
+    """
+    Raises the errors as one, each message once, of the kind of the first.
+    """
     unique = []
     for error in errors:
         if str(error) not in [str(known) for known in unique]:
@@ -728,6 +843,10 @@ class Resolver:
     owner, the names used in the series. Lookups are cached.
     """
     def __init__(self, language=None, series=None):
+        """
+        Resolves for the language and the series, objects or ids; without
+        them no language and no series count.
+        """
         self.language_id = getattr(language, 'id', language)
         self.series_id = getattr(series, 'id', series)
         self._by_id = defaultdict(dict)
@@ -737,6 +856,10 @@ class Resolver:
         self._scopes = {}
 
     def _queryset(self, model):
+        """
+        The objects of the model which are not deleted, a name only of an
+        owner which is not deleted, with the owner and language selected.
+        """
         queryset = model.objects.all()
         if 'deleted' in _field_names(model):
             queryset = queryset.filter(deleted=False)
@@ -750,6 +873,10 @@ class Resolver:
         return queryset
 
     def _universe_index(self):
+        """
+        The universes which are not deleted by label, read once, which also
+        fills the cache by id.
+        """
         if self._universes is None:
             self._universes = defaultdict(list)
             for universe in Universe.objects.filter(deleted=False):
@@ -758,6 +885,10 @@ class Resolver:
         return self._universes
 
     def _by_object_id(self, model, object_id):
+        """
+        The object of the model with the id, None if there is none or it is
+        deleted; cached.
+        """
         if model is Universe:
             self._universe_index()
         if object_id not in self._by_id[model]:
@@ -785,6 +916,10 @@ class Resolver:
                 if related.name.lower() == label.lower()]
 
     def _in_scope(self, model, found, scope):
+        """
+        The objects of found which match the filters of scope, the query
+        cached.
+        """
         key = (model, tuple(related.id for related in found),
                tuple(sorted((name, tuple(value) if isinstance(value, list)
                              else value) for name, value in scope.items())))
@@ -809,16 +944,24 @@ class Resolver:
                 self._scopes[key]]
 
     def roles(self):
-        # the roles by lower case name, keywords of the notation
+        """
+        The roles by lower case name, keywords of the notation, read once.
+        """
         if self._roles is None:
             self._roles = {role.name.lower(): role
                            for role in CharacterRole.objects.all()}
         return self._roles
 
     def role_named(self, text):
+        """
+        The role of the text in any case, None if there is none.
+        """
         return self.roles().get(text.strip().lower())
 
     def role(self, name, position):
+        """
+        The role of the name, an 'invalid' error with the roles if none.
+        """
         role = self.role_named(name)
         if role is None:
             raise NotationError('invalid', 'unknown role', position, name,
@@ -926,6 +1069,10 @@ class Resolver:
         return texts[0]
 
     def resolve_group(self, entry):
+        """
+        The values of a group of a sequence for the entry: its group name,
+        universe and note.
+        """
         # universe -> group
         universe = self.resolve_ref(Universe, entry.universe)
         return {
@@ -969,6 +1116,12 @@ class Resolver:
                                             'to_character_id'))
 
     def resolve_appearance(self, entry):
+        """
+        The values of an appearance of a sequence for the entry. A member
+        is also linked to its group as the entry says, and is looked for
+        among the members of the group; a character with names around it
+        among their identities.
+        """
         # universe -> group -> character
         universe = self.resolve_ref(Universe, entry.universe)
         if entry.group_universe is SAME:
@@ -1032,15 +1185,26 @@ class CharactersReader:
     universes with '@', and a missing universe is no universe.
     """
     def __init__(self, resolver):
+        """
+        Reads with the roles of the resolver.
+        """
         self.resolver = resolver
 
     def read(self, items, characters=None):
+        """
+        Adds the entries of the items to characters, a new Characters if
+        None, and returns it.
+        """
         characters = characters or Characters()
         for item in items:
             self._item(item, None, characters, top=True)
         return characters
 
     def _item(self, item, universe, characters, top=False):
+        """
+        Reads an item in the universe: a universe, only at the top, a group
+        or a character.
+        """
         if item.sigil == '@':
             if not top or item.children is None or item.qualifiers or \
                item.name.disambiguation is not None or item.name.id:
@@ -1056,6 +1220,10 @@ class CharactersReader:
             self._appearance(item, universe, characters)
 
     def _universe(self, item, ref, characters):
+        """
+        Reads the items of a universe in the universe of ref, a syntax error
+        for a universe among them.
+        """
         for child in item.children:
             if child.sigil == '@':
                 raise _syntax_error('a universe in a universe',
@@ -1080,6 +1248,11 @@ class CharactersReader:
         return [('notes', text)]
 
     def _qualifiers(self, item, is_group):
+        """
+        The values of the qualifiers of the item by kind, the groups and
+        group names of a character as lists; a syntax error for a kind not
+        for a group or a character, or a repeated one.
+        """
         values = {}
         kinds = ('universe', 'group', 'group_name', 'notes') if is_group \
             else ('universe', 'group', 'group_name', 'group_universe',
@@ -1106,6 +1279,11 @@ class CharactersReader:
         return values
 
     def _group(self, item, universe, characters):
+        """
+        Reads a group and its members. A member has the universe of the
+        group as universe and as group universe, and is linked to the group
+        as the qualifiers '&' and '&&' of the group say.
+        """
         values = self._qualifiers(item, is_group=True)
         group_universe = values.get('universe', universe)
         links = tuple(link for link in LINKS if link in values)
@@ -1124,6 +1302,10 @@ class CharactersReader:
             member.member_links = links or DEFAULT_LINKS
 
     def _appearance(self, item, universe, characters, group_universe=None):
+        """
+        Reads a character and the characters inside it, which have its
+        universe and are related to it by name; returns its entry.
+        """
         values = self._qualifiers(item, is_group=False)
         entry = AppearanceEntry(
           item.name, universe=values.get('universe', universe),
@@ -1157,11 +1339,17 @@ def read_characters(text, resolver):
 
 
 def _same(first, second):
+    """
+    True if both are the same object by id, or both are None.
+    """
     return (first.id if first else None) == (second.id if second else None)
 
 
 @dataclass
 class GroupRow:
+    """
+    A group of a sequence as stored: group name, universe and note.
+    """
     group_name: object
     universe: object
     notes: str
@@ -1169,6 +1357,10 @@ class GroupRow:
 
 @dataclass
 class AppearanceRow:
+    """
+    An appearance of a sequence as stored, its values with the groups and
+    group names in the order of their ids.
+    """
     character: object
     universe: object
     groups: list
@@ -1201,6 +1393,10 @@ def story_rows(story):
 
 
 def _links(group, row):
+    """
+    How the appearance of the row is linked to the group: 'group',
+    'group_name', both or none.
+    """
     links = []
     if any(related.id == group.group_name.group_id for related in row.groups):
         links.append('group')
@@ -1252,10 +1448,16 @@ def keywords_of(text, roles):
 
 
 def _reads_as_keyword(text, roles):
+    """
+    True if the text, as a qualifier, would be read as a role or flags.
+    """
     return keywords_of(text, roles) is not None
 
 
 def _render_universe(universe):
+    """
+    The universe as written, escaped, '' for no universe.
+    """
     return escape(universe_label(universe)) if universe else ''
 
 
@@ -1336,6 +1538,11 @@ def _render_appearance(row, universe, resolver, membership=None,
 
 
 def _render_group(group, links, members, resolver):
+    """
+    The group as text: its name, how its members are linked if not to the
+    group name alone, its note, and its members with their civilian
+    identities.
+    """
     text = '&' + resolver.reference(GroupNameDetail, group.group_name)
     if 'group' in links:
         text += ' (&)'
@@ -1352,16 +1559,26 @@ def _render_group(group, links, members, resolver):
 
 
 def _universe_key(universe):
+    """
+    The universe as it sorts, '' for no universe.
+    """
     return universe_label(universe) if universe else ''
 
 
 def _group_key(row):
+    """
+    The sort key of a group: its sort name, then its other values.
+    """
     name = row.group_name
     return (name.sort_name, name.name, name.group.disambiguation,
             name.group.name, _universe_key(row.universe), row.notes)
 
 
 def _appearance_key(row):
+    """
+    The sort key of an appearance: the sort name of the character, then
+    its other values.
+    """
     name = row.character
     return (name.sort_name, name.name, name.character.disambiguation,
             name.character.name, _universe_key(row.universe),
@@ -1389,6 +1606,9 @@ def render_characters(resolver, group_rows, appearance_rows, free_text=''):
     nested = {number for numbers in identities.values() for number in numbers}
 
     def with_civilians(number):
+        """
+        The appearance of the number and those of its civilian identities.
+        """
         return appearance_rows[number], [appearance_rows[other] for other in
                                          identities.get(number, [])]
 
@@ -1435,6 +1655,10 @@ def characters_text(story, resolver=None):
 
 
 def create_revisions(story_revision, groups, appearances):
+    """
+    Creates the revisions of the groups and appearances of the sequence
+    revision from their resolved values.
+    """
     from apps.oi.models import StoryCharacterRevision, StoryGroupRevision
     for values in groups:
         StoryGroupRevision.objects.create(
@@ -1504,6 +1728,9 @@ DEFAULT_VARIANT_COVER_STATUS = 'ARTWORK_DIFFERENCE'
 
 
 def _ref_models():
+    """
+    The model of each field which holds references.
+    """
     from apps.gcd.models import (Brand, CreatorSignature, CreditType, Feature,
                                  FeatureLogo, IndiciaPrinter,
                                  IndiciaPublisher, StoryArc, StoryType)
@@ -1534,6 +1761,10 @@ def _reserved(name):
 
 
 def _boolean_fields():
+    """
+    The names of the boolean fields of the issue and sequence revisions,
+    and of the credit flags.
+    """
     from apps.oi.models import IssueRevision, StoryRevision
     from django.db.models import BooleanField
     return {name for revision_class in (IssueRevision, StoryRevision)
@@ -1543,16 +1774,26 @@ def _boolean_fields():
 
 
 def _decimal_text(value):
+    """
+    The decimal as text, without trailing zeros or exponent, None for None.
+    """
     return None if value is None else '{:f}'.format(value.normalize())
 
 
 def _credit_types():
+    """
+    The names of the credit types by lower case name.
+    """
     from apps.gcd.models import CreditType
     return {name.lower(): name
             for name in CreditType.objects.values_list('name', flat=True)}
 
 
 def _reads_as_credit_keyword(text, credit_types):
+    """
+    True if the text, as a qualifier of a credit, would be read as a
+    credit type, as flags or as a keyed value.
+    """
     flags = [flag.strip().lower() for flag in text.split(',')]
     return text.strip().lower() in credit_types or \
         (all(flag in CREDIT_FLAGS for flag in flags) and
@@ -1587,21 +1828,35 @@ class RecordWriter:
     of the series resolves back to the object.
     """
     def __init__(self, series):
+        """
+        Writes with a resolver of the language and the series.
+        """
         self.series = series
         self.resolver = Resolver(series.language, series)
         self.models = _ref_models()
         self._credit_types = None
 
     def credit_types(self):
+        """
+        The names of the credit types by lower case name, read once.
+        """
         if self._credit_types is None:
             self._credit_types = _credit_types()
         return self._credit_types
 
     def _ref(self, name, related, scope=()):
+        """
+        The shortest reference to the object of the field name, with the
+        reserved characters of the field.
+        """
         return self.resolver.reference(self.models[name], related, scope,
                                        _reserved(name))
 
     def _credit(self, credit, fields):
+        """
+        The credit as text: the creator, then the credit type, the flags,
+        the keyed values and the credit name, only those of the fields.
+        """
         qualifiers = [credit.credit_type.name]
         flags = [flag for flag, name in CREDIT_FLAGS.items()
                  if name in fields and getattr(credit, name)]
@@ -1625,6 +1880,10 @@ class RecordWriter:
 
     def _record(self, data_object, fields, credits, credit_fields, revision,
                 scopes, unused=()):
+        """
+        The record of an issue or a sequence, or of its revision: the
+        values of the fields, the unused fields and empty values left out.
+        """
         from apps.oi.models import get_keywords, on_sale_date_as_string
         record = {}
         for name in fields:
@@ -1705,6 +1964,10 @@ def issue_record(issue, revision=False):
 
 
 def _cell(name, value):
+    """
+    A value of the record as a CSV or TSV cell: 'yes' for true, the
+    notation and the page count as they are, other values escaped.
+    """
     if value is True:
         return YES
     if name in NOTATION_FIELDS or name == 'page_count':
@@ -1732,6 +1995,10 @@ def flat_rows(record):
 
 @dataclass
 class CreditEntry:
+    """
+    A credit as read: the creator, the credit type, the flags and keyed
+    values, the signature, where it is and whether it is generic.
+    """
     creator: Ref
     credit_type: Ref
     values: dict
@@ -1741,23 +2008,37 @@ class CreditEntry:
 
 
 def _expect(value, kinds, path):
+    """
+    The value if it is of the kinds, else a syntax error at path.
+    """
     if not isinstance(value, kinds):
         raise _syntax_error('unexpected value', path, repr(value))
     return value
 
 
 def _at(path, offset):
+    """
+    The place of the offset in the value of path, as an error shows it.
+    """
     # positions inside a value are offsets, counted from 1 for people
     return '%s, position %d' % (path, (offset or 0) + 1)
 
 
 def _located(ref, path):
+    """
+    The ref, its position made a place in the value of path unless it is
+    one already.
+    """
     if ref is not None and not isinstance(ref.position, str):
         ref.position = _at(path, ref.position)
     return ref
 
 
 def _relocate(characters, path):
+    """
+    Makes the positions of the entries of the characters and of their
+    references places in the value of path.
+    """
     for entry in characters.groups + characters.appearances:
         refs = [entry, entry.name, entry.universe]
         if isinstance(entry, AppearanceEntry):
@@ -1774,6 +2055,10 @@ class RecordDecoder:
     CSV and TSV cells are text, JSON and YAML values text or booleans.
     """
     def __init__(self, flat):
+        """
+        Decodes the cells of a CSV or TSV file if flat, else the values of
+        a JSON or YAML file.
+        """
         self.flat = flat
         self.booleans = _boolean_fields()
         self.models = _ref_models()
@@ -1782,6 +2067,10 @@ class RecordDecoder:
         self.credit_types = _credit_types()
 
     def _boolean(self, value, path):
+        """
+        True for 'yes' or true, False for 'no', false or empty, else an
+        'invalid' error.
+        """
         if value in (None, '', 'no', False):
             return False
         if value in (YES, True):
@@ -1790,6 +2079,10 @@ class RecordDecoder:
                             path, str(value))
 
     def _string(self, value, path):
+        """
+        The value as text, '' for none: a number of JSON or YAML as text,
+        a cell of a flat file unescaped.
+        """
         if value is None:
             return ''
         if not self.flat and isinstance(value, (int, float)) and \
@@ -1799,11 +2092,18 @@ class RecordDecoder:
         return unescape_text(value, path) if self.flat else value
 
     def _refs(self, value):
+        """
+        The references of a list of linked objects.
+        """
         return [parse_ref(item, item[0][2], reserved=LIST_RESERVED)
                 for item in split_items(tokens_of(value),
                                         brackets=_brackets(LIST_RESERVED))]
 
     def _credit(self, tokens):
+        """
+        The entry of a credit from its tokens; a syntax error for a value
+        given twice, an 'invalid' one without credit type.
+        """
         item = parse_item(tokens, sigils=False)
         if item.children is not None:
             raise _syntax_error('a credit has no square brackets',
@@ -1848,6 +2148,10 @@ class RecordDecoder:
         return entry
 
     def _credits(self, value, fields, path):
+        """
+        The entries of the credits of the value, placed in path; an
+        'invalid' error for a value which is not one of the fields.
+        """
         entries = []
         for item in split_items(tokens_of(value)):
             entry = self._credit(item)
@@ -1889,6 +2193,10 @@ class RecordDecoder:
         return values
 
     def _value(self, name, value, credit_fields, path):
+        """
+        The decoded value of the field name: a boolean, credit entries,
+        characters, references, a decimal or a text.
+        """
         if name in self.booleans:
             return self._boolean(value, path)
         if name in NOTATION_FIELDS:
@@ -1912,6 +2220,10 @@ class RecordDecoder:
 
 
 def _decimal(value, path):
+    """
+    The value as a Decimal, None if empty, an 'invalid' error if it is no
+    number.
+    """
     if value in (None, ''):
         return None
     try:
@@ -2004,6 +2316,9 @@ def legacy_values(raw, kind, flat):
     values = {}
 
     def missing(name, value):
+        """
+        True if the value is 'None', which sets the flag no_ of the field.
+        """
         if value.lower() == 'none':
             values['no_' + name] = yes
             return True
@@ -2170,12 +2485,20 @@ class RecordImporter:
     all references are resolved by name and disambiguation.
     """
     def __init__(self, series):
+        """
+        Resolves with a resolver of the language and the series, the errors
+        are collected.
+        """
         self.series = series
         self.resolver = Resolver(series.language, series)
         self.models = _ref_models()
         self.errors = []
 
     def _resolve(self, name, ref, scope=(), legacy=False):
+        """
+        The object of the reference of the field name, None with the error
+        collected.
+        """
         # GCD found the names of format 1.0 in any case
         try:
             return self.resolver.resolve_ref(self.models[name], ref,
@@ -2185,6 +2508,10 @@ class RecordImporter:
             self.errors.append(error)
 
     def _credits(self, entries):
+        """
+        The values of the credits, their creator, credit type and signature
+        resolved.
+        """
         credits = []
         for entry in entries:
             values = dict(entry.values)
@@ -2199,11 +2526,17 @@ class RecordImporter:
         return credits
 
     def _multi(self, values, names, scopes, legacy=False):
+        """
+        The resolved objects of each field of names, taken out of values.
+        """
         return {name: [self._resolve(name, ref, scopes.get(name, ()), legacy)
                        for ref in values.pop(name)]
                 for name in names}
 
     def check(self):
+        """
+        Raises the collected errors as one, and clears them.
+        """
         if self.errors:
             errors, self.errors = self.errors, []
             _raise_all(errors)
@@ -2281,10 +2614,17 @@ class RecordImporter:
 
 
 def create_credits(revision_class, credits, **kwargs):
+    """
+    Creates a credit revision of the class for the values of each credit,
+    with kwargs.
+    """
     for values in credits:
         revision_class.objects.create(**kwargs, **values)
 
 
 def set_multi(revision, multi):
+    """
+    Sets the many-to-many values of the revision.
+    """
     for name, objects in multi.items():
         getattr(revision, name).set(objects)

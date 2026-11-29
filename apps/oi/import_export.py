@@ -36,10 +36,16 @@ from apps.oi.interchange import (
 
 
 class ImportFailure(Exception):
-    pass
+    """
+    An import which cannot be done, with the message for the user.
+    """
 
 
 def _handle_import_error(request, return_url, error_text):
+    """
+    The error page of a failed import: the text escaped, a link back to
+    return_url.
+    """
     # error_text can quote the uploaded file, only the link is markup
     return render_error(
         request,
@@ -63,6 +69,10 @@ def _file_format(request, default='tsv'):
 
 
 def _read_upload(request_file):
+    """
+    The text of the uploaded file: UTF-8, with or without BOM, else in the
+    encoding which chardet detects.
+    """
     content = b''.join(request_file.chunks())
     try:
         return content.decode('utf-8-sig')
@@ -71,6 +81,10 @@ def _read_upload(request_file):
 
 
 def _read_flat(text, file_format, sequences_only, series):
+    """
+    The decoded records of a CSV or TSV text, as _read_records returns
+    them.
+    """
     # control characters in cells are escaped, any line break ends a row
     if file_format == 'csv':
         rows = list(csv.reader(io.StringIO(text, newline='')))
@@ -107,6 +121,10 @@ def _issues_with_paths(data):
 
 
 def _read_structured(text, file_format, sequences_only):
+    """
+    The decoded records of a JSON or YAML text, as _read_records returns
+    them; an issue of format 1.0 is read as GCD read it.
+    """
     try:
         data = yaml.safe_load(text) if file_format == 'yaml' \
                else json.loads(text)
@@ -171,6 +189,11 @@ def _resolve(importer, records):
 
 
 def _create_stories(changeset, issue, stories, running_number):
+    """
+    Creates the revisions of the resolved sequences in the changeset,
+    numbered from running_number, with their linked objects, credits and
+    characters.
+    """
     for values, multi, credits, characters in stories:
         story_revision = StoryRevision(
           changeset=changeset, issue=issue, sequence_number=running_number,
@@ -216,6 +239,10 @@ def _set_issue_values(issue_revision, values, multi, credits, legacy=False):
 
 
 def _check_variant_cover(issue_revision, stories):
+    """
+    An ImportFailure unless the variant comes with at most one sequence,
+    of type cover and only for the cover status of an artwork difference.
+    """
     if len(stories) > 1:
         raise ImportFailure('Variant %s has more than one story.' %
                             issue_revision)
@@ -231,6 +258,10 @@ def _check_variant_cover(issue_revision, stories):
 
 
 def _base_issue(series, values):
+    """
+    The issue of the series which the variant is a variant of, by its
+    number; an ImportFailure unless there is exactly one.
+    """
     base = Issue.objects.filter(series=series, number=values['variant_of'],
                                 variant_of=None, deleted=False)
     if base.count() != 1:
@@ -241,6 +272,11 @@ def _base_issue(series, values):
 
 @permission_required('indexer.can_reserve')
 def import_issues_to_series(request, series_id):
+    """
+    Adds the issues of the uploaded file to the series, each in a change
+    of its own, a variant with its cover sequence if it has one; if one
+    fails, none is added.
+    """
     series = get_object_or_404(Series, id=series_id)
     series_url = urlresolvers.reverse('add_issues',
                                       kwargs={'series_id': series.id})
@@ -284,6 +320,10 @@ def import_issues_to_series(request, series_id):
 
 @permission_required('indexer.can_reserve')
 def import_issue_from_file(request, issue_id, changeset_id, use_csv=False):
+    """
+    Sets the values of the issue of the change and adds its sequences from
+    the uploaded file, if the change has no sequences yet.
+    """
     changeset = get_object_or_404(Changeset, id=changeset_id)
     if request.user != changeset.indexer:
         return render_error(request,
@@ -318,6 +358,10 @@ def import_issue_from_file(request, issue_id, changeset_id, use_csv=False):
 
 @permission_required('indexer.can_reserve')
 def import_sequences_from_file(request, issue_id, changeset_id, use_csv=False):
+    """
+    Adds the sequences of the uploaded file to the issue of the change,
+    after the sequences it has.
+    """
     changeset = get_object_or_404(Changeset, id=changeset_id)
     if request.user != changeset.indexer:
         return render_error(request,
@@ -342,12 +386,19 @@ def import_sequences_from_file(request, issue_id, changeset_id, use_csv=False):
 
 
 def _export_object(issue_id, revision):
+    """
+    The issue of the id, or the issue revision if revision is set.
+    """
     if revision:
         return get_object_or_404(IssueRevision, id=issue_id)
     return get_object_or_404(Issue, id=issue_id)
 
 
 def _attachment(issue, content, content_type, extension):
+    """
+    A response which downloads the content as a file named after the
+    issue.
+    """
     response = HttpResponse(content,
                             content_type=content_type + '; charset=utf-8')
     response['Content-Disposition'] = 'attachment; filename="%s.%s"' % (
@@ -357,6 +408,9 @@ def _attachment(issue, content, content_type, extension):
 
 @permission_required('indexer.can_reserve')
 def export_issue_to_file(request, issue_id, use_csv=False, revision=False):
+    """
+    The issue, or the issue revision, as a TSV file, or CSV with use_csv.
+    """
     issue = _export_object(issue_id, revision)
     rows = flat_rows(issue_record(issue, revision=revision))
     if use_csv:
@@ -370,6 +424,10 @@ def export_issue_to_file(request, issue_id, use_csv=False, revision=False):
 @permission_required('indexer.can_reserve')
 def export_issue_to_structured_file(request, issue_id, use_yaml=False,
                                     revision=False):
+    """
+    The issue, or the issue revision, as a JSON file, or YAML with
+    use_yaml.
+    """
     issue = _export_object(issue_id, revision)
     data = issue_record(issue, revision=revision)
     if use_yaml:
