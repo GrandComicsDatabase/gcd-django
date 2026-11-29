@@ -940,6 +940,13 @@ class Story(GcdData):
                 fields=['deleted', 'modified', 'id'],
                 name='gcd_story_v2_modified_idx',
             ),
+            # Serves the longest_story_id subqueries (filter on issue,
+            # deleted and type, ORDER BY page_count DESC LIMIT 1), so MySQL
+            # does not fall back to a backward scan of the page_count index.
+            models.Index(
+                fields=['issue', 'deleted', 'type', 'page_count'],
+                name='gcd_story_issue_longest_idx',
+            ),
         ]
 
     # Core story fields.
@@ -1321,6 +1328,10 @@ class IssueColumn(tables.TemplateColumn):
                                        direction + 'issue__sort_code',
                                        'sequence_number')
         return (query_set, True)
+
+    def render(self, record, **kwargs):
+        """Render the template with the issue of the sequence as record."""
+        return super().render(record=record.issue, **kwargs)
 
     def value(self, record):
         return str(record.issue)
