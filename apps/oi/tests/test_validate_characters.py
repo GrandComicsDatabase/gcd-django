@@ -11,10 +11,11 @@ from django.urls import reverse
 
 from apps.oi.models import CTYPES, Changeset, StoryRevision
 
-BUTTON = re.compile(r'<button type="button" class="mx-0 btn-blue-editing '
-                    r'inline" hx-post="([^"]+)" hx-params="([^"]+)" '
+BUTTON = re.compile(r'<button type="button"\s+class="mx-0 btn-blue-editing '
+                    r'inline"\s+hx-post="([^"]+)"\s+hx-params="([^"]+)"\s+'
                     r'hx-target="#characters-check">Validate Characters'
-                    r'</button><div id="characters-check"></div>')
+                    r'</button>')
+BOX = '<div id="characters-check"></div>'
 
 
 @pytest.fixture
@@ -51,6 +52,13 @@ def _form_value(html, name):
     return re.search(r'name="%s" value="([^"]*)"' % name, html).group(1)
 
 
+def _row_of(html, name):
+    """The table row of the page that holds the field name."""
+    field = html.index('name="%s"' % name)
+    start = html.rindex('<tr', 0, field)
+    return html[start:html.index('</tr>', field)]
+
+
 @pytest.mark.django_db
 @pytest.mark.parametrize('use_tabs', [True, False])
 @pytest.mark.parametrize('page', [_edit_url, _add_url])
@@ -67,7 +75,6 @@ def test_the_button_sends_the_text_of_the_page(story_revision, use_tabs,
     buttons = BUTTON.findall(html)
     assert len(buttons) == 1
     url, params = buttons[0]
-    assert html.index('name="characters"') < html.index(url)
     data = {name: _form_value(html, name) for name in params.split(',')}
     assert set(data) == {'characters', 'csrfmiddlewaretoken'}
     data['characters'] = 'Ann[Bob]'
@@ -76,6 +83,26 @@ def test_the_button_sends_the_text_of_the_page(story_revision, use_tabs,
     assert response.status_code == 200
     html = ' '.join(response.content.decode().split())
     assert '1 item: 0 well-formed, 1 warning, 0 errors.' in html
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('use_tabs', [True, False])
+@pytest.mark.parametrize('page', [_edit_url, _add_url])
+def test_the_button_sits_next_to_the_field(story_revision, use_tabs, page):
+    """The button is in the label cell of the field, the box under it."""
+    indexer = story_revision.changeset.indexer
+    indexer.indexer.use_tabs = use_tabs
+    indexer.indexer.save()
+    client = Client()
+    client.force_login(indexer)
+    html = client.get(page(story_revision)).content.decode()
+
+    row = _row_of(html, 'characters')
+    label = row[row.index('<th>'):row.index('</th>')]
+    assert len(BUTTON.findall(label)) == 1
+    assert 'd) Characters' in label
+    assert html.index('name="characters"') < html.index(BOX)
+    assert html.count(BOX) == 1
 
 
 @pytest.mark.django_db
