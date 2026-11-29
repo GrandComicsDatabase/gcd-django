@@ -45,7 +45,7 @@ BACK = dict(BINDING, old_value='=saddle-stitched',
             new_value='Saddle-stitched')
 SERIES_SEARCH = {'target': 'series', 'method': 'icontains', 'logic': 'False',
                  'pub_name': 'Test Publisher', 'binding': 'stitched'}
-LINK = 'Use all objects of this list for a'
+LINK = 'Use this search result for a'
 REFUSED = 'A bulk change is changed only by its operations.'
 SPACES = 'Spaces at the start or end of an old value are not restored.'
 WAIT_WORDS = ('The publishers of these series are being saved at this '
@@ -269,25 +269,23 @@ def series_list(approved_series, approved_stories, any_language):
     return address
 
 
-@pytest.mark.parametrize('name', ['publisher', 'current', 'creator',
-                                  'character', 'group', 'search', 'name',
-                                  'keyword'])
-def test_every_list_of_series_starts_a_bulk_change(client, settings,
+def test_the_search_of_series_starts_a_bulk_change(client, settings,
                                                    reserving_indexer,
-                                                   series_list, name):
+                                                   series_list):
     """
-    Each list of series offers the sentence to an indexer who may
-    reserve, and its link keeps the series of the list as the selection,
-    in id order, for the page of a bulk change of series.
+    The Advanced Query of series offers the sentence to an indexer who
+    may reserve, and its link keeps the series of the result as the
+    selection, in id order, for the page of a bulk change of series.
     """
     settings.BULK_CHANGE_ENABLED = True
     client.force_login(reserving_indexer)
-    url, query, ids = series_list(name)
+    url, query, ids = series_list('search')
 
-    page = client.get(url, query)
+    page = client.get(url, query).content.decode()
     start = client.get(url, dict(query, _export='bulk'))
 
-    assert LINK in page.content.decode()
+    assert LINK in page
+    assert page.count('_export=bulk') == 1
     assert start.status_code == 302
     assert start['Location'].startswith(
       reverse('edit_issues_in_bulk') + '?token=')
@@ -298,12 +296,36 @@ def test_every_list_of_series_starts_a_bulk_change(client, settings,
     assert started.context['form'].name == 'color'
 
 
+@pytest.mark.parametrize('name', ['publisher', 'current', 'creator',
+                                  'character', 'group', 'name', 'keyword'])
+def test_no_entry_from_another_list_of_series(client, settings,
+                                              reserving_indexer,
+                                              series_list, name):
+    """
+    The other lists of series, which have no sentence for a bulk change,
+    show no link, and their address with _export=bulk shows the list and
+    starts no bulk change.
+    """
+    settings.BULK_CHANGE_ENABLED = True
+    client.force_login(reserving_indexer)
+    url, query, ids = series_list(name)
+
+    content = client.get(url, query).content.decode()
+    export = client.get(url, dict(query, _export='bulk'))
+
+    assert Series.objects.get(id=ids[0]).name in content
+    assert LINK not in content
+    assert '_export=bulk' not in content
+    assert export.status_code == 200
+    assert bulk.SELECTION_KEY not in client.session
+
+
 @pytest.mark.django_db
 def test_no_entry_from_a_picking_list(client, settings, reserving_indexer,
                                       approved_series):
     """
     A list of series for picking an object has no link and no entry,
-    though the same series have one on the page of their publisher.
+    though the same series have one in the Advanced Query of series.
     """
     settings.BULK_CHANGE_ENABLED = True
     client.force_login(reserving_indexer)
@@ -314,13 +336,12 @@ def test_no_entry_from_a_picking_list(client, settings, reserving_indexer,
     url = reverse('select_object_search', kwargs={'select_key': 'key'})
     query = {'search_series': 'Search', 'series': 'Series',
              'publisher': 'Test Publisher', 'select_key': 'key'}
-    publisher_page = reverse('show_publisher', kwargs={
-      'publisher_id': approved_series[0].publisher_id})
+    search = client.get(reverse('process_advanced_search'), SERIES_SEARCH)
 
     response = client.get(url, query)
     export = client.get(url, dict(query, _export='bulk'))
 
-    assert LINK in client.get(publisher_page).content.decode()
+    assert LINK in search.content.decode()
     assert approved_series[2].name in response.content.decode()
     assert LINK not in response.content.decode()
     assert export.status_code == 200
