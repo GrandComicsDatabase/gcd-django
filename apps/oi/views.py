@@ -15,6 +15,7 @@ import django.urls as urlresolvers
 from django.conf import settings
 from django.urls import reverse, NoReverseMatch
 from django.http import HttpResponseBadRequest, HttpResponseRedirect, QueryDict
+from django.http import HttpResponse
 from django.core import signing
 from django.core.cache import cache
 from django.core.exceptions import ObjectDoesNotExist
@@ -5923,33 +5924,33 @@ def move_creator_name(request, creator_name_id):
     """
     Give a name to another creator. The credits point to the row of the name
     and so follow it. The change goes straight to the approval queue.
+    The form is a modal on the creator page: every answer but the last one
+    is that modal, and the last one sends the browser to the queue.
     """
     name = get_object_or_404(CreatorNameDetail, id=creator_name_id,
                              deleted=False)
     creator = name.creator
     if not name.can_move_to_other_creator():
-        return render_error(
-          request, 'The name "%s" cannot be moved to another creator: it is '
-          'the official name, stands for a relation between creators, or has '
-          'credits with a signature of this creator.' % name.name,
-          redirect=False)
-
-    if 'cancel' in request.POST:
-        return HttpResponseRedirect(creator.get_absolute_url())
+        return oi_render(
+          request, 'oi/edit/move_creator_name.html',
+          {'name': name, 'refusal': 'The name "%s" cannot be moved to '
+           'another creator: it is the official name, stands for a relation '
+           'between creators, or has credits with a signature of this '
+           'creator.' % name.name})
 
     credit_count = name.storycredit_set.filter(deleted=False).count() + \
         name.issuecredit_set.filter(deleted=False).count()
     form = MoveCreatorNameForm(request.POST or None, name=name)
-    if not form.is_valid():
+    changeset = None
+    if form.is_valid():
+        changeset = _do_reserve(request.user, creator, 'creator')
+        if not changeset:
+            form.add_error(None, '%s is reserved, or you cannot reserve '
+                           'another change.' % creator)
+    if not changeset:
         return oi_render(request, 'oi/edit/move_creator_name.html',
                          {'name': name, 'credit_count': credit_count,
                           'form': form})
-
-    changeset = _do_reserve(request.user, creator, 'creator')
-    if not changeset:
-        return render_error(
-          request, '%s is reserved, or you cannot reserve another change.'
-          % creator, redirect=False)
 
     new_creator = form.cleaned_data['creator']
     name_revision = changeset.creatornamedetailrevisions.get(
@@ -5964,7 +5965,10 @@ def move_creator_name(request, creator_name_id):
     if comments:
         notes = '%s\n%s' % (notes, comments)
     changeset.submit(notes=notes)
-    return HttpResponseRedirect(urlresolvers.reverse('editing'))
+    # htmx follows this header with the whole browser window.
+    response = HttpResponse()
+    response['HX-Redirect'] = urlresolvers.reverse('editing')
+    return response
 
 
 def _fields_hidden_by_series(issue_revision, old_series, new_series):

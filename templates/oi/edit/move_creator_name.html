@@ -1,30 +1,40 @@
-{% extends "oi/base_view.html" %}
+{% load static %}
+{# A modal on the creator page, as gcd/bits/tw_issue_modal.html. #}
+<script src="https://unpkg.com/hyperscript.org"></script>
+<link rel="stylesheet" type="text/css"
+      href="{% static 'css/gcd/default/modal.css' %}"/>
 
-{% block title %}
-GCD :: Move a creator name
-{% endblock %}
-
-{% block view_body %}
-{% include "oi/bits/jquery.html" %}
-{{ form.media }}
-<h2>
-  Give the name "{{ name.name }}" of {{ name.creator }} to another creator
-</h2>
-<p>
-  {{ credit_count }} credit{{ credit_count|pluralize }} using this name will
-  follow it. The change goes to the approval queue, and nothing moves until
-  it is approved.
-</p>
-<form method="POST"
-      action="{% url 'move_creator_name' creator_name_id=name.id %}">
-  {% csrf_token %}
-  <table class="editing">
-    {{ form.as_table }}
-  </table>
-  <button class="btn-blue-editing inline" type="submit" name="move">
-    Submit Move For Approval
-  </button>
-  <button class="btn-blue-editing inline" type="submit" name="cancel"
-          formnovalidate>Cancel</button>
-</form>
-{% endblock %}
+<div id="modal"
+     _="on closeModal add .closing then wait for animationend then remove me">
+  <div class="modal-underlay" _="on click trigger closeModal"></div>
+  <div class="modal-content">
+    <h2>
+      Give the name "{{ name.name }}" of {{ name.creator }} to another creator
+    </h2>
+{% if refusal %}
+    <p>{{ refusal }}</p>
+    <button class="btn-blue-editing w-60" type="button"
+            _="on click trigger closeModal">Cancel</button>
+{% else %}
+    <p>
+      {{ credit_count }} credit{{ credit_count|pluralize }} using this name will
+      follow it. The change goes to the approval queue, and nothing moves until
+      it is approved.
+    </p>
+    <form hx-post="{% url 'move_creator_name' creator_name_id=name.id %}"
+          hx-target="#modal" hx-select="#modal" hx-swap="outerHTML">
+      {% csrf_token %}
+      <table class="editing">
+        {{ form.as_table }}
+      </table>
+      <div class="flex flex-wrap">
+        <button class="btn-blue-editing w-60" type="submit">
+          Submit Move For Approval
+        </button>
+        <button class="btn-blue-editing w-60" type="button"
+                _="on click trigger closeModal">Cancel</button>
+      </div>
+    </form>
+{% endif %}
+  </div>
+</div>

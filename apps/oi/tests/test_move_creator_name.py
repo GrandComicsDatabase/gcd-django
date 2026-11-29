@@ -139,8 +139,9 @@ def _submit_move(client, name, new_creator, comments=''):
     """Move the name and return the changeset now in the queue."""
     response = client.post(_url(name), {'creator': new_creator.id,
                                         'comments': comments})
-    assert response.status_code == 302
-    assert response['Location'] == reverse('editing')
+    # The form is in a modal: htmx takes the browser to the queue.
+    assert response.status_code == 200
+    assert response['HX-Redirect'] == reverse('editing')
     return Changeset.objects.get(
       creatornamedetailrevisions__creator_name_detail=name,
       state=states.PENDING)
@@ -649,23 +650,115 @@ def test_a_reserved_creator_is_refused(client, creators, editor, any_indexer):
     response = client.post(_url(name), {'creator': right.id})
 
     assert 'is reserved' in response.content.decode()
+    assert _in_modal(response.content.decode())
     name.refresh_from_db()
     assert name.creator == wrong
 
 
+def _buttons(html):
+    """Return the opening tags of the buttons in the html."""
+    return re.findall(r'<button[^>]*>', html)
+
+
+def _in_modal(html):
+    """Say whether the html is the modal alone, without a page around it."""
+    return ('<div id="modal"' in html and 'class="modal-content"' in html
+            and '<body' not in html)
+
+
 @pytest.mark.django_db
-def test_cancel_goes_back_to_the_creator(client, creators, editor):
-    """Cancel returns to the creator page and reserves nothing."""
+def test_cancel_closes_the_modal(client, creators, editor):
+    """Cancel only closes the modal: nothing goes to the server."""
     name = _other_name(creators[0])
 
     html = client.get(_url(name)).content.decode()
-    assert re.search(r'name="cancel"\s+formnovalidate', html)
 
-    response = client.post(_url(name), {'cancel': 'Cancel'})
-
-    assert response.status_code == 302
-    assert response['Location'] == creators[0].get_absolute_url()
+    cancel = [tag for tag in _buttons(html) if 'type="button"' in tag]
+    assert len(cancel) == 1
+    assert '_="on click trigger closeModal"' in cancel[0]
+    assert 'name="cancel"' not in html
     assert not _open_changes()
+
+
+@pytest.mark.django_db
+def test_the_creator_page_opens_the_move_in_a_modal(client, creators,
+                                                    editor):
+    """The link loads the form into the page, with what the form needs."""
+    name = _other_name(creators[0])
+
+    html = client.get(creators[0].get_absolute_url()).content.decode()
+
+    link = re.search(r'<a[^>]*hx-get="%s"[^>]*>' % re.escape(_url(name)),
+                     html)
+    assert link
+    assert 'hx-target="body"' in link.group(0)
+    assert 'hx-swap="beforeend"' in link.group(0)
+    assert 'href=' not in link.group(0)
+    # htmx, jQuery and the autocomplete come with the page, as the
+    # autocomplete starts on the load of the page.
+    assert 'js/htmx.min.js' in html
+    assert 'jquery' in html
+    assert 'autocomplete_light' in html and 'select2' in html
+
+
+@pytest.mark.django_db
+def test_the_creator_page_loads_no_scripts_for_others(client, creators,
+                                                      any_indexer):
+    """A user who cannot move a name does not load the modal scripts."""
+    client.force_login(any_indexer)
+
+    html = client.get(creators[0].get_absolute_url()).content.decode()
+
+    assert 'autocomplete_light' not in html
+
+
+@pytest.mark.django_db
+def test_the_form_comes_as_a_modal(client, creators, editor):
+    """The address answers with the modal, its form posted by htmx."""
+    name = _other_name(creators[0])
+
+    html = client.get(_url(name)).content.decode()
+
+    assert _in_modal(html)
+    form = re.search(r'<form[^>]*>', html).group(0)
+    assert 'hx-post="%s"' % _url(name) in form
+    assert 'hx-target="#modal"' in form
+    assert 'hx-select="#modal"' in form
+    assert 'hx-swap="outerHTML"' in form
+    # The list of the autocomplete opens inside the modal.
+    assert 'data-dropdown-parent="#modal"' in html
+    # Only Submit and Cancel, of one width.
+    buttons = _buttons(html)
+    assert len(buttons) == 2
+    assert len({re.search(r'class="([^"]*)"', tag).group(1)
+                for tag in buttons}) == 1
+
+
+@pytest.mark.django_db
+def test_an_invalid_move_comes_back_in_the_modal(client, creators, editor):
+    """The errors of the form show in the modal."""
+    name = _other_name(creators[0])
+
+    response = client.post(_url(name), {'creator': creators[0].id})
+
+    html = response.content.decode()
+    assert response.status_code == 200
+    assert _in_modal(html)
+    assert 'already belongs to this creator' in html
+    assert not _open_changes()
+
+
+@pytest.mark.django_db
+def test_a_refusal_shows_in_the_modal(client, creators, editor):
+    """A name that cannot move gets its reason in the modal, no form."""
+    official = creators[0].official_creator_detail
+
+    html = client.get(_url(official)).content.decode()
+
+    assert _in_modal(html)
+    assert 'cannot be moved' in html
+    assert '<form' not in html
+    assert len(_buttons(html)) == 1
 
 
 @pytest.mark.django_db

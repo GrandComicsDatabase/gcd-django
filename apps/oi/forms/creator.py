@@ -89,7 +89,10 @@ class MoveCreatorNameForm(forms.Form):
     creator = forms.ModelChoiceField(
         queryset=Creator.objects.filter(deleted=False),
         label='New creator',
-        widget=autocomplete.ModelSelect2(url='creator_autocomplete'))
+        # The form is in a modal: the list of choices opens inside it.
+        widget=autocomplete.ModelSelect2(
+          url='creator_autocomplete',
+          attrs={'data-dropdown-parent': '#modal'}))
     comments = forms.CharField(widget=forms.Textarea, required=False)
 
     def __init__(self, *args, name, **kwargs):
