@@ -1813,8 +1813,9 @@ def process_advanced(request, export_csv=False, *, preview=False):
         table = AdvancedSearchIssueTable(table_items,
                                          template_name=TW_SORT_TABLE_TEMPLATE)
         context['item_name'] = 'issue'
-        if request.user.has_perm('indexer.can_reserve') and \
-           not settings.MYCOMICS:
+        # The bulk-edit view reruns Classic matching, not preview matching.
+        if (not preview and request.user.has_perm('indexer.can_reserve')
+                and not settings.MYCOMICS):
             context['bulk_edit'] = urlresolvers.reverse('edit_issues_in_bulk')
 
     if target == 'series':

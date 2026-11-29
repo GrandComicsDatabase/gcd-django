@@ -5,7 +5,10 @@
 {% block view_body %}
 <div class="mx-auto max-w-4xl space-y-4">
   <h1 class="text-2xl font-bold">Advanced Search preview</h1>
-  <p><a class="underline" href="{{ classic_url }}">Open Classic Advanced Search</a></p>
+  <div class="flex flex-wrap gap-x-4 gap-y-1">
+    <p><a class="underline" href="{{ classic_url }}">Open Classic Advanced Search</a></p>
+    <p><a class="underline" href="#preview-search-help">How the preview works and its limits</a></p>
+  </div>
 
   <nav aria-label="Result type">
     <h2 class="font-bold">What are you looking for?</h2>
@@ -80,5 +83,7 @@
 
     <button type="submit" class="btn-blue-editing">Search {{ target_label|lower }}</button>
   </form>
+
+  {% include "gcd/search/advanced_preview_help.html" only %}
 </div>
 {% endblock %}

@@ -213,6 +213,10 @@ def render_form(request, form=None, *, error_text=None, credit_form=None):
     for name, label in labels.items():
         if name in form.fields:
             form[name].label = label
+    form['method'].help_text = (
+        'Only options labeled case sensitive distinguish uppercase from lowercase.')
+    form['logic'].help_text = (
+        'Use AND all fields to combine conditions. See the guide below for how OR works.')
 
     if target == 'sequence' and credit_form is None:
         other_credits = {key: params.get(key, '') for key in CREDIT_LABELS}

@@ -102,6 +102,19 @@ def test_classic_preview_link_starts_a_fresh_search(client):
     assert 'table' not in preview.context
 
 
+@pytest.mark.parametrize('target', ['issue', 'sequence'])
+def test_preview_links_to_matching_and_limitations_guide(client, target):
+    response = client.get(reverse('advanced_search_preview'), {'target': target})
+    assert response.status_code == 200
+    assert b'href="#preview-search-help"' in response.content
+    assert b'id="preview-search-help"' in response.content
+    assert b'Creator credits and same-story matching' in response.content
+    assert b'Bulk changes are available only in Classic.' in response.content
+    assert b'More than 50,000 matches are not displayed' in response.content
+    assert b'Only options labeled case sensitive distinguish uppercase' in response.content
+    assert b'All methods case-insensitive.' not in response.content
+
+
 def assert_all_classic_fields_shown(response, target):
     form = response.context['form']
     shown = ['target', *(field.name for field in response.context['essentials'])]
