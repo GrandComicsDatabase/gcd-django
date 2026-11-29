@@ -9,9 +9,9 @@
   {{ block.super }}
 <nav class="flex items-center justify-between flex-wrap bg-red-100
             px-1 lg:px-2">
-  <div class="flex-1 font-bold text-2xl self-start">
+  <h1 class="flex-1 self-start">
     {{ item.issue.full_name_with_variant_link }}
-  </div>
+  </h1>
   <div>
   {% if item_before %}
     <a class="navigation-bar-box-link hover:bg-red-300 py-1 rounded-s-lg"

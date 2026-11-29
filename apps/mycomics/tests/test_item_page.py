@@ -96,6 +96,14 @@ def test_header_names_the_issue_and_its_neighbours(client, items):
         assert links == [_url('view_item', neighbour)]
 
 
+def test_issue_is_the_heading_of_the_page(client, items):
+    """The issue is the h1 heading of the page, as on the old page."""
+    page = _page(client, items[0])
+    heading = re.search(r'<h1[^>]*>(.*?)</h1>', page, re.S)
+    assert heading
+    assert items[0].issue.full_name_with_variant_link in heading.group(1)
+
+
 def test_page_links_to_its_collections(client, items):
     """In: links to the collection, Also in: to the other collections."""
     items[0].collections.add(101)
