@@ -299,10 +299,11 @@ def test_page_lists_appearances_with_their_boxes(client, world):
     assert 'can be marked on each of these covers' not in content
 
 
-def test_action_bar_buttons_share_one_width(client, world):
+def test_action_bar_buttons_share_one_size(client, world):
     """
-    The four buttons of the action bar fill the equal columns of one grid,
-    so that they share one width instead of each taking its label's.
+    The four buttons of the action bar share one width and one height: on a
+    wide screen they are equal parts of one row, on a narrower one they are
+    stacked at the width of the bar, instead of rows of different heights.
     """
     client.force_login(world['user'])
 
@@ -310,15 +311,15 @@ def test_action_bar_buttons_share_one_width(client, world):
 
     bar = next(number for number, (tag, attrs) in enumerate(tags)
                if 'sticky-action-bar' in _classes(attrs))
-    grid_tag, grid = tags[bar + 1]
-    assert grid_tag == 'div'
-    assert {'grid', 'grid-cols-2', 'w-full'} <= _classes(grid)
+    box_tag, box = tags[bar + 1]
+    assert box_tag == 'div'
+    assert {'flex', 'w-full', 'flex-col', 'lg:flex-row'} <= _classes(box)
     buttons = [attrs for tag, attrs in tags[bar:]
                if attrs.get('type') == 'submit']
     assert [attrs.get('name') for attrs in buttons] == [
-      'save', 'save_return', 'return_sequence', 'cancel']
+        'save', 'save_return', 'return_sequence', 'cancel']
     for attrs in buttons:
-        assert {'btn-blue-editing', 'm-0', 'w-full'} <= _classes(attrs)
+        assert {'btn-blue-editing', 'm-0', 'flex-1'} <= _classes(attrs)
 
 
 def test_box_table_has_border_around_and_between_rows(client, world):
