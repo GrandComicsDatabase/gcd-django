@@ -411,7 +411,10 @@ def _compare_string_genre(revision):
     """
     genres = getattr(revision, "genre").lower()
     from_feature = ''
-    for feature in revision.feature_name.filter(deleted=False):
+    # .all() uses the feature names prefetched with the sequences
+    for feature in revision.feature_name.all():
+        if feature.deleted:
+            continue
         for genre in feature.feature.genre.split(';'):
             genre = genre.strip()
             if genre not in genres and genre not in from_feature:

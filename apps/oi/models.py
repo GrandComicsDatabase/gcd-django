@@ -2307,15 +2307,16 @@ class Revision(models.Model):
             if type(new) is str:
                 field_changed = old.strip() != new.strip()
             elif isinstance(old, Manager):
-                old = old.all().values_list('id', flat=True)
-                new = new.all().values_list('id', flat=True)
+                # .all() uses the rows prefetched with the sequences
+                old = [item.id for item in old.all()]
+                new = [item.id for item in new.all()]
                 field_changed = set(old) != set(new)
             elif isinstance(new, Date):
                 old = str(old)
                 new = str(new)
                 field_changed = old != new
             elif isinstance(new, Manager):
-                new = new.all().values_list('id', flat=True)
+                new = [item.id for item in new.all()]
                 if new:
                     field_changed = True
                 else:
@@ -4980,11 +4981,13 @@ class IssueRevision(Revision):
 
     def ordered_story_revisions(self):
         """
-        The sequence revisions in order, with their credits, for the pages
-        that show them; a slice of it reads the credits of the slice only.
+        The sequence revisions in order, with their credits and their
+        many-to-many fields, for the pages that show them; a slice of it
+        reads those of the slice only.
         """
         return self._story_revisions().order_by('sequence_number')\
-                   .prefetch_related(*StoryRevision.credit_prefetches())
+                   .prefetch_related(*StoryRevision.credit_prefetches(),
+                                     *StoryRevision.many_to_many_prefetches())
 
     def code_number_revisions(self):
         return self.changeset.publishercodenumberrevisions.filter(
@@ -6102,6 +6105,23 @@ class StoryRevision(Revision):
         return (models.Prefetch('story_credit_revisions', queryset=compared),
                 models.Prefetch('previous_revision__story_credit_revisions',
                                 queryset=shown))
+
+    @staticmethod
+    def many_to_many_prefetches():
+        """
+        The prefetches of the feature names, feature logos, story arcs and
+        universes of sequence revisions and of their previous revisions,
+        with the feature, its type and the multiverse that comparing and
+        showing them read. The readers walk their .all() to use them.
+        """
+        shown = {'feature_name': FeatureNameDetail.objects.select_related(
+                   'feature__feature_type'),
+                 'feature_logo': FeatureLogo.objects.all(),
+                 'story_arc': StoryArc.objects.all(),
+                 'universe': Universe.objects.select_related('verse')}
+        return tuple(models.Prefetch(prefix + field, queryset=queryset)
+                     for prefix in ('', 'previous_revision__')
+                     for field, queryset in shown.items())
 
     @classmethod
     def _get_stats_category_field_tuples(cls):
@@ -7382,11 +7402,16 @@ class PreviewStory(Story):
 
     @property
     def feature_name(self):
-        return self.revision.feature_name.exclude(deleted=True)
+        # the names prefetched with the sequences, when none is deleted
+        names = self.revision.feature_name
+        if any(name.deleted for name in names.all()):
+            return names.exclude(deleted=True)
+        return names
 
     @property
     def story_arc(self):
-        return self.revision.story_arc.all()
+        # the manager, whose .all() uses the prefetched story arcs
+        return self.revision.story_arc
 
     @property
     def credits(self):
@@ -7478,7 +7503,8 @@ class PreviewStory(Story):
 
     @property
     def universe(self):
-        return self.revision.universe.all()
+        # the manager, whose .all() uses the prefetched universes
+        return self.revision.universe
 
     def has_feature(self):
         return self.revision.feature or self.revision.feature_name.count()
