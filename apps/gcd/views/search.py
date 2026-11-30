@@ -1263,6 +1263,8 @@ def search(request):
         if issue_pos > 0:
             series = request.GET['query'][:issue_pos]
             issue = request.GET['query'][issue_pos+1:]
+            if issue.startswith('#'):
+                issue = issue[1:]
             return HttpResponseRedirect(urlresolvers.reverse(
                                         "series_and_issue",
                                         kwargs={'series_name': series,
