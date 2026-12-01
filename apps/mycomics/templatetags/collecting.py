@@ -2,6 +2,7 @@ from django.utils.safestring import mark_safe
 from django.utils.translation import gettext as _, ngettext
 
 from django import template
+from django.conf import settings
 from apps.gcd.views.covers import get_image_tags_per_issue
 from apps.gcd.models.cover import ZOOM_SMALL, ZOOM_MEDIUM
 
@@ -46,7 +47,14 @@ def item_collections(issue, user):
 
 @register.filter
 def item_url(item, collection):
-    return item.get_absolute_url(collection)
+    """
+    The address of the page of the item in the collection. On
+    www.comics.org it is the page on my.comics.org.
+    """
+    url = item.get_absolute_url(collection)
+    if not settings.MYCOMICS:
+        url = 'https://my.comics.org' + url
+    return url
 
 
 @register.filter

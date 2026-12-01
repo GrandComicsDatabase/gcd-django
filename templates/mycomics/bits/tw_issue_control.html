@@ -3,7 +3,7 @@
 {% if MYCOMICS %}
 <details class="[&_svg]:open:rotate-90" open="">
 {% else %}
-<details class="[&_svg]:open:rotate-90">
+<details class="[&_svg]:open:rotate-90"{% if messages %} open=""{% endif %}>
 {% endif %}
 <summary class="list-none">
   <div class="bg-my-comics text-white mt-1 font-bold px-2 py-1 text-center rounded">
@@ -48,9 +48,9 @@ Tracked in {{ total }} collections.
       {% for collection in item.collections.all %}
 <li>
   <form class="inline-block"><button class="m-0 mb-0.5 btn btn-blue-editing"
-    formaction='{% if not MYCOMICS %}https://my.comics.org/{% endif %}{{ item|item_url:collection }}#edit-item'
+    formaction='{{ item|item_url:collection }}#edit-item'
     >{% trans "Change" %}</button></form>
-  <a href='{% if not MYCOMICS %}https://my.comics.org/{% endif %}{{ item|item_url:collection }}'>{{ collection }}</a>
+  <a href='{{ item|item_url:collection }}'>{{ collection }}</a>
       {% endfor %}
       {% if forloop.last %}
 </ul>
