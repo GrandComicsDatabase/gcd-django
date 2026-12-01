@@ -139,27 +139,27 @@ else:
         path('issue/<int:issue_id>/add_to_collection/',
             mycomics_views.add_single_issue_to_collection, name='my_issue'),
         path('item/<int:item_id>/collection/<int:collection_id>/view/',
-            mycomics_views.view_item, name='view_item'),
-        # The item page builds the address of its edit page on www too;
-        # there it leads to the edit page on my.comics.org.
+            mycomics_views.page_on_my_comics, name='view_item'),
         path('item/<int:item_id>/collection/<int:collection_id>/edit/',
-             bv.RedirectView.as_view(
-               url='https://my.comics.org/item/%(item_id)s/collection/'
-                   '%(collection_id)s/edit/'),
-             name='edit_item'),
+             mycomics_views.page_on_my_comics, name='edit_item'),
         re_path(r'^collection/(?P<collection_id>\d+)/',
-            mycomics_views.view_collection,
+            mycomics_views.page_on_my_comics,
             name='view_collection'),
         path('collection/subscriptions/<int:collection_id>/',
-            mycomics_views.subscriptions_collection,
+            mycomics_views.page_on_my_comics,
             name='subscriptions_collection'),
-        re_path(r'^reading_order/(?P<reading_order_id>\d+)/',
-            mycomics_views.view_reading_order,
+        path('reading_list/<int:reading_order_id>/',
+            mycomics_views.page_on_my_comics,
             name='view_reading_order'),
+        re_path(r'^reading_order/(?P<reading_order_id>\d+)/',
+            bv.RedirectView.as_view(
+              url='https://my.comics.org/reading_list/%(reading_order_id)s/',
+              query_string=True)),
         path('issue/<int:issue_id>/add_to_reading_order/',
             mycomics_views.add_single_issue_to_reading_order, name='add_to_reading_order'),
-        path('reading_order_item/<int:item_id>/reading_order/<int:reading_order_id>/view/',
-            mycomics_views.view_reading_order_item, name='view_reading_order_item'),
+        path('reading_list_item/<int:item_id>/reading_list/'
+             '<int:reading_order_id>/view/',
+            mycomics_views.page_on_my_comics, name='view_reading_order_item'),
         path('story_arc/<int:story_arc_id>/add_story_arc_to_reading_order/',
             mycomics_views.add_story_arc_to_reading_order, name='add_story_arc_to_reading_order'),
     ]

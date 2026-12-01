@@ -39,14 +39,22 @@
         {% if forloop.first %}
   <ul class="ms-1 list-disc list-inside">
         {% endif %}
-    <li>{% trans "subscribed for" %} <a href="{% if not MYCOMICS %}https://my.comics.org/{% endif %}{% url 'subscriptions_collection' collection_id=subscription.collection.id %}">{{ subscription.collection }}</a></li>
+        {% url 'subscriptions_collection' subscription.collection.id as link %}
+    <li>{% trans "subscribed for" %}
+      <a href="{% if not MYCOMICS %}https://my.comics.org{% endif %}{{ link }}">
+        {{ subscription.collection }}</a></li>
         {% if forloop.last %}
   </ul>
         {% endif %}
       {% endfor %}
   <hr>
     {% endif %}
-  <form action="{% if not MYCOMICS %}https://my.comics.org/{% endif %}{% url 'my_series_issues' series_id=series.id %}" method="get">
+  {% url 'my_series_issues' series_id=series.id as select_url %}
+  {% if MYCOMICS %}
+  <form action="{{ select_url }}" method="get">
+  {% else %}
+  <form action="https://my.comics.org{{ select_url }}" method="get">
+  {% endif %}
     <button class="w-full"><input class="mx-0 my-1 w-full btn btn-blue-editing" type="submit" name="submit" value="Select Issues From This Series"></button>
     <select class="ms-1" name="which_issues">
       <option value="base_issues">without variants</option>
