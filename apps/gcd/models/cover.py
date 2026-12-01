@@ -47,10 +47,12 @@ class Cover(models.Model):
     reserved = models.BooleanField(default=False, db_index=True)
     deleted = models.BooleanField(default=False, db_index=True)
 
-    # The pages of an issue show its covers by position, lowest first, then
-    # as uploaded; galleries over many issues keep the plain order. An
-    # editor's choice of the first cover goes below all others of the
-    # issue, so a cover uploaded later, at 0, still comes last.
+    # The pages of an issue and the API show its covers by position, lowest
+    # first, then as uploaded; galleries over many issues keep the plain
+    # order. Every cover starts at 0. Show first sets the position of the
+    # chosen cover to one less than the lowest of the issue, so once set
+    # the values are negative, unlike the other sort fields, and a cover
+    # uploaded later, at 0, still comes last.
     position = models.SmallIntegerField(default=0)
 
     @property

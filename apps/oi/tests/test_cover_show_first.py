@@ -13,7 +13,8 @@ from django.contrib.auth.models import Permission, User
 from django.db.models import Max
 from django.urls import reverse
 
-from apps.api.serializers import IssueSerializer
+from apps.api.serializers import IssueSerializer, SeriesOverviewItemSerializer
+from apps.api.views import SeriesOverviewList
 from apps.gcd.models import Cover, Issue
 from apps.indexer.models import Indexer
 from apps.oi import states
@@ -112,6 +113,23 @@ def test_api_cover_of_the_issue_is_the_chosen_one(client, any_added_issue,
     _show_first(client, editor, any_added_issue, second.id)
 
     cover = IssueSerializer().get_cover(any_added_issue)
+
+    assert cover.endswith('/w400/%d.jpg' % second.id)
+
+
+@pytest.mark.django_db
+def test_api_series_overview_cover_is_the_chosen_one(client, any_added_issue,
+                                                     any_country):
+    """The cover of an issue in the series overview of API v1 is the cover
+    shown first."""
+    first, second = _two_covers(any_added_issue)
+    editor = _user('editor', any_country, editor=True)
+    _show_first(client, editor, any_added_issue, second.id)
+    view = SeriesOverviewList(
+      kwargs={'series_id': any_added_issue.series_id})
+
+    issue = view.get_queryset().get(id=any_added_issue.id)
+    cover = SeriesOverviewItemSerializer().get_cover_url(issue)
 
     assert cover.endswith('/w400/%d.jpg' % second.id)
 
