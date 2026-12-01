@@ -62,10 +62,6 @@ if settings.MYCOMICS:
         mycomics_views.add_series_issues_to_collection, name='my_series_issues'),
         path('issue/<int:issue_id>/add_to_collection/',
         mycomics_views.add_single_issue_to_collection, name='my_issue'),
-        path('on_sale_weekly/',
-        mycomics_views.select_from_on_sale_weekly, name='on_sale_this_week'),
-        re_path(r'^on_sale_weekly/(?P<year>\d{4})/week/(?P<week>\d{1,2})/$',
-        mycomics_views.select_from_on_sale_weekly, name='on_sale_weekly'),
 
         path('series/<int:series_id>/subscribe/',
         mycomics_views.subscribe_series, name='series_subscribe'),

@@ -3,7 +3,8 @@ from random import random
 
 from haystack.forms import FacetedSearchForm
 
-from django.contrib.auth.decorators import permission_required
+from django.contrib.auth.decorators import login_required, \
+                                           permission_required
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.contrib.contenttypes.models import ContentType
 from django.db.models import BooleanField, Exists, ExpressionWrapper, \
@@ -116,7 +117,9 @@ def get_select_forms(request, initial, data, publisher=False,
     return search_form, new_search_form, cache_form
 
 
-@permission_required('indexer.can_reserve')
+# Only My Comics takes multiple selects, so a collector who cannot reserve
+# uses them too; the return functions check whose collection it is.
+@login_required
 def process_multiple_selects(request, select_key):
     try:
         data = get_select_data(request, select_key)
