@@ -18,7 +18,7 @@
     </td>
     <td>{{ issue_revision }}</td>
   </tr>
-{% for story_revision in issue_revision.story_set %}
+{% for story_revision in issue_revision.ordered_story_revisions %}
   <tr>
     <td>
       <form class="inline" method="GET"

@@ -1,9 +1,10 @@
 """
 The compare page, the preview and the edit page of an issue change read
 the credits of its sequences together, not once for each sequence, and
-show the same credits as before. The total of the page counts is a sum
-in the database, and the pages that list the sequences without their
-credits read no credit.
+show the same credits as before; the status cell of a sequence leaves out
+its deleted credits. The total of the page counts is a sum in the
+database, and the pages that list the sequences without their credits
+read the credits together too.
 """
 
 import re
@@ -257,7 +258,9 @@ def test_credit_reads_do_not_grow_with_the_sequences(
     assert reads[0] == reads[1]
 
 
-# The credits as the pages showed them before they were read together.
+# The credits as the pages showed them before they were read together,
+# but for the status cell of the first sequence of the edit: its letters
+# credit is deleted, so it no longer counts and the L is gone.
 EXPECTED_CELLS = {
   'add': {
     'compare': [
@@ -303,7 +306,7 @@ EXPECTED_CELLS = {
   'edit': {
     'compare': [
       ('', 'Editing', 'Some One', 'Some One'),
-      '[S P I C L E]',
+      '[S P I C E]',
       ('', 'Script', 'Some Artist (credited)', 'Some Artist (credited)'),
       ('', 'Pencils', 'Some House Name (house name)',
        'Some House Name (house name)'),
@@ -338,7 +341,7 @@ EXPECTED_CELLS = {
       ('', 'Script:', 'Some Artist (credited)'),
       ('', 'Pencils:', 'Some Artist'),
     ],
-    'edit page': ['[S P I C L E]', '[S C E]', '[S P C E]'],
+    'edit page': ['[S P I C E]', '[S C E]', '[S P C E]'],
   },
 }
 
@@ -347,7 +350,10 @@ EXPECTED_CELLS = {
 @pytest.mark.parametrize('kind', ['add', 'edit'])
 def test_credit_cells_are_unchanged(client, editor, people, any_added_issue,
                                     kind):
-    """The credits on the pages of a change of 3 sequences, as on beta."""
+    """
+    The credits on the pages of a change of 3 sequences, as on beta but
+    for deleted credits in the status cell.
+    """
     changeset = _add(client, editor, any_added_issue, 3, people)
     if kind == 'edit':
         changeset = _edit(client, editor, changeset)
@@ -453,29 +459,39 @@ def test_page_count_total_of_a_variant(request, editor, any_added_issue,
     assert text.endswith('total sum of story page counts is %s)' % total)
 
 
+def _list_url(changeset, issue, other_issue, page):
+    """
+    The page of changeset that lists its sequences without their credits:
+    the reprint links of issue, or the choice of one of its sequences for
+    the side of a reprint link from other_issue.
+    """
+    if page == 'reprint links':
+        return reverse('list_issue_reprints',
+                       kwargs={'id': changeset.issuerevisions.get().id})
+    reprint = ReprintRevision.objects.create(
+      changeset=changeset, origin_issue=other_issue,
+      target_revision=changeset.storyrevisions.first(), target_issue=issue)
+    return reverse('edit_reprint', kwargs={'id': reprint.id,
+                                           'which_side': 'target_internal'})
+
+
 @pytest.mark.django_db
 @pytest.mark.parametrize('page', ['reprint links', 'internal reprint'])
-def test_sequence_lists_read_no_credits(client, editor, people,
-                                        any_added_issue, page):
+def test_sequence_list_credit_reads_do_not_grow(client, editor, people,
+                                                any_added_issue, page):
     """
-    The pages that list the sequences of a change without their credits,
-    the reprint links of the issue and the choice of one of its sequences
-    for a side of a reprint link, read no credit.
+    The pages that list the sequences of a change without their credits
+    read the credit tables as often for 5 sequences as for 2.
     """
-    changeset = _add(client, editor, any_added_issue, 3, people)
-    if page == 'reprint links':
-        url = reverse('list_issue_reprints',
-                      kwargs={'id': changeset.issuerevisions.get().id})
-    else:
-        reprint = ReprintRevision.objects.create(
-          changeset=changeset,
-          origin_issue=_another_issue(editor, any_added_issue),
-          target_revision=changeset.storyrevisions.first(),
-          target_issue=any_added_issue)
-        url = reverse('edit_reprint', kwargs={'id': reprint.id,
-                                              'which_side': 'target_internal'})
-    with CaptureQueriesContext(connection) as queries:
-        response = client.get(url)
-    assert response.status_code == 200
-    assert b'Some Artist' not in response.content
-    assert _statements(queries, 'oi_story_credit_revision') == []
+    issues = (any_added_issue, _another_issue(editor, any_added_issue))
+    reads = []
+    for issue, other_issue, n in ((issues[0], issues[1], 2),
+                                  (issues[1], issues[0], 5)):
+        changeset = _add(client, editor, issue, n, people)
+        url = _list_url(changeset, issue, other_issue, page)
+        with CaptureQueriesContext(connection) as queries:
+            response = client.get(url)
+        assert response.status_code == 200
+        reads.append([len(_statements(queries, table))
+                      for table in CREDIT_TABLES])
+    assert reads[0] == reads[1]

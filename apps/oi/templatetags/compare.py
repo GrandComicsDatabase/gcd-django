@@ -757,10 +757,11 @@ def show_credit_status(story):
     """
     status = []
     required_remaining = 5
-    # the types of all its credits, the deleted ones too; .all() uses the
+    # the types of the credits that are not deleted; .all() uses the
     # credits prefetched with the sequences
     credit_types = {credit.credit_type_id
-                    for credit in story.story_credit_revisions.all()}
+                    for credit in story.story_credit_revisions.all()
+                    if not credit.deleted}
 
     if story.script or story.no_script or \
        CREDIT_TYPES['script'] in credit_types:
