@@ -1,13 +1,34 @@
 """A list asked for a page past its end shows the rows of its last page."""
 
+import importlib
+
 import pytest
+from django.conf import settings
 from django.contrib.auth.models import User
-from django.urls import reverse
+from django.test import override_settings
+from django.urls import clear_url_caches, reverse
 
 from apps.gcd.models import Issue, Publisher, Series
+from apps.mycomics import urls as mycomics_urls
 from apps.mycomics.models import Collector, ConditionGradeScale, \
                                  ReadingOrder, ReadingOrderItem
 from apps.stddata.models import Country, Language
+
+
+def _reload_urls():
+    """Builds the url patterns again from the current settings."""
+    importlib.reload(mycomics_urls)
+    importlib.reload(importlib.import_module(settings.ROOT_URLCONF))
+    clear_url_caches()
+
+
+@pytest.fixture
+def mycomics_site():
+    """The pages of the reading lists are served on my.comics.org."""
+    with override_settings(MYCOMICS=True):
+        _reload_urls()
+        yield
+    _reload_urls()
 
 
 @pytest.fixture
@@ -60,7 +81,7 @@ def test_publisher_issues_per_page_under_one(client, issues, per_page):
         (2, issues[-2:])
 
 
-def test_reading_list_page_past_the_end(client, issues):
+def test_reading_list_page_past_the_end(client, issues, mycomics_site):
     """25 issues a page: page 99 of a list of 26 issues shows the last."""
     user = User.objects.create_user('some.reader')
     Collector.objects.create_collector(
