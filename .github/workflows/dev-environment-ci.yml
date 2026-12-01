@@ -131,6 +131,14 @@ jobs:
             ./bin/dev --runtime native test -q "$test_file"
           fi
 
+      - name: Run Everything search facet regression tests when available
+        run: |
+          # This module is removed if the facet-count reuse commit is reverted.
+          test_file=apps/gcd/tests/test_search_facets.py
+          if [ -f "$test_file" ]; then
+            ./bin/dev --runtime native test -q "$test_file"
+          fi
+
   full-test-suite:
     name: Full test suite
     runs-on: ubuntu-24.04
