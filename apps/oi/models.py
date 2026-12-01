@@ -4979,7 +4979,9 @@ class IssueRevision(Revision):
         The sequence revisions in order, with their credits; a slice of it
         reads the credits of the slice only, and a count or a sum none.
         """
-        return self._story_revisions().order_by('sequence_number')\
+        # a deleted sequence can keep the number of another one, the id
+        # makes the order unique
+        return self._story_revisions().order_by('sequence_number', 'id')\
                    .prefetch_related(*StoryRevision.credit_prefetches())
 
     def code_number_revisions(self):

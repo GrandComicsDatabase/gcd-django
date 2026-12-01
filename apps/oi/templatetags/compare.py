@@ -15,6 +15,7 @@ from apps.gcd.templatetags.credits import format_page_count, \
                                           split_reprint_string
 
 from apps.gcd.markdown_extension import render_markdown
+from apps.gcd.views import ResponsePaginator
 
 from apps.oi import states
 from apps.oi.models import remove_leading_article, validated_isbn, CTYPES, \
@@ -26,6 +27,7 @@ from apps.oi.templatetags.editing import is_locked
 register = template.Library()
 
 MARKDOWN_FIELDS = {'notes', 'description', 'bio', 'tracking_notes'}
+COMPARE_SEQUENCES_PER_PAGE = 100
 
 
 def valid_barcode(barcode):
@@ -835,6 +837,19 @@ def show_credit_status(story):
     snippet += ' '.join(status)
     snippet += '</span>]'
     return mark_safe(snippet)
+
+
+@register.simple_tag(takes_context=True)
+def sequences_page(context, revision):
+    '''
+    The page of sequences of an issue revision asked for in the request,
+    for gcd/bits/tw_pagination_bar.html.
+    Comparing several hundred sequences at once does not fit in one request.
+    '''
+    sequences = revision.ordered_story_revisions()
+    paginator = ResponsePaginator(sequences,
+                                  per_page=COMPARE_SEQUENCES_PER_PAGE)
+    return paginator.paginate(context['request'])
 
 
 @register.filter
