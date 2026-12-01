@@ -8,6 +8,7 @@ import re
 from decimal import Decimal
 
 import pytest
+from django.contrib.auth.models import User
 from django.contrib.contenttypes.models import ContentType
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
@@ -20,6 +21,7 @@ from apps.gcd.models.creator import (Creator, CreatorNameDetail,
                                      CreatorSignature, NameType, NAME_TYPES)
 from apps.gcd.models.image import Image
 from apps.gcd.models.issue import CodeNumberType, PublisherCodeNumber
+from apps.indexer.models import Indexer
 from apps.stddata.models import Country, Date, Language, Script
 
 PAGES = [('on_sale_weekly', {'year': 2020, 'week': 10}),
@@ -82,10 +84,12 @@ def _story(catalog, issue, number, kind, pages):
     Create a sequence of the issue and return it, with a script credit,
     an uncredited pencils credit under a name in another script than the
     official one, and a signed inks credit whose signature has a scan.
+    A cover has the letters 'typeset' and no letters credit.
     """
     story = Story.objects.create(
         issue=issue, sequence_number=number, type=catalog[kind],
         page_count=Decimal(pages),
+        letters='typeset' if kind == 'cover' else '',
         title='Story %s %d' % (issue.number, number))
     StoryCredit.objects.create(creator=catalog['name'], story=story,
                                credit_type=catalog['credit_type'])
@@ -161,9 +165,20 @@ def _rows(response):
     return [html[start:end] for start, end in zip(starts, starts[1:])]
 
 
+@pytest.mark.parametrize('indexer', [False, True])
 @pytest.mark.parametrize('name, kwargs', PAGES)
-def test_queries_do_not_grow_with_the_rows(client, catalog, name, kwargs):
-    """A page of 12 rows runs as many queries as a page of 6 rows."""
+def test_queries_do_not_grow_with_the_rows(client, catalog, name, kwargs,
+                                           indexer):
+    """
+    A page of 12 rows runs as many queries as a page of 6 rows, for a
+    visitor and for an indexer who sees the cover letters 'typeset' only
+    with a letters credit.
+    """
+    if indexer:
+        user = User.objects.create_user('on_sale_indexer')
+        Indexer.objects.create(user=user, country=catalog['country'],
+                               cover_letterer_creator_only=True)
+        client.force_login(user)
     _add_issues(catalog, 2)
     # The first request fills the caches of the process.
     _get(client, name, kwargs)
@@ -174,6 +189,7 @@ def test_queries_do_not_grow_with_the_rows(client, catalog, name, kwargs):
     response, many = _get(client, name, kwargs)
 
     assert len(response.context['table'].rows) == 12
+    assert ('typeset' in response.content.decode()) == (not indexer)
     assert many == few
 
 
