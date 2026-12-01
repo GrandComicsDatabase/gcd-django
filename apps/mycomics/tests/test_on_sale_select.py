@@ -7,7 +7,7 @@ in collector checks the issues in them to add them to a collection.
 from runpy import run_path
 
 import pytest
-from django.contrib.auth.models import Permission, User
+from django.contrib.auth.models import User
 from django.db import connection
 from django.test import override_settings
 from django.test.utils import CaptureQueriesContext
@@ -57,9 +57,9 @@ def issue(db):
 
 @pytest.fixture
 def collector(client, issue):
-    """A logged in user with the two default collections."""
+    """A logged in user with the two default collections, who cannot reserve
+    as an indexer can."""
     user = User.objects.create_user('some_collector')
-    user.user_permissions.add(Permission.objects.get(codename='can_reserve'))
     Indexer.objects.create(user=user, country=issue.series.country)
     Collector.objects.create_collector(
         user, grade_system=ConditionGradeScale.objects.create(name='A Scale'),
@@ -126,6 +126,15 @@ def test_visitor_not_logged_in_gets_no_checkboxes(client, my_site, issue):
     page = _page(client.get(reverse('on_sale_weekly', kwargs=WEEK)))
     assert 'Test Series' in page
     assert 'name="object_choice"' not in page
+
+
+def test_visitor_not_logged_in_cannot_post_a_selection(client, settings,
+                                                       my_site, issue):
+    """A selection posted without a login goes to the login page."""
+    action = reverse('process_multiple_selects', kwargs={'select_key': 'a'})
+    response = client.post(action, {'object_choice': ['issue_%d' % issue.id]})
+    assert response.status_code == 302
+    assert response['Location'].startswith(settings.LOGIN_URL)
 
 
 def test_checked_issues_go_on_to_the_choice_of_a_collection(
