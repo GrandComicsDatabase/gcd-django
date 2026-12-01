@@ -15,7 +15,8 @@ from django.urls import reverse
 from apps.gcd.models import (CreditType, Issue, Publisher, Series, Story,
                              StoryCredit, StoryType)
 from apps.gcd.models.cover import Cover
-from apps.gcd.models.creator import Creator, CreatorNameDetail, NameType
+from apps.gcd.models.creator import (Creator, CreatorNameDetail, NameType,
+                                     NAME_TYPES)
 from apps.gcd.models.issue import CodeNumberType, PublisherCodeNumber
 from apps.stddata.models import Country, Date, Language, Script
 
@@ -173,3 +174,22 @@ def test_rows_show_what_they_showed(client, catalog, name, kwargs):
         assert longest.title in row
         assert longest.get_absolute_url() in row
         assert 'Story %s 2' % base.number not in row
+
+
+@pytest.mark.parametrize('name, kwargs', PAGES)
+def test_house_name_noted_once_in_each_row(client, catalog, name, kwargs):
+    """
+    The two variants of an issue show the same credits of its longest
+    story, and the credit of a house name is noted as such once in each
+    row, not once more in each row after the first.
+    """
+    CreatorNameDetail.objects.filter(id=catalog['name'].id).update(
+        type=NameType.objects.get(id=NAME_TYPES['house']))
+    _add_issues(catalog, 1)
+    response, _ = _get(client, name, kwargs)
+
+    rows = _rows(response)
+    assert len(rows) == 3
+    for row in rows:
+        assert row.count('Some Writer') > 0
+        assert row.count('(house name)') == row.count('Some Writer')

@@ -133,10 +133,16 @@ class CreatorNameDetail(GcdData):
 
     def display_credit(self, credit, url=True, compare=False, search=False,
                        show_sources=False):
+        """
+        Return the credit with this name as HTML, or as text without url.
+        The credit itself is not changed, as the same credit object can be
+        shown more than once, for example in rows that share a sequence.
+        """
         co_name = ''
         as_name = ''
         extra_name = ''
         compare_info = ''
+        credit_name = credit.credit_name
         if search:
             url = False
         if self.is_official_name:
@@ -144,15 +150,15 @@ class CreatorNameDetail(GcdData):
             if compare and self.creator.disambiguation:
                 name += ' [%s]' % self.creator.disambiguation
             if self.type and self.type_id == NAME_TYPES['house']:
-                if credit.credit_name:
-                    credit.credit_name += ', house name'
+                if credit_name:
+                    credit_name += ', house name'
                 else:
-                    credit.credit_name = 'house name'
+                    credit_name = 'house name'
             elif self.type and self.type_id == NAME_TYPES['joint']:
-                if credit.credit_name:
-                    credit.credit_name += ', joint name'
+                if credit_name:
+                    credit_name += ', joint name'
                 else:
-                    credit.credit_name = 'joint name'
+                    credit_name = 'joint name'
         else:
             name = self.creator.gcd_official_name
             if compare and self.creator.disambiguation:
@@ -184,10 +190,10 @@ class CreatorNameDetail(GcdData):
                     # show only the name as entered, not also official name
                     as_name = ""
                     name = self.name
-                    if credit.credit_name:
-                        credit.credit_name += ', house name'
+                    if credit_name:
+                        credit_name += ', house name'
                     else:
-                        credit.credit_name = 'house name'
+                        credit_name = 'house name'
             elif self.type and self.type_id == NAME_TYPES['joint']:
                 if self.creator_relation.filter(deleted=False).exists():
                     as_name = self.creator_relation.get().to_creator\
@@ -329,11 +335,11 @@ class CreatorNameDetail(GcdData):
                 else:
                     credit_text += ' (sourced)'
 
-        if credit.credit_name:
+        if credit_name:
             if url:
-                credit_text += ' (%s)' % esc(credit.credit_name)
+                credit_text += ' (%s)' % esc(credit_name)
             else:
-                credit_text += ' (%s)' % credit.credit_name
+                credit_text += ' (%s)' % credit_name
 
         if compare_info:
             credit_text += compare_info
