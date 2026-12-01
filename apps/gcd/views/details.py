@@ -3354,7 +3354,9 @@ def on_sale_weekly(request, year=None, week=None, variant=True):
       longest_story_id=Subquery(Story.objects.filter(
                                 issue_id=OuterRef('pk'),
                                 type_id=19, deleted=False)
-                                .values('pk').order_by('-page_count')[:1]))
+                                .values('pk')
+                                .order_by('-page_count',
+                                          'sequence_number')[:1]))
 
     if not variant:
         issues_on_sale = issues_on_sale.filter(variant_of=None)
@@ -3476,7 +3478,8 @@ def on_sale_monthly(request, year=None, month=None, variant=True):
                                 issue_id=OuterRef('pk'),
                                 type_id=19, deleted=False)
                                 .values('pk')
-                                .order_by('-page_count')[:1]))
+                                .order_by('-page_count',
+                                          'sequence_number')[:1]))
     if not variant:
         issues_on_sale = issues_on_sale.filter(variant_of=None)
     filter, issues_on_sale = filter_issues(request, issues_on_sale)

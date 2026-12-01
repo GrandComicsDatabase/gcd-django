@@ -193,3 +193,33 @@ def test_house_name_noted_once_in_each_row(client, catalog, name, kwargs):
     for row in rows:
         assert row.count('Some Writer') > 0
         assert row.count('(house name)') == row.count('Some Writer')
+
+
+@pytest.mark.parametrize('name, kwargs', PAGES)
+def test_longest_story_tie_goes_to_sequence_order(client, catalog, name,
+                                                  kwargs):
+    """
+    Of two comic stories of the same page count an issue and its variants
+    show the first in sequence order, whether it was entered first, as in
+    the first issue, or last, as in the second.
+    """
+    _add_issues(catalog, 2)
+    stories = []
+    for issue in Issue.objects.filter(variant_of=None).order_by('id'):
+        older, newer = Story.objects.filter(
+            issue=issue, type=catalog['comic_story']).order_by('id')
+        Story.objects.filter(id=newer.id).update(page_count=older.page_count)
+        if stories:
+            Story.objects.filter(id=older.id).update(sequence_number=2)
+            Story.objects.filter(id=newer.id).update(sequence_number=1)
+            older, newer = newer, older
+        stories.append((older, newer))
+    response, _ = _get(client, name, kwargs)
+
+    rows = _rows(response)
+    assert len(rows) == 6
+    for first, other in stories:
+        assert sum('href="%s"' % first.get_absolute_url() in row
+                   for row in rows) == 3
+        assert not any('href="%s"' % other.get_absolute_url() in row
+                       for row in rows)
