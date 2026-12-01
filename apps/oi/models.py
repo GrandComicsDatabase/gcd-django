@@ -4978,7 +4978,9 @@ class IssueRevision(Revision):
                              .select_related('changeset', 'issue', 'type')
 
     def ordered_story_revisions(self):
-        return self._story_revisions().order_by('sequence_number')
+        # a deleted sequence can keep the number of another one, the id
+        # makes the order unique
+        return self._story_revisions().order_by('sequence_number', 'id')
 
     def code_number_revisions(self):
         return self.changeset.publishercodenumberrevisions.filter(
@@ -6289,7 +6291,8 @@ class StoryRevision(Revision):
                     compare_revision = self.previous()
                 if not credits and compare_revision and \
                     compare_revision.story_credit_revisions.filter(
-                      credit_type_id=CREDIT_TYPES[credit_type]).exists():
+                      credit_type_id=CREDIT_TYPES[credit_type],
+                      deleted=False).exists():
                     self.changed[credit_type] = True
                     self.is_changed = True
                 elif credits:
