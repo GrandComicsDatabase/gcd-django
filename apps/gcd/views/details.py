@@ -3439,7 +3439,11 @@ def do_on_sale_monthly(request, year=None, month=None):
                                             kwargs={
                                               'year': date_after.year,
                                               'month': date_after.month})
-    oldest = Issue.objects.exclude(on_sale_date='').order_by('on_sale_date')[0]
+    # Leave out the dates with a '?', as the publisher pages do for the
+    # latest on-sale date: their year can be unknown or partial.
+    oldest = Issue.objects.exclude(on_sale_date='') \
+                          .exclude(on_sale_date__contains='?') \
+                          .order_by('on_sale_date')[0]
 
     cross_link = urlresolvers.reverse("on_sale_weekly",
                                       kwargs={'year': start_date.year,
@@ -3448,7 +3452,9 @@ def do_on_sale_monthly(request, year=None, month=None):
 
     vars = {
         'items': issues_on_sale,
-        'years': range(date.today().year, int(oldest.on_sale_date[:4]), -1),
+        'years': range(date.today().year,
+                       int(oldest.on_sale_date[:4]) - 1,
+                       -1),
         'heading': heading,
         'choose_url': choose_url,
         'choose_url_after': choose_url_after,
