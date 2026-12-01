@@ -6313,6 +6313,7 @@ class StoryRevision(Revision):
                     compare_revision = self.previous()
                 if not credits and compare_revision and \
                     any(credit.credit_type_id == CREDIT_TYPES[credit_type]
+                        and not credit.deleted
                         for credit in
                         compare_revision.story_credit_revisions.all()):
                     self.changed[credit_type] = True
