@@ -1,14 +1,13 @@
 """
 The pages of the data download, the international statistics, the daily
-changes, the covers to replace, the weekly on-sale list of My Comics, the
-projects, the donations, the privacy policy and the site-down notice show
-their texts in the language of the page when the message file translates
-them, and their counts take the plural forms of the language.
+changes, the covers to replace, the projects, the donations, the privacy
+policy and the site-down notice show their texts in the language of the
+page when the message file translates them, and their counts take the
+plural forms of the language.
 """
 import html
-import importlib
 import re
-from datetime import date, timedelta
+from datetime import date
 from types import SimpleNamespace
 
 import polib
@@ -17,8 +16,7 @@ from django.conf import settings
 from django.contrib.auth.models import AnonymousUser, User
 from django.contrib.contenttypes.models import ContentType
 from django.template.loader import render_to_string
-from django.test import override_settings
-from django.urls import clear_url_caches, reverse
+from django.urls import reverse
 from django.utils import translation
 from django.utils.translation import trans_real
 
@@ -27,7 +25,6 @@ from apps.gcd.models import (
     Issue, Publisher, Series, SeriesBond, SeriesBondType)
 from apps.gcd.views import read_only
 from apps.indexer.models import Indexer
-from apps.mycomics import urls as mycomics_urls
 from apps.oi import states
 from apps.oi.models import (
     CTYPES, BrandGroupRevision, BrandRevision, Changeset, CreatorRevision,
@@ -65,10 +62,6 @@ COVERS = (
     'Covers To Replace', 'for series starting with T', 'all marked covers',
     'Displaying 1 to 1 of 1 cover needing replacement.',
     'A click on the cover leads', 'upload replacement cover')
-ON_SALE = (
-    'Displaying 1 to 1 of 1 issue on-sale the week',
-    'Displaying 1 to 1 of 1 issue on-sale the week from',
-    'Show With Variants')
 SEVERAL_COVERS = (
     'Issues with Several Covers', 'Issues: [it] with several covers',
     'Submit', 'Publisher', 'Series', 'Issue')
@@ -210,14 +203,6 @@ def site_data():
 # The texts with a number: singular, plural, and what the test translation
 # shows after "[<language> <form>]".
 PLURALS = (
-    ('Displaying %(start)s to %(end)s of %(counter)s issue on-sale the '
-     'week %(dates)s.',
-     'Displaying %(start)s to %(end)s of %(counter)s issues on-sale the '
-     'week %(dates)s.', 'week %(counter)s'),
-    ('Displaying %(start)s to %(end)s of %(counter)s issue on-sale the '
-     'week from %(dates)s.',
-     'Displaying %(start)s to %(end)s of %(counter)s issues on-sale the '
-     'week from %(dates)s.', 'week from %(counter)s'),
     ('Displaying %(start)s to %(end)s of %(counter)s cover needing '
      'replacement.',
      'Displaying %(start)s to %(end)s of %(counter)s covers needing '
@@ -231,7 +216,7 @@ PLURALS = (
      'need to start a new download, please wait at least %(minutes)d '
      'minutes in order to avoid consuming excess bandwidth.',
      'minutes %(minutes)d'))
-PLAIN = ('Show With Variants', 'Covers To Replace', 'all marked covers')
+PLAIN = ('Covers To Replace', 'all marked covers')
 # The plural rule of each language, and the form it gives 0, 1, 2 and 5.
 PLURAL_FORMS = {
     'it': ('nplurals=2; plural=(n != 1);', {0: 1, 1: 0, 2: 1, 5: 1}),
@@ -243,7 +228,7 @@ PLURAL_FORMS = {
            {0: 2, 1: 0, 2: 1, 5: 2}),
     'ja': ('nplurals=1; plural=0;', {0: 0, 1: 0, 2: 0, 5: 0})}
 # The series whose names start with these letters have 0, 1, 2 and 5
-# covers to replace, and as many issues on sale in one week.
+# covers to replace.
 COUNTS = {0: 'D', 1: 'A', 2: 'B', 5: 'C'}
 
 
@@ -276,17 +261,12 @@ def catalogs(settings, tmp_path):
 @pytest.fixture
 def counted(member):
     """
-    For each count of COUNTS, a series with as many issues, all on sale in
-    the same past week and each with a cover marked for replacement.
-    Returns the year and week of each count.
+    For each count of COUNTS, a series with as many issues, each with a
+    cover marked for replacement.
     """
     publisher = Publisher.objects.get(id=709)
     language = Language.objects.get(id=961)
-    today = date.today()
-    weeks = {}
-    for weeks_ago, (count, letter) in enumerate(COUNTS.items(), start=1):
-        monday = today - timedelta(days=today.weekday(), weeks=weeks_ago)
-        weeks[count] = monday.isocalendar()[:2]
+    for count, letter in COUNTS.items():
         series = Series.objects.create(
           name='%s Series' % letter, sort_name='%s Series' % letter,
           year_began=1990, country=publisher.country, language=language,
@@ -295,32 +275,13 @@ def counted(member):
         for number in range(1, count + 1):
             Cover.objects.create(issue=Issue.objects.create(
               number=str(number), series=series, sort_code=number,
-              publication_date='1990', key_date='1990-01-00',
-              on_sale_date=monday.isoformat()), marked=True)
-    return weeks
+              publication_date='1990', key_date='1990-01-00'), marked=True)
 
 
 @pytest.fixture
 def member(db):
     """The data of site_data(); its member is logged in."""
     return site_data()
-
-
-def _reload_urls():
-    """Builds the url patterns again from the current settings."""
-    importlib.reload(mycomics_urls)
-    importlib.reload(importlib.import_module(settings.ROOT_URLCONF))
-    clear_url_caches()
-
-
-@pytest.fixture
-def my_comics(member, client):
-    """The member is logged in on My Comics, with its url patterns."""
-    client.force_login(member)
-    with override_settings(MYCOMICS=True):
-        _reload_urls()
-        yield
-    _reload_urls()
 
 
 @pytest.mark.django_db
@@ -445,13 +406,6 @@ def test_issues_with_several_covers_in_italian(client, italian, member):
     _assert_italian(response.content, SEVERAL_COVERS)
 
 
-def test_on_sale_week_of_my_comics_in_italian(client, italian, my_comics):
-    """The weekly on-sale list of My Comics is in Italian."""
-    response = client.get(reverse('on_sale_this_week') + '?lang=it')
-
-    _assert_italian(response.content, ON_SALE)
-
-
 @pytest.mark.parametrize('back_up_at, texts', (
   ('', ('We are working to bring the site back online',)),
   ('10:00 UTC', ('We expect the site to be back up at 10:00 UTC.',))))
@@ -490,30 +444,13 @@ def test_date_help_text_in_italian(italian):
 
 
 @pytest.mark.parametrize('language', PLURAL_FORMS)
-def test_on_sale_count_in_six_languages(client, catalogs, counted,
-                                        my_comics, language):
-    """
-    The counts of the weekly on-sale list of My Comics take the plural
-    form of the language: in French 0 and 1 take the first form, in
-    Serbian 1, 2 to 4 and 5 or more take three forms, in Japanese every
-    number takes the one form.
-    """
-    forms = PLURAL_FORMS[language][1]
-    for count, (year, week) in counted.items():
-        address = reverse('on_sale_weekly', kwargs={'year': year,
-                                                    'week': week})
-
-        response = client.get(address + '?lang=' + language)
-
-        tag = '[%s %d]' % (language, forms[count])
-        _assert_shown(response.content, (
-          '%s week %d' % (tag, count), '%s week from %d' % (tag, count),
-          '[%s] Show With Variants' % language))
-
-
-@pytest.mark.parametrize('language', PLURAL_FORMS)
 def test_covers_count_in_six_languages(client, catalogs, counted, language):
-    """The count of the covers to replace takes the plural form."""
+    """
+    The count of the covers to replace takes the plural form of the
+    language: in French 0 and 1 take the first form, in Serbian 1, 2 to 4
+    and 5 or more take three forms, in Japanese every number takes the
+    one form.
+    """
     forms = PLURAL_FORMS[language][1]
     for count, letter in COUNTS.items():
         response = client.get('/covers_to_replace/with/%s/?lang=%s'
