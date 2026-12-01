@@ -165,8 +165,8 @@ class CreatorNameDetail(GcdData):
                 name += ' [%s]' % self.creator.disambiguation
             if (credit.is_credited and not credit.credited_as) \
                or (self.type and self.type_id == NAME_TYPES['studio']) \
-               or (self.in_script != self.creator.creator_names.get(
-                                          is_official_name=True).in_script):
+               or (self.in_script_id !=
+                   self.creator.official_creator_detail.in_script_id):
                 as_name = self
             if self.type and self.type_id == NAME_TYPES['ghost']:
                 if self.creator_relation.filter(deleted=False).exists():
@@ -266,8 +266,8 @@ class CreatorNameDetail(GcdData):
             elif credit.is_credited and not credit.credited_as:
                 attribute = 'credited as '
                 display_as_name = as_name.name
-            elif self.in_script != self.creator.creator_names.get(
-                                        is_official_name=True).in_script:
+            elif self.in_script_id != \
+                    self.creator.official_creator_detail.in_script_id:
                 attribute = ''
                 display_as_name = as_name.name
             else:
@@ -526,6 +526,14 @@ class Creator(GcdData):
         return self.creator_names.exclude(deleted=True)
 
     def _official_creator_detail(self):
+        """
+        Return the official name of the creator. A table that prefetched
+        it as official_names reads it from there.
+        """
+        if hasattr(self, 'official_names'):
+            # one official name, as get() below expects
+            [official_name] = self.official_names
+            return official_name
         return self.creator_names.get(is_official_name=True)
 
     official_creator_detail = property(_official_creator_detail)

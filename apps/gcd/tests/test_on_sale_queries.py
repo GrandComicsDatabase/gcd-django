@@ -52,16 +52,23 @@ def catalog(db):
     Image.objects.create(
         content_type=ContentType.objects.get_for_model(signature),
         object_id=signature.id, type_id=7, image_file='')
+    CreatorNameDetail.objects.create(
+        name='Other Artist', creator=artist, in_script=script,
+        is_official_name=True, type=name.type)
     return {
       'country': country, 'language': language, 'name': name,
-      'artist': CreatorNameDetail.objects.create(
-        name='Other Artist', creator=artist, in_script=script,
-        is_official_name=True, type=name.type),
+      'artist': artist.creator_names.get(),
+      'alias': CreatorNameDetail.objects.create(
+        name='Other Alias', creator=artist, is_official_name=False,
+        type=name.type, in_script=Script.objects.get_or_create(
+          code='Cyrl', defaults={'number': 220, 'name': 'Cyrillic'})[0]),
       'signature': signature,
       'publisher': Publisher.objects.create(
         name='Test Publisher', country=country, year_began=1950),
       'credit_type': CreditType.objects.get_or_create(
         id=1, defaults={'name': 'script', 'sort_code': 1})[0],
+      'pencils': CreditType.objects.get_or_create(
+        id=2, defaults={'name': 'pencils', 'sort_code': 10})[0],
       'inks': CreditType.objects.get_or_create(
         id=3, defaults={'name': 'inks', 'sort_code': 20})[0],
       'code_type': CodeNumberType.objects.get_or_create(
@@ -72,8 +79,9 @@ def catalog(db):
 
 def _story(catalog, issue, number, kind, pages):
     """
-    Create a sequence of the issue and return it, with a script credit
-    and a signed inks credit whose signature has a scan.
+    Create a sequence of the issue and return it, with a script credit,
+    an uncredited pencils credit under a name in another script than the
+    official one, and a signed inks credit whose signature has a scan.
     """
     story = Story.objects.create(
         issue=issue, sequence_number=number, type=catalog[kind],
@@ -81,6 +89,8 @@ def _story(catalog, issue, number, kind, pages):
         title='Story %s %d' % (issue.number, number))
     StoryCredit.objects.create(creator=catalog['name'], story=story,
                                credit_type=catalog['credit_type'])
+    StoryCredit.objects.create(creator=catalog['alias'], story=story,
+                               credit_type=catalog['pencils'])
     StoryCredit.objects.create(creator=catalog['artist'], story=story,
                                credit_type=catalog['inks'], is_signed=True,
                                signature=catalog['signature'])
@@ -193,6 +203,9 @@ def test_rows_show_what_they_showed(client, catalog, name, kwargs):
         assert ('(A-%s)' % base.number in row) == (issue == base)
         assert ('Cover credits:' in row) == (cover_issue == base)
         assert row.count('Some Writer') == (2 if cover_issue == base else 1)
+        assert row.count('(<a href="%s">Other Alias</a>)'
+                         % catalog['alias'].get_absolute_url()) == \
+            row.count('Some Writer')
         assert row.count('(signed as <a href="%s">Other Signature</a>)'
                          % catalog['signature'].get_absolute_url()) == \
             row.count('Some Writer')

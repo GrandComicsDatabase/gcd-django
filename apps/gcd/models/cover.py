@@ -323,6 +323,7 @@ class CoverIssueStoryPublisherTable(IssuePublisherTable, CoverIssueStoryTable):
         comic stories of the issues and of their base issues, with their
         credits and what these show.
         """
+        from .creator import CreatorNameDetail
         from .image import Image
         from .story import Story, StoryCredit, STORY_TYPES
         # type 7 is the scan of a signature
@@ -330,10 +331,17 @@ class CoverIssueStoryPublisherTable(IssuePublisherTable, CoverIssueStoryTable):
           'signature__image_resources',
           queryset=Image.objects.filter(deleted=False, type_id=7),
           to_attr='signature_images')
+        # a credit under another name compares it with the official one
+        official_names = Prefetch(
+          'creator__creator__creator_names',
+          queryset=CreatorNameDetail.objects.filter(is_official_name=True)
+                                            .order_by(),
+          to_attr='official_names')
         credits = Prefetch('credits', queryset=StoryCredit.objects
                            .select_related('creator__creator',
                                            'creator__type', 'signature')
-                           .prefetch_related(signature_images))
+                           .prefetch_related(signature_images,
+                                             official_names))
         stories = Story.objects.filter(deleted=False).select_related('type')
         covers = Cover.objects.filter(deleted=False)
         cover_sequences = stories.filter(type_id=STORY_TYPES['cover'])\
