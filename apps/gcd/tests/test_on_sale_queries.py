@@ -1,0 +1,175 @@
+# -*- coding: utf-8 -*-
+"""
+The weekly and monthly on-sale lists run as many queries for a page of many
+issues as for a page of few, and still show the cover, the publisher, the
+code number, the cover credits and the longest comic story of each row.
+"""
+import re
+from decimal import Decimal
+
+import pytest
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
+from django.urls import reverse
+
+from apps.gcd.models import (CreditType, Issue, Publisher, Series, Story,
+                             StoryCredit, StoryType)
+from apps.gcd.models.cover import Cover
+from apps.gcd.models.creator import Creator, CreatorNameDetail, NameType
+from apps.gcd.models.issue import CodeNumberType, PublisherCodeNumber
+from apps.stddata.models import Country, Date, Language, Script
+
+PAGES = [('on_sale_weekly', {'year': 2020, 'week': 10}),
+         ('on_sale_monthly', {'year': 2020, 'month': 3})]
+
+
+@pytest.fixture
+def catalog(db):
+    """Return what the issues of the lists share."""
+    country = Country.objects.get_or_create(
+        code='zq', defaults={'name': 'Testland Q'})[0]
+    language = Language.objects.get_or_create(
+        code='zq', defaults={'name': 'Testish Q'})[0]
+    script = Script.objects.get_or_create(
+        id=Script.LATIN_PK,
+        defaults={'code': 'Latn', 'number': Script.LATIN_PK,
+                  'name': 'Latin'})[0]
+    creator = Creator.objects.create(
+        gcd_official_name='Some Writer', sort_name='Writer, Some',
+        birth_date=Date.objects.create(), death_date=Date.objects.create())
+    name = CreatorNameDetail.objects.create(
+        name='Some Writer', creator=creator, in_script=script,
+        is_official_name=True,
+        type=NameType.objects.create(type='Test Name Type'))
+    return {
+      'country': country, 'language': language, 'name': name,
+      'publisher': Publisher.objects.create(
+        name='Test Publisher', country=country, year_began=1950),
+      'credit_type': CreditType.objects.get_or_create(
+        id=1, defaults={'name': 'script', 'sort_code': 1})[0],
+      'code_type': CodeNumberType.objects.get_or_create(
+        id=1, defaults={'name': 'Test Code'})[0],
+      'cover': StoryType.objects.get(id=6),
+      'comic_story': StoryType.objects.get(id=19)}
+
+
+def _story(catalog, issue, number, kind, pages):
+    """Create a credited sequence of the issue and return it."""
+    story = Story.objects.create(
+        issue=issue, sequence_number=number, type=catalog[kind],
+        page_count=Decimal(pages),
+        title='Story %s %d' % (issue.number, number))
+    StoryCredit.objects.create(creator=catalog['name'], story=story,
+                               credit_type=catalog['credit_type'])
+    return story
+
+
+def _add_issues(catalog, count):
+    """
+    Create count issues on sale in week 10 of 2020, each in its own series,
+    with a cover, a code number, a cover sequence and two comic stories,
+    and two variants without sequences: one with the cover of its issue,
+    one with its own cover.
+    """
+    first = Series.objects.count()
+    for n in range(first, first + count):
+        series = Series.objects.create(
+            name='Series %d' % n, sort_name='Series %d' % n,
+            year_began=2020, country=catalog['country'],
+            language=catalog['language'], publisher=catalog['publisher'],
+            is_comics_publication=True, has_gallery=True,
+            publication_dates='2020')
+        issue = Issue.objects.create(
+            number=str(n), series=series, sort_code=1,
+            publication_date='March 2020', key_date='2020-03-00',
+            on_sale_date='2020-03-04', page_count=Decimal('32'))
+        Cover.objects.create(issue=issue)
+        PublisherCodeNumber.objects.create(
+            issue=issue, number='A-%d' % n, number_type=catalog['code_type'])
+        _story(catalog, issue, 0, 'cover', 1)
+        _story(catalog, issue, 1, 'comic_story', 20)
+        _story(catalog, issue, 2, 'comic_story', 10)
+        for sort_code, status in [(2, 1), (3, 3)]:
+            variant = Issue.objects.create(
+                number=str(n), series=series, sort_code=sort_code,
+                variant_of=issue, variant_name='Variant %d' % status,
+                variant_cover_status=status, publication_date='March 2020',
+                key_date='2020-03-00', on_sale_date='2020-03-05')
+            if status == 3:
+                Cover.objects.create(issue=variant)
+
+
+def _get(client, name, kwargs):
+    """Return the response of the list and the queries it ran."""
+    with CaptureQueriesContext(connection) as queries:
+        response = client.get(reverse(name, kwargs=kwargs))
+    assert response.status_code == 200
+    return response, len(queries)
+
+
+def _rows(response):
+    """
+    Return the HTML of each row of the table of the page. The credits in
+    a row are tables of their own, so only the rows of the outer table
+    start a new row.
+    """
+    html = response.content.decode()
+    html = html[html.index('<tbody class="sortable_listing'):]
+    starts, depth = [], 0
+    for tag in re.finditer(r'<(/?)(table|tr)\b', html):
+        closing, name = tag.groups()
+        if name == 'table':
+            depth += -1 if closing else 1
+            if depth < 0:
+                starts.append(tag.start())
+                break
+        elif depth == 0 and not closing:
+            starts.append(tag.start())
+    return [html[start:end] for start, end in zip(starts, starts[1:])]
+
+
+@pytest.mark.parametrize('name, kwargs', PAGES)
+def test_queries_do_not_grow_with_the_rows(client, catalog, name, kwargs):
+    """A page of 12 rows runs as many queries as a page of 6 rows."""
+    _add_issues(catalog, 2)
+    # The first request fills the caches of the process.
+    _get(client, name, kwargs)
+    response, few = _get(client, name, kwargs)
+    assert len(response.context['table'].rows) == 6
+
+    _add_issues(catalog, 2)
+    response, many = _get(client, name, kwargs)
+
+    assert len(response.context['table'].rows) == 12
+    assert many == few
+
+
+@pytest.mark.parametrize('name, kwargs', PAGES)
+def test_rows_show_what_they_showed(client, catalog, name, kwargs):
+    """
+    Each row shows its cover, its publisher, its code number, the credits
+    of its cover sequence and its longest comic story; a variant shows
+    those of its issue, the cover only when it has none of its own.
+    """
+    _add_issues(catalog, 2)
+    response, _ = _get(client, name, kwargs)
+
+    rows = _rows(response)
+    assert len(rows) == 6
+    for issue in Issue.objects.all():
+        modal = reverse('show_issue_modal', kwargs={'issue_id': issue.id})
+        [row] = [row for row in rows if 'hx-get="%s"' % modal in row]
+        base = issue.variant_of or issue
+        cover_issue = issue if issue.variant_cover_status == 3 else base
+        longest = Story.objects.get(issue=base, sequence_number=1)
+
+        cover = Cover.objects.get(issue=cover_issue)
+        assert cover.get_absolute_url() in row
+        assert 'Test Publisher' in row and 'Testland Q' in row
+        assert issue.get_absolute_url() in row
+        assert ('(A-%s)' % base.number in row) == (issue == base)
+        assert ('Cover credits:' in row) == (cover_issue == base)
+        assert row.count('Some Writer') == (2 if cover_issue == base else 1)
+        assert longest.title in row
+        assert longest.get_absolute_url() in row
+        assert 'Story %s 2' % base.number not in row

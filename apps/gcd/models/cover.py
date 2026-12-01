@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 from django.conf import settings
 from django.db import models
+from django.db.models import Prefetch
 from django.utils.safestring import mark_safe
 import django.urls as urlresolvers
 from django.template import engines
@@ -291,7 +292,10 @@ class CoverIssueStoryTable(IssueTable):
         else:
             story = Story.objects.prefetch_related(
               'credits__creator__creator').get(id=value)
+        return self._story_cell(story, template_name)
 
+    def _story_cell(self, story, template_name):
+        """Return the cell of the story, rendered with template_name."""
         request_context = self.context
         context = {'story': story,
                    'ICON_SET_SYMBOLIC': request_context['ICON_SET_SYMBOLIC']}
@@ -310,3 +314,60 @@ class CoverIssueStoryPublisherTable(IssuePublisherTable, CoverIssueStoryTable):
         model = Issue
         fields = ('cover', 'publisher', 'issue', 'longest_story',
                   'on_sale_date')
+
+    def __init__(self, data, *args, **kwargs):
+        """
+        Load what the rows show in a few queries for the whole page, not
+        per row: series, publisher and base issue with the issue, then
+        the code numbers, and the covers, the cover sequence and the
+        comic stories of the issues and of their base issues.
+        """
+        from .story import Story, StoryCredit, STORY_TYPES
+        credits = Prefetch('credits', queryset=StoryCredit.objects
+                           .select_related('creator__creator',
+                                           'creator__type'))
+        stories = Story.objects.filter(deleted=False).select_related('type')
+        covers = Cover.objects.filter(deleted=False)
+        cover_sequences = stories.filter(type_id=STORY_TYPES['cover'])\
+                                 .prefetch_related(credits)
+        comic_stories = stories.filter(type_id=STORY_TYPES['comic story'])\
+                               .order_by('-page_count', 'sequence_number')\
+                               .prefetch_related('feature_name', credits)
+        lookups = ['code_number']
+        # a variant can show the cover, cover sequence or story of its base
+        for issue in ['', 'variant_of__']:
+            lookups += [
+              Prefetch(issue + 'cover_set', queryset=covers,
+                       to_attr='active_covers_list'),
+              Prefetch(issue + 'story_set', queryset=cover_sequences,
+                       to_attr='cover_sequence_list'),
+              Prefetch(issue + 'story_set', queryset=comic_stories,
+                       to_attr='longest_story_list')]
+        data = data.select_related('series__publisher__country',
+                                   'variant_of__series')\
+                   .prefetch_related(*lookups)
+        super().__init__(data, *args, **kwargs)
+
+    def _longest_story(self, value, record):
+        """
+        Return the longest comic story of the row from the prefetched
+        stories: that of the id value, for a variant without one the
+        longest of its base issue, or None.
+        """
+        if value:
+            return next((story for story in record.longest_story_list
+                         if story.id == value), None)
+        if record.variant_of and record.variant_of.longest_story_list:
+            return record.variant_of.longest_story_list[0]
+        return None
+
+    def value_longest_story(self, value, record):
+        """Return the longest comic story of the row for an export."""
+        return self._longest_story(value, record)
+
+    def render_longest_story(self, value, record):
+        """Render the longest comic story of the row with its credits."""
+        story = self._longest_story(value, record)
+        if not story:
+            return '—'
+        return self._story_cell(story, 'gcd/bits/story_overview.html')

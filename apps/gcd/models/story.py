@@ -1104,6 +1104,8 @@ class Story(GcdData):
     def has_credits(self):
         """
         Simplifies UI checks for conditionals.  Credit fields.
+        The credits are read with credits.all(), so that a prefetch of
+        them serves this check without a query.
         """
         return self.script != '' or \
             self.pencils != '' or \
@@ -1111,7 +1113,7 @@ class Story(GcdData):
             self.colors != '' or \
             self.letters != '' or \
             self.editing != '' or \
-            self.active_credits.exists()
+            any(not credit.deleted for credit in self.credits.all())
 
     def has_content(self):
         """
