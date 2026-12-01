@@ -2549,45 +2549,40 @@ def add_series(request, publisher_id):
         return render_error(request, REACHED_CHANGE_LIMIT)
 
     # Process add form if this is a POST.
-    try:
-        publisher = Publisher.objects.get(id=publisher_id)
-        if publisher.deleted or publisher.pending_deletion():
-            return render_error(
-              request, 'Cannot add series '
-              'since "%s" is deleted or pending deletion.' % publisher)
-
-        if request.method != 'POST':
-            initial = {}
-            initial['country'] = publisher.country.id
-            # TODO: make these using same code as get_blank_values
-            initial['has_barcode'] = True
-            initial['has_isbn'] = True
-            initial['is_comics_publication'] = True
-            form = get_series_revision_form(publisher,
-                                            user=request.user)(initial=initial)
-            return _display_add_series_form(request, publisher, form)
-
-        if 'cancel' in request.POST:
-            return HttpResponseRedirect(urlresolvers.reverse(
-              'show_publisher',
-              kwargs={'publisher_id': publisher_id}))
-
-        form = get_series_revision_form(publisher,
-                                        user=request.user)(request.POST)
-        if not form.is_valid():
-            return _display_add_series_form(request, publisher, form)
-
-        changeset = Changeset(indexer=request.user, state=states.OPEN,
-                              change_type=CTYPES['series'])
-        changeset.save()
-        revision = form.save(commit=False)
-        revision.save_added_revision(changeset=changeset,
-                                     publisher=publisher)
-        return submit(request, changeset.id)
-
-    except (Publisher.DoesNotExist, Publisher.MultipleObjectsReturned):
+    publisher = get_object_or_404(Publisher, id=publisher_id)
+    if publisher.deleted or publisher.pending_deletion():
         return render_error(
-          request, 'Could not find publisher for id ' + publisher_id)
+          request, 'Cannot add series '
+          'since "%s" is deleted or pending deletion.' % publisher)
+
+    if request.method != 'POST':
+        initial = {}
+        initial['country'] = publisher.country.id
+        # TODO: make these using same code as get_blank_values
+        initial['has_barcode'] = True
+        initial['has_isbn'] = True
+        initial['is_comics_publication'] = True
+        form = get_series_revision_form(publisher,
+                                        user=request.user)(initial=initial)
+        return _display_add_series_form(request, publisher, form)
+
+    if 'cancel' in request.POST:
+        return HttpResponseRedirect(urlresolvers.reverse(
+          'show_publisher',
+          kwargs={'publisher_id': publisher_id}))
+
+    form = get_series_revision_form(publisher,
+                                    user=request.user)(request.POST)
+    if not form.is_valid():
+        return _display_add_series_form(request, publisher, form)
+
+    changeset = Changeset(indexer=request.user, state=states.OPEN,
+                          change_type=CTYPES['series'])
+    changeset.save()
+    revision = form.save(commit=False)
+    revision.save_added_revision(changeset=changeset,
+                                 publisher=publisher)
+    return submit(request, changeset.id)
 
 
 def _display_add_series_form(request, publisher, form):
@@ -3791,9 +3786,10 @@ def add_story(request, issue_revision_id, changeset_id):
     if request.user != changeset.indexer:
         return render_error(
           request, 'Only the reservation holder may add stories.')
+    issue_revision = get_object_or_404(changeset.issuerevisions,
+                                       id=issue_revision_id)
     # check if this is a request to add a copy of a sequence
     if 'copy' in request.GET or 'copy_cover' in request.GET:
-        issue_revision = changeset.issuerevisions.get(id=issue_revision_id)
         seq = request.GET.get('added_sequence_number')
         initial = _get_initial_add_story_data(request, issue_revision, seq)
         if 'copy_cover' in request.GET:
@@ -3810,7 +3806,6 @@ def add_story(request, issue_revision_id, changeset_id):
 
     # Process add form if this is a POST.
     try:
-        issue_revision = changeset.issuerevisions.get(id=issue_revision_id)
         issue = issue_revision.issue
         if issue_revision.variant_of and \
            issue_revision.active_stories().count():
@@ -3932,11 +3927,6 @@ def add_story(request, issue_revision_id, changeset_id):
 
     except ViewTerminationError as vte:
         return vte.response
-
-    except (IssueRevision.DoesNotExist, IssueRevision.MultipleObjectsReturned):
-        return render_error(
-          request,
-          'Could not find issue revision for id ' + issue_revision_id)
 
 
 def _get_initial_add_story_data(request, issue_revision, seq):
@@ -7411,6 +7401,9 @@ def compare(request, id):
     for revision_after in revisions_after:
         revision_after.compare_changes()
 
+    # the links to the pages of sequences keep the other parameters
+    query = request.GET.copy()
+    query.pop('page', None)
     response = oi_render(request, template,
                          {'changeset': changeset,
                           'revision': revision,
@@ -7427,6 +7420,7 @@ def compare(request, id):
                           'moved_issues': moved_issues,
                           'source_fields': ['source_description',
                                             'source_type'],
+                          'query_string': query.urlencode(),
                           'CTYPES': CTYPES},
                          )
     response['Cache-Control'] = "no-cache, no-store, max-age=0," \

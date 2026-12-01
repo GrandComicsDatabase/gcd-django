@@ -1,0 +1,27 @@
+{% load static %}
+{% load i18n %}
+<script src="https://unpkg.com/hyperscript.org"></script>
+<link rel="stylesheet" type="text/css"
+      href="{% static "css/gcd/default/modal.css" %}"/>
+<div id="modal" class="overflow-y-auto"
+     _="on closeModal add .closing then wait for animationend then remove me">
+  <div class="modal-underlay" _="on click trigger closeModal"></div>
+  <div class="modal-content">
+    <h2 class="bg-red-100 px-1">
+      {% blocktrans trimmed with issue=item.issue.full_name %}
+        Copy or move {{ issue }} to another collection
+      {% endblocktrans %}
+    </h2>
+    <form method="POST" action="{% url "move_item" item.id collection.id %}">
+      {% csrf_token %}
+      {{ collection_form.collection.label_tag }}
+      {{ collection_form.collection }}
+      <input class="btn-blue-editing inline w-24" type="submit" name="copy"
+             value="{% trans "Copy" %}">
+      <input class="btn-blue-editing inline w-24" type="submit" name="move"
+             value="{% trans "Move" %}">
+      <button class="btn-blue-editing inline w-24" type="button"
+              _="on click trigger closeModal">{% trans "Cancel" %}</button>
+    </form>
+  </div>
+</div>
