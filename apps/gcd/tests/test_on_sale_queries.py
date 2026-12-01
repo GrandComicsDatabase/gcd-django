@@ -8,6 +8,7 @@ import re
 from decimal import Decimal
 
 import pytest
+from django.contrib.contenttypes.models import ContentType
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
@@ -15,8 +16,9 @@ from django.urls import reverse
 from apps.gcd.models import (CreditType, Issue, Publisher, Series, Story,
                              StoryCredit, StoryType)
 from apps.gcd.models.cover import Cover
-from apps.gcd.models.creator import (Creator, CreatorNameDetail, NameType,
-                                     NAME_TYPES)
+from apps.gcd.models.creator import (Creator, CreatorNameDetail,
+                                     CreatorSignature, NameType, NAME_TYPES)
+from apps.gcd.models.image import Image
 from apps.gcd.models.issue import CodeNumberType, PublisherCodeNumber
 from apps.stddata.models import Country, Date, Language, Script
 
@@ -42,12 +44,26 @@ def catalog(db):
         name='Some Writer', creator=creator, in_script=script,
         is_official_name=True,
         type=NameType.objects.create(type='Test Name Type'))
+    artist = Creator.objects.create(
+        gcd_official_name='Other Artist', sort_name='Artist, Other',
+        birth_date=Date.objects.create(), death_date=Date.objects.create())
+    signature = CreatorSignature.objects.create(
+        name='Other Signature', creator=artist, notes='')
+    Image.objects.create(
+        content_type=ContentType.objects.get_for_model(signature),
+        object_id=signature.id, type_id=7, image_file='')
     return {
       'country': country, 'language': language, 'name': name,
+      'artist': CreatorNameDetail.objects.create(
+        name='Other Artist', creator=artist, in_script=script,
+        is_official_name=True, type=name.type),
+      'signature': signature,
       'publisher': Publisher.objects.create(
         name='Test Publisher', country=country, year_began=1950),
       'credit_type': CreditType.objects.get_or_create(
         id=1, defaults={'name': 'script', 'sort_code': 1})[0],
+      'inks': CreditType.objects.get_or_create(
+        id=3, defaults={'name': 'inks', 'sort_code': 20})[0],
       'code_type': CodeNumberType.objects.get_or_create(
         id=1, defaults={'name': 'Test Code'})[0],
       'cover': StoryType.objects.get(id=6),
@@ -55,13 +71,19 @@ def catalog(db):
 
 
 def _story(catalog, issue, number, kind, pages):
-    """Create a credited sequence of the issue and return it."""
+    """
+    Create a sequence of the issue and return it, with a script credit
+    and a signed inks credit whose signature has a scan.
+    """
     story = Story.objects.create(
         issue=issue, sequence_number=number, type=catalog[kind],
         page_count=Decimal(pages),
         title='Story %s %d' % (issue.number, number))
     StoryCredit.objects.create(creator=catalog['name'], story=story,
                                credit_type=catalog['credit_type'])
+    StoryCredit.objects.create(creator=catalog['artist'], story=story,
+                               credit_type=catalog['inks'], is_signed=True,
+                               signature=catalog['signature'])
     return story
 
 
@@ -171,6 +193,9 @@ def test_rows_show_what_they_showed(client, catalog, name, kwargs):
         assert ('(A-%s)' % base.number in row) == (issue == base)
         assert ('Cover credits:' in row) == (cover_issue == base)
         assert row.count('Some Writer') == (2 if cover_issue == base else 1)
+        assert row.count('(signed as <a href="%s">Other Signature</a>)'
+                         % catalog['signature'].get_absolute_url()) == \
+            row.count('Some Writer')
         assert longest.title in row
         assert longest.get_absolute_url() in row
         assert 'Story %s 2' % base.number not in row

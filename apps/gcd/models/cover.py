@@ -320,12 +320,20 @@ class CoverIssueStoryPublisherTable(IssuePublisherTable, CoverIssueStoryTable):
         Load what the rows show in a few queries for the whole page, not
         per row: series, publisher and base issue with the issue, then
         the code numbers, and the covers, the cover sequence and the
-        comic stories of the issues and of their base issues.
+        comic stories of the issues and of their base issues, with their
+        credits and what these show.
         """
+        from .image import Image
         from .story import Story, StoryCredit, STORY_TYPES
+        # type 7 is the scan of a signature
+        signature_images = Prefetch(
+          'signature__image_resources',
+          queryset=Image.objects.filter(deleted=False, type_id=7),
+          to_attr='signature_images')
         credits = Prefetch('credits', queryset=StoryCredit.objects
                            .select_related('creator__creator',
-                                           'creator__type'))
+                                           'creator__type', 'signature')
+                           .prefetch_related(signature_images))
         stories = Story.objects.filter(deleted=False).select_related('type')
         covers = Cover.objects.filter(deleted=False)
         cover_sequences = stories.filter(type_id=STORY_TYPES['cover'])\

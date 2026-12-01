@@ -635,8 +635,19 @@ class CreatorSignature(GcdData):
     notes = models.TextField()
     generic = models.BooleanField(default=False)
     data_source = models.ManyToManyField(DataSource)
+    image_resources = GenericRelation(Image)
 
     def _signature(self):
+        """
+        Return the image of the signature, or None. A table that prefetched
+        the images of the signatures as signature_images reads it there.
+        """
+        if hasattr(self, 'signature_images'):
+            if not self.signature_images:
+                return None
+            # one image at most, as get() below expects
+            [image] = self.signature_images
+            return image
         content_type = ContentType.objects.get_for_model(self)
         img = Image.objects.filter(object_id=self.id, deleted=False,
                                    content_type=content_type, type_id=7)
