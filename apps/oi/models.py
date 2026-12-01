@@ -4966,11 +4966,7 @@ class IssueRevision(Revision):
 
     @property
     def story_set(self):
-        """
-        The sequence revisions in order, without their credits: for counts,
-        sums and pages that do not show the credits.
-        """
-        return self._story_revisions().order_by('sequence_number')
+        return self.ordered_story_revisions()
 
     def _story_revisions(self):
         if self.source is None:
@@ -4983,9 +4979,11 @@ class IssueRevision(Revision):
         """
         The sequence revisions in order, with their credits and their
         many-to-many fields, for the pages that show them; a slice of it
-        reads those of the slice only.
+        reads those of the slice only, and a count or a sum none.
         """
-        return self._story_revisions().order_by('sequence_number')\
+        # a deleted sequence can keep the number of another one, the id
+        # makes the order unique
+        return self._story_revisions().order_by('sequence_number', 'id')\
                    .prefetch_related(*StoryRevision.credit_prefetches(),
                                      *StoryRevision.many_to_many_prefetches())
 
@@ -5282,8 +5280,7 @@ class PreviewIssue(Issue):
         return self.revision.indicia_printer.all()
 
     def active_stories(self):
-        # with their credits, which the preview shows
-        stories = self.revision.ordered_story_revisions().exclude(deleted=True)\
+        stories = self.revision.story_set.exclude(deleted=True)\
                                      .order_by('sequence_number')\
                                      .select_related('type')
         active_stories = []
@@ -7415,8 +7412,18 @@ class PreviewStory(Story):
 
     @property
     def credits(self):
-        # all credits, the deleted ones too, as Story.credits; so that
-        # credits.all() uses the credits prefetched with the sequences
+        """
+        The credits of the sequence revision, read by the credit tags of
+        apps/gcd/templatetags/credits.py: show_bare_creator_credits, when
+        the preview of an issue change shows the credits of its sequences
+        (gcd/bits/tw_single_credit.html), and show_creator_credit, when
+        StoryRevision.compare_changes compares the credits of a sequence
+        as text; also by has_credits.
+
+        All of them, the deleted ones too, as Story.credits: the readers
+        skip the deleted ones, and credits.all() uses the credits
+        prefetched with the sequences.
+        """
         return self.revision.story_credit_revisions
 
     @property

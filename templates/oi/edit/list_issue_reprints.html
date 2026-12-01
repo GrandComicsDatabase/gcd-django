@@ -75,7 +75,7 @@
   {% endif %}
 {% endwith %}
 
-{% for story_revision in issue_revision.story_set %}
+{% for story_revision in issue_revision.ordered_story_revisions %}
 <h2>{{ story_revision|show_story_short }}
   {% if not story_revision.deleted %}
   <form class="inline" method="GET"

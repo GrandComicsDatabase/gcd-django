@@ -6329,7 +6329,7 @@ def remove_variant_revision(request, id):
     if changeset.coverrevisions.exists():
         return render_error(
           request, 'Please undo the cover move before removing the variant.')
-    stories = revision.story_set
+    stories = revision.ordered_story_revisions()
     if stories.filter(story__isnull=False).exists():
         return render_error(
           request, 'A sequence was moved to this variant. Please use Move To'
@@ -7411,6 +7411,9 @@ def compare(request, id):
     for revision_after in revisions_after:
         revision_after.compare_changes()
 
+    # the links to the pages of sequences keep the other parameters
+    query = request.GET.copy()
+    query.pop('page', None)
     response = oi_render(request, template,
                          {'changeset': changeset,
                           'revision': revision,
@@ -7427,6 +7430,7 @@ def compare(request, id):
                           'moved_issues': moved_issues,
                           'source_fields': ['source_description',
                                             'source_type'],
+                          'query_string': query.urlencode(),
                           'CTYPES': CTYPES},
                          )
     response['Cache-Control'] = "no-cache, no-store, max-age=0," \
