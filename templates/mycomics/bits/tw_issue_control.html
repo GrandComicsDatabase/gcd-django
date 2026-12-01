@@ -39,8 +39,9 @@ Tracked in {{ issue.collectionitem_set.count }} collections.
       {% endif %}
       {% for collection in item.collections.all %}
 <li>
-  <form class="inline-block"><button class="m-0 mb-0.5 btn btn-blue-editing" formaction='{% if not MYCOMICS %}https://my.comics.org/{% endif %}{{ item|item_url:collection }}#edit-item'>Change</button></form>
-  <a href='{% if not MYCOMICS %}https://my.comics.org/{% endif %}{{ item|item_url:collection }}'>{{ collection }}</a>
+  <form class="inline-block"><button class="m-0 mb-0.5 btn btn-blue-editing"
+    formaction='{{ item|item_url:collection }}#edit-item'>Change</button></form>
+  <a href='{{ item|item_url:collection }}'>{{ collection }}</a>
       {% endfor %}
       {% if forloop.last %}
 </ul>
