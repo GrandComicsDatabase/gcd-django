@@ -51,7 +51,7 @@ from django.utils.translation import gettext as _
 
 INDEX_TEMPLATE = 'mycomics/index.html'
 COLLECTION_TEMPLATE = 'mycomics/tw_collection.html'
-COLLECTION_SERIES_TEMPLATE = 'mycomics/collection_series.html'
+COLLECTION_SERIES_TEMPLATE = 'mycomics/tw_collection_series.html'
 COLLECTION_LIST_TEMPLATE = 'mycomics/collections.html'
 TW_GENERIC_FORM_TEMPLATE = 'mycomics/tw_generic_edit_form.html'
 TW_GENERIC_FORM_MODAL_TEMPLATE = 'mycomics/bits/tw_generic_form_modal.html'
@@ -243,8 +243,6 @@ def view_collection_series(request, collection_id):
                       .order_by('issue__series__id')\
                       .distinct()
     series_list = Series.objects.filter(id__in=series_ids)
-    base_url = urlresolvers.reverse('view_collection_series',
-                                    kwargs={'collection_id': collection_id})
     needed_covers_url = urlresolvers.reverse(
         "process_advanced_search") + \
         "?target=issue&method=iexact&logic=False" \
@@ -259,7 +257,6 @@ def view_collection_series(request, collection_id):
         "&order1=series&order2=date" % collection_id
     vars = {'collection': collection,
             'collection_list': collection_list,
-            'base_url': base_url,
             'needed_covers_url': needed_covers_url,
             'unindexed_issues_url': unindexed_issues_url}
     paginator = ResponsePaginator(series_list, vars=vars,
