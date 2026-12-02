@@ -93,6 +93,14 @@ jobs:
           Series.objects.get(name='[GCD DEV] Adventures')
           "
 
+      - name: Run Advanced Search publisher-country regression tests when available
+        run: |
+          # Reverting the batching commit removes this test module.
+          test_file=apps/gcd/tests/test_advanced_issue_publisher_country.py
+          if [ -f "$test_file" ]; then
+            ./bin/dev --runtime native test -q "$test_file"
+          fi
+
       - name: Run application smoke tests
         shell: bash
         run: |
