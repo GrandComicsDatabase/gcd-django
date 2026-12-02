@@ -64,8 +64,12 @@
       renderFeatures(row, element);
       for (const field of ['title', 'type', 'pages']) {
         const input = element.querySelector(`[data-field="${field}"]`);
-        // Do not reformat the field being typed into.
-        if (input !== document.activeElement) input.value = field === 'pages' && row[field] !== '' ? Number(Number(row[field]).toFixed(3)) : row[field];
+        // Do not reformat the field being typed into, or a page count that
+        // is not a number: Save points it out.
+        if (input === document.activeElement) continue;
+        const number = Number(row[field]);
+        input.value = field === 'pages' && row[field] !== ''
+          && Number.isFinite(number) ? Number(number.toFixed(3)) : row[field];
       }
       if (document.activeElement !== feature) feature.value = row.feature_text ?? row.feature;
       const pages = Number(row.pages);
