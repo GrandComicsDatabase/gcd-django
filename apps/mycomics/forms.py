@@ -1,5 +1,5 @@
 from django.forms import ModelForm, Form, ChoiceField, Select, RadioSelect, \
-                         ValidationError
+                         ValidationError, ModelChoiceField
 from django.db.models import Q
 
 from apps.gcd.models import Issue
@@ -78,11 +78,25 @@ class PurchaseLocationForm(ModelForm):
         exclude = ('user',)
 
 
+class IssueVariantField(ModelChoiceField):
+    """The issue of an item, chosen among its base issue and variants."""
+
+    def label_from_instance(self, obj):
+        """
+        Return what tells the issue apart from the others of the list: its
+        number and variant name, as its own page writes them after the
+        series; the series name for an issue that shows neither.
+        """
+        return obj.issue_page_descriptor or obj.series.name
+
+
 class CollectionItemForm(ModelForm):
     class Meta:
         model = CollectionItem
         exclude = ('collections', 'acquisition_date', 'sell_date')
-        widgets = {'own': Select(choices=((None, "---"),
+        field_classes = {'issue': IssueVariantField}
+        widgets = {'issue': Select(attrs={'class': 'w-full'}),
+                   'own': Select(choices=((None, "---"),
                                           (True, "I own this comic."),
                                           (False, "I want this comic."))), }
 
@@ -90,13 +104,16 @@ class CollectionItemForm(ModelForm):
         super(CollectionItemForm, self).__init__(*args, **kwargs)
         instance = kwargs['instance']
         # The item can be moved to the base issue or one of its variants.
+        # Each of the three conditions is an index lookup; the issues come
+        # with what their labels read, so the queries do not grow with them.
         issue = instance.issue
-        base = issue.variant_of or issue
+        base_id = issue.variant_of_id or issue.id
         issues = Issue.objects.filter(
-          Q(id=issue.id) |
-          Q(Q(id=base.id) | Q(variant_of=base), deleted=False))
+          Q(id=issue.id) | Q(id=base_id, deleted=False) |
+          Q(variant_of_id=base_id, deleted=False))
         if issues.count() > 1:
-            self.fields['issue'].queryset = issues
+            self.fields['issue'].queryset = issues.select_related(
+              'series', 'variant_of')
             self.fields['issue'].empty_label = None
         else:
             self.fields.pop('issue')
