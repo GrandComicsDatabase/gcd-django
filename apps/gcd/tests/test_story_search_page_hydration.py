@@ -236,6 +236,27 @@ def test_non_credit_targets_do_not_prefetch_creator_credits(story_hits, target):
     assert all('_credit' not in q['sql'] for q in queries)
 
 
+def test_normal_issue_code_lookup_excludes_deleted_numbers(story_hits):
+    mixed = story_hits[0].object.issue
+    deleted_only = Issue.objects.create(series=mixed.series, number='2', sort_code=2)
+    publisher_code, _ = CodeNumberType.objects.get_or_create(
+        pk=1, defaults={'name': 'Story search publisher code'},
+    )
+    for issue, code, deleted in (
+        (mixed, 'Live code', False),
+        (mixed, 'Deleted duplicate', True),
+        (deleted_only, 'Deleted only', True),
+    ):
+        PublisherCodeNumber.objects.create(issue=issue, number_type=publisher_code,
+                                           number=code, deleted=deleted)
+
+    assert list(mixed.active_code_numbers().values_list('number', flat=True)) == ['Live code']
+    assert not deleted_only.active_code_numbers().exists()
+    assert mixed.issue_descriptor_series_status == '1 (Live code)'
+    assert deleted_only.issue_descriptor_series_status == '2'
+    assert deleted_only.code_number.filter(deleted=True).exists()
+
+
 def test_publisher_code_batch_preserves_visible_issue_links(story_hits):
     example = story_hits[0].object
     base = example.issue
@@ -265,8 +286,8 @@ def test_publisher_code_batch_preserves_visible_issue_links(story_hits):
         no_publisher,
         single,
         labeled_issue('4', '#4', [('First code', False), ('Second code', False)]),
-        labeled_issue('5', '#5', [('Live code', False), ('Deleted duplicate', True)]),
-        labeled_issue('6', '#6 (Deleted only)', [('Deleted only', True)]),
+        labeled_issue('5', '#5 (Live code)', [('Live code', False), ('Deleted duplicate', True)]),
+        labeled_issue('6', '#6', [('Deleted only', True)]),
         labeled_issue('7', '#7 ()', [('', False)]),
         labeled_issue('1', '#1 [Cover B] (Variant code)', [('Variant code', False)],
                       sort_code=8, variant_of=base, variant_name='Cover B'),
@@ -282,18 +303,21 @@ def test_publisher_code_batch_preserves_visible_issue_links(story_hits):
     table = HaystackStoryTable(hits)
     table.paginate(paginator_class=LazyPaginator, per_page=len(visible), page=1)
 
+    with CaptureQueriesContext(connection) as hydration_queries:
+        table.before_render(RequestFactory().get('/'))
+    with CaptureQueriesContext(connection) as render_queries:
+        visible_issues = [row.record.object.issue for row in table.paginated_rows]
+        assert [issue.display_full_descriptor for issue in visible_issues] == [
+            label for _, label in visible]
+        rendered_links = [issue.show_series_and_issue_link() for issue in visible_issues]
+        assert all('(' not in issue.issue_page_descriptor for issue in visible_issues)
+
     legacy_links = []
     for issue, label in visible:
         fresh = Issue.objects.get(pk=issue.pk)
         assert fresh.display_full_descriptor == label
         legacy_links.append(fresh.show_series_and_issue_link())
-
-    with CaptureQueriesContext(connection) as hydration_queries:
-        table.before_render(RequestFactory().get('/'))
-    with CaptureQueriesContext(connection) as render_queries:
-        visible_issues = [row.record.object.issue for row in table.paginated_rows]
-        assert [issue.show_series_and_issue_link() for issue in visible_issues] == legacy_links
-        assert all('(' not in issue.issue_page_descriptor for issue in visible_issues)
+    assert rendered_links == legacy_links
 
     code_reads = [q for q in hydration_queries if 'gcd_issue_code_number' in q['sql']]
     assert len(code_reads) == 1

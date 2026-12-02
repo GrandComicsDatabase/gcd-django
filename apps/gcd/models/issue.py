@@ -280,7 +280,7 @@ class Issue(GcdData):
         return self.indicia_printer.all()
 
     def active_code_numbers(self):
-        return self.code_number.all()
+        return self.code_number.filter(deleted=False)
 
     def get_cover_sequence(self):
         if not self.variant_of or self.variant_cover_status == 3:
