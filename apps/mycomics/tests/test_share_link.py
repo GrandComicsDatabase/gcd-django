@@ -13,7 +13,9 @@ from django.urls import clear_url_caches, reverse
 from apps.gcd.models import Issue, Publisher, Series
 from apps.indexer.models import Indexer
 from apps.mycomics import urls as mycomics_urls
-from apps.mycomics.models import CollectionItem, Collector, ConditionGradeScale
+from apps.mycomics.models import CollectionItem, Collector, \
+                                 ConditionGradeScale, Location, \
+                                 PurchaseLocation
 from apps.stddata.models import Country, Language
 
 
@@ -182,6 +184,34 @@ def test_the_deleted_issues_notice_keeps_the_key(client, data):
     notice = re.search(r'were deleted from the GCD:(.*?)</div>',
                        page, re.S).group(1)
     assert 'href="%s"' % _item_url(first, want, key) in notice
+
+
+@pytest.mark.parametrize('reader', [None, 'reader'])
+def test_the_link_filters_only_the_locations_of_the_items(
+  client, data, reader):
+    """With the link the location filters list the locations of the items
+    of the collection, which their pages show, and no other location of
+    the owner or of another user."""
+    want = data.want
+    want.location_used = want.purchase_location_used = True
+    want.save()
+    key = _share(want)
+    for model, field in ((Location, 'location'),
+                         (PurchaseLocation, 'purchase_location')):
+        for user, name in ((data.owner, 'Shelf Of The Item'),
+                           (data.owner, 'Other Shelf Of The Owner'),
+                           (data.reader, 'Shelf Of The Reader')):
+            model.objects.create(user=user.collector,
+                                 name='%s %s' % (field, name))
+        CollectionItem.objects.filter(id=data.items[0].id).update(
+          **{field: model.objects.get(name=field + ' Shelf Of The Item')})
+    if reader:
+        client.force_login(getattr(data, reader))
+    page = client.get(_collection_url(want, key)).content.decode()
+    for field in ('location', 'purchase_location'):
+        assert '%s Shelf Of The Item</option>' % field in page
+        assert '%s Other Shelf Of The Owner' % field not in page
+        assert '%s Shelf Of The Reader' % field not in page
 
 
 @pytest.mark.parametrize('key', [

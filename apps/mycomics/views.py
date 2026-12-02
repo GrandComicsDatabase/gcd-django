@@ -209,8 +209,11 @@ def view_collection(request, collection_id):
         purchase_locations = request.user.collector.purchaselocation_set.all()
         csrf_token = csrf.get_token(request)
     else:
-        locations = None
-        purchase_locations = None
+        # the locations of the items, which their pages show; None would
+        # list the locations of every user
+        locations = items.values_list('location', flat=True)
+        purchase_locations = items.values_list('purchase_location',
+                                               flat=True)
         csrf_token = None
     f = CollectionItemFilter(request.GET, queryset=items,
                              collection=collection, publishers=publishers,
