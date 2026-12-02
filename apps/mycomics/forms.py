@@ -85,9 +85,17 @@ class IssueVariantField(ModelChoiceField):
         """
         Return what tells the issue apart from the others of the list: its
         number and variant name, as its own page writes them after the
-        series; the series name for an issue that shows neither.
+        series; the series name for an issue that shows neither. A variant
+        kept in another series than its base issue also starts with its
+        series, so variants with the same number and variant name in two
+        series stay apart.
         """
-        return obj.issue_page_descriptor or obj.series.name
+        descriptor = obj.issue_page_descriptor
+        if not descriptor:
+            return obj.series.name
+        if obj.variant_of_id and obj.variant_of.series_id != obj.series_id:
+            return '%s %s' % (obj.series.name, descriptor)
+        return descriptor
 
 
 class CollectionItemForm(ModelForm):
