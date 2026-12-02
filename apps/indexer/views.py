@@ -642,8 +642,10 @@ def mentor(request, user_id):
 
     user = get_object_or_404(User, id=user_id)
     indexer = user.indexer
-    # One statement, so that of two editors only one becomes the mentor.
+    # One statement, so that of two editors only one becomes the mentor,
+    # and only of an indexer who is still new.
     if request.method == 'POST' and Indexer.objects.filter(
+      is_new=True,
       id=indexer.id, mentor__isnull=True).update(mentor=request.user):
         pending = user.changesets.filter(state=states.PENDING)
         indexer.assign_pending_changes(request.user)
