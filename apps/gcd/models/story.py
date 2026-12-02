@@ -1433,10 +1433,10 @@ class HaystackStoryTable(tables.Table):
     def _story_queryset_for_page(self, queryset):
         from .issue import PublisherCodeNumber
 
-        # Match Issue._descriptor_addon: all type-1 rows, including deleted
-        # ones, count toward the exactly-one rule for the issue label.
+        # Match Issue._descriptor_addon: only active type-1 codes count
+        # toward the exactly-one rule for the issue label.
         publisher_codes = PublisherCodeNumber.objects.filter(
-            number_type_id=1,
+            number_type_id=1, deleted=False,
         ).only('issue_id', 'number')
         return queryset.select_related(
             'type', 'issue__series__publisher__country',
