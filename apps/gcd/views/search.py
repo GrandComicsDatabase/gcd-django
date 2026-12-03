@@ -1767,7 +1767,7 @@ def process_advanced(request, export_csv=False, *, preview=False):
         return render_error(
           request,
           'More than 50,000 results, please limit the search range. '
-          '<a href="%s?%s">Return to Advanced Search</a>' % (
+          '<a href="%s?%s">Return to Advanced Query</a>' % (
             (urlresolvers.reverse('advanced_search_preview') if preview
              else urlresolvers.reverse(advanced_search)), query_string),
           redirect=False, is_safe=True)

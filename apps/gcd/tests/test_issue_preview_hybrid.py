@@ -260,5 +260,6 @@ def test_issue_display_limit_is_separate_from_credit_probe_limit(
     else:
         assert response.status_code == 200
         assert b'limit the search range' in response.content
+        assert b'Return to Advanced Query</a>' in response.content
         assert reverse('advanced_search_preview').encode() in response.content
         assert 'table' not in response.context and 'page' not in response.context
