@@ -404,6 +404,22 @@ def get_character_relation_revision_form(revision=None, user=None):
         choices = combine_reverse_relations(choices, additional_choices)
         relation_type = forms.ChoiceField(choices=choices)
 
+        def __init__(self, *args, **kwargs):
+            """Leave the language of Character A out of the language box.
+
+            Character B is in another language only for "republished as"
+            and "originally published as", the relations the box is for;
+            the only language left is chosen already.
+            """
+            super(RuntimeCharacterRelationRevisionForm,
+                  self).__init__(*args, **kwargs)
+            language = self['language_code'].value()
+            if language:
+                field = self.fields['to_character_language']
+                field.queryset = field.queryset.exclude(code=language)
+                if field.queryset.count() == 1:
+                    field.initial = field.queryset.get().code
+
         def as_table(self):
             # if not user or user.indexer.show_wiki_links:
             # _set_help_labels(self, CREATOR_RELATION_HELP_LINKS)
@@ -437,7 +453,8 @@ class CharacterRelationRevisionForm(forms.ModelForm):
         required=False,
         empty_label='All languages',
         label='Language of B',
-        help_text='Character B lists only the characters of this language.'
+        help_text='For "republished as" and "originally published as", '
+                  'Character B lists only the characters of this language.'
     )
 
     to_character = forms.ModelChoiceField(

@@ -10,7 +10,8 @@ import pytest
 from django.urls import reverse
 
 from apps.gcd.models import Character
-from apps.oi.forms.character import CharacterRelationRevisionForm
+from apps.oi.forms.character import (CharacterRelationRevisionForm,
+                                     get_character_relation_revision_form)
 from apps.stddata.models import Language
 
 NAME = 'Test Hero'
@@ -117,3 +118,28 @@ def test_language_box_offers_the_languages_of_characters(heroes):
     assert list(form.fields).index('to_character_language') == \
         list(form.fields).index('to_character') - 1
     assert forwarded == [('to_character_language', 'language')]
+
+
+def test_language_box_leaves_out_the_language_of_a(heroes):
+    """Opened from an English character, the box leaves out English.
+
+    Character B is in another language only for "republished as" and
+    "originally published as", the relations the box is for.
+    """
+    form = get_character_relation_revision_form()(
+      initial={'language_code': 'en'})
+    field = form.fields['to_character_language']
+
+    assert [str(value) for value, label in field.choices] == ['', 'de', 'it']
+    assert field.initial is None
+
+
+def test_language_box_chooses_the_only_other_language(heroes):
+    """With one other language left, the box has it chosen already."""
+    Character.objects.filter(language__code='it').delete()
+    form = get_character_relation_revision_form()(
+      initial={'language_code': 'en'})
+    field = form.fields['to_character_language']
+
+    assert [str(value) for value, label in field.choices] == ['', 'de']
+    assert field.initial == 'de'
