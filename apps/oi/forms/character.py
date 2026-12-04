@@ -408,8 +408,9 @@ def get_character_relation_revision_form(revision=None, user=None):
             """Leave the language of Character A out of the language box.
 
             Character B is in another language only for "republished as"
-            and "originally published as", the relations the box is for;
-            the only language left is chosen already.
+            and "originally published as", the relations the box is for.
+            Nothing is chosen for the user: with another relation type a
+            chosen language would leave Character B empty.
             """
             super(RuntimeCharacterRelationRevisionForm,
                   self).__init__(*args, **kwargs)
@@ -417,8 +418,6 @@ def get_character_relation_revision_form(revision=None, user=None):
             if language:
                 field = self.fields['to_character_language']
                 field.queryset = field.queryset.exclude(code=language)
-                if field.queryset.count() == 1:
-                    field.initial = field.queryset.get().code
 
         def as_table(self):
             # if not user or user.indexer.show_wiki_links:
