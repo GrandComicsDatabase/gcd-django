@@ -57,9 +57,7 @@ RQ_QUEUES['default'].update({  # noqa: F405
 if USE_ELASTICSEARCH:
     if 'django_rq' not in INSTALLED_APPS:  # noqa: F405
         INSTALLED_APPS += ('django_rq',)  # noqa: F405
-    HAYSTACK_SIGNAL_PROCESSOR = (
-        'haystack_rqueue.signals.RQueueSignalProcessor'
-    )
+    HAYSTACK_SIGNAL_PROCESSOR = 'apps.gcd.search_signals.RQueueSignalProcessor'
 
 SILENCED_SYSTEM_CHECKS = [
     'django_recaptcha.recaptcha_test_key_error',
