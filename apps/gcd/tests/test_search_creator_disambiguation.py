@@ -3,7 +3,8 @@
 import pytest
 from django.urls import reverse
 
-from apps.gcd.models.creator import Creator, CreatorNameDetail
+from apps.gcd.models.creator import (Creator, CreatorBaseTable,
+                                     CreatorNameDetail, CreatorSearchTable)
 from apps.stddata.models import Date, Script
 
 NAME = 'Test Person A'
@@ -70,3 +71,15 @@ def test_the_disambiguation_is_escaped(client, db):
 
     assert '[&lt;b&gt;marked&lt;/b&gt;]' in page
     assert '<b>marked</b>' not in page
+
+
+def test_only_the_search_table_adds_the_disambiguation(twins):
+    """The shared base table keeps the plain name and no extra hook."""
+    marked = twins[1]
+
+    link = CreatorBaseTable([]).render_creator(marked)
+
+    assert '>%s (b. 1915)</a>' % NAME in link
+    assert MARK not in link
+    assert not hasattr(CreatorBaseTable, 'creator_descriptor')
+    assert 'render_creator' in vars(CreatorSearchTable)
