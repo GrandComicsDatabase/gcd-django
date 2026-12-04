@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """Tests of giving a creator name to another creator, through the views."""
 
+import json
 import re
 from unittest.mock import patch
 
@@ -337,6 +338,24 @@ def test_the_list_of_creators_tells_namesakes_apart(client, creators, editor):
                          {'q': 'Right'}).json()['results']
 
     assert [result['text'] for result in results] == ['Right Creator [inker]']
+
+
+@pytest.mark.django_db
+def test_the_list_of_creators_leaves_out_the_present_one(client, creators,
+                                                         editor):
+    """The form sends the creator who has the name; the list omits it."""
+    wrong, right = creators
+    name = _other_name(wrong)
+
+    html = client.get(_url(name)).content.decode()
+    results = client.get(reverse('creator_autocomplete'), {
+      'q': 'Creator',
+      'forward': json.dumps({'exclude_creator': str(wrong.id)})},
+    ).json()['results']
+
+    assert ('{"type": "const", "val": %d, "dst": "exclude_creator"}'
+            % wrong.id) in html
+    assert [result['id'] for result in results] == [str(right.id)]
 
 
 @pytest.mark.django_db

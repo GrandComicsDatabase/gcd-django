@@ -957,6 +957,10 @@ class CreatorAutocomplete(LoginRequiredMixin,
                           autocomplete.Select2QuerySetView):
     def get_queryset(self):
         qs = Creator.objects.filter(deleted=False).select_related('birth_date')
+        # A form can leave out one creator, e.g. the present one.
+        exclude_creator = self.forwarded.get('exclude_creator', None)
+        if exclude_creator:
+            qs = qs.exclude(id=exclude_creator)
 
         qs = _filter_and_sort(qs, self.q, field='gcd_official_name')
 

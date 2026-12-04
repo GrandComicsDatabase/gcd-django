@@ -5,7 +5,7 @@ from django import forms
 from django.forms.models import inlineformset_factory
 from django.forms.widgets import HiddenInput
 
-from dal import autocomplete
+from dal import autocomplete, forward
 
 from crispy_forms.helper import FormHelper
 from crispy_forms.layout import Layout, Field
@@ -103,6 +103,11 @@ class MoveCreatorNameForm(forms.Form):
         # disambiguation.
         self.fields['creator'].label_from_instance = \
             Creator.search_result_name
+        # The list leaves out the creator who has the name already; the
+        # creator page makes the form without a name, for its scripts.
+        if name is not None:
+            self.fields['creator'].widget.forward = [
+              forward.Const(name.creator_id, 'exclude_creator')]
 
     def clean_creator(self):
         """Refuse the present creator, one being deleted, one with the name."""
