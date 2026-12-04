@@ -35,6 +35,11 @@ CACHES = {
 }
 
 EMAIL_BACKEND = 'django.core.mail.backends.console.EmailBackend'
+
+# The development and CI sites run over plain http, also with DEBUG off.
+SESSION_COOKIE_SECURE = False
+CSRF_COOKIE_SECURE = False
+
 FAKE_IMAGES = True
 USE_ELASTICSEARCH = environ.get('USE_ELASTICSEARCH', 'false').lower() in {
     '1', 'true', 'yes', 'on'
