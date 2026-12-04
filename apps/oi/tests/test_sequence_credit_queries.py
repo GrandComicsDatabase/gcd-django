@@ -35,7 +35,9 @@ CREDIT_TABLES = ('oi_story_credit_revision', 'gcd_creator_name_detail',
 CREDIT_LABELS = ('script', 'pencils', 'inks', 'colors', 'letters',
                  'editing')
 ROW_MARKS = ('added', 'changed', 'deleted')
-STATUS = re.compile(r'^\[[A-Z ]*\]$')
+# the inline sequence list of the edit page names the column before the
+# status cell, for small screens
+STATUS = re.compile(r'^(?:Creators )?(\[[A-Z ]*\])$')
 CHANGES = re.compile(r'There are\s+(<u>no</u>\s+)?changes\s+to this (\w+)')
 
 
@@ -85,7 +87,8 @@ def _credit_cells(response):
     for row in parser.rows:
         if len(row) > 1 and row[1].lower().rstrip(':') in CREDIT_LABELS:
             cells.append(tuple(row))
-        cells.extend(cell for cell in row[1:] if STATUS.match(cell))
+        cells.extend(match.group(1) for match in map(STATUS.match, row[1:])
+                     if match)
     cells.extend('%schanges to the %s' % ('no ' if no else '', what)
                  for no, what in CHANGES.findall(content))
     return cells
