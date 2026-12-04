@@ -294,19 +294,32 @@ class Brand(BasePublisher):
     generic = models.BooleanField(default=False)
     image_resources = GenericRelation(Image)
 
+    @staticmethod
+    def emblem_prefetch():
+        """
+        Return the prefetch of the image of each emblem of a list.
+
+        The emblems of a list that prefetches it show their images
+        without a query each.
+        """
+        return models.Prefetch(
+          'image_resources', to_attr='emblem_images',
+          queryset=Image.objects.filter(type__id=3, deleted=False))
+
     @property
     def emblem(self):
         """
         Return the image of the emblem, or None.
 
-        The images come from image_resources, so the emblems of a list
-        that prefetches them show their images without a query each.
+        From the prefetch of emblem_prefetch if the list has it, else
+        with a query that reads only that image.
         """
-        images = [image for image in self.image_resources.all()
-                  if image.type_id == 3 and not image.deleted]
-        if images:
-            return images[0]
-        return None
+        if hasattr(self, 'emblem_images'):
+            images = self.emblem_images
+        else:
+            images = self.image_resources.filter(type__id=3,
+                                                 deleted=False)[:1]
+        return images[0] if images else None
 
     def has_dependents(self):
         return bool(self.issue_count or

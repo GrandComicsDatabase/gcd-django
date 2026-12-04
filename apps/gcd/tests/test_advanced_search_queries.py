@@ -151,3 +151,35 @@ def test_an_emblem_has_its_current_image(db):
     assert [emblem.emblem for emblem in items] == expected
     assert [Brand.objects.get(id=emblem.id).emblem
             for emblem in items] == expected
+
+
+class _RowsRead:
+    """Record each query of the database with the rows it reads."""
+
+    def __init__(self):
+        """Start with no query."""
+        self.queries = []
+
+    def __call__(self, execute, sql, params, many, context):
+        """Run the query and keep its text and its number of rows."""
+        result = execute(sql, params, many, context)
+        self.queries.append((sql, context['cursor'].rowcount))
+        return result
+
+
+def test_a_page_without_the_search_reads_only_the_emblem(client, db):
+    """The page of an emblem reads its image, not the replaced ones."""
+    emblem = Brand.objects.create(name='%s 1' % NAME, year_began=1961)
+    for _number in range(3):
+        _image(emblem, deleted=True)
+    _image(emblem)
+    rows_read = _RowsRead()
+
+    with connection.execute_wrapper(rows_read):
+        response = client.get(emblem.get_absolute_url())
+
+    assert response.status_code == 200
+    images = [rows for sql, rows in rows_read.queries
+              if 'FROM `gcd_image` ' in sql]
+    assert images
+    assert images == [1] * len(images)

@@ -1451,7 +1451,7 @@ def do_advanced_search(request):
         if query:
             filter = filter.filter(query)
         items = filter.order_by(*terms).prefetch_related(
-          'group__parent__country', 'image_resources').distinct()
+          'group__parent__country', Brand.emblem_prefetch()).distinct()
 
     elif data['target'] == 'indicia_publisher':
         filter = IndiciaPublisher.objects.exclude(deleted=True)
