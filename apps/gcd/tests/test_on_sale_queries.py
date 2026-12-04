@@ -1,8 +1,9 @@
 # -*- coding: utf-8 -*-
 """
-The weekly and monthly on-sale lists run as many queries for a page of many
-issues as for a page of few, and still show the cover, the publisher, the
-code number, the cover credits and the longest comic story of each row.
+The weekly and monthly on-sale lists, and the other lists of their table,
+run as many queries for a page of many issues as for a page of few, and
+still show the cover, the publisher, the code number, the cover credits
+and the longest comic story of each row.
 """
 import re
 from decimal import Decimal
@@ -19,6 +20,7 @@ from apps.gcd.models import (CreditType, Issue, Publisher, Series, Story,
 from apps.gcd.models.cover import Cover
 from apps.gcd.models.creator import (Creator, CreatorNameDetail,
                                      CreatorSignature, NameType, NAME_TYPES)
+from apps.gcd.models.feature import Feature, FeatureNameDetail, FeatureType
 from apps.gcd.models.image import Image
 from apps.gcd.models.issue import CodeNumberType, PublisherCodeNumber
 from apps.indexer.models import Indexer
@@ -101,23 +103,23 @@ def _story(catalog, issue, number, kind, pages):
     return story
 
 
-def _add_issues(catalog, count):
+def _add_issues(catalog, count, in_series=None):
     """
-    Create count issues on sale in week 10 of 2020, each in its own series,
-    with a cover, a code number, a cover sequence and two comic stories,
-    and two variants without sequences: one with the cover of its issue,
-    one with its own cover.
+    Create count issues on sale in week 10 of 2020, each in its own series
+    or all in in_series, with a cover, a code number, a cover sequence and
+    two comic stories, and two variants without sequences: one with the
+    cover of its issue, one with its own cover.
     """
-    first = Series.objects.count()
+    first = Issue.objects.count()
     for n in range(first, first + count):
-        series = Series.objects.create(
+        series = in_series or Series.objects.create(
             name='Series %d' % n, sort_name='Series %d' % n,
             year_began=2020, country=catalog['country'],
             language=catalog['language'], publisher=catalog['publisher'],
             is_comics_publication=True, has_gallery=True,
             publication_dates='2020')
         issue = Issue.objects.create(
-            number=str(n), series=series, sort_code=1,
+            number=str(n), series=series, sort_code=3 * n + 1,
             publication_date='March 2020', key_date='2020-03-00',
             on_sale_date='2020-03-04', page_count=Decimal('32'))
         Cover.objects.create(issue=issue)
@@ -126,7 +128,7 @@ def _add_issues(catalog, count):
         _story(catalog, issue, 0, 'cover', 1)
         _story(catalog, issue, 1, 'comic_story', 20)
         _story(catalog, issue, 2, 'comic_story', 10)
-        for sort_code, status in [(2, 1), (3, 3)]:
+        for sort_code, status in [(3 * n + 2, 1), (3 * n + 3, 3)]:
             variant = Issue.objects.create(
                 number=str(n), series=series, sort_code=sort_code,
                 variant_of=issue, variant_name='Variant %d' % status,
@@ -277,3 +279,109 @@ def test_longest_story_tie_goes_to_sequence_order(client, catalog, name,
                    for row in rows) == 3
         assert not any('href="%s"' % other.get_absolute_url() in row
                        for row in rows)
+
+
+OVERVIEWS = ['series_overview', 'creator_overview', 'feature_overview',
+             'publisher_monthly_issues_on_sale']
+
+
+@pytest.mark.parametrize('name', OVERVIEWS)
+def test_overview_queries_do_not_grow_with_the_rows(client, catalog, name):
+    """
+    The other lists of the table, the overviews of a series, a creator
+    and a feature and the issues of a publisher in a month, run as many
+    queries for four issues as for two, and show the longest comic story
+    of each issue.
+    """
+    series = Series.objects.create(
+        name='Test Series', sort_name='Test Series', year_began=2020,
+        country=catalog['country'], language=catalog['language'],
+        publisher=catalog['publisher'], is_comics_publication=True,
+        has_gallery=True, publication_dates='2020')
+    feature = Feature.objects.create(
+        name='Test Feature', sort_name='Test Feature', genre='',
+        language=catalog['language'], description='', notes='',
+        feature_type=FeatureType.objects.get_or_create(
+          id=1, defaults={'name': 'character'})[0])
+    feature_name = FeatureNameDetail.objects.create(
+        feature=feature, name='Test Feature', sort_name='Test Feature',
+        is_official_name=True)
+    kwargs = {'series_overview': {'series_id': series.id},
+              'creator_overview': {'creator_id': catalog['name'].creator_id},
+              'feature_overview': {'feature_id': feature.id},
+              'publisher_monthly_issues_on_sale': {
+                'publisher_id': catalog['publisher'].id, 'year': 2020,
+                'month': 3}}[name]
+
+    def add_issues():
+        """Add two issues to the series, their stories of the feature."""
+        _add_issues(catalog, 2, series)
+        for story in Story.objects.filter(type=catalog['comic_story']):
+            story.feature_name.add(feature_name)
+
+    add_issues()
+    _get(client, name, kwargs)
+    response, few = _get(client, name, kwargs)
+    assert len(response.context['table'].rows) == 2
+
+    add_issues()
+    response, many = _get(client, name, kwargs)
+
+    assert len(response.context['table'].rows) == 4
+    assert many == few
+    for issue in Issue.objects.filter(variant_of=None):
+        longest = Story.objects.get(issue=issue, sequence_number=1)
+        assert longest.get_absolute_url() in response.content.decode()
+
+
+def _story_rows(client, name, kwargs):
+    """Return the rows that the list read from sequences and credits."""
+    _get(client, name, kwargs)
+    rows = []
+
+    def count_rows(execute, sql, params, many, context):
+        """Count the rows of the queries on sequences and credits."""
+        result = execute(sql, params, many, context)
+        if re.search(r'FROM `gcd_story(_credit)?`', sql):
+            rows.append(context['cursor'].rowcount)
+        return result
+
+    with connection.execute_wrapper(count_rows):
+        response = client.get(reverse(name, kwargs=kwargs))
+    assert response.status_code == 200
+    return sum(rows)
+
+
+@pytest.mark.parametrize('name, kwargs', PAGES)
+def test_only_the_shown_story_is_read(client, catalog, name, kwargs):
+    """
+    The lists read as many rows of sequences and credits for issues of
+    eight comic stories as for issues of two: the longest comic story of
+    each row, not all the comic stories of its issue.
+    """
+    _add_issues(catalog, 2)
+    few = _story_rows(client, name, kwargs)
+    for issue in Issue.objects.filter(variant_of=None):
+        for number in range(3, 9):
+            _story(catalog, issue, number, 'comic_story', 5)
+
+    assert _story_rows(client, name, kwargs) == few
+
+
+@pytest.mark.parametrize('name, kwargs', PAGES)
+def test_export_has_the_longest_story_of_each_row(client, catalog, name,
+                                                  kwargs):
+    """
+    An export of a list has all its rows, each with its longest comic
+    story, a variant without one with that of its base issue.
+    """
+    client.force_login(User.objects.create_user('on_sale_exporter'))
+    _add_issues(catalog, 2)
+    response = client.get(reverse(name, kwargs=kwargs), {'_export': 'csv'})
+
+    assert response.status_code == 200
+    export = response.content.decode()
+    assert len(export.splitlines()) == 7
+    for issue in Issue.objects.filter(variant_of=None):
+        assert export.count('Story %s 1' % issue.number) == 3
+        assert 'Story %s 2' % issue.number not in export
