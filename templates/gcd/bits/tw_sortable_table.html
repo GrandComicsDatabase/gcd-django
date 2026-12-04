@@ -1,14 +1,37 @@
 {% load django_tables2 %}
 {% load i18n %}
+{% load static %}
+{% load compress %}
 
 <div class="sm:justify-center"> 
     {% block table %}
+  {% if table.context.multiple_selects %}
+  {% url 'process_multiple_selects' table.context.select_key as select_url %}
+  <form action="{{ select_url }}" method="POST">
+    {% csrf_token %}
+    <div class="flex items-center">
+      <button class="btn-blue-editing" type="submit" name="search_select">
+        Select Checked
+      </button>
+      Note that you can use click and shift-click to select ranges.
+    </div>
+  {% endif %}
   <table class="border" {% if table.attrs %} {{ table.attrs.as_html }}{% endif %} >
     {% block table.thead %}
     {% if table.show_header %}
     <thead class="sortable_heading {% if not table.not_sticky %}md:sticky{% endif %}">
       <tr>
-        {% if table.context.select_key %}
+        {% if table.context.multiple_selects %}
+        <th>
+          <span>Selection</span>
+          <a href="#" id="select_all" class="hidden">
+            <button class="btn-blue-editing" type="button">Select All</button>
+          </a>
+          <a href="#" id="select_none" class="hidden">
+            <button class="btn-blue-editing" type="button">Select None</button>
+          </a>
+        </th>
+        {% elif table.context.select_key %}
         <th> Selection </th>
         {% endif %}
         {% for column in table.columns %}
@@ -37,7 +60,13 @@
         {% for row in table.paginated_rows %}
         {% block table.tbody.row %}
         <tr>
-            {% if table.context.select_key %}
+            {% if table.context.multiple_selects %}
+            <td>
+              <input type="checkbox" name="object_choice"
+                value="{{ table.context.select_target }}_{{ row.record.id }}"
+                {% if table.context.all_pre_selected %}checked{% endif %}>
+            </td>
+            {% elif table.context.select_key %}
             <td>
               <form action="{% url 'select_object' select_key=table.context.select_key %}" method="POST">
               {% csrf_token %}
@@ -83,6 +112,13 @@
     {% endif %}
     {% endblock table.tfoot %}
   </table>
+  {% if table.context.multiple_selects %}
+  </form>
+  {% include "oi/bits/jquery.html" %}
+  {% compress js %}
+  <script src="{% static 'js/select_utils.js' %}"></script>
+  {% endcompress %}
+  {% endif %}
 {% endblock table %}
 {% if table.context.json_download_url %}
   <div class="flex items-center">
@@ -97,9 +133,13 @@
   </div>
 {% else %}
   {% if not table.no_export %}
+    {% if not request.user.is_authenticated %}
+    Login required to download the shown data or the raw database fields for the shown objects  as JSON/YAML file.
+    {% else %}
   <p>Download the shown data as <a href="{% export_url "csv" %}"><code>.csv</code></a> or <a href="{% export_url "json" %}"><code>.json</code></a>.<br>
-    {% if not table.no_raw_export %}
+      {% if not table.no_raw_export %}
   Download the raw database fields for the shown objects as <a href="{% export_url "db_csv" %}"><code>.csv</code></a> or <a href="{% export_url "db_json" %}"><code>.json</code></a>. Technical note, this download does include only the IDs of foreign keys and contains no many-to-many relationships.  </p>
+      {% endif %}
     {% endif %}
   {% endif %}
 {% endif %}

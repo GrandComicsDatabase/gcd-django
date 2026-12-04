@@ -28,6 +28,7 @@ from django.contrib.auth import update_session_auth_hash
 from django.utils.safestring import mark_safe
 from django.utils.html import conditional_escape as esc
 from django.utils.translation import gettext as _
+from django.views.decorators.debug import sensitive_post_parameters
 
 from django_contact_form.views import ContactFormView
 
@@ -117,6 +118,7 @@ def error_view(request, error_text=''):
     return render(request, 'indexer/error.html', {'error_text': error_text})
 
 
+@sensitive_post_parameters('password')
 def login(request, template_name, landing_view='default_profile'):
     """
     Do some pre-checking before handing off to the standard login view.
@@ -189,6 +191,7 @@ def logout(request):
                         'Cannot logout because you are not logged in.')
 
 
+@sensitive_post_parameters('password', 'confirm_password')
 def register(request):
     """
     Handle the registration form.
@@ -382,7 +385,7 @@ Mentor this indexer: %s
                ', '.join([lang.name for lang in indexer.languages.all()]),
                indexer.interests,
                indexer.from_where,
-               'http://' + request.get_host() +
+               'https://' + request.get_host() +
                urlresolvers.reverse('mentor',
                                     kwargs={'user_id': indexer.user.id}))
 
@@ -503,6 +506,8 @@ thanks,
           'this was done in error.')
 
 
+@sensitive_post_parameters('old_password', 'new_password',
+                           'confirm_new_password')
 def profile(request, user_id=None, edit=False):
     """
     View method to display (with this method) or edit (using the
@@ -642,16 +647,13 @@ def mentor(request, user_id):
 
     user = get_object_or_404(User, id=user_id)
     indexer = user.indexer
-    if request.method == 'POST' and indexer.mentor is None:
-        indexer.mentor = request.user
-        indexer.save()
+    # One statement, so that of two editors only one becomes the mentor,
+    # and only of an indexer who is still new.
+    if request.method == 'POST' and Indexer.objects.filter(
+      is_new=True,
+      id=indexer.id, mentor__isnull=True).update(mentor=request.user):
         pending = user.changesets.filter(state=states.PENDING)
-        for changeset in pending.all():
-            try:
-                changeset.assign(approver=request.user, notes='')
-            except ValueError:
-                # Someone is already mentoring. Unlikely, and just let it go.
-                pass
+        indexer.assign_pending_changes(request.user)
 
         if pending.count():
             return HttpResponseRedirect(urlresolvers.reverse('reviewing'))
@@ -660,7 +662,8 @@ def mentor(request, user_id):
         if 'HTTP_REFERER' in request.META:
             return HttpResponseRedirect(request.META['HTTP_REFERER'])
 
-    return render(request, 'indexer/mentor.html', {'user': user,
+    indexer.refresh_from_db()
+    return render(request, 'indexer/mentor.html', {'profile_user': user,
                                                    'indexer': indexer})
 
 
