@@ -1,7 +1,9 @@
 """IMPs for a question mark in a credit field of a sequence."""
 
 import pytest
+from django.db import connection
 from django.test import RequestFactory
+from django.test.utils import CaptureQueriesContext
 
 from apps.gcd.models import (
     CREDIT_TYPES, Creator, CreatorNameDetail, CreditType, StoryCredit)
@@ -23,8 +25,8 @@ def _creator_name():
     creator = Creator.objects.create(
       gcd_official_name='Test Creator', birth_province='', birth_city='',
       death_province='', death_city='', bio='', notes='')
-    script = Script.objects.create(code='Tst', number=999,
-                                   name='Test Script')
+    script = Script.objects.get_or_create(code='Tst', number=999,
+                                          name='Test Script')[0]
     return CreatorNameDetail.objects.create(
       name='Test Creator', creator=creator, is_official_name=True,
       in_script=script)
@@ -86,6 +88,15 @@ def _save_credit_form(story_revision, credit_type_id):
     data[prefix + '-0-credit_type'] = str(credit_type_id)
     request = RequestFactory().post('/', data)
     story_revision.process_extra_forms(story_revision.extra_forms(request))
+
+
+def _queries_of_imps(story_revision, field, value):
+    """Return the number of queries of the IMPs with field set to value."""
+    setattr(story_revision, field, value)
+    story_revision.save()
+    with CaptureQueriesContext(connection) as queries:
+        story_revision.calculate_imps()
+    return len(queries)
 
 
 def _imps_with(story_revision, field, value):
@@ -158,3 +169,19 @@ def test_question_mark_next_to_combined_credit_type_scores(
       credit_type_id=credit_type_id).exists()
     assert _imps_with(rev, field, '?') == \
         _imps_with(rev, field, 'Some Artist')
+
+
+@pytest.mark.django_db
+def test_question_mark_check_queries_do_not_grow_with_credits(
+        any_edit_story_rev):
+    """A "?" next to ten credits of its type costs the queries of one."""
+    rev = any_edit_story_rev
+    _keep_credit(rev, 'script')
+    _queries_of_imps(rev, 'script', '?')  # fills the caches of the objects
+    one = _queries_of_imps(rev, 'script', '?')
+    for _ in range(9):
+        _keep_credit(rev, 'script')
+
+    ten = _queries_of_imps(rev, 'script', '?')
+    assert ten == one, '%d queries with ten credits, %d with one' % (
+        ten, one)

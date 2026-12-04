@@ -7165,16 +7165,21 @@ class StoryRevision(Revision):
         """Return whether a StoryCredit of the credit type changed.
 
         A credit that had the type in its previous revision counts too,
-        so one given another type is a change of the type it had.
+        so one given another type is a change of the type it had. The
+        credits and their previous revisions come in one query, whatever
+        their number.
         """
         type_id = CREDIT_TYPES[credit_type]
-        for credit in self.story_credit_revisions.all():
-            previous = credit.previous()
-            if type_id in (credit.credit_type_id,
-                           previous and previous.credit_type_id):
-                credit.compare_changes()
-                if credit.is_changed:
-                    return True
+        credits = self.story_credit_revisions.filter(
+          models.Q(credit_type_id=type_id) |
+          models.Q(previous_revision__credit_type_id=type_id)
+        ).select_related(
+          'creator', 'credit_type', 'signature', 'previous_revision__creator',
+          'previous_revision__credit_type', 'previous_revision__signature')
+        for credit in credits:
+            credit.compare_changes(credit.previous_revision)
+            if credit.is_changed:
+                return True
         return False
 
     # we need two checks if relevant reprint revisions exist:
