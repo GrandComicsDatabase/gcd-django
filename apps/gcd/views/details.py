@@ -9,7 +9,8 @@ from operator import attrgetter
 from random import randint, choice
 
 from django.db.models import F, Q, Min, Count, Sum, Case, When, Value, \
-                             OuterRef, Subquery
+                             OuterRef, Subquery, Prefetch, \
+                             prefetch_related_objects
 from django.db.models.functions import Coalesce
 from django.conf import settings
 import django.urls as urlresolvers
@@ -84,7 +85,7 @@ from apps.gcd.models.issue import IssueTable, BrandGroupIssueTable, \
                                   IssueCoverTable, \
                                   IssueCoverPublisherTable, \
                                   PublisherIssueCoverTable, \
-                                  DailyChangesIssueTable
+                                  DailyChangesIssueTable, PublisherCodeNumber
 from apps.gcd.models.publisher import BrandEmblemPublisherTable, \
                                       BrandGroupPublisherTable, \
                                       IndiciaPublisherPublisherTable, \
@@ -2243,11 +2244,28 @@ def show_series(request, series, preview=False):
                              filter=Q(image_resources__deleted=False)))\
                    .order_by('sort_code')
 
+    index_status_issues = series.active_base_issues()
+    if not preview:
+        # Keep every model instance: the same Issue can appear as a
+        # separate instance in each of the three status tables.
+        issue_rows = list(index_status_issues) + list(images)
+        issue_rows.extend(scan.issue if isinstance(scan, Cover) else scan
+                          for scan in scans)
+        publisher_codes = PublisherCodeNumber.objects.filter(
+            number_type_id=1, deleted=False,
+        ).only('issue_id', 'number')
+        prefetch_related_objects(
+            issue_rows,
+            Prefetch('code_number', queryset=publisher_codes,
+                     to_attr='_series_detail_publisher_codes'),
+        )
+
     return render(
       request, 'gcd/details/tw_series.html',
       {
         'series': series,
         'scans': scans,
+        'index_status_issues': index_status_issues,
         'image_resources': images,
         'image_tag': image_tag,
         'image_issue': issue,
