@@ -61,6 +61,7 @@ from apps.gcd.views.details import (  # noqa: F401
 
 from apps.gcd.views.covers import get_image_tag, get_image_tags_per_issue
 from apps.gcd.views.search import do_advanced_search, used_search
+from apps.gcd.templatetags.credits import format_page_count
 from apps.gcd.models.cover import ZOOM_LARGE, ZOOM_MEDIUM
 from apps.gcd.models.reprint import INTERNAL_REPRINT_ERROR, \
                                     validate_reprint_issue_ids
@@ -385,11 +386,12 @@ def validate_changeset_revisions(changeset, request):
            not issue.page_count_uncertain and \
            page_count_sum > issue.page_count and not page_count_uncertain:
             invalid.append((issue,
-                            ['Sum of the page count of all sequences is %d, '
-                             'which exceeds the issue page count of %d. In '
+                            ['Sum of the page count of all sequences is %s, '
+                             'which exceeds the issue page count of %s. In '
                              'doubt, flag page count uncertain for the '
                              'issue or at least one of the sequences.'
-                             % (page_count_sum, issue.page_count)]))
+                             % (format_page_count(page_count_sum),
+                                format_page_count(issue.page_count))]))
     return invalid
 
 
@@ -1278,11 +1280,12 @@ def assign(request, id):
               changeset.approver.indexer,
               redirect=False)
 
-    # One statement, so that of two editors only one becomes the mentor.
+    # One statement, so that of two editors only one becomes the mentor,
+    # and only of an indexer who is still new.
     if changeset.indexer.indexer.is_new and \
        changeset.change_type is not CTYPES['cover'] and \
        Indexer.objects.filter(id=changeset.indexer.indexer.id,
-                              mentor__isnull=True) \
+                              mentor__isnull=True, is_new=True) \
               .update(mentor=request.user):
         changeset.indexer.indexer.assign_pending_changes(request.user)
 
@@ -1396,13 +1399,14 @@ def discuss(request, id):
           request,
           'Only EDITING OR REVIEWING changes can be put into discussion.')
 
-    comment_text = request.POST['comments'].strip()
+    comment_text = request.POST.get('comments', '').strip()
+    if not comment_text:
+        return render_error(
+          request, 'A comment is required to put a change into discussion.')
+
     changeset.discuss(commenter=request.user, notes=comment_text)
 
-    if comment_text:
-        email_comments = ' with the comment:\n"%s"' % comment_text
-    else:
-        email_comments = '.'
+    email_comments = ' with the comment:\n"%s"' % comment_text
 
     if request.user == changeset.indexer:
         action_by = 'indexer %s' % str(changeset.indexer.indexer)
@@ -1433,11 +1437,8 @@ thanks,
        settings.SITE_NAME,
        settings.SITE_URL)
 
-    if comment_text:
-        subject = 'GCD change put into discussion with a comment'
-        send_comment_observer(request, changeset, comment_text)
-    else:
-        subject = 'GCD change put into discussion'
+    subject = 'GCD change put into discussion with a comment'
+    send_comment_observer(request, changeset, comment_text)
 
     if request.user == changeset.indexer:
         changeset.approver.email_user(subject, email_body,
@@ -2550,45 +2551,40 @@ def add_series(request, publisher_id):
         return render_error(request, REACHED_CHANGE_LIMIT)
 
     # Process add form if this is a POST.
-    try:
-        publisher = Publisher.objects.get(id=publisher_id)
-        if publisher.deleted or publisher.pending_deletion():
-            return render_error(
-              request, 'Cannot add series '
-              'since "%s" is deleted or pending deletion.' % publisher)
-
-        if request.method != 'POST':
-            initial = {}
-            initial['country'] = publisher.country.id
-            # TODO: make these using same code as get_blank_values
-            initial['has_barcode'] = True
-            initial['has_isbn'] = True
-            initial['is_comics_publication'] = True
-            form = get_series_revision_form(publisher,
-                                            user=request.user)(initial=initial)
-            return _display_add_series_form(request, publisher, form)
-
-        if 'cancel' in request.POST:
-            return HttpResponseRedirect(urlresolvers.reverse(
-              'show_publisher',
-              kwargs={'publisher_id': publisher_id}))
-
-        form = get_series_revision_form(publisher,
-                                        user=request.user)(request.POST)
-        if not form.is_valid():
-            return _display_add_series_form(request, publisher, form)
-
-        changeset = Changeset(indexer=request.user, state=states.OPEN,
-                              change_type=CTYPES['series'])
-        changeset.save()
-        revision = form.save(commit=False)
-        revision.save_added_revision(changeset=changeset,
-                                     publisher=publisher)
-        return submit(request, changeset.id)
-
-    except (Publisher.DoesNotExist, Publisher.MultipleObjectsReturned):
+    publisher = get_object_or_404(Publisher, id=publisher_id)
+    if publisher.deleted or publisher.pending_deletion():
         return render_error(
-          request, 'Could not find publisher for id ' + publisher_id)
+          request, 'Cannot add series '
+          'since "%s" is deleted or pending deletion.' % publisher)
+
+    if request.method != 'POST':
+        initial = {}
+        initial['country'] = publisher.country.id
+        # TODO: make these using same code as get_blank_values
+        initial['has_barcode'] = True
+        initial['has_isbn'] = True
+        initial['is_comics_publication'] = True
+        form = get_series_revision_form(publisher,
+                                        user=request.user)(initial=initial)
+        return _display_add_series_form(request, publisher, form)
+
+    if 'cancel' in request.POST:
+        return HttpResponseRedirect(urlresolvers.reverse(
+          'show_publisher',
+          kwargs={'publisher_id': publisher_id}))
+
+    form = get_series_revision_form(publisher,
+                                    user=request.user)(request.POST)
+    if not form.is_valid():
+        return _display_add_series_form(request, publisher, form)
+
+    changeset = Changeset(indexer=request.user, state=states.OPEN,
+                          change_type=CTYPES['series'])
+    changeset.save()
+    revision = form.save(commit=False)
+    revision.save_added_revision(changeset=changeset,
+                                 publisher=publisher)
+    return submit(request, changeset.id)
 
 
 def _display_add_series_form(request, publisher, form):
@@ -3733,7 +3729,7 @@ def add_group_relation(request, group_id):
                        'group_relation',
                        initial=initial,
                        object_url=object_url,
-                       object_name='Relation with Character',
+                       object_name='Relation with Group',
                        cancel=cancel)
 
 
@@ -3792,9 +3788,10 @@ def add_story(request, issue_revision_id, changeset_id):
     if request.user != changeset.indexer:
         return render_error(
           request, 'Only the reservation holder may add stories.')
+    issue_revision = get_object_or_404(changeset.issuerevisions,
+                                       id=issue_revision_id)
     # check if this is a request to add a copy of a sequence
     if 'copy' in request.GET or 'copy_cover' in request.GET:
-        issue_revision = changeset.issuerevisions.get(id=issue_revision_id)
         seq = request.GET.get('added_sequence_number')
         initial = _get_initial_add_story_data(request, issue_revision, seq)
         if 'copy_cover' in request.GET:
@@ -3811,7 +3808,6 @@ def add_story(request, issue_revision_id, changeset_id):
 
     # Process add form if this is a POST.
     try:
-        issue_revision = changeset.issuerevisions.get(id=issue_revision_id)
         issue = issue_revision.issue
         if issue_revision.variant_of and \
            issue_revision.active_stories().count():
@@ -3934,11 +3930,6 @@ def add_story(request, issue_revision_id, changeset_id):
     except ViewTerminationError as vte:
         return vte.response
 
-    except (IssueRevision.DoesNotExist, IssueRevision.MultipleObjectsReturned):
-        return render_error(
-          request,
-          'Could not find issue revision for id ' + issue_revision_id)
-
 
 def _get_initial_add_story_data(request, issue_revision, seq):
     # First, if we have an integer sequence number, make certain it's
@@ -4035,10 +4026,12 @@ def copy_story_revision(request, issue_revision_id, changeset_id=None,
         story_revision = changeset.storyrevisions.get(id=story_revision_id)
         copy_credit_info = request.POST.get('copy_credit_info', False)
         copy_characters = request.POST.get('copy_characters', False)
+        omit_details = request.POST.get('omit_story_details', False)
         rev = StoryRevision.clone_revision(story_revision, changeset,
                                            issue_revision=issue_revision,
                                            copy_credit_info=copy_credit_info,
-                                           copy_characters=copy_characters)
+                                           copy_characters=copy_characters,
+                                           omit_story_details=omit_details)
 
         return HttpResponseRedirect(urlresolvers.reverse(
           'edit_revision', kwargs={'id': rev.id, 'model_name': 'story'}))
@@ -5056,6 +5049,7 @@ def _single_copy_context(request, issue_revision, story, position,
         'cover_plan': token, 'copy_plan_changed': changed,
         'copy_credit_info': 'copy_credit_info' in request.POST,
         'copy_characters': 'copy_characters' in request.POST,
+        'omit_story_details': 'omit_story_details' in request.POST,
     }
 
 
@@ -5242,7 +5236,8 @@ def copy_cached_sequences(request, data, select_key):
         story.id: {
             option: (str(story.id) in request.POST.getlist(option + '_ids')
                      if per_sequence else option in request.POST)
-            for option in ('copy_credit_info', 'copy_characters')
+            for option in ('copy_credit_info', 'copy_characters',
+                           'omit_story_details')
         }
         for story in stories
     }
@@ -5391,9 +5386,11 @@ def copy_sequence(request, issue_revision_id, story_id=None,
                                      sequence_number, placement, changed=True))
         copy_credit_info = request.POST.get('copy_credit_info', False)
         copy_characters = request.POST.get('copy_characters', False)
+        omit_details = request.POST.get('omit_story_details', False)
         story_revision = StoryRevision.copied_revision(
           story, issue_revision.changeset, issue_revision=issue_revision,
-          copy_credit_info=copy_credit_info, copy_characters=copy_characters)
+          copy_credit_info=copy_credit_info, copy_characters=copy_characters,
+          omit_story_details=omit_details)
         # sequence number should be determined in add_story
         # but this routine could be called differently as well
         if placement['cover_mode']:
@@ -6060,6 +6057,11 @@ def move_story_revision(request, id):
 
     if request.method != 'POST':
         return _cant_get(request)
+
+    if not story.moveable():
+        return render_error(
+          request, 'This sequence cannot be moved to the other issue.',
+          redirect=False)
 
     new_issue = story.changeset.issuerevisions.exclude(issue=story.issue).get()
     if _story_move_creates_internal_reprint(story, new_issue):
@@ -7406,6 +7408,9 @@ def compare(request, id):
     for revision_after in revisions_after:
         revision_after.compare_changes()
 
+    # the links to the pages of sequences keep the other parameters
+    query = request.GET.copy()
+    query.pop('page', None)
     response = oi_render(request, template,
                          {'changeset': changeset,
                           'revision': revision,
@@ -7422,6 +7427,7 @@ def compare(request, id):
                           'moved_issues': moved_issues,
                           'source_fields': ['source_description',
                                             'source_type'],
+                          'query_string': query.urlencode(),
                           'CTYPES': CTYPES},
                          )
     response['Cache-Control'] = "no-cache, no-store, max-age=0," \

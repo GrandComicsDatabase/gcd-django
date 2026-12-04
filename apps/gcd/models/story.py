@@ -940,6 +940,13 @@ class Story(GcdData):
                 fields=['deleted', 'modified', 'id'],
                 name='gcd_story_v2_modified_idx',
             ),
+            # Serves the longest_story_id subqueries (filter on issue,
+            # deleted and type, ORDER BY page_count DESC LIMIT 1), so MySQL
+            # does not fall back to a backward scan of the page_count index.
+            models.Index(
+                fields=['issue', 'deleted', 'type', 'page_count'],
+                name='gcd_story_issue_longest_idx',
+            ),
         ]
 
     # Core story fields.
@@ -1322,6 +1329,10 @@ class IssueColumn(tables.TemplateColumn):
                                        'sequence_number')
         return (query_set, True)
 
+    def render(self, record, **kwargs):
+        """Render the template with the issue of the sequence as record."""
+        return super().render(record=record.issue, **kwargs)
+
     def value(self, record):
         return str(record.issue)
 
@@ -1419,6 +1430,40 @@ class HaystackStoryTable(tables.Table):
                                      verbose_name='Publication Date',
                                      empty_values=('9999-99-99'))
 
+    def _story_queryset_for_page(self, queryset):
+        from .issue import PublisherCodeNumber
+
+        # Match Issue._descriptor_addon: only active type-1 codes count
+        # toward the exactly-one rule for the issue label.
+        publisher_codes = PublisherCodeNumber.objects.filter(
+            number_type_id=1, deleted=False,
+        ).only('issue_id', 'number')
+        return queryset.select_related(
+            'type', 'issue__series__publisher__country',
+        ).prefetch_related('feature_name', models.Prefetch(
+            'issue__code_number', queryset=publisher_codes,
+            to_attr='_story_search_publisher_codes',
+        ))
+
+    def before_render(self, request):
+        super().before_render(request)
+        if not hasattr(self, 'page'):
+            return
+        # Populate the existing hits after sorting and pagination. Export
+        # uses as_values() rather than this HTML rendering hook.
+        hits = [row.record for row in self.paginated_rows
+                if row.record.model is Story]
+        if not hits:
+            return
+        stories = self._story_queryset_for_page(
+            hits[0].searchindex.read_queryset(),
+        ).in_bulk([hit.pk for hit in hits])
+        stories_by_id = {str(pk): story for pk, story in stories.items()}
+        for hit in hits:
+            story = stories_by_id.get(str(hit.pk))
+            if story is not None:
+                hit.object = story
+
     def order_publisher(self, query_set, is_descending):
         direction = '-' if is_descending else ''
         query_set = query_set.order_by(direction +
@@ -1488,6 +1533,39 @@ class HaystackMatchedStoryTable(HaystackStoryTable):
     def __init__(self, *args, **kwargs):
         self.target = kwargs.pop('target')
         super(HaystackMatchedStoryTable, self).__init__(*args, **kwargs)
+
+    def _story_queryset_for_page(self, queryset):
+        queryset = super()._story_queryset_for_page(queryset)
+        any_credit = self.target.startswith('any:')
+        editor_search = self.target.startswith('editing_search:')
+        if any_credit:
+            credit_types = tuple(CREDIT_TYPES.values())
+        elif editor_search:
+            credit_types = (CREDIT_TYPES['editing'],)
+        elif self.target in CREDIT_TYPES:
+            credit_types = (CREDIT_TYPES[self.target],)
+        else:
+            return queryset
+
+        creator_fields = ('creator__creator', 'creator__type', 'creator__in_script')
+        story_credits = StoryCredit.objects.filter(
+            deleted=False, credit_type_id__in=credit_types,
+        ).select_related(*creator_fields, 'signature').order_by('pk')
+        # These filtered lists are only for the matched cell, not the
+        # regular related manager used by other renderers.
+        queryset = queryset.prefetch_related(models.Prefetch(
+            'credits', queryset=story_credits, to_attr='_matched_search_credits',
+        ))
+        if any_credit or editor_search:
+            from .issue import IssueCredit
+            issue_credits = IssueCredit.objects.filter(
+                deleted=False, credit_type_id=CREDIT_TYPES['editing'],
+            ).select_related(*creator_fields).order_by('pk')
+            queryset = queryset.prefetch_related(models.Prefetch(
+                'issue__credits', queryset=issue_credits,
+                to_attr='_matched_search_credits',
+            ))
+        return queryset
 
     def value_matched_search(self, record):
         # TODO refactor render_method to use for both, maybe with

@@ -4,7 +4,6 @@ runs in a thread with its own database connection, and they are lined
 up behind a row that the test holds, never by timed waits.
 """
 import threading
-import time
 from contextlib import contextmanager
 from datetime import timedelta
 from unittest import mock
@@ -12,7 +11,7 @@ from unittest import mock
 import pytest
 
 from django.contrib.auth.models import Permission, User
-from django.db import connection, connections, transaction
+from django.db import connections, transaction
 from django.test import Client
 from django.urls import reverse
 from django.utils import timezone
@@ -21,6 +20,7 @@ from apps.indexer.models import Indexer
 from apps.oi import states
 from apps.oi.models import (
     Changeset, PublisherRevision, CTYPES, _get_revision_lock)
+from apps.oi.tests.lock_waits import wait_for_lock_waits
 
 
 @pytest.mark.django_db(transaction=True)
@@ -164,6 +164,58 @@ def test_the_queue_keeps_an_existing_mentor(any_added_publisher, any_country):
 
 
 @pytest.mark.django_db
+def test_the_queue_makes_no_mentor_once_not_new(any_added_publisher,
+                                                any_country):
+    """
+    An indexer who stops being new after the queue has read them as new,
+    by another request, gets no mentor, and their changes stay pending.
+    """
+    mentee, changes = _new_indexer_with_pending('mentee', any_country)
+    assigned = _open_change(mentee, any_added_publisher)
+    Changeset.objects.filter(id=assigned.id).update(state=states.PENDING)
+    assign = Changeset.assign
+
+    def assign_then_not_new(changeset, *args, **kwargs):
+        """Read the indexer as new, then commit them as not new."""
+        if changeset.id == assigned.id:
+            assert changeset.indexer.indexer.is_new
+            Indexer.objects.filter(user=mentee).update(is_new=False)
+        return assign(changeset, *args, **kwargs)
+
+    with mock.patch.object(Changeset, 'assign', assign_then_not_new):
+        response = _client(_editor('editor', any_country)).post(
+          reverse('assign', kwargs={'id': assigned.id}), {'comments': ''})
+
+    assert response.status_code < 500
+    assert Indexer.objects.get(user=mentee).mentor is None
+    changes[0].refresh_from_db()
+    assert changes[0].state == states.PENDING
+
+
+@pytest.mark.django_db
+def test_the_mentor_page_makes_no_mentor_once_not_new(any_country):
+    """
+    An indexer who is no longer new when an editor sends the mentor
+    page, shown while they were new, gets no mentor, their changes stay
+    pending, and the page says that they need no mentor.
+    """
+    mentee, changes = _new_indexer_with_pending('mentee', any_country)
+    taking_on = _client(_editor('editor', any_country))
+    page = reverse('mentor', kwargs={'user_id': mentee.id})
+    assert b'Mentor this Indexer' in taking_on.get(page).content
+    Indexer.objects.filter(user=mentee).update(is_new=False)
+
+    response = taking_on.post(page, HTTP_REFERER=page)
+
+    assert Indexer.objects.get(user=mentee).mentor is None
+    for change in changes:
+        change.refresh_from_db()
+        assert change.state == states.PENDING
+    assert response.status_code == 200
+    assert b'This Indexer does not require a Mentor' in response.content
+
+
+@pytest.mark.django_db
 def test_a_change_no_longer_pending_is_left_alone(any_indexer, any_country):
     """A change that stopped being pending after the list is not assigned."""
     mentor = _editor('mentor', any_country)
@@ -250,7 +302,7 @@ def _behind_held_row(row, *calls):
     try:
         for thread in threads:
             thread.start()
-        _wait_for_lock_waits(type(row)._meta.db_table, len(calls))
+        wait_for_lock_waits(type(row)._meta.db_table, len(calls))
     finally:
         release.set()
         holder.join(30)
@@ -308,24 +360,3 @@ def _run(results, index, call):
         results[index] = error
     finally:
         connections.close_all()
-
-
-def _wait_for_lock_waits(table, count, timeout=30):
-    """
-    Wait until count transactions wait for a lock on a row of table, as
-    the server shows it.
-    """
-    end = time.monotonic() + timeout
-    with connection.cursor() as cursor:
-        while time.monotonic() < end:
-            cursor.execute(
-              'SELECT COUNT(*) FROM performance_schema.data_lock_waits w '
-              'JOIN performance_schema.data_locks l '
-              'ON l.ENGINE_LOCK_ID = w.REQUESTING_ENGINE_LOCK_ID '
-              'WHERE l.OBJECT_SCHEMA = DATABASE() AND l.OBJECT_NAME = %s',
-              [table])
-            if cursor.fetchone()[0] >= count:
-                return
-            time.sleep(0.05)
-    raise AssertionError('fewer than %d transactions wait for %s'
-                         % (count, table))
