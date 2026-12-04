@@ -1,6 +1,10 @@
 """The publication dates of a series come from its earliest and latest
 issue, by the year of the key dates."""
 import pytest
+from django.db import connection
+from django.test import RequestFactory
+from django.test.utils import CaptureQueriesContext
+from django_tables2 import RequestConfig
 
 from apps.stddata.models import Country, Language
 from apps.gcd.models import Publisher, Series, Issue
@@ -98,17 +102,36 @@ def test_publication_dates(publisher, name, path):
 
 
 @pytest.mark.parametrize('name, most', [
-    ('in order', 0), ('no key date', 0), ('current', 1), ('backwards', 2)])
+    ('in order', 0), ('no key date', 0), ('current', 1), ('backwards', 1)])
 def test_a_list_reads_issues_only_when_the_years_leave_room(
         publisher, django_assert_max_num_queries, name, most):
-    """A list row reads the issues of its series only if the series begins
-    before its first issue or ends after its last one, once per side."""
+    """A list reads the issues of its series only if the series begins
+    before its first issue or ends after its last one, in one query."""
     make_series(publisher, name)
     table = SeriesTable(Series.objects.filter(publisher=publisher)
                         .select_related('first_issue', 'last_issue'))
     with django_assert_max_num_queries(1 + most):
         shown = [row.get_cell('published') for row in table.rows]
     assert shown == [CASES[name][2]]
+
+
+def test_a_page_of_10_or_50_rows_costs_the_same_queries(publisher):
+    """The issues of all the rows of a list page are read at once, so a
+    page of 50 series that leave room costs as many queries as one of 10."""
+    counts = []
+    for size in (10, 50):
+        while Series.objects.filter(publisher=publisher).count() < size:
+            make_series(publisher, 'backwards')
+        table = SeriesTable(Series.objects.filter(publisher=publisher)
+                            .select_related('first_issue', 'last_issue'))
+        RequestConfig(RequestFactory().get('/'),
+                      paginate={'per_page': 100}).configure(table)
+        with CaptureQueriesContext(connection) as queries:
+            shown = {row.get_cell('published')
+                     for row in table.paginated_rows}
+        assert shown == {CASES['backwards'][2]}
+        counts.append(len(queries))
+    assert counts[0] == counts[1]
 
 
 def test_a_current_series_does_not_read_its_last_issue(
