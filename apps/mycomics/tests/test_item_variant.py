@@ -244,3 +244,73 @@ def test_issue_list_names_the_series_of_a_variant_in_another_one(issues,
     assert labels == {str(issues['base'].id): '#1',
                       str(issues['variant'].id): '#1 [Newsstand]',
                       str(moved.id): 'Other Series #1 [Newsstand]'}
+
+
+def _variant_in_series(base, name, publisher, variant_name='Newsstand'):
+    """A variant #1 of the base issue, kept in a new series of this name
+    and publisher, which began in 1991."""
+    series = Series.objects.create(
+      name=name, sort_name=name, year_began=1991,
+      country=base.series.country, language=base.series.language,
+      publisher=publisher, is_comics_publication=True,
+      publication_dates='1991')
+    return Issue.objects.create(
+      number='1', series=series, sort_code=1, publication_date='1991',
+      key_date='1991-01-00', variant_of=base, variant_name=variant_name)
+
+
+@pytest.fixture
+def same_name_variants(issues):
+    """Two variants #1 [Newsstand] of the base issue, each kept in a series
+    named Other Series which began in 1991: one of Some Publisher, one of
+    Other Publisher."""
+    base = issues['base']
+    publisher = Publisher.objects.create(
+      name='Other Publisher', country=base.series.country, year_began=1990)
+    return [_variant_in_series(base, 'Other Series', base.series.publisher),
+            _variant_in_series(base, 'Other Series', publisher)]
+
+
+def test_issue_list_tells_apart_variants_in_series_of_the_same_name(
+        issues, item, same_name_variants):
+    """Two variants in other series of the same name, with the same number
+    and variant name, start with the full name of their series, with its
+    publisher and the year it began, as the item page names its issue. A
+    variant in such a series whose label no other option has keeps the
+    name of its series alone."""
+    first, second = same_name_variants
+    direct = _variant_in_series(issues['base'], 'Other Series',
+                                second.series.publisher, 'Direct')
+    item = CollectionItem.objects.get(id=item.id)
+    labels = {str(value): label
+              for value, label in _form(item).fields['issue'].choices}
+    full = 'Other Series (%s, 1991 series) #1 [Newsstand]'
+    assert labels == {str(issues['base'].id): '#1',
+                      str(issues['variant'].id): '#1 [Newsstand]',
+                      str(first.id): full % 'Some Publisher',
+                      str(second.id): full % 'Other Publisher',
+                      str(direct.id): 'Other Series #1 [Direct]'}
+
+
+@pytest.mark.parametrize('dialog', [True, False], ids=['dialog', 'page'])
+def test_series_of_the_same_name_add_no_query(client, issues, item, owner,
+                                              same_name_variants, dialog):
+    """The Edit dialog and the edit page send as many queries when two
+    variants are told apart by the full names of their series as when the
+    names of their series differ; a first request fills the caches and is
+    not compared."""
+    headers = {'HX-Request': 'true'} if dialog else {}
+    series_id = same_name_variants[1].series_id
+    client.get(_url('edit_item', item), headers=headers)
+    counts = []
+    for name in ('Third Series', 'Other Series'):
+        Series.objects.filter(id=series_id).update(name=name, sort_name=name)
+        with CaptureQueriesContext(connection) as queries:
+            page = client.get(_url('edit_item', item), headers=headers)
+        counts.append(len(queries))
+    labels = sorted(label for value, selected, label
+                    in _options(page.content.decode()))
+    full = 'Other Series (%s, 1991 series) #1 [Newsstand]'
+    assert labels == ['#1', '#1 [Newsstand]', full % 'Other Publisher',
+                      full % 'Some Publisher']
+    assert counts[0] == counts[1], counts

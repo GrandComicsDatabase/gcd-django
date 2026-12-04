@@ -1,5 +1,8 @@
+from collections import Counter
+
 from django.forms import ModelForm, Form, ChoiceField, Select, RadioSelect, \
                          ValidationError, ModelChoiceField
+from django.forms.models import ModelChoiceIterator
 from django.db.models import Q
 
 from apps.gcd.models import Issue
@@ -78,23 +81,46 @@ class PurchaseLocationForm(ModelForm):
         exclude = ('user',)
 
 
+class IssueVariantChoices(ModelChoiceIterator):
+    """The choices of an IssueVariantField, labelled together."""
+
+    def __iter__(self):
+        """
+        Yield the choices with the labels of the field. Two variants kept in
+        other series of the same name can read the same: a label that
+        repeats is made again with the full name of the series, which adds
+        its publisher and the year it began, as the item page names its
+        issue.
+        """
+        choices = list(super().__iter__())
+        repeats = Counter(label for value, label in choices)
+        for value, label in choices:
+            issue = getattr(value, 'instance', None)
+            if issue and repeats[label] > 1:
+                label = self.field.label_from_instance(
+                  issue, issue.series.full_name())
+            yield value, label
+
+
 class IssueVariantField(ModelChoiceField):
     """The issue of an item, chosen among its base issue and variants."""
 
-    def label_from_instance(self, obj):
+    iterator = IssueVariantChoices
+
+    def label_from_instance(self, obj, series_name=None):
         """
         Return what tells the issue apart from the others of the list: its
         number and variant name, as its own page writes them after the
         series; the series name for an issue that shows neither. A variant
         kept in another series than its base issue also starts with its
-        series, so variants with the same number and variant name in two
-        series stay apart.
+        series, named series_name if given, so variants with the same
+        number and variant name in two series stay apart.
         """
         descriptor = obj.issue_page_descriptor
         if not descriptor:
             return obj.series.name
         if obj.variant_of_id and obj.variant_of.series_id != obj.series_id:
-            return '%s %s' % (obj.series.name, descriptor)
+            return '%s %s' % (series_name or obj.series.name, descriptor)
         return descriptor
 
 
@@ -121,7 +147,7 @@ class CollectionItemForm(ModelForm):
           Q(variant_of_id=base_id, deleted=False))
         if issues.count() > 1:
             self.fields['issue'].queryset = issues.select_related(
-              'series', 'variant_of')
+              'series__publisher', 'variant_of')
             self.fields['issue'].empty_label = None
         else:
             self.fields.pop('issue')
