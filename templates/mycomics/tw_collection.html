@@ -21,6 +21,15 @@
     {% endfor %}
 </ul>
   {% endif %}
+  {% if share_url %}
+<div class="mt-1">
+  <label for="share-url">
+    {% trans "Anyone with this secret link can view the collection:" %}
+  </label>
+  <input type="text" id="share-url" class="w-full" readonly
+         value="{{ share_url }}">
+</div>
+  {% endif %}
   {% if request.user.collector == collection.collector %}
 <div class="flex flex-wrap justify-end">
   <a class="btn-blue-editing w-28"
@@ -42,8 +51,8 @@
 <div class="bg-red-100 rounded px-1 mt-1">
   {% trans "These issues of the collection were deleted from the GCD:" %}
     {% for item in deleted_items %}{% if not forloop.first %};{% endif %}
-      {% url "view_item" item.id collection.id as item_url %}
-  <a href="{{ item_url }}">{{ item.issue.full_name }}</a>{% endfor %}
+      {% url "view_item" item.id collection.id as link %}
+  <a href="{{ link }}{{ key_query }}">{{ item.issue.full_name }}</a>{% endfor %}
 </div>
   {% endif %}
 <div class="flex">
@@ -52,6 +61,9 @@
     <form method="get"
           class="[&_label]:block [&_input]:w-full [&_select]:w-full">
       {{ filter.form }}
+    {% if share_key %}
+      <input type="hidden" name="key" value="{{ share_key }}">
+    {% endif %}
       <input class="btn-blue-editing mx-0 w-full" type="submit"
              value="{% trans 'Submit' %}">
     </form>

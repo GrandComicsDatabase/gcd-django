@@ -20,12 +20,12 @@
   <div>
   {% if item_before %}
     <a class="navigation-bar-box-link hover:bg-red-300 py-1 rounded-s-lg"
-       href="{% url "view_item" item_before.id collection.id %}"
+       href="{% url "view_item" item_before.id collection.id %}{{ key_query }}"
        aria-label="{% trans "Previous item" %}">&#5176;</a>
   {% endif %}
   {% if item_after %}
     <a class="navigation-bar-box-link hover:bg-red-300 py-1 rounded-e-lg"
-       href="{% url "view_item" item_after.id collection.id %}"
+       href="{% url "view_item" item_after.id collection.id %}{{ key_query }}"
        aria-label="{% trans "Next item" %}">&#5171;</a>
   {% endif %}
   </div>
@@ -46,7 +46,7 @@
 {% endif %}
 <div class="flex flex-wrap items-center justify-between">
   <div class="mt-1">
-    In: <a href="{% url "view_collection" collection.id %}?page={{ page }}"
+    In: <a href="{% url "view_collection" collection.id %}{{ page_query }}"
       >{{ collection.name }}</a>
   {% if request.user.collector == collection.collector %}
     {% if other_collections %}

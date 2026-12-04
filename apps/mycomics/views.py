@@ -1,4 +1,5 @@
 import os
+import secrets
 import tempfile
 import chardet
 
@@ -129,6 +130,18 @@ def display_message(request):
     return render(request, MESSAGE_TEMPLATE, {})
 
 
+def get_share_key(request, collection):
+    """
+    Returns the key given in the request when it opens the secret link of
+    the collection. A wrong or withdrawn key gives a 404.
+    """
+    key = request.GET['key']
+    if not collection.share_key or not secrets.compare_digest(
+      key.encode(), collection.share_key.encode()):
+        raise Http404
+    return key
+
+
 @login_required
 def collections_list(request):
     def_have = request.user.collector.default_have_collection
@@ -142,10 +155,18 @@ def collections_list(request):
 
 def view_collection(request, collection_id):
     collection = get_object_or_404(Collection, id=collection_id)
+    share_key, share_url = '', ''
     if request.user.is_authenticated and \
        collection.collector == request.user.collector:
         collection_list = request.user.collector.ordered_collections()
+        if collection.share_key:
+            share_url = request.build_absolute_uri(
+              '%s?key=%s' % (collection.get_absolute_url(),
+                             collection.share_key))
     elif collection.public is True:
+        collection_list = Collection.objects.none()
+    elif 'key' in request.GET:
+        share_key = get_share_key(request, collection)
         collection_list = Collection.objects.none()
     elif not request.user.is_authenticated:
         return redirect('%s?next=%s' % (settings.LOGIN_URL, request.path))
@@ -188,14 +209,21 @@ def view_collection(request, collection_id):
         purchase_locations = request.user.collector.purchaselocation_set.all()
         csrf_token = csrf.get_token(request)
     else:
-        locations = None
-        purchase_locations = None
+        # the locations of the items, which their pages show; None would
+        # list the locations of every user
+        locations = items.values_list('location', flat=True)
+        purchase_locations = items.values_list('purchase_location',
+                                               flat=True)
         csrf_token = None
     f = CollectionItemFilter(request.GET, queryset=items,
                              collection=collection, publishers=publishers,
                              series=series, locations=locations,
                              purchase_locations=purchase_locations)
     vars['filter'] = f
+    # a reader with the secret link keeps its key on the next pages
+    vars['share_key'] = share_key
+    vars['key_query'] = '?key=' + share_key if share_key else ''
+    vars['share_url'] = share_url
     paginator = ResponsePaginator(f.qs, vars=vars,
                                   per_page=get_default_per_page(request),
                                   alpha=True)
@@ -215,7 +243,8 @@ def view_collection(request, collection_id):
     table = CollectionItemCoverTable(f.qs,
                                      template_name=TW_SORT_GRID_TEMPLATE,
                                      collection=collection,
-                                     csrf_token=csrf_token)
+                                     csrf_token=csrf_token,
+                                     key_query=vars['key_query'])
     # The table shows the page of the paginator above, which moves a page
     # past the end to the last one; RequestConfig would take ?page as is.
     RequestConfig(request, paginate=False).configure(table)
@@ -631,20 +660,23 @@ def move_or_delete_items(request, collection_id):
 def view_item(request, item_id, collection_id):
     collection = get_object_or_404(Collection, id=collection_id)
     collector = collection.collector
-    if request.user.is_authenticated and \
-       collector == request.user.collector:
-        item = get_item_for_collector(item_id, request.user.collector)
-    elif collection.public is True:
-        item = get_item_for_collector(item_id, collector)
-    elif not request.user.is_authenticated:
-        return redirect('%s?next=%s' % (settings.LOGIN_URL, request.path))
-    else:
-        raise PermissionDenied
+    is_owner = request.user.is_authenticated and \
+        collector == request.user.collector
+    share_key = ''
+    # the owner, a public collection and the secret link show the item
+    if not is_owner and collection.public is not True:
+        if 'key' in request.GET:
+            share_key = get_share_key(request, collection)
+        elif not request.user.is_authenticated:
+            return redirect('%s?next=%s' % (settings.LOGIN_URL,
+                                            request.path))
+        else:
+            raise PermissionDenied
+    item = get_item_for_collector(item_id, collector)
 
     check_item_is_in_collection(request, item, collection)
 
-    if request.user.is_authenticated and \
-       collector == request.user.collector:
+    if is_owner:
         collection_form = CollectionSelectForm(
           collector, excluded_collections=item.collections.all())
         other_collections = item.collections.exclude(id=collection.id)
@@ -680,11 +712,18 @@ def view_item(request, item_id, collection_id):
     if item_after:
         item_after = item_after[0]
 
+    # a reader with the secret link keeps its key on the next pages
+    key_query = '?key=' + share_key if share_key else ''
+    page_query = '?page=%d' % page
+    if share_key:
+        page_query += '&key=' + share_key
+
     return render(request, COLLECTION_ITEM_TEMPLATE,
                   {'item': item,
                    'item_before': item_before,
                    'item_after': item_after,
-                   'page': page,
+                   'key_query': key_query,
+                   'page_query': page_query,
                    'collection': collection,
                    'other_collections': other_collections,
                    'collection_form': collection_form})
