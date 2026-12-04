@@ -21,6 +21,6 @@ and the box of the check under the field.
             hx-target="#characters-check">Validate Characters</button>
   </th>
   <td>{{ field.errors }}{% crispy_field field %}
-    <div id="characters-check"></div>
+    <div id="characters-check" aria-live="polite"></div>
   </td>
 </tr>
