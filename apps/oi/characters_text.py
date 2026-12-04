@@ -706,7 +706,9 @@ def _lines(diagnostics, start, end):
 
 
 def report(parsed):
-    """What the check shows: counts and the entries with findings."""
+    """What the check shows: counts and the entries with findings, at
+    most MAX_ENTRIES, the errors kept before the warnings, in the order
+    of the text."""
     entries = []
     for found in parsed.general:
         entries.append({'number': None, 'level': WARNING, 'read_as': None,
@@ -720,8 +722,11 @@ def report(parsed):
           'text': _short(parsed.text[item.start:item.end]),
           'lines': _lines(item.diagnostics, item.start, item.end),
           'read_as': read_as(item) if item.node else None})
+    shown = sorted(range(len(entries)),
+                   key=lambda index: entries[index]['level'] != ERROR)
+    shown = sorted(shown[:MAX_ENTRIES])
     levels = [unit.level for unit in parsed.units]
     return {'items': len(levels), 'well_formed': levels.count(None),
             'warnings': levels.count(WARNING), 'errors': levels.count(ERROR),
-            'entries': entries[:MAX_ENTRIES],
-            'more': max(0, len(entries) - MAX_ENTRIES)}
+            'entries': [entries[index] for index in shown],
+            'more': len(entries) - len(shown)}

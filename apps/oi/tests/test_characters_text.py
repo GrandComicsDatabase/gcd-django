@@ -8,8 +8,8 @@ import pytest
 
 from apps.oi.characters_text import (
     ABBREVIATIONS, ERROR, FLAGS, HEADINGS, KEYWORDS, LABEL_HEADINGS,
-    MARKERS, ROLES, SYNONYMS, WARNING, parse, read_as, render, report,
-    structure)
+    MARKERS, MAX_ENTRIES, ROLES, SYNONYMS, WARNING, parse, read_as, render,
+    report, structure)
 
 
 def findings(text):
@@ -134,41 +134,38 @@ def test_parentheses_nest():
       ('(', (('role', 'cameo'),)))
 
 
-@pytest.mark.parametrize('text, expected', [
+@pytest.mark.parametrize('text, expected, read', [
   # an unclosed parenthesis takes the rest of the text, past any ";"
   ('Ann; Ronny Edge (death (criminale, foo; Batman; Robin',
-   [(2, 'unclosed', 12)]),
-  ('Ann [Bob; Carl', [(1, 'unclosed', 5)]),
-  ('Ann (b]; Carl', [(1, 'crossed', 7)]),
-  ('Ann (b}; Carl', [(1, 'brace', 7)]),
-  ('Ann {b); Carl', [(1, 'brace', 7)]),
-  ('Ann {b; Carl', [(1, 'brace', 5)]),
-  ('Ann (b)); Carl', [(1, 'extra', 8)]),
-  ('Ann } b; Carl', [(1, 'brace', 5)]),
-  ('Ann (); Carl', [(1, 'empty_group', 5)]),
-  ('Ann [ ]; Carl', [(1, 'empty_group', 5)]),
-  ('Ann [;]; Carl', [(1, 'empty_group', 5)]),
-  ('Ann (,); Carl', [(1, 'empty_group', 5)]),
-  ('(cameo) Ann; Carl', [(1, 'starts_with_group', 1)]),
-  ('JLA [[Bob]]; Carl', [(1, 'starts_with_group', 6)]),
-  ('X (fan art), Y; Carl', [(1, 'text_after_group', 12)]),
-  ('Ann [Bob] Carl', [(1, 'text_after_group', 11)]),
-  ('Ann (b) ?x', [(1, 'text_after_group', 9)]),
-  ('JLA [Ann (b) c]; Carl', [(1, 'text_after_group', 14)]),
-  ('Ann (b ()); Carl', [(1, 'empty_group', 8)]),
-  ('Ann (b [ ]); Carl', [(1, 'empty_group', 8)]),
-  ('Ann (b {c ()}); Carl', [(1, 'empty_group', 11)]),
-  ('Ann' + ' [a' * 21 + ']' * 21 + '; Carl', [(1, 'too_deep', 65)]),
+   [(2, 'unclosed', 12)], ['Ann', None]),
+  ('Ann [Bob; Carl', [(1, 'unclosed', 5)], [None]),
+  ('Ann (b]; Carl', [(1, 'crossed', 7)], [None]),
+  ('Ann (b}; Carl', [(1, 'brace', 7)], [None]),
+  ('Ann {b); Carl', [(1, 'brace', 7)], [None]),
+  ('Ann {b; Carl', [(1, 'brace', 5)], [None]),
+  ('Ann (b)); Carl', [(1, 'extra', 8)], [None, 'Carl']),
+  ('Ann } b; Carl', [(1, 'brace', 5)], [None, 'Carl']),
+  ('Ann (); Carl', [(1, 'empty_group', 5)], [None, 'Carl']),
+  ('Ann [ ]; Carl', [(1, 'empty_group', 5)], [None, 'Carl']),
+  ('Ann [;]; Carl', [(1, 'empty_group', 5)], [None, 'Carl']),
+  ('Ann (,); Carl', [(1, 'empty_group', 5)], [None, 'Carl']),
+  ('(cameo) Ann; Carl', [(1, 'starts_with_group', 1)], [None, 'Carl']),
+  ('JLA [[Bob]]; Carl', [(1, 'starts_with_group', 6)], [None, 'Carl']),
+  ('X (fan art), Y; Carl', [(1, 'text_after_group', 12)], [None, 'Carl']),
+  ('Ann [Bob] Carl', [(1, 'text_after_group', 11)], [None]),
+  ('Ann (b) ?x', [(1, 'text_after_group', 9)], [None]),
+  ('JLA [Ann (b) c]; Carl', [(1, 'text_after_group', 14)], [None, 'Carl']),
+  ('Ann (b ()); Carl', [(1, 'empty_group', 8)], [None, 'Carl']),
+  ('Ann (b [ ]); Carl', [(1, 'empty_group', 8)], [None, 'Carl']),
+  ('Ann (b {c ()}); Carl', [(1, 'empty_group', 11)], [None, 'Carl']),
+  ('Ann' + ' [a' * 21 + ']' * 21 + '; Carl', [(1, 'too_deep', 65)],
+   [None, 'Carl']),
 ])
-def test_errors(text, expected):
-    """Each error, its column, and the items it leaves unread."""
-    found = findings(text)
-
-    assert [item for item in found if item[0] == 1 or 'unclosed' in
-            item[1]] == expected
-    for unit in parse(text).units:
-        if unit.level == ERROR:
-            assert unit.node is None
+def test_errors(text, expected, read):
+    """Each error, its column, and the items it leaves unread: the names
+    of the items, None for an item with an error."""
+    assert findings(text) == expected
+    assert names(text) == read
 
 
 def test_an_unclosed_parenthesis_leaves_the_rest_unread():
@@ -438,6 +435,19 @@ def test_report_shows_at_most_100_entries():
     assert result['entries'][-1]['number'] == 100
     assert result['more'] == 50
     assert report(parse('Ann[Bob]'))['more'] == 0
+
+
+def test_report_keeps_the_errors_past_the_limit():
+    """Past the limit the errors are kept before the warnings; the entries
+    shown stay in the order of the text."""
+    text = '; '.join(['Ann[Bob]'] * MAX_ENTRIES + ['Carl ()', 'Dan[Bob]'])
+
+    result = report(parse(text))
+
+    assert [entry['number'] for entry in result['entries']] == \
+        list(range(1, MAX_ENTRIES)) + [MAX_ENTRIES + 1]
+    assert result['entries'][-1]['level'] == ERROR
+    assert result['more'] == 2
 
 
 def test_report_cuts_long_items():
