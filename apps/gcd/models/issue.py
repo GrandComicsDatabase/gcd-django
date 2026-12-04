@@ -282,7 +282,7 @@ class Issue(GcdData):
         return self.indicia_printer.all()
 
     def active_code_numbers(self):
-        return self.code_number.all()
+        return self.code_number.filter(deleted=False)
 
     def get_cover_sequence(self):
         if not self.variant_of or self.variant_cover_status == 3:
@@ -601,8 +601,12 @@ class Issue(GcdData):
     def _descriptor_addon(self, show_code=True):
         add_on = ''
         code_number = ''
-        if show_code and self.active_code_numbers().filter(number_type__id=1)\
-                                                   .count() == 1:
+        prefetched = getattr(self, '_story_search_publisher_codes', None)
+        if show_code and prefetched is not None:
+            if len(prefetched) == 1:
+                code_number = "(%s)" % prefetched[0].number
+        elif (show_code and self.active_code_numbers()
+              .filter(number_type__id=1).count() == 1):
             code_number = "(%s)" % (self.active_code_numbers()
                                     .get(number_type__id=1).number)
         if self.variant_name:
