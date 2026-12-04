@@ -343,6 +343,8 @@ HAYSTACK_CONNECTIONS = {
 # This processes the updates inline, and shouldn't be used in production.
 # Comment out on a dev-setup with running ElasticSearch / Haystack
 # HAYSTACK_SIGNAL_PROCESSOR = 'haystack.signals.RealtimeSignalProcessor'
+# Production queues the index updates with RQ:
+# HAYSTACK_SIGNAL_PROCESSOR = 'apps.gcd.search_signals.RQueueSignalProcessor'
 
 # assumingly this needs elasticstack
 ELASTICSEARCH_INDEX_SETTINGS = {
