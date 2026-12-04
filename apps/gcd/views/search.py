@@ -166,7 +166,8 @@ def generic_by_name(request, name, q_obj, sort,
                 things = things.select_related('country')
 
             if class_ in [Publisher, IndiciaPublisher, Printer]:
-                if things:
+                # Check for matches without reading and joining them all.
+                if things.exists():
                     filter = filter_publisher(request, things)
                     things = filter.qs
                     context['filter_form'] = filter.form

@@ -3,7 +3,7 @@
 
 A page of results loads the countries and the parent publishers that its
 rows show with the search, so its number of queries does not grow with
-the number of rows.
+the number of rows, and only the rows of the page take these joins.
 """
 
 import pytest
@@ -16,6 +16,8 @@ from apps.gcd.models.publisher import Printer
 from apps.stddata.models import Country
 
 NAME = 'Query Count Test'
+# The rows of a page of results.
+PAGE = 100
 
 
 def _country():
@@ -120,3 +122,44 @@ def test_queries_do_not_grow_with_the_rows(client, settings, monkeypatch, db,
     five_rows = _queries(client, url_name, keyword, 5)
 
     assert five_rows == one_row
+
+
+class _RowsRead:
+    """Record each query of the database with the rows it reads."""
+
+    def __init__(self):
+        """Start with no query."""
+        self.queries = []
+
+    def __call__(self, execute, sql, params, many, context):
+        """Run the query and keep its text and its number of rows."""
+        result = execute(sql, params, many, context)
+        self.queries.append((sql, context['cursor'].rowcount))
+        return result
+
+
+@pytest.mark.parametrize('engine', (False, True),
+                         ids=('database', 'search_engine'))
+@pytest.mark.parametrize(('url_name', 'keyword', 'add'), SEARCHES,
+                         ids=('publisher', 'indicia_publisher',
+                              'brand_group', 'printer'))
+def test_only_the_rows_of_the_page_are_joined(client, settings, monkeypatch,
+                                              db, engine, url_name, keyword,
+                                              add):
+    """A search with more matches than its page joins only the page."""
+    settings.USE_ELASTICSEARCH = engine
+    monkeypatch.setattr('apps.gcd.views.search.SearchQuerySet',
+                        _SearchEngine)
+    for number in range(1, PAGE + 11):
+        add(number)
+    rows_read = _RowsRead()
+
+    with connection.execute_wrapper(rows_read):
+        response = client.get(reverse(url_name, kwargs={keyword: NAME}))
+
+    assert response.status_code == 200
+    joins = [(rows, sql) for sql, rows in rows_read.queries
+             if ' JOIN ' in sql]
+    assert joins
+    # the table reads one row more, to know whether a next page follows
+    assert [join for join in joins if join[0] > PAGE + 1] == []
