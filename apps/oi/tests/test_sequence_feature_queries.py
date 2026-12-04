@@ -3,7 +3,11 @@ The compare page, the preview and the edit page of an issue change read
 the feature names, feature logos, story arcs and universes of its
 sequences together, not once for each sequence, and show the same text
 as before. The total of the page counts, which walks all the sequences
-of the change, reads none of them.
+of the change, reads none of them, nor do the lists of the sequences
+that other code walks whole, and the pages that list the sequences with
+their feature names read no other field. A sequence shown alone reads
+its feature names as before, and comparing an issue revision reads the
+ids of its many-to-many fields, not their rows.
 """
 
 import re
@@ -20,7 +24,8 @@ from apps.gcd.models import (Feature, FeatureLogo, FeatureNameDetail,
                              FeatureType, Multiverse, StoryArc, StoryType,
                              Universe)
 from apps.oi import states
-from apps.oi.models import Changeset, CTYPES, IssueRevision, StoryRevision
+from apps.oi.models import (Changeset, CTYPES, IssueRevision, PreviewIssue,
+                            PreviewStory, ReprintRevision, StoryRevision)
 from apps.oi.templatetags.compare import field_value
 
 PAGES = ('compare', 'preview', 'edit page')
@@ -32,6 +37,23 @@ FIELD_TABLES = ('gcd_feature_detail_name', 'gcd_feature_logo',
                 'oi_story_revision_feature_name',
                 'oi_story_revision_feature_logo',
                 'oi_story_revision_story_arc', 'oi_story_revision_universe')
+# the tables of the logos, story arcs and universes, which the pages that
+# list the sequences with their feature names do not show
+UNSHOWN_TABLES = ('gcd_feature_logo', 'gcd_story_arc', 'gcd_universe',
+                  'gcd_multiverse', 'oi_story_revision_feature_logo',
+                  'oi_story_revision_story_arc',
+                  'oi_story_revision_universe')
+# those pages, for an added and for an edited issue; the removal of a new
+# variant lists the new sequences of the variant
+LISTS = (('edit page', 'add'), ('edit page', 'edit'),
+         ('reprint links', 'add'), ('reprint links', 'edit'),
+         ('internal reprint', 'add'), ('internal reprint', 'edit'),
+         ('variant removal', 'add'))
+# a statement on the brand emblems or the indicia printers of an issue
+# revision, and one that reads ids only
+ISSUE_LINKS = re.compile(
+  r'JOIN `oi_issue_revision_(brand_emblem|indicia_printer)`')
+IDS_ONLY = re.compile(r'SELECT `\w+`\.`id`( AS `id`)? FROM ')
 FIELD_LABELS = ('Feature', 'Feature Name', 'Feature Logo', 'Story Arc',
                 'Genre', 'Universe')
 ROW_MARKS = ('added', 'changed', 'deleted')
@@ -157,13 +179,38 @@ def _reserve(client, editor, issue):
 
 
 def _add(client, editor, issue, n, things):
+    """Reserve issue and add n sequences to it, as _sequences fills them."""
+    changeset = _reserve(client, editor, issue)
+    _sequences(changeset, issue, n, things)
+    return changeset
+
+
+def _variant(client, editor, issue, things):
     """
-    Reserve issue and add n sequences with the first feature, its logo,
-    the story arc and the universe; the first sequence has both features
-    and the deleted name of the first one.
+    Reserve issue and add a new variant of it with 3 new sequences, as
+    _sequences fills them; the revision of the variant.
+    """
+    changeset = _reserve(client, editor, issue)
+    variant = IssueRevision.objects.create(
+      changeset=changeset, series=issue.series, variant_of=issue,
+      variant_name='Shiny', number=issue.number,
+      indicia_publisher=issue.indicia_publisher, no_title=True,
+      no_volume=True, no_isbn=True, no_rating=True, no_brand=True,
+      no_indicia_frequency=True, page_count=3)
+    changeset.change_type = CTYPES['variant_add']
+    changeset.save()
+    # the new sequences of a new variant belong to no issue yet
+    _sequences(changeset, None, 3, things)
+    return variant
+
+
+def _sequences(changeset, issue, n, things):
+    """
+    Add n sequences of issue to changeset with the first feature, its
+    logo, the story arc and the universe; the first sequence has both
+    features and the deleted name of the first one.
     """
     features, old_name, logo, arc, universe = things
-    changeset = _reserve(client, editor, issue)
     comic = StoryType.objects.get(name='comic story')
     for number in range(n):
         revision = StoryRevision.objects.create(
@@ -177,7 +224,6 @@ def _add(client, editor, issue, n, things):
         revision.feature_logo.set([logo])
         revision.story_arc.set([arc])
         revision.universe.set([universe])
-    return changeset
 
 
 def _edit(client, editor, changeset):
@@ -418,3 +464,98 @@ def test_page_count_reads_no_field(client, editor, things, any_added_issue,
         text = field_value(changeset.issuerevisions.get(), 'page_count')
     assert text.endswith('total sum of story page counts is 3)')
     assert set(_tables(queries)).isdisjoint(FIELD_TABLES)
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('kind', ['add', 'edit'])
+def test_walked_sequence_lists_read_no_field(client, editor, things,
+                                             any_added_issue, kind):
+    """
+    The lists of the sequences of a change that other code walks whole,
+    to count, place, renumber, link or export them, read none of their
+    fields.
+    """
+    changeset = _add(client, editor, any_added_issue, 3, things)
+    if kind == 'edit':
+        changeset = _edit(client, editor, changeset)
+    revision = changeset.issuerevisions.get()
+    preview = PreviewIssue.init(revision)
+    with CaptureQueriesContext(connection) as queries:
+        list(revision.ordered_story_revisions())
+        list(revision.active_stories())
+        preview.active_stories()
+    assert set(_tables(queries)).isdisjoint(FIELD_TABLES)
+
+
+def _list_url(client, editor, issue, page, kind, things):
+    """
+    The url of one of the pages of LISTS for a change of 3 sequences of
+    issue, added or edited as kind says.
+    """
+    if page == 'variant removal':
+        variant = _variant(client, editor, issue, things)
+        return reverse('remove_variant_revision', kwargs={'id': variant.id})
+    changeset = _add(client, editor, issue, 3, things)
+    if kind == 'edit':
+        changeset = _edit(client, editor, changeset)
+    if page == 'edit page':
+        return reverse('edit', kwargs={'id': changeset.id})
+    if page == 'reprint links':
+        return reverse('list_issue_reprints',
+                       kwargs={'id': changeset.issuerevisions.get().id})
+    reprint = ReprintRevision.objects.create(
+      changeset=changeset, origin_issue=_another_issue(editor, issue),
+      target_revision=changeset.storyrevisions.first(), target_issue=issue)
+    return reverse('edit_reprint', kwargs={'id': reprint.id,
+                                           'which_side': 'target_internal'})
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('page, kind', LISTS)
+def test_sequence_lists_read_no_field_they_do_not_show(
+      client, editor, things, any_added_issue, page, kind):
+    """
+    The pages that list the sequences of a change with their feature
+    names read none of the tables of the logos, story arcs and universes.
+    """
+    url = _list_url(client, editor, any_added_issue, page, kind, things)
+    client.force_login(editor)
+    with CaptureQueriesContext(connection) as queries:
+        response = client.get(url)
+    assert response.status_code == 200
+    assert set(_tables(queries)).isdisjoint(UNSHOWN_TABLES)
+
+
+@pytest.mark.django_db
+def test_sequence_alone_reads_its_feature_names_once(client, editor, things,
+                                                     any_added_issue):
+    """
+    A sequence revision shown without the list, as on the pages of a
+    reprint link, reads its feature names in one statement, as before,
+    with a deleted name and without.
+    """
+    changeset = _add(client, editor, any_added_issue, 2, things)
+    for revision in changeset.storyrevisions.order_by('sequence_number'):
+        story = PreviewStory.init(revision)
+        with CaptureQueriesContext(connection) as queries:
+            text = story.show_feature()
+        assert 'Some Feature' in text and 'Old' not in text
+        assert len(queries.captured_queries) == 1
+
+
+@pytest.mark.django_db
+def test_issue_comparison_reads_ids_only(client, editor, things,
+                                         any_added_issue):
+    """
+    Comparing an issue revision with its previous one reads the ids of
+    its brand emblems and indicia printers, not their rows, as before.
+    """
+    changeset = _edit(client, editor,
+                      _add(client, editor, any_added_issue, 2, things))
+    revision = changeset.issuerevisions.get()
+    with CaptureQueriesContext(connection) as queries:
+        revision.compare_changes()
+    linked = [query['sql'] for query in queries.captured_queries
+              if ISSUE_LINKS.search(query['sql'])]
+    assert linked
+    assert [sql for sql in linked if not IDS_ONLY.match(sql)] == []
