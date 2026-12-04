@@ -351,15 +351,32 @@ class FeatureRelationRevisionForm(forms.ModelForm):
         labels = {'from_feature': 'Feature A', 'relation_type': 'Relation',
                   'to_feature': 'Feature B'}
 
+    field_order = ['from_feature', 'relation_type', 'to_feature_language',
+                   'to_feature']
+
     from_feature = forms.ModelChoiceField(
         queryset=Feature.objects.filter(deleted=False),
         widget=autocomplete.ModelSelect2(url='feature_autocomplete',
                                          attrs={'style': 'min-width: 45em'})
     )
 
+    # only narrows the list of To feature, it is not saved
+    to_feature_language = forms.ModelChoiceField(
+        queryset=Language.objects.filter(
+          id__in=Feature.objects.filter(deleted=False).values('language')),
+        to_field_name='code',
+        required=False,
+        empty_label='All languages',
+        label='Feature language',
+        help_text='To feature lists only the features of this language.'
+    )
+
     to_feature = forms.ModelChoiceField(
         queryset=Feature.objects.filter(deleted=False),
         widget=autocomplete.ModelSelect2(url='feature_autocomplete',
+                                         forward=[forward.Field(
+                                           'to_feature_language',
+                                           'language')],
                                          attrs={'style': 'min-width: 45em'})
     )
 

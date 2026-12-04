@@ -10,6 +10,8 @@ from django.db.models import Sum, Value
 from django.db.models.functions import NullIf
 from django.utils.safestring import mark_safe
 from django.utils.html import conditional_escape as esc
+from django.utils.html import escape, format_html
+from django.utils.translation import gettext as _
 import django.urls as urlresolvers
 
 import django_tables2 as tables
@@ -280,7 +282,7 @@ class Issue(GcdData):
         return self.indicia_printer.all()
 
     def active_code_numbers(self):
-        return self.code_number.all()
+        return self.code_number.filter(deleted=False)
 
     def get_cover_sequence(self):
         if not self.variant_of or self.variant_cover_status == 3:
@@ -599,8 +601,12 @@ class Issue(GcdData):
     def _descriptor_addon(self, show_code=True):
         add_on = ''
         code_number = ''
-        if show_code and self.active_code_numbers().filter(number_type__id=1)\
-                                                   .count() == 1:
+        prefetched = getattr(self, '_story_search_publisher_codes', None)
+        if show_code and prefetched is not None:
+            if len(prefetched) == 1:
+                code_number = "(%s)" % prefetched[0].number
+        elif (show_code and self.active_code_numbers()
+              .filter(number_type__id=1).count() == 1):
             code_number = "(%s)" % (self.active_code_numbers()
                                     .get(number_type__id=1).number)
         if self.variant_name:
@@ -924,6 +930,92 @@ class ReadingOrderItemCoverTable(IssueCoverTable):
             else:
                 return 'was not read'
         return ''
+
+
+class CollectionItemCoverTable(IssueCoverTable):
+    """
+    The items of a collection as a grid of covers. The cover and the name
+    of an issue lead to the page of the item in the collection. The owner
+    of the collection also gets a box that selects the item and a button
+    that removes the item from it.
+    """
+    cover = tables.Column(accessor='issue__active_covers', orderable=False)
+    issue = tables.Column(orderable=False)
+    remove_item = tables.Column(accessor='id',
+                                attrs={"div": {"class": "mt-auto"}},
+                                orderable=False)
+
+    def __init__(self, *args, **kwargs):
+        """
+        Takes the collection and the CSRF token of its owner; without the
+        token the column of the boxes and remove buttons is hidden.
+        """
+        self.csrf_token = kwargs.pop('csrf_token')
+        self.collection = kwargs.pop('collection')
+        super().__init__(*args, **kwargs)
+        if not self.csrf_token:
+            self.columns.hide('remove_item')
+
+    class Meta:
+        fields = ('cover', 'issue')
+        exclude = ('publication_date', 'on_sale_date')
+        row_attrs = {'class': 'w-[154px] md:w-[204px] shadow-md p-[2px] '
+                              'flex flex-col'}
+
+    def item_url(self, record):
+        """Returns the address of the page of the item in the collection."""
+        return urlresolvers.reverse(
+          'view_item', kwargs={'item_id': record.id,
+                               'collection_id': self.collection.id})
+
+    def render_cover(self, record):
+        """
+        Shows the first cover of the issue, linked to the item page. A cover
+        with a limited display may only be shown small, so it is.
+        """
+        from apps.gcd.models.cover import ZOOM_SMALL, ZOOM_MEDIUM
+        from apps.gcd.views.covers import get_image_tag
+        issue = record.issue
+        covers = issue.active_covers()
+        cover = covers[0] if covers else None
+        zoom_level = ZOOM_MEDIUM
+        if cover and cover.limit_display:
+            zoom_level = ZOOM_SMALL
+        image = get_image_tag(cover, zoom_level=zoom_level,
+                              alt_text='Cover for %s' % issue.full_name(),
+                              can_have_cover=issue.can_have_cover())
+        return format_html('<a href="{}">{}</a>', self.item_url(record),
+                           image)
+
+    def render_issue(self, record):
+        """Shows the name of the issue, linked to the item page."""
+        return format_html('<a href="{}">{}</a>', self.item_url(record),
+                           record.issue.full_name())
+
+    def render_remove_item(self, record):
+        """
+        Shows the box that selects the item for Move Selected and Remove
+        Selected of the page, and the button that removes the item from
+        the collection once the owner confirms it. The question goes in an
+        attribute and is shown as HTML, so its markup is escaped once more
+        for the attribute.
+        """
+        delete_link = urlresolvers.reverse(
+          'delete_item', kwargs={'item_id': record.id,
+                                 'collection_id': self.collection.id})
+        question = format_html(
+          _('Do you want to remove the issue <b>{issue}</b> from the '
+            'collection <b>{collection}</b>?'),
+          issue=record.issue.full_name(), collection=self.collection.name)
+        return format_html(
+          '<input type="checkbox" name="items" value="{}" aria-label="{}" '
+          'class="h-4 w-4 border-gray-300 rounded"> '
+          '<button type="button" class="btn-blue-editing inline-block w-24" '
+          'hx-headers=\'{{"X-CSRFToken": "{}"}}\' hx-post="{}" '
+          'hx-confirm="{}">{} {}</button>',
+          record.id, record.issue.full_name(),
+          self.csrf_token, delete_link, escape(question),
+          mark_safe(delete_icon_in_button), _('Remove'))
 
 
 class IssuePublisherTable(IssueTable):
