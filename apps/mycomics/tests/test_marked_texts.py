@@ -14,7 +14,7 @@ from django.contrib.messages import get_messages
 from django.test import Client, override_settings
 from django.urls import clear_url_caches, reverse
 
-from apps.gcd.models import Issue, Publisher, Series
+from apps.gcd.models import Cover, Issue, Publisher, Series
 from apps.indexer.models import Indexer
 from apps.mycomics import urls as mycomics_urls
 from apps.mycomics.models import Collection, CollectionItem, Collector, \
@@ -65,6 +65,7 @@ GERMAN = {
     'To use "Default for sale status" the "Show for sale status" needs to '
     'be activated.': 'Erst den Verkaufsstatus zeigen lassen.',
     'This comic is on my want list.': 'Dieses Heft steht auf meiner Liste.',
+    'Cover for %(issue)s': 'Titelbild von %(issue)s',
     'Editing Collection': 'Sammlung bearbeiten',
     'Editing Reading List: %(name)s': 'Leseliste bearbeiten: %(name)s',
     "Issue <a href='%(link)s'>%(issue)s</a> was added to your "
@@ -400,6 +401,18 @@ def test_issue_added_message_in_german(client, data):
     assert response.status_code == 302
     assert shown[-1].endswith(' ist jetzt in der Sammlung '
                               '<b>Some Collection</b>.')
+
+
+def test_collection_series_cover_in_german(client, data):
+    """The cover of a series on the series page of a collection is named
+    in German."""
+    Cover.objects.create(issue=data['issue'])
+
+    content = client.get(reverse('view_collection_series',
+                                 kwargs=_have(data)) +
+                         '?lang=de').content.decode()
+
+    assert 'alt="Titelbild von %s"' % data['issue'].full_name() in content
 
 
 @pytest.fixture
