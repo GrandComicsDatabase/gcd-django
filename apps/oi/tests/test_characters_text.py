@@ -8,8 +8,8 @@ import pytest
 
 from apps.oi.characters_text import (
     ABBREVIATIONS, ERROR, FLAGS, HEADINGS, KEYWORDS, LABEL_HEADINGS,
-    MARKERS, ROLES, SYNONYMS, WARNING, parse, read_as, render, report,
-    structure)
+    MARKERS, ROLES, SYNONYMS, WARNING, item_names, parse, read_as, render,
+    report, structure)
 
 
 def findings(text):
@@ -134,7 +134,7 @@ def test_parentheses_nest():
       ('(', (('role', 'cameo'),)))
 
 
-@pytest.mark.parametrize('text, expected', [
+ERRORS = [
   # an unclosed parenthesis takes the rest of the text, past any ";"
   ('Ann; Ronny Edge (death (criminale, foo; Batman; Robin',
    [(2, 'unclosed', 12)]),
@@ -159,7 +159,10 @@ def test_parentheses_nest():
   ('Ann (b [ ]); Carl', [(1, 'empty_group', 8)]),
   ('Ann (b {c ()}); Carl', [(1, 'empty_group', 11)]),
   ('Ann' + ' [a' * 21 + ']' * 21 + '; Carl', [(1, 'too_deep', 65)]),
-])
+]
+
+
+@pytest.mark.parametrize('text, expected', ERRORS)
 def test_errors(text, expected):
     """Each error, its column, and the items it leaves unread."""
     found = findings(text)
@@ -185,7 +188,7 @@ def test_an_extra_closing_bracket_stops_only_its_item():
     assert levels('Ann (b)); Carl') == [ERROR, None]
 
 
-@pytest.mark.parametrize('text, expected', [
+WARNINGS = [
   ('Batman[Bruce Wayne] (cameo)', [(1, 'spaces', 7)]),
   ('Batman  [Bruce Wayne]', [(1, 'spaces', 7)]),
   ('Batman [ Bruce Wayne]', [(1, 'spaces', 9)]),
@@ -227,7 +230,10 @@ def test_an_extra_closing_bracket_stops_only_its_item():
   ('JLA [Villains: Ann]', [(1, 'colon', 14)]),
   ('Ann "the Bat; Bob', [(1, 'quotes', 5)]),
   ('Ann {the Bat}; Bob', [(1, 'braces', 5)]),
-])
+]
+
+
+@pytest.mark.parametrize('text, expected', WARNINGS)
 def test_warnings(text, expected):
     """Each warning and its column; no error comes with them."""
     assert findings(text) == expected
@@ -235,7 +241,7 @@ def test_warnings(text, expected):
     assert ERROR not in levels(text)
 
 
-@pytest.mark.parametrize('text, message', [
+MESSAGES = [
   ('Ann [Bob].', 'A "." after the last "]".'),
   ('Ann (b).', 'A "." after the last ")".'),
   ('Ann  [Bob]', 'More than one space.'),
@@ -245,7 +251,10 @@ def test_warnings(text, expected):
   ('Ann;   Bob', 'More than one space before this item.'),
   ('JLA [Ann;' + chr(10) + 'Bob]', 'A line break inside the item.'),
   ('VILLAINS: ; Bob', 'A ";" right after a heading.'),
-])
+]
+
+
+@pytest.mark.parametrize('text, message', MESSAGES)
 def test_messages(text, message):
     """The message tells what is wrong in plain words."""
     messages = [found.message for unit in parse(text).units
@@ -273,11 +282,14 @@ def test_one_comma_in_a_text_with_semicolons_is_well_formed():
     assert levels('Justice League (Superman, Batman)') == [None]
 
 
-@pytest.mark.parametrize('text', [
+ACCEPTED = [
   'Ann (cameo)?', 'Ann (cameo) ?', 'Ann;', 'Ann; Bob;', 'JLA [Ann; Bob;]',
   'Ann;\nBob', 'Ann (Earth-2) [Bob]', 'Ann [Bob] (b) (c)',
   'Ann (vilain [villain])', 'Ann [Earth-2]', 'Superman Jr.',
-  'Ann\r\n; Bob', '? (photo)', 'Ann [Bob (also as Carl)]'])
+  'Ann\r\n; Bob', '? (photo)', 'Ann [Bob (also as Carl)]']
+
+
+@pytest.mark.parametrize('text', ACCEPTED)
 def test_accepted_forms(text):
     """Forms in use that are read without findings."""
     assert levels(text) == [None] * len(parse(text).units)
@@ -633,3 +645,33 @@ def test_random_texts():
           else generator.choice(words)
           for _ in range(generator.randint(1, 40)))
         _check_invariants(text)
+
+
+def _random_texts(count, seed, letters, words):
+    """count random texts of letters and words."""
+    generator = random.Random(seed)
+    return [''.join(generator.choice(letters) if generator.random() < 0.8
+                    else generator.choice(words)
+                    for _ in range(generator.randint(1, 40)))
+            for _ in range(count)]
+
+
+def test_item_names_are_the_names_of_parse():
+    """item_names gives the names of parse on every text of these tests,
+    on all short texts and on random ones, with and without the ":",
+    braces and line breaks that send a text to parse."""
+    texts = WELL_FORMED + ACCEPTED + list(REAL.values())
+    texts += [text for text, _ in ERRORS + WARNINGS + MESSAGES]
+    texts += ['Ann' + ' [a' * 20 + ']' * 20,
+              'Ann (a\t' + chr(160) + '), Bob\r']
+    for length in range(6):
+        texts += [''.join(letters) for letters in
+                  itertools.product('a ;[](),?.', repeat=length)]
+    texts += _random_texts(5000, 784, 'ab ;[](){},:\n"?.-',
+                           ['cameo', 'Villains:', 'as ', '\r\n', '  '])
+    texts += _random_texts(20000, 595, 'ab ;[](),"?.-',
+                           ['cameo', 'as ', '\t', '  ', '()', '[ ]', ') ',
+                            'x (', '[a]', chr(160)])
+
+    for text in texts:
+        assert item_names(text) == names(text), text

@@ -114,8 +114,7 @@ from apps.gcd.models.cover import CoverIssuePublisherTable, \
 from apps.gcd.forms import get_generic_select_form
 from apps.gcd.templatetags.display import sum_page_counts
 from apps.oi import states
-from apps.oi.characters_text import parse as parse_characters, \
-                                    _key as characters_key
+from apps.oi.characters_text import item_names, _key as characters_key
 from apps.oi.models import IssueRevision, SeriesRevision, PublisherRevision, \
                            BrandGroupRevision, BrandRevision, CoverRevision, \
                            IndiciaPublisherRevision, ImageRevision, \
@@ -2659,18 +2658,21 @@ def _text_character_rows(sequences):
     not be read and the number of sequences with such items.
     """
     names = {}
+    keys = {}
     unread_items = 0
     unread_sequences = set()
     for position, (story_id, issue_id, number, variant, published, text) \
             in enumerate(sequences):
         if variant:
             number = '%s [%s]' % (number, variant)
-        for unit in parse_characters(text).units:
-            if unit.node is None:
+        for name in item_names(text):
+            if name is None:
                 unread_items += 1
                 unread_sequences.add(story_id)
                 continue
-            key = characters_key(unit.node.name)
+            key = keys.get(name)
+            if key is None:
+                key = keys[name] = characters_key(name)
             if key not in names:
                 names[key] = {'key': key, 'spellings': Counter(),
                               'issues': set(), 'sequences': set(),
@@ -2679,7 +2681,7 @@ def _text_character_rows(sequences):
                               'first_date': published,
                               'first_sort': position}
             entry = names[key]
-            entry['spellings'][unit.node.name] += 1
+            entry['spellings'][name] += 1
             entry['issues'].add(issue_id)
             entry['sequences'].add(story_id)
     rows = []

@@ -639,6 +639,132 @@ def parse(text):
     return _Reader(text).run()
 
 
+# what makes a text go to the full reader: headings, braces, line breaks
+_FULL_READ = re.compile(r'[:{}\n]')
+_BRACKETS = re.compile(r'[\[\]()]')
+_TOKENS = re.compile(r'[\[\]();,]')
+# phases of an item: before its first group, after a group
+_EMPTY, _GROUP = range(2)
+
+
+def item_names(text):
+    """The names of the items of text at the top level, in order, with None
+    for an item with an error: the names of the units of ``parse(text)``.
+
+    A text with ":", braces or a line break is read by ``parse``; any other
+    text in one pass that keeps only what decides the errors of an item.
+    """
+    if _FULL_READ.search(text):
+        return [unit.node.name if unit.node else None
+                for unit in parse(text).units]
+    if not _BRACKETS.search(text):
+        return [_tidy(piece) for piece in text.split(';') if piece.strip()]
+    return _bracket_names(text)
+
+
+def _item_end(phase, gap):
+    """Whether an item in phase, followed by gap up to its end, is read,
+    and whether it has a name: (read, named). Before its first group gap
+    is the whole item."""
+    if phase == _GROUP:
+        return gap.strip() in ('', '?', '.'), True
+    return True, bool(gap.strip())
+
+
+def _bracket_names(text):
+    """item_names of a text with brackets and no ":", braces or line break.
+
+    One pass over the brackets and separators with a stack of frames
+    [opener, role, state, found]: role '[' for the members of an item,
+    '(' for its notes, 'o' for a bracket inside a note. state is the
+    phase of the current member, whether the current note is not blank,
+    or whether the bracket holds anything; found tells whether the group
+    has a member or a note so far. The errors applied are those of the
+    full reader: brackets that are crossed, never closed, closing nothing
+    or nested too deep, a group that is empty or starts an item, and text
+    after a group.
+    """
+    names = []
+    stack = []
+    start = pos = 0
+    phase, read, name_end = _EMPTY, True, None
+    for match in _TOKENS.finditer(text):
+        i = match.start()
+        char = text[i]
+        frame = stack[-1] if stack else None
+        role = frame[1] if frame else None
+        if char == ',' and role not in ('(', 'o'):
+            continue
+        gap = text[pos:i]
+        pos = i + 1
+        if char in '([':
+            if role is None or role == '[':
+                current = phase if role is None else frame[2]
+                if current == _GROUP and gap.strip() or \
+                        current == _EMPTY and not gap.strip():
+                    read = False
+                if role is None and name_end is None:
+                    name_end = i
+            else:
+                frame[2] = True
+            child = 'o' if role in ('(', 'o') else char
+            stack.append([char, child, _EMPTY if child == '[' else False,
+                          False])
+            if len(stack) > MAX_DEPTH:
+                read = False
+            continue
+        if char in ')]':
+            if frame is None:
+                read = False
+                continue
+            if frame[0] != CLOSERS[char]:
+                names.append(None)
+                return names
+            if role == '[':
+                ends, named = _item_end(frame[2], gap)
+                read = read and ends and (frame[3] or named)
+            elif role == '(':
+                read = read and (frame[3] or frame[2] or bool(gap.strip()))
+            else:
+                read = read and (frame[2] or bool(gap.strip()))
+            stack.pop()
+            if not stack:
+                phase = _GROUP
+            elif stack[-1][1] == '[':
+                stack[-1][2] = _GROUP
+            continue
+        # a separator: ";" or a "," between notes
+        if role is None:
+            ends, named = _item_end(phase, gap)
+            if not read or not ends:
+                names.append(None)
+            elif named:
+                names.append(_tidy(text[start:i if name_end is None
+                                        else name_end]))
+            start = pos
+            phase, read, name_end = _EMPTY, True, None
+        elif role == '[':
+            ends, named = _item_end(frame[2], gap)
+            read = read and ends
+            frame[3] = frame[3] or named
+            frame[2] = _EMPTY
+        elif role == '(':
+            frame[3] = frame[3] or frame[2] or bool(gap.strip())
+            frame[2] = False
+        else:
+            frame[2] = True
+    if stack:
+        names.append(None)
+        return names
+    ends, named = _item_end(phase, text[pos:])
+    if not read or not ends:
+        names.append(None)
+    elif named:
+        names.append(_tidy(text[start:len(text) if name_end is None
+                                else name_end]))
+    return names
+
+
 def _reading_text(reading):
     """How a reading is written inside parentheses."""
     return reading[1]
