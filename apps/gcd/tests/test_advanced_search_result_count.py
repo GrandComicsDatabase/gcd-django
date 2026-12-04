@@ -258,7 +258,7 @@ def test_guard_and_cover_page_sizes(monkeypatch, target, count, page_size):
     monkeypatch.setattr(search, 'do_advanced_search', lambda req: (items, target))
     monkeypatch.setattr(search, 'generic_sortable_list', render_results)
     monkeypatch.setattr(search, 'render_error', render_error)
-    monkeypatch.setattr(search, 'IssuePublisherTable', MagicMock())
+    monkeypatch.setattr(search, 'AdvancedSearchIssueTable', MagicMock())
     monkeypatch.setattr(search, 'CoverIssuePublisherEditTable', MagicMock())
 
     response = search.process_advanced(request_for(target))

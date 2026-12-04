@@ -1,4 +1,6 @@
 # -*- coding: utf-8 -*-
+from copy import copy
+
 import icu
 
 from django import template
@@ -380,7 +382,10 @@ def __credit_value(story, credit_type, url, show_sources=False, use_div=False):
     # - the name-value export script
     #
     # For results from elasticsearch we need to go to the object.
-    if '_object' in story.__dict__:
+    prefetched = getattr(story, '_matched_search_credits', None)
+    if prefetched is not None:
+        credits = prefetched
+    elif '_object' in story.__dict__:
         credits = story.objects.credits.all()
     else:
         credits = story.credits.all()
@@ -388,6 +393,10 @@ def __credit_value(story, credit_type, url, show_sources=False, use_div=False):
     for credit in credits:
         if credit.credit_type_id == CREDIT_TYPES[credit_type] and \
            not credit.deleted:
+            if prefetched is not None:
+                # House/joint name formatting mutates credit_name. A page
+                # can reuse the same prefetched IssueCredit across stories.
+                credit = copy(credit)
             displayed_credit = credit.creator.display_credit(
               credit, url=url, show_sources=show_sources)
             if use_div:
