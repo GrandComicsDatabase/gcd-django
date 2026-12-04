@@ -117,7 +117,7 @@ from apps.oi.models import IssueRevision, SeriesRevision, PublisherRevision, \
                            IndiciaPublisherRevision, ImageRevision, \
                            Changeset, SeriesBondRevision, CreatorRevision, \
                            FeatureRevision, CharacterRevision, GroupRevision, \
-                           CTYPES
+                           RevisionLock, CTYPES
 from apps.select.views import KeywordUsedFilter, filter_series, \
                               filter_issues, filter_covers, filter_sequences, \
                               FilterForLanguage, \
@@ -2220,6 +2220,35 @@ def series(request, series_id):
     return show_series(request, series)
 
 
+def _load_series_index_reservations(issues):
+    """Load reservation states for the issues rendered in Index Status."""
+    if not issues:
+        return
+
+    locked_ids = set(RevisionLock.objects.filter(
+        content_type=ContentType.objects.get_for_model(Issue),
+        object_id__in=[issue.pk for issue in issues],
+    ).values_list('object_id', flat=True))
+
+    states_by_issue = {}
+    if locked_ids:
+        # Index Status gets its color from the active revision, not the lock's
+        # changeset. An existing lock may have no changeset yet.
+        active_revisions = IssueRevision.objects.active_set().filter(
+            issue_id__in=locked_ids,
+        ).order_by().values_list('issue_id', 'changeset__state')
+        for issue_id, state in active_revisions:
+            states_by_issue.setdefault(issue_id, []).append(state)
+
+    for issue in issues:
+        if issue.pk not in locked_ids:
+            issue._series_detail_active_revision_state = None
+        elif len(issue_states := states_by_issue.get(issue.pk, ())) == 1:
+            issue._series_detail_active_revision_state = issue_states[0]
+        # For a lock with missing or ambiguous revisions, keep the existing
+        # per-row lookup instead of silently choosing a state.
+
+
 def show_series(request, series, preview=False):
     """
     Helper function to handle the main work of displaying a series.
@@ -2246,9 +2275,11 @@ def show_series(request, series, preview=False):
 
     index_status_issues = series.active_base_issues()
     if not preview:
+        index_status_issues = list(index_status_issues)
+        _load_series_index_reservations(index_status_issues)
         # Keep every model instance: the same Issue can appear as a
         # separate instance in each of the three status tables.
-        issue_rows = list(index_status_issues) + list(images)
+        issue_rows = index_status_issues + list(images)
         issue_rows.extend(scan.issue if isinstance(scan, Cover) else scan
                           for scan in scans)
         publisher_codes = PublisherCodeNumber.objects.filter(
