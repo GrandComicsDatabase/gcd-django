@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 from django.conf import settings
 from django.db import models
+from django.utils.html import format_html
 from django.utils.safestring import mark_safe
 import django.urls as urlresolvers
 from django.template import engines
@@ -238,6 +239,19 @@ class CoverSeriesTable(CoverIssuePublisherEditTable):
     def render_issue(self, value):
         return mark_safe('<a href="%s">%s</a>' % (value.get_absolute_url(),
                                                   value.full_descriptor))
+
+
+class CoverToReplaceTable(CoverIssuePublisherEditTable):
+    """The grid of the covers marked for replacement."""
+
+    class Meta(CoverIssuePublisherEditTable.Meta):
+        pass
+
+    def render_edit_cover(self, record):
+        """A button that uploads the replacement of this cover."""
+        return format_html('<a class="btn-blue-editing" href="{}">{}</a>',
+                           record.get_status_url(),
+                           'Upload Replacement Cover')
 
 
 class CoverIssueStoryTable(IssueTable):
