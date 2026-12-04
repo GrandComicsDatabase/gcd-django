@@ -21,6 +21,7 @@ from django.contrib.auth.models import User
 from django.contrib.contenttypes.models import ContentType
 from django.template.defaultfilters import pluralize
 from django.views.decorators.clickjacking import xframe_options_sameorigin
+from django.utils.html import format_html
 from django.utils.safestring import mark_safe
 
 from django_tables2 import RequestConfig
@@ -119,7 +120,8 @@ from apps.oi.models import IssueRevision, SeriesRevision, PublisherRevision, \
 from apps.select.views import KeywordUsedFilter, filter_series, \
                               filter_issues, filter_covers, filter_sequences, \
                               FilterForLanguage, \
-                              process_story_type_filter_from_request
+                              process_story_type_filter_from_request, \
+                              store_select_data
 
 KEY_DATE_REGEXP = \
   re.compile(r'^(?P<year>\d{4})\-(?P<month>\d{2})\-(?P<day>\d{2})$')
@@ -3260,7 +3262,7 @@ def daily_changes(request, show_date=None, user=False):
           kwargs={'show_date': date_before}),
         'choose_url_after': choose_url_after,
         'other_url': urlresolvers.reverse(
-          '%schanges_by_date' % ('my_' if user is False else ''),
+          '%schanges_by_date' % ('my_' if user is None else ''),
           kwargs={'show_date': requested_date}),
         'creators': creators,
         'publisher_table': publisher_table,
@@ -3276,6 +3278,34 @@ def daily_changes(request, show_date=None, user=False):
         'all_images': images,
         'data': data
       })
+
+
+def _other_site_link(request, list_name):
+    """Return the box that opens the same list on the other site."""
+    if settings.MYCOMICS:
+        site, color = 'www.comics.org', 'bg-gcd'
+    else:
+        site, color = 'my.comics.org', 'bg-my-comics'
+    return format_html(
+      '<div class="{} mt-1 ml-1 font-bold px-2 py-1 text-center rounded">'
+      '<a class="text-white visited:text-white" href="https://{}{}">'
+      '{} at {}</a></div>', color, site, request.path, list_name, site)
+
+
+def _select_on_sale_issues(request, context):
+    """
+    On my.comics.org a logged in user checks the issues of the list to add
+    them to a collection.
+    """
+    if not (settings.MYCOMICS and request.user.is_authenticated):
+        return
+    data = {'issue': True,
+            'allowed_selects': ['issue'],
+            'return': 'add_selected_issues_to_collection'}
+    context.update({'select_key': store_select_data(request, None, data),
+                    'select_target': 'issue',
+                    'multiple_selects': True,
+                    'all_pre_selected': True})
 
 
 def do_on_sale_weekly(request, year=None, week=None):
@@ -3387,13 +3417,15 @@ def on_sale_weekly(request, year=None, week=None, variant=True):
                     switch_url, switch_name)
     cross_link = '<div class="mt-1"><a href="%s">' \
                  '<button class="btn btn-blue">Switch to Monthly</button>' \
-                 '</a></div></div>' % (
-                   context['cross_link'])
+                 '</a></div>%s</div>' % (
+                   context['cross_link'],
+                   _other_site_link(request, 'Weekly on-sale list'))
     context['result_disclaimer'] = mark_safe(switch_link + cross_link)
     context['item_name'] = 'issue'
     context['plural_suffix'] = 's'
     context['filter_form'] = filter.form
     context['variant'] = variant
+    _select_on_sale_issues(request, context)
     return generic_sortable_list(request, issues_on_sale, table,
                                  'gcd/search/tw_list_sortable.html',
                                  context, 50)
@@ -3507,14 +3539,16 @@ def on_sale_monthly(request, year=None, month=None, variant=True):
                     switch_url, switch_name)
     cross_link = '<div class="mt-1"><a href="%s">' \
                  '<button class="btn btn-blue">Switch to Weekly</button>' \
-                 '</a></div></div>' % (
-                   context['cross_link'])
+                 '</a></div>%s</div>' % (
+                   context['cross_link'],
+                   _other_site_link(request, 'Monthly on-sale list'))
 
     context['result_disclaimer'] = mark_safe(switch_link + cross_link)
     context['item_name'] = 'issue'
     context['plural_suffix'] = 's'
     context['filter_form'] = filter.form
     context['variant'] = variant
+    _select_on_sale_issues(request, context)
     table = CoverIssueStoryPublisherTable(issues_on_sale,
                                           template_name=TW_SORT_TABLE_TEMPLATE,
                                           order_by=('issues'))

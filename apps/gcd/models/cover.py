@@ -8,7 +8,8 @@ from django.template import engines
 
 import django_tables2 as tables
 
-from .issue import Issue, IssueTable, IssuePublisherTable, IssueColumn
+from .issue import Issue, IssueTable, IssuePublisherTable, IssueColumn, \
+                   PublisherCodeNumber
 
 # TODO: should not be importing oi app into gcd app, dependency should be
 # the other way around.  Probably.
@@ -349,7 +350,13 @@ class CoverIssueStoryPublisherTable(IssuePublisherTable, CoverIssueStoryTable):
         comic_stories = stories.filter(type_id=STORY_TYPES['comic story'])\
                                .order_by('-page_count', 'sequence_number')\
                                .prefetch_related('feature_name', credits)
-        lookups = ['code_number']
+        # the issue name reads its publisher code number from this list,
+        # as on the story search pages
+        lookups = [Prefetch('code_number',
+                            queryset=PublisherCodeNumber.objects.filter(
+                              number_type_id=1, deleted=False)
+                            .only('issue_id', 'number'),
+                            to_attr='_story_search_publisher_codes')]
         # a variant can show the cover, cover sequence or story of its base
         for issue in ['', 'variant_of__']:
             lookups += [
