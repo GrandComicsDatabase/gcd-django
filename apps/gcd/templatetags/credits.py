@@ -859,7 +859,8 @@ def follow_reprint_link(reprint, direction, level=0):
 @register.filter
 def show_reprints(story, bare_value=False):
     """ Filter for our reprint line on the story level."""
-    preview_rows = getattr(story, '_preview_reprint_rows', None)
+    # Only a cache attached to this instance enables the Preview fast path.
+    preview_rows = getattr(story, '__dict__', {}).get('_preview_reprint_rows')
     if preview_rows is None:
         from_reprints = story.from_all_reprints \
                              .select_related('origin_issue__series__publisher',
