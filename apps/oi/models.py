@@ -224,10 +224,11 @@ def validated_isbn(entered_isbn):
 def remove_leading_article(name):
     '''
     returns the name with the leading article (separated by "'"
-    or whitespace) removed
+    or whitespace) removed; a name with nothing after the article
+    has no leading article and is returned unchanged
     '''
     article_match = re.match(r"\S?\w+['\s]\s*(.*)$", name, re.UNICODE)
-    if article_match:
+    if article_match and article_match.group(1):
         return article_match.group(1)
     else:
         return name
@@ -4974,7 +4975,14 @@ class IssueRevision(Revision):
                              .select_related('changeset', 'issue', 'type')
 
     def ordered_story_revisions(self):
-        return self._story_revisions().order_by('sequence_number')
+        """
+        The sequence revisions in order, with their credits; a slice of it
+        reads the credits of the slice only, and a count or a sum none.
+        """
+        # a deleted sequence can keep the number of another one, the id
+        # makes the order unique
+        return self._story_revisions().order_by('sequence_number', 'id')\
+                   .prefetch_related(*StoryRevision.credit_prefetches())
 
     def code_number_revisions(self):
         return self.changeset.publishercodenumberrevisions.filter(
@@ -6006,6 +6014,14 @@ def _order_civilian_after_alias(story_characters):
     return character_list
 
 
+# Data of a sequence that a copy can leave out, because it usually belongs
+# to the original only. Credits, feature, characters, universe and type are
+# not here: the universe stays, as it does for the characters.
+STORY_DETAIL_FIELDS = frozenset({
+    'first_line', 'job_number', 'story_arc', 'keywords', 'synopsis',
+    'notes', 'reprint_notes'})
+
+
 class StoryRevision(Revision):
     class Meta:
         db_table = 'oi_story_revision'
@@ -6067,6 +6083,23 @@ class StoryRevision(Revision):
     def source(self, value):
         self.story = value
 
+    @staticmethod
+    def credit_prefetches():
+        """
+        The prefetches of the credits of sequence revisions and of their
+        previous revisions, with the rows that comparing and showing a
+        credit read, as Issue.shown_stories does for the sequences of an
+        issue. The readers walk story_credit_revisions.all() to use them.
+        """
+        shown = StoryCreditRevision.objects.select_related(
+          'creator__creator', 'creator__type', 'credit_type', 'signature')
+        compared = shown.select_related('previous_revision__creator',
+                                        'previous_revision__credit_type',
+                                        'previous_revision__signature')
+        return (models.Prefetch('story_credit_revisions', queryset=compared),
+                models.Prefetch('previous_revision__story_credit_revisions',
+                                queryset=shown))
+
     @classmethod
     def _get_stats_category_field_tuples(cls):
         return frozenset({('issue', 'series', 'country',),
@@ -6083,12 +6116,16 @@ class StoryRevision(Revision):
     @classmethod
     def copied_revision(cls, story, changeset, issue_revision,
                         copy_credit_info=False,
-                        copy_characters=False):
+                        copy_characters=False,
+                        omit_story_details=False):
         """
         Given an existing story, create a new revision based on it for a
         new story with the copied data. 'fork' is set to true in such a case.
+        With omit_story_details the STORY_DETAIL_FIELDS stay empty.
         """
-        revision = StoryRevision.clone(story, changeset, fork=True)
+        revision = StoryRevision.clone(
+          story, changeset, fork=True,
+          exclude=STORY_DETAIL_FIELDS if omit_story_details else frozenset())
         revision.issue = issue_revision.issue
         revision.sequence_number = issue_revision.next_sequence_number()
         if revision.type.id == STORY_TYPES['cover']:
@@ -6209,14 +6246,17 @@ class StoryRevision(Revision):
     @classmethod
     def clone_revision(cls, story_revision, changeset, issue_revision,
                        copy_credit_info=False,
-                       copy_characters=False):
+                       copy_characters=False,
+                       omit_story_details=False):
         """
         Given an existing story revision of the changeset, create a new
         revision based on it for a new story with the copied data.
         'fork' is set to true in such a case.
+        With omit_story_details the STORY_DETAIL_FIELDS stay empty.
         """
+        omitted = STORY_DETAIL_FIELDS if omit_story_details else {'keywords'}
         new_revision = StoryRevision.clone(story_revision, changeset,
-                                           fork=True, exclude={'keywords'})
+                                           fork=True, exclude=omitted)
         new_revision.issue = issue_revision.issue
         new_revision.sequence_number = issue_revision.next_sequence_number()
         new_revision.save()
@@ -6264,13 +6304,18 @@ class StoryRevision(Revision):
           compare_revision=compare_revision)
         for credit_type in CREDIT_TYPES:
             if not self.deleted and not self.changed[credit_type]:
-                credits = self.story_credit_revisions.filter(
-                               credit_type__name=credit_type)
+                # .all() uses the credits prefetched with the sequences
+                credits = [credit for credit in
+                           self.story_credit_revisions.all()
+                           if credit.credit_type_id ==
+                           CREDIT_TYPES[credit_type]]
                 if not compare_revision:
                     compare_revision = self.previous()
                 if not credits and compare_revision and \
-                    compare_revision.story_credit_revisions.filter(
-                      credit_type_id=CREDIT_TYPES[credit_type]).exists():
+                    any(credit.credit_type_id == CREDIT_TYPES[credit_type]
+                        and not credit.deleted
+                        for credit in
+                        compare_revision.story_credit_revisions.all()):
                     self.changed[credit_type] = True
                     self.is_changed = True
                 elif credits:
@@ -7359,7 +7404,19 @@ class PreviewStory(Story):
 
     @property
     def credits(self):
-        return self.revision.story_credit_revisions.exclude(deleted=True)
+        """
+        The credits of the sequence revision, read by the credit tags of
+        apps/gcd/templatetags/credits.py: show_bare_creator_credits, when
+        the preview of an issue change shows the credits of its sequences
+        (gcd/bits/tw_single_credit.html), and show_creator_credit, when
+        StoryRevision.compare_changes compares the credits of a sequence
+        as text; also by has_credits.
+
+        All of them, the deleted ones too, as Story.credits: the readers
+        skip the deleted ones, and credits.all() uses the credits
+        prefetched with the sequences.
+        """
+        return self.revision.story_credit_revisions
 
     @property
     def active_credits(self):
@@ -7387,7 +7444,7 @@ class PreviewStory(Story):
                 self.colors or
                 self.letters or
                 self.editing or
-                self.active_credits.exists())
+                any(not credit.deleted for credit in self.credits.all()))
 
     def has_content(self):
         """
