@@ -1,4 +1,5 @@
 from django import template
+from django.db.models import Sum
 from diff_match_patch import diff_match_patch
 from django.conf import settings
 from django.template.defaultfilters import yesno, linebreaksbr, urlize, \
@@ -8,8 +9,7 @@ from django.utils.html import conditional_escape as esc
 
 from stdnum import ean as stdean
 
-from apps.gcd.templatetags.display import absolute_url, \
-                                          sum_page_counts, show_barcode, \
+from apps.gcd.templatetags.display import absolute_url, show_barcode, \
                                           show_isbn
 from apps.gcd.templatetags.credits import format_page_count, \
                                           split_reprint_string
@@ -103,6 +103,15 @@ def check_changed(changed, field):
     return False
 
 
+def _sum_page_counts(sequences):
+    """
+    The sum of the page counts of the sequences that are not deleted, as
+    sum_page_counts gives it, in one statement that reads no sequence.
+    """
+    return sequences.filter(deleted=False).aggregate(
+      total=Sum('page_count'))['total'] or 0
+
+
 # display certain similar fields' data in the same way
 @register.filter
 def field_value(revision, field):
@@ -126,9 +135,11 @@ def field_value(revision, field):
                     credit_type__id=CREDIT_TYPES[field],
                     deleted=False)
         else:
-            credits = revision.story_credit_revisions.filter(
-                               credit_type__id=CREDIT_TYPES[field],
-                               deleted=False)
+            # .all() uses the credits prefetched with the sequences
+            credits = [credit for credit in
+                       revision.story_credit_revisions.all()
+                       if credit.credit_type_id == CREDIT_TYPES[field] and
+                       not credit.deleted]
         if value and credits:
             value += '; '
         for credit in credits:
@@ -293,7 +304,7 @@ def field_value(revision, field):
         if revision.source_name == 'issue' and \
            revision.changeset.storyrevisions.count():
             # only calculate total sum for issue not sequences
-            total_pages = sum_page_counts(revision.active_stories())
+            total_pages = _sum_page_counts(revision.active_stories())
             if revision.variant_of:
                 if revision.changeset.issuerevisions.count() > 1:
                     stories = revision.changeset.storyrevisions\
@@ -303,10 +314,10 @@ def field_value(revision, field):
                 if revision.active_stories().count():
                     # variant has cover sequence, add page counts without cover
                     stories = stories.exclude(sequence_number=0)
-                    total_pages += sum_page_counts(stories)
+                    total_pages += _sum_page_counts(stories)
                 else:
                     # variant has no extra cover sequence
-                    total_pages = sum_page_counts(stories)
+                    total_pages = _sum_page_counts(stories)
             sum_story_pages = format_page_count(total_pages)
 
             return '%s (note: total sum of story page counts is %s)' % \
@@ -402,7 +413,10 @@ def _compare_string_genre(revision):
     """
     genres = getattr(revision, "genre").lower()
     from_feature = ''
-    for feature in revision.feature_name.filter(deleted=False):
+    # .all() uses the feature names prefetched with the sequences
+    for feature in revision.feature_name.all():
+        if feature.deleted:
+            continue
         for genre in feature.feature.genre.split(';'):
             genre = genre.strip()
             if genre not in genres and genre not in from_feature:
@@ -748,10 +762,14 @@ def show_credit_status(story):
     """
     status = []
     required_remaining = 5
+    # the types of the credits that are not deleted; .all() uses the
+    # credits prefetched with the sequences
+    credit_types = {credit.credit_type_id
+                    for credit in story.story_credit_revisions.all()
+                    if not credit.deleted}
 
     if story.script or story.no_script or \
-       story.story_credit_revisions.filter(credit_type__name='script')\
-                                   .exists():
+       CREDIT_TYPES['script'] in credit_types:
         if story.no_script:
             status.append(
               '<span style="margin-top:-3px; background: linear-gradient('
@@ -762,8 +780,7 @@ def show_credit_status(story):
         required_remaining -= 1
 
     if story.pencils or story.no_pencils or \
-       story.story_credit_revisions.filter(credit_type__name='pencils')\
-                                   .exists():
+       CREDIT_TYPES['pencils'] in credit_types:
         if story.no_pencils:
             status.append(
               '<span style="margin-top:-3px; background: linear-gradient('
@@ -774,8 +791,7 @@ def show_credit_status(story):
         required_remaining -= 1
 
     if story.inks or story.no_inks or \
-       story.story_credit_revisions.filter(credit_type__name='inks')\
-                                   .exists():
+       CREDIT_TYPES['inks'] in credit_types:
         if story.no_inks:
             status.append(
               '<span style="margin-top:-3px; background: linear-gradient('
@@ -786,8 +802,7 @@ def show_credit_status(story):
         required_remaining -= 1
 
     if story.colors or story.no_colors or \
-       story.story_credit_revisions.filter(credit_type__name='colors')\
-                                   .exists():
+       CREDIT_TYPES['colors'] in credit_types:
         if story.no_colors:
             status.append(
               '<span style="margin-top:-3px; background: linear-gradient('
@@ -798,8 +813,7 @@ def show_credit_status(story):
         required_remaining -= 1
 
     if story.letters or story.no_letters or \
-       story.story_credit_revisions.filter(credit_type__name='letters')\
-                                   .exists():
+       CREDIT_TYPES['letters'] in credit_types:
         if story.no_letters:
             status.append(
               '<span style="margin-top:-3px; background: linear-gradient('
@@ -810,8 +824,7 @@ def show_credit_status(story):
         required_remaining -= 1
 
     if story.editing or story.no_editing or \
-       story.story_credit_revisions.filter(credit_type__name='editing')\
-                                   .exists():
+       CREDIT_TYPES['editing'] in credit_types:
         if story.no_editing:
             status.append(
               '<span style="margin-top:-3px; background: linear-gradient('
@@ -835,8 +848,11 @@ def sequences_page(context, revision):
     The page of sequences of an issue revision asked for in the request,
     for gcd/bits/tw_pagination_bar.html.
     Comparing several hundred sequences at once does not fit in one request.
+    The many-to-many fields that the page compares are read for its own
+    sequences only.
     '''
-    sequences = revision.ordered_story_revisions()
+    sequences = revision.ordered_story_revisions().prefetch_related(
+      *StoryRevision.many_to_many_prefetches())
     paginator = ResponsePaginator(sequences,
                                   per_page=COMPARE_SEQUENCES_PER_PAGE)
     return paginator.paginate(context['request'])

@@ -282,7 +282,7 @@ class Issue(GcdData):
         return self.indicia_printer.all()
 
     def active_code_numbers(self):
-        return self.code_number.all()
+        return self.code_number.filter(deleted=False)
 
     def active_brand_emblems(self):
         """Brand emblems shown on the page, overridden by the preview."""
@@ -605,8 +605,12 @@ class Issue(GcdData):
     def _descriptor_addon(self, show_code=True):
         add_on = ''
         code_number = ''
-        if show_code and self.active_code_numbers().filter(number_type__id=1)\
-                                                   .count() == 1:
+        prefetched = getattr(self, '_story_search_publisher_codes', None)
+        if show_code and prefetched is not None:
+            if len(prefetched) == 1:
+                code_number = "(%s)" % prefetched[0].number
+        elif (show_code and self.active_code_numbers()
+              .filter(number_type__id=1).count() == 1):
             code_number = "(%s)" % (self.active_code_numbers()
                                     .get(number_type__id=1).number)
         if self.variant_name:
@@ -936,7 +940,8 @@ class CollectionItemCoverTable(IssueCoverTable):
     """
     The items of a collection as a grid of covers. The cover and the name
     of an issue lead to the page of the item in the collection. The owner
-    of the collection also gets a button that removes the item from it.
+    of the collection also gets a box that selects the item and a button
+    that removes the item from it.
     """
     cover = tables.Column(accessor='issue__active_covers', orderable=False)
     issue = tables.Column(orderable=False)
@@ -947,7 +952,7 @@ class CollectionItemCoverTable(IssueCoverTable):
     def __init__(self, *args, **kwargs):
         """
         Takes the collection and the CSRF token of its owner; without the
-        token the column of the remove buttons is hidden.
+        token the column of the boxes and remove buttons is hidden.
         """
         self.csrf_token = kwargs.pop('csrf_token')
         self.collection = kwargs.pop('collection')
@@ -993,9 +998,11 @@ class CollectionItemCoverTable(IssueCoverTable):
 
     def render_remove_item(self, record):
         """
-        Shows the button that removes the item from the collection once the
-        owner confirms it. The question goes in an attribute and is shown
-        as HTML, so its markup is escaped once more for the attribute.
+        Shows the box that selects the item for Move Selected and Remove
+        Selected of the page, and the button that removes the item from
+        the collection once the owner confirms it. The question goes in an
+        attribute and is shown as HTML, so its markup is escaped once more
+        for the attribute.
         """
         delete_link = urlresolvers.reverse(
           'delete_item', kwargs={'item_id': record.id,
@@ -1005,9 +1012,12 @@ class CollectionItemCoverTable(IssueCoverTable):
             'collection <b>{collection}</b>?'),
           issue=record.issue.full_name(), collection=self.collection.name)
         return format_html(
+          '<input type="checkbox" name="items" value="{}" aria-label="{}" '
+          'class="h-4 w-4 border-gray-300 rounded"> '
           '<button type="button" class="btn-blue-editing inline-block w-24" '
           'hx-headers=\'{{"X-CSRFToken": "{}"}}\' hx-post="{}" '
           'hx-confirm="{}">{} {}</button>',
+          record.id, record.issue.full_name(),
           self.csrf_token, delete_link, escape(question),
           mark_safe(delete_icon_in_button), _('Remove'))
 

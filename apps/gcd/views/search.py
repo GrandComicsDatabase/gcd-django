@@ -11,7 +11,7 @@ from stdnum import isbn as stdisbn
 from random import randint
 
 from django.db.models import Q, Count, Min, Case, When, Value, F, Exists, \
-                             OuterRef
+                             OuterRef, prefetch_related_objects
 from django.conf import settings
 from django.http import HttpResponseRedirect
 import django.urls as urlresolvers
@@ -23,7 +23,9 @@ from djqscsv import render_to_csv_response
 from django_tables2.data import TableQuerysetData
 from haystack.query import SearchQuerySet
 
-from apps.gcd.views.search_haystack import GcdNameQuery
+from apps.gcd.views.search_haystack import GcdNameQuery, \
+                                           SEARCH_DEFAULTS_COOKIE, \
+                                           default_filters
 
 from apps.stddata.models import Country, Language
 
@@ -52,7 +54,7 @@ from apps.gcd.models.publisher import PublisherSearchTable, \
                                       PrinterSearchTable
 from apps.gcd.models.story import StoryTable, MatchedSearchStoryTable, \
                                   HaystackMatchedStoryTable, HaystackStoryTable
-from apps.gcd.models.series import SeriesPublisherTable
+from apps.gcd.models.series import SeriesPublisherTable, TypedSeriesPublisherTable
 from apps.gcd.views import paginate_response, ORDER_ALPHA, ORDER_CHRONO
 from apps.gcd.forms.search import AdvancedSearch, \
                                   PAGE_RANGE_REGEXP, COUNT_RANGE_REGEXP
@@ -149,8 +151,9 @@ def generic_by_name(request, name, q_obj, sort,
             elif class_ is IndiciaPublisher:
                 table_format = IndiciaPublisherSearchTable
             elif class_ is Series:
-                table_format = SeriesPublisherTable
-                if things:
+                table_format = TypedSeriesPublisherTable
+                # Check for filter choices without fetching every Series row.
+                if things.exists():
                     filter = filter_series(request, things)
                     things = filter.qs
                     context['filter_form'] = filter.form
@@ -1082,16 +1085,32 @@ def series_search_hx(request):
     return series_by_name(request, series_name, table_inline=True)
 
 
+_SERIES_SEARCH_ID_BATCH_SIZE = 500
+
+
+def _series_search_ids(series_name):
+    """Read matching IDs in batches; SQL still filters and sorts the table."""
+    matches = SearchQuerySet().filter(name=GcdNameQuery(series_name)) \
+                              .models(Series).values_list('pk', flat=True)
+    batch_size = _SERIES_SEARCH_ID_BATCH_SIZE
+    ids = matches[0:batch_size]
+    # The first slice also loads the backend's hit count. Bound the last
+    # slice by it rather than asking Elasticsearch past its result window.
+    total = matches.count()
+    for start in range(batch_size, total, batch_size):
+        ids.extend(matches[start:min(start + batch_size, total)])
+    return ids
+
+
 def series_by_name(request, series_name='', sort=ORDER_ALPHA,
                    template='gcd/search/series_list.html', table_inline=False):
-    if settings.USE_ELASTICSEARCH and not series_name == '':
-        sqs = SearchQuerySet().filter(name=GcdNameQuery(series_name)) \
-                              .models(Series)
-        series_ids = sqs.values_list('pk', flat=True)
-        things = Series.objects.filter(id__in=series_ids)
-        return generic_by_name(request, series_name, None, sort, Series,
-                               things=things, template=template,
-                               table_inline=table_inline)
+    table_relations = ('publisher__country', 'publication_type',
+                       'first_issue', 'last_issue')
+    if settings.USE_ELASTICSEARCH and series_name:
+        # Do not add joins to the paginated SELECT: they can reorder rows
+        # that tie on the table's existing sort keys.
+        things = Series.objects.filter(id__in=_series_search_ids(series_name)) \
+                               .prefetch_related(*table_relations)
     else:
         things = Series.objects.exclude(deleted=True)
         if series_name:
@@ -1106,13 +1125,10 @@ def series_by_name(request, series_name='', sort=ORDER_ALPHA,
                                        .distinct()
             matching_ids = set(series_ids_by_name) | set(series_ids_by_issue)
             things = things.filter(pk__in=matching_ids)
-        things = things.select_related('publisher__country',
-                                       'publication_type',
-                                       'first_issue',
-                                       'last_issue')
-        return generic_by_name(request, series_name, None, sort,
-                               Series, template, things=things,
-                               table_inline=table_inline)
+        things = things.select_related(*table_relations)
+    return generic_by_name(request, series_name, None, sort, Series,
+                           template=template, things=things,
+                           table_inline=table_inline)
 
 
 def series_and_issue(request, series_name, issue_nr, sort=ORDER_ALPHA):
@@ -1250,13 +1266,13 @@ def search(request):
               urlresolvers.reverse("mycomics_search") + "?q=%s" % quoted_query)
 
     if request.GET['search_type'] == "haystack":
+        url = urlresolvers.reverse("haystack_search") + "?q=%s" % quoted_query
         if sort == ORDER_CHRONO:
-            return HttpResponseRedirect(
-              urlresolvers.reverse("haystack_search") + "?q=%s&sort=year" %
-              quoted_query)
-        else:
-            return HttpResponseRedirect(
-              urlresolvers.reverse("haystack_search") + "?q=%s" % quoted_query)
+            url += "&sort=year"
+        kept = default_filters(request.COOKIES.get(SEARCH_DEFAULTS_COOKIE))
+        if kept:
+            url += "&" + urlencode(kept)
+        return HttpResponseRedirect(url)
 
     if request.GET['search_type'] == "series_and_issue":
         issue_pos = request.GET['query'].rstrip().rfind(' ')
@@ -1664,6 +1680,23 @@ class _AdvancedIssuePageData(TableQuerysetData):
         return [issues[issue_id] for issue_id in issue_ids]
 
 
+class AdvancedSearchIssueTable(IssuePublisherTable):
+    """Prepare display relations only for the visible HTML results."""
+
+    class Meta(IssuePublisherTable.Meta):
+        pass
+
+    def before_render(self, request):
+        super().before_render(request)
+        if hasattr(self, 'page'):
+            # The paginator has already materialized the visible Issue rows.
+            # Load countries without widening the DISTINCT search query.
+            prefetch_related_objects(
+                [row.record for row in self.paginated_rows],
+                'series__publisher__country',
+            )
+
+
 def process_advanced(request, export_csv=False):
     """
     Runs advanced searches.
@@ -1741,8 +1774,8 @@ def process_advanced(request, export_csv=False):
         table_items = items
         if '_export' not in request.GET and 'random_search' not in request.GET:
             table_items = _AdvancedIssuePageData(items)
-        table = IssuePublisherTable(table_items,
-                                    template_name=TW_SORT_TABLE_TEMPLATE)
+        table = AdvancedSearchIssueTable(table_items,
+                                         template_name=TW_SORT_TABLE_TEMPLATE)
         context['item_name'] = 'issue'
         if request.user.has_perm('indexer.can_reserve') and \
            not settings.MYCOMICS:

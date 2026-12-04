@@ -35,6 +35,11 @@ CACHES = {
 }
 
 EMAIL_BACKEND = 'django.core.mail.backends.console.EmailBackend'
+
+# The development and CI sites run over plain http, also with DEBUG off.
+SESSION_COOKIE_SECURE = False
+CSRF_COOKIE_SECURE = False
+
 FAKE_IMAGES = True
 USE_ELASTICSEARCH = environ.get('USE_ELASTICSEARCH', 'false').lower() in {
     '1', 'true', 'yes', 'on'
@@ -52,9 +57,7 @@ RQ_QUEUES['default'].update({  # noqa: F405
 if USE_ELASTICSEARCH:
     if 'django_rq' not in INSTALLED_APPS:  # noqa: F405
         INSTALLED_APPS += ('django_rq',)  # noqa: F405
-    HAYSTACK_SIGNAL_PROCESSOR = (
-        'haystack_rqueue.signals.RQueueSignalProcessor'
-    )
+    HAYSTACK_SIGNAL_PROCESSOR = 'apps.gcd.search_signals.RQueueSignalProcessor'
 
 # The contact and registration forms use Google's reCAPTCHA test keys here.
 SILENCED_SYSTEM_CHECKS = [
