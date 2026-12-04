@@ -413,7 +413,10 @@ def _compare_string_genre(revision):
     """
     genres = getattr(revision, "genre").lower()
     from_feature = ''
-    for feature in revision.feature_name.filter(deleted=False):
+    # .all() uses the feature names prefetched with the sequences
+    for feature in revision.feature_name.all():
+        if feature.deleted:
+            continue
         for genre in feature.feature.genre.split(';'):
             genre = genre.strip()
             if genre not in genres and genre not in from_feature:
@@ -845,8 +848,11 @@ def sequences_page(context, revision):
     The page of sequences of an issue revision asked for in the request,
     for gcd/bits/tw_pagination_bar.html.
     Comparing several hundred sequences at once does not fit in one request.
+    The many-to-many fields that the page compares are read for its own
+    sequences only.
     '''
-    sequences = revision.ordered_story_revisions()
+    sequences = revision.ordered_story_revisions().prefetch_related(
+      *StoryRevision.many_to_many_prefetches())
     paginator = ResponsePaginator(sequences,
                                   per_page=COMPARE_SEQUENCES_PER_PAGE)
     return paginator.paginate(context['request'])

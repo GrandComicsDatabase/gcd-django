@@ -303,6 +303,25 @@ def _imps_for_years(revision, field_name, year_began, year_ended):
     return False, None
 
 
+def _prefetched(instance, field_name):
+    """
+    Whether the rows of the many-to-many field field_name of instance came
+    with the list of a page, so that walking .all() reads nothing.
+    """
+    return field_name in getattr(instance, '_prefetched_objects_cache', {})
+
+
+def _many_to_many_ids(instance, field_name):
+    """
+    The ids of the many-to-many field field_name of instance: from its rows
+    when they came with the list of a page, else from a query of the ids.
+    """
+    related = getattr(instance, field_name)
+    if _prefetched(instance, field_name):
+        return [item.id for item in related.all()]
+    return related.all().values_list('id', flat=True)
+
+
 class Changeset(models.Model):
 
     state = models.IntegerField(db_index=True)
@@ -2307,15 +2326,15 @@ class Revision(models.Model):
             if type(new) is str:
                 field_changed = old.strip() != new.strip()
             elif isinstance(old, Manager):
-                old = old.all().values_list('id', flat=True)
-                new = new.all().values_list('id', flat=True)
+                old = _many_to_many_ids(prev_rev, field_name)
+                new = _many_to_many_ids(self, field_name)
                 field_changed = set(old) != set(new)
             elif isinstance(new, Date):
                 old = str(old)
                 new = str(new)
                 field_changed = old != new
             elif isinstance(new, Manager):
-                new = new.all().values_list('id', flat=True)
+                new = _many_to_many_ids(self, field_name)
                 if new:
                     field_changed = True
                 else:
@@ -4984,6 +5003,13 @@ class IssueRevision(Revision):
         return self._story_revisions().order_by('sequence_number', 'id')\
                    .prefetch_related(*StoryRevision.credit_prefetches())
 
+    def listed_story_revisions(self):
+        """
+        The sequence revisions in order, with their credits and the feature
+        names that the edit page shows in its list of them.
+        """
+        return self.ordered_story_revisions().prefetch_related('feature_name')
+
     def code_number_revisions(self):
         return self.changeset.publishercodenumberrevisions.filter(
           issue_revision=self)
@@ -5276,10 +5302,14 @@ class PreviewIssue(Issue):
     def active_printers(self):
         return self.revision.indicia_printer.all()
 
-    def active_stories(self):
+    def active_stories(self, *prefetches):
+        """
+        The sequences of the change that are not deleted, as PreviewStory
+        objects; what prefetches name is read for all of them together.
+        """
         stories = self.revision.story_set.exclude(deleted=True)\
-                                     .order_by('sequence_number')\
-                                     .select_related('type')
+            .order_by('sequence_number').select_related('type')\
+            .prefetch_related(*prefetches)
         active_stories = []
         for story in stories:
             preview_story = PreviewStory.init(story)
@@ -5291,6 +5321,8 @@ class PreviewIssue(Issue):
         return self.revision.code_number_revisions()
 
     def shown_stories(self):
+        # the fields that the preview shows, read for all its sequences
+        shown = StoryRevision.many_to_many_prefetches(previous=False)
         if self.variant_of:
             if self.issuerevisions.filter(issue=self.variant_of).exists():
                 # if base_issue is part of the changeset use the storyrevisions
@@ -5303,12 +5335,12 @@ class PreviewIssue(Issue):
                 base_issue.id = base_issue_revision.source.id
                 base_issue.revision = base_issue_revision
                 base_issue.series = base_issue_revision.series
-                stories = base_issue.active_stories()
+                stories = base_issue.active_stories(*shown)
             else:
                 base_issue = self.variant_of
                 stories = list(base_issue.active_stories())
         else:
-            stories = self.active_stories()
+            stories = self.active_stories(*shown)
 
         cover_story = None
         if self.series.is_comics_publication or \
@@ -6099,6 +6131,25 @@ class StoryRevision(Revision):
         return (models.Prefetch('story_credit_revisions', queryset=compared),
                 models.Prefetch('previous_revision__story_credit_revisions',
                                 queryset=shown))
+
+    @staticmethod
+    def many_to_many_prefetches(previous=True):
+        """
+        The prefetches of the feature names, feature logos, story arcs and
+        universes of sequence revisions, and with previous of their previous
+        revisions, with the feature, its type and the multiverse that
+        comparing and showing them read. A page adds them to the list of the
+        sequences it shows; the readers walk their .all() to use them.
+        """
+        shown = {'feature_name': FeatureNameDetail.objects.select_related(
+                   'feature__feature_type'),
+                 'feature_logo': FeatureLogo.objects.all(),
+                 'story_arc': StoryArc.objects.all(),
+                 'universe': Universe.objects.select_related('verse')}
+        prefixes = ('', 'previous_revision__') if previous else ('',)
+        return tuple(models.Prefetch(prefix + field, queryset=queryset)
+                     for prefix in prefixes
+                     for field, queryset in shown.items())
 
     @classmethod
     def _get_stats_category_field_tuples(cls):
@@ -7380,11 +7431,18 @@ class PreviewStory(Story):
 
     @property
     def feature_name(self):
-        return self.revision.feature_name.exclude(deleted=True)
+        # the names that came with the list of the page, when none of them
+        # is deleted
+        names = self.revision.feature_name
+        if _prefetched(self.revision, 'feature_name') and \
+           not any(name.deleted for name in names.all()):
+            return names
+        return names.exclude(deleted=True)
 
     @property
     def story_arc(self):
-        return self.revision.story_arc.all()
+        # the manager, whose .all() uses the prefetched story arcs
+        return self.revision.story_arc
 
     @property
     def credits(self):
@@ -7486,7 +7544,8 @@ class PreviewStory(Story):
 
     @property
     def universe(self):
-        return self.revision.universe.all()
+        # the manager, whose .all() uses the prefetched universes
+        return self.revision.universe
 
     def has_feature(self):
         return self.revision.feature or self.revision.feature_name.count()
