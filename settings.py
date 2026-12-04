@@ -122,7 +122,11 @@ COLLATE_SEARCH = 'utf8mb4_0900_as_ci'
 # COLLATE_SEARCH = 'utf8mb4_uca1400_as_ci'
 
 # middleware settings, LocalMiddleware is for internationalisation
+# SecurityMiddleware adds the nosniff, Referrer-Policy and
+# Cross-Origin-Opener-Policy headers; its https redirect and HSTS stay
+# off unless settings_local turns them on.
 MIDDLEWARE = (
+   'django.middleware.security.SecurityMiddleware',
    'django.middleware.csrf.CsrfViewMiddleware',
    'django.middleware.clickjacking.XFrameOptionsMiddleware',
    'django.contrib.sessions.middleware.SessionMiddleware',
@@ -132,6 +136,10 @@ MIDDLEWARE = (
    'apps.gcd.locale_query.LocaleQueryMiddleware',
    'apps.middleware.errorhandling.ErrorHandlingMiddleware',
 )
+
+# Not Django's 'same-origin': the PayPal buttons of the donate page open
+# the payment in a window that has to reach back to the page.
+SECURE_CROSS_ORIGIN_OPENER_POLICY = 'same-origin-allow-popups'
 
 LANGUAGES = (
   ('de', 'German'),
@@ -239,6 +247,13 @@ SESSION_ENGINE = 'django.contrib.sessions.backends.cached_db'
 # potential secutiry risk for cookie-based session with PickleSerializer does
 # not arise.
 SESSION_SERIALIZER = 'django.contrib.sessions.serializers.JSONSerializer'
+
+# The session and CSRF cookies are sent only over https. None is settled
+# at the end of this file, after settings_local: on unless DEBUG is on,
+# so that a development site over plain http keeps its logins. A site
+# that runs over plain http with DEBUG off sets both to False there.
+SESSION_COOKIE_SECURE = None
+CSRF_COOKIE_SECURE = None
 
 # Corresponds to the django_site database table. As far
 # as I know, we won't be using this for the GCD.
@@ -544,3 +559,8 @@ GCD_OFFICIAL_NAME_FIELDNAME = 'GCD Official'
 if READ_ONLY or NO_OI:
     MIDDLEWARE += \
       ('apps.middleware.read_only.ReadOnlyMiddleware',)
+
+if SESSION_COOKIE_SECURE is None:
+    SESSION_COOKIE_SECURE = not DEBUG
+if CSRF_COOKIE_SECURE is None:
+    CSRF_COOKIE_SECURE = not DEBUG
