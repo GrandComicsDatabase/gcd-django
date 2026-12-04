@@ -1,0 +1,182 @@
+# -*- coding: utf-8 -*-
+"""The list of the names in the characters text of a series."""
+
+import pytest
+from django.core.cache import cache
+from django.urls import reverse
+
+from apps.gcd.models import Issue, Publisher, Series, Story, StoryType
+from apps.gcd.models.story import STORY_TYPES
+from apps.stddata.models import Country, Language
+
+
+@pytest.fixture
+def series(db):
+    """A series with two issues, and an empty cache."""
+    cache.clear()
+    return _series('Test Series')
+
+
+def _series(name):
+    """Create a series of two issues, numbered 1 and 2."""
+    country = Country.objects.get_or_create(
+        code='zc', defaults={'name': 'Testland C'})[0]
+    language = Language.objects.get_or_create(
+        code='zc', defaults={'name': 'Testish C'})[0]
+    publisher = Publisher.objects.create(name='Test Publisher',
+                                         country=country, year_began=1950)
+    series = Series.objects.create(
+        name=name, sort_name=name, year_began=1950, country=country,
+        language=language, publisher=publisher, is_comics_publication=True,
+        has_gallery=False, publication_dates='1950')
+    for number in range(2):
+        Issue.objects.create(number=str(number + 1), series=series,
+                             sort_code=number, publication_date='1950',
+                             key_date='1950-01-00')
+    return series
+
+
+def _sequence(issue, text, type_id=STORY_TYPES['comic story'],
+              deleted=False):
+    """Add a sequence with the characters text to the issue."""
+    story_type = StoryType.objects.get_or_create(
+        id=type_id, defaults={'name': 'type %d' % type_id,
+                              'sort_code': type_id})[0]
+    return Story.objects.create(issue=issue, type=story_type,
+                                sequence_number=issue.story_set.count(),
+                                characters=text, deleted=deleted)
+
+
+def _issues(series):
+    """The issues of the series, in their order."""
+    return list(series.issue_set.order_by('sort_code'))
+
+
+def _page(client, series, query=''):
+    """The response of the list page of the series."""
+    url = reverse('series_text_characters', kwargs={'series_id': series.id})
+    response = client.get(url + query)
+    assert response.status_code == 200
+    return response
+
+
+def _rows(response):
+    """(name, issues, sequences, first issue) of each row of the page."""
+    return [(row.record['name'], row.record['issue_count'],
+             row.record['sequence_count'], row.record['first_number'])
+            for row in response.context['table'].paginated_rows]
+
+
+def test_one_row_per_name_most_frequent_first(client, series):
+    """
+    A name is one row whatever its case and spaces, in its most frequent
+    spelling; names in square brackets are not rows.
+    """
+    first, second = _issues(series)
+    _sequence(first, 'Some Hero [Civil Name]; Other Name (cameo)',
+              type_id=STORY_TYPES['cover'])
+    _sequence(first, 'SOME  HERO; Test Team [Member One; Member Two]')
+    _sequence(second, 'Some Hero; Other Name; Some Hero')
+
+    response = _page(client, series)
+
+    assert _rows(response) == [('Some Hero', 2, 3, '1'),
+                               ('Other Name', 2, 2, '1'),
+                               ('Test Team', 1, 1, '1')]
+    row = response.context['table'].paginated_rows[0]
+    assert row.get_cell('first_appearance') == (
+      '<a href="%s">1</a> (1950)' % first.get_absolute_url())
+
+
+def test_first_appearance_is_the_first_issue_of_the_name(client, series):
+    """
+    The first appearance is the first issue in the series order, with the
+    name of a variant.
+    """
+    first, second = _issues(series)
+    second.sort_code = -1
+    second.variant_name = 'Test Variant'
+    second.save()
+    _sequence(first, 'Some Hero')
+    _sequence(second, 'Some Hero')
+
+    assert _rows(_page(client, series)) == [
+      ('Some Hero', 2, 2, '2 [Test Variant]')]
+
+
+def test_sequences_outside_the_list_are_left_out(client, series):
+    """
+    Deleted sequences, sequences of deleted issues, other sequence types
+    and other series are not read.
+    """
+    first, second = _issues(series)
+    _sequence(first, 'Kept Name')
+    _sequence(first, 'Deleted Name', deleted=True)
+    _sequence(first, 'Letters Name', type_id=STORY_TYPES['letters_page'])
+    _sequence(second, 'Deleted Issue Name')
+    second.deleted = True
+    second.save()
+    other = _issues(_series('Other Series'))[0]
+    _sequence(other, 'Other Series Name')
+
+    assert _rows(_page(client, series)) == [('Kept Name', 1, 1, '1')]
+
+
+def test_items_that_cannot_be_read_are_counted(client, series):
+    """An item with a bracket never closed is left out and counted."""
+    first, second = _issues(series)
+    _sequence(first, 'Good Name; Broken (cameo')
+
+    response = _page(client, series)
+
+    assert _rows(response) == [('Good Name', 1, 1, '1')]
+    assert '1 item in 1 sequence could not be read and is not counted.' \
+        in response.context['result_disclaimer']
+
+
+def test_sorted_by_name(client, series):
+    """Sorting by name ignores case."""
+    first, second = _issues(series)
+    _sequence(first, 'beta Name; Gamma Name')
+    _sequence(second, 'Alpha Name; Gamma Name')
+
+    response = _page(client, series, '?sort=name')
+
+    assert [row[0] for row in _rows(response)] == ['Alpha Name', 'beta Name',
+                                                   'Gamma Name']
+
+
+def test_cached_until_the_series_changes(client, series):
+    """The list is read again once the modified time of the series
+    changes, as the approval of an issue changeset does."""
+    story = _sequence(_issues(series)[0], 'Old Name')
+    _page(client, series)
+    Story.objects.filter(id=story.id).update(characters='New Name')
+
+    assert _rows(_page(client, series)) == [('Old Name', 1, 1, '1')]
+
+    series.save()
+
+    assert _rows(_page(client, series)) == [('New Name', 1, 1, '1')]
+
+
+def test_no_raw_database_export(client, series):
+    """The rows are no database objects: the raw export is not offered."""
+    _sequence(_issues(series)[0], 'Some Hero')
+    url = reverse('series_text_characters', kwargs={'series_id': series.id})
+
+    assert client.get(url + '?_export=db_csv').status_code == 404
+
+
+def test_series_page_links_to_the_list_if_there_is_text(client, series):
+    """The series page links to the list only when a sequence has text."""
+    url = reverse('series_text_characters', kwargs={'series_id': series.id})
+    series_url = reverse('show_series', kwargs={'series_id': series.id})
+    story = _sequence(_issues(series)[0], '')
+
+    assert url not in client.get(series_url).content.decode()
+
+    story.characters = 'Some Hero'
+    story.save()
+
+    assert 'href=\'%s\'' % url in client.get(series_url).content.decode()
