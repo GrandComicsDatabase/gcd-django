@@ -1,17 +1,21 @@
-"""The language box of the feature logo form and its Feature name list.
+"""Feature name of the feature logo form and the language box above it.
 
-Feature name of "Adding Feature Logo" lists the feature names that hold
-the typed text, in all languages. The language box above it narrows the
-list to the names of the features of one language; left empty, the list
-stays as it was.
+A logo added from a feature page takes the names of that feature only:
+Feature name offers them, and the only name of a feature is chosen
+already. Without a feature, as when a logo is edited, Feature name lists
+the feature names that hold the typed text, in all languages. The
+language box above it narrows the list to the names of the features of
+one language; left empty, the list stays as it was.
 """
 import json
 
 import pytest
+from django.contrib.auth.models import Permission
 from django.urls import reverse
 
 from apps.gcd.models import Feature, FeatureNameDetail, FeatureType
-from apps.oi.forms.feature import FeatureLogoRevisionForm
+from apps.oi.forms.feature import get_feature_logo_revision_form
+from apps.oi.models import FeatureLogoRevision
 from apps.stddata.models import Language
 
 NAME = 'Test Feature'
@@ -76,9 +80,10 @@ def test_language_box_offers_the_languages_of_features(names):
     """The box offers all languages first, then those that have features.
 
     It sits right above Feature name and is passed to its list; the image
-    box stays below Feature name.
+    box stays below Feature name. The form has no feature here, as when a
+    logo is edited.
     """
-    form = FeatureLogoRevisionForm()
+    form = get_feature_logo_revision_form()()
     field = form.fields['feature_name_language']
     forwarded = [(item.src, item.dst)
                  for item in form.fields['feature_name'].widget.forward]
@@ -91,3 +96,56 @@ def test_language_box_offers_the_languages_of_features(names):
     assert order[2:5] == ['feature_name_language', 'feature_name',
                           'feature_logo_image']
     assert forwarded == [('feature_name_language', 'language')]
+
+
+@pytest.fixture
+def add_url(client, any_indexer):
+    """Log in an indexer who may add; return the form URL for a feature."""
+    any_indexer.user_permissions.add(Permission.objects.get(
+      content_type__app_label='indexer', codename='can_reserve'))
+    client.force_login(any_indexer)
+
+    def url(feature):
+        """Return the URL of the form that adds a logo to the feature."""
+        return reverse('add_feature_logo', kwargs={'feature_id': feature.id})
+    return url
+
+
+def test_adding_to_a_feature_offers_only_its_names(client, add_url, names):
+    """Feature name offers only the names of the feature of the logo.
+
+    With two names none is chosen in advance. The language box is not
+    there: the names are all of the language of that feature.
+    """
+    feature = names[0].feature
+    other = FeatureNameDetail.objects.create(
+      feature=feature, name='Other ' + NAME, sort_name='Other ' + NAME)
+    its_names = [names[0].id, other.id]
+    form = client.get(add_url(feature)).context['form']
+    field = form.fields['feature_name']
+
+    assert sorted(field.queryset.values_list('id', flat=True)) == its_names
+    assert sorted(_list(client, {item.dst: item.val
+                                 for item in field.widget.forward})) == \
+        its_names
+    assert form['feature_name'].value() is None
+    assert 'feature_name_language' not in form.fields
+
+
+def test_only_name_of_the_feature_is_chosen(client, add_url, names):
+    """The only name of the feature is chosen in Feature name already."""
+    response = client.get(add_url(names[1].feature))
+
+    assert response.context['form']['feature_name'].value() == [names[1].id]
+    assert '<option value="%d" selected>' % names[1].id in \
+        response.content.decode()
+
+
+def test_name_of_another_feature_is_refused(client, add_url, names):
+    """A name of another feature of the same language is not taken."""
+    response = client.post(add_url(names[0].feature),
+                           {'name': 'Test Logo', 'generic': 'on',
+                            'feature_name': [names[2].id], 'comments': ''})
+
+    assert not FeatureLogoRevision.objects.exists()
+    assert 'feature_name' in response.context['form'].errors

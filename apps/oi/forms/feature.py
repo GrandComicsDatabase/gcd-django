@@ -191,7 +191,7 @@ class FeatureRevisionForm(CharacterBaseForm):
         return cd
 
 
-def get_feature_logo_revision_form(revision=None, user=None):
+def get_feature_logo_revision_form(revision=None, user=None, feature=None):
     class RuntimeFeatureLogoRevisionForm(FeatureLogoRevisionForm):
         def __init__(self, *args, **kwargs):
             super(RuntimeFeatureLogoRevisionForm,
@@ -203,6 +203,16 @@ def get_feature_logo_revision_form(revision=None, user=None):
                   'Select a file if you want to replace the existing image.'
                 self.fields['generic'] = forms.BooleanField(widget=HiddenInput,
                                                             required=False)
+            if feature:
+                # a logo added to a feature takes only its names, all of one
+                # language, so the language box has nothing to narrow
+                names = feature.active_names()
+                field = self.fields['feature_name']
+                field.queryset = names
+                field.widget.forward = [forward.Const(feature.id, 'feature')]
+                if names.count() == 1:
+                    field.initial = list(names)
+                del self.fields['feature_name_language']
 
         if revision and revision.source:
             if revision.source.generic:
