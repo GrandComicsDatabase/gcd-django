@@ -327,7 +327,10 @@ class Issue(GcdData):
 
     def _active_covers(self):
         if self.can_have_cover():
-            return self.cover_set.exclude(deleted=True)
+            # 'issue' first, so the covers of variants joined to these
+            # with | still come after them, as by the default ordering
+            return self.cover_set.exclude(deleted=True) \
+                                 .order_by('issue', 'position', 'id')
         else:
             return self.cover_set.none()
 

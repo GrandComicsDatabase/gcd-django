@@ -412,8 +412,9 @@ def test_active_covers(any_series):
         i = Issue(number='1', series=any_series)
 
         active_covers = i.active_covers()
-        assert active_covers is qs
+        assert active_covers is qs.order_by.return_value
         cs_mock.exclude.assert_called_once_with(deleted=True)
+        qs.order_by.assert_called_once_with('issue', 'position', 'id')
 
 
 def test_variant_covers_variant_of(any_series):
