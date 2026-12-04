@@ -62,7 +62,19 @@ def test_two_copies_in_one_collection_count_once(client, issue):
     _add(issue, have)
     _add(issue, have)
 
-    assert _tracked(client, issue) == 'Tracked in 1 collections.'
+    assert _tracked(client, issue) == 'Tracked in 1 collection.'
+
+
+def test_count_line_is_singular_only_for_one(client, issue):
+    """The line says "collection" for one and "collections" otherwise."""
+    collector = _collector('collector', issue)
+    assert _tracked(client, issue) == 'Tracked in 0 collections.'
+
+    _add(issue, collector.default_have_collection)
+    assert _tracked(client, issue) == 'Tracked in 1 collection.'
+
+    _add(issue, collector.default_want_collection)
+    assert _tracked(client, issue) == 'Tracked in 2 collections.'
 
 
 def test_one_copy_in_two_collections_counts_both(client, issue):
