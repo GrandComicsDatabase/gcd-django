@@ -26,8 +26,9 @@ from apps.gcd.models import (Character, CharacterNameDetail,
 from apps.oi import states
 from apps.oi.models import (Changeset, CharacterOrderRevision,
                             CharacterThroughOrderRevision, CTYPES,
-                            IssueRevision, StoryCharacterRevision,
-                            StoryGroupRevision, StoryRevision)
+                            IssueRevision, PreviewStory,
+                            StoryCharacterRevision, StoryGroupRevision,
+                            StoryRevision)
 from apps.oi.templatetags.compare import field_value
 
 PAGES = ('compare', 'preview', 'edit page')
@@ -42,7 +43,11 @@ CHARACTER_TABLES = ('oi_story_character_revision',
                     'gcd_character', 'gcd_character_relation',
                     'gcd_group_name_detail', 'gcd_group',
                     'gcd_character_role', 'gcd_universe', 'gcd_multiverse',
-                    'oi_character_order_revision')
+                    'oi_character_order_revision',
+                    'oi_character_through_order',
+                    'gcd_character_order_type')
+ORDER_TABLES = ('oi_character_order_revision', 'oi_character_through_order',
+                'gcd_character_order_type')
 APPEARANCE_TABLES = ('oi_story_character_revision',
                      'oi_story_group_revision')
 SHOWN = ('compare', 'preview')
@@ -150,6 +155,8 @@ class Cast:
           year_first_published=1960, description='', notes='')
         self.by_appearance = CharacterOrderType.objects.get_or_create(
           id=1, defaults={'name': 'appearance'})[0]
+        self.by_importance = CharacterOrderType.objects.get_or_create(
+          id=2, defaults={'name': 'importance'})[0]
 
 
 @pytest.fixture
@@ -517,3 +524,169 @@ def test_page_count_reads_no_character(client, editor, cast,
         text = field_value(changeset.issuerevisions.get(), 'page_count')
     assert text.endswith('total sum of story page counts is 3)')
     assert set(_tables(queries)).isdisjoint(CHARACTER_TABLES)
+
+
+@pytest.mark.django_db
+def test_characters_of_a_page_still_order_and_count(client, editor, cast,
+                                                    any_added_issue):
+    """
+    With the characters that came with the list of a page, an order of
+    the characters still lists those of its sequence by id, and the
+    characters of the sequence and of its preview still count.
+    """
+    changeset = _add(client, editor, any_added_issue, 1, cast)
+    revision = StoryRevision.objects.prefetch_related(
+      *StoryRevision.character_prefetches(previous=False),
+      'character_order_revisions').get(changeset=changeset)
+    order = revision.character_order_revisions.all()[0]
+    assert order.story_revision is revision
+    assert isinstance(revision.active_characters, list)
+    names = [character.character.name if character else None
+             for character, code in order.story_characters()]
+    assert names == ['Some Hero', 'Other Hero', None, 'First Member',
+                     'Second Member']
+    assert revision.appearing_characters.count() == 5
+    assert PreviewStory.init(revision).appearing_characters.count() == 5
+
+
+def _delete_group(first, second, cast):
+    """The team of the second sequence is deleted."""
+    second.story_group_revisions.update(deleted=True)
+
+
+def _delete_order(first, second, cast):
+    """The order of the characters of the first sequence is deleted."""
+    first.character_order_revisions.update(deleted=True)
+
+
+def _without_universe(first, second, cast):
+    """
+    The first sequence names no universe, and the hero and his civilian
+    identity appear in it without one.
+    """
+    first.universe.clear()
+    first.story_character_revisions.filter(
+      character__in=(cast.hero, cast.person)).update(universe=None)
+
+
+def _second_order(first, second, cast):
+    """
+    A second order of the characters of the first sequence, by importance:
+    the second member before the hero.
+    """
+    order = CharacterOrderRevision.objects.create(
+      changeset=first.changeset, story_revision=first,
+      type=cast.by_importance)
+    for code, name in enumerate((cast.second, cast.hero)):
+        CharacterThroughOrderRevision.objects.create(
+          order=order, order_code=code,
+          story_character=first.story_character_revisions.get(character=name))
+
+
+VARIANTS = {'deleted group': _delete_group, 'deleted order': _delete_order,
+            'without a universe': _without_universe,
+            'second order': _second_order}
+EDITED = EXPECTED_CELLS['edit']
+FIRST, SECOND = EDITED['compare'][:2]
+TAIL = ['no changes to the issue', 'changes to the sequence',
+        'changes to the sequence']
+WITHOUT_GROUP = (
+  'New Character (Other Universe - Earth-2) ; Other Hero (Other Universe - '
+  'Earth-2) ; Some Hero [ Some Person ] For information, linked characters '
+  'with disambiguation and universe: New Character - Other Universe - '
+  'Earth-2 Other Hero - Other Universe - Earth-2 Some Hero [golden age] '
+  '[Some Person] - Some Multiverse : Some Universe Note: Universe "Some '
+  'Multiverse : Some Universe" used before its year first published 1950. '
+  'Note: Universe "Other Universe - Earth-2" used before its year first '
+  'published 1960.')
+WITHOUT_UNIVERSE = (
+  'Some Team (A team note.): First Member ; Second Member (flashback) ( '
+  'Another note.) Some Hero [ Some Person ]; a crowd For information, '
+  'linked characters with disambiguation and universe: Some Team - Some '
+  'Universe: First Member - Some Multiverse : Some Universe Second Member - '
+  'Some Multiverse : Some Universe Some Hero [golden age] [Some Person] '
+  'Note: Universe "Some Multiverse : Some Universe" used before its year '
+  'first published 1950.')
+TEAM_FIRST = ('Some Team (A team note.) First Member Second Member '
+              '(flashback) (Another note.) Some Hero [ Some Person ]')
+EXPECTED_VARIANTS = {
+  'deleted group': {
+    'compare': [FIRST, ('changed', COMPARED, WITHOUT_GROUP)] + TAIL,
+    'preview': [
+      EDITED['preview'][0],
+      ('Characters: First Member New Character (Other Universe - Earth-2) '
+       'Other Hero (Other Universe - Earth-2) Second Member (flashback) '
+       '(Some Role) (A note.) Some Hero [ Some Person ]')],
+  },
+  'deleted order': {
+    'compare': [FIRST, SECOND] + TAIL,
+    'preview': ['Characters: %s a crowd' % TEAM_FIRST, EDITED['preview'][1]],
+  },
+  'second order': {
+    'compare': [FIRST, SECOND] + TAIL,
+    'preview': [
+      ('Characters: Ordered by: Name Appearance Importance %s %s Some Team '
+       '(A team note.) Second Member (flashback) (Another note.) First '
+       'Member Some Hero [ Some Person ] a crowd' % (TEAM_FIRST, TEAM_FIRST)),
+      EDITED['preview'][1]],
+  },
+  'without a universe': {
+    'compare': [('changed', FIRST[1], WITHOUT_UNIVERSE), SECOND] + TAIL,
+    'preview': [
+      ('Characters: Ordered by: Name Appearance %s (without a universe) %s '
+       '(without a universe) a crowd' % (TEAM_FIRST, TEAM_FIRST)),
+      EDITED['preview'][1]],
+  },
+}
+
+
+def _edited(client, editor, cast, issue, variant):
+    """
+    The edit of 2 sequences of issue, as _edit leaves it, with the change
+    of variant in VARIANTS.
+    """
+    changeset = _add(client, editor, issue, 2, cast)
+    changeset = _edit(client, editor, changeset, cast)
+    first, second = changeset.storyrevisions.order_by('sequence_number')[:2]
+    VARIANTS[variant](first, second, cast)
+    return changeset
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('variant', sorted(VARIANTS))
+def test_character_cells_of_variants(client, editor, cast, any_added_issue,
+                                     variant):
+    """
+    The characters on the compare page and the preview, as on beta, for
+    an edit with a deleted group, with a deleted order, with characters
+    without a universe in a sequence without one, and with a second order.
+    """
+    changeset = _edited(client, editor, cast, any_added_issue, variant)
+    cells = {page: _character_cells(_page(client, editor, changeset, page),
+                                    page)
+             for page in SHOWN}
+    assert cells == EXPECTED_VARIANTS[variant]
+
+
+@pytest.mark.django_db
+def test_a_second_order_reads_the_orders_only(client, editor, cast,
+                                              any_added_issue):
+    """
+    A second order of the characters of a sequence adds statements on
+    the tables of the orders only, on the preview: its type and its rows.
+    This growth, per order, is left.
+    """
+    changeset = _add(client, editor, any_added_issue, 2, cast)
+    changeset = _edit(client, editor, changeset, cast)
+    before = _character_reads(client, editor, changeset)
+    first = changeset.storyrevisions.order_by('sequence_number')[0]
+    _second_order(first, None, cast)
+    after = _character_reads(client, editor, changeset)
+    growth = {page: {table: after[page][table] - before[page][table]
+                     for table in CHARACTER_TABLES
+                     if after[page][table] != before[page][table]}
+              for page in PAGES}
+    assert all(set(grown) <= set(ORDER_TABLES) for grown in growth.values())
+    assert growth == {'compare': {}, 'edit page': {},
+                      'preview': {'gcd_character_order_type': 1,
+                                  'oi_character_through_order': 1}}

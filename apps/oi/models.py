@@ -7067,14 +7067,18 @@ class StoryRevision(Revision):
 
     @property
     def appearing_characters(self):
-        """The characters of the sequence, as active_characters."""
-        return _active(self, 'story_character_revisions')
+        """
+        The characters of the sequence that are not deleted, always as a
+        query, for the callers that order, count or filter them.
+        """
+        return self.story_character_revisions.exclude(deleted=True)
 
     @property
     def active_characters(self):
         """
         The characters of the sequence that are not deleted: a list when
-        they came with the list of a page, else a query.
+        they came with the list of a page, else a query. Callers only walk
+        them; appearing_characters is always a query.
         """
         return _active(self, 'story_character_revisions')
 

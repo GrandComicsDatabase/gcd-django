@@ -134,18 +134,6 @@ def character_notes(character, html=False):
     return mark_safe(note) if html else note
 
 
-def _get_civilian_identity(character, appearing_characters):
-    appearing_characters = appearing_characters.filter(
-      universe=character.universe)
-    civilian_identity = set(
-        character.character.character.to_related_character
-                 .filter(relation_type__id=2).values_list('to_character',
-                                                          flat=True))\
-                 .intersection(appearing_characters.values_list(
-                               'character__character', flat=True))
-    return civilian_identity
-
-
 def get_civilian_identity(civilian_identity, url=True, compare=False):
     """
     The text of the civilian identities of a character, civilian_identity
@@ -186,10 +174,10 @@ def _get_reference_universe(story):
         reference_universe_id = universes[0].id
     elif len(universes) == 2:
         reference_universe_id = -1
-    elif isinstance(story.appearing_characters, list):
+    elif isinstance(story.active_characters, list):
         # the appearances that came with the list of a page
         verses = {character.universe.verse
-                  for character in story.appearing_characters
+                  for character in story.active_characters
                   if character.universe and character.universe.verse}
         if len(verses) == 1:
             reference_universe_id = verses.pop().mainstream_id
@@ -286,9 +274,12 @@ def _members(appearing_characters, group):
                                     character.group_name.all()}]
 
 
-def _process_single_character(character, appearing_characters,
-                              reference_universe_id,
-                              civilian_identity_cache=None):
+def _process_single_character(character, reference_universe_id,
+                              civilian_identity_cache):
+    """
+    The appearance character, its civilian identities from the identity
+    cache, and its universe when it differs from the reference universe.
+    """
     universe = None
     if reference_universe_id:
         if character.universe:
@@ -296,15 +287,7 @@ def _process_single_character(character, appearing_characters,
                 universe = character.universe
         else:
             universe = Universe(name='without a universe')
-    if civilian_identity_cache is None:
-        civilian_identity = _get_civilian_identity(character,
-                                                   appearing_characters)
-        if civilian_identity:
-            civilian_identity = appearing_characters.filter(
-                  universe=character.universe,
-                  character__character__id__in=civilian_identity)
-    else:
-        civilian_identity = civilian_identity_cache.get(character.id, [])
+    civilian_identity = civilian_identity_cache.get(character.id, [])
     return (character, civilian_identity, universe)
 
 
@@ -329,7 +312,7 @@ def process_appearing_characters(story):
         character_list = []
         for member in _members(all_appearing_characters, group):
             character_list.append(_process_single_character(
-              member, all_appearing_characters, reference_universe_id,
+              member, reference_universe_id,
               civilian_identity_cache))
             processed_appearances_ids.append(member.id)
         group_list.append((group, group_universe, character_list))
@@ -342,7 +325,7 @@ def process_appearing_characters(story):
         if has_alias.get(character.id, False):
             continue
         character_list.append(_process_single_character(
-          character, all_appearing_characters, reference_universe_id,
+          character, reference_universe_id,
           civilian_identity_cache))
     return (group_list, character_list)
 
@@ -392,14 +375,14 @@ def process_ordered_appearing_characters(character_order):
                     order_codes[member.id], member))
             else:
                 character_list.append(_process_single_character(
-                  member, all_appearing_characters, reference_universe_id,
+                  member, reference_universe_id,
                   civilian_identity_cache))
             processed_appearances_ids.append(member.id)
         ordered_character_list.sort(key=lambda x: x[0])
         cnt = 0
         for _, member in ordered_character_list:
             character_list.insert(cnt, _process_single_character(
-              member, all_appearing_characters, reference_universe_id,
+              member, reference_universe_id,
               civilian_identity_cache))
             cnt += 1
         group_list.append((group, group_universe, character_list))
@@ -417,13 +400,13 @@ def process_ordered_appearing_characters(character_order):
                 order_codes[character.id], character))
         else:
             character_list.append(_process_single_character(
-              character, all_appearing_characters, reference_universe_id,
+              character, reference_universe_id,
               civilian_identity_cache))
     ordered_character_list.sort(key=lambda x: x[0])
     cnt = 0
     for _, character in ordered_character_list:
         character_list.insert(cnt, _process_single_character(
-          character, all_appearing_characters, reference_universe_id,
+          character, reference_universe_id,
           civilian_identity_cache))
         cnt += 1
     return (group_list, character_list)
