@@ -57,7 +57,7 @@ from apps.gcd.models.reprint import validate_reprint_issue_ids
 from apps.gcd.models.story import show_feature, show_feature_as_text, \
                                   show_characters, show_title, \
                                   _build_character_identity_cache, \
-                                  CharacterThroughOrder
+                                  AD_TYPES, CharacterThroughOrder
 from apps.gcd.models.image import CropToFace
 from apps.indexer.views import ErrorWithMessage
 
@@ -5357,6 +5357,9 @@ class PreviewIssue(Issue):
             elif self.variant_of and len(self.active_stories()):
                 cover_story = self.active_stories()[0]
 
+        if not self.variant_of_id:
+            PreviewStory.prepare_reprints(
+                ([cover_story] if cover_story is not None else []) + stories)
         return cover_story, stories
 
     # we do not use ignore on preview, since target does not exist
@@ -7428,6 +7431,94 @@ class PreviewStory(Story):
         preview_story.revision = story_revision
         preview_story.id = story_revision.id
         return preview_story
+
+    @staticmethod
+    def prepare_reprints(stories):
+        """Batch direct published reprints for simple sequences in a Preview."""
+        by_source = {}
+        for story in stories:
+            if isinstance(story, PreviewStory) and story.revision.story_id:
+                by_source.setdefault(story.revision.story_id, []).append(story)
+        candidates = {pk: rows[0] for pk, rows in by_source.items()
+                      if len(rows) == 1 and rows[0].revision.issue_id}
+
+        # Bound each query's IN lists on large issues.
+        source_ids = list(candidates)
+        for offset in range(0, len(source_ids), 250):
+            batch = {pk: candidates[pk] for pk in source_ids[offset:offset + 250]}
+            PreviewStory._prepare_reprint_batch(batch)
+
+    @staticmethod
+    def _prepare_reprint_batch(batch):
+        source_issues = dict(Story.objects.filter(pk__in=batch, deleted=False)
+                             .values_list('pk', 'issue_id'))
+        batch = {pk: story for pk, story in batch.items()
+                 if source_issues.get(pk) == story.revision.issue_id}
+        by_revision = {story.revision.pk: pk for pk, story in batch.items()}
+
+        # Active revisions in any changeset can affect Preview. Retain the
+        # legacy path for those, including links to a moved sequence revision.
+        active = ReprintRevision.objects.active_set().filter(
+            models.Q(origin_id__in=batch) | models.Q(target_id__in=batch)
+            | models.Q(origin_revision_id__in=by_revision)
+            | models.Q(target_revision_id__in=by_revision)
+        ).order_by().values_list(
+            'origin_id', 'target_id', 'origin_revision_id', 'target_revision_id')
+        for origin, target, origin_revision, target_revision in active:
+            for pk in (origin, target, by_revision.get(origin_revision),
+                       by_revision.get(target_revision)):
+                batch.pop(pk, None)
+        if not batch:
+            return
+
+        incoming = {}
+        outgoing = {}
+        for rows, source, other in ((incoming, 'target', 'origin'),
+                                    (outgoing, 'origin', 'target')):
+            edges = Reprint.objects.filter(**{source + '_id__in': batch})
+            edges = edges.select_related(
+                other, other + '_issue__series__publisher',
+                other + '_issue__series__country')
+            for edge in edges:
+                rows.setdefault(getattr(edge, source + '_id'), []).append(edge)
+
+        # Multiple links in one direction retain the original ordering and
+        # grouping, including any ties in the database sort keys.
+        simple = {pk: story for pk, story in batch.items()
+                  if len(incoming.get(pk, ())) <= 1
+                  and len(outgoing.get(pk, ())) <= 1}
+        link_ids = {edge.pk for pk in simple for edges in (incoming, outgoing)
+                    for edge in edges.get(pk, ())}
+        # Match the legacy raw object-ID check, even when the lock has a
+        # different content type.
+        locked = set(RevisionLock.objects.filter(
+            changeset_id__in={story.revision.changeset_id
+                              for story in simple.values()},
+            object_id__in=link_ids
+        ).values_list('changeset_id', 'object_id'))
+        for pk, story in simple.items():
+            from_rows = incoming.get(pk, ())
+            to_rows = outgoing.get(pk, ())
+            if any((story.revision.changeset_id, edge.pk) in locked
+                   for rows in (from_rows, to_rows) for edge in rows):
+                continue
+            story._preview_reprint_rows = (from_rows, to_rows)
+            ignore = () if story.type_id in (
+                STORY_TYPES['preview'], STORY_TYPES['comics-form ad']) else AD_TYPES
+            story._preview_reprint_count = len(from_rows) + len({
+                edge.target_issue_id for edge in to_rows
+                if edge.target is None or edge.target.type_id not in ignore
+            })
+
+    def has_reprints(self, notes=True, ignore=STORY_TYPES['preview']):
+        if hasattr(self, '_preview_reprint_count'):
+            return (notes and self.reprint_notes) or self._preview_reprint_count > 0
+        return super().has_reprints(notes=notes, ignore=ignore)
+
+    def reprint_count(self):
+        if hasattr(self, '_preview_reprint_count'):
+            return self._preview_reprint_count
+        return super().reprint_count()
 
     @property
     def feature_name(self):
