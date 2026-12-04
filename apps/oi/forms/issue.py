@@ -847,45 +847,6 @@ class BulkIssueRevisionForm(forms.ModelForm):
         min_value=1,
         widget=forms.TextInput(attrs={'autofocus': ''}))
 
-    dates_help = forms.CharField(
-        widget=HiddenInputWithHelp, required=False, label='Dates',
-        help_text='Optional. To give each new issue a publication date and '
-                  'a key date, enter the date of the first issue and how '
-                  'often the series comes out. Leave the first date empty '
-                  'to add the issues without dates.')
-    first_date = forms.DateField(
-        required=False, input_formats=['%Y-%m-%d'], label='First date',
-        help_text='The date of the first new issue, as YYYY-MM-DD.')
-    date_interval = forms.IntegerField(
-        required=False, min_value=1, initial=1, label='Repeat every')
-    date_unit = forms.ChoiceField(
-        required=False, initial=frequency.MONTHS, label='',
-        choices=[(unit, unit) for unit in frequency.UNITS],
-        help_text='For weeks, tick the weekdays below.')
-    date_weekdays = forms.MultipleChoiceField(
-        required=False, label='On weekdays',
-        choices=list(enumerate(WEEKDAYS)),
-        widget=forms.CheckboxSelectMultiple,
-        help_text='Only for weeks. With none ticked, the weekday of the '
-                  'first date is used.')
-    date_pattern = forms.CharField(
-        required=False, max_length=100, initial='{month} {year}',
-        label='Written as',
-        widget=forms.TextInput(attrs={'class': 'w-full lg:w-4/5'}),
-        help_text='How the publication date is printed. {day}, {month} and '
-                  '{year} are replaced, the rest is kept: {month} {year}, '
-                  '{day} {month} {year}, {month} {day}, {year}. Without '
-                  '{day} the key date ends in 00.')
-    date_month_names = forms.CharField(
-        required=False, max_length=400, label='Month names',
-        widget=forms.TextInput(attrs={'class': 'w-full lg:w-4/5'}),
-        help_text='The twelve month names as printed, January first, '
-                  'separated by commas.')
-
-    # The fields of the block of the dates, in their order.
-    date_keys = ['dates_help', 'first_date', 'date_interval', 'date_unit',
-                 'date_weekdays', 'date_pattern', 'date_month_names']
-
     brand_emblem = forms.ModelMultipleChoiceField(
         queryset=Brand.objects.all(),
         label=ISSUE_LABELS['brand_emblem'],
@@ -935,8 +896,7 @@ class BulkIssueRevisionForm(forms.ModelForm):
     def _shared_key_order(self):
         # A series without an end year has no year_ended field.
         year_ended = ['year_ended'] if 'year_ended' in self.fields else []
-        return self.date_keys + [
-                'indicia_publisher', 'indicia_pub_not_printed',
+        return ['indicia_publisher', 'indicia_pub_not_printed',
                 'brand_emblem', 'no_brand',
                 'indicia_frequency', 'no_indicia_frequency',
                 'price', 'page_count', 'page_count_uncertain',
@@ -947,7 +907,109 @@ class BulkIssueRevisionForm(forms.ModelForm):
                 'rating', 'no_rating', 'comments',
                 'publisher_id', 'year_began'] + year_ended
 
+    def clean(self):
+        cd = self.cleaned_data
+
+        if self._errors:
+            raise forms.ValidationError(GENERIC_ERROR_MESSAGE)
+
+        cd['indicia_frequency'] = cd['indicia_frequency'].strip()
+        cd['price'] = cd['price'].strip()
+        cd['editing'] = cd['editing'].strip()
+        cd['comments'] = cd['comments'].strip()
+        if 'volume' in cd:
+            cd['volume'] = cd['volume'].strip()
+        cd['rating'] = cd['rating'].strip()
+
+        cd = _common_clean(cd, self.data)
+
+        return cd
+
+
+class BulkEditIssueRevisionForm(BulkIssueRevisionForm):
+    def __init__(self, *args, **kwargs):
+        super(BulkEditIssueRevisionForm, self).__init__(*args, **kwargs)
+        ordering = ['no_title', 'volume', 'display_volume_with_number',
+                    'no_volume', 'volume_not_printed']
+        ordering.extend(self._shared_key_order())
+        ordering.insert(ordering.index('price'), 'publication_date')
+        ordering.insert(ordering.index('price'), 'key_date')
+        new_fields = OrderedDict([(f, self.fields[f]) for f in ordering])
+        self.fields = new_fields
+
+        self.helper = FormHelper()
+        self.helper.form_tag = True
+        self.helper.form_class = 'form-horizontal'
+        self.helper.label_class = 'col-md-3 create-label'
+        self.helper.field_class = 'col-md-9'
+        self.helper.form_tag = False
+        fields = list(self.fields)
+
+        credit_start = fields.index('editing')
+        field_list = [BaseField(Field(field,
+                                      template='oi/bits/uni_field.html'))
+                      for field in fields[:credit_start]]
+        field_list.append(Formset('credits_formset'))
+        field_list.extend([BaseField(Field(field,
+                                           template='oi/bits/uni_field.html'))
+                           for field in fields[credit_start:]])
+        self.helper.layout = Layout(*(f for f in field_list))
+        self.helper.doc_links = ISSUE_HELP_LINKS
+
+
+class BulkAddIssueRevisionForm(BulkIssueRevisionForm):
+    """
+    The base of the forms that add several issues at once.
+
+    It carries the block of the dates, which the bulk edit does not have:
+    the issues it changes have their own dates.
+    """
+
+    dates_help = forms.CharField(
+        widget=HiddenInputWithHelp, required=False, label='Dates',
+        help_text='Optional. To give each new issue a publication date and '
+                  'a key date, enter the date of the first issue and how '
+                  'often the series comes out. Leave the first date empty '
+                  'to add the issues without dates.')
+    first_date = forms.DateField(
+        required=False, input_formats=['%Y-%m-%d'], label='First date',
+        help_text='The date of the first new issue, as YYYY-MM-DD.')
+    date_interval = forms.IntegerField(
+        required=False, min_value=1, initial=1, label='Repeat every')
+    date_unit = forms.ChoiceField(
+        required=False, initial=frequency.MONTHS, label='',
+        choices=[(unit, unit) for unit in frequency.UNITS],
+        help_text='For weeks, tick the weekdays below.')
+    date_weekdays = forms.MultipleChoiceField(
+        required=False, label='On weekdays',
+        choices=list(enumerate(WEEKDAYS)),
+        widget=forms.CheckboxSelectMultiple,
+        help_text='Only for weeks. With none ticked, the weekday of the '
+                  'first date is used.')
+    date_pattern = forms.CharField(
+        required=False, max_length=100, initial='{month} {year}',
+        label='Written as',
+        widget=forms.TextInput(attrs={'class': 'w-full lg:w-4/5'}),
+        help_text='How the publication date is printed. {day}, {month} and '
+                  '{year} are replaced, the rest is kept: {month} {year}, '
+                  '{day} {month} {year}, {month} {day}, {year}. Without '
+                  '{day} the key date ends in 00.')
+    date_month_names = forms.CharField(
+        required=False, max_length=400, label='Month names',
+        widget=forms.TextInput(attrs={'class': 'w-full lg:w-4/5'}),
+        help_text='The twelve month names as printed, January first, '
+                  'separated by commas.')
+
+    # The fields of the block of the dates, in their order.
+    date_keys = ['dates_help', 'first_date', 'date_interval', 'date_unit',
+                 'date_weekdays', 'date_pattern', 'date_month_names']
+
+    def _shared_key_order(self):
+        """Put the block of the dates before the shared fields."""
+        return self.date_keys + super()._shared_key_order()
+
     def _init_creator_editors(self):
+        """Lay the form out, with the list of the dates at the end."""
         self.helper = FormHelper()
         self.helper.form_tag = True
         self.helper.form_class = 'form-horizontal'
@@ -973,25 +1035,10 @@ class BulkIssueRevisionForm(forms.ModelForm):
         self.helper.doc_links = ISSUE_HELP_LINKS
 
     def clean(self):
-        cd = self.cleaned_data
-
+        """Check the block of the dates after the other fields."""
         self._ignore_empty_dates()
-        if self._errors:
-            raise forms.ValidationError(GENERIC_ERROR_MESSAGE)
-
-        cd['indicia_frequency'] = cd['indicia_frequency'].strip()
-        cd['price'] = cd['price'].strip()
-        cd['editing'] = cd['editing'].strip()
-        cd['comments'] = cd['comments'].strip()
-        if 'volume' in cd:
-            cd['volume'] = cd['volume'].strip()
-        cd['rating'] = cd['rating'].strip()
-
-        cd = _common_clean(cd, self.data)
-
-        cd = self._clean_dates(cd)
-
-        return cd
+        cd = super().clean()
+        return self._clean_dates(cd)
 
     def _ignore_empty_dates(self):
         """
@@ -1042,41 +1089,7 @@ class BulkIssueRevisionForm(forms.ModelForm):
         return cd
 
 
-class BulkEditIssueRevisionForm(BulkIssueRevisionForm):
-    # The bulk edit changes issues that have their own dates.
-    date_keys = []
-
-    def __init__(self, *args, **kwargs):
-        super(BulkEditIssueRevisionForm, self).__init__(*args, **kwargs)
-        ordering = ['no_title', 'volume', 'display_volume_with_number',
-                    'no_volume', 'volume_not_printed']
-        ordering.extend(self._shared_key_order())
-        ordering.insert(ordering.index('price'), 'publication_date')
-        ordering.insert(ordering.index('price'), 'key_date')
-        new_fields = OrderedDict([(f, self.fields[f]) for f in ordering])
-        self.fields = new_fields
-
-        self.helper = FormHelper()
-        self.helper.form_tag = True
-        self.helper.form_class = 'form-horizontal'
-        self.helper.label_class = 'col-md-3 create-label'
-        self.helper.field_class = 'col-md-9'
-        self.helper.form_tag = False
-        fields = list(self.fields)
-
-        credit_start = fields.index('editing')
-        field_list = [BaseField(Field(field,
-                                      template='oi/bits/uni_field.html'))
-                      for field in fields[:credit_start]]
-        field_list.append(Formset('credits_formset'))
-        field_list.extend([BaseField(Field(field,
-                                           template='oi/bits/uni_field.html'))
-                           for field in fields[credit_start:]])
-        self.helper.layout = Layout(*(f for f in field_list))
-        self.helper.doc_links = ISSUE_HELP_LINKS
-
-
-class WholeNumberIssueRevisionForm(BulkIssueRevisionForm):
+class WholeNumberIssueRevisionForm(BulkAddIssueRevisionForm):
 
     def __init__(self, *args, **kwargs):
         super(WholeNumberIssueRevisionForm, self).__init__(*args, **kwargs)
@@ -1104,7 +1117,7 @@ class WholeNumberIssueRevisionForm(BulkIssueRevisionForm):
         return cd
 
 
-class PerVolumeIssueRevisionForm(BulkIssueRevisionForm):
+class PerVolumeIssueRevisionForm(BulkAddIssueRevisionForm):
     first_volume = forms.IntegerField(
         required=False,
         help_text='If blank, first volume is calculated from the issue '
@@ -1170,7 +1183,7 @@ class PerVolumeIssueRevisionForm(BulkIssueRevisionForm):
         return cd
 
 
-class PerYearIssueRevisionForm(BulkIssueRevisionForm):
+class PerYearIssueRevisionForm(BulkAddIssueRevisionForm):
     first_number = forms.IntegerField(
         required=False,
         help_text='First issue number (the portion before the "/").  '

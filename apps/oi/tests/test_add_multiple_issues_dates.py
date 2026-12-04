@@ -13,6 +13,7 @@ from apps.gcd.models.creator import Creator, CreatorNameDetail
 from apps.gcd.models.story import CREDIT_TYPES
 from apps.oi import states
 from apps.oi.forms import get_bulk_issue_revision_form, IssueDateRowForm
+from apps.oi.forms import issue as issue_forms
 from apps.oi.models import CTYPES, Changeset, IssueRevision
 from apps.stddata.models import Date, Language, Script
 
@@ -390,6 +391,25 @@ def test_bulk_edit_has_no_date_fields(any_added_series):
 
     assert list(bulk_edit().fields) == BULK_EDIT_FIELDS_OF_TODAY
     assert set(DATE_KEYS) <= set(add().fields)
+
+
+def test_bulk_edit_class_carries_no_date_block():
+    """
+    The block of the dates belongs to the add forms only: the bulk edit
+    form neither declares its fields nor has its checks.
+    """
+    add_forms = [issue_forms.WholeNumberIssueRevisionForm,
+                 issue_forms.PerVolumeIssueRevisionForm,
+                 issue_forms.PerYearIssueRevisionForm,
+                 issue_forms.PerYearVolumeIssueRevisionForm]
+    bulk_edit = issue_forms.BulkEditIssueRevisionForm
+    date_methods = ['_ignore_empty_dates', '_clean_dates']
+
+    assert not set(DATE_KEYS) & set(bulk_edit.base_fields)
+    assert not [name for name in date_methods if hasattr(bulk_edit, name)]
+    for form in add_forms:
+        assert set(DATE_KEYS) <= set(form.base_fields)
+        assert all(hasattr(form, name) for name in date_methods)
 
 
 @pytest.mark.django_db
