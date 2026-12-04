@@ -17,6 +17,12 @@
         <form method="POST" action="{% url 'migrate_issue_revision' id=issue_revision.id %}">{% csrf_token %}<button class="btn-blue-editing"><span class="text-red-600">Migrate Editing</span></button></form>
         {% endif %}
         {% if issue_revision.issue and not issue_revision.variant_of and changeset.issuerevisions.count == 1 and changeset.reprintrevisions.count == 0 %}<a class="btn-blue-editing" href="{% url 'add_variant_to_issue_revision' issue_revision_id=issue_revision.id changeset_id=changeset.id %}">Add Variant Issue</a>{% endif %}
+        {% if changeset.change_type == CTYPES.variant_add %}
+          {% if issue_revision.variant_of and not issue_revision.issue %}
+        <a href="{% url 'remove_variant_revision' id=issue_revision.id %}"
+           class="btn-blue-editing">Remove New Variant</a>
+          {% endif %}
+        {% endif %}
       </div>
     </div>
     {% if issue_revision.issue.get_prev_next_issue.0 or issue_revision.after and not issue_revision.variant_of or issue_revision.variant_of %}
@@ -44,7 +50,10 @@
         <button type="submit" class="btn-blue-editing"><input type="submit" id="add_story" name="add" value="Add Sequence"></button>
         <button type="button" data-add-sequence class="btn-blue-editing">+ Add Sequence</button>
         {% if not issue_revision.variant_of %}<button type="submit" name="copy" class="btn-blue-editing">Copy Sequences</button>
-        {% elif issue_revision.issue %}<button type="submit" name="copy_cover" class="btn-blue-editing">Copy Cover Sequence</button>{% endif %}
+        {% else %}
+        <button type="submit" name="copy_cover"
+                class="btn-blue-editing">Copy Cover Sequence</button>
+        {% endif %}
       </form>
         {% endif %}
       {% endif %}

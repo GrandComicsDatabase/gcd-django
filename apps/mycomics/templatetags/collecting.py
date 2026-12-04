@@ -1,8 +1,9 @@
 from django.utils.safestring import mark_safe
 
 from django import template
+from django.conf import settings
 from django.template.defaultfilters import pluralize
-from apps.gcd.views.covers import get_image_tags_per_issue
+from apps.gcd.views.covers import get_image_tag, get_image_tags_per_issue
 from apps.gcd.models.cover import ZOOM_SMALL, ZOOM_MEDIUM
 
 register = template.Library()
@@ -46,7 +47,14 @@ def item_collections(issue, user):
 
 @register.filter
 def item_url(item, collection):
-    return item.get_absolute_url(collection)
+    """
+    The address of the page of the item in the collection. On
+    www.comics.org it is the page on my.comics.org.
+    """
+    url = item.get_absolute_url(collection)
+    if not settings.MYCOMICS:
+        url = 'https://my.comics.org' + url
+    return url
 
 
 @register.filter
@@ -61,6 +69,27 @@ def show_cover_tag(issue, zoom_level=ZOOM_SMALL):
 @register.filter
 def show_cover_tag_medium(issue):
     return show_cover_tag(issue, zoom_level=ZOOM_MEDIUM)
+
+
+@register.filter
+def show_series_cover_tag(series):
+    """
+    Shows the first cover of the first issue of a series, as a medium cover
+    on the grid of the series page. A cover with a limited display may only
+    be shown small, so it is.
+    """
+    issue = series.first_issue
+    if not issue or not issue.active_covers().exists():
+        issue = (series.active_issues().filter(cover__deleted=False)
+                 .order_by('sort_code', 'id').first())
+    if not issue:
+        return ''
+    covers = issue.active_covers()
+    cover = covers[0] if covers else None
+    zoom_level = ZOOM_SMALL if cover and cover.limit_display else ZOOM_MEDIUM
+    return get_image_tag(cover, zoom_level=zoom_level,
+                         alt_text='Cover for %s' % issue.full_name(),
+                         can_have_cover=issue.can_have_cover())
 
 
 @register.filter

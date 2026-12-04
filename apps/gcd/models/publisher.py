@@ -462,7 +462,7 @@ class IndiciaPrinter(BasePublisher):
 
         if deltas.get('issues', 0):
             self.parent.issue_count = F('issue_count') + deltas['issues']
-            self.parent.save()
+            self.parent.save(update_fields=['issue_count', 'modified'])
 
     def object_page_name(self):
         parent_url = self.parent.get_absolute_url()
@@ -622,7 +622,7 @@ class BrandEmblemSearchTable(PublisherBaseTable):
         if not settings.FAKE_IMAGES and value:
             return mark_safe(
               f'<a href="{record.get_absolute_url()}">'
-              f'<img src="{value.thumbnail.url}"></a>')
+              f'<img src="{value.thumbnail_url}"></a>')
         return ''
 
     def render_issue_count(self, value, record):

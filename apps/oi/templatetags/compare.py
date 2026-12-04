@@ -1,4 +1,5 @@
 from django import template
+from django.db.models import Sum
 from diff_match_patch import diff_match_patch
 from django.conf import settings
 from django.template.defaultfilters import yesno, linebreaksbr, urlize, \
@@ -8,13 +9,13 @@ from django.utils.html import conditional_escape as esc
 
 from stdnum import ean as stdean
 
-from apps.gcd.templatetags.display import absolute_url, \
-                                          sum_page_counts, show_barcode, \
+from apps.gcd.templatetags.display import absolute_url, show_barcode, \
                                           show_isbn
 from apps.gcd.templatetags.credits import format_page_count, \
                                           split_reprint_string
 
 from apps.gcd.markdown_extension import render_markdown
+from apps.gcd.views import ResponsePaginator
 
 from apps.oi import states
 from apps.oi.models import remove_leading_article, validated_isbn, CTYPES, \
@@ -26,6 +27,7 @@ from apps.oi.templatetags.editing import is_locked
 register = template.Library()
 
 MARKDOWN_FIELDS = {'notes', 'description', 'bio', 'tracking_notes'}
+COMPARE_SEQUENCES_PER_PAGE = 100
 
 
 def valid_barcode(barcode):
@@ -71,12 +73,43 @@ def key_date_years_note(revision, item, label):
     return ''
 
 
+def publisher_years_note(revision, field):
+    '''
+    Note when a year of an indicia publisher or brand group revision is
+    outside the years of its publisher. The year is compared with both
+    years of the publisher. A missing or uncertain year cannot show a
+    problem, so that side is not compared.
+    '''
+    year = getattr(revision, field)
+    publisher = revision.parent
+    if not year or not publisher or getattr(revision, field + '_uncertain'):
+        return ''
+    if publisher.year_began and not publisher.year_began_uncertain \
+       and year < publisher.year_began:
+        return ' (note: before the first year %d of the publisher)' % \
+               publisher.year_began
+    if publisher.year_ended and not publisher.year_ended_uncertain \
+       and year > publisher.year_ended:
+        return ' (note: after the last year %d of the publisher)' % \
+               publisher.year_ended
+    return ''
+
+
 # check to return True for yellow css compare highlighting
 @register.filter
 def check_changed(changed, field):
     if changed:
         return changed[field]
     return False
+
+
+def _sum_page_counts(sequences):
+    """
+    The sum of the page counts of the sequences that are not deleted, as
+    sum_page_counts gives it, in one statement that reads no sequence.
+    """
+    return sequences.filter(deleted=False).aggregate(
+      total=Sum('page_count'))['total'] or 0
 
 
 # display certain similar fields' data in the same way
@@ -102,9 +135,11 @@ def field_value(revision, field):
                     credit_type__id=CREDIT_TYPES[field],
                     deleted=False)
         else:
-            credits = revision.story_credit_revisions.filter(
-                               credit_type__id=CREDIT_TYPES[field],
-                               deleted=False)
+            # .all() uses the credits prefetched with the sequences
+            credits = [credit for credit in
+                       revision.story_credit_revisions.all()
+                       if credit.credit_type_id == CREDIT_TYPES[field] and
+                       not credit.deleted]
         if value and credits:
             value += '; '
         for credit in credits:
@@ -136,6 +171,11 @@ def field_value(revision, field):
                                      (res_holder.first_name,
                                       res_holder.last_name)
         return yesno(value, 'Yes,No') + res_holder_display
+    elif field in ['year_began', 'year_ended'] and \
+            revision.source_name in ['indicia_publisher', 'brand_group']:
+        note = publisher_years_note(revision, field)
+        if note:
+            return '%d%s' % (value, note)
     elif field == 'indicia_publisher':
         return mark_safe(absolute_url(value) + key_date_years_note(
           revision, value, 'Indicia publisher'))
@@ -151,8 +191,8 @@ def field_value(revision, field):
             if settings.FAKE_IMAGES:
                 return absolute_url(value)
             else:
-                return mark_safe('<img class="inline"src="' +
-                                 value.emblem.icon.url + '"> '
+                return mark_safe('<img class="inline" src="' +
+                                 value.emblem.icon_url + '"> '
                                  + absolute_url(value))
         return absolute_url(value)
     elif field == 'brand_emblem':
@@ -165,7 +205,7 @@ def field_value(revision, field):
                 brand_emblems += absolute_url(brand_emblem) + '; '
             else:
                 brand_emblems += mark_safe('<img class="inline" src="' +
-                                           brand_emblem.emblem.icon.url + '"> '
+                                           brand_emblem.emblem.icon_url + '"> '
                                            + absolute_url(brand_emblem)) + '; '
         if brand_emblems:
             brand_emblems = brand_emblems[:-2]
@@ -264,7 +304,7 @@ def field_value(revision, field):
         if revision.source_name == 'issue' and \
            revision.changeset.storyrevisions.count():
             # only calculate total sum for issue not sequences
-            total_pages = sum_page_counts(revision.active_stories())
+            total_pages = _sum_page_counts(revision.active_stories())
             if revision.variant_of:
                 if revision.changeset.issuerevisions.count() > 1:
                     stories = revision.changeset.storyrevisions\
@@ -274,10 +314,10 @@ def field_value(revision, field):
                 if revision.active_stories().count():
                     # variant has cover sequence, add page counts without cover
                     stories = stories.exclude(sequence_number=0)
-                    total_pages += sum_page_counts(stories)
+                    total_pages += _sum_page_counts(stories)
                 else:
                     # variant has no extra cover sequence
-                    total_pages = sum_page_counts(stories)
+                    total_pages = _sum_page_counts(stories)
             sum_story_pages = format_page_count(total_pages)
 
             return '%s (note: total sum of story page counts is %s)' % \
@@ -719,10 +759,14 @@ def show_credit_status(story):
     """
     status = []
     required_remaining = 5
+    # the types of the credits that are not deleted; .all() uses the
+    # credits prefetched with the sequences
+    credit_types = {credit.credit_type_id
+                    for credit in story.story_credit_revisions.all()
+                    if not credit.deleted}
 
     if story.script or story.no_script or \
-       story.story_credit_revisions.filter(credit_type__name='script')\
-                                   .exists():
+       CREDIT_TYPES['script'] in credit_types:
         if story.no_script:
             status.append(
               '<span style="margin-top:-3px; background: linear-gradient('
@@ -733,8 +777,7 @@ def show_credit_status(story):
         required_remaining -= 1
 
     if story.pencils or story.no_pencils or \
-       story.story_credit_revisions.filter(credit_type__name='pencils')\
-                                   .exists():
+       CREDIT_TYPES['pencils'] in credit_types:
         if story.no_pencils:
             status.append(
               '<span style="margin-top:-3px; background: linear-gradient('
@@ -745,8 +788,7 @@ def show_credit_status(story):
         required_remaining -= 1
 
     if story.inks or story.no_inks or \
-       story.story_credit_revisions.filter(credit_type__name='inks')\
-                                   .exists():
+       CREDIT_TYPES['inks'] in credit_types:
         if story.no_inks:
             status.append(
               '<span style="margin-top:-3px; background: linear-gradient('
@@ -757,8 +799,7 @@ def show_credit_status(story):
         required_remaining -= 1
 
     if story.colors or story.no_colors or \
-       story.story_credit_revisions.filter(credit_type__name='colors')\
-                                   .exists():
+       CREDIT_TYPES['colors'] in credit_types:
         if story.no_colors:
             status.append(
               '<span style="margin-top:-3px; background: linear-gradient('
@@ -769,8 +810,7 @@ def show_credit_status(story):
         required_remaining -= 1
 
     if story.letters or story.no_letters or \
-       story.story_credit_revisions.filter(credit_type__name='letters')\
-                                   .exists():
+       CREDIT_TYPES['letters'] in credit_types:
         if story.no_letters:
             status.append(
               '<span style="margin-top:-3px; background: linear-gradient('
@@ -781,8 +821,7 @@ def show_credit_status(story):
         required_remaining -= 1
 
     if story.editing or story.no_editing or \
-       story.story_credit_revisions.filter(credit_type__name='editing')\
-                                   .exists():
+       CREDIT_TYPES['editing'] in credit_types:
         if story.no_editing:
             status.append(
               '<span style="margin-top:-3px; background: linear-gradient('
@@ -798,6 +837,19 @@ def show_credit_status(story):
     snippet += ' '.join(status)
     snippet += '</span>]'
     return mark_safe(snippet)
+
+
+@register.simple_tag(takes_context=True)
+def sequences_page(context, revision):
+    '''
+    The page of sequences of an issue revision asked for in the request,
+    for gcd/bits/tw_pagination_bar.html.
+    Comparing several hundred sequences at once does not fit in one request.
+    '''
+    sequences = revision.ordered_story_revisions()
+    paginator = ResponsePaginator(sequences,
+                                  per_page=COMPARE_SEQUENCES_PER_PAGE)
+    return paginator.paginate(context['request'])
 
 
 @register.filter

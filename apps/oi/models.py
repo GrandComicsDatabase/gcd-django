@@ -199,7 +199,7 @@ def set_series_first_last(series):
     else:
         series.first_issue = issues[0]
         series.last_issue = issues[len(issues) - 1]
-    series.save()
+    series.save(update_fields=['first_issue', 'last_issue', 'modified'])
 
 
 def validated_isbn(entered_isbn):
@@ -224,10 +224,11 @@ def validated_isbn(entered_isbn):
 def remove_leading_article(name):
     '''
     returns the name with the leading article (separated by "'"
-    or whitespace) removed
+    or whitespace) removed; a name with nothing after the article
+    has no leading article and is returned unchanged
     '''
     article_match = re.match(r"\S?\w+['\s]\s*(.*)$", name, re.UNICODE)
-    if article_match:
+    if article_match and article_match.group(1):
         return article_match.group(1)
     else:
         return name
@@ -1889,28 +1890,47 @@ class Revision(models.Model):
                 if multi:
                     for v in old_value:
                         v.update_cached_counts(old_counts, negate=True)
-                        v.save()
+                        self._save_counts(v)
                 else:
                     old_value.update_cached_counts(old_counts, negate=True)
-                    old_value.save()
+                    self._save_counts(old_value)
             if new_value:
                 if multi:
                     for v in new_value:
                         v.update_cached_counts(new_counts)
-                        v.save()
+                        self._save_counts(v)
                 else:
                     new_value.update_cached_counts(new_counts)
-                    new_value.save()
+                    self._save_counts(new_value)
 
         elif old_counts != new_counts:
             # Doesn't matter whether we use old or new as they are the same.
             if multi:
                 for v in new_value:
                     v.update_cached_counts(deltas)
-                    v.save()
+                    self._save_counts(v)
             elif new_value:
                 new_value.update_cached_counts(deltas)
-                new_value.save()
+                self._save_counts(new_value)
+
+    @staticmethod
+    def _save_counts(parent):
+        """
+        Saves only the counts that update_cached_counts() set on parent,
+        and the time of the change.
+
+        The parent was read at the start of the commit, so saving all of
+        its row would put back older values that another request may
+        have committed in the meantime.
+        """
+        # update_cached_counts() sets each count that it changes to an F()
+        # expression, such as F('issue_count') + 1, and touches no other
+        # field: the others keep the plain values read from the database.
+        # So the fields that hold an expression are the counts to write.
+        counts = [field.name for field in parent._meta.concrete_fields
+                  if hasattr(getattr(parent, field.attname),
+                             'resolve_expression')]
+        parent.save(update_fields=counts + ['modified'])
 
     # #####################################################################
     # Methods for processing the indexer edits, in particular involving
@@ -2761,6 +2781,22 @@ class IndiciaPublisherRevision(PublisherRevisionBase):
     def _do_complete_added_revision(self, parent):
         self.parent = parent
 
+    def _pre_commit_check(self):
+        """
+        Refuse to delete an indicia publisher that issues, or changes of
+        issues, use now: they may have come since the deletion was asked
+        for.  The row is locked first, so that a change writing a link to
+        it ends before it is read again.
+        """
+        if self.deleted:
+            indicia_publisher = IndiciaPublisher.objects \
+              .select_for_update().get(id=self.indicia_publisher_id)
+            if indicia_publisher.has_dependents():
+                raise ErrorWithMessage(
+                  'This indicia publisher cannot be deleted while issues, '
+                  'or changes of issues, use it; please discard this '
+                  'change.')
+
     def get_absolute_url(self):
         if self.indicia_publisher is None:
             return "/indicia_publisher/revision/%i/preview" % self.id
@@ -3315,7 +3351,7 @@ class CoverRevision(Revision):
             if cover.issue.series.scan_count == 0:
                 series = cover.issue.series
                 series.has_gallery = False
-                series.save()
+                series.save(update_fields=['has_gallery', 'modified'])
             return
 
         if self.cover and self.is_replacement is False:
@@ -3340,10 +3376,12 @@ class CoverRevision(Revision):
                                      country=issue_rev.series.country)
                     if not issue_rev.series.has_gallery:
                         issue_rev.series.has_gallery = True
-                        issue_rev.series.save()
+                        issue_rev.series.save(
+                            update_fields=['has_gallery', 'modified'])
                     if old_issue.series.scan_count == 0:
                         old_issue.series.has_gallery = False
-                        old_issue.series.save()
+                        old_issue.series.save(
+                            update_fields=['has_gallery', 'modified'])
             else:
                 # implement in case we do different kind if cover moves
                 raise NotImplementedError
@@ -3358,7 +3396,7 @@ class CoverRevision(Revision):
                 if not cover.issue.series.has_gallery:
                     series = cover.issue.series
                     series.has_gallery = True
-                    series.save()
+                    series.save(update_fields=['has_gallery', 'modified'])
             copy_approved_cover(self)
             cover.marked = self.marked
             cover.last_upload = self.changeset.comments \
@@ -4184,6 +4222,7 @@ class IssueRevision(Revision):
         has_volume = ('series', 'has_volume')
         has_ind_freq = ('series', 'has_indicia_frequency')
         has_ind_print = ('series', 'has_indicia_printer')
+        has_rating = ('series', 'has_rating')
         return {
             'title': has_title,
             'no_title': has_title,
@@ -4194,11 +4233,15 @@ class IssueRevision(Revision):
             'valid_isbn': has_isbn,
             'volume': has_volume,
             'no_volume': has_volume,
+            'volume_not_printed': has_volume,
             'display_volume_with_number': has_volume,
             'indicia_frequency': has_ind_freq,
             'no_indicia_frequency': has_ind_freq,
             'indicia_printer': has_ind_print,
             'indicia_printer_not_printed': has_ind_print,
+            'indicia_printer_sourced_by': has_ind_print,
+            'rating': has_rating,
+            'no_rating': has_rating,
         }
 
     @classmethod
@@ -4261,7 +4304,9 @@ class IssueRevision(Revision):
         return self.changeset.issuerevisions.filter(series=self.series)
 
     def _same_series_open_with_after(self):
-        return self._same_series_revisions().filter(after__isnull=False,
+        # an 'after' in another series, e.g. of a new issue moved to another
+        # series, does not place the issue
+        return self._same_series_revisions().filter(after__series=self.series,
                                                     committed=None)
 
     def _open_prereq_revisions(self):
@@ -4335,7 +4380,7 @@ class IssueRevision(Revision):
 
         for later_issue in later_issues:
             later_issue.sort_code += num_issues
-            later_issue.save()
+            later_issue.save(update_fields=['sort_code', 'modified'])
 
     def _handle_prerequisites(self, changes):
         if self.edited and not self.series_changed:
@@ -4391,6 +4436,8 @@ class IssueRevision(Revision):
         #       committing the variant_of_rev if necessary.
         #       Idea may be good for other new dependent object situations.
         if self.added or self.series_changed:
+            if self.after and self.after.series_id != self.series_id:
+                self.after = None
             if not self.after:
                 # If we're handling a run of issues, this is the
                 # previous issue in the run, if any.
@@ -4606,6 +4653,8 @@ class IssueRevision(Revision):
             old_credits = ''
             for credit in credits:
                 credit = credit.strip()
+                if not credit:
+                    continue
                 save_credit = credit
                 credit = credit.replace('  ', ' ')
                 if credit.strip()[-1] == '?':
@@ -4632,6 +4681,13 @@ class IssueRevision(Revision):
                                                 remainder_note.find(']')]
                             else:
                                 note = remainder_note
+                    elif (note.startswith('credited as ')
+                          and end_note != -1
+                          and '(' not in note):
+                        # "(credited as X)" is how the site shows a credit
+                        is_credited = True
+                        credited_as = note[len('credited as '):].strip()
+                        note = remainder_note
                     else:
                         note = with_note[with_note.find('('):].strip()
                 else:
@@ -4671,6 +4727,9 @@ class IssueRevision(Revision):
                         note = note[1:-1]
                     if note == '':
                         note = 'editor'
+                    if credited_as == creator.name:
+                        # the credit form refuses the creator name here
+                        credited_as = ''
                     credit_revision = IssueCreditRevision(
                         changeset=self.changeset,
                         issue_revision_id=self.id,
@@ -4916,7 +4975,14 @@ class IssueRevision(Revision):
                              .select_related('changeset', 'issue', 'type')
 
     def ordered_story_revisions(self):
-        return self._story_revisions().order_by('sequence_number')
+        """
+        The sequence revisions in order, with their credits; a slice of it
+        reads the credits of the slice only, and a count or a sum none.
+        """
+        # a deleted sequence can keep the number of another one, the id
+        # makes the order unique
+        return self._story_revisions().order_by('sequence_number', 'id')\
+                   .prefetch_related(*StoryRevision.credit_prefetches())
 
     def code_number_revisions(self):
         return self.changeset.publishercodenumberrevisions.filter(
@@ -4946,6 +5012,7 @@ class IssueRevision(Revision):
            self.changeset.change_type != CTYPES['issue_bulk']:
             fields.remove('indicia_printer')
             fields.remove('indicia_printer_not_printed')
+            fields.remove('indicia_printer_sourced_by')
         if not self.series.has_isbn and \
            self.changeset.change_type != CTYPES['issue_bulk']:
             fields.remove('isbn')
@@ -4954,6 +5021,10 @@ class IssueRevision(Revision):
            self.changeset.change_type != CTYPES['issue_bulk']:
             fields.remove('title')
             fields.remove('no_title')
+        if not self.series.has_rating and \
+           self.changeset.change_type != CTYPES['issue_bulk']:
+            fields.remove('rating')
+            fields.remove('no_rating')
         if not self.series.has_volume and \
            self.changeset.change_type != CTYPES['issue_bulk']:
             fields.remove('volume')
@@ -5186,6 +5257,8 @@ class PreviewIssue(Issue):
         if self.can_have_cover():
             if self.id != 0:
                 return self._active_covers()
+            elif self.variant_of and self.variant_cover_status == 1:
+                return self.variant_of.active_covers()
         return Cover.objects.none()
 
     @property
@@ -5243,10 +5316,12 @@ class PreviewIssue(Issue):
             if (len(stories) > 0) and stories[0].type_id == 6:
                 cover_story = stories.pop(0)
                 if self.variant_of:
-                    # can have only one sequence, the variant cover
-                    own_stories = self.active_stories()
-                    if own_stories:
-                        cover_story = own_stories[0]
+                    if self.variant_cover_status == 3:
+                        cover_story = None
+                        # can have only one sequence, the variant cover
+                        own_stories = self.active_stories()
+                        if own_stories:
+                            cover_story = own_stories[0]
             elif self.variant_of and len(self.active_stories()):
                 cover_story = self.active_stories()[0]
 
@@ -5474,20 +5549,22 @@ class StoryCharacterRevision(Revision):
         self.story_revision = kwargs['story_revision']
 
     @classmethod
-    def copied_translation(cls, character, story_revision):
+    def copied_translation(cls, character, story_revision, kept=frozenset()):
         """
         Given an existing character appearance, create a new revision based
         on it for a new character appearance with the copied character and data
-        but a different translation.
+        but a different translation. A translation in kept, a set of pairs
+        of character id and universe id, gets no revision.
         """
-        language = story_revision.issue.series.language
+        language = story_revision.language
         translations = character.character.character.translations(
             language)
         if translations.count() == 0 and \
            character.character.character.translated_from():
             translations = character.character.character.translated_from()\
                                               .translations(language)
-        if translations.count() == 1:
+        if translations.count() == 1 and \
+           (translations.get().id, character.universe_id) not in kept:
             character.character = translations.get()\
                                               .official_name()
             new_character = StoryCharacterRevision.clone(
@@ -5937,6 +6014,14 @@ def _order_civilian_after_alias(story_characters):
     return character_list
 
 
+# Data of a sequence that a copy can leave out, because it usually belongs
+# to the original only. Credits, feature, characters, universe and type are
+# not here: the universe stays, as it does for the characters.
+STORY_DETAIL_FIELDS = frozenset({
+    'first_line', 'job_number', 'story_arc', 'keywords', 'synopsis',
+    'notes', 'reprint_notes'})
+
+
 class StoryRevision(Revision):
     class Meta:
         db_table = 'oi_story_revision'
@@ -5998,6 +6083,23 @@ class StoryRevision(Revision):
     def source(self, value):
         self.story = value
 
+    @staticmethod
+    def credit_prefetches():
+        """
+        The prefetches of the credits of sequence revisions and of their
+        previous revisions, with the rows that comparing and showing a
+        credit read, as Issue.shown_stories does for the sequences of an
+        issue. The readers walk story_credit_revisions.all() to use them.
+        """
+        shown = StoryCreditRevision.objects.select_related(
+          'creator__creator', 'creator__type', 'credit_type', 'signature')
+        compared = shown.select_related('previous_revision__creator',
+                                        'previous_revision__credit_type',
+                                        'previous_revision__signature')
+        return (models.Prefetch('story_credit_revisions', queryset=compared),
+                models.Prefetch('previous_revision__story_credit_revisions',
+                                queryset=shown))
+
     @classmethod
     def _get_stats_category_field_tuples(cls):
         return frozenset({('issue', 'series', 'country',),
@@ -6014,12 +6116,16 @@ class StoryRevision(Revision):
     @classmethod
     def copied_revision(cls, story, changeset, issue_revision,
                         copy_credit_info=False,
-                        copy_characters=False):
+                        copy_characters=False,
+                        omit_story_details=False):
         """
         Given an existing story, create a new revision based on it for a
         new story with the copied data. 'fork' is set to true in such a case.
+        With omit_story_details the STORY_DETAIL_FIELDS stay empty.
         """
-        revision = StoryRevision.clone(story, changeset, fork=True)
+        revision = StoryRevision.clone(
+          story, changeset, fork=True,
+          exclude=STORY_DETAIL_FIELDS if omit_story_details else frozenset())
         revision.issue = issue_revision.issue
         revision.sequence_number = issue_revision.next_sequence_number()
         if revision.type.id == STORY_TYPES['cover']:
@@ -6030,7 +6136,7 @@ class StoryRevision(Revision):
                 revision.type = StoryType.objects.get(
                   name='cover reprint (on interior page)')
         credits = story.active_credits
-        if revision.issue.series.language != story.issue.series.language:
+        if issue_revision.series.language != story.issue.series.language:
             if revision.letters:
                 revision.letters = '?'
             revision.title = ''
@@ -6044,7 +6150,7 @@ class StoryRevision(Revision):
                 # extend to StoryArcs
                 # in particular, use .translations(language)
                 translations = feature_name.feature.translations().filter(
-                  to_feature__language=revision.issue.series.language)
+                  to_feature__language=issue_revision.series.language)
                 if translations.count() == 1:
                     # revision is a translation from original
                     revision.feature_name.add(translations.get()
@@ -6053,12 +6159,12 @@ class StoryRevision(Revision):
                       feature_name.feature.translated_from() is not None):
                     translated_from = feature_name.feature.translated_from()
                     if translated_from.language == \
-                       revision.issue.series.language:
+                       issue_revision.series.language:
                         # revision is the source of a translation
                         revision.feature_name.add(translated_from
                                                   .official_name())
                     else:
-                        lang = revision.issue.series.language
+                        lang = issue_revision.series.language
                         other_translations = (
                             feature_name.feature.translated_from()
                             .translations()
@@ -6140,14 +6246,17 @@ class StoryRevision(Revision):
     @classmethod
     def clone_revision(cls, story_revision, changeset, issue_revision,
                        copy_credit_info=False,
-                       copy_characters=False):
+                       copy_characters=False,
+                       omit_story_details=False):
         """
         Given an existing story revision of the changeset, create a new
         revision based on it for a new story with the copied data.
         'fork' is set to true in such a case.
+        With omit_story_details the STORY_DETAIL_FIELDS stay empty.
         """
+        omitted = STORY_DETAIL_FIELDS if omit_story_details else {'keywords'}
         new_revision = StoryRevision.clone(story_revision, changeset,
-                                           fork=True, exclude={'keywords'})
+                                           fork=True, exclude=omitted)
         new_revision.issue = issue_revision.issue
         new_revision.sequence_number = issue_revision.next_sequence_number()
         new_revision.save()
@@ -6195,13 +6304,18 @@ class StoryRevision(Revision):
           compare_revision=compare_revision)
         for credit_type in CREDIT_TYPES:
             if not self.deleted and not self.changed[credit_type]:
-                credits = self.story_credit_revisions.filter(
-                               credit_type__name=credit_type)
+                # .all() uses the credits prefetched with the sequences
+                credits = [credit for credit in
+                           self.story_credit_revisions.all()
+                           if credit.credit_type_id ==
+                           CREDIT_TYPES[credit_type]]
                 if not compare_revision:
                     compare_revision = self.previous()
                 if not credits and compare_revision and \
-                    compare_revision.story_credit_revisions.filter(
-                      credit_type_id=CREDIT_TYPES[credit_type]).exists():
+                    any(credit.credit_type_id == CREDIT_TYPES[credit_type]
+                        and not credit.deleted
+                        for credit in
+                        compare_revision.story_credit_revisions.all()):
                     self.changed[credit_type] = True
                     self.is_changed = True
                 elif credits:
@@ -6609,6 +6723,8 @@ class StoryRevision(Revision):
                 old_credits = ''
                 for credit in credits:
                     credit = credit.strip()
+                    if not credit:
+                        continue
                     if credit in ['Typeset', 'Computer']:
                         credit = 'typeset'
                     save_credit = credit
@@ -6643,6 +6759,13 @@ class StoryRevision(Revision):
                                                   remainder_note.find(']')]
                                 else:
                                     note = remainder_note
+                        elif (note.startswith('credited as ')
+                              and end_note != -1
+                              and '(' not in note):
+                            # "(credited as X)" is how the site shows a credit
+                            is_credited = True
+                            credited_as = note[len('credited as '):].strip()
+                            note = remainder_note
                         elif note in ['signed', 'signert', 'signiert']:
                             is_signed = True
                             note = ''
@@ -6653,6 +6776,15 @@ class StoryRevision(Revision):
                                                 remainder_note.find(']')]
                                 else:
                                     note = remainder_note
+                        elif (note.startswith('signed as ')
+                              and end_note != -1
+                              and '(' not in note
+                              and '[' not in credit):
+                            # "(signed as X)" is how the site shows a
+                            # signature; a name in [as ...] would replace X
+                            is_signed = True
+                            signed_as = note[len('signed as '):].strip()
+                            note = remainder_note
                         elif note == 'painted':
                             note = 'painting'
                         elif (note == 'signed, credited' or
@@ -6708,6 +6840,9 @@ class StoryRevision(Revision):
                                                   is_official_name=True)
                         if note and note[0] == '(' and note[-1] == ')':
                             note = note[1:-1]
+                        if credited_as == creator.name:
+                            # the credit form refuses the creator name here
+                            credited_as = ''
                         credit_revision = StoryCreditRevision(
                           changeset=self.changeset,
                           story_revision_id=self.id,
@@ -6860,6 +6995,17 @@ class StoryRevision(Revision):
             self._saved_my_issue_revision = \
                 self.changeset.issuerevisions.filter(issue=self.issue)[0]
         return self._saved_my_issue_revision
+
+    @property
+    def language(self):
+        """
+        The language of the series of this sequence.
+
+        The sequence of a variant that is not approved yet has no issue, so
+        the series comes from the issue revision of the variant.
+        """
+        issue = self.issue or self.my_issue_revision
+        return issue.series.language
 
     def moveable(self):
         """
@@ -7242,7 +7388,19 @@ class PreviewStory(Story):
 
     @property
     def credits(self):
-        return self.revision.story_credit_revisions.exclude(deleted=True)
+        """
+        The credits of the sequence revision, read by the credit tags of
+        apps/gcd/templatetags/credits.py: show_bare_creator_credits, when
+        the preview of an issue change shows the credits of its sequences
+        (gcd/bits/tw_single_credit.html), and show_creator_credit, when
+        StoryRevision.compare_changes compares the credits of a sequence
+        as text; also by has_credits.
+
+        All of them, the deleted ones too, as Story.credits: the readers
+        skip the deleted ones, and credits.all() uses the credits
+        prefetched with the sequences.
+        """
+        return self.revision.story_credit_revisions
 
     @property
     def active_credits(self):
@@ -7270,7 +7428,7 @@ class PreviewStory(Story):
                 self.colors or
                 self.letters or
                 self.editing or
-                self.active_credits.exists())
+                any(not credit.deleted for credit in self.credits.all()))
 
     def has_content(self):
         """
@@ -8953,11 +9111,11 @@ class ReprintRevision(Revision):
             elif self.previous_revision.target and \
                     self.previous_revision.target.issue == base_issue:
                 reprint += \
-                    '<br>reprint link was moved from %s]' % \
+                    '<br>reprint link was moved from %s' % \
                     show_story_short(self.previous_revision.target)
             else:
                 reprint += \
-                    '<br>reprint link was moved from %s]' % \
+                    '<br>reprint link was moved from %s' % \
                     show_story_short(self.previous_revision.origin)
         return mark_safe(reprint)
 
@@ -9299,9 +9457,11 @@ class PreviewReceivedAward(ReceivedAward):
 
     @property
     def data_source(self):
+        # sources removed in this changeset are deleted on approval
         return DataSourceRevision.objects.filter(
           revision_id=self.revision.id,
-          content_type=ContentType.objects.get_for_model(self.revision))
+          content_type=ContentType.objects.get_for_model(self.revision),
+          deleted=False)
 
 
 class DataSourceRevisionManager(RevisionManager):
@@ -9532,13 +9692,14 @@ class CreatorRevision(Revision):
 
     def _pre_initial_save(self, fork=False, fork_source=None,
                           exclude=frozenset(), **kwargs):
-        # clone date instances
-        birth_date = self.creator.birth_date
+        # clone date instances; a fork has no creator yet
+        creator = fork_source if fork else self.creator
+        birth_date = creator.birth_date
         birth_date.pk = None
         birth_date.save()
         self.birth_date = birth_date
 
-        death_date = self.creator.death_date
+        death_date = creator.death_date
         death_date.pk = None
         death_date.save()
         self.death_date = death_date
@@ -9846,9 +10007,11 @@ class PreviewCreator(Creator):
 
     @property
     def data_source(self):
+        # sources removed in this changeset are deleted on approval
         return DataSourceRevision.objects.filter(
           revision_id=self.revision.id,
-          content_type=ContentType.objects.get_for_model(self.revision))
+          content_type=ContentType.objects.get_for_model(self.revision),
+          deleted=False)
 
 
 class CreatorRelationRevision(Revision):
@@ -10214,9 +10377,11 @@ class PreviewCreatorSchool(CreatorSchool):
 
     @property
     def data_source(self):
+        # sources removed in this changeset are deleted on approval
         return DataSourceRevision.objects.filter(
           revision_id=self.revision.id,
-          content_type=ContentType.objects.get_for_model(self.revision))
+          content_type=ContentType.objects.get_for_model(self.revision),
+          deleted=False)
 
 
 class CreatorDegreeRevision(Revision):
@@ -10309,9 +10474,11 @@ class PreviewCreatorDegree(CreatorDegree):
 
     @property
     def data_source(self):
+        # sources removed in this changeset are deleted on approval
         return DataSourceRevision.objects.filter(
           revision_id=self.revision.id,
-          content_type=ContentType.objects.get_for_model(self.revision))
+          content_type=ContentType.objects.get_for_model(self.revision),
+          deleted=False)
 
 
 class CreatorMembershipRevision(Revision):
@@ -10422,9 +10589,11 @@ class PreviewCreatorMembership(CreatorMembership):
 
     @property
     def data_source(self):
+        # sources removed in this changeset are deleted on approval
         return DataSourceRevision.objects.filter(
           revision_id=self.revision.id,
-          content_type=ContentType.objects.get_for_model(self.revision))
+          content_type=ContentType.objects.get_for_model(self.revision),
+          deleted=False)
 
 
 class CreatorArtInfluenceRevision(Revision):
@@ -10512,9 +10681,11 @@ class PreviewCreatorArtInfluence(CreatorArtInfluence):
 
     @property
     def data_source(self):
+        # sources removed in this changeset are deleted on approval
         return DataSourceRevision.objects.filter(
           revision_id=self.revision.id,
-          content_type=ContentType.objects.get_for_model(self.revision))
+          content_type=ContentType.objects.get_for_model(self.revision),
+          deleted=False)
 
 
 class MultiURLValidator(URLValidator):
@@ -10677,6 +10848,8 @@ class PreviewCreatorNonComicWork(CreatorNonComicWork):
 
     @property
     def data_source(self):
+        # sources removed in this changeset are deleted on approval
         return DataSourceRevision.objects.filter(
           revision_id=self.revision.id,
-          content_type=ContentType.objects.get_for_model(self.revision))
+          content_type=ContentType.objects.get_for_model(self.revision),
+          deleted=False)
