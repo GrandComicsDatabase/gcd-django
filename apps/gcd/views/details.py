@@ -2277,11 +2277,22 @@ def show_series(request, series, preview=False):
     if not preview:
         index_status_issues = list(index_status_issues)
         _load_series_index_reservations(index_status_issues)
+        scan_issues = []
+        variants = []
+        for entry in scans:
+            is_cover = isinstance(entry, Cover)
+            scan_issue = entry.issue if is_cover else entry
+            scan_issues.append(scan_issue)
+            # Coverless rows check their parent for inherited scans. Covered
+            # rows only read it when rendering the unnamed variant label.
+            if (scan_issue.variant_of_id is not None
+                    and (not is_cover or not scan_issue.variant_name)):
+                variants.append(scan_issue)
+        prefetch_related_objects(variants, 'variant_of')
+
         # Keep every model instance: the same Issue can appear as a
         # separate instance in each of the three status tables.
-        issue_rows = index_status_issues + list(images)
-        issue_rows.extend(scan.issue if isinstance(scan, Cover) else scan
-                          for scan in scans)
+        issue_rows = index_status_issues + list(images) + scan_issues
         publisher_codes = PublisherCodeNumber.objects.filter(
             number_type_id=1, deleted=False,
         ).only('issue_id', 'number')
