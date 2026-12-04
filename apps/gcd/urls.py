@@ -3,7 +3,7 @@ from django.urls import path, re_path
 from django.views.generic import base as bv
 from haystack.forms import FacetedSearchForm
 from haystack.views import search_view_factory
-from apps.gcd.views.search_haystack import PaginatedFacetedSearchView, \
+from apps.gcd.views.search_haystack import EverythingSearchView, \
      GcdSearchQuerySet
 from apps.gcd.views.health import health
 
@@ -280,9 +280,10 @@ urlpatterns = [
       name='show_imprint'),
 
     # Series and Issue
-    path('series/name/<path:series_name>/issue/<str:issue_nr>/sort/<str:sort>/',
+    # issue numbers can contain a slash, e.g. '1/2'
+    path('series/name/<path:series_name>/issue/<path:issue_nr>/sort/<str:sort>/',
       gcd_views.search.series_and_issue, name='series_and_issue'),
-    path('series/name/<path:series_name>/issue/<str:issue_nr>/',
+    path('series/name/<path:series_name>/issue/<path:issue_nr>/',
       gcd_views.search.series_and_issue, name='series_and_issue'),
 
     # Series
@@ -826,7 +827,7 @@ urlpatterns = [
 # haystack search
 urlpatterns += [re_path(r'^searchNew/',
                 search_view_factory(
-                  view_class=PaginatedFacetedSearchView,
+                  view_class=EverythingSearchView,
                   form_class=FacetedSearchForm,
                   template='search/tw_search.html',
                   searchqueryset=GcdSearchQuerySet()),

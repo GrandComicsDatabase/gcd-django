@@ -193,6 +193,29 @@ def test_the_queue_makes_no_mentor_once_not_new(any_added_publisher,
 
 
 @pytest.mark.django_db
+def test_the_mentor_page_makes_no_mentor_once_not_new(any_country):
+    """
+    An indexer who is no longer new when an editor sends the mentor
+    page, shown while they were new, gets no mentor, their changes stay
+    pending, and the page says that they need no mentor.
+    """
+    mentee, changes = _new_indexer_with_pending('mentee', any_country)
+    taking_on = _client(_editor('editor', any_country))
+    page = reverse('mentor', kwargs={'user_id': mentee.id})
+    assert b'Mentor this Indexer' in taking_on.get(page).content
+    Indexer.objects.filter(user=mentee).update(is_new=False)
+
+    response = taking_on.post(page, HTTP_REFERER=page)
+
+    assert Indexer.objects.get(user=mentee).mentor is None
+    for change in changes:
+        change.refresh_from_db()
+        assert change.state == states.PENDING
+    assert response.status_code == 200
+    assert b'This Indexer does not require a Mentor' in response.content
+
+
+@pytest.mark.django_db
 def test_a_change_no_longer_pending_is_left_alone(any_indexer, any_country):
     """A change that stopped being pending after the list is not assigned."""
     mentor = _editor('mentor', any_country)
