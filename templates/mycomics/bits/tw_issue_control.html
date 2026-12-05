@@ -31,9 +31,9 @@ Tracked in {{ total }} collections.
     {% with for_sale=issue|for_sale %}
       {% if for_sale %}
     <br>{% blocktrans trimmed count counter=for_sale %}
-    Recorded as for sale by {{ counter }} user.
+    {{ counter }} copy recorded as for sale.
     {% plural %}
-    Recorded as for sale by {{ counter }} users.
+    {{ counter }} copies recorded as for sale.
     {% endblocktrans %}
       {% endif %}
     {% endwith %}

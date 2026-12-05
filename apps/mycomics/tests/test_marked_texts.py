@@ -82,10 +82,10 @@ GERMAN_PLURAL = [
      'I own %(count)d copies of this comic.',
      'Ich besitze %(count)d Exemplar dieses Hefts.',
      'Ich besitze %(count)d Exemplare dieses Hefts.'),
-    ('Recorded as for sale by %(counter)s user.',
-     'Recorded as for sale by %(counter)s users.',
-     'Bei %(counter)s Benutzer zu verkaufen.',
-     'Bei %(counter)s Benutzern zu verkaufen.'),
+    ('%(counter)s copy recorded as for sale.',
+     '%(counter)s copies recorded as for sale.',
+     '%(counter)s Exemplar zum Verkauf erfasst.',
+     '%(counter)s Exemplare zum Verkauf erfasst.'),
     ('Tracked in %(total)s collection.',
      'Tracked in %(total)s collections.',
      'In %(total)s Sammlung erfasst.',
@@ -100,8 +100,8 @@ BOX_PLURALS = [
     ('Tracked in %(total)s collection.', 'Tracked in %(total)s collections.'),
     ('I own %(count)d copy of this comic.',
      'I own %(count)d copies of this comic.'),
-    ('Recorded as for sale by %(counter)s user.',
-     'Recorded as for sale by %(counter)s users.'),
+    ('%(counter)s copy recorded as for sale.',
+     '%(counter)s copies recorded as for sale.'),
 ]
 # The plural rule of Serbian: three forms.
 SERBIAN_RULE = ('nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && '
@@ -112,40 +112,40 @@ SIX_LANGUAGES = {
        'Registrato in %(total)s collezioni.'),
       ('Possiedo %(count)d copia di questo fumetto.',
        'Possiedo %(count)d copie di questo fumetto.'),
-      ('In vendita presso %(counter)s utente.',
-       'In vendita presso %(counter)s utenti.')]),
+      ('%(counter)s copia registrata in vendita.',
+       '%(counter)s copie registrate in vendita.')]),
     'de': ('nplurals=2; plural=(n != 1);', [
       ('In %(total)s Sammlung erfasst.', 'In %(total)s Sammlungen erfasst.'),
       ('Ich besitze %(count)d Exemplar dieses Hefts.',
        'Ich besitze %(count)d Exemplare dieses Hefts.'),
-      ('Bei %(counter)s Benutzer zu verkaufen.',
-       'Bei %(counter)s Benutzern zu verkaufen.')]),
+      ('%(counter)s Exemplar zum Verkauf erfasst.',
+       '%(counter)s Exemplare zum Verkauf erfasst.')]),
     'fr': ('nplurals=2; plural=(n > 1);', [
       ('Suivi dans %(total)s collection.',
        'Suivi dans %(total)s collections.'),
       ('Je possede %(count)d exemplaire de ce comic.',
        'Je possede %(count)d exemplaires de ce comic.'),
-      ('En vente chez %(counter)s utilisateur.',
-       'En vente chez %(counter)s utilisateurs.')]),
+      ('%(counter)s exemplaire en vente.',
+       '%(counter)s exemplaires en vente.')]),
     'es': ('nplurals=2; plural=(n != 1);', [
       ('Seguido en %(total)s coleccion.', 'Seguido en %(total)s colecciones.'),
       ('Tengo %(count)d ejemplar de este comic.',
        'Tengo %(count)d ejemplares de este comic.'),
-      ('En venta por %(counter)s usuario.',
-       'En venta por %(counter)s usuarios.')]),
+      ('%(counter)s ejemplar en venta.',
+       '%(counter)s ejemplares en venta.')]),
     'sr': (SERBIAN_RULE, [
       ('Praceno: %(total)s zbirka.', 'Praceno: %(total)s zbirke.',
        'Praceno: %(total)s zbirki.'),
       ('Imam %(count)d primerak ovog stripa.',
        'Imam %(count)d primerka ovog stripa.',
        'Imam %(count)d primeraka ovog stripa.'),
-      ('Na prodaju: %(counter)s prodavac.',
-       'Na prodaju: %(counter)s prodavca.',
-       'Na prodaju: %(counter)s prodavaca.')]),
+      ('Na prodaju: %(counter)s primerak.',
+       'Na prodaju: %(counter)s primerka.',
+       'Na prodaju: %(counter)s primeraka.')]),
     'ja': ('nplurals=1; plural=0;', [
       ('%(total)s korekushon de kanri.',),
       ('Kono komikku o %(count)d-satsu motte imasu.',),
-      ('%(counter)s-nin ga urimasu.',)]),
+      ('%(counter)s-satsu ga urimono desu.',)]),
 }
 # The numbers shown, and the form that each language takes for each of
 # them: French takes the singular for 0 and 1, Serbian has three forms (1
@@ -315,10 +315,10 @@ PAGES = {
   'issue': (
     'show_issue', lambda d: {'issue_id': d['issue'].id}, '',
     ['In 1 Sammlung erfasst.', 'Ich besitze 1 Exemplar dieses Hefts.',
-     '<br>Bei 1 Benutzer zu verkaufen.', '>Aendern</button>',
+     '<br>1 Exemplar zum Verkauf erfasst.', '>Aendern</button>',
      'value="Heft in eine Sammlung"', '>Heft auf www.comics.org</a>'],
     ['Tracked in 1 collection.', 'I own 1 copy of this comic.',
-     '<br>Recorded as for sale by 1 user.', '>Change</button>',
+     '<br>1 copy recorded as for sale.', '>Change</button>',
      'value="Add This Issue To Collection"',
      '>Issue at www.comics.org</a>']),
   'series': (
@@ -460,7 +460,7 @@ def test_issue_page_box_numbers_in_six_languages(client, data, six_languages,
         content = client.get(url + '?lang=' + lang).content.decode()
         expected = [texts[0][form] % {'total': count}]
         if count:
-            # without items the box shows neither the copies nor the users
+            # without items the box shows neither the copies nor those for sale
             expected += [texts[1][form] % {'count': count},
                          texts[2][form] % {'counter': count}]
 
