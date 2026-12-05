@@ -115,7 +115,8 @@ That would leave this bulk change without objects. To give it up, please
 discard it.
 </p>
   {% elif bulk_preview.changed %}
-<form action="{% url 'edit_issues_in_bulk' %}?{{ page_param }}={{ page_value }}"
+  {% url 'edit_issues_in_bulk' as apply_url %}
+<form action="{{ apply_url }}?{{ page_param }}={{ page_value }}"
       method="POST">
   {% csrf_token %}
     {% for field in form %}
