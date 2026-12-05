@@ -33,7 +33,7 @@ from django.views.decorators.debug import sensitive_post_parameters
 
 from django_contact_form.views import ContactFormView
 
-from apps.indexer.models import Indexer, Error
+from apps.indexer.models import Indexer
 from apps.indexer.forms import ProfileForm, RegistrationForm, \
                                LongUsernameAuthenticationForm
 
@@ -108,26 +108,11 @@ def error_view(request, error_text=''):
     Renders a generic error page with the given text, or with the text
     that render_error stored as a message before its redirect.
     Can be used through a redirect or can be called directly from another view.
-
-    A link with the key of an error in the GCD's custom errors table,
-    used before the messages, still shows that error once.
-    See apps.indexer.models.Error for more details.
     """
     if error_text == '':
         error_text = _error_page_message(request)
     if error_text == '':
-        if 'error_key' not in request.GET:
-            error_text = 'Unknown error.'
-        else:
-            key = request.GET['error_key']
-            errors = Error.objects.filter(error_key=key)
-            if errors.count() == 1:
-                error_text = errors[0]
-                if errors[0].is_safe:
-                    error_text = mark_safe(error_text)
-                errors[0].delete()
-            else:
-                error_text = 'Unknown error.'
+        error_text = 'Unknown error.'
     return render(request, 'indexer/error.html', {'error_text': error_text})
 
 

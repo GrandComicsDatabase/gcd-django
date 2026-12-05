@@ -98,14 +98,3 @@ def test_other_messages_wait_for_their_page(client):
     assert TEXT in content
     assert 'Item saved.' not in content
     assert client.get('/pending/').content.decode() == 'Item saved.'
-
-
-@pytest.mark.django_db
-def test_key_of_an_old_link_still_works(client):
-    """A link with the key of a row in the table shows its text once."""
-    Error.objects.create(error_key='old', error_text=TEXT)
-    url = reverse('error') + '?error_key=old'
-
-    assert TEXT in client.get(url).content.decode()
-    assert not Error.objects.exists()
-    assert UNKNOWN in client.get(url).content.decode()
