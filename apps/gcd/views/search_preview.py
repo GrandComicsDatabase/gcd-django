@@ -309,8 +309,7 @@ def advanced_search_preview(request):
     if _collection_login_required(request):
         return HttpResponseBadRequest('Sign in to search your collections.')
     if not supports_preview(request.GET, request.user):
-        return HttpResponseRedirect(search_url(
-            'advanced_search', _classic_credit_params(request.GET)))
+        return HttpResponseRedirect(_classic_link(request.GET))
     return render_form(request)
 
 

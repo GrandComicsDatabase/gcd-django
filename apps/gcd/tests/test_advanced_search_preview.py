@@ -10,8 +10,8 @@ from django.http import QueryDict
 from django.urls import reverse
 
 from apps.gcd.models import (
-    Cover, CreditType, Issue, IssueCredit, Publisher, Series, Story,
-    StoryCredit, StoryType,
+    Cover, CreditType, Issue, IssueCredit, Publisher, Series,
+    SeriesPublicationType, Story, StoryCredit, StoryType,
 )
 from apps.gcd.models.creator import Creator, CreatorNameDetail
 from apps.gcd.models.story import CREDIT_TYPES
@@ -756,3 +756,30 @@ def test_unsupported_preview_search_preserves_filters_on_classic_redirect(
         key: value if isinstance(value, list) else [value]
         for key, value in search.items()
     }
+
+
+def test_preview_form_fallback_keeps_both_publication_types(client, series):
+    publication_types = [
+        SeriesPublicationType.objects.create(name=name)
+        for name in ('Preview Magazine', 'Preview Album')
+    ]
+    matching_ids = {
+        Series.objects.create(
+            name=kind.name, sort_name=kind.name, year_began=2001,
+            publisher=series.publisher, country=series.country,
+            language=series.language, publication_type=kind,
+        ).pk
+        for kind in publication_types
+    }
+    type_ids = [str(kind.pk) for kind in publication_types]
+    response = client.get(reverse('advanced_search_preview'), {
+        'target': 'series', 'method': 'iexact', 'publication_type': type_ids,
+    })
+
+    assert response.status_code == 302
+    assert query_url(response['Location'], 'process_advanced_search') == {
+        'target': ['series'], 'method': ['iexact'],
+        'publication_type': type_ids,
+    }
+    results = client.get(response['Location'])
+    assert set(result_ids(results, CLASSIC_RESULTS, 2)) == matching_ids
