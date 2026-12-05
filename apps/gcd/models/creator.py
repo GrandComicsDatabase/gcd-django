@@ -1,6 +1,7 @@
 import calendar
 import django.urls as urlresolvers
 from django.db import models
+from django.db.models import Prefetch
 from django.contrib.contenttypes.models import ContentType
 from django.contrib.contenttypes.fields import GenericRelation
 from django.utils.safestring import mark_safe
@@ -131,6 +132,31 @@ class CreatorNameDetail(GcdData):
     in_script = models.ForeignKey(Script, on_delete=models.CASCADE,
                                   default=Script.LATIN_PK)
 
+    @staticmethod
+    def relations_for_credit():
+        """
+        Return the relations that are not deleted, with the creator each
+        leads to and the names of that creator that are not deleted, as
+        display_credit shows them for a ghost, house, joint or studio
+        name. CoverIssueStoryTable loads them with the credits of its rows.
+        """
+        return CreatorRelation.objects.filter(deleted=False)\
+            .select_related('to_creator')\
+            .prefetch_related(Prefetch(
+              'to_creator__creator_names',
+              queryset=CreatorNameDetail.objects.filter(deleted=False),
+              to_attr='active_name_list'))
+
+    def _active_relation(self):
+        """
+        Return the relation of this name that is not deleted, or None, for
+        display_credit. A table that prefetched the relations as
+        active_relations reads it from there.
+        """
+        if hasattr(self, 'active_relations'):
+            return next(iter(self.active_relations), None)
+        return self.relations_for_credit().filter(creator_name=self).first()
+
     def display_credit(self, credit, url=True, compare=False, search=False,
                        show_sources=False):
         """
@@ -142,6 +168,7 @@ class CreatorNameDetail(GcdData):
         as_name = ''
         extra_name = ''
         compare_info = ''
+        relation = None
         credit_name = credit.credit_name
         if search:
             url = False
@@ -169,20 +196,22 @@ class CreatorNameDetail(GcdData):
                    self.creator.official_creator_detail.in_script_id):
                 as_name = self
             if self.type and self.type_id == NAME_TYPES['ghost']:
-                if self.creator_relation.filter(deleted=False).exists():
-                    as_name = self.creator_relation.get().to_creator
+                relation = self._active_relation()
+                if relation:
+                    as_name = relation.to_creator
                 else:
                     as_name = self
             elif self.type and self.type_id == NAME_TYPES['house']:
-                if self.creator_relation.filter(deleted=False).exists():
+                relation = self._active_relation()
+                if relation:
                     # point to both, creator and house name
-                    as_name = self.creator_relation.get().to_creator\
-                                  .active_names().get(is_official_name=True)
+                    names = relation.to_creator.active_name_list
+                    [as_name] = [detail for detail in names
+                                 if detail.is_official_name]
                     if as_name != self.name:
-                        matching_name = (
-                            as_name.creator.active_names()
-                            .filter(name=self.name)
-                            .first())
+                        matching_name = next((detail for detail in names
+                                              if detail.name == self.name),
+                                             None)
                         if matching_name:
                             as_name = matching_name
                 else:
@@ -195,18 +224,20 @@ class CreatorNameDetail(GcdData):
                     else:
                         credit_name = 'house name'
             elif self.type and self.type_id == NAME_TYPES['joint']:
-                if self.creator_relation.filter(deleted=False).exists():
-                    as_name = self.creator_relation.get().to_creator\
-                                  .active_names().get(is_official_name=True)
+                relation = self._active_relation()
+                if relation:
+                    [as_name] = [detail for detail
+                                 in relation.to_creator.active_name_list
+                                 if detail.is_official_name]
                 else:
                     as_name = self
             elif compare or search:
                 # for compare and search use uncredited non-official-name
                 as_name = self
-            if self.type and self.type_id == NAME_TYPES['studio'] \
-               and self.creator_relation.filter(deleted=False).count():
-                co_name = self.creator_relation.filter(deleted=False).get()\
-                              .to_creator
+            if self.type and self.type_id == NAME_TYPES['studio']:
+                relation = self._active_relation()
+                if relation:
+                    co_name = relation.to_creator
 
         if credit.uncertain:
             name += ' ?'
@@ -247,7 +278,7 @@ class CreatorNameDetail(GcdData):
         if as_name:
             if self.type_id == NAME_TYPES['ghost']:
                 attribute = 'ghosted for '
-                if self.creator_relation.exists():
+                if relation:
                     display_as_name = as_name.gcd_official_name
                     if self.name != display_as_name:
                         extra_name = self.name
