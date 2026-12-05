@@ -7,6 +7,7 @@
   const SMALL = 512; // long side of the copy that is flooded
   const NOISE = 4; // a jump above NOISE x the frame noise stops the flood
   const FILL = 0.08; // the region may differ this much from its quad
+  const EDGE = 0.0015; // found sides move in this share of the longest side
   const NORMALS = 60; // normals per side in refineSide
   const LONGEST = 3000; // long side of the output
   const STRIP = 128; // most output rows rendered at once
@@ -234,7 +235,10 @@
     return line;
   }
 
-  /** {found, corners} of the cover, clockwise from the top left. */
+  /**
+   * {found, corners} of the cover, clockwise from the top left, just
+   * inside its edge.
+   */
   async function detect(image) {
     const {width, height} = image;
     const none = {found: false,
@@ -252,19 +256,40 @@
     const big = quad.map((p) => [p[0] * factor, p[1] * factor]);
     const lines = big.map((p, i) =>
       refineSide(image, p, big[(i + 1) % 4], [-2 * factor, 5 * factor]));
-    /** Where line q meets the line before it, or null if parallel. */
-    const corners = lines.map(function (q, i) {
-      const p = lines[(i + 3) % 4], det = p.dx * q.dy - p.dy * q.dx;
-      const s = ((q.x - p.x) * q.dy - (q.y - p.y) * q.dx) / det;
-      return Math.abs(det) < 1e-9 ? null : [p.x + s * p.dx, p.y + s * p.dy];
-    });
+    const corners = lines.map((q, i) => meet(lines[(i + 3) % 4], q));
     if (corners.some((p) => !p)) return none;
     const sums = corners.map((p) => p[0] + p[1]);
     const first = sums.indexOf(Math.min(...sums)); // the top left corner
     const found = corners.slice(first).concat(corners.slice(0, first))
       .map((p) => [Math.min(Math.max(p[0], 0), width),
                    Math.min(Math.max(p[1], 0), height)]);
-    return {found: true, corners: found};
+    return {found: true, corners: inset(found, EDGE)};
+  }
+
+  /** Where line q, {x, y, dx, dy}, meets line p; null if parallel. */
+  function meet(p, q) {
+    const det = p.dx * q.dy - p.dy * q.dx;
+    const s = ((q.x - p.x) * q.dy - (q.y - p.y) * q.dx) / det;
+    return Math.abs(det) < 1e-9 ? null : [p.x + s * p.dx, p.y + s * p.dy];
+  }
+
+  /**
+   * Moves each side of the quad, clockwise from the top left, in by share
+   * of its longer side: the corners that detect proposes, and Auto Trim
+   * puts back, leave out the cover's blurred edge and the shadow or the
+   * background beside it.
+   */
+  function inset(quad, share) {
+    const sides = quad.map((p, i) => [p, quad[(i + 1) % 4]]);
+    const d = share * Math.max(...sides.map(([p, q]) =>
+      Math.hypot(q[0] - p[0], q[1] - p[1])));
+    // clockwise with y down: (-dy, dx) points into the quad
+    const lines = sides.map(function ([p, q]) {
+      const length = Math.hypot(q[0] - p[0], q[1] - p[1]);
+      const dx = (q[0] - p[0]) / length, dy = (q[1] - p[1]) / length;
+      return {x: p[0] - dy * d, y: p[1] + dx * d, dx, dy};
+    });
+    return lines.map((q, i) => meet(lines[(i + 3) % 4], q));
   }
 
   /** Heckbert 1989: x = (a u + b v + c) / (g u + h v + 1), y alike. */

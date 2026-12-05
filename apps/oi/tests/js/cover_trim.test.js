@@ -260,6 +260,24 @@ test('detect: a thumb and a narrow gap at the frame', async () => {
   assert.ok(await detected(picture, quad) < 0.005 * Math.hypot(1024, 1280));
 });
 
+// Proves Auto Trim leaves the background out: on a dark table each found
+// side lies a little inside the cover's edge, by about EDGE of its longer
+// side, and no further.
+test('detect: the corners lie just inside the cover', async () => {
+  const quad = [[180, 200], [830, 230], [800, 1110], [150, 1080]];
+  const picture = scene(1024, 1280, quad, () => [35, 35, 40]);
+  const result = await T.detect(picture);
+  assert.ok(result.found, 'found');
+  const longer = Math.hypot(830 - 180, 230 - 200);
+  // distance of each found corner from the two cover sides through it
+  const depths = result.corners.flatMap((p, i) => [i, (i + 3) % 4].map(
+    (k, j, sides, a = quad[k], b = quad[(k + 1) % 4]) =>
+      ((b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0])) /
+      Math.hypot(b[0] - a[0], b[1] - a[1])));
+  assert.ok(Math.min(...depths) > 0.5, depths.join(' '));
+  assert.ok(Math.max(...depths) < 0.003 * longer + 1, depths.join(' '));
+});
+
 /** A cropped cover turned by degrees on white, touching all four sides. */
 function turned(degrees) {
   const t = degrees * Math.PI / 180, [c, s] = [Math.cos(t), Math.sin(t)];
