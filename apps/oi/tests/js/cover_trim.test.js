@@ -155,7 +155,9 @@ test('tiles: every source box <= 4 MP, the output covered exactly', () => {
       assert.ok(box[2] * box[3] <= 4 * 1024 * 1024, `${degrees} ${box}`);
       assert.ok(rect[3] <= 128);
       for (let v = rect[1]; v < rect[1] + rect[3]; v++) {
-        for (let u = rect[0]; u < rect[0] + rect[2]; u++) seen[v * width + u]++;
+        for (let u = rect[0]; u < rect[0] + rect[2]; u++) {
+          seen[v * width + u]++;
+        }
       }
     }
     assert.ok(seen.every((n) => n === 1), `${degrees}`);
@@ -337,6 +339,9 @@ test('load: nothing found gives the whole odd-sized image', async () => {
                            [[0, 0]]);
     const {width, height, scale} = loaded.copy; // work 2048 x 2333, then / 2
     assert.deepStrictEqual([width, height, scale], [1024, 1166, 6]);
+    const {work} = loaded;
+    assert.deepStrictEqual([work.width, work.height, work.scale],
+                           [2048, 2333, 3]);
     T.release(loaded);
   } finally {
     [global.document, global.createImageBitmap] = saved;
@@ -344,7 +349,8 @@ test('load: nothing found gives the whole odd-sized image', async () => {
 });
 
 // Proves the preview is the output of plan, smaller: same proportion,
-// inside the box, never above the copy; turns 1 and 3 swap the sides.
+// inside the box, never above the copy it reads; the small copy when it
+// fills 2/3 of the box, else the working copy; turns 1 and 3 swap sides.
 test('preview: proportion of plan, fits the box, never enlarged', () => {
   const saved = global.ImageData;
   global.ImageData = function (width, height) {
@@ -353,14 +359,16 @@ test('preview: proportion of plan, fits the box, never enlarged', () => {
   };
   try {
     const copy = Object.assign(image(300, 400, art(2)), {scale: 4});
-    const loaded = {copy};
+    const work = Object.assign(image(600, 800, art(2)), {scale: 2});
+    const loaded = {copy, work};
     const corners = [[80, 120], [1100, 60], [1150, 1500], [40, 1560]];
-    const small = corners.map((p) => p.map((n) => n / 4));
     const sizes = [], tight = {width: 120, height: 90};
     const loose = {width: 5000, height: 5000};
     for (let turns = 0; turns < 4; turns++) {
-      const {size} = T.plan(small, turns, 300, 400);
       for (const box of [tight, loose]) {
+        const from = box === tight ? copy : work;
+        const {size} = T.plan(corners.map((p) => p.map((n) =>
+          n / from.scale)), turns, from.width, from.height);
         const out = T.preview(loaded, corners, turns, box);
         assert.ok(out instanceof global.ImageData);
         assert.ok(out.width <= box.width && out.height <= box.height);
@@ -368,12 +376,26 @@ test('preview: proportion of plan, fits the box, never enlarged', () => {
         const ratio = (out.width / out.height) / (size.width / size.height);
         assert.ok(Math.abs(ratio - 1) < 2 / Math.min(out.width, out.height),
                   `${turns} ${out.width} ${out.height}`);
-        if (box === loose) sizes.push([out.width, out.height]);
+        if (box === loose) {
+          assert.deepStrictEqual([out.width, out.height],
+                                 [size.width, size.height]);
+          sizes.push([out.width, out.height]);
+        }
       }
     }
     assert.deepStrictEqual(sizes[1], [sizes[0][1], sizes[0][0]]);
     assert.deepStrictEqual(sizes[2], sizes[0]);
     assert.deepStrictEqual(sizes[3], sizes[1]);
+    // Around 2/3: the small copy stays at 1.4 x its size, not at 1.6 x.
+    const {size} = T.plan(corners.map((p) => p.map((n) => n / 4)), 0,
+                          300, 400);
+    const near = (f) => ({width: Math.ceil(size.width * f),
+                          height: Math.ceil(size.height * f)});
+    const small = T.preview(loaded, corners, 0, near(1.4));
+    assert.deepStrictEqual([small.width, small.height],
+                           [size.width, size.height]);
+    const large = T.preview(loaded, corners, 0, near(1.6));
+    assert.ok(large.width > size.width && large.height > size.height);
   } finally {
     global.ImageData = saved;
   }

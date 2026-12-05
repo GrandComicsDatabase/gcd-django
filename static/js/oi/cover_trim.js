@@ -22,7 +22,8 @@
     const block = factor * factor;
     for (let y = 0, o = 0, band = null; y < h; y++) {
       const top = y % step * factor, rows = Math.min(step, h - y) * factor;
-      if (!top) band = await read([0, y * factor, width, rows]); // top: in band
+      // top: this row's first source row in the band; at 0 read the next
+      if (!top) band = await read([0, y * factor, width, rows]);
       for (let x = 0; x < w; x++, o += 4) {
         sum.fill(0);
         for (let r = top; r < top + factor; r++) {
@@ -294,7 +295,8 @@
                        (n3[0] ** 2 + n3[1] ** 2 + f2 * n3[2] ** 2));
     }
     // no perspective, or a focal length beyond 0.3-3 x the long side
-    const side = (i, j) => Math.hypot(...quad[j].map((v, n) => v - quad[i][n]));
+    const side = (i, j) =>
+      Math.hypot(...quad[j].map((v, n) => v - quad[i][n]));
     return (side(0, 1) + side(3, 2)) / (side(0, 3) + side(1, 2));
   }
 
@@ -374,7 +376,8 @@
           for (let i = 0; i < k; i++) {
             const s = (u + (i + 0.5) / k) / size.width;
             const w = g * s + h * t + 1;
-            sample(tile, (a * s + b * t + c) / w, (d * s + e * t + f) / w, acc);
+            sample(tile, (a * s + b * t + c) / w, (d * s + e * t + f) / w,
+                   acc);
           }
         }
         for (let n = 0; n < 3; n++) out.data[o + n] = acc[n] / (k * k);
@@ -419,8 +422,10 @@
         ({data: work.data.subarray(box[1] * work.width * 4)});
       const copy = await shrink(rows, work.width, work.height, less);
       copy.scale = factor * less; // original pixels per copy pixel
+      work.scale = factor; // kept too: a cover small in a photo needs it
       const whole = [[0, 0], [width, 0], [width, height], [0, height]];
-      return {width, height, previewUrl, found, source, copy, corners: found ?
+      return {width, height, previewUrl, found, source, copy, work,
+              corners: found ?
         corners.map((p) => p.map((n) => n * factor)) : whole};
     } catch (failure) {
       release({source, previewUrl});
@@ -450,19 +455,26 @@
   }
 
   /**
-   * The output of render, small, from the copy load keeps: same plan,
-   * fitted in box {width, height}, never enlarged; an ImageData.
+   * The output of render, small, from a copy load keeps: same plan,
+   * fitted in box {width, height}, never enlarged; an ImageData. From
+   * the small copy, or from the working copy (at most 3 x larger) when
+   * the small one fills less than 2/3 of box: it then shrinks < 2 x.
    */
   function preview(loaded, corners, turns, box) {
-    const copy = loaded.copy;
-    const job = plan(corners.map((p) => p.map((n) => n / copy.scale)), turns,
-                     copy.width, copy.height);
-    const fit = Math.min(1, box.width / job.size.width,
-                         box.height / job.size.height);
+    const on = (from) => plan(corners.map((p) => p.map((n) =>
+      n / from.scale)), turns, from.width, from.height);
+    const fits = (size) => Math.min(box.width / size.width,
+                                    box.height / size.height);
+    let copy = loaded.copy, job = on(copy);
+    if (fits(job.size) > 1.5) {
+      copy = loaded.work;
+      job = on(copy);
+    }
+    const fit = Math.min(1, fits(job.size));
     const width = Math.max(1, Math.floor(job.size.width * fit));
     const height = Math.max(1, Math.floor(job.size.height * fit));
     job.size = {width, height};
-    job.k = 1; // the copy is already a block mean near this size
+    job.k = 1; // one bilinear sample a pixel, as the docstring allows
     const out = new ImageData(width, height);
     warp(copy, job, [0, 0, width, height], out);
     return out;
