@@ -174,13 +174,19 @@ function setupImageEditor(dialog) {
 
   /**
    * Draws the cover as Apply makes it, trimmed and turned, in the result
-   * pane: at most the pane's size and never above the source's pixels.
+   * pane: at most the pane's size, and on the screen never larger than the
+   * result itself, also where a canvas pixel takes more than one pixel of
+   * the screen (devicePixelRatio, e.g. 1.25 with the system's scaling).
    */
   function showResult() {
     const pane = result.parentElement;
+    const ratio = window.devicePixelRatio;
+    const size = engine.plan(state.corners, state.turns, state.width,
+                             state.height).size;
+    const box = {width: Math.min(pane.clientWidth, size.width / ratio),
+                 height: Math.min(pane.clientHeight, size.height / ratio)};
     const preview = engine.preview(state.loaded, state.corners, state.turns,
-                                   {width: pane.clientWidth,
-                                    height: pane.clientHeight});
+                                   box);
     result.width = preview.width;
     result.height = preview.height;
     result.getContext('2d').putImageData(preview, 0, 0);
