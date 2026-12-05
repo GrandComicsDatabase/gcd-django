@@ -113,7 +113,7 @@ def clear_reservations(request=None, changes=None):
             if revision.is_changed:
                 changed = True
 
-        if not changed and revision and changeset.storyrevisions.count():
+        if not changed and changeset.storyrevisions.count():
             for story in changeset.storyrevisions.all():
                 story.compare_changes()
                 if story.is_changed:
