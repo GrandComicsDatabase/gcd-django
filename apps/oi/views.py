@@ -3481,9 +3481,9 @@ def add_feature_logo(request, feature_id):
 
     initial = {'feature': feature}
     form = get_feature_logo_revision_form(
-      user=request.user)(request.POST or None,
-                         request.FILES or None,
-                         initial=initial)
+      user=request.user, feature=feature)(request.POST or None,
+                                          request.FILES or None,
+                                          initial=initial)
 
     if form.is_valid():
         changeset = Changeset(indexer=request.user, state=states.OPEN,
