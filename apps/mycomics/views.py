@@ -18,9 +18,6 @@ from django.utils.html import conditional_escape as esc
 from django.utils.html import mark_safe
 from django.views.decorators.vary import vary_on_headers
 
-from django_tables2 import RequestConfig
-from django_tables2.paginators import LazyPaginator
-
 from djqscsv import render_to_csv_response
 import csv
 
@@ -29,7 +26,8 @@ from apps.gcd.models import Issue, Series, StoryArc
 from apps.gcd.models.issue import CollectionItemCoverTable, \
                                   ReadingOrderItemCoverTable
 from apps.gcd.views import ResponsePaginator, paginate_response
-from apps.gcd.views.details import do_on_sale_weekly, TW_SORT_GRID_TEMPLATE
+from apps.gcd.views.details import TW_SORT_GRID_TEMPLATE
+from apps.gcd.views.details import configure_table
 from apps.gcd.templatetags.credits import show_keywords_comma
 from apps.gcd.views.search_haystack import PaginatedFacetedSearchView, \
     GcdSearchQuerySet
@@ -51,7 +49,7 @@ from django.utils.translation import gettext as _
 
 INDEX_TEMPLATE = 'mycomics/index.html'
 COLLECTION_TEMPLATE = 'mycomics/tw_collection.html'
-COLLECTION_SERIES_TEMPLATE = 'mycomics/collection_series.html'
+COLLECTION_SERIES_TEMPLATE = 'mycomics/tw_collection_series.html'
 COLLECTION_LIST_TEMPLATE = 'mycomics/collections.html'
 TW_GENERIC_FORM_TEMPLATE = 'mycomics/tw_generic_edit_form.html'
 TW_GENERIC_FORM_MODAL_TEMPLATE = 'mycomics/bits/tw_generic_form_modal.html'
@@ -63,6 +61,8 @@ COLLECTION_ITEM_MOVE_DIALOG_TEMPLATE = \
     'mycomics/bits/tw_collection_item_move_modal.html'
 COLLECTION_ITEM_DELETE_DIALOG_TEMPLATE = \
     'mycomics/bits/tw_collection_item_delete_modal.html'
+COLLECTION_ITEMS_DIALOG_TEMPLATE = \
+    'mycomics/bits/tw_collection_items_modal.html'
 COLLECTION_SUBSCRIPTIONS_TEMPLATE = 'mycomics/collection_subscriptions.html'
 READING_ORDER_TEMPLATE = 'mycomics/tw_reading_order.html'
 READING_ORDER_LIST_TEMPLATE = 'mycomics/reading_orders.html'
@@ -197,7 +197,7 @@ def view_collection(request, collection_id):
     paginator = ResponsePaginator(f.qs, vars=vars,
                                   per_page=get_default_per_page(request),
                                   alpha=True)
-    page_number = paginator.paginate(request).number
+    page = paginator.paginate(request)
     get_copy = request.GET.copy()
     get_copy.pop('page', None)
     if get_copy:
@@ -214,11 +214,7 @@ def view_collection(request, collection_id):
                                      template_name=TW_SORT_GRID_TEMPLATE,
                                      collection=collection,
                                      csrf_token=csrf_token)
-    # The table shows the page of the paginator above, which moves a page
-    # past the end to the last one; RequestConfig would take ?page as is.
-    RequestConfig(request, paginate=False).configure(table)
-    table.paginate(paginator_class=LazyPaginator,
-                   per_page=get_default_per_page(request), page=page_number)
+    configure_table(request, table, page)
     vars['table'] = table
 
     return render(request, COLLECTION_TEMPLATE, vars)
@@ -241,8 +237,6 @@ def view_collection_series(request, collection_id):
                       .order_by('issue__series__id')\
                       .distinct()
     series_list = Series.objects.filter(id__in=series_ids)
-    base_url = urlresolvers.reverse('view_collection_series',
-                                    kwargs={'collection_id': collection_id})
     needed_covers_url = urlresolvers.reverse(
         "process_advanced_search") + \
         "?target=issue&method=iexact&logic=False" \
@@ -257,7 +251,6 @@ def view_collection_series(request, collection_id):
         "&order1=series&order2=date" % collection_id
     vars = {'collection': collection,
             'collection_list': collection_list,
-            'base_url': base_url,
             'needed_covers_url': needed_covers_url,
             'unindexed_issues_url': unindexed_issues_url}
     paginator = ResponsePaginator(series_list, vars=vars,
@@ -419,6 +412,24 @@ def get_collection_for_owner(request, collection_id):
     return collection, None
 
 
+def remove_items_from_collection(items, collection):
+    """
+    Removes the items from the collection and deletes those that are in
+    no other collection, with their acquisition and sell dates. The
+    statements are the same few for any number of items. Returns the ids
+    of the deleted items.
+    """
+    collection.items.remove(*items)
+    rows = list(CollectionItem.objects.filter(
+      id__in=[item.id for item in items], collections=None).order_by()
+      .values_list('id', 'acquisition_date', 'sell_date'))
+    deleted = [row[0] for row in rows]
+    CollectionItem.objects.filter(id__in=deleted).delete()
+    Date.objects.filter(id__in=[date for row in rows for date in row[1:]
+                                if date]).delete()
+    return deleted
+
+
 @login_required
 @htmx_redirect
 def delete_item(request, item_id, collection_id):
@@ -448,19 +459,12 @@ def delete_item(request, item_id, collection_id):
         .exclude(issue__series_id=item.issue.series.id,
                  issue__sort_code__gte=item.issue.sort_code).count()
 
-    collection.items.remove(item)
     messages.success(
       request,
       mark_safe(_("Item <b>%s</b> removed from %s" % (
                   esc(item.issue.full_name()),
                   esc(collection)))))
-    if not item.collections.count():
-        if item.acquisition_date:
-            item.acquisition_date.delete()
-        if item.sell_date:
-            item.sell_date.delete()
-        item.delete()
-    else:
+    if not remove_items_from_collection([item], collection):
         return HttpResponseRedirect(urlresolvers.reverse(
           'view_item',
           kwargs={'item_id': item.id,
@@ -552,6 +556,70 @@ def move_item(request, item_id, collection_id):
     return HttpResponseRedirect(urlresolvers.reverse('view_item',
                                 kwargs={'item_id': item_id,
                                         'collection_id': collection_id}))
+
+
+@login_required
+@vary_on_headers('HX-Request')
+def move_or_delete_items(request, collection_id):
+    """
+    Moves the selected items of a collection to another collection of its
+    owner, or removes them from it. Move Selected and Remove Selected of
+    the collection page ask it with htmx for the dialog that posts the
+    selection here; the page and filter of the collection page come back.
+    """
+    dialog = request.method != 'POST'
+    if dialog and (not request.headers.get('HX-Request') or
+                   request.GET.get('action') not in ('move', 'delete')):
+        raise ErrorWithMessage("This page may only be accessed through the "
+                               "proper form.")
+    collection = get_object_or_404(Collection, id=collection_id,
+                                   collector=request.user.collector)
+    data = request.GET if dialog else request.POST
+    ids = [i for i in data.getlist('items') if i.isascii() and i.isdigit()]
+    items = list(collection.items.filter(id__in=ids))
+    if dialog:
+        query = request.GET.copy()
+        for key in ('action', 'items'):
+            query.pop(key, None)
+        return render(request, COLLECTION_ITEMS_DIALOG_TEMPLATE,
+                      {'action': request.GET['action'],
+                       'collection': collection, 'items': items,
+                       'query': query.urlencode(),
+                       'collection_form': CollectionSelectForm(
+                         request.user.collector, [collection])})
+    collection_form = CollectionSelectForm(request.user.collector,
+                                           [collection], request.POST)
+    if not items:
+        messages.error(request, _("No items were selected."))
+    elif request.POST.get('action') == 'delete':
+        remove_items_from_collection(items, collection)
+        messages.success(request, mark_safe(_(
+          "Items removed from <b>%s</b>: %d") % (esc(collection), len(items))))
+    elif request.POST.get('action') == 'move' and collection_form.is_valid():
+        to_collection = request.user.collector.collections.get(
+          id=collection_form.cleaned_data['collection'])
+        collection.items.remove(*items)
+        to_collection.items.add(*items)
+        messages.success(request, mark_safe(_(
+          "Items moved to <b>%s</b>: %d") % (esc(to_collection), len(items))))
+        moved = CollectionItem.objects.filter(id__in=[i.id for i in items])
+        own_default = to_collection.own_default
+        if to_collection.own_used and own_default is not None and \
+           moved.exclude(own=own_default).update(own=own_default):
+            messages.warning(request, mark_safe(_(
+              "The own/want status of some items differed from the default "
+              "of <b>%s</b> and was changed.") % esc(to_collection)))
+        if to_collection.for_sale_used and to_collection.for_sale_default \
+           and moved.filter(for_sale=False).update(for_sale=True):
+            messages.warning(request, mark_safe(_(
+              "Some items are set to for sale due to the default of "
+              "<b>%s</b>.") % esc(to_collection)))
+    else:
+        messages.error(request, _("Items unchanged"))
+    query = request.GET.urlencode()
+    return HttpResponseRedirect(urlresolvers.reverse(
+      'view_collection', kwargs={'collection_id': collection.id}) +
+      ('?' + query if query else ''))
 
 
 def view_item(request, item_id, collection_id):
@@ -917,27 +985,6 @@ def select_issues_from_preselection(request, issues, cancel,
                              per_page=issues.count())
 
 
-def select_from_on_sale_weekly(request, year=None, week=None):
-    issues_on_sale, context = do_on_sale_weekly(request, year, week)
-    if context is None:
-        return issues_on_sale
-    data = {'issue': True,
-            'allowed_selects': ['issue'],
-            'return': 'add_selected_issues_to_collection'}
-    select_key = store_select_data(request, None, data)
-    context.update({'select_key': select_key,
-                    'multiple_selects': True,
-                    'item_name': 'issue',
-                    'plural_suffix': 's',
-                    'no_bulk_edit': True,
-                    'all_pre_selected': True,
-                    'heading': 'Issues'
-                    })
-    return paginate_response(request, issues_on_sale,
-                             'gcd/status/issues_on_sale.html', context,
-                             per_page=max(1, issues_on_sale.count()))
-
-
 def file_len(fname):
     with open(fname, 'rb') as f:
         for i, l in enumerate(f):
@@ -1077,15 +1124,25 @@ def add_series_issues_to_collection(request, series_id):
             for chunk in request.FILES['import_my_issues_to_series'].chunks():
                 os.write(tmpfile_handle, chunk)
             os.close(tmpfile_handle)
-            tmpfile = open(tmpfile_name)
+            with open(tmpfile_name, 'rb') as rawfile:
+                encoding = chardet.detect(rawfile.read())['encoding']
+            tmpfile = open(tmpfile_name, encoding=encoding)
             issue_numbers = []
-            for line in tmpfile:
-                issue_numbers.append(line.strip(' \n').lstrip('#'))
+            try:
+                for line in tmpfile:
+                    issue_numbers.append(line.strip(' \n').lstrip('#'))
+            except UnicodeDecodeError:
+                messages.error(request, _('The file could not be read. Please'
+                                          ' upload a text file with one'
+                                          ' issue number per line.'))
+                return HttpResponseRedirect(urlresolvers.reverse(
+                  'show_series', kwargs={'series_id': series_id}))
+            finally:
+                tmpfile.close()
+                os.remove(tmpfile_name)
             issues = Issue.objects.filter(series__id=series_id,
                                           number__in=issue_numbers)
             issues = issues.distinct()
-            tmpfile.close()
-            os.remove(tmpfile_name)
         elif 'which_issues' in request.GET:
             # allow user to choose which issues to add to selected collection
             if request.GET['which_issues'] == 'base_issues':
@@ -1308,10 +1365,7 @@ def view_reading_order(request, reading_order_id):
     paginator = ResponsePaginator(items,
                                   per_page=get_default_per_page(request),
                                   vars=vars)
-    page_number = paginator.paginate(request).number
-    RequestConfig(request, paginate={"paginator_class": LazyPaginator,
-                                     'per_page': get_default_per_page(request),
-                                     'page': page_number}).configure(table)
+    configure_table(request, table, paginator.paginate(request))
 
     return render(request, READING_ORDER_TEMPLATE, vars)
 
