@@ -49,13 +49,13 @@ def test_advanced_issue_count_and_page_queries(client, count_series):
     matching = list(Issue.objects.filter(series=count_series, deleted=False)
                     .order_by('-sort_code'))
 
-    # Keep the existing table behavior for an out-of-range request: the
-    # header's paginator clamps to page two, while the table falls back
-    # to page one. The count reuse does not change either paginator.
+    # An out-of-range request shows the last page: the header's paginator
+    # clamps to page two and the table shows the rows of that page. The
+    # count reuse does not change either paginator.
     for requested_page, header_page, visible, absent, has_next, slice_count in (
         (1, 1, matching[:100], matching[100], True, 1),
         (2, 2, matching[-2:], matching[-3], False, 1),
-        (99, 2, matching[:100], matching[-1], True, 2),
+        (99, 2, matching[-2:], matching[-3], False, 1),
     ):
         with CaptureQueriesContext(connection) as captured:
             response = client.get(PROCESS, {

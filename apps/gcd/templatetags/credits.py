@@ -433,9 +433,10 @@ def show_bare_creator_credits(context, story, credit_type, show_sources=False,
         preview = context.get('preview')
         if request.user.is_authenticated and not preview and \
            request.user.indexer.cover_letterer_creator_only:
-            if (story.letters == 'typeset' or story.letters == '?') and not\
-              story.active_credits.filter(credit_type_id=CREDIT_TYPES[
-                                                         'letters']):
+            # credits.all(), so that credits loaded with the story serve it
+            if (story.letters == 'typeset' or story.letters == '?') and \
+               not any(credit.credit_type_id == CREDIT_TYPES['letters'] and
+                       not credit.deleted for credit in story.credits.all()):
                 return ''
     if list_grid == 'grid':
         return getattr(story, credit_type)
@@ -859,12 +860,19 @@ def follow_reprint_link(reprint, direction, level=0):
 @register.filter
 def show_reprints(story, bare_value=False):
     """ Filter for our reprint line on the story level."""
-    from_reprints = story.from_all_reprints \
-                         .select_related('origin_issue__series__publisher',
-                                         'origin')\
-                         .order_by('origin_issue__key_date',
-                                   'origin_issue__series',
-                                   'origin_issue__sort_code')
+    # Only a cache attached to this instance enables the Preview fast path.
+    preview_rows = getattr(story, '__dict__', {}).get('_preview_reprint_rows')
+    if preview_rows is None:
+        from_reprints = story.from_all_reprints \
+                             .select_related('origin_issue__series__publisher',
+                                             'origin')\
+                             .order_by('origin_issue__key_date',
+                                       'origin_issue__series',
+                                       'origin_issue__sort_code')
+    else:
+        # Only the direct Preview rows are batched. The renderer still
+        # follows chains and applies the existing display rules.
+        from_reprints = preview_rows[0]
     reprint = generate_reprint_notes(from_reprints=from_reprints)
 
     if story.type_id not in [STORY_TYPES['preview'],
@@ -872,12 +880,15 @@ def show_reprints(story, bare_value=False):
         no_promo = True
     else:
         no_promo = False
-    to_reprints = story.to_all_reprints\
-                       .select_related('target_issue__series__publisher',
-                                       'target')\
-                       .order_by('target_issue__key_date',
-                                 'target_issue__series',
-                                 'target_issue__sort_code')
+    if preview_rows is None:
+        to_reprints = story.to_all_reprints\
+                           .select_related('target_issue__series__publisher',
+                                           'target')\
+                           .order_by('target_issue__key_date',
+                                     'target_issue__series',
+                                     'target_issue__sort_code')
+    else:
+        to_reprints = preview_rows[1]
     reprint += generate_reprint_notes(to_reprints=to_reprints,
                                       no_promo=no_promo)
 

@@ -22,7 +22,7 @@
   </ul>
   {% endif %}
   <div>
-{% blocktrans trimmed count total=issue.collectionitem_set.count %}
+{% blocktrans trimmed count total=issue|collection_count %}
 Tracked in {{ total }} collection.
 {% plural %}
 Tracked in {{ total }} collections.

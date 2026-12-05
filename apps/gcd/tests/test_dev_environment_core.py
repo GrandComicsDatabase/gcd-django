@@ -363,7 +363,7 @@ def test_development_search_settings_enable_existing_queue_backend():
     assert settings == {
         'enabled': True,
         'url': 'http://elasticsearch:9200/',
-        'signal': 'haystack_rqueue.signals.RQueueSignalProcessor',
+        'signal': 'apps.gcd.search_signals.RQueueSignalProcessor',
         'django_rq': True,
         'redis_host': 'redis',
         'redis_port': 6380,
