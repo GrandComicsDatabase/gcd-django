@@ -208,14 +208,14 @@ test('a 1 px checkerboard reduced to 0.4 has no moire', () => {
             `${Math.min(...greys)} ${Math.max(...greys)}`);
 });
 /** detect on image, then the corner error against truth in pixels. */
-function detected(picture, truth) {
-  const result = T.detect(picture);
+async function detected(picture, truth) {
+  const result = await T.detect(picture);
   assert.ok(result.found, 'found');
   return cornerError(result.corners, truth);
 }
 
 // Proves the cover edge wins over the white page edge beside it.
-test('detect: a turned scan with a white strip beside the cover', () => {
+test('detect: a turned scan with a white strip beside the cover', async () => {
   const t = 8 * Math.PI / 180, [c, s] = [Math.cos(t), Math.sin(t)];
   const turn = (x, y) => [512 + x * c - y * s, 640 + x * s + y * c];
   const quad = [[-300, -400], [300, -400], [300, 400], [-300, 400]]
@@ -224,36 +224,127 @@ test('detect: a turned scan with a white strip beside the cover', () => {
     .map(([x, y]) => turn(x, y));
   const picture = scene(1024, 1280, quad, () => [180, 182, 178],
                         (x, y) => inside(strip, x, y) && [250, 250, 250]);
-  assert.ok(detected(picture, quad) < 0.005 * Math.hypot(1024, 1280));
+  assert.ok(await detected(picture, quad) < 0.005 * Math.hypot(1024, 1280));
 });
 
 // Proves a thin shadow does not pull the corners off the cover.
-test('detect: a light cover with a 1 px shadow', () => {
+test('detect: a light cover with a 1 px shadow', async () => {
   const quad = [[150, 120], [850, 140], [840, 1100], [140, 1080]];
   const shadow = [[850, 141], [852, 141], [842, 1102], [840, 1102]];
   const picture = scene(1024, 1280, quad, () => [236, 236, 236],
                         (x, y) => inside(shadow, x, y) && [150, 150, 150]);
-  assert.ok(detected(picture, quad) < 0.005 * Math.hypot(1024, 1280));
+  assert.ok(await detected(picture, quad) < 0.005 * Math.hypot(1024, 1280));
 });
 
 // Proves a dark object on two sides of the frame is not taken for it.
-test('detect: a photo in perspective with a keyboard near it', () => {
+test('detect: a photo in perspective with a keyboard near it', async () => {
   const quad = project(300, 400, 0.5, 0.2, 3600, 1300)
     .map(([x, y]) => [x - 140, y + 60]);
   const keys = [[0, 0], [700, 0], [700, 160], [0, 160]];
   const picture = scene(1024, 1280, quad, (x, y) => [220 - y / 40, 218, 210],
                         (x, y) => inside(keys, x, y) && [30, 30, 35]);
-  assert.ok(detected(picture, quad) < 0.015 * Math.hypot(1024, 1280));
+  assert.ok(await detected(picture, quad) < 0.015 * Math.hypot(1024, 1280));
 });
 
-// Proves nothing is proposed for a cropped cover or a blank image.
-test('detect: a full or uniform image is not found', () => {
-  const full = image(800, 1000, art(5));
-  const flat = image(800, 1000, () => [128, 128, 128]);
-  for (const picture of [full, flat]) {
-    const result = T.detect(picture);
-    assert.strictEqual(result.found, false);
-    assert.deepStrictEqual(result.corners,
-                           [[0, 0], [800, 0], [800, 1000], [0, 1000]]);
+// Proves short stretches of the frame do not break the flood: a thumb on
+// the frame, and table seen in a narrow gap between two dark objects.
+test('detect: a thumb and a narrow gap at the frame', async () => {
+  const quad = [[200, 250], [800, 260], [790, 1150], [210, 1140]];
+  const dark = [[[0, 0], [300, 0], [300, 100], [0, 100]],
+                [[320, 0], [1024, 0], [1024, 100], [320, 100]],
+                [[480, 1220], [540, 1220], [540, 1280], [480, 1280]]];
+  const picture = scene(1024, 1280, quad, () => [220, 218, 210], (x, y) =>
+    dark.some((box) => inside(box, x, y)) && [40, 35, 30]);
+  assert.ok(await detected(picture, quad) < 0.005 * Math.hypot(1024, 1280));
+});
+
+/** A cropped cover turned by degrees on white, touching all four sides. */
+function turned(degrees) {
+  const t = degrees * Math.PI / 180, [c, s] = [Math.cos(t), Math.sin(t)];
+  const [w, h] = [300, 400], width = 2 * (w * c + h * s);
+  const height = 2 * (w * s + h * c);
+  const quad = [[-w, -h], [w, -h], [w, h], [-w, h]].map(([x, y]) =>
+    [width / 2 + x * c - y * s, height / 2 + x * s + y * c]);
+  const picture = scene(Math.round(width), Math.round(height), quad,
+                        () => [250, 250, 250]);
+  return {picture, quad, diagonal: Math.hypot(width, height)};
+}
+
+// Proves a corner touching a side is no contact: a cropped scan turned.
+// The limit: a corner touches a side along about 1 / tan(angle) pixels,
+// so below about 3 degrees it counts as an edge and nothing is proposed.
+test('detect: a turned cover touching each side with a corner', async () => {
+  const six = turned(6);
+  assert.ok(await detected(six.picture, six.quad) < 0.005 * six.diagonal);
+  assert.strictEqual((await T.detect(turned(2).picture)).found, false);
+});
+
+// Proves the working copy is read in bands <= 4 MP, each row once, and is
+// the mean of every factor x factor block, odd sizes included.
+test('shrink reads row bands <= 4 MP and averages blocks', async () => {
+  const [width, height, factor] = [8161, 6121, 3], boxes = [];
+  const colour = (x, y) => [(x + 3 * y) % 256, (7 * x + y) % 253,
+                            (x ^ y) & 255, 255];
+  /** The rows of box, from the gradients of colour. */
+  const read = function (box) {
+    boxes.push(box);
+    const data = new Uint8ClampedArray(box[2] * box[3] * 4);
+    for (let y = 0, o = 0; y < box[3]; y++) {
+      for (let x = 0; x < box[2]; x++, o += 4) {
+        data.set(colour(x, box[1] + y), o);
+      }
+    }
+    return {data};
+  };
+  const work = await T.shrink(read, width, height, factor);
+  assert.deepStrictEqual([work.width, work.height], [2720, 2040]);
+  assert.ok(boxes.every((box) => box[2] * box[3] <= 4 * 1024 * 1024));
+  assert.strictEqual(boxes.reduce((rows, box) =>
+    rows === box[1] ? rows + box[3] : NaN, 0), 2040 * factor);
+  let wrong = 0;
+  for (let y = 0, o = 0; y < 2040; y++) {
+    for (let x = 0; x < 2720; x++, o += 4) {
+      const sum = [0, 0, 0, 0];
+      for (let n = 0; n < factor * factor; n++) {
+        colour(x * factor + n % 3, y * factor + Math.floor(n / 3))
+          .forEach((v, c) => sum[c] += v);
+      }
+      wrong += sum.some((v, c) => work.data[o + c] !== Math.round(v / 9));
+    }
   }
+  assert.strictEqual(wrong, 0);
+});
+
+// Proves load gives the whole image, not the working copy's frame, when
+// nothing is found, on a size the factor does not divide; one canvas.
+test('load: nothing found gives the whole odd-sized image', async () => {
+  const canvases = [], saved = [global.document, global.createImageBitmap];
+  global.document = {createElement: function () {
+    const canvas = {getContext: () => ({
+      fillRect() {}, drawImage() {},
+      getImageData: (x, y, w, h) =>
+        ({data: new Uint8ClampedArray(w * h * 4).fill(128)})})};
+    canvases.push(canvas);
+    return canvas;
+  }};
+  global.createImageBitmap = async () => ({width: 6145, height: 7001});
+  try {
+    const loaded = await T.load(new Blob([]));
+    assert.strictEqual(loaded.found, false);
+    assert.deepStrictEqual(loaded.corners,
+                           [[0, 0], [6145, 0], [6145, 7001], [0, 7001]]);
+    assert.deepStrictEqual(canvases.map((c) => [c.width, c.height]),
+                           [[0, 0]]);
+    T.release(loaded);
+  } finally {
+    [global.document, global.createImageBitmap] = saved;
+  }
+});
+
+// Proves nothing is proposed for a cropped cover (a blank image: above).
+test('detect: an image that is all cover art is not found', async () => {
+  const result = await T.detect(image(800, 1000, art(5)));
+  assert.strictEqual(result.found, false);
+  assert.deepStrictEqual(result.corners,
+                         [[0, 0], [800, 0], [800, 1000], [0, 1000]]);
 });

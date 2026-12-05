@@ -1,10 +1,9 @@
-// Cover trim (templates/oi/edit/upload_cover.html): finds the corners of a
-// cover in a scan or photo and renders it straight. Pure functions on
-// {width, height, data} RGBA images; the browser layer is window.CoverTrim.
+// Cover trim (templates/oi/edit/upload_cover.html): finds a cover's corners
+// and renders it straight; pure functions on RGBA images, window.CoverTrim.
 (function () {
   'use strict';
 
-  const WORK = 2048; // long side of the working copy
+  const WORK = 2048; // the working copy's long side: WORK to 2 x WORK
   const SMALL = 512; // long side of the copy that is flooded
   const NOISE = 4; // a jump above NOISE x the frame noise stops the flood
   const FILL = 0.08; // the region may differ this much from its quad
@@ -12,17 +11,27 @@
   const LONGEST = 3000; // long side of the output
   const STRIP = 128; // most output rows rendered at once
   const BOX = 4 * 1024 * 1024; // most source pixels read at once
+  const CONTACT = 0.06; // a region touches a side along this share of it
 
-  /** Box-shrinks by an integer factor: a warp sampling each pixel once. */
-  function shrink(image, factor) {
-    const width = Math.floor(image.width / factor);
-    const height = Math.floor(image.height / factor);
-    const [w, h] = [width * factor, height * factor];
-    const map = squareToQuad([[0, 0], [w, 0], [w, h], [0, h]]);
-    const data = new Uint8ClampedArray(width * height * 4);
-    warp(image, {map, size: {width, height}, k: factor},
-         [0, 0, width, height], {data});
-    return {width, height, data};
+  /** Mean of factor x factor blocks; read(box) gives the rows of box. */
+  async function shrink(read, width, height, factor) {
+    const w = Math.floor(width / factor), h = Math.floor(height / factor);
+    const step = Math.max(1, Math.floor(BOX / width / factor)); // rows out
+    const data = new Uint8ClampedArray(w * h * 4), sum = new Float64Array(4);
+    const block = factor * factor;
+    for (let y = 0, o = 0, band = null; y < h; y++) {
+      const top = y % step * factor, rows = Math.min(step, h - y) * factor;
+      if (!top) band = await read([0, y * factor, width, rows]); // top: in band
+      for (let x = 0; x < w; x++, o += 4) {
+        sum.fill(0);
+        for (let r = top; r < top + factor; r++) {
+          const i = (r * width + x * factor) * 4;
+          for (let n = 0; n < factor * 4; n++) sum[n & 3] += band.data[i + n];
+        }
+        for (let c = 0; c < 4; c++) data[o + c] = sum[c] / block;
+      }
+    }
+    return {width: w, height: h, data, factor};
   }
 
   /** The largest channel difference of the pixels at byte offsets i, j. */
@@ -63,20 +72,34 @@
 
   /** Flood from the frame, stopped by jumps over NOISE x frame noise. */
   function backgroundFlood(image) {
-    const {width, height, data} = image;
-    const limit = NOISE * frameNoise(image);
+    const {width, height, data} = image, ring = [];
+    for (let x = 0; x < width - 1; x++) ring.push(x); // clockwise
+    for (let y = 0; y < height - 1; y++) ring.push(y * width + width - 1);
+    for (let x = width - 1; x > 0; x--) ring.push((height - 1) * width + x);
+    for (let y = height - 1; y > 0; y--) ring.push(y * width);
+    const n = ring.length, limit = NOISE * frameNoise(image);
+    const at = (i) => ring[(i + n) % n];
+    const apart = (i, j) => jump(data, at(i) * 4, at(j) * 4) > limit;
+    const short = Math.ceil(CONTACT * Math.min(width, height));
+    /** Whether the short frame stretch from i has no jump. */
+    const long = function (i) {
+      for (let j = i; j < i + short; j++) if (apart(j, j + 1)) return false;
+      return true;
+    };
     const mask = new Uint8Array(width * height); // 1 = background
-    const queue = new Int32Array(width * height);
-    let tail = 0;
-    for (let p = 0; p < width * height; p++) {
-      const x = p % width, y = (p - x) / width;
-      if (x === 0 || x === width - 1 || y === 0 || y === height - 1) {
-        mask[p] = 1;
-        queue[tail++] = p;
-      }
+    for (const p of ring) mask[p] = 1;
+    // a short stretch between alike long runs is a corner of the cover
+    for (let a = 0, b = 2; a < n; b = ++a + 2) {
+      if (!apart(a, a + 1)) continue;
+      while (b <= a + short && apart(a, b)) b++;
+      if (b > a + short || !long(a - short) || !long(b)) continue;
+      for (let i = a + 1; i < b; i++) mask[at(i)] = 0;
     }
-    const joins = (p, q) => !mask[q] && jump(data, p * 4, q * 4) <= limit;
-    fill(queue, tail, width, height, (p, q) => joins(p, q) && (mask[q] = 1));
+    const seeds = ring.filter((p) => mask[p]);
+    const queue = new Int32Array(width * height);
+    queue.set(seeds);
+    fill(queue, seeds.length, width, height, (p, q) =>
+      !mask[q] && jump(data, p * 4, q * 4) <= limit && (mask[q] = 1));
     return mask;
   }
 
@@ -84,21 +107,22 @@
   function pickBlob(image, mask) {
     const {width, height} = image;
     const labels = new Int32Array(width * height), queue = labels.slice();
-    let best = 0, area = 0, label = 0;
-    const dry = (q) => !mask[q] && !labels[q];
-    const take = (p, q) => dry(q) && (labels[q] = label) > 0; // label it
+    let best = 0, area = 0, label = 0, runs = null;
+    /** Labels q if it joins; counts q in runs if it is flooded frame. */
+    const take = function (p, q) {
+      const x = q % width, side = x === 0 ? 0 : x === width - 1 ? 1 :
+        q < width ? 2 : q >= width * (height - 1) ? 3 : -1;
+      if (mask[q] && side >= 0) runs[side]++; // left, right, top, bottom
+      return !mask[q] && !labels[q] && (labels[q] = label) > 0;
+    };
     for (let start = 0; start < labels.length; start++) {
       if (mask[start] || labels[start]) continue;
       labels[start] = ++label;
       queue[0] = start;
+      runs = [0, 0, 0, 0];
       const size = fill(queue, 1, width, height, take);
-      let sides = 0; // bits 1, 2, 4, 8: touches left, right, top, bottom
-      for (let i = 0; i < size; i++) {
-        const x = queue[i] % width, y = (queue[i] - x) / width;
-        sides |= (x <= 1) | (x >= width - 2) << 1 | (y <= 1) << 2 |
-          (y >= height - 2) << 3;
-      }
-      const touched = [1, 2, 4, 8].filter((bit) => sides & bit).length;
+      const touched = runs.filter((run, i) => // a corner's run is short
+        run > CONTACT * (i < 2 ? height : width)).length;
       if (size > area && touched <= 1) [best, area] = [label, size];
     }
     if (area < 0.05 * width * height) return null;
@@ -130,10 +154,8 @@
 
   /** The largest quad with its corners on a convex polygon, in order. */
   function maxQuad(poly) {
-    // for each diagonal i-k, j is the vertex farthest from it on one side
-    // and l on the other; both only move forward as k grows: O(n^2)
-    const n = poly.length;
-    const area = (i, j, k) =>
+    // j, l: farthest from diagonal i-k on each side; both only advance
+    const n = poly.length, area = (i, j, k) =>
       Math.abs(cross(poly[i % n], poly[j % n], poly[k % n]));
     let best = null, most = -1;
     for (let i = 0; i < n; i++) {
@@ -181,21 +203,19 @@
     return top + reach[0] - 1 + Math.max(-0.5, Math.min(0.5, shift));
   }
 
-  /** Total least squares line {x, y, dx, dy} through points. */
-  function fitLine(points) {
-    const x = points.reduce((s, p) => s + p[0], 0) / points.length;
-    const y = points.reduce((s, p) => s + p[1], 0) / points.length;
-    const sum = (f) => points.reduce((s, p) => s + f(p[0] - x, p[1] - y), 0);
-    const angle = Math.atan2(2 * sum((u, v) => u * v),
-                             sum((u, v) => u * u - v * v)) / 2;
-    return {x, y, dx: Math.cos(angle), dy: Math.sin(angle)};
-  }
-
   /** Side near a-b: strongest edges on normals, trimmed least squares. */
   function refineSide(image, a, b, reach) {
     const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
     const normal = [(a[1] - b[1]) / length, (b[0] - a[0]) / length];
-    const points = [];
+    /** Total least squares line {x, y, dx, dy} through points. */
+    const fitLine = function (points) {
+      const x = points.reduce((s, p) => s + p[0], 0) / points.length;
+      const y = points.reduce((s, p) => s + p[1], 0) / points.length;
+      const sum = (f) => points.reduce((s, p) => s + f(p[0] - x, p[1] - y), 0);
+      const angle = Math.atan2(2 * sum((u, v) => u * v),
+                               sum((u, v) => u * u - v * v)) / 2;
+      return {x, y, dx: Math.cos(angle), dy: Math.sin(angle)};
+    }, points = [];
     for (let i = 0; i < NORMALS; i++) {
       const t = 0.1 + 0.8 * (i + 0.5) / NORMALS;
       const x = a[0] + t * (b[0] - a[0]), y = a[1] + t * (b[1] - a[1]);
@@ -212,21 +232,14 @@
     return line;
   }
 
-  /** Where lines p and q meet, or null if they are parallel. */
-  function meet(p, q) {
-    const det = p.dx * q.dy - p.dy * q.dx;
-    if (Math.abs(det) < 1e-9) return null;
-    const s = ((q.x - p.x) * q.dy - (q.y - p.y) * q.dx) / det;
-    return [p.x + s * p.dx, p.y + s * p.dy];
-  }
-
   /** {found, corners} of the cover, clockwise from the top left. */
-  function detect(image) {
+  async function detect(image) {
     const {width, height} = image;
     const none = {found: false,
                   corners: [[0, 0], [width, 0], [width, height], [0, height]]};
     const factor = Math.max(1, Math.ceil(Math.max(width, height) / SMALL));
-    const small = shrink(image, factor);
+    const rows = (box) => ({data: image.data.subarray(box[1] * width * 4)});
+    const small = await shrink(rows, width, height, factor);
     const blob = pickBlob(small, backgroundFlood(small));
     const quad = blob && maxQuad(hull(blob.points));
     if (!quad) return none;
@@ -237,7 +250,12 @@
     const big = quad.map((p) => [p[0] * factor, p[1] * factor]);
     const lines = big.map((p, i) =>
       refineSide(image, p, big[(i + 1) % 4], [-2 * factor, 5 * factor]));
-    const corners = lines.map((line, i) => meet(lines[(i + 3) % 4], line));
+    /** Where line q meets the line before it, or null if parallel. */
+    const corners = lines.map(function (q, i) {
+      const p = lines[(i + 3) % 4], det = p.dx * q.dy - p.dy * q.dx;
+      const s = ((q.x - p.x) * q.dy - (q.y - p.y) * q.dx) / det;
+      return Math.abs(det) < 1e-9 ? null : [p.x + s * p.dx, p.y + s * p.dy];
+    });
     if (corners.some((p) => !p)) return none;
     const sums = corners.map((p) => p[0] + p[1]);
     const first = sums.indexOf(Math.min(...sums)); // the top left corner
@@ -275,8 +293,7 @@
                        (n3[0] ** 2 + n3[1] ** 2 + f2 * n3[2] ** 2));
     }
     // no perspective, or a focal length beyond 0.3-3 x the long side
-    const side = (i, j) => Math.hypot(quad[j][0] - quad[i][0],
-                                      quad[j][1] - quad[i][1]);
+    const side = (i, j) => Math.hypot(...quad[j].map((v, n) => v - quad[i][n]));
     return (side(0, 1) + side(3, 2)) / (side(0, 3) + side(1, 2));
   }
 
@@ -313,8 +330,7 @@
 
   /** [left, top, width, height] of a width x height source read by rect. */
   function sourceBox(job, rect, width, height) {
-    const [a, b, c, d, e, f, g, h] = job.map;
-    const xs = [], ys = [];
+    const [a, b, c, d, e, f, g, h] = job.map, xs = [], ys = [];
     for (const [u, v] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
       const s = (rect[0] + u * rect[2]) / job.size.width;
       const t = (rect[1] + v * rect[3]) / job.size.height;
@@ -366,17 +382,17 @@
     }
   }
 
-  /** Pixels of box [left, top, width, height] of source, drawn w x h. */
-  function pixels(source, box, w, h) {
-    const canvas = Object.assign(document.createElement('canvas'),
-                                 {width: w, height: h});
+  /** Pixels of box [left, top, width, height] of source, after a yield. */
+  async function pixels(source, box, canvas) {
+    await new Promise((resolve) => setTimeout(resolve, 0)); // page stays live
+    const [left, top, width, height] = box;
+    Object.assign(canvas, {width, height}); // one canvas, resized: less memory
     const context = canvas.getContext('2d', {willReadFrequently: true});
-    context.imageSmoothingQuality = 'high';
     context.fillStyle = '#fff'; // transparent parts of a PNG become white
-    context.fillRect(0, 0, w, h);
-    context.drawImage(source, ...box, 0, 0, w, h);
-    const data = context.getImageData(0, 0, w, h).data;
-    return {width: w, height: h, data, left: box[0], top: box[1]};
+    context.fillRect(0, 0, width, height);
+    context.drawImage(source, ...box, 0, 0, width, height);
+    const data = context.getImageData(0, 0, width, height).data;
+    return {width, height, data, left, top};
   }
 
   /** Decodes file with its EXIF orientation and finds the cover. */
@@ -385,20 +401,20 @@
     let source = null;
     try {
       source = await createImageBitmap(file, {imageOrientation: 'from-image'})
-        .catch(async function () {
-          // <img> applies EXIF too; its decode() rejects a broken file
+        .catch(function () { // <img> applies EXIF too; decode() rejects junk
           const image = Object.assign(new Image(), {src: previewUrl});
-          await image.decode();
-          return image;
+          return image.decode().then(() => image);
         });
       const {width, height} = source; // an <img> outside the page: natural
-      const scale = Math.min(1, WORK / Math.max(width, height));
-      const [w, h] = [width, height].map((n) => Math.round(n * scale));
-      const work = pixels(source, [0, 0, width, height], w, h);
-      const result = detect(work);
-      const corners = result.corners.map((p) =>
-        [p[0] * width / work.width, p[1] * height / work.height]);
-      return {width, height, previewUrl, corners, found: result.found, source};
+      const factor = Math.max(1, Math.floor(Math.max(width, height) / WORK));
+      const canvas = document.createElement('canvas');
+      const read = (box) => pixels(source, box, canvas); // 1:1, scaling varies
+      const work = await shrink(read, width, height, factor);
+      canvas.width = canvas.height = 0; // frees its pixels at once
+      const {found, corners} = await detect(work);
+      const whole = [[0, 0], [width, 0], [width, height], [0, height]];
+      return {width, height, previewUrl, found, source, corners: found ?
+        corners.map((p) => p.map((n) => n * factor)) : whole};
     } catch (failure) {
       release({source, previewUrl});
       throw failure;
@@ -411,15 +427,15 @@
     const job = plan(corners, turns, loaded.width, loaded.height);
     const canvas = Object.assign(document.createElement('canvas'), job.size);
     const context = canvas.getContext('2d');
+    const reader = document.createElement('canvas');
     let done = 0;
     for (const {rect, box} of tiles(job, loaded.width, loaded.height)) {
       const out = context.createImageData(rect[2], rect[3]);
-      warp(pixels(loaded.source, box, box[2], box[3]), job, rect, out);
+      warp(await pixels(loaded.source, box, reader), job, rect, out);
       context.putImageData(out, rect[0], rect[1]);
-      done += rect[2] * rect[3];
-      progress(done / (job.size.width * job.size.height));
-      await new Promise((resolve) => setTimeout(resolve, 0));
+      progress((done += rect[2] * rect[3]) / job.size.width / job.size.height);
     }
+    reader.width = reader.height = 0; // frees its pixels at once
     const blob = await new Promise((resolve) =>
       canvas.toBlob(resolve, 'image/jpeg', 0.8));
     if (!blob) throw new Error('cover_trim: JPEG encoding failed');
@@ -432,9 +448,9 @@
     URL.revokeObjectURL(loaded.previewUrl);
   }
 
-  const api = {shrink, backgroundFlood, pickBlob, hull, maxQuad, refineSide,
-               meet, detect, squareToQuad, aspect, spread, plan,
-               sourceBox, tiles, warp, load, render, release};
+  const api = {shrink, backgroundFlood, pickBlob, hull, maxQuad, detect,
+               squareToQuad, aspect, spread, plan, tiles, warp, load, render,
+               release};
   if (typeof module !== 'undefined') module.exports = api;
   if (typeof window !== 'undefined') window.CoverTrim = api;
 })();

@@ -100,8 +100,12 @@ function setupImageEditor(dialog) {
     keepButton.disabled = false;
   }
 
-  /** Frees the decoded image of the editor, if it holds one. */
+  /**
+   * Frees the decoded image of the editor, if it holds one; the stage lets
+   * go of its preview first, so that nothing asks for a revoked URL.
+   */
   function release() {
+    image.removeAttribute('href');
     if (state && state.loaded) {
       engine.release(state.loaded);
       state.loaded = null;
@@ -166,7 +170,6 @@ function setupImageEditor(dialog) {
       return p.slice();
     });
     state.corners = state.corners || state.foundCorners;
-    image.setAttribute('href', result.previewUrl);
     image.setAttribute('width', state.width);
     image.setAttribute('height', state.height);
     if (dialog.open) {
@@ -325,6 +328,10 @@ function setupImageEditor(dialog) {
       dialog.classList.remove('hidden');
       dialog.classList.add(dialog.dataset.shown);
       dialog.showModal();
+    }
+    // The preview goes on the stage only while the dialog shows it.
+    if (state.loaded && !state.failed) {
+      image.setAttribute('href', state.loaded.previewUrl);
     }
     keepButton.disabled = false;
     status.textContent = state.failed ||
