@@ -15,7 +15,7 @@ from apps.gcd.tests.test_advanced_search_preview import (
     CLASSIC_RESULTS, PREVIEW, PREVIEW_RESULTS, SERIES, STORY_ROLES,
     make_issue, result_ids, series, story_matching_catalog,
 )
-from apps.gcd.views import issue_preview_search, search
+from apps.gcd.views import search, search_preview
 from apps.indexer.models import Indexer
 from apps.mycomics.models import Collector, ConditionGradeScale
 from apps.stddata.models import Script
@@ -33,7 +33,7 @@ def uses_story_ids(fields, user=None):
     form = AdvancedSearch(request.GET, user=user or AnonymousUser())
     assert form.is_valid(), form.errors
     data = form.cleaned_data
-    return issue_preview_search.use_story_ids(request, data, data['method'])
+    return search_preview.use_story_ids(request, data, data['method'])
 
 
 @pytest.mark.parametrize(('fields', 'expected'), [
@@ -102,7 +102,7 @@ def test_scoped_issue_story_preview_and_classic_ignore_the_hybrid_limit(
     client, story_matching_catalog, monkeypatch,
 ):
     issues, stories = story_matching_catalog
-    monkeypatch.setattr(issue_preview_search, 'ISSUE_CREDIT_CANDIDATE_LIMIT', 1)
+    monkeypatch.setattr(search_preview, 'ISSUE_CREDIT_CANDIDATE_LIMIT', 1)
 
     # These inputs have too many candidate stories for the broad path. The
     # neighboring routes must still use their existing matching behavior.
@@ -146,7 +146,7 @@ def test_exact_candidate_limit_accepts_distinct_story_ids(
     client, single_hybrid_match, monkeypatch,
 ):
     issue, story, credits = single_hybrid_match
-    monkeypatch.setattr(issue_preview_search, 'ISSUE_CREDIT_CANDIDATE_LIMIT', 1)
+    monkeypatch.setattr(search_preview, 'ISSUE_CREDIT_CANDIDATE_LIMIT', 1)
     writer = credits['script']
     # Duplicate credit rows are not two candidates: the bound is on Story IDs.
     StoryCredit.objects.create(story=story, creator=writer.creator,
@@ -161,7 +161,7 @@ def test_hybrid_uses_projected_count_without_recounting(
     client, single_hybrid_match, monkeypatch, has_match,
 ):
     issue, _, _ = single_hybrid_match
-    original_project = issue_preview_search.project_issues
+    original_project = search_preview.project_issues
     original_count = QuerySet.count
     projected = []
 
@@ -174,7 +174,7 @@ def test_hybrid_uses_projected_count_without_recounting(
         assert not any(queryset is item for item in projected)
         return original_count(queryset)
 
-    monkeypatch.setattr(issue_preview_search, 'project_issues', project)
+    monkeypatch.setattr(search_preview, 'project_issues', project)
     monkeypatch.setattr(QuerySet, 'count', check_count)
     fields = EXACT_PAIR if has_match else EXACT_PAIR | {'pencils': 'No recurring artist'}
     response = client.get(reverse(PREVIEW_ROUTE), fields)
@@ -191,7 +191,7 @@ def test_candidate_overflow_refines_without_count_or_partial_results(
 ):
     issue, story, credits = single_hybrid_match
     credit = credits[role]
-    monkeypatch.setattr(issue_preview_search, 'ISSUE_CREDIT_CANDIDATE_LIMIT', 1)
+    monkeypatch.setattr(search_preview, 'ISSUE_CREDIT_CANDIDATE_LIMIT', 1)
     if stage == 'creators':
         # The official name still matches both CreatorNameDetail records.
         CreatorNameDetail.objects.create(name='Another credited name',
@@ -213,7 +213,7 @@ def test_candidate_overflow_refines_without_count_or_partial_results(
         pytest.fail('Candidate overflow must not attempt to render a result table')
 
     monkeypatch.setattr(search, 'generic_sortable_list', unexpected_table)
-    monkeypatch.setattr(issue_preview_search, 'project_issues', unexpected_table)
+    monkeypatch.setattr(search_preview, 'project_issues', unexpected_table)
     response = client.get(reverse(PREVIEW_ROUTE), EXACT_PAIR | {
         'credit_is_linked': source, 'page': '2',
     })
@@ -243,7 +243,7 @@ def test_issue_display_limit_is_separate_from_credit_probe_limit(
         for credit in credits.values():
             StoryCredit.objects.create(story=matching, creator=credit.creator,
                                        credit_type=credit.credit_type)
-    monkeypatch.setattr(issue_preview_search, 'ISSUE_RESULT_LIMIT', limit)
+    monkeypatch.setattr(search_preview, 'ISSUE_RESULT_LIMIT', limit)
 
     if limit == 1:
         def unexpected_table(*args, **kwargs):

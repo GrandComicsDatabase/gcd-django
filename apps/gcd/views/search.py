@@ -57,7 +57,6 @@ from apps.gcd.models.story import StoryTable, MatchedSearchStoryTable, \
                                   HaystackMatchedStoryTable, HaystackStoryTable
 from apps.gcd.models.series import SeriesPublisherTable, TypedSeriesPublisherTable
 from apps.gcd.views import paginate_response, ORDER_ALPHA, ORDER_CHRONO, search_preview
-from apps.gcd.views import issue_preview_search
 from apps.gcd.forms.search import AdvancedSearch, \
                                   PAGE_RANGE_REGEXP, COUNT_RANGE_REGEXP
 from apps.gcd.views.details import issue, IS_EMPTY, \
@@ -1409,7 +1408,7 @@ def _build_advanced_search(request, *, form_renderer=None, issue_preview=False):
 
     data = form.cleaned_data
     op = str(data['method'] or 'iregex')
-    use_story_ids = issue_preview and issue_preview_search.use_story_ids(
+    use_story_ids = issue_preview and search_preview.use_story_ids(
         request, data, op)
 
     try:
@@ -1435,8 +1434,8 @@ def _build_advanced_search(request, *, form_renderer=None, issue_preview=False):
             query_linked = combine_q(data, other_stq_obj, iq_obj, sq_obj,
                                      pq_obj, bq_obj, bgq_obj, ipq_obj, cq_obj)
         terms = compute_order(data)
-    except issue_preview_search.CandidateLimitExceeded:
-        invalid_search(issue_preview_search.REFINE_SEARCH)
+    except search_preview.CandidateLimitExceeded:
+        invalid_search(search_preview.REFINE_SEARCH)
     except SearchError as se:
         invalid_search(str(se))
 
@@ -1548,7 +1547,7 @@ def _build_advanced_search(request, *, form_renderer=None, issue_preview=False):
 
     known_count = None
     if matching_stories is not None:
-        items, known_count = issue_preview_search.project_issues(
+        items, known_count = search_preview.project_issues(
             items, matching_stories)
     return items, data['target'], known_count
 
@@ -1763,7 +1762,7 @@ def process_advanced(request, export_csv=False, *, preview=False):
 
     total_results = (_advanced_result_count(items, target)
                      if known_count is None else known_count)
-    if total_results > issue_preview_search.ISSUE_RESULT_LIMIT:
+    if total_results > search_preview.ISSUE_RESULT_LIMIT:
         return render_error(
           request,
           'More than 50,000 results, please limit the search range. '
@@ -2394,7 +2393,7 @@ def _issue_preview_credit_q(data, value, field, op, *, issue_level=False,
         return text
 
     if use_story_ids:
-        linked = issue_preview_search.linked_story_id_predicate(value, field, op)
+        linked = search_preview.linked_story_id_predicate(value, field, op)
         return linked if source is None else text | linked
 
     if issue_level:
