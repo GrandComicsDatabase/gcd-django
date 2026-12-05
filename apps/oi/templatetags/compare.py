@@ -2,6 +2,7 @@ from django import template
 from django.db.models import Sum
 from diff_match_patch import diff_match_patch
 from django.conf import settings
+from django.urls import reverse
 from django.template.defaultfilters import yesno, linebreaksbr, urlize, \
                                            pluralize
 from django.utils.safestring import mark_safe
@@ -864,6 +865,29 @@ def get_source_revisions(changeset, field):
     for revision in revisions:
         revision.compare_changes()
     return revisions
+
+
+@register.filter
+def possible_duplicates(revision):
+    '''
+    A box with the possible duplicates that an added object names: links
+    to the existing objects, then to the compare pages of the revisions
+    in the queue, with the state of their changeset. Nothing for an edit
+    or once the changeset has left the queue.
+    '''
+    if not revision.added or revision.changeset.state not in states.ACTIVE:
+        return ''
+    heading, existing, queued = revision.possible_duplicates()
+    links = [absolute_url(item) for item in existing] + [
+      '<a href="%s">%s, %s</a>' % (
+        reverse('compare', kwargs={'id': queued_revision.changeset_id}),
+        esc(queued_revision), queued_revision.changeset.display_state())
+      for queued_revision in queued]
+    if not links:
+        return ''
+    return mark_safe('<div class="edit"><h3>%s</h3>'
+                     '<ul class="list-disc ps-4"><li>%s</li></ul></div>'
+                     % (esc(heading), '</li><li>'.join(links)))
 
 
 @register.filter

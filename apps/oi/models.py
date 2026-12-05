@@ -2347,6 +2347,15 @@ class Revision(models.Model):
                                                   StoryRevision]:
             self.is_changed = self.has_reprint_revisions()
 
+    def possible_duplicates(self):
+        """
+        What the compare page of an added object lists as its possible
+        duplicates: a heading, the existing objects and the revisions in
+        the queue that add the same. Derived classes override it; by
+        default there is nothing to list.
+        """
+        return '', [], []
+
     def _start_imp_sum(self):
         """
         Hook for subclasses to initialize state for an IMP calculation.
@@ -3683,6 +3692,28 @@ class SeriesRevision(Revision):
             return '%s (%s series)' % (self.name, self.year_began)
         return str(self.series)
 
+    def _sort_name(self):
+        """The sort name that this revision gives its series."""
+        if self.leading_article:
+            return remove_leading_article(self.name)
+        return self.name
+
+    def possible_duplicates(self):
+        """
+        The series of the publisher with the sort name of this series, and
+        the new series in the queue with that sort name.
+        """
+        name = self._sort_name()
+        queued = (self.publisher.series_revisions
+                  .filter(previous_revision=None,
+                          changeset__state__in=states.ACTIVE)
+                  .exclude(changeset=self.changeset_id)
+                  .select_related('changeset'))
+        return ('Series with the same name at this publisher',
+                self.publisher.active_series().filter(sort_name=name),
+                [series for series in queued
+                 if series._sort_name().casefold() == name.casefold()])
+
     ######################################
     # TODO old methods, t.b.c
 
@@ -4780,6 +4811,23 @@ class IssueRevision(Revision):
         if self.issue is None:
             return "/issue/revision/%i/preview" % self.id
         return self.issue.get_absolute_url()
+
+    def possible_duplicates(self):
+        """
+        The base issues of the series with a number that the changeset
+        adds, [nn] left out, and such new base issues in the queue.
+        """
+        numbers = list(self.changeset.issuerevisions.exclude(number='[nn]')
+                       .values_list('number', flat=True))
+        return ('Issues of this series with the same number',
+                self.series.active_issues().filter(
+                  variant_of=None, number__in=numbers)
+                .select_related('series'),
+                self.series.issue_revisions.filter(
+                  previous_revision=None, variant_of=None,
+                  number__in=numbers, changeset__state__in=states.ACTIVE)
+                .exclude(changeset=self.changeset_id)
+                .select_related('changeset', 'series'))
 
     ######################################
     # TODO old methods, t.b.c
