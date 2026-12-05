@@ -1,6 +1,7 @@
 from django.utils.safestring import mark_safe
 
 from django import template
+from django.db.models import Count
 from django.conf import settings
 from django.template.defaultfilters import pluralize
 from apps.gcd.views.covers import get_image_tag, get_image_tags_per_issue
@@ -133,4 +134,9 @@ def issue_in_collection(series, collection):
 
 @register.filter
 def for_sale(issue):
-    return issue.collectionitem_set.filter(for_sale=True).count()
+    """
+    The number of users who record a copy of the issue as for sale, each
+    user once however many copies they offer.
+    """
+    return issue.collectionitem_set.filter(for_sale=True).aggregate(
+      users=Count('collections__collector', distinct=True))['users']
