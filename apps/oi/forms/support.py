@@ -51,6 +51,21 @@ NOTES_HELP = (
     'For stories and issues there is also a format to show the date, e.g. '
     '[gcd_link_story_with_date](754).')
 
+# titleCaseField is in static/js/oi/title_case.js, the media of the forms;
+# the button sits behind the field name, as To Official in the creator tab
+TITLE_CASE_LABEL = (
+    'Title: <br class="max-sm:hidden">'
+    '<button type="button" class="mx-0 btn-blue-editing inline" '
+    'title="Capitalizes the words by the English rules of the wiki page '
+    'Title Capitalization. Check the result." '
+    'onclick="titleCaseField(this.parentElement.control)">To Title Case'
+    '</button>')
+# shown under the field by the button after it changed a title in capitals
+TITLE_CASE_WARNING = (
+    '<p data-title-case="warning" class="hidden font-medium text-red-700">'
+    'The title was in capitals only: check the abbreviations and names such '
+    'as USA or iTunes, which lost their capitals.</p>')
+
 GENERIC_ERROR_MESSAGE = (
     'Please correct the field errors.  Scroll down to see the specific error '
     'message(s) next to each field.')
@@ -524,6 +539,14 @@ ISSUE_LABELS = {
     'no_brand': "No publisher's brand emblem",
 }
 
+# a migrated text credit can bring a description such as "Editor"
+CREDIT_NAME_LABEL = (
+    'Credit description: '
+    '<button type="button" class="mx-0 btn-blue-editing inline" '
+    'onclick="const field = this.parentElement.control; '
+    'field.value = field.value.toLowerCase()">To Lower Case</button> '
+    )
+
 ISSUE_HELP_TEXTS = {
     'number':
         'The issue number (or other label) as it appears in the indicia. '
@@ -673,6 +696,19 @@ def _set_help_labels(self, help_links):
                 label +
                 ' <a href="%s%s" target=_blank>[?]</a>' %
                 (DOC_URL, help_links[field]))
+
+
+def _set_title_case_button(form, language):
+    """
+    Put the To Title Case button in the label of the title field, behind
+    the field name and its colon, and its warning in the help text, only
+    for a series in English: the button applies the English rules.
+    """
+    if language.code == 'en':
+        title = form.fields['title']
+        title.label = TITLE_CASE_LABEL
+        title.label_suffix = ''
+        title.help_text += TITLE_CASE_WARNING
 
 
 def _init_no_isbn(series, revision):
@@ -947,7 +983,7 @@ class BrandEmblemSelect(forms.Select):
         if value:
             brand = value.instance
             if brand.emblem and not settings.FAKE_IMAGES:
-                option_dict['url'] = brand.emblem.icon.url
+                option_dict['url'] = brand.emblem.icon_url
                 option_dict['image_width'] = brand.emblem.icon.width
         return option_dict
 

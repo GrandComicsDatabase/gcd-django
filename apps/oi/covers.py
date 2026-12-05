@@ -295,6 +295,26 @@ def needed_issue_list(objects, issue, cover=False):
     return earlier + list(later)
 
 
+def missing_cover_data(issue):
+    """
+    The labels of the issue form for data that the front cover of most
+    comics shows but that issue does not have yet, in the order of the
+    form: publication date, price and publisher's brand emblem.  The No
+    brand emblem flag counts as given, as does a price of [none].
+
+    Used by uploaded_cover for the Add the Missing Data button on the
+    page after a cover upload, which opens the edit form of the issue.
+    """
+    missing = []
+    if not issue.publication_date:
+        missing.append('Publication date')
+    if not issue.price:
+        missing.append('Price')
+    if not issue.no_brand and not issue.brand_emblem.exists():
+        missing.append("Publisher's brand emblem")
+    return missing
+
+
 @login_required
 def uploaded_cover(request, revision_id):
     """
@@ -319,9 +339,14 @@ def uploaded_cover(request, revision_id):
                                               marked=True),
                                       issue, cover=True)
     tag = get_preview_image_tag(revision, "uploaded cover", ZOOM_MEDIUM)
+    # an issue reserved by a change is left to that change
+    missing_data = missing_cover_data(issue)
+    if missing_data and is_locked(issue):
+        missing_data = []
     return render(request, uploaded_template,
                   {'marked_covers': marked_covers,
                    'blank_issues': blank_issues,
+                   'missing_data': missing_data,
                    'revision': revision,
                    'issue': issue,
                    'tag': tag})
@@ -1074,6 +1099,11 @@ def _display_image_upload_form(request, form, display_obj, model_name,
                            'creator' % kwargs['upload_type']
         kwargs['guidelines'] = ['Please upload a representative example for '
                                 'the work of the creator']
+    if image_type == 'FeatureLogo':
+        kwargs['header'] = 'Upload a %s scan of the feature logo' \
+                           % kwargs['upload_type']
+        kwargs['guidelines'] = ['Please only upload an image of the feature '
+                                'logo.']
     kwargs['display_obj'] = display_obj
     kwargs['model_name'] = model_name
     kwargs['image_type'] = image_type

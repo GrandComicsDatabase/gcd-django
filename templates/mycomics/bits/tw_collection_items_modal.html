@@ -1,0 +1,53 @@
+{% load static %}
+{% load i18n %}
+{% comment %}
+The dialog of Move Selected and Remove Selected of the collection page:
+it names the action and the number of selected items, and its form posts
+them; without a selection it only asks for one.
+{% endcomment %}
+<script src="https://unpkg.com/hyperscript.org"></script>
+<link rel="stylesheet" type="text/css"
+      href="{% static "css/gcd/default/modal.css" %}"/>
+<div id="modal" class="overflow-y-auto"
+     _="on closeModal add .closing then wait for animationend then remove me">
+  <div class="modal-underlay" _="on click trigger closeModal"></div>
+  <div class="modal-content">
+    <h2 class="bg-red-100 px-1">
+    {% if not items %}
+      {% trans "Please select some items first." %}
+    {% elif action == "move" %}
+      {% trans "Move the selected items to another collection" %}
+    {% else %}
+      {% blocktrans trimmed with name=collection.name %}
+        Do you want to remove the selected items from the collection
+        {{ name }}?
+      {% endblocktrans %}
+    {% endif %}
+    </h2>
+  {% if items %}
+    <p>{% trans "Selected items" %}: {{ items|length }}</p>
+    <form method="POST"
+          action="{% url "move_or_delete_items" collection.id %}?{{ query }}">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="{{ action }}">
+    {% for item in items %}
+      <input type="hidden" name="items" value="{{ item.id }}">
+    {% endfor %}
+    {% if action == "move" %}
+      {{ collection_form.collection.label_tag }}
+      {{ collection_form.collection }}
+      <input class="btn-blue-editing inline w-24" type="submit"
+             value="{% trans "Move" %}">
+    {% else %}
+      <input class="btn-blue-editing inline w-24" type="submit"
+             value="{% trans "Remove" %}">
+    {% endif %}
+      <button class="btn-blue-editing inline w-24" type="button"
+              _="on click trigger closeModal">{% trans "Cancel" %}</button>
+    </form>
+  {% else %}
+    <button class="btn-blue-editing inline w-24" type="button"
+            _="on click trigger closeModal">{% trans "Cancel" %}</button>
+  {% endif %}
+  </div>
+</div>
