@@ -182,9 +182,11 @@ def get_civilian_identity(character, appearing_characters, url=True,
 
 def _get_reference_universe(story):
     reference_universe_id = None
-    if story.universe.count() == 1:
-        reference_universe_id = story.universe.get().id
-    elif story.universe.count() == 2:
+    # one read of the universes, or the ones prefetched with the sequences
+    universes = list(story.universe.all())
+    if len(universes) == 1:
+        reference_universe_id = universes[0].id
+    elif len(universes) == 2:
         reference_universe_id = -1
     else:
         if len(set(story.appearing_characters.exclude(universe__verse=None)
@@ -1104,6 +1106,8 @@ class Story(GcdData):
     def has_credits(self):
         """
         Simplifies UI checks for conditionals.  Credit fields.
+        The credits are read with credits.all(), so that a prefetch of
+        them serves this check without a query.
         """
         return self.script != '' or \
             self.pencils != '' or \
@@ -1111,7 +1115,7 @@ class Story(GcdData):
             self.colors != '' or \
             self.letters != '' or \
             self.editing != '' or \
-            self.active_credits.exists()
+            any(not credit.deleted for credit in self.credits.all())
 
     def has_content(self):
         """

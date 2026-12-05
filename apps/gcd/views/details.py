@@ -3,13 +3,15 @@
 """View methods for pages displaying entity details."""
 
 import re
+from math import ceil
 from urllib.parse import urlencode, quote
 from datetime import date, datetime, time, timedelta
 from operator import attrgetter
 from random import randint, choice
 
 from django.db.models import F, Q, Min, Count, Sum, Case, When, Value, \
-                             OuterRef, Subquery
+                             Exists, OuterRef, Subquery, Prefetch, \
+                             prefetch_related_objects
 from django.db.models.functions import Coalesce
 from django.conf import settings
 import django.urls as urlresolvers
@@ -84,7 +86,7 @@ from apps.gcd.models.issue import IssueTable, BrandGroupIssueTable, \
                                   IssueCoverTable, \
                                   IssueCoverPublisherTable, \
                                   PublisherIssueCoverTable, \
-                                  DailyChangesIssueTable
+                                  DailyChangesIssueTable, PublisherCodeNumber
 from apps.gcd.models.publisher import BrandEmblemPublisherTable, \
                                       BrandGroupPublisherTable, \
                                       IndiciaPublisherPublisherTable, \
@@ -117,7 +119,7 @@ from apps.oi.models import IssueRevision, SeriesRevision, PublisherRevision, \
                            IndiciaPublisherRevision, ImageRevision, \
                            Changeset, SeriesBondRevision, CreatorRevision, \
                            FeatureRevision, CharacterRevision, GroupRevision, \
-                           CTYPES
+                           RevisionLock, CTYPES
 from apps.select.views import KeywordUsedFilter, filter_series, \
                               filter_issues, filter_covers, filter_sequences, \
                               FilterForLanguage, \
@@ -196,17 +198,39 @@ def get_gcd_object(model, object_id, model_name=None):
     return object
 
 
+def configure_table(request, table, page):
+    """
+    Orders the table from the request and shows the rows of the page that
+    the paginator of the view chose.
+
+    That paginator moves a page past the end to the last page, while
+    RequestConfig would take ?page as is, and the LazyPaginator serves the
+    first page for an empty one. A per_page in the address still sets the
+    rows of the table, as with RequestConfig; past the last page of the
+    table at that size, the table shows its last page. A per_page under 1,
+    or one that is not a number, keeps the per_page of the view.
+    """
+    RequestConfig(request, paginate=False).configure(table)
+    try:
+        per_page = int(request.GET[table.prefixed_per_page_field])
+    except (KeyError, ValueError):
+        per_page = 0
+    if per_page < 1:
+        per_page = page.paginator.per_page
+    last_page = max(1, ceil(page.paginator.count / per_page))
+    table.paginate(paginator_class=LazyPaginator, per_page=per_page,
+                   page=min(page.number, last_page))
+
+
 def generic_sortable_list(request, items, table, template, context,
                           per_page=100, *, known_count=None):
     paginator = ResponsePaginator(items, per_page=per_page, vars=context,
                                   known_count=known_count)
-    page_number = paginator.paginate(request).number
+    page = paginator.paginate(request)
     request_get = request.GET.copy()
     request_get.pop('page', None)
     query_string = request_get.urlencode()
-    RequestConfig(request, paginate={"paginator_class": LazyPaginator,
-                                     'per_page': per_page,
-                                     'page': page_number}).configure(table)
+    configure_table(request, table, page)
     export_format = request.GET.get("_export", None)
     if TableExport.is_valid_format(export_format):
         if request.user.is_authenticated:
@@ -1975,7 +1999,7 @@ def show_brand_use(request, brand_use_id):
                                   alt_text='Random Cover from %s' % brand_use)
 
     context = {'brand_use': brand_use,
-               'error_subject': '%s' % brand,
+               'error_subject': '%s' % brand_use,
                'image_tag': image_tag,
                'image_issue': selected_issue,
                'issues_count': brand_issues.count()
@@ -2222,6 +2246,37 @@ def series(request, series_id):
     return show_series(request, series)
 
 
+def _load_series_index_reservations(issues):
+    """Load reservation states for the issues rendered in Index Status."""
+    if not issues:
+        return
+
+    active_revisions = IssueRevision.objects.active_set().filter(
+        issue_id=OuterRef('object_id'),
+    )
+    locks = RevisionLock.objects.filter(
+        content_type=ContentType.objects.get_for_model(Issue),
+        object_id__in=[issue.pk for issue in issues],
+    ).annotate(
+        owns_revision=Exists(active_revisions.filter(
+            changeset_id=OuterRef('changeset_id'),
+        )),
+        has_extra_revision=Exists(active_revisions[1:]),
+    ).values_list(
+        'object_id', 'changeset__state', 'owns_revision', 'has_extra_revision',
+    )
+    lock_states = {
+        issue_id: state if owns_revision and not has_extra else None
+        for issue_id, state, owns_revision, has_extra in locks
+    }
+
+    for issue in issues:
+        state = lock_states.get(issue.pk)
+        # Leave the legacy lookup in place for inconsistent locks.
+        if state is not None or issue.pk not in lock_states:
+            issue._series_detail_active_revision_state = state
+
+
 def show_series(request, series, preview=False):
     """
     Helper function to handle the main work of displaying a series.
@@ -2246,11 +2301,41 @@ def show_series(request, series, preview=False):
                              filter=Q(image_resources__deleted=False)))\
                    .order_by('sort_code')
 
+    index_status_issues = series.active_base_issues()
+    if not preview:
+        index_status_issues = list(index_status_issues)
+        _load_series_index_reservations(index_status_issues)
+        scan_issues = []
+        variants = []
+        for entry in scans:
+            is_cover = isinstance(entry, Cover)
+            scan_issue = entry.issue if is_cover else entry
+            scan_issues.append(scan_issue)
+            # Coverless rows check their parent for inherited scans. Covered
+            # rows only read it when rendering the unnamed variant label.
+            if (scan_issue.variant_of_id is not None
+                    and (not is_cover or not scan_issue.variant_name)):
+                variants.append(scan_issue)
+        prefetch_related_objects(variants, 'variant_of')
+
+        # Keep every model instance: the same Issue can appear as a
+        # separate instance in each of the three status tables.
+        issue_rows = index_status_issues + list(images) + scan_issues
+        publisher_codes = PublisherCodeNumber.objects.filter(
+            number_type_id=1, deleted=False,
+        ).only('issue_id', 'number')
+        prefetch_related_objects(
+            issue_rows,
+            Prefetch('code_number', queryset=publisher_codes,
+                     to_attr='_series_detail_publisher_codes'),
+        )
+
     return render(
       request, 'gcd/details/tw_series.html',
       {
         'series': series,
         'scans': scans,
+        'index_status_issues': index_status_issues,
         'image_resources': images,
         'image_tag': image_tag,
         'image_issue': issue,
@@ -2350,12 +2435,20 @@ def series_details(request, series_id, by_date=False):
     with special handling for issues whose date cannot be resolved.
     """
     series = get_gcd_object(Series, series_id)
+    brand_present = (series.active_issues().filter(no_brand=False)
+                           .exclude(brand_emblem__isnull=True).exists())
+    # Each row shows the indicia publisher of its issue and, when the brand
+    # column is shown, its emblems: load them once for all the rows. A join
+    # would change the order of the rows that a sort leaves equal.
+    issues = series.active_issues().prefetch_related('indicia_publisher')
+    if brand_present:
+        issues = issues.prefetch_related('brand_emblem')
     issues_by_date = []
     issues_left_over = []
     bad_key_dates = []
     if by_date:
         no_key_date_q = Q(key_date__isnull=True) | Q(key_date='')
-        with_key_dates = series.active_issues().exclude(no_key_date_q)
+        with_key_dates = issues.exclude(no_key_date_q)
 
         prev_year = None
         prev_month = None
@@ -2393,14 +2486,12 @@ def series_details(request, series_id, by_date=False):
             prev_year = grid_date.year
             prev_month = grid_date.month
 
-        issues_left_over = series.active_issues().filter(
+        issues_left_over = issues.filter(
           no_key_date_q | Q(id__in=bad_key_dates))
 
     volume_present = (series.has_volume and
                       series.active_issues().filter(no_volume=False)
                                             .exclude(volume='').exists())
-    brand_present = (series.active_issues().filter(no_brand=False)
-                           .exclude(brand_emblem__isnull=True).exists())
     frequency_present = (series.has_indicia_frequency and
                          series.active_issues()
                                .filter(no_indicia_frequency=False)
@@ -2444,7 +2535,6 @@ def series_details(request, series_id, by_date=False):
             'by_date': by_date,
         }
         template = 'gcd/details/series_details_sortable.html'
-        issues = series.active_issues()
         table = SeriesDetailsIssueTable(issues,
                                         template_name=TW_SORT_TABLE_TEMPLATE,
                                         order_by=('key_date'),
@@ -3387,7 +3477,9 @@ def on_sale_weekly(request, year=None, week=None, variant=True):
       longest_story_id=Subquery(Story.objects.filter(
                                 issue_id=OuterRef('pk'),
                                 type_id=19, deleted=False)
-                                .values('pk').order_by('-page_count')[:1]))
+                                .values('pk')
+                                .order_by('-page_count',
+                                          'sequence_number')[:1]))
 
     if not variant:
         issues_on_sale = issues_on_sale.filter(variant_of=None)
@@ -3511,7 +3603,8 @@ def on_sale_monthly(request, year=None, month=None, variant=True):
                                 issue_id=OuterRef('pk'),
                                 type_id=19, deleted=False)
                                 .values('pk')
-                                .order_by('-page_count')[:1]))
+                                .order_by('-page_count',
+                                          'sequence_number')[:1]))
     if not variant:
         issues_on_sale = issues_on_sale.filter(variant_of=None)
     filter, issues_on_sale = filter_issues(request, issues_on_sale)

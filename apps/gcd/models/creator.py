@@ -151,10 +151,16 @@ class CreatorNameDetail(GcdData):
 
     def display_credit(self, credit, url=True, compare=False, search=False,
                        show_sources=False):
+        """
+        Return the credit with this name as HTML, or as text without url.
+        The credit itself is not changed, as the same credit object can be
+        shown more than once, for example in rows that share a sequence.
+        """
         co_name = ''
         as_name = ''
         extra_name = ''
         compare_info = ''
+        credit_name = credit.credit_name
         if search:
             url = False
         if self.is_official_name:
@@ -162,23 +168,23 @@ class CreatorNameDetail(GcdData):
             if compare and self.creator.disambiguation:
                 name += ' [%s]' % self.creator.disambiguation
             if self.type and self.type_id == NAME_TYPES['house']:
-                if credit.credit_name:
-                    credit.credit_name += ', house name'
+                if credit_name:
+                    credit_name += ', house name'
                 else:
-                    credit.credit_name = 'house name'
+                    credit_name = 'house name'
             elif self.type and self.type_id == NAME_TYPES['joint']:
-                if credit.credit_name:
-                    credit.credit_name += ', joint name'
+                if credit_name:
+                    credit_name += ', joint name'
                 else:
-                    credit.credit_name = 'joint name'
+                    credit_name = 'joint name'
         else:
             name = self.creator.gcd_official_name
             if compare and self.creator.disambiguation:
                 name += ' [%s]' % self.creator.disambiguation
             if (credit.is_credited and not credit.credited_as) \
                or (self.type and self.type_id == NAME_TYPES['studio']) \
-               or (self.in_script != self.creator.creator_names.get(
-                                          is_official_name=True).in_script):
+               or (self.in_script_id !=
+                   self.creator.official_creator_detail.in_script_id):
                 as_name = self
             if self.type and self.type_id == NAME_TYPES['ghost']:
                 if self.creator_relation.filter(deleted=False).exists():
@@ -202,10 +208,10 @@ class CreatorNameDetail(GcdData):
                     # show only the name as entered, not also official name
                     as_name = ""
                     name = self.name
-                    if credit.credit_name:
-                        credit.credit_name += ', house name'
+                    if credit_name:
+                        credit_name += ', house name'
                     else:
-                        credit.credit_name = 'house name'
+                        credit_name = 'house name'
             elif self.type and self.type_id == NAME_TYPES['joint']:
                 if self.creator_relation.filter(deleted=False).exists():
                     as_name = self.creator_relation.get().to_creator\
@@ -278,8 +284,8 @@ class CreatorNameDetail(GcdData):
             elif credit.is_credited and not credit.credited_as:
                 attribute = 'credited as '
                 display_as_name = as_name.name
-            elif self.in_script != self.creator.creator_names.get(
-                                        is_official_name=True).in_script:
+            elif self.in_script_id != \
+                    self.creator.official_creator_detail.in_script_id:
                 attribute = ''
                 display_as_name = as_name.name
             else:
@@ -347,11 +353,11 @@ class CreatorNameDetail(GcdData):
                 else:
                     credit_text += ' (sourced)'
 
-        if credit.credit_name:
+        if credit_name:
             if url:
-                credit_text += ' (%s)' % esc(credit.credit_name)
+                credit_text += ' (%s)' % esc(credit_name)
             else:
-                credit_text += ' (%s)' % credit.credit_name
+                credit_text += ' (%s)' % credit_name
 
         if compare_info:
             credit_text += compare_info
@@ -542,6 +548,14 @@ class Creator(GcdData):
         return self.creator_names.exclude(deleted=True)
 
     def _official_creator_detail(self):
+        """
+        Return the official name of the creator. A table that prefetched
+        it as official_names reads it from there.
+        """
+        if hasattr(self, 'official_names'):
+            # one official name, as get() below expects
+            [official_name] = self.official_names
+            return official_name
         return self.creator_names.get(is_official_name=True)
 
     official_creator_detail = property(_official_creator_detail)
@@ -651,8 +665,19 @@ class CreatorSignature(GcdData):
     notes = models.TextField()
     generic = models.BooleanField(default=False)
     data_source = models.ManyToManyField(DataSource)
+    image_resources = GenericRelation(Image)
 
     def _signature(self):
+        """
+        Return the image of the signature, or None. A table that prefetched
+        the images of the signatures as signature_images reads it there.
+        """
+        if hasattr(self, 'signature_images'):
+            if not self.signature_images:
+                return None
+            # one image at most, as get() below expects
+            [image] = self.signature_images
+            return image
         content_type = ContentType.objects.get_for_model(self)
         img = Image.objects.filter(object_id=self.id, deleted=False,
                                    content_type=content_type, type_id=7)

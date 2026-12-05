@@ -882,6 +882,17 @@ def cache_content(request, issue_id=None, story_id=None, cover_story_id=None):
 # auto-complete objects
 ##############################################################################
 
+def _ended_by_id(qs):
+    """Return the rows in their order, and by id where they tie in it.
+
+    A picker reads its list a page at a time, with a query for each page:
+    rows that tie in the order can come back in another order on the next
+    query, and then one of them is listed twice and another never.
+    """
+    return qs.order_by(*(qs.query.order_by or qs.model._meta.ordering),
+                       'id')
+
+
 def _filter_and_sort(qs, query, field='name', creator_detail=False,
                      disambiguation=False, parent_disambiguation=None,
                      interactive=True, chrono_sort=''):
@@ -936,12 +947,15 @@ def _filter_and_sort(qs, query, field='name', creator_detail=False,
                                             .order_by('qs_order',
                                                       'sort_name',
                                                       'chrono',
-                                                      parent_disambiguation)
+                                                      parent_disambiguation,
+                                                      'id')
                     else:
                         qs_return = qs_match.union(qs_contains)\
                                             .order_by('qs_order',
                                                       'sort_name',
-                                                      'chrono')
+                                                      'chrono',
+                                                      'disambiguation',
+                                                      'id')
                 else:
                     qs_return = qs_match.union(qs_contains)
             else:
@@ -949,8 +963,9 @@ def _filter_and_sort(qs, query, field='name', creator_detail=False,
                     qs_return = qs_contains.select_related('creator')
                 else:
                     qs_return = qs_contains
+                qs_return = _ended_by_id(qs_return)
         return qs_return
-    return qs
+    return _ended_by_id(qs)
 
 
 class CreatorAutocomplete(LoginRequiredMixin,

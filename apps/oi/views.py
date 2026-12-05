@@ -3678,6 +3678,7 @@ def add_character_relation(request, character_id):
                        cancel=cancel)
 
 
+@permission_required('indexer.can_reserve')
 def add_group(request):
     if not request.user.indexer.can_reserve_another():
         return render_error(request, REACHED_CHANGE_LIMIT)
@@ -6895,64 +6896,41 @@ def show_queue(request, queue_name):
     changes = Changeset.objects.filter(**kwargs).select_related(
       'indexer__indexer', 'approver__indexer')
 
-    awards = changes.filter(change_type=CTYPES['award'])
-    creators = changes.filter(change_type=CTYPES['creator'])
-    creator_art_influences = changes.filter(
-      change_type=CTYPES['creator_art_influence'])
-    received_awards = changes.filter(change_type=CTYPES['received_award'])
-    creator_memberships = changes.filter(
-      change_type=CTYPES['creator_membership'])
-    creator_non_comic_works = changes.filter(
-      change_type=CTYPES['creator_non_comic_work'])
-    creator_relations = changes.filter(change_type=CTYPES['creator_relation'])
-    creator_schools = changes.filter(change_type=CTYPES['creator_school'])
-    creator_signatures = changes.filter(
-      change_type=CTYPES['creator_signature'])
-    creator_degres = changes.filter(change_type=CTYPES['creator_degree'])
-    publishers = changes.filter(
-      change_type=CTYPES['publisher']) \
-        .prefetch_related('publisherrevisions__previous_revision',
-                          'publisherrevisions__country')
-    indicia_publishers = changes.filter(
-      change_type=CTYPES['indicia_publisher'])
-    brand_groups = changes.filter(change_type=CTYPES['brand_group'])
-    brands = changes.filter(change_type=CTYPES['brand'])
-    brand_uses = changes.filter(change_type=CTYPES['brand_use'])
-    printers = changes.filter(change_type=CTYPES['printer']) \
-                      .prefetch_related('printerrevisions__previous_revision',
-                                        'printerrevisions__country')
-    indicia_printers = changes.filter(change_type=CTYPES['indicia_printer'])
-    series = changes.filter(change_type=CTYPES['series'])\
-                    .prefetch_related('seriesrevisions__series')
-    series_bonds = changes.filter(change_type=CTYPES['series_bond'])
-    issue_adds = changes.filter(change_type=CTYPES['issue_add']) \
-                        .prefetch_related('issuerevisions__issue',
-                                          'issuerevisions__series')
-    issues = changes.filter(change_type__in=[CTYPES['issue'],
-                                             CTYPES['variant_add'],
-                                             CTYPES['two_issues']])\
-                    .prefetch_related('issuerevisions__issue',
-                                      'issuerevisions__variant_of',
-                                      'issuerevisions__series',
-                                      'issuerevisions__previous_revision')
-    issue_bulks = changes.filter(change_type=CTYPES['issue_bulk'])
-    covers = changes.filter(change_type=CTYPES['cover'])\
-                    .prefetch_related('coverrevisions__previous_revision',
-                                      'coverrevisions__cover')
-    story_arcs = changes.filter(change_type=CTYPES['story_arc'])
-    story_arc_relations = changes.filter(
-      change_type=CTYPES['story_arc_relation'])
-    features = changes.filter(change_type=CTYPES['feature'])
-    feature_logos = changes.filter(change_type=CTYPES['feature_logo'])
-    feature_relations = changes.filter(change_type=CTYPES['feature_relation'])
-    universes = changes.filter(change_type=CTYPES['universe'])
-    characters = changes.filter(change_type=CTYPES['character'])
-    character_relations = changes.filter(
-      change_type=CTYPES['character_relation'])
-    groups = changes.filter(change_type=CTYPES['group'])
-    group_relations = changes.filter(change_type=CTYPES['group_relation'])
-    group_memberships = changes.filter(change_type=CTYPES['group_membership'])
-    images = changes.filter(change_type=CTYPES['image'])
+    pending_counts = None
+    if queue_name == 'pending':
+        # Count the whole queue, including change types without a section.
+        # Navigation and headings both reuse these totals.
+        pending_counts = dict(
+            changes.order_by().values('change_type')
+            .annotate(total=Count('pk')).values_list('change_type', 'total')
+        )
+
+    def section(name, change_type, *, object_type=None, extra_types=(),
+                country_path=None, prefetch=(), state_first=False):
+        type_ids = (CTYPES[change_type], *(CTYPES[t] for t in extra_types))
+        if extra_types:
+            rows = changes.filter(change_type__in=type_ids)
+        else:
+            rows = changes.filter(change_type=type_ids[0])
+        if prefetch:
+            rows = rows.prefetch_related(*prefetch)
+        rows = rows.order_by('state', 'modified', 'id') if state_first else (
+            rows.order_by('modified', 'id')
+        )
+        if country_path:
+            rows = rows.annotate(country=Max(country_path))
+        result = {
+            'object_name': name,
+            'object_type': object_type or change_type,
+            'changesets': rows,
+        }
+        if pending_counts is not None:
+            result['pending_count'] = sum(
+                pending_counts.get(type_id, 0) for type_id in type_ids
+            )
+        return result
+
+    issue_country = 'issuerevisions__series__country__id'
     countries = dict(Country.objects.values_list('id', 'code'))
     country_names = dict(Country.objects.values_list('id', 'name'))
     response = oi_render(
@@ -6964,233 +6942,86 @@ def show_queue(request, queue_name):
         'states': states,
         'countries': countries,
         'country_names': country_names,
-        'queue_empty': not changes.exists(),
+        'queue_empty': (not pending_counts if pending_counts is not None
+                        else not changes.exists()),
         'data': [
-          {
-            'object_name': 'Awards',
-            'object_type': 'award',
-            'changesets': awards.order_by('modified', 'id')
-          },
-          {
-            'object_name': 'Creators',
-            'object_type': 'creator',
-            'changesets': creators.order_by('modified', 'id')
-                                  .annotate(
-              country=Max('creatorrevisions__birth_country__id'))
-          },
-          {
-            'object_name': 'Creator Signatures',
-            'object_type': 'creator_signature',
-            'changesets': creator_signatures.order_by('modified', 'id')
-                                            .annotate(
-              country=Max(
-                'creatorsignaturerevisions__creator__birth_country__id'))
-          },
-          {
-            'object_name': 'Publishers',
-            'object_type': 'publisher',
-            'changesets': publishers.order_by('modified', 'id')
-                                    .annotate(
-              country=Max('publisherrevisions__country__id')),
-          },
-          {
-            'object_name': 'Indicia / Colophon Publishers',
-            'object_type': 'indicia_publisher',
-            'changesets': indicia_publishers.order_by('modified', 'id')
-                                            .annotate(
-              country=Max('indiciapublisherrevisions__country__id')),
-          },
-          {
-            'object_name': 'Brand Groups',
-            'object_type': 'brand_groups',
-            'changesets': brand_groups.order_by('modified', 'id')
-                                      .annotate(
-              country=Max('brandgrouprevisions__parent__country__id')),
-          },
-          {
-            'object_name': 'Brand Emblems',
-            'object_type': 'brands',
-            'changesets': brands.order_by('modified', 'id')
-                                .annotate(
-              country=Max('brandrevisions__group__parent__country__id')),
-          },
-          {
-            'object_name': 'Brand Uses',
-            'object_type': 'brand_uses',
-            'changesets': brand_uses.order_by('modified', 'id')
-                                    .annotate(
-              country=Max('branduserevisions__publisher__country__id')),
-          },
-          {
-            'object_name': 'Printers',
-            'object_type': 'printer',
-            'changesets': printers.order_by('modified', 'id')
-                                  .annotate(
-              country=Max('printerrevisions__country__id')),
-          },
-          {
-            'object_name': 'Indicia Printers',
-            'object_type': 'indicia_printer',
-            'changesets': indicia_printers.order_by('modified', 'id')
-                                          .annotate(
-              country=Max('indiciaprinterrevisions__country__id')),
-          },
-          {
-            'object_name': 'Series',
-            'object_type': 'series',
-            'changesets': series.order_by('modified', 'id')
-                                .annotate(country=Max(
-                                          'seriesrevisions__country__id')),
-          },
-          {
-            'object_name': 'Features',
-            'object_type': 'feature',
-            'changesets': features.order_by('modified', 'id')
-          },
-          {
-            'object_name': 'Feature Logos',
-            'object_type': 'feature_logo',
-            'changesets': feature_logos.order_by('modified', 'id')
-          },
-          {
-            'object_name': 'Story Arcs',
-            'object_type': 'story_arc',
-            'changesets': story_arcs.order_by('modified', 'id')
-          },
-          {
-            'object_name': 'Universes',
-            'object_type': 'universe',
-            'changesets': universes.order_by('modified', 'id')
-          },
-          {
-            'object_name': 'Characters',
-            'object_type': 'character',
-            'changesets': characters.order_by('modified', 'id')
-          },
-          {
-            'object_name': 'Groups',
-            'object_type': 'group',
-            'changesets': groups.order_by('modified', 'id')
-          },
-          {
-            'object_name': 'Issue Skeletons',
-            'object_type': 'issue',
-            'changesets': issue_adds.order_by('modified', 'id')
-                                    .annotate(
-              country=Max('issuerevisions__series__country__id')),
-          },
-          {
-            'object_name': 'Issue Bulk Changes',
-            'object_type': 'issue',
-            'changesets': issue_bulks.order_by('state', 'modified', 'id')
-                                     .annotate(
-              country=Max('issuerevisions__series__country__id')),
-          },
-          {
-            'object_name': 'Issues',
-            'object_type': 'issue',
-            'changesets': issues.order_by('state', 'modified', 'id')
-                                .annotate(
-              country=Max('issuerevisions__series__country__id')),
-          },
-          {
-            'object_name': 'Received Awards',
-            'object_type': 'received_award',
-            'changesets': received_awards.order_by('modified', 'id')
-          },
-          {
-            'object_name': 'Creator Art Influences',
-            'object_type': 'creator_art_influence',
-            'changesets': creator_art_influences.order_by('modified',
-                                                          'id')
-                                                .annotate(
-              country=Max(
-                'creatorartinfluencerevisions__creator__birth_country__id'))
-          },
-          {
-            'object_name': 'Creator Degrees',
-            'object_type': 'creator_degree',
-            'changesets': creator_degres.order_by('modified', 'id')
-                                        .annotate(
-              country=Max(
-                'creatordegreerevisions__creator__birth_country__id'))
-          },
-          {
-            'object_name': 'Creator Memberships',
-            'object_type': 'creator_membership',
-            'changesets': creator_memberships.order_by('modified', 'id')
-                                             .annotate(
-              country=Max(
-                'creatormembershiprevisions__creator__birth_country__id'))
-          },
-          {
-            'object_name': 'Creator Non Comic Works',
-            'object_type': 'creator_non_comic_work',
-            'changesets': creator_non_comic_works.order_by('modified', 'id')
-                                                 .annotate(
-              country=Max(
-                'creatornoncomicworkrevisions__creator__birth_country__id'))
-          },
-          {
-            'object_name': 'Creator Relations',
-            'object_type': 'creator_relation',
-            'changesets': creator_relations.order_by('modified', 'id')
-                                           .annotate(
-              country=Max(
-                'creatorrelationrevisions__from_creator__birth_country__id'))
-          },
-          {
-            'object_name': 'Creator Schools',
-            'object_type': 'creator_school',
-            'changesets': creator_schools.order_by('modified', 'id')
-                                         .annotate(
-              country=Max(
-                'creatorschoolrevisions__creator__birth_country__id'))
-          },
-          {
-            'object_name': 'Series Bonds',
-            'object_type': 'series_bond',
-            'changesets': series_bonds.order_by('modified', 'id')
-                                      .annotate(
-              country=Max('seriesbondrevisions__origin__country__id')),
-          },
-          {
-            'object_name': 'Feature Relations',
-            'object_type': 'feature_relation',
-            'changesets': feature_relations.order_by('modified', 'id')
-          },
-          {
-            'object_name': 'Story Arc Relations',
-            'object_type': 'story_arc_relation',
-            'changesets': story_arc_relations.order_by('modified', 'id')
-          },
-          {
-            'object_name': 'Character Relations',
-            'object_type': 'character_relation',
-            'changesets': character_relations.order_by('modified', 'id')
-          },
-          {
-            'object_name': 'Group Relations',
-            'object_type': 'group_relation',
-            'changesets': group_relations.order_by('modified', 'id')
-          },
-          {
-            'object_name': 'Group Memberships',
-            'object_type': 'group_membership',
-            'changesets': group_memberships.order_by('modified', 'id')
-          },
-          {
-            'object_name': 'Covers',
-            'object_type': 'cover',
-            'changesets': covers.order_by('state', 'modified', 'id')
-                                .annotate(
-              country=Max('coverrevisions__issue__series__country__id')),
-          },
-          {
-            'object_name': 'Images',
-            'object_type': 'image',
-            'changesets': images.order_by('state', 'modified', 'id'),
-          },
+          section('Awards', 'award'),
+          section('Creators', 'creator',
+                  country_path='creatorrevisions__birth_country__id'),
+          section('Creator Signatures', 'creator_signature',
+                  country_path=(
+                      'creatorsignaturerevisions__creator__birth_country__id'
+                  )),
+          section('Publishers', 'publisher',
+                  country_path='publisherrevisions__country__id',
+                  prefetch=('publisherrevisions__previous_revision',
+                            'publisherrevisions__country')),
+          section('Indicia / Colophon Publishers', 'indicia_publisher',
+                  country_path='indiciapublisherrevisions__country__id'),
+          section('Brand Groups', 'brand_group', object_type='brand_groups',
+                  country_path='brandgrouprevisions__parent__country__id'),
+          section('Brand Emblems', 'brand', object_type='brands',
+                  country_path='brandrevisions__group__parent__country__id'),
+          section('Brand Uses', 'brand_use', object_type='brand_uses',
+                  country_path='branduserevisions__publisher__country__id'),
+          section('Printers', 'printer',
+                  country_path='printerrevisions__country__id',
+                  prefetch=('printerrevisions__previous_revision',
+                            'printerrevisions__country')),
+          section('Indicia Printers', 'indicia_printer',
+                  country_path='indiciaprinterrevisions__country__id'),
+          section('Series', 'series', country_path='seriesrevisions__country__id',
+                  prefetch=('seriesrevisions__series',)),
+          section('Features', 'feature'),
+          section('Feature Logos', 'feature_logo'),
+          section('Story Arcs', 'story_arc'),
+          section('Universes', 'universe'),
+          section('Characters', 'character'),
+          section('Groups', 'group'),
+          section('Issue Skeletons', 'issue_add', object_type='issue',
+                  country_path=issue_country,
+                  prefetch=('issuerevisions__issue', 'issuerevisions__series')),
+          section('Issue Bulk Changes', 'issue_bulk', object_type='issue',
+                  country_path=issue_country, state_first=True),
+          section('Issues', 'issue', extra_types=('variant_add', 'two_issues'),
+                  country_path=issue_country, state_first=True,
+                  prefetch=('issuerevisions__issue',
+                            'issuerevisions__variant_of',
+                            'issuerevisions__series',
+                            'issuerevisions__previous_revision')),
+          section('Received Awards', 'received_award'),
+          section('Creator Art Influences', 'creator_art_influence',
+                  country_path=(
+                      'creatorartinfluencerevisions__creator__birth_country__id'
+                  )),
+          section('Creator Degrees', 'creator_degree',
+                  country_path='creatordegreerevisions__creator__birth_country__id'),
+          section('Creator Memberships', 'creator_membership',
+                  country_path=(
+                      'creatormembershiprevisions__creator__birth_country__id'
+                  )),
+          section('Creator Non Comic Works', 'creator_non_comic_work',
+                  country_path=(
+                      'creatornoncomicworkrevisions__creator__birth_country__id'
+                  )),
+          section('Creator Relations', 'creator_relation',
+                  country_path=(
+                      'creatorrelationrevisions__from_creator__birth_country__id'
+                  )),
+          section('Creator Schools', 'creator_school',
+                  country_path='creatorschoolrevisions__creator__birth_country__id'),
+          section('Series Bonds', 'series_bond',
+                  country_path='seriesbondrevisions__origin__country__id'),
+          section('Feature Relations', 'feature_relation'),
+          section('Story Arc Relations', 'story_arc_relation'),
+          section('Character Relations', 'character_relation'),
+          section('Group Relations', 'group_relation'),
+          section('Group Memberships', 'group_membership'),
+          section('Covers', 'cover', state_first=True,
+                  country_path='coverrevisions__issue__series__country__id',
+                  prefetch=('coverrevisions__previous_revision',
+                            'coverrevisions__cover')),
+          section('Images', 'image', state_first=True),
         ],
       }
     )
