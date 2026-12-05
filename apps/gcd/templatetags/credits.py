@@ -433,9 +433,10 @@ def show_bare_creator_credits(context, story, credit_type, show_sources=False,
         preview = context.get('preview')
         if request.user.is_authenticated and not preview and \
            request.user.indexer.cover_letterer_creator_only:
-            if (story.letters == 'typeset' or story.letters == '?') and not\
-              story.active_credits.filter(credit_type_id=CREDIT_TYPES[
-                                                         'letters']):
+            # credits.all(), so that credits loaded with the story serve it
+            if (story.letters == 'typeset' or story.letters == '?') and \
+               not any(credit.credit_type_id == CREDIT_TYPES['letters'] and
+                       not credit.deleted for credit in story.credits.all()):
                 return ''
     if list_grid == 'grid':
         return getattr(story, credit_type)

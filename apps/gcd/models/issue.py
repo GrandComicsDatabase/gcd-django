@@ -285,13 +285,22 @@ class Issue(GcdData):
         return self.code_number.filter(deleted=False)
 
     def get_cover_sequence(self):
+        """
+        Return the first active cover sequence of the issue, for a variant
+        without its own cover that of its base issue, or None. A table that
+        prefetched the cover sequences as cover_sequence_list reads them
+        from there.
+        """
         if not self.variant_of or self.variant_cover_status == 3:
-            cover = self.active_stories().filter(type=STORY_TYPES['cover'])\
-                        .prefetch_related('credits__creator__creator')
+            issue = self
         else:
-            cover = self.variant_of.active_stories()\
-                        .filter(type=STORY_TYPES['cover'])\
-                        .prefetch_related('credits__creator__creator')
+            issue = self.variant_of
+        if hasattr(issue, 'cover_sequence_list'):
+            cover = issue.cover_sequence_list
+        else:
+            cover = issue.active_stories()\
+                         .filter(type=STORY_TYPES['cover'])\
+                         .prefetch_related('credits__creator__creator')
         if cover:
             return cover[0]
         else:
@@ -326,7 +335,13 @@ class Issue(GcdData):
         return cover_story, stories
 
     def _active_covers(self):
+        """
+        Return the covers of the issue that are not deleted. A table that
+        prefetched them as active_covers_list reads them from there.
+        """
         if self.can_have_cover():
+            if hasattr(self, 'active_covers_list'):
+                return self.active_covers_list
             return self.cover_set.exclude(deleted=True)
         else:
             return self.cover_set.none()
