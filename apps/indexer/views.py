@@ -29,6 +29,7 @@ from django.contrib.auth import update_session_auth_hash
 from django.utils.safestring import mark_safe
 from django.utils.html import conditional_escape as esc
 from django.utils.translation import gettext as _
+from django.views.decorators.debug import sensitive_post_parameters
 
 from django_contact_form.views import ContactFormView
 
@@ -36,7 +37,6 @@ from apps.indexer.models import Indexer, Error
 from apps.indexer.forms import ProfileForm, RegistrationForm, \
                                LongUsernameAuthenticationForm
 
-from apps.oi import states
 from apps.mycomics.models import Collector
 
 from .forms import UserContactForm
@@ -131,6 +131,7 @@ def error_view(request, error_text=''):
     return render(request, 'indexer/error.html', {'error_text': error_text})
 
 
+@sensitive_post_parameters('password')
 def login(request, template_name, landing_view='default_profile'):
     """
     Do some pre-checking before handing off to the standard login view.
@@ -203,6 +204,7 @@ def logout(request):
                         'Cannot logout because you are not logged in.')
 
 
+@sensitive_post_parameters('password', 'confirm_password')
 def register(request):
     """
     Handle the registration form.
@@ -517,6 +519,8 @@ thanks,
           'this was done in error.')
 
 
+@sensitive_post_parameters('old_password', 'new_password',
+                           'confirm_new_password')
 def profile(request, user_id=None, edit=False):
     """
     View method to display (with this method) or edit (using the
@@ -656,13 +660,14 @@ def mentor(request, user_id):
 
     user = get_object_or_404(User, id=user_id)
     indexer = user.indexer
-    # One statement, so that of two editors only one becomes the mentor.
+    # One statement, so that of two editors only one becomes the mentor,
+    # and only of an indexer who is still new.
     if request.method == 'POST' and Indexer.objects.filter(
+      is_new=True,
       id=indexer.id, mentor__isnull=True).update(mentor=request.user):
-        pending = user.changesets.filter(state=states.PENDING)
-        indexer.assign_pending_changes(request.user)
+        assigned = indexer.assign_pending_changes(request.user)
 
-        if pending.count():
+        if assigned:
             return HttpResponseRedirect(urlresolvers.reverse('reviewing'))
 
         # I kinda assume the HTTP_REFERER is always present, but just in case
@@ -670,7 +675,7 @@ def mentor(request, user_id):
             return HttpResponseRedirect(request.META['HTTP_REFERER'])
 
     indexer.refresh_from_db()
-    return render(request, 'indexer/mentor.html', {'user': user,
+    return render(request, 'indexer/mentor.html', {'profile_user': user,
                                                    'indexer': indexer})
 
 
