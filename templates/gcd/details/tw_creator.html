@@ -20,9 +20,11 @@
     <td class="align-top">
       <div class="w-[100px] sm:w-[150px] sm:min-w-[150px]">
         {% if creator.portrait %}
-        <a href="/changeset/{{ creator.portrait.approved_changesets.0.id}}/compare/"><img
+        {% with portrait_change=creator.portrait.approved_changesets.0 %}
+        <a href="/changeset/{{ portrait_change.id }}/compare/"><img
           class="border-2 rounded-full" src="{{ creator.get_portrait_url }}"
           alt="Change of the portrait"></a>
+        {% endwith %}
         {% else %}
         <img class="border-2 rounded-full" src="{{ creator.get_portrait_url }}"
           alt="">
