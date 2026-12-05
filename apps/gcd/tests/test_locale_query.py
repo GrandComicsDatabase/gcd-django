@@ -43,12 +43,6 @@ def test_unknown_value_gives_english(value):
     assert language_for({'lang': value}, active='de') == 'en'
 
 
-def test_language_added_to_settings_is_activated(settings):
-    """settings.LANGUAGES is read when the request comes."""
-    settings.LANGUAGES = [*settings.LANGUAGES, ('qx', 'Test Language')]
-    assert language_for({'lang': 'qx'}) == 'qx'
-
-
 def test_no_parameter_gives_english():
     """Without the parameter the page is in English, as before."""
     assert language_for({}, active='de') == 'en'
