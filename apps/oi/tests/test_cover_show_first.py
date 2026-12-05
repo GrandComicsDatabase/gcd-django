@@ -105,6 +105,23 @@ def test_issue_page_shows_the_chosen_cover_first(client, settings,
 
 
 @pytest.mark.django_db
+def test_series_overview_shows_the_chosen_cover(client, settings,
+                                                any_added_issue,
+                                                any_country):
+    """The series overview table, which loads the covers of its rows
+    together, shows the chosen cover and not the first uploaded."""
+    settings.FAKE_IMAGES = False
+    first, second = _two_covers(any_added_issue)
+    editor = _user('editor', any_country, editor=True)
+    _show_first(client, editor, any_added_issue, second.id)
+
+    page = client.get(reverse('series_overview', kwargs={
+      'series_id': any_added_issue.series_id})).content.decode()
+
+    assert page.index('/%d.jpg' % second.id) < page.index('/%d.jpg' % first.id)
+
+
+@pytest.mark.django_db
 def test_api_cover_of_the_issue_is_the_chosen_one(client, any_added_issue,
                                                   any_country):
     """The cover of an issue in API v1 is the cover shown first."""
@@ -187,7 +204,7 @@ def test_button_only_under_the_covers_after_the_first(client,
                                   kwargs={'issue_id': any_added_issue.id}))
 
     page = response.content.decode()
-    assert page.count('value="Show first"') == 1
+    assert page.count('value="Show First"') == 1
     assert 'name="first" value="%d"' % second.id in page
     assert 'name="first" value="%d"' % first.id not in page
 
