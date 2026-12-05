@@ -6,6 +6,9 @@
 # some misbehaved spiders out there that go _way_ too fast. If you're
 # irresponsible, your access to the site may be blocked.
 #
+# For bulk use, please do not crawl: the whole database can be downloaded
+# as a data dump from https://www.comics.org/download/ after logging in.
+#
 
 # Crawlers that are kind enough to obey, but which we'd rather not have
 # unless they're feeding search engines.
@@ -118,9 +121,6 @@ Disallow: /
 User-agent: WebReaper
 Disallow: /
 
-User-agent: msnbot
-Crawl-delay: 1
-
 #User-agent: bingbot
 #Crawl-delay: 1
 
@@ -150,19 +150,71 @@ Disallow: /issue/revision/
 Disallow: /reprint/revision/
 Disallow: /story/revision/
 Disallow: /*history/
-Disallow: /cover/1/
-Disallow: /cover/2/
 ## expensive searches
 Disallow: /character/name/
 Disallow: /credit/name/
 Disallow: /search/advanced/process/
 Disallow: /search/advanced/process/csv/
+Disallow: /search/
+Disallow: /searchNew/
+Disallow: /*/search/
+Disallow: /award/name/
+Disallow: /barcode/
+Disallow: /brand/name/
+Disallow: /brand_emblem/name/
+Disallow: /brand_group/name/
+Disallow: /colorist/name/
+Disallow: /creator/name/
+Disallow: /creator_art_influence/name/
+Disallow: /creator_membership/name/
+Disallow: /creator_non_comic_work/name/
+Disallow: /editor/name/
+Disallow: /feature/name/
+Disallow: /group/name/
+Disallow: /indicia_publisher/name/
+Disallow: /inker/name/
+Disallow: /isbn/
+Disallow: /job_number/
+Disallow: /keyword/name/
+Disallow: /letterer/name/
+Disallow: /penciller/name/
+Disallow: /printer/name/
+Disallow: /publisher/name/
+Disallow: /received_award/name/
+Disallow: /series/name/
+Disallow: /story/name/
+Disallow: /story_arc/name/
+Disallow: /story_by_character/
+Disallow: /story_by_feature/
+Disallow: /universe/name/
+Disallow: /writer/name/
+## programs use the API, crawlers the pages
+Disallow: /api/
+## the same pages for another day, order, layout, language or page
+Disallow: /daily_covers/*/
+Disallow: /daily_changes/*/
+Disallow: /daily_creators/offset/
+Disallow: /on_sale_weekly/*/week/
+Disallow: /on_sale_monthly/*/month/
+Disallow: /*?sort=
+Disallow: /*&sort=
+Disallow: /*?display=
+Disallow: /*&display=
+Disallow: /*?lang=
+Disallow: /*&lang=
+Disallow: /*?page=
+Disallow: /*&page=
 ## data withheld from search sites by individual requests
 Disallow: /issue/711094/
 Disallow: /issue/213575/
 
-# Sitemap: https://www.comics.org/sitemap.xml
+Sitemap: https://www.comics.org/sitemap.xml
 
-User-agent: Yandex
-Crawl-delay: 1 # sets a 1 second time-out
+# Crawlers that collect pages to train language models.
+User-agent: GPTBot
+User-agent: ClaudeBot
+User-agent: Google-Extended
+User-agent: Applebot-Extended
+User-agent: meta-externalagent
+Disallow: /
 
