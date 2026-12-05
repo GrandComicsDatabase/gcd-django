@@ -11,7 +11,8 @@ Bulk change: {{ heading }}
 {% if reverts %}
 <p>
 Reverts
-<a href="{% url 'compare' id=reverts.change %}">change {{ reverts.change }}</a>:
+<a href="{% url 'compare' id=reverts.change %}">change
+{{ reverts.change }}</a>:
 {{ reverts.part }} {{ reverts.verb }} back to the values before it.
 </p>
   {% if reverts.left %}
