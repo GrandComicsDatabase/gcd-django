@@ -35,7 +35,7 @@ from apps.gcd.models.story import NO_FEATURE_TYPES, NO_GENRE_TYPES
 from .custom_layout_object import Formset, FormsetTabHolder
 from .support import (
     _get_comments_form_field, _set_help_labels, _clean_keywords,
-    _strip_list,
+    _strip_list, _set_title_case_button,
     combine_reverse_relations, GENERIC_ERROR_MESSAGE, NO_CREATOR_CREDIT_HELP,
     KEYWORDS_HELP, BaseForm, SEQUENCE_HELP_LINKS, CREDIT_NAME_LABEL,
     BIBLIOGRAPHIC_ENTRY_HELP_LINKS, KeywordBaseForm,
@@ -85,6 +85,25 @@ def _genre_choices(language=None, additional_genres=None):
           'class': 'overflow-y-auto max-h-60 border border-gray-400 '
                    'px-1 inline-block rounded'}),
         choices=choices)
+
+
+def non_comics_sequence_types(series, issue):
+    """
+    Return the sequence types offered for a new sequence in the issue of a
+    series which is not a comics publication.
+    """
+    sequence_filter = ['comic story', 'photo story', 'cartoon',
+                       'cover reprint (on interior page)',
+                       'comics-form advertising',
+                       'preview (from the publisher)']
+    if series.has_about_comics is True:
+        sequence_filter.append('about comics')
+        if issue.is_indexed == INDEXED['full']:
+            sequence_filter.extend(['cover',
+                                    'illustration'])
+        elif issue.is_indexed >= INDEXED['ten_percent']:
+            sequence_filter.extend(['cover',])
+    return StoryType.objects.filter(name__in=sequence_filter)
 
 
 def get_story_revision_form(revision=None, user=None,
@@ -140,18 +159,7 @@ def get_story_revision_form(revision=None, user=None,
             current_type_not_allowed_id = revision.type.id
             queryset = queryset | StoryType.objects.filter(id=revision.type.id)
     elif not is_comics_publication:
-        sequence_filter = ['comic story', 'photo story', 'cartoon',
-                           'cover reprint (on interior page)',
-                           'comics-form advertising',
-                           'preview (from the publisher)']
-        if has_about_comics is True:
-            sequence_filter.append('about comics')
-            if issue.is_indexed == INDEXED['full']:
-                sequence_filter.extend(['cover',
-                                        'illustration'])
-            elif issue.is_indexed >= INDEXED['ten_percent']:
-                sequence_filter.extend(['cover',])
-        queryset = StoryType.objects.filter(name__in=sequence_filter)
+        queryset = non_comics_sequence_types(series, issue)
         # an added story can have a different type, do not overwrite
         if revision and revision.type not in queryset:
             current_type_not_allowed_id = revision.type.id
@@ -180,6 +188,7 @@ def get_story_revision_form(revision=None, user=None,
         def __init__(self, *args, **kwargs):
             kwargs['user'] = user
             super(RuntimeStoryRevisionForm, self).__init__(*args, **kwargs)
+            _set_title_case_button(self, language)
             if revision and revision.feature != '':
                 self.fields['feature'].label = \
                   '<btn class="btn-blue-editing inline">' \
@@ -692,6 +701,9 @@ class StoryRevisionForm(KeywordBaseForm):
             'keywords':
                 KEYWORDS_HELP,
         }
+
+    class Media:
+        js = ('js/oi/title_case.js',)
 
     def __init__(self, *args, **kwargs):
         """
@@ -1333,15 +1345,18 @@ class StoryRevisionForm(KeywordBaseForm):
                                                                    '14']:
                         seq_type_found = True
 
+            # the tabbed view opens the tab of the fields named for an error
             if cd['type'].id in NON_OPTIONAL_TYPES:
                 if not cd['no_%s' % seq_type] and cd[seq_type] == "" \
                    and not seq_type_found:
+                    self.form_error_fields = [seq_type, 'no_%s' % seq_type]
                     raise forms.ValidationError(
                         ['%s field or No %s checkbox must be filled in.' %
                          (seq_type.capitalize(), seq_type.capitalize())])
 
             if cd['no_%s' % seq_type] and (cd[seq_type] != "" or
                                            seq_type_found):
+                self.form_error_fields = [seq_type, 'no_%s' % seq_type]
                 raise forms.ValidationError(
                     ['%s field and No %s checkbox cannot both be filled in.' %
                      (seq_type.capitalize(), seq_type.capitalize())])
