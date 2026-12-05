@@ -404,6 +404,21 @@ def get_character_relation_revision_form(revision=None, user=None):
         choices = combine_reverse_relations(choices, additional_choices)
         relation_type = forms.ChoiceField(choices=choices)
 
+        def __init__(self, *args, **kwargs):
+            """Leave the language of Character A out of the language box.
+
+            Character B is in another language only for "republished as"
+            and "originally published as", the relations the box is for.
+            Nothing is chosen for the user: with another relation type a
+            chosen language would leave Character B empty.
+            """
+            super(RuntimeCharacterRelationRevisionForm,
+                  self).__init__(*args, **kwargs)
+            language = self['language_code'].value()
+            if language:
+                field = self.fields['to_character_language']
+                field.queryset = field.queryset.exclude(code=language)
+
         def as_table(self):
             # if not user or user.indexer.show_wiki_links:
             # _set_help_labels(self, CREATOR_RELATION_HELP_LINKS)
@@ -419,6 +434,9 @@ class CharacterRelationRevisionForm(forms.ModelForm):
         # help_texts = FEATURE_RELATION_HELP_TEXTS
         labels = {'relation_type': 'Relation', }
 
+    field_order = ['from_character', 'relation_type', 'to_character_language',
+                   'to_character']
+
     from_character = forms.ModelChoiceField(
         queryset=Character.objects.filter(deleted=False),
         widget=autocomplete.ModelSelect2(url='character_autocomplete',
@@ -426,11 +444,26 @@ class CharacterRelationRevisionForm(forms.ModelForm):
         label='Character A'
     )
 
+    # only narrows the list of Character B, it is not saved
+    to_character_language = forms.ModelChoiceField(
+        queryset=Language.objects.filter(
+          id__in=Character.objects.filter(deleted=False).values('language')),
+        to_field_name='code',
+        required=False,
+        empty_label='All languages',
+        label='Language of B',
+        help_text='For "republished as" and "originally published as", '
+                  'Character B lists only the characters of this language.'
+    )
+
     to_character = forms.ModelChoiceField(
         queryset=Character.objects.filter(deleted=False),
         widget=autocomplete.ModelSelect2(url='character_autocomplete',
                                          forward=['language_code',
-                                                  'relation_type'],
+                                                  'relation_type',
+                                                  forward.Field(
+                                                    'to_character_language',
+                                                    'language')],
                                          attrs={'style': 'min-width: 45em'}),
         label='Character B'
     )
