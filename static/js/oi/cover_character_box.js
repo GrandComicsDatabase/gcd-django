@@ -83,7 +83,8 @@
         const angle = ([tl, tr]) => Math.round(
             Math.atan2(tr[1] - tl[1], tr[0] - tl[0]) * 180 / Math.PI);
         // Centre and sides of a row, null if not marked.  The box last written
-        // is kept while the fields hold it, so turning adds no rounding errors.
+        // is kept while the fields hold it, so turning adds no rounding
+        // errors.
         const box = row => {
             const points = corners(row);
             if (!points) return null;
@@ -120,8 +121,9 @@
             if (first) make(layer, 'circle', {cx: first.x, cy: first.y,
                                               r: 120, fill: 'currentColor'});
         };
-        // Show the cover turned back by theta, in the box around it; the slider
-        // gives that turn on screen, from 180 to the left to 180 to the right
+        // Show the cover turned back by theta, in the box around it; the
+        // slider gives that turn on screen, from 180 to the left to 180
+        // to the right
         const turn = degrees => {
             theta = Number(degrees);
             cos = Math.cos(theta * Math.PI / 180);
@@ -153,8 +155,8 @@
             current.kept = fields(current);
             draw();
         };
-        // A marked row brings its angle, a new one keeps the current angle; the
-        // chosen row is in bold and named above the cover
+        // A marked row brings its angle, a new one keeps the current
+        // angle; the chosen row is in bold and named above the cover
         const select = row => {
             current = row;
             first = null;
@@ -201,7 +203,8 @@
             span(from, point(event));
         });
         // A tap marks the first of two opposite corners; a pinch zoom cancels,
-        // and so does a second finger, which may come after the first has moved
+        // and so does a second finger, which may come after the first has
+        // moved
         const stop = event => {
             if (from && (event.type === 'pointercancel' || !event.isPrimary)) {
                 current.inputs.forEach((input, i) => {
@@ -239,7 +242,8 @@
         // Clear takes the box off the chosen row and puts the cover straight;
         // a saved box needs Remove as well, an empty row changes nothing on
         // saving.
-        root.querySelector('[data-box-clear]').addEventListener('click', () => {
+        const clearButton = root.querySelector('[data-box-clear]');
+        clearButton.addEventListener('click', () => {
             if (!current) return;
             current.inputs.forEach(input => { input.value = ''; });
             current.remove.checked = current.saved;

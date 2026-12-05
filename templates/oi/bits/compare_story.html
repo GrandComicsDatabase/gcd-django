@@ -26,12 +26,13 @@
     <th> Cut-out after </th>
   </tr>
     {% for after in revision.cover_box_revisions %}
-      {% with before=after.previous appearance=after.story_character_revision %}
+      {% with before=after.previous %}
+      {% with appearance=after.story_character_revision %}
       {% with name=appearance.character %}
   <tr class="align-top border flex flex-col sm:table-row [&>td]:px-1
-             {% if after.is_removed %}deleted
-             {% elif not before %}added
-             {% elif after.is_changed %}comparison_highlight{% endif %}">
+            {% if after.is_removed %}deleted
+            {% elif not before %}added
+            {% elif after.is_changed %}comparison_highlight{% endif %}">
     <td> {{ forloop.counter }} </td>
     <td> {{ name.character.object_markdown_name }}
       {% if name.name != name.character.name %} - {{ name.name }}{% endif %}
@@ -52,6 +53,7 @@
       {% endif %}
     </td>
   </tr>
+      {% endwith %}
       {% endwith %}
       {% endwith %}
     {% endfor %}
