@@ -1,6 +1,6 @@
 {% extends "gcd/search/tw_generic_list_sortable.html" %}
 
-{% block title %}GCD :: {{ preview_target }} search results{% endblock %}
+{% block title %}GCD :: Query Preview results ({{ preview_target }}){% endblock %}
 
 {% block refine_search %}
   <section id="search_terms" class="mb-4 space-y-2" aria-labelledby="preview-search-summary">
@@ -23,7 +23,7 @@
     </p>
     <p class="flex flex-wrap gap-4">
       <a class="underline" href="{{ preview_edit_url }}">Edit search</a>
-      <a class="underline" href="{{ preview_classic_url }}">Open in Classic Advanced Query</a>
+      <a class="underline" href="{{ preview_classic_url }}">Open in Advanced Query</a>
     </p>
   </section>
 {% endblock %}

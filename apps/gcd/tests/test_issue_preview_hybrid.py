@@ -1,5 +1,8 @@
 """Regression checks for the Issue preview's bounded broad-search path."""
 
+import re
+from html import unescape
+
 import pytest
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import AnonymousUser
@@ -13,7 +16,7 @@ from apps.gcd.models.creator import Creator, CreatorNameDetail
 from apps.gcd.models.story import CREDIT_TYPES
 from apps.gcd.tests.test_advanced_search_preview import (
     CLASSIC_RESULTS, PREVIEW, PREVIEW_RESULTS, SERIES, STORY_ROLES,
-    make_issue, result_ids, series, story_matching_catalog,
+    make_issue, query_url, result_ids, series, story_matching_catalog,
 )
 from apps.gcd.views import search, search_preview
 from apps.indexer.models import Indexer
@@ -269,19 +272,26 @@ def test_issue_display_limit_is_separate_from_credit_probe_limit(
 
         monkeypatch.setattr(search, 'generic_sortable_list', unexpected_table)
 
-    response = client.get(reverse(PREVIEW_ROUTE), EXACT_PAIR | {
-        'order1': 'series', 'sort': 'issue',
-    })
+    filters = EXACT_PAIR | {'order1': 'series', 'sort': 'issue'}
+    response = client.get(reverse(PREVIEW_ROUTE), filters)
 
     if limit == 2:
         assert result_ids(response, PREVIEW_RESULTS, 2) == [
             first.pk, second.pk,
         ]
     else:
-        assert response.status_code == 200
-        assert b'limit the search range' in response.content
-        assert b'Return to Advanced Query</a>' in response.content
-        assert reverse('advanced_search_preview').encode() in response.content
-        assert (
-            'table' not in response.context and 'page' not in response.context
-        )
+        classic = client.get(reverse(CLASSIC_ROUTE), filters | {'page': '2'})
+        for result, label, route in (
+            (response, 'Query Preview', 'advanced_search_preview'),
+            (classic, 'Advanced Query', 'advanced_search'),
+        ):
+            assert result.status_code == 200
+            assert 'table' not in result.context
+            assert 'page' not in result.context
+            html = result.content.decode(result.charset)
+            assert 'limit the search range' in html
+            link = re.search(rf'href="([^"]+)">Return to {label}</a>', html)
+            assert link
+            assert query_url(unescape(link[1]), route) == {
+                key: [value] for key, value in filters.items() if value
+            }

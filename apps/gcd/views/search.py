@@ -1765,12 +1765,17 @@ def process_advanced(request, export_csv=False, *, preview=False):
     total_results = (_advanced_result_count(items, target)
                      if known_count is None else known_count)
     if total_results > search_preview.ISSUE_RESULT_LIMIT:
+        if preview:
+            return_url = urlresolvers.reverse('advanced_search_preview')
+            return_label = 'Query Preview'
+        else:
+            return_url = urlresolvers.reverse(advanced_search)
+            return_label = 'Advanced Query'
         return render_error(
           request,
           'More than 50,000 results, please limit the search range. '
-          '<a href="%s?%s">Return to Advanced Query</a>' % (
-            (urlresolvers.reverse('advanced_search_preview') if preview
-             else urlresolvers.reverse(advanced_search)), query_string),
+          '<a href="%s?%s">Return to %s</a>' % (
+            return_url, query_string, return_label),
           redirect=False, is_safe=True)
 
     heading = mark_safe('matching your <a href="#search_terms">query</a>')

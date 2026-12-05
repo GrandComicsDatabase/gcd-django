@@ -85,10 +85,11 @@ def test_classic_preview_link_starts_a_fresh_search(client):
     assert classic.status_code == 200
     assert classic.context['form']['series'].value() == SERIES
     html = classic.content.decode(classic.charset)
-    assert 'The preview currently supports Issues and Stories.' in html
+    assert 'Advanced Query' in html.split('</title>', 1)[0]
+    assert 'It currently supports Issues and Stories.' in html
     link = re.search(
         r'<a\b[^>]*\bhref="([^"]+)"[^>]*>\s*'
-        r'Try the new Advanced Query \(preview\)\s*</a>', html)
+        r'Try Query Preview\s*</a>', html)
     assert link
     assert link[1] == reverse('advanced_search_preview')
 
@@ -107,9 +108,9 @@ def test_preview_links_to_matching_and_limitations_guide(client, target):
     response = client.get(
         reverse('advanced_search_preview'), {'target': target})
     assert response.status_code == 200
-    assert b'Advanced Query preview</title>' in response.content
-    assert b'Advanced Query preview</h1>' in response.content
-    assert b'Open Classic Advanced Query</a>' in response.content
+    assert b'Query Preview</title>' in response.content
+    assert b'Query Preview</h1>' in response.content
+    assert b'Open Advanced Query</a>' in response.content
     assert b'href="#preview-search-help"' in response.content
     assert b'id="preview-search-help"' in response.content
     assert b'Creator credits and same-story matching' in response.content
@@ -190,7 +191,8 @@ def test_issue_preview_matches_classic_and_preserves_edit_state(
 
     expected = [second.pk, first.pk]
     assert result_ids(preview, PREVIEW_RESULTS, 2) == expected
-    assert b'Open in Classic Advanced Query</a>' in preview.content
+    assert b'Query Preview results (Issues)</title>' in preview.content
+    assert b'Open in Advanced Query</a>' in preview.content
     assert result_ids(classic, CLASSIC_RESULTS, 2) == expected
     assert PREVIEW_RESULTS not in [item.name for item in classic.templates]
     edit_url = preview.context['preview_edit_url']
