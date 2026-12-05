@@ -616,3 +616,32 @@ def test_issues_to_migrate(client, message_files, catalog, tr):
 
     assert missing == []
     assert 'with content to migrate' not in _text(none)
+
+
+@pytest.mark.django_db
+def test_issue_counts_link_to_their_issues(client, catalog):
+    """
+    The issue count of each brand and indicia publisher of the series page
+    links to the Advanced Query for those issues: the address holds no
+    white space, and the query finds as many issues as the count says.
+    """
+    search = reverse('process_advanced_search')
+    base = (search + '?target=issue&method=iexact&logic=False'
+            '&order1=series&order2=date&order3='
+            '&pub_name=Test%20Publisher&series=Test%20Series'
+            '&issue_count=4&series_year_began=1990')
+    expected = [(base + '&brand_emblem=Test%20Brand', 1),
+                (base + '&brand_emblem=[IS_NONE]', 1),
+                (base + '&brand_emblem=[IS_EMPTY]', 2),
+                (base + '&indicia_publisher=Test%20Indicia%20Publisher', 2),
+                (base + '&indicia_publisher=[IS_EMPTY]', 2)]
+
+    page = client.get(_url('show_series', catalog['main'])).content.decode()
+    links = [html.unescape(href) for href in
+             re.findall('href="(%s[^"]*)"' % search, page)]
+
+    assert links == [link for link, count in expected]
+    for link, count in expected:
+        response = client.get(link)
+        assert response.status_code == 200
+        assert response.context['page'].paginator.count == count, link

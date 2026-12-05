@@ -139,32 +139,21 @@
           <div class="md:columns-2">
             <h3>{% trans "Publisher's Brands:" %}</h3>
             <ul class="break-inside-avoid-column columns-1 object-page-link-list">
+      {% with search=series.issue_search_url %}
       {% for brand in series.ordered_brands %}
               <li> {{ brand|absolute_url }}
-                (<a href="{% url "process_advanced_search" %}?target=issue
-                  &amp;method=iexact&amp;logic=False&amp;order1=series
-                  &amp;order2=date&amp;order3=
-                  &amp;pub_name={{ series.publisher.name|urlencode }}
-                  &amp;series={{ series.name|urlencode }}
-                  &amp;brand_emblem={{ brand|urlencode }}
-                  &amp;issue_count={{ series.issue_count }}
-                  &amp;series_year_began={{ series.year_began }}
-                ">{% blocktrans trimmed count counter=brand.used_issue_count %}
+              {% with n=brand.used_issue_count name=brand|urlencode %}
+                (<a href="{{ search }}&amp;brand_emblem={{ name }}"
+                  >{% blocktrans trimmed count counter=n %}
                   {{ counter }} issue{% plural %}{{ counter }} issues
                 {% endblocktrans %}</a>)
+              {% endwith %}
       {% endfor %}
       {% if brand_counts.no_brand %}
               <li> {% trans "no publisher's brand" %}
               {% with n=brand_counts.no_brand %}
-                (<a href="{% url "process_advanced_search" %}?target=issue
-                  &amp;method=iexact&amp;logic=False&amp;order1=series
-                  &amp;order2=date&amp;order3=
-                  &amp;pub_name={{ series.publisher.name|urlencode }}
-                  &amp;series={{ series.name|urlencode }}
-                  &amp;brand_emblem={{ is_none }}
-                  &amp;issue_count={{ series.issue_count }}
-                  &amp;series_year_began={{ series.year_began }}
-                  ">{% blocktrans trimmed count counter=n %}
+                (<a href="{{ search }}&amp;brand_emblem={{ is_none }}"
+                  >{% blocktrans trimmed count counter=n %}
                   {{ counter }} issue{% plural %}{{ counter }} issues
                 {% endblocktrans %}</a>)
               {% endwith %}
@@ -172,19 +161,13 @@
       {% if brand_counts.unknown %}
               <li> {% trans "without publisher's brand data" %}
               {% with n=brand_counts.unknown %}
-                (<a href="{% url "process_advanced_search" %}?target=issue
-                  &amp;method=iexact&amp;logic=False&amp;order1=series
-                  &amp;order2=date&amp;order3=
-                  &amp;pub_name={{ series.publisher.name|urlencode }}
-                  &amp;series={{ series.name|urlencode }}
-                  &amp;brand_emblem={{ is_empty }}
-                  &amp;issue_count={{ series.issue_count }}
-                  &amp;series_year_began={{ series.year_began }}
-                  ">{% blocktrans trimmed count counter=n %}
+                (<a href="{{ search }}&amp;brand_emblem={{ is_empty }}"
+                  >{% blocktrans trimmed count counter=n %}
                   {{ counter }} issue{% plural %}{{ counter }} issues
                 {% endblocktrans %}</a>)
               {% endwith %}
       {% endif %}
+      {% endwith %}
             </ul>
     {% endif %}
   {% endwith %}
@@ -192,37 +175,27 @@
             <div class="break-inside-avoid-column">
               <h3>{% trans "Indicia Publishers:" %}</h3>
               <ul class="object-page-link-list columns-1">
+  {% with search=series.issue_search_url %}
   {% for ip in series.ordered_indicia_publishers %}
                 <li> {{ ip|absolute_url }}
-                (<a href="{% url "process_advanced_search" %}?target=issue
-                  &amp;method=iexact&amp;logic=False&amp;order1=series
-                  &amp;order2=date&amp;order3=
-                  &amp;pub_name={{ series.publisher.name|urlencode }}
-                  &amp;series={{ series.name|urlencode }}
-                  &amp;indicia_publisher={{ ip|urlencode }}
-                  &amp;issue_count={{ series.issue_count }}
-                  &amp;series_year_began={{ series.year_began }}
-                  ">{% blocktrans trimmed count counter=ip.used_issue_count %}
+                {% with n=ip.used_issue_count name=ip|urlencode %}
+                (<a href="{{ search }}&amp;indicia_publisher={{ name }}"
+                  >{% blocktrans trimmed count counter=n %}
                   {{ counter }} issue{% plural %}{{ counter }} issues
                 {% endblocktrans %}</a>)
+                {% endwith %}
   {% endfor %}
   {% with indicia_publisher_counts=series.indicia_publisher_info_counts %}
     {% if indicia_publisher_counts.unknown %}
                 <li> {% trans "without indicia publisher data" %}
                 {% with n=indicia_publisher_counts.unknown %}
-                (<a href="{% url "process_advanced_search" %}?target=issue
-                  &amp;method=iexact&amp;logic=False&amp;order1=series
-                  &amp;order2=date&amp;order3=
-                  &amp;pub_name={{ series.publisher.name|urlencode }}
-                  &amp;series={{ series.name|urlencode }}
-                  &amp;indicia_publisher={{ is_empty }}
-                  &amp;issue_count={{ series.issue_count }}
-                  &amp;series_year_began={{ series.year_began }}
-                  ">{% blocktrans trimmed count counter=n %}
+                (<a href="{{ search }}&amp;indicia_publisher={{ is_empty }}"
+                  >{% blocktrans trimmed count counter=n %}
                   {{ counter }} issue{% plural %}{{ counter }} issues
                 {% endblocktrans %}</a>)
                 {% endwith %}
     {% endif %}
+  {% endwith %}
   {% endwith %}
               </ul>
             </div>

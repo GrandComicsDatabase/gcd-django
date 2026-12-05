@@ -5,7 +5,7 @@ from django.contrib.contenttypes.fields import GenericRelation
 import django.urls as urlresolvers
 from django.db.models import Count, Case, When, F, Q, OuterRef, Subquery
 from django.db.models.functions import Cast, Coalesce, Substr
-from django.template.defaultfilters import pluralize
+from django.template.defaultfilters import pluralize, urlencode
 from django.utils.safestring import mark_safe
 from django.utils.html import conditional_escape as esc, format_html
 from django.utils.functional import cached_property
@@ -306,6 +306,21 @@ class Series(GcdData):
             'unknown': self.active_issues()
                            .filter(indicia_publisher__isnull=True).count(),
         }
+
+    def issue_search_url(self):
+        """
+        The address of the Advanced Query for the issues of the series. The
+        series page adds a brand emblem or an indicia publisher to it, for
+        the link of the issue count next to each.
+        """
+        return '%s?%s' % (
+          urlresolvers.reverse('process_advanced_search'), '&'.join((
+            'target=issue', 'method=iexact', 'logic=False', 'order1=series',
+            'order2=date', 'order3=',
+            'pub_name=' + urlencode(self.publisher.name),
+            'series=' + urlencode(self.name),
+            'issue_count=%s' % self.issue_count,
+            'series_year_began=%s' % self.year_began)))
 
     def get_ongoing_reservation(self):
         """
