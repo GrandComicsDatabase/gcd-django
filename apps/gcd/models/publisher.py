@@ -316,10 +316,8 @@ class Brand(BasePublisher):
         """
         if hasattr(self, 'emblem_images'):
             images = self.emblem_images
-        else:
-            images = self.image_resources.filter(type__id=3,
-                                                 deleted=False)[:1]
-        return images[0] if images else None
+            return images[0] if images else None
+        return self.image_resources.filter(type__id=3, deleted=False).first()
 
     def has_dependents(self):
         return bool(self.issue_count or
