@@ -132,31 +132,6 @@ class CreatorNameDetail(GcdData):
     in_script = models.ForeignKey(Script, on_delete=models.CASCADE,
                                   default=Script.LATIN_PK)
 
-    @staticmethod
-    def relations_for_credit():
-        """
-        Return the relations that are not deleted, with the creator each
-        leads to and the names of that creator that are not deleted, as
-        display_credit shows them for a ghost, house, joint or studio
-        name. CoverIssueStoryTable loads them with the credits of its rows.
-        """
-        return CreatorRelation.objects.filter(deleted=False)\
-            .select_related('to_creator')\
-            .prefetch_related(Prefetch(
-              'to_creator__creator_names',
-              queryset=CreatorNameDetail.objects.filter(deleted=False),
-              to_attr='active_name_list'))
-
-    def _active_relation(self):
-        """
-        Return the relation of this name that is not deleted, or None, for
-        display_credit. A table that prefetched the relations as
-        active_relations reads it from there.
-        """
-        if hasattr(self, 'active_relations'):
-            return next(iter(self.active_relations), None)
-        return self.relations_for_credit().filter(creator_name=self).first()
-
     def display_credit(self, credit, url=True, compare=False, search=False,
                        show_sources=False):
         """
@@ -376,6 +351,31 @@ class CreatorNameDetail(GcdData):
             credit_text += compare_info
 
         return mark_safe(credit_text)
+
+    @staticmethod
+    def relations_for_credit():
+        """
+        Return the relations that are not deleted, with the creator each
+        leads to and the names of that creator that are not deleted, as
+        display_credit shows them for a ghost, house, joint or studio
+        name. CoverIssueStoryTable loads them with the credits of its rows.
+        """
+        return CreatorRelation.objects.filter(deleted=False)\
+            .select_related('to_creator')\
+            .prefetch_related(Prefetch(
+              'to_creator__creator_names',
+              queryset=CreatorNameDetail.objects.filter(deleted=False),
+              to_attr='active_name_list'))
+
+    def _active_relation(self):
+        """
+        Return the relation of this name that is not deleted, or None, for
+        display_credit. A table that prefetched the relations as
+        active_relations reads it from there.
+        """
+        if hasattr(self, 'active_relations'):
+            return next(iter(self.active_relations), None)
+        return self.relations_for_credit().filter(creator_name=self).first()
 
     def get_absolute_url(self):
         return urlresolvers.reverse(
