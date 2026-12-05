@@ -171,17 +171,27 @@ function setupImageEditor(dialog) {
 
   /**
    * Draws the cover as Trim makes it, trimmed and turned, in the result
-   * pane: at most the pane's size, and on the screen never larger than the
-   * result itself, also where a canvas pixel takes more than one pixel of
+   * pane: never larger than the cover on the stage beside it, nor than
+   * the result itself where a canvas pixel takes more than one pixel of
    * the screen (devicePixelRatio, e.g. 1.25 with the system's scaling).
    */
   function showResult() {
     const pane = result.parentElement;
+    // The cover on the stage: its longer top or bottom side across, its
+    // longer left or right side down; a quarter turn swaps them.
+    const c = state.corners;
+    const side = function (i) {
+      const next = c[(i + 1) % 4];
+      return Math.hypot(next[0] - c[i][0], next[1] - c[i][1]) * scale();
+    };
+    const stage = [Math.max(side(0), side(2)), Math.max(side(1), side(3))];
+    const odd = state.turns % 2;
     const ratio = window.devicePixelRatio;
-    const size = engine.plan(state.corners, state.turns, state.width,
-                             state.height).size;
-    const box = {width: Math.min(pane.clientWidth, size.width / ratio),
-                 height: Math.min(pane.clientHeight, size.height / ratio)};
+    const size = engine.plan(c, state.turns, state.width, state.height).size;
+    const box = {width: Math.min(pane.clientWidth, stage[odd],
+                                 size.width / ratio),
+                 height: Math.min(pane.clientHeight, stage[1 - odd],
+                                  size.height / ratio)};
     const preview = engine.preview(state.loaded, state.corners, state.turns,
                                    box);
     result.width = preview.width;
