@@ -10430,7 +10430,10 @@ class CreatorNameDetailRevision(Revision):
                     previous.creator_id != self.creator_id)
 
     def _post_save_object(self, changes):
-        """Mark the new creator as changed: its search entry lists its names."""
+        """Mark the new creator as changed.
+
+        Its search entry lists its names.
+        """
         if self._moves_to_other_creator():
             self.creator.save()
 
