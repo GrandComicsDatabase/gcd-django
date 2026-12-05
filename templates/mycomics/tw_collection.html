@@ -51,8 +51,8 @@
 <div class="bg-red-100 rounded px-1 mt-1">
   {% trans "These issues of the collection were deleted from the GCD:" %}
     {% for item in deleted_items %}{% if not forloop.first %};{% endif %}
-      {% url "view_item" item.id collection.id as link %}
-  <a href="{{ link }}{{ key_query }}">{{ item.issue.full_name }}</a>{% endfor %}
+      {% url "view_item" item.id collection.id as url %}
+  <a href="{{ url }}{{ key_query }}">{{ item.issue.full_name }}</a>{% endfor %}
 </div>
   {% endif %}
 <div class="flex">
