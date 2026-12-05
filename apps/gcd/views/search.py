@@ -11,7 +11,8 @@ from stdnum import isbn as stdisbn
 from random import randint
 
 from django.db.models import Q, Count, Min, Case, When, Value, F, Exists, \
-                             OuterRef
+                             OuterRef, prefetch_related_objects, \
+                             CharField, TextField, Lookup
 from django.conf import settings
 from django.http import HttpResponseRedirect
 import django.urls as urlresolvers
@@ -75,6 +76,24 @@ from functools import reduce
 
 class SearchError(Exception):
     pass
+
+
+@CharField.register_lookup
+@TextField.register_lookup
+class CaseSensitiveExact(Lookup):
+    """
+    Exact match that respects case and accents.
+
+    The collation of the database makes 'exact' ignore both, so the
+    value is compared as bytes, as 'LIKE BINARY' does for 'contains'.
+    """
+    lookup_name = 'case_sensitive_exact'
+
+    def as_sql(self, compiler, connection):
+        lhs, lhs_params = self.process_lhs(compiler, connection)
+        rhs, rhs_params = self.process_rhs(compiler, connection)
+        return ('%s = CAST(%s AS BINARY)' % (lhs, rhs),
+                (*lhs_params, *rhs_params))
 
 
 def generic_by_name(request, name, q_obj, sort,
@@ -141,15 +160,19 @@ def generic_by_name(request, name, q_obj, sort,
             else:
                 order_by = 'name'
 
+            # the search loads the countries and parents that the rows show
             if class_ is Publisher:
                 table_format = PublisherSearchTable
+                things = things.select_related('country')
             elif class_ is Brand:
                 table_format = BrandEmblemSearchTable
                 context['selected'] = 'brand'
             elif class_ is BrandGroup:
                 table_format = BrandGroupSearchTable
+                things = things.select_related('parent__country')
             elif class_ is IndiciaPublisher:
                 table_format = IndiciaPublisherSearchTable
+                things = things.select_related('country', 'parent__country')
             elif class_ is Series:
                 table_format = TypedSeriesPublisherTable
                 # Check for filter choices without fetching every Series row.
@@ -159,9 +182,11 @@ def generic_by_name(request, name, q_obj, sort,
                     context['filter_form'] = filter.form
             elif class_ is Printer:
                 table_format = PrinterSearchTable
+                things = things.select_related('country')
 
             if class_ in [Publisher, IndiciaPublisher, Printer]:
-                if things:
+                # Check for matches without reading and joining them all.
+                if things.exists():
                     filter = filter_publisher(request, things)
                     things = filter.qs
                     context['filter_form'] = filter.form
@@ -222,7 +247,10 @@ def generic_by_name(request, name, q_obj, sort,
         if related:
             things = things.select_related(*related)
         things = things.distinct()
+        # the search loads the languages, types, birth dates and countries
+        # that the rows show
         if class_ == Feature:
+            things = things.select_related('language', 'feature_type')
             things = things.annotate(issue_count=Count(
                     'story__issue',
                     filter=Q(story__deleted=False),
@@ -240,6 +268,7 @@ def generic_by_name(request, name, q_obj, sort,
                 template_name='gcd/bits/tw_sortable_table.html',
                 order_by=(order_by))
         elif class_ == Character:
+            things = things.select_related('language')
             order_by = 'name'
             if (sort == ORDER_CHRONO):
                 order_by = 'year_first_published'
@@ -257,6 +286,7 @@ def generic_by_name(request, name, q_obj, sort,
                 template_name='gcd/bits/tw_sortable_table.html',
                 order_by=(order_by))
         elif class_ == Group:
+            things = things.select_related('language')
             order_by = 'name'
             if (sort == ORDER_CHRONO):
                 order_by = 'year_first_published'
@@ -274,6 +304,7 @@ def generic_by_name(request, name, q_obj, sort,
                 order_by=(order_by),
                 group=True)
         elif class_ == Creator:
+            things = things.select_related('birth_date', 'birth_country')
             order_by = 'creator'
             if (sort == ORDER_CHRONO):
                 order_by = 'date_of_birth'
@@ -721,7 +752,9 @@ def creator_membership_by_name(request, creator_membership_name,
         q_obj = Q(organization_name__icontains=creator_membership_name)
         return generic_by_name(request, creator_membership_name, q_obj, sort,
                                CreatorMembership,
-                               'gcd/search/creator_membership_list.html')
+                               'gcd/search/creator_membership_list.html',
+                               related=['creator__birth_date',
+                                        'membership_type'])
 
 
 def received_award_by_name(request, received_award_name, sort=ORDER_ALPHA):
@@ -755,7 +788,9 @@ def creator_art_influence_by_name(request, creator_art_influence_name,
                   creator_art_influence_name)
         return generic_by_name(request, creator_art_influence_name, q_obj,
                                sort, CreatorArtInfluence,
-                               'gcd/search/creator_art_influence_list.html')
+                               'gcd/search/creator_art_influence_list.html',
+                               related=['creator__birth_date',
+                                        'influence_link'])
 
 
 def creator_non_comic_work_by_name(request, creator_non_comic_work_name,
@@ -772,7 +807,9 @@ def creator_non_comic_work_by_name(request, creator_non_comic_work_name,
         q_obj = Q(publication_title__icontains=creator_non_comic_work_name)
         return generic_by_name(request, creator_non_comic_work_name, q_obj,
                                sort, CreatorNonComicWork,
-                               'gcd/search/creator_non_comic_work_list.html')
+                               'gcd/search/creator_non_comic_work_list.html',
+                               related=['creator__birth_date', 'work_type',
+                                        'work_role'])
 
 
 def story_by_character(request, character, sort=ORDER_ALPHA):
@@ -878,7 +915,8 @@ def universe_by_name(request, universe_name='', sort=ORDER_ALPHA,
                 Q(designation__icontains=universe_name)
         return generic_by_name(request, universe_name, q_obj, sort,
                                Universe, template,
-                               include_template=include_template)
+                               include_template=include_template,
+                               related=['verse'])
 
 
 def feature_search_hx(request):
@@ -1393,6 +1431,8 @@ def do_advanced_search(request):
 
     data = form.cleaned_data
     op = str(data['method'] or 'iregex')
+    if op == 'exact':
+        op = CaseSensitiveExact.lookup_name
 
     try:
         stq_obj, linked_credits_q_objs, other_stq_obj = search_stories(data,
@@ -1680,6 +1720,23 @@ class _AdvancedIssuePageData(TableQuerysetData):
         return [issues[issue_id] for issue_id in issue_ids]
 
 
+class AdvancedSearchIssueTable(IssuePublisherTable):
+    """Prepare display relations only for the visible HTML results."""
+
+    class Meta(IssuePublisherTable.Meta):
+        pass
+
+    def before_render(self, request):
+        super().before_render(request)
+        if hasattr(self, 'page'):
+            # The paginator has already materialized the visible Issue rows.
+            # Load countries without widening the DISTINCT search query.
+            prefetch_related_objects(
+                [row.record for row in self.paginated_rows],
+                'series__publisher__country',
+            )
+
+
 def process_advanced(request, export_csv=False):
     """
     Runs advanced searches.
@@ -1757,8 +1814,8 @@ def process_advanced(request, export_csv=False):
         table_items = items
         if '_export' not in request.GET and 'random_search' not in request.GET:
             table_items = _AdvancedIssuePageData(items)
-        table = IssuePublisherTable(table_items,
-                                    template_name=TW_SORT_TABLE_TEMPLATE)
+        table = AdvancedSearchIssueTable(table_items,
+                                         template_name=TW_SORT_TABLE_TEMPLATE)
         context['item_name'] = 'issue'
         if request.user.has_perm('indexer.can_reserve') and \
            not settings.MYCOMICS:

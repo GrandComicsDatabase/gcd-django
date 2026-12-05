@@ -3,7 +3,8 @@
 from django.db import models
 from django.contrib.contenttypes.fields import GenericRelation
 import django.urls as urlresolvers
-from django.db.models import Count, Case, When, F, Q
+from django.db.models import Count, Case, When, F, Q, OuterRef, Subquery
+from django.db.models.functions import Cast, Coalesce, Substr
 from django.template.defaultfilters import pluralize
 from django.utils.safestring import mark_safe
 from django.utils.html import conditional_escape as esc
@@ -365,6 +366,79 @@ class Series(GcdData):
                                                    Q(editing__startswith='?'))
         return issues | issue_edits
 
+    @staticmethod
+    def read_dated_ends(series_list):
+        """
+        Find the publication dates that start and end each of the series.
+
+        They are those of the first and the last issue, unless a base
+        issue has a key date from an earlier or a later year, within the
+        years of the series. Such an issue can only exist if the series
+        begins before the year of its first issue or ends after the year
+        of its last one; one query reads the issues of all the series
+        where this holds, so a list page costs one query at most. A
+        current series ends at present: its end is None and its last
+        issue is not read. Series that have their dates already are
+        skipped; a series with fewer than two issues gets None, as its
+        dates come from its only issue.
+        """
+        found = {}
+        before, after = [], []
+        for series in series_list:
+            if hasattr(series, '_publication_ends'):
+                continue
+            if series.issue_count < 2:
+                series._publication_ends = None
+                continue
+            start = series.first_issue
+            end = None if series.is_current else series.last_issue
+            found[series.pk] = series
+            series._publication_ends = (
+              start.publication_date, end.publication_date if end else None)
+            first_year = start.key_date[:4]
+            last_year = end.key_date[:4] if end else ''
+            if str(series.year_began) < first_year:
+                before.append(series.pk)
+            if last_year and (not series.year_ended or
+                              last_year < str(series.year_ended)):
+                after.append(series.pk)
+        if not before and not after:
+            return
+
+        def year(key_date):
+            """The year of a key date, as a number."""
+            return Cast(Substr(key_date, 1, 4), models.IntegerField())
+
+        issues = Issue.objects.annotate(year=year('key_date')).filter(
+          series=OuterRef('pk'), deleted=False, variant_of=None,
+          year__gte=OuterRef('year_began'), year__lte=OuterRef('upper'))
+        earliest = issues.filter(year__lt=OuterRef('first_year')).order_by(
+          'key_date', 'sort_code').values('publication_date')[:1]
+        latest = issues.filter(year__gt=OuterRef('last_year')).order_by(
+          '-key_date', '-sort_code').values('publication_date')[:1]
+        dates = Series.objects.filter(pk__in=before + after).annotate(
+          upper=Coalesce('year_ended', 9999),
+          first_year=year('first_issue__key_date'),
+          last_year=year('last_issue__key_date'),
+        ).annotate(
+          start=Case(When(pk__in=before, then=Subquery(earliest))),
+          end=Case(When(pk__in=after, then=Subquery(latest))),
+        ).values_list('pk', 'start', 'end')
+        for pk, start, end in dates:
+            old_start, old_end = found[pk]._publication_ends
+            found[pk]._publication_ends = (
+              old_start if start is None else start,
+              old_end if end is None else end)
+
+    def _dated_ends(self):
+        """
+        Return the publication dates that start and end the series, read
+        by read_dated_ends for this series alone if no list read them.
+        """
+        if not hasattr(self, '_publication_ends'):
+            Series.read_dated_ends([self])
+        return self._publication_ends
+
     def _date_uncertain(self, flag):
         return ' ?' if flag else ''
 
@@ -380,16 +454,17 @@ class Series(GcdData):
                                  self._date_uncertain(
                                    self.year_began_uncertain))
         else:
-            if self.first_issue.publication_date:
-                date = '%s - ' % self.first_issue.publication_date
+            start, end = self._dated_ends()
+            if start:
+                date = '%s - ' % start
             else:
                 date = '%s%s - ' % (self.year_began,
                                     self._date_uncertain(
                                       self.year_began_uncertain))
             if self.is_current:
                 date += 'present'
-            elif self.last_issue.publication_date:
-                date += self.last_issue.publication_date
+            elif end:
+                date += end
             elif self.year_ended:
                 date += '%s%s' % (str(self.year_ended),
                                   self._date_uncertain(
@@ -488,7 +563,16 @@ class CoversColumn(tables.Column):
 
 
 class PublishedColumn(tables.Column):
-    def render(self, record):
+    def render(self, record, table):
+        """
+        Show the publication dates. The first row reads those of all the
+        rows of its page, or of the whole table when it is exported.
+        """
+        if not hasattr(record, '_publication_ends'):
+            records = [row.record for row in table.paginated_rows]
+            if not any(other is record for other in records):
+                records = [row.record for row in table.rows]
+            Series.read_dated_ends(records)
         return record.display_publication_dates()
 
 
