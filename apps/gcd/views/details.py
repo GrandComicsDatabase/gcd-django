@@ -9,7 +9,7 @@ from operator import attrgetter
 from random import randint, choice
 
 from django.db.models import F, Q, Min, Count, Sum, Case, When, Value, \
-                             OuterRef, Subquery, Prefetch, \
+                             Exists, OuterRef, Subquery, Prefetch, \
                              prefetch_related_objects
 from django.db.models.functions import Coalesce
 from django.conf import settings
@@ -2225,28 +2225,30 @@ def _load_series_index_reservations(issues):
     if not issues:
         return
 
-    locked_ids = set(RevisionLock.objects.filter(
+    active_revisions = IssueRevision.objects.active_set().filter(
+        issue_id=OuterRef('object_id'),
+    )
+    locks = RevisionLock.objects.filter(
         content_type=ContentType.objects.get_for_model(Issue),
         object_id__in=[issue.pk for issue in issues],
-    ).values_list('object_id', flat=True))
-
-    states_by_issue = {}
-    if locked_ids:
-        # Match index_status_color: use the active IssueRevision's state.
-        # A lock without a changeset is provisional, before revision creation.
-        active_revisions = IssueRevision.objects.active_set().filter(
-            issue_id__in=locked_ids,
-        ).order_by().values_list('issue_id', 'changeset__state')
-        for issue_id, state in active_revisions:
-            states_by_issue.setdefault(issue_id, []).append(state)
+    ).annotate(
+        owns_revision=Exists(active_revisions.filter(
+            changeset_id=OuterRef('changeset_id'),
+        )),
+        has_extra_revision=Exists(active_revisions[1:]),
+    ).values_list(
+        'object_id', 'changeset__state', 'owns_revision', 'has_extra_revision',
+    )
+    lock_states = {
+        issue_id: state if owns_revision and not has_extra else None
+        for issue_id, state, owns_revision, has_extra in locks
+    }
 
     for issue in issues:
-        if issue.pk not in locked_ids:
-            issue._series_detail_active_revision_state = None
-        elif len(issue_states := states_by_issue.get(issue.pk, ())) == 1:
-            issue._series_detail_active_revision_state = issue_states[0]
-        # For a lock with missing or ambiguous revisions, keep the existing
-        # per-row lookup instead of silently choosing a state.
+        state = lock_states.get(issue.pk)
+        # Leave the legacy lookup in place for inconsistent locks.
+        if state is not None or issue.pk not in lock_states:
+            issue._series_detail_active_revision_state = state
 
 
 def show_series(request, series, preview=False):

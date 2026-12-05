@@ -82,8 +82,10 @@ def _assert_issue_and_series_lock_lookups(sql):
     lookups = [query for query in sql if table in query]
     assert len(lookups) == 2, lookups
     # One bulk Issue query and the existing single Series banner probe.
-    assert sum(' IN ' in query.upper() for query in lookups) == 1
-    assert sum('LIMIT 1' in query.upper() for query in lookups) == 1
+    batch, = [query for query in lookups if ' IN ' in query.upper()]
+    assert sum(query.upper().rstrip().endswith('LIMIT 1')
+               for query in lookups) == 1
+    return batch
 
 
 def test_index_status_batches_issue_locks_and_uses_active_revision_state(
@@ -103,11 +105,7 @@ def test_index_status_batches_issue_locks_and_uses_active_revision_state(
         series=other_series, number='11', sort_code=11)
     external = issue(11, 'full', variant_of=outside_base)
 
-    # Legacy colors follow the IssueRevision even if a lock is inconsistent.
-    revision(opened, states.OPEN)
-    RevisionLock.objects.create(locked_object=opened,
-                                changeset=change(states.REVIEWING))
-    for obj, state in ((pending, states.PENDING),
+    for obj, state in ((opened, states.OPEN), (pending, states.PENDING),
                        (discussed, states.DISCUSSED), (seen, states.REVIEWING),
                        (internal, states.OPEN)):
         RevisionLock.objects.create(locked_object=obj,
@@ -133,13 +131,14 @@ def test_index_status_batches_issue_locks_and_uses_active_revision_state(
         (discussed, 'bg-yellow-400'), (seen, 'bg-yellow-400'),
         (external, 'bg-red-400'),
     ]]
-    _assert_issue_and_series_lock_lookups(sql)
+    batch = _assert_issue_and_series_lock_lookups(sql)
+    assert Changeset._meta.db_table in batch
     revision_table = IssueRevision._meta.db_table
     revision_reads = [query for query in sql if revision_table in query]
-    assert len(revision_reads) == 1, revision_reads
+    assert revision_reads == [batch]
 
 
-def test_unlocked_index_status_skips_active_revision_query(
+def test_unlocked_index_status_needs_no_separate_revision_query(
         client, index_catalog):
     series, _, issue, _, revision = index_catalog
     full = issue(1, 'full')
@@ -150,20 +149,53 @@ def test_unlocked_index_status_skips_active_revision_query(
 
     assert cells == [(full.get_absolute_url(), 'bg-green-600'),
                      (some.get_absolute_url(), 'bg-green-200')]
-    _assert_issue_and_series_lock_lookups(sql)
-    assert not any(IssueRevision._meta.db_table in query for query in sql)
+    batch = _assert_issue_and_series_lock_lookups(sql)
+    assert not any(IssueRevision._meta.db_table in query
+                   for query in sql if query != batch)
 
 
-@pytest.mark.parametrize('revision_count, expected_error', [
-    (0, IssueRevision.DoesNotExist), (2, IssueRevision.MultipleObjectsReturned),
+def test_inconsistent_issue_lock_keeps_color_from_active_revision(
+        client, index_catalog):
+    series, _, issue, _, revision = index_catalog
+    opened = issue(1, 'full')
+    neighbor = issue(2, 'full')
+    revision(opened, states.OPEN)
+    unrelated = revision(neighbor, states.REVIEWING)
+    RevisionLock.objects.create(locked_object=opened, changeset=unrelated)
+
+    cells, _ = _render_index_status(client, series)
+
+    assert cells == [(opened.get_absolute_url(), 'bg-red-400'),
+                     (neighbor.get_absolute_url(), 'bg-green-600')]
+
+
+@pytest.mark.parametrize('case, expected_error', [
+    ('provisional', IssueRevision.DoesNotExist),
+    ('missing', IssueRevision.DoesNotExist),
+    ('inactive', IssueRevision.DoesNotExist),
+    ('duplicate_other_changeset', IssueRevision.MultipleObjectsReturned),
+    ('duplicate_same_changeset', IssueRevision.MultipleObjectsReturned),
 ])
 def test_inconsistent_issue_lock_keeps_legacy_lookup(
-        client, index_catalog, revision_count, expected_error):
-    series, _, issue, _, revision = index_catalog
+        client, index_catalog, case, expected_error):
+    series, _, issue, change, revision = index_catalog
     locked = issue(1, 'full')
-    RevisionLock.objects.create(locked_object=locked)
-    for _ in range(revision_count):
-        revision(locked, states.OPEN)
+    if case == 'provisional':
+        changeset = None
+    elif case == 'missing':
+        changeset = change(states.OPEN)
+    elif case == 'inactive':
+        changeset = revision(locked, states.APPROVED)
+    else:
+        changeset = revision(locked, states.OPEN)
+        if case == 'duplicate_same_changeset':
+            IssueRevision.objects.create(
+                changeset=changeset, issue=locked, series=series,
+                number=locked.number,
+            )
+        else:
+            revision(locked, states.PENDING)
+    RevisionLock.objects.create(locked_object=locked, changeset=changeset)
 
     with pytest.raises(expected_error):
         client.get(reverse('show_series', args=[series.pk]))
