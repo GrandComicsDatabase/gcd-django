@@ -103,10 +103,11 @@ def publisher_years_note(revision, field):
 
 def children_years_note(revision, field):
     '''
-    Note how many indicia publishers, brand groups and brand uses of the
-    publisher of a publisher revision have a year before the first year or
-    after the last year of the revision. A missing (blank or 0) or
-    uncertain year cannot show a problem, so it is not compared.
+    Note how many records of the publisher of a publisher revision, its
+    indicia publishers, brand groups and brand uses together, have a year
+    before the first year or after the last year of the revision. A
+    missing (blank or 0) or uncertain year cannot show a problem, so it is
+    not compared.
     '''
     year = getattr(revision, field)
     publisher = revision.publisher
@@ -118,20 +119,13 @@ def children_years_note(revision, field):
         side, years = 'after', (year + 1, 9999)
     outside = Q(year_began__range=years, year_began_uncertain=False) | \
         Q(year_ended__range=years, year_ended_uncertain=False)
-    counts = [
-      (publisher.active_indicia_publishers().filter(outside).count(),
-       'indicia publisher'),
-      (publisher.active_brand_groups().filter(outside).count(),
-       'brand group'),
-      (publisher.branduse_set.filter(outside).count(), 'brand use')]
-    parts = ['%d %s%s' % (count, name, pluralize(count))
-             for count, name in counts if count]
-    if not parts:
+    total = (publisher.active_indicia_publishers().filter(outside).count() +
+             publisher.active_brand_groups().filter(outside).count() +
+             publisher.branduse_set.filter(outside).count())
+    if not total:
         return ''
-    if len(parts) == 3:
-        parts = [', '.join(parts[:2]), parts[2]]
-    verb = 'has' if sum(count for count, name in counts) == 1 else 'have'
-    return ' (note: %s %s a year %s it)' % (' and '.join(parts), verb, side)
+    return ' (note: records of the publisher with a year %s it: %d)' % (
+      side, total)
 
 
 # check to return True for yellow css compare highlighting

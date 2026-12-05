@@ -258,18 +258,19 @@ def _publisher_value(publisher, field, **years):
 
 @pytest.mark.django_db
 @pytest.mark.parametrize('field, years, expected', [
+    # 1 indicia publisher and 2 brand uses
     ('year_began', {'year_began': 1980},
-     '1980 (note: 1 indicia publisher and 2 brand uses have a year '
-     'before it)'),
-    # the last year 1999 of the brand group is uncertain
+     '1980 (note: records of the publisher with a year before it: 3)'),
+    # 1 indicia publisher: the last year 1999 of the brand group is
+    # uncertain
     ('year_ended', {'year_ended': 1990},
-     '1990 (note: 1 indicia publisher has a year after it)'),
+     '1990 (note: records of the publisher with a year after it: 1)'),
+    # 1 indicia publisher, 1 brand group and 2 brand uses
     ('year_began', {'year_began': 1990},
-     '1990 (note: 1 indicia publisher, 1 brand group and 2 brand uses '
-     'have a year before it)'),
+     '1990 (note: records of the publisher with a year before it: 4)'),
+    # 1 indicia publisher, 1 brand group and 1 brand use
     ('year_ended', {'year_ended': 1980},
-     '1980 (note: 1 indicia publisher, 1 brand group and 1 brand use '
-     'have a year after it)'),
+     '1980 (note: records of the publisher with a year after it: 3)'),
 ])
 def test_note_when_years_of_children_outside_publisher_years(
         publisher_with_children, field, years, expected):
@@ -304,7 +305,7 @@ def test_note_leaves_out_deleted_children(publisher_with_children):
       deleted=True)
     assert _publisher_value(publisher_with_children, 'year_ended',
                             year_ended=1980) == \
-        '1980 (note: 1 brand use has a year after it)'
+        '1980 (note: records of the publisher with a year after it: 1)'
 
 
 @pytest.mark.django_db
@@ -323,5 +324,5 @@ def test_compare_page_notes_children_years_outside_publisher_years(
     response = client.get(reverse('compare', kwargs={'id': changeset.id}))
 
     assert response.status_code == 200
-    assert ('1980 (note: 1 indicia publisher and 2 brand uses have a year '
-            'before it)') in response.content.decode()
+    assert ('1980 (note: records of the publisher with a year before it: '
+            '3)') in response.content.decode()
