@@ -3,7 +3,7 @@ from django.urls import path, re_path
 from django.views.generic import base as bv
 from haystack.forms import FacetedSearchForm
 from haystack.views import search_view_factory
-from apps.gcd.views.search_haystack import PaginatedFacetedSearchView, \
+from apps.gcd.views.search_haystack import EverythingSearchView, \
      GcdSearchQuerySet
 from apps.gcd.views.health import health
 
@@ -220,7 +220,7 @@ urlpatterns = [
          gcd_views.details.creator_sequences, {'creator_name': True},
          name='creator_name_sequences'),
     path('creator_name/<int:creator_name_id>/series/<int:series_id>/issues/',
-         gcd_views.details.creator_sequences, {'creator_name': True},
+         gcd_views.details.creator_name_issues,
          name='creator_name_issues'),
     path('creator/name/',
          gcd_views.search.creator_by_name,
@@ -280,9 +280,10 @@ urlpatterns = [
       name='show_imprint'),
 
     # Series and Issue
-    path('series/name/<path:series_name>/issue/<str:issue_nr>/sort/<str:sort>/',
+    # issue numbers can contain a slash, e.g. '1/2'
+    path('series/name/<path:series_name>/issue/<path:issue_nr>/sort/<str:sort>/',
       gcd_views.search.series_and_issue, name='series_and_issue'),
-    path('series/name/<path:series_name>/issue/<str:issue_nr>/',
+    path('series/name/<path:series_name>/issue/<path:issue_nr>/',
       gcd_views.search.series_and_issue, name='series_and_issue'),
 
     # Series
@@ -387,6 +388,10 @@ urlpatterns = [
 
     path('story_arc/<int:story_arc_id>/',
       gcd_views.details.story_arc, name='show_story_arc'),
+    path('story_arc/<int:story_arc_id>/creators/',
+      gcd_views.details.story_arc_creators, name='story_arc_creators'),
+    path('story_arc/<int:story_arc_id>/creator/<int:creator_id>/issues/',
+      gcd_views.details.creator_issues, name='story_arc_creator_issues'),
     path('story_arc/search/',
          gcd_views.search.story_arc_search_hx, name='story_arc_search_hx'),
     path('story_arc_relation/<int:story_arc_relation_id>/',
@@ -821,7 +826,7 @@ urlpatterns = [
 # haystack search
 urlpatterns += [re_path(r'^searchNew/',
                 search_view_factory(
-                  view_class=PaginatedFacetedSearchView,
+                  view_class=EverythingSearchView,
                   form_class=FacetedSearchForm,
                   template='search/tw_search.html',
                   searchqueryset=GcdSearchQuerySet()),

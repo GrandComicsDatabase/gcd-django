@@ -1,14 +1,37 @@
 {% load django_tables2 %}
 {% load i18n %}
+{% load static %}
+{% load compress %}
 
 <div class="sm:justify-center"> 
     {% block table %}
+  {% if table.context.multiple_selects %}
+  {% url 'process_multiple_selects' table.context.select_key as select_url %}
+  <form action="{{ select_url }}" method="POST">
+    {% csrf_token %}
+    <div class="flex items-center">
+      <button class="btn-blue-editing" type="submit" name="search_select">
+        Select Checked
+      </button>
+      Note that you can use click and shift-click to select ranges.
+    </div>
+  {% endif %}
   <table class="border" {% if table.attrs %} {{ table.attrs.as_html }}{% endif %} >
     {% block table.thead %}
     {% if table.show_header %}
     <thead class="sortable_heading {% if not table.not_sticky %}md:sticky{% endif %}">
       <tr>
-        {% if table.context.select_key %}
+        {% if table.context.multiple_selects %}
+        <th>
+          <span>Selection</span>
+          <a href="#" id="select_all" class="hidden">
+            <button class="btn-blue-editing" type="button">Select All</button>
+          </a>
+          <a href="#" id="select_none" class="hidden">
+            <button class="btn-blue-editing" type="button">Select None</button>
+          </a>
+        </th>
+        {% elif table.context.select_key %}
         <th> Selection </th>
         {% endif %}
         {% for column in table.columns %}
@@ -37,7 +60,16 @@
         {% for row in table.paginated_rows %}
         {% block table.tbody.row %}
         <tr>
-            {% if table.context.select_key %}
+            {% if table.context.multiple_selects %}
+            <td>
+              {% with descriptor=row.record.issue_page_descriptor %}
+              <input type="checkbox" name="object_choice"
+                value="{{ table.context.select_target }}_{{ row.record.id }}"
+                aria-label="{{ row.record.series }} {{ descriptor }}"
+                {% if table.context.all_pre_selected %}checked{% endif %}>
+              {% endwith %}
+            </td>
+            {% elif table.context.select_key %}
             <td>
               <form action="{% url 'select_object' select_key=table.context.select_key %}" method="POST">
               {% csrf_token %}
@@ -83,6 +115,13 @@
     {% endif %}
     {% endblock table.tfoot %}
   </table>
+  {% if table.context.multiple_selects %}
+  </form>
+  {% include "oi/bits/jquery.html" %}
+  {% compress js %}
+  <script src="{% static 'js/select_utils.js' %}"></script>
+  {% endcompress %}
+  {% endif %}
 {% endblock table %}
 {% if table.context.json_download_url %}
   <div class="flex items-center">
