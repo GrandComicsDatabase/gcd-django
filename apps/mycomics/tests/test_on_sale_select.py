@@ -90,10 +90,10 @@ def _select_form(response):
     return form[:form.index('</form>')]
 
 
-def _checkbox(issue):
-    """Return the checked checkbox of an issue."""
+def _checkbox(issue, name):
+    """Return the checked checkbox of an issue, with the name it is read by."""
     return ('<input type="checkbox" name="object_choice" value="issue_%d" '
-            'checked>' % issue.id)
+            'aria-label="%s" checked>' % (issue.id, name))
 
 
 @pytest.mark.parametrize('route, kwargs, name', LISTS)
@@ -107,9 +107,33 @@ def test_my_lists_are_the_www_tables_with_checkboxes(
     assert response.context['filter_form'] is not None
     form = _select_form(response)
     assert 'Select Checked </button>' in form
-    assert _checkbox(issue) in form
+    assert _checkbox(issue, 'Test Series (2025 series) #1') in form
     variant = Issue.objects.get(variant_of=issue)
-    assert (_checkbox(variant) in form) == ('no_variant' not in route)
+    assert (_checkbox(variant, 'Test Series (2025 series) #1 [Some Variant]')
+            in form) == ('no_variant' not in route)
+
+
+def test_each_checkbox_is_named_after_its_issue(client, my_site, collector,
+                                                issue):
+    """
+    A screen reader reads each checkbox by the series and number of its
+    issue: a variant without a name says so, and the quotes of a name stay
+    inside the attribute.
+    """
+    unnamed = Issue.objects.create(series=issue.series, number='1',
+                                   sort_code=3, variant_of=issue,
+                                   on_sale_date='2025-03-12')
+    quoted = Issue.objects.create(series=issue.series, number='1',
+                                  sort_code=4, variant_of=issue,
+                                  variant_name='Cover "B"',
+                                  on_sale_date='2025-03-12')
+    form = _select_form(client.get(reverse('on_sale_weekly', kwargs=WEEK)))
+    assert _checkbox(issue, 'Test Series (2025 series) #1') in form
+    assert _checkbox(unnamed,
+                     'Test Series (2025 series) #1 [unnamed variant]') in form
+    assert _checkbox(quoted,
+                     'Test Series (2025 series) #1 [Cover &quot;B&quot;]') \
+        in form
 
 
 @pytest.mark.parametrize('route, kwargs, name', LISTS)
@@ -168,13 +192,13 @@ def test_list_links_to_the_same_list_on_the_other_site(
             '%s at %s</a>' % (other_site, url, name, other_site)) in page
 
 
-def _queries_added_on_my(client, settings):
-    """Return how many queries more the week list takes on my.comics.org."""
+def _queries_added_on_my(client, settings, route, kwargs):
+    """Return how many queries more the list takes on my.comics.org."""
     counts = []
     for urlconf, mycomics in (('urls', False), (__name__, True)):
         settings.ROOT_URLCONF = urlconf
         settings.MYCOMICS = mycomics
-        url = reverse('on_sale_weekly', kwargs=WEEK)
+        url = reverse(route, kwargs=kwargs)
         # the first request fills the caches
         client.get(url)
         with CaptureQueriesContext(connection) as queries:
@@ -183,11 +207,20 @@ def _queries_added_on_my(client, settings):
     return counts[1] - counts[0]
 
 
+@pytest.mark.parametrize('route, kwargs, name', LISTS)
 def test_checkboxes_take_no_query_per_issue(client, settings, collector,
-                                            issue):
-    """The selection takes as many queries for two issues as for four."""
-    added = _queries_added_on_my(client, settings)
-    for number in (2, 3):
+                                            issue, route, kwargs, name):
+    """
+    The checkboxes and their names take no query more when four issues more
+    are on sale, among them variants with and without a name.
+    """
+    added = _queries_added_on_my(client, settings, route, kwargs)
+    for number, variant_name in ((2, 'Other Variant'), (3, '')):
+        base = Issue.objects.create(series=issue.series, number=str(number),
+                                    sort_code=number * 3,
+                                    on_sale_date='2025-03-13')
         Issue.objects.create(series=issue.series, number=str(number),
-                             sort_code=number + 1, on_sale_date='2025-03-13')
-    assert _queries_added_on_my(client, settings) == added
+                             sort_code=number * 3 + 1, variant_of=base,
+                             variant_name=variant_name,
+                             on_sale_date='2025-03-13')
+    assert _queries_added_on_my(client, settings, route, kwargs) == added

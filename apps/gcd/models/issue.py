@@ -282,16 +282,25 @@ class Issue(GcdData):
         return self.indicia_printer.all()
 
     def active_code_numbers(self):
-        return self.code_number.all()
+        return self.code_number.filter(deleted=False)
 
     def get_cover_sequence(self):
+        """
+        Return the first active cover sequence of the issue, for a variant
+        without its own cover that of its base issue, or None. A table that
+        prefetched the cover sequences as cover_sequence_list reads them
+        from there.
+        """
         if not self.variant_of or self.variant_cover_status == 3:
-            cover = self.active_stories().filter(type=STORY_TYPES['cover'])\
-                        .prefetch_related('credits__creator__creator')
+            issue = self
         else:
-            cover = self.variant_of.active_stories()\
-                        .filter(type=STORY_TYPES['cover'])\
-                        .prefetch_related('credits__creator__creator')
+            issue = self.variant_of
+        if hasattr(issue, 'cover_sequence_list'):
+            cover = issue.cover_sequence_list
+        else:
+            cover = issue.active_stories()\
+                         .filter(type=STORY_TYPES['cover'])\
+                         .prefetch_related('credits__creator__creator')
         if cover:
             return cover[0]
         else:
@@ -326,7 +335,13 @@ class Issue(GcdData):
         return cover_story, stories
 
     def _active_covers(self):
+        """
+        Return the covers of the issue that are not deleted. A table that
+        prefetched them as active_covers_list reads them from there.
+        """
         if self.can_have_cover():
+            if hasattr(self, 'active_covers_list'):
+                return self.active_covers_list
             return self.cover_set.exclude(deleted=True)
         else:
             return self.cover_set.none()
@@ -422,21 +437,16 @@ class Issue(GcdData):
         Find the issues immediately before and after the given issue.
         """
 
-        prev_issue = None
-        next_issue = None
-
         earlier_issues = self.series.active_base_issues()\
                              .filter(sort_code__lt=self.sort_code)\
                              .exclude(id=self.variant_of_id)
         earlier_issues = earlier_issues.order_by('-sort_code')
-        if earlier_issues:
-            prev_issue = earlier_issues[0]
+        prev_issue = earlier_issues.first()
 
         later_issues = self.series.active_base_issues()\
                            .filter(sort_code__gt=self.sort_code)
         later_issues = later_issues.order_by('sort_code')
-        if later_issues:
-            next_issue = later_issues[0]
+        next_issue = later_issues.first()
 
         return [prev_issue, next_issue]
 
@@ -601,8 +611,12 @@ class Issue(GcdData):
     def _descriptor_addon(self, show_code=True):
         add_on = ''
         code_number = ''
-        if show_code and self.active_code_numbers().filter(number_type__id=1)\
-                                                   .count() == 1:
+        prefetched = getattr(self, '_story_search_publisher_codes', None)
+        if show_code and prefetched is not None:
+            if len(prefetched) == 1:
+                code_number = "(%s)" % prefetched[0].number
+        elif (show_code and self.active_code_numbers()
+              .filter(number_type__id=1).count() == 1):
             code_number = "(%s)" % (self.active_code_numbers()
                                     .get(number_type__id=1).number)
         if self.variant_name:
@@ -1211,7 +1225,7 @@ class SeriesDetailsIssueTable(PublisherIssueTable):
         super().__init__(*args, **kwargs)
         for column in exclude_columns:
             self.columns.hide(column)
-            self.columns[column].exclude_from_export = True
+            self.columns[column].column.exclude_from_export = True
 
     class Meta:
         model = Issue
