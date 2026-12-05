@@ -9,7 +9,7 @@ import json
 import pytest
 from django.urls import reverse
 
-from apps.gcd.models import Character
+from apps.gcd.models import Character, CharacterRelationType
 from apps.oi.forms.character import (CharacterRelationRevisionForm,
                                      get_character_relation_revision_form)
 from apps.stddata.models import Language
@@ -120,31 +120,35 @@ def test_language_box_offers_the_languages_of_characters(heroes):
     assert forwarded == [('to_character_language', 'language')]
 
 
-def test_language_box_leaves_out_the_language_of_a(heroes):
-    """Opened from an English character, the box leaves out English.
+def test_language_box_offers_the_language_of_a(heroes):
+    """Opened from an English character, the box offers English too.
 
-    Character B is in another language only for "republished as" and
-    "originally published as", the relations the box is for.
+    Every language with characters is offered and none is chosen, so the
+    language of Character A stays selectable for every relation type.
     """
     form = get_character_relation_revision_form()(
       initial={'language_code': 'en'})
     field = form.fields['to_character_language']
 
-    assert [str(value) for value, label in field.choices] == ['', 'de', 'it']
-    assert field.initial is None
-
-
-def test_language_box_stays_on_all_languages_with_one_left(heroes):
-    """With one other language left, the box stays on "All languages".
-
-    A chosen language would leave Character B empty for the relation
-    types that keep the language of Character A.
-    """
-    Character.objects.filter(language__code='it').delete()
-    form = get_character_relation_revision_form()(
-      initial={'language_code': 'en'})
-    field = form.fields['to_character_language']
-
-    assert [str(value) for value, label in field.choices] == ['', 'de']
+    assert [str(value) for value, label in field.choices] == [
+      '', 'en', 'de', 'it']
     assert field.initial is None
     assert form['to_character_language'].value() is None
+
+
+def test_republished_as_in_the_language_of_a_is_refused(heroes):
+    """A "republished as" with Character B in A's language is not saved.
+
+    The form's clean check refuses it, whatever the language box holds.
+    """
+    CharacterRelationType.objects.get_or_create(
+      id=1, defaults={'type': 'republished as',
+                      'reverse_type': 'originally published as'})
+    english = [hero for hero in heroes if hero.language.code == 'en']
+    form = get_character_relation_revision_form()(data={
+      'language_code': 'en', 'from_character': english[0].id,
+      'relation_type': '1', 'to_character_language': 'en',
+      'to_character': english[1].id, 'notes': '', 'comments': ''})
+
+    assert not form.is_valid()
+    assert form.non_field_errors() == ['Characters have the same language.']
