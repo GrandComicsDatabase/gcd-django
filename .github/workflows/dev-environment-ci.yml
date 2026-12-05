@@ -143,6 +143,24 @@ jobs:
             ./bin/dev --runtime native test apps/api_v2/tests/ -q
           fi
 
+      - name: Run Series detail batching regression tests when available
+        shell: bash
+        run: |
+          # The matching test module disappears when a batching commit is reverted.
+          series_detail_tests=()
+          for test_file in \
+            apps/gcd/tests/test_series_detail_publisher_codes.py \
+            apps/gcd/tests/test_series_detail_reservation_locks.py \
+            apps/gcd/tests/test_series_detail_variant_parents.py; do
+            if [[ -f "$test_file" ]]; then
+              series_detail_tests+=("$test_file")
+            fi
+          done
+
+          if (( ${#series_detail_tests[@]} )); then
+            ./bin/dev --runtime native test -q "${series_detail_tests[@]}"
+          fi
+
       - name: Run Story search batching regression tests when available
         run: |
           # Reverting the Story batching commits can remove this test module.
@@ -181,6 +199,21 @@ jobs:
           test_file=apps/oi/tests/test_preview_reprint_batching.py
           if [ -f "$test_file" ]; then
             ./bin/dev --runtime native test -q "$test_file"
+          fi
+
+      - name: Run Advanced Search preview regression tests when available
+        run: |
+          # The hybrid suite imports fixtures from the preview suite.
+          preview_test=apps/gcd/tests/test_advanced_search_preview.py
+          if [ -f "$preview_test" ]; then
+            set -- "$preview_test"
+            for test_file in apps/gcd/tests/test_issue_preview_hybrid.py \
+                             apps/oi/tests/test_issue_bulk_edit.py; do
+              if [ -f "$test_file" ]; then
+                set -- "$@" "$test_file"
+              fi
+            done
+            ./bin/dev --runtime native test -q "$@"
           fi
 
   devcontainer-smoke:
