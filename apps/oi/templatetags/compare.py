@@ -850,11 +850,12 @@ def sequences_page(context, revision):
     The page of sequences of an issue revision asked for in the request,
     for gcd/bits/tw_pagination_bar.html.
     Comparing several hundred sequences at once does not fit in one request.
-    The many-to-many fields that the page compares are read for its own
-    sequences only.
+    The many-to-many fields, the characters and the groups that the page
+    compares are read for its own sequences only.
     '''
     sequences = revision.ordered_story_revisions().prefetch_related(
-      *StoryRevision.many_to_many_prefetches())
+      *StoryRevision.many_to_many_prefetches(),
+      *StoryRevision.character_prefetches())
     paginator = ResponsePaginator(sequences,
                                   per_page=COMPARE_SEQUENCES_PER_PAGE)
     return paginator.paginate(context['request'])
