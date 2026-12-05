@@ -22,14 +22,8 @@
   </div>
   <div class="flex flex-1 flex-col gap-1 overflow-hidden sm:flex-row">
     <div class="flex min-w-0 flex-1 flex-col overflow-hidden">
-      <div role="group" aria-labelledby="image_editor_corners"
-           class="flex flex-none flex-wrap items-center gap-2 bg-gray-50
-                  px-3 py-2">
-        <p id="image_editor_corners" class="font-medium text-gray-900">
-          Corners
-        </p>
-        <button type="button" data-editor="detect"
-                class="btn-blue-editing w-28">Auto Trim</button>
+      <div class="flex h-10 flex-none items-center bg-gray-50 px-3">
+        <p class="font-medium text-gray-900">Corners</p>
       </div>
       <div data-editor="stage"
            class="relative min-w-0 flex-1 overflow-hidden bg-black">
@@ -77,8 +71,7 @@
     </div>
     <div class="flex min-w-0 flex-1 flex-col overflow-hidden">
       <div role="group" aria-labelledby="image_editor_result"
-           class="flex flex-none flex-wrap items-center gap-2 bg-gray-50
-                  px-3 py-2">
+           class="flex h-10 flex-none items-center gap-2 bg-gray-50 px-3">
         <p id="image_editor_result" class="font-medium text-gray-900">
           Result
         </p>
@@ -116,7 +109,7 @@
     <button type="button" data-editor="keep"
             class="btn-blue-editing w-28">Keep Original</button>
     <button type="button" data-editor="apply" autofocus
-            class="btn-blue-editing w-28">Apply</button>
+            class="btn-blue-editing w-28">Trim</button>
   </div>
 </dialog>
 {% compress js %}

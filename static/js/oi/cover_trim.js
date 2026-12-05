@@ -275,9 +275,8 @@
 
   /**
    * Moves each side of the quad, clockwise from the top left, in by share
-   * of its longer side: the corners that detect proposes, and Auto Trim
-   * puts back, leave out the cover's blurred edge and the shadow or the
-   * background beside it.
+   * of its longer side: the corners that detect proposes leave out the
+   * cover's blurred edge and the shadow or the background beside it.
    */
   function inset(quad, share) {
     const sides = quad.map((p, i) => [p, quad[(i + 1) % 4]]);

@@ -18,6 +18,7 @@ OUTPUT_CSS = ROOT / 'static/css/output.css'
 # Markers of the editor in a page.
 MARKERS = ['<dialog id="image_editor"',
            'data-editor-title="Trim or rotate the image"',
+           'Click the image to trim or rotate it.',
            'js/oi/cover_trim.js', 'js/oi/image_editor.js']
 
 
@@ -49,8 +50,9 @@ def test_cover_pages_have_editor_under_beta(client, any_indexer,
             html.index('js/oi/image_editor.js'))
     dialog = html[html.index('<dialog id="image_editor"'):
                   html.index('</dialog>')]
-    assert 'data-editor="detect"' in dialog
-    assert '>Auto Trim</button>' in dialog
+    # The corners found are already proposed: no Auto Trim button.
+    assert 'data-editor="detect"' not in dialog
+    assert '>Trim</button>' in dialog
 
 
 @pytest.mark.django_db

@@ -33,7 +33,7 @@ function setupImageEditor(dialog) {
   const HANDLE_RADIUS = 9;
   const LOUPE = 128;
   const ZOOM = 3;
-  const HINT = 'Drag the corners onto the cover\'s corners; Apply uploads ' +
+  const HINT = 'Drag the corners onto the cover\'s corners; Trim uploads ' +
                'the result.';
 
   /** Returns the dialog's elements with the data-editor value. */
@@ -53,7 +53,6 @@ function setupImageEditor(dialog) {
   const result = parts('result')[0];
   const applyButton = parts('apply')[0];
   const keepButton = parts('keep')[0];
-  const detectButton = parts('detect')[0];
 
   // The image now in the editor; a new file replaces it whole.
   let state = null;
@@ -162,18 +161,16 @@ function setupImageEditor(dialog) {
     state.loaded = result;
     state.width = result.width;
     state.height = result.height;
-    state.found = result.found;
-    state.foundCorners = result.corners.map(function (p) {
+    state.corners = state.corners || result.corners.map(function (p) {
       return p.slice();
     });
-    state.corners = state.corners || state.foundCorners;
     image.setAttribute('width', state.width);
     image.setAttribute('height', state.height);
     open();
   }
 
   /**
-   * Draws the cover as Apply makes it, trimmed and turned, in the result
+   * Draws the cover as Trim makes it, trimmed and turned, in the result
    * pane: at most the pane's size, and on the screen never larger than the
    * result itself, also where a canvas pixel takes more than one pixel of
    * the screen (devicePixelRatio, e.g. 1.25 with the system's scaling).
@@ -198,7 +195,7 @@ function setupImageEditor(dialog) {
     view.classList.toggle('hidden', !ready);
     result.classList.toggle('hidden', !ready);
     applyButton.disabled = !ready || Boolean(state.rendering);
-    ['detect', 'left', 'right'].forEach(function (name) {
+    ['left', 'right'].forEach(function (name) {
       parts(name)[0].disabled = !ready;
     });
     if (!ready) {
@@ -288,7 +285,7 @@ function setupImageEditor(dialog) {
    */
   function moveCorner(k, point) {
     if (state.rendering) {
-      return; // Apply has read the corners: the cage stays as they are
+      return; // Trim has read the corners: the cage stays as they are
     }
     const corners = state.corners.slice();
     corners[k] = [Math.min(Math.max(point[0], 0), state.width),
@@ -350,13 +347,13 @@ function setupImageEditor(dialog) {
       keepOriginal();
       return;
     }
-    // A token of this click: Esc, then Apply again, starts another one.
+    // A token of this click: Esc, then Trim again, starts another one.
     const token = {};
     current.rendering = token;
     applyButton.disabled = true;
     keepButton.disabled = true;
     // The result stays as it is uploaded.
-    ['detect', 'left', 'right'].forEach(function (name) {
+    ['left', 'right'].forEach(function (name) {
       parts(name)[0].disabled = true;
     });
     status.textContent = 'Trimming...';
@@ -436,17 +433,6 @@ function setupImageEditor(dialog) {
 
   applyButton.addEventListener('click', apply);
   keepButton.addEventListener('click', keepOriginal);
-  // Auto Trim: back to the detected corners, keeping the turns.
-  detectButton.addEventListener('click', function () {
-    if (state.found) {
-      state.corners = state.foundCorners;
-      status.textContent = HINT;
-      draw();
-      showResult();
-    } else {
-      status.textContent = 'No edge found: move the corners by hand.';
-    }
-  });
   // Rotate right is a quarter turn clockwise, left three of them.
   [['left', 3], ['right', 1]].forEach(function (pair) {
     parts(pair[0])[0].addEventListener('click', function () {
