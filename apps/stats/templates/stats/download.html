@@ -22,9 +22,15 @@ license.  Private data use is not restricted.
   {% blocktrans trimmed asvar license_link %}
   Data License and crediting guidelines
   {% endblocktrans %}
-  <li> <a href="https://docs.comics.org/wiki/GCD_Board_Votes_-_2009#Data_License_and_proper_credit_in_derived_works">{{ license_link }}</a>
+  {% with board="https://docs.comics.org/wiki/GCD_Board_Votes_-_2009" %}
+  {% with url=board|add:"#Data_License_and_proper_credit_in_derived_works" %}
+  <li> <a href="{{ url }}">{{ license_link }}</a>
+  {% endwith %}
+  {% endwith %}
   {% trans "Data distribution policy" as policy_link %}
-  <li> <a href="https://docs.comics.org/wiki/GCD_Board_Votes_-_2010#Data_Distribution_Policy">{{ policy_link }}</a>
+  {% with board="https://docs.comics.org/wiki/GCD_Board_Votes_-_2010" %}
+  <li> <a href="{{ board }}#Data_Distribution_Policy">{{ policy_link }}</a>
+  {% endwith %}
   {% trans "Upgrade Data License to CC BY-SA 4.0" as ballot %}
   <li> <a href="https://www.comics.org/voting/ballot/316/">{{ ballot }}</a>
 </ul>
@@ -33,24 +39,24 @@ license.  Private data use is not restricted.
 <dl class="object-page-link-list columns-1">
   <dt> <a href="mailto:contact@comics.org">contact@comics.org</a>
   <dd class="ps-8"> {% blocktrans trimmed %}
-       All questions about licensing and the crediting guidelines, including
-       requests for alternate arrangements.
-       {% endblocktrans %}
+    All questions about licensing and the crediting guidelines, including
+    requests for alternate arrangements.
+    {% endblocktrans %}
   <dt> <a href="http://groups.google.com/group/gcd-tech">gcd-tech</a>
   <dd class="ps-8"> {% blocktrans trimmed %}
-       A mailing list you may join to ask technical questions and keep up with
-       the details of GCD technical work.  Please do not ask licensing / legal
-       questions on this list.  It gets moderate traffic, and has public archives.
-       {% endblocktrans %}
+    A mailing list you may join to ask technical questions and keep up with
+    the details of GCD technical work.  Please do not ask licensing / legal
+    questions on this list.  It gets moderate traffic, and has public archives.
+    {% endblocktrans %}
   <dt> 
 <a href="http://groups.google.com/group/gcd-tech-announce/">gcd-tech-announce</a>
   <dd class="ps-8"> {% blocktrans trimmed %}
-       A low-traffic announcement-only list to which you may subscribe to be
-       notified of major changes in the publicly available data or its structure.
-       This is the official notification channel for all clients of the data-
-       changes to the dumps will not be announced on the site as they are not
-       of general interest.
-       {% endblocktrans %}
+    A low-traffic announcement-only list to which you may subscribe to be
+    notified of major changes in the publicly available data or its structure.
+    This is the official notification channel for all clients of the data-
+    changes to the dumps will not be announced on the site as they are not
+    of general interest.
+    {% endblocktrans %}
 </dl>
 
 <h2>{% trans "Documentation" %}</h2>

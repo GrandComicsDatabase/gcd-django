@@ -493,3 +493,22 @@ def test_covers_count_in_english(client, counted, letter, shown):
     response = client.get('/covers_to_replace/with/%s/' % letter)
 
     _assert_shown(response.content, (shown,))
+
+
+# The links of the download page, as the page writes them.
+BOARD_VOTES = 'https://docs.comics.org/wiki/GCD_Board_Votes_-_'
+LICENSE_HREF = ('href="' + BOARD_VOTES +
+                '2009#Data_License_and_proper_credit_in_derived_works"')
+POLICY_HREF = 'href="' + BOARD_VOTES + '2010#Data_Distribution_Policy"'
+
+
+def test_download_page_links_to_the_board_votes(client, member, settings,
+                                                tmp_path):
+    """The two links to the Board resolutions hold no white space."""
+    settings.MEDIA_ROOT = str(tmp_path)
+    client.force_login(member)
+
+    content = client.get(reverse('stats:download')).content.decode()
+
+    assert LICENSE_HREF in content
+    assert POLICY_HREF in content

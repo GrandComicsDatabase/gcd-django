@@ -61,7 +61,8 @@ Switch to <a href="{{ other_url }}">my changes</a>.
   <tr class="{% cycle 'listing_even' 'listing_odd' %}">
     <td> <a href="{{ creator.get_absolute_url }}">{{ creator }}</a> </td>
     <td>
-      <a href="{% url "change_history" model_name='creator' id=creator.id %}">{{ history }}</a>
+      {% url "change_history" 'creator' creator.id as hu %}
+      <a href="{{ hu }}">{{ history }}</a>
     </td>
   </tr>
     {% endfor %}
@@ -94,7 +95,8 @@ Switch to <a href="{{ other_url }}">my changes</a>.
     <td> {{ brand.year_began|default:"" }}</td>
     <td> {{ brand.year_ended|default:"" }}</td>
     <td>
-      <a href="{% url "change_history" model_name='brand_group' id=brand.id %}">{{ history }}</a>
+      {% url "change_history" 'brand_group' brand.id as hu %}
+      <a href="{{ hu }}">{{ history }}</a>
     </td>
   </tr>
     {% endfor %}
@@ -125,7 +127,8 @@ Switch to <a href="{{ other_url }}">my changes</a>.
     <td> {{ brand.year_began|default:"" }}</td>
     <td> {{ brand.year_ended|default:"" }}</td>
     <td>
-      <a href="{% url "change_history" model_name='brand' id=brand.id %}">{{ history }}</a>
+      {% url "change_history" 'brand' brand.id as hu %}
+      <a href="{{ hu }}">{{ history }}</a>
     </td>
   </tr>
     {% endfor %}
@@ -136,7 +139,9 @@ Switch to <a href="{{ other_url }}">my changes</a>.
 <a id="{{ indicia_publishers.object_name }}"></a>
 <table class="sortable_listing mb-2">
   <tr class="sortable_heading">
-    <th> {% trans "Indicia Publisher" %}  ({{ indicia_publishers.count }}) </th>
+    <th>
+      {% trans "Indicia Publisher" %} ({{ indicia_publishers.count }})
+    </th>
     <th colspan="2"> {% trans "Parent" %} </th>
     <th> {% trans "#&nbsp;Issues" %} </th>
     <th> {% trans "Year Began" %} </th>
@@ -154,7 +159,8 @@ Switch to <a href="{{ other_url }}">my changes</a>.
     <td> {{ ind_pub.year_ended|default:"" }} </td>
     <td> {{ ind_pub.is_surrogate|yesno:_("Yes,-") }} </td>
     <td>
-      <a href="{% url "change_history" model_name='indicia_publisher' id=ind_pub.id %}">{{ history }}</a>
+      {% url "change_history" 'indicia_publisher' ind_pub.id as hu %}
+      <a href="{{ hu }}">{{ history }}</a>
     </td>
   </tr>
     {% endfor %}
@@ -180,7 +186,8 @@ Switch to <a href="{{ other_url }}">my changes</a>.
     <td> <a href="{{ series_bond.origin.get_absolute_url }}">{{ series_bond.origin }}</a> </td>
     <td> <a href="{{ series_bond.target.get_absolute_url }}">{{ series_bond.target }}</a> </td>
     <td>
-      <a href="{% url "change_history" model_name='series_bond' id=series_bond.id %}">{{ history }}</a>
+      {% url "change_history" 'series_bond' series_bond.id as hu %}
+      <a href="{{ hu }}">{{ history }}</a>
     </td>
   </tr>
     {% endfor %}
@@ -223,7 +230,8 @@ Switch to <a href="{{ other_url }}">my changes</a>.
   <tr class="{% cycle 'listing_even' 'listing_odd' %}">
     <td> <a href="{{ object.get_absolute_url }}{{ sub_url }}">{{ object }}</a>: {{ type }}</td>
     <td>
-      <a href="{% url "change_history" model_name=model id=object.id %}">{{ history }}</a>
+      {% url "change_history" model object.id as hu %}
+      <a href="{{ hu }}">{{ history }}</a>
     </td>
   </tr>
       {% endfor %}
