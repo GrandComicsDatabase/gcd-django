@@ -4,6 +4,19 @@
 {% load display %}
 {% load credits %}
 
+{% block css_raw %}
+{% if not preview and perms.indexer.can_approve %}
+{# The modal that gives a name to another creator. The autocomplete starts #}
+{# on the load of the page, so its scripts cannot come with the modal. #}
+{# htmx gives the new field no classes of the old one: select2 hides the #}
+{# field by a class, and a field shown again would sit next to select2. #}
+<meta name="htmx-config" content='{"attributesToSettle": []}'>
+<script type="text/javascript" src="{% static 'js/htmx.min.js' %}"></script>
+{% include "oi/bits/jquery.html" %}
+{{ move_name_media }}
+{% endif %}
+{% endblock %}
+
 {% block title %}
   GCD :: Creator :: {{ creator }}
 {% endblock %}
@@ -128,6 +141,13 @@
 {% if creator_name.source.all %}
       <strong>Sources</strong> :{% for source in creator_name.source.all %}
 {{ source.type }},{% endfor %}
+{% endif %}
+{% if not preview and perms.indexer.can_approve %}
+{% if creator_name.can_move_to_other_creator %}
+      (<a class="cursor-pointer" hx-target="body" hx-swap="beforeend"
+          hx-get="{% url 'move_creator_name' creator_name_id=creator_name.id %}"
+         >Move to another creator</a>)
+{% endif %}
 {% endif %}
     </li>
 {% endfor %}
