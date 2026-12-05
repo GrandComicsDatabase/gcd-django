@@ -32,7 +32,7 @@ function setupImageEditor(dialog) {
   const TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/bmp'];
   const HANDLE_RADIUS = 9;
   const LOUPE = 128;
-  const ZOOM = 3;
+  const ZOOM = 6;
   const HINT = 'Drag the corners onto the cover\'s corners; Trim uploads ' +
                'the result.';
 
@@ -52,16 +52,29 @@ function setupImageEditor(dialog) {
   const crosses = parts('cross');
   const result = parts('result')[0];
   const applyButton = parts('apply')[0];
-  const keepButton = parts('keep')[0];
+  const exitButton = parts('exit')[0];
 
   // The image now in the editor; a new file replaces it whole.
   let state = null;
   // Set while this script itself changes the file input.
   let applying = false;
 
-  button.title = button.dataset.editorTitle;
-  button.setAttribute('aria-label', button.dataset.editorTitle);
+  const hint = button.querySelector('[data-editor-hint]');
+  const plain = [button.title, button.getAttribute('aria-label')];
   view.style.touchAction = 'none';
+
+  /**
+   * Shows the line under the image, and names the button, by what a click
+   * does with the file: the editor, or the image at full size in a new tab.
+   */
+  function label(file) {
+    const editable = TYPES.includes(file.type);
+    const title = button.dataset.editorTitle;
+    hint.classList.toggle('hidden', !editable);
+    hint.classList.toggle('block', editable);
+    button.title = editable ? title : plain[0];
+    button.setAttribute('aria-label', editable ? title : plain[1]);
+  }
 
   /** Tells whether two files are the same choice of the user. */
   function sameFile(a, b) {
@@ -91,7 +104,6 @@ function setupImageEditor(dialog) {
     state.failed = text;
     state.rendering = false;
     status.textContent = text;
-    keepButton.disabled = false;
     layout();
   }
 
@@ -330,7 +342,6 @@ function setupImageEditor(dialog) {
     if (state.loaded && !state.failed) {
       image.setAttribute('href', state.loaded.previewUrl);
     }
-    keepButton.disabled = false;
     status.textContent = state.failed ||
       (state.loaded ? HINT : 'Finding the cover...');
     // The stage has its size only once the dialog shows.
@@ -361,8 +372,7 @@ function setupImageEditor(dialog) {
     const token = {};
     current.rendering = token;
     applyButton.disabled = true;
-    keepButton.disabled = true;
-    // The result stays as it is uploaded.
+    // The result stays as it is uploaded; Exit, as Esc, gives it up.
     ['left', 'right'].forEach(function (name) {
       parts(name)[0].disabled = true;
     });
@@ -417,6 +427,7 @@ function setupImageEditor(dialog) {
     if (state && sameFile(file, state.original)) {
       state.edited = null;
     } else {
+      label(file);
       choose(TYPES.includes(file.type) ? file : null);
     }
   });
@@ -442,7 +453,10 @@ function setupImageEditor(dialog) {
   });
 
   applyButton.addEventListener('click', apply);
-  keepButton.addEventListener('click', keepOriginal);
+  // Exit, as Esc, leaves the file in the input as it is.
+  exitButton.addEventListener('click', function () {
+    dialog.close();
+  });
   // Rotate right is a quarter turn clockwise, left three of them.
   [['left', 3], ['right', 1]].forEach(function (pair) {
     parts(pair[0])[0].addEventListener('click', function () {

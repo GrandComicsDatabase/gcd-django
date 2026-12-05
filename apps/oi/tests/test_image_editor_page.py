@@ -18,7 +18,7 @@ OUTPUT_CSS = ROOT / 'static/css/output.css'
 # Markers of the editor in a page.
 MARKERS = ['<dialog id="image_editor"',
            'data-editor-title="Trim or rotate the image"',
-           'Click the image to trim or rotate it.',
+           'data-editor-hint',
            'js/oi/cover_trim.js', 'js/oi/image_editor.js']
 
 
@@ -53,6 +53,7 @@ def test_cover_pages_have_editor_under_beta(client, any_indexer,
     # The corners found are already proposed: no Auto Trim button.
     assert 'data-editor="detect"' not in dialog
     assert '>Trim</button>' in dialog
+    assert '>Exit</button>' in dialog
 
 
 @pytest.mark.django_db
@@ -156,13 +157,12 @@ def test_editor_classes_exist_in_output_css():
   ('templates/oi/edit/upload_cover.html', 'editor=1'),
   ('templates/oi/edit/upload_cover.html', 'image_editor'),
 ])
-def test_editor_lines_within_80_columns(path, marker):
-    """The editor's lines keep to 80 columns: whole new files, and the
+def test_editor_lines_within_79_characters(path, marker):
+    """The editor's lines keep to 79 characters: whole new files, and the
     lines with the marker in the files it changes."""
-    lines = (ROOT / path).read_text(
-      encoding='utf-8').splitlines()
+    lines = (ROOT / path).read_text(encoding='utf-8').splitlines()
 
     long_lines = [line for line in lines
-                  if marker in line and len(line) > 80]
+                  if marker in line and len(line) > 79]
 
     assert long_lines == []

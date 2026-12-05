@@ -7,7 +7,7 @@
               the hint in the drop zone and the warning
     editor    optional, under BETA the preview button opens the image editor
               of templates/oi/bits/image_editor.html instead of a new tab,
-              and a line under the file's size says so
+              and a line under the image says so
   The closest ancestor with data-dragging gets those classes while a file is
   dragged over it.
   Icons: Heroicons v2 (https://heroicons.com), Copyright (c) Tailwind Labs,
@@ -32,13 +32,16 @@
             {% if editor and BETA %}
             data-editor-title="Trim or rotate the image"{% endif %}>
       <img data-upload="preview" class="h-48 w-auto max-w-full border border-gray-200 object-contain shadow-sm sm:h-64" alt="Selected image">
+      {% if editor and BETA %}
+      <span data-editor-hint
+            class="mt-1 hidden font-medium text-blue-700 underline">
+        Trim or rotate the image
+      </span>
+      {% endif %}
     </button>
     <div class="min-w-0 flex-1">
       <p data-upload="name" class="truncate font-semibold text-gray-900"></p>
       <p data-upload="info" class="text-gray-600" aria-live="polite"></p>
-      {% if editor and BETA %}
-      <p class="text-gray-600">Click the image to trim or rotate it.</p>
-      {% endif %}
       {% if min_side %}<p data-upload="warning" class="hidden font-medium text-red-700">The image is too small: the shorter side must be at least {{ min_side }} pixels.</p>{% endif %}
       <div class="mt-3 flex flex-wrap gap-2">
         <button type="button" data-upload="change" class="rounded-md border border-gray-300 bg-white px-3 py-1.5 font-medium text-gray-900 shadow-sm hover:bg-gray-50">Choose another</button>
