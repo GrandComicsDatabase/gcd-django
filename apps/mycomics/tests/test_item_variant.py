@@ -221,3 +221,26 @@ def test_issue_list_names_a_singleton_base_by_its_series(issues, item):
     item = CollectionItem.objects.get(id=item.id)
     labels = [label for value, label in _form(item).fields['issue'].choices]
     assert labels == ['Some Series', '[Newsstand]']
+
+
+def test_issue_list_names_the_series_of_a_variant_in_another_one(issues,
+                                                                 item):
+    """A variant kept in another series than its base issue starts with
+    that series, so it stays apart from a variant with the same number and
+    variant name in the series of the base issue."""
+    series = issues['base'].series
+    other = Series.objects.create(
+      name='Other Series', sort_name='Other Series', year_began=1990,
+      country=series.country, language=series.language,
+      publisher=series.publisher, is_comics_publication=True,
+      publication_dates='1990')
+    moved = Issue.objects.create(
+      number='1', series=other, sort_code=1, publication_date='1990',
+      key_date='1990-01-00', variant_of=issues['base'],
+      variant_name='Newsstand')
+    item = CollectionItem.objects.get(id=item.id)
+    labels = {str(value): label
+              for value, label in _form(item).fields['issue'].choices}
+    assert labels == {str(issues['base'].id): '#1',
+                      str(issues['variant'].id): '#1 [Newsstand]',
+                      str(moved.id): 'Other Series #1 [Newsstand]'}

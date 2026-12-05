@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 from django.conf import settings
 from django.db import models
-from django.db.models import F, Q
+from django.db.models import F, OuterRef, Prefetch, Q, Subquery
 from django.utils.safestring import mark_safe
 import django.urls as urlresolvers
 from django.template import engines
@@ -11,7 +11,7 @@ import django_tables2 as tables
 from .gcddata import GcdLink
 from .story import StoryCharacter
 from .issue import (Issue, IssueTable, IssuePublisherTable, IssueColumn,
-                    VCS_Codes)
+                    PublisherCodeNumber, VCS_Codes)
 
 # TODO: should not be importing oi app into gcd app, dependency should be
 # the other way around.  Probably.
@@ -346,42 +346,118 @@ class CoverIssueStoryTable(IssueTable):
         fields = ('cover', 'issue', 'longest_story', 'publication_date',
                   'on_sale_date')
 
-    def value_longest_story(self, value, record):
-        from .story import Story
-        if not value:
-            if record.variant_of:
-                story = record.variant_of.active_stories()\
-                              .filter(type_id=19, deleted=False)\
-                              .prefetch_related('credits__creator__creator')\
-                              .order_by('-page_count')
-                if story:
-                    story = story[0]
-                else:
-                    return None
-            else:
-                return None
-        else:
-            story = Story.objects.get(id=value)
-        return story
+    def __init__(self, data, *args, **kwargs):
+        """
+        Take issues with the id of their longest comic story as
+        longest_story_id, and load what the rows show in a few queries,
+        not per row: series, publisher and base issue with the issue, then
+        the code numbers, and the covers and the cover sequence of the
+        issues and of their base issues, with the credits of the cover
+        sequences and what these show. A page reads its rows as a slice
+        of data, so these queries read the rows of that page only.
+        """
+        from .story import Story, STORY_TYPES
+        covers = Cover.objects.filter(deleted=False)
+        cover_sequences = Story.objects.filter(
+          deleted=False, type_id=STORY_TYPES['cover'])\
+          .select_related('type').prefetch_related(self._credits())
+        # the issue name reads its publisher code number from this list,
+        # as on the story search pages
+        lookups = [Prefetch('code_number',
+                            queryset=PublisherCodeNumber.objects.filter(
+                              number_type_id=1, deleted=False)
+                            .only('issue_id', 'number'),
+                            to_attr='_story_search_publisher_codes')]
+        # a variant can show the cover and cover sequence of its base
+        for issue in ['', 'variant_of__']:
+            lookups += [
+              Prefetch(issue + 'cover_set', queryset=covers,
+                       to_attr='active_covers_list'),
+              Prefetch(issue + 'story_set', queryset=cover_sequences,
+                       to_attr='cover_sequence_list')]
+        data = data.select_related('series__publisher__country',
+                                   'variant_of__series')\
+                   .prefetch_related(*lookups)
+        super().__init__(data, *args, **kwargs)
+        # the longest comic story of each row read so far, by issue id
+        self._longest_stories = {}
 
-    def render_longest_story(self, value, record):
-        from .story import Story
+    @staticmethod
+    def _credits():
+        """
+        Return the prefetch of the credits of sequences, with what the
+        credits show: creator names, signatures with their scans and the
+        official names of the creators.
+        """
+        from .creator import CreatorNameDetail
+        from .image import Image
+        from .story import StoryCredit
+        # type 7 is the scan of a signature
+        signature_images = Prefetch(
+          'signature__image_resources',
+          queryset=Image.objects.filter(deleted=False, type_id=7),
+          to_attr='signature_images')
+        # a credit under another name compares it with the official one
+        official_names = Prefetch(
+          'creator__creator__creator_names',
+          queryset=CreatorNameDetail.objects.filter(is_official_name=True)
+                                            .order_by(),
+          to_attr='official_names')
+        return Prefetch('credits', queryset=StoryCredit.objects
+                        .select_related('creator__creator', 'creator__type',
+                                        'signature')
+                        .prefetch_related(signature_images, official_names))
+
+    def _longest_story(self, record, rows):
+        """
+        Return the longest comic story of the row of record, for a variant
+        without one that of its base issue, or None. If the row has none
+        read yet, read those of all the rows first.
+        """
+        if record.id not in self._longest_stories:
+            self._read_longest_stories([row.record for row in rows])
+        return self._longest_stories[record.id]
+
+    def _read_longest_stories(self, records):
+        """
+        Read in a few queries the longest comic story of each record, with
+        its credits and features: only the story that the row shows, not
+        all the comic stories of its issue.
+        """
+        from .story import Story, STORY_TYPES
+        story_ids = {record.id: record.longest_story_id
+                     for record in records}
+        bases = {record.variant_of_id for record in records
+                 if record.variant_of_id and not record.longest_story_id}
+        if bases:
+            longest = Story.objects.filter(
+              issue_id=OuterRef('pk'), deleted=False,
+              type_id=STORY_TYPES['comic story'])\
+              .order_by('-page_count', 'sequence_number').values('pk')[:1]
+            base_story_ids = dict(Issue.objects.filter(id__in=bases)
+                                  .annotate(story_id=Subquery(longest))
+                                  .values_list('id', 'story_id'))
+            for record in records:
+                if record.variant_of_id and not record.longest_story_id:
+                    story_ids[record.id] = \
+                      base_story_ids[record.variant_of_id]
+        stories = Story.objects.select_related('type')\
+                               .prefetch_related('feature_name',
+                                                 self._credits())\
+                               .in_bulk(set(story_ids.values()) - {None})
+        for issue_id, story_id in story_ids.items():
+            self._longest_stories[issue_id] = stories.get(story_id)
+
+    def value_longest_story(self, record):
+        """Return the longest comic story of the row, for an export."""
+        return self._longest_story(record, self.rows)
+
+    def render_longest_story(self, record):
+        """Render the longest comic story of the row with its credits."""
         template_name = 'gcd/bits/story_overview.html'
-        if not value:
-            if record.variant_of:
-                story = record.variant_of.active_stories()\
-                              .filter(type_id=19, deleted=False)\
-                              .prefetch_related('credits__creator__creator')\
-                              .order_by('-page_count')
-                if story:
-                    story = story[0]
-                else:
-                    return '—'
-            else:
-                return '—'
-        else:
-            story = Story.objects.prefetch_related(
-              'credits__creator__creator').get(id=value)
+        story = self._longest_story(record, self.paginated_rows)
+        if not story:
+            return '—'
 
         request_context = self.context
         context = {'story': story,

@@ -3,6 +3,7 @@
 """View methods for pages displaying entity details."""
 
 import re
+from math import ceil
 from urllib.parse import urlencode, quote
 from datetime import date, datetime, time, timedelta
 from operator import attrgetter
@@ -199,17 +200,39 @@ def get_gcd_object(model, object_id, model_name=None):
     return object
 
 
+def configure_table(request, table, page):
+    """
+    Orders the table from the request and shows the rows of the page that
+    the paginator of the view chose.
+
+    That paginator moves a page past the end to the last page, while
+    RequestConfig would take ?page as is, and the LazyPaginator serves the
+    first page for an empty one. A per_page in the address still sets the
+    rows of the table, as with RequestConfig; past the last page of the
+    table at that size, the table shows its last page. A per_page under 1,
+    or one that is not a number, keeps the per_page of the view.
+    """
+    RequestConfig(request, paginate=False).configure(table)
+    try:
+        per_page = int(request.GET[table.prefixed_per_page_field])
+    except (KeyError, ValueError):
+        per_page = 0
+    if per_page < 1:
+        per_page = page.paginator.per_page
+    last_page = max(1, ceil(page.paginator.count / per_page))
+    table.paginate(paginator_class=LazyPaginator, per_page=per_page,
+                   page=min(page.number, last_page))
+
+
 def generic_sortable_list(request, items, table, template, context,
                           per_page=100, *, known_count=None):
     paginator = ResponsePaginator(items, per_page=per_page, vars=context,
                                   known_count=known_count)
-    page_number = paginator.paginate(request).number
+    page = paginator.paginate(request)
     request_get = request.GET.copy()
     request_get.pop('page', None)
     query_string = request_get.urlencode()
-    RequestConfig(request, paginate={"paginator_class": LazyPaginator,
-                                     'per_page': per_page,
-                                     'page': page_number}).configure(table)
+    configure_table(request, table, page)
     export_format = request.GET.get("_export", None)
     if TableExport.is_valid_format(export_format):
         if request.user.is_authenticated:
@@ -1976,7 +1999,7 @@ def show_brand_use(request, brand_use_id):
                                   alt_text='Random Cover from %s' % brand_use)
 
     context = {'brand_use': brand_use,
-               'error_subject': '%s' % brand,
+               'error_subject': '%s' % brand_use,
                'image_tag': image_tag,
                'image_issue': selected_issue,
                'issues_count': brand_issues.count()
@@ -2351,12 +2374,20 @@ def series_details(request, series_id, by_date=False):
     with special handling for issues whose date cannot be resolved.
     """
     series = get_gcd_object(Series, series_id)
+    brand_present = (series.active_issues().filter(no_brand=False)
+                           .exclude(brand_emblem__isnull=True).exists())
+    # Each row shows the indicia publisher of its issue and, when the brand
+    # column is shown, its emblems: load them once for all the rows. A join
+    # would change the order of the rows that a sort leaves equal.
+    issues = series.active_issues().prefetch_related('indicia_publisher')
+    if brand_present:
+        issues = issues.prefetch_related('brand_emblem')
     issues_by_date = []
     issues_left_over = []
     bad_key_dates = []
     if by_date:
         no_key_date_q = Q(key_date__isnull=True) | Q(key_date='')
-        with_key_dates = series.active_issues().exclude(no_key_date_q)
+        with_key_dates = issues.exclude(no_key_date_q)
 
         prev_year = None
         prev_month = None
@@ -2394,14 +2425,12 @@ def series_details(request, series_id, by_date=False):
             prev_year = grid_date.year
             prev_month = grid_date.month
 
-        issues_left_over = series.active_issues().filter(
+        issues_left_over = issues.filter(
           no_key_date_q | Q(id__in=bad_key_dates))
 
     volume_present = (series.has_volume and
                       series.active_issues().filter(no_volume=False)
                                             .exclude(volume='').exists())
-    brand_present = (series.active_issues().filter(no_brand=False)
-                           .exclude(brand_emblem__isnull=True).exists())
     frequency_present = (series.has_indicia_frequency and
                          series.active_issues()
                                .filter(no_indicia_frequency=False)
@@ -2445,7 +2474,6 @@ def series_details(request, series_id, by_date=False):
             'by_date': by_date,
         }
         template = 'gcd/details/series_details_sortable.html'
-        issues = series.active_issues()
         table = SeriesDetailsIssueTable(issues,
                                         template_name=TW_SORT_TABLE_TEMPLATE,
                                         order_by=('key_date'),
@@ -3388,7 +3416,9 @@ def on_sale_weekly(request, year=None, week=None, variant=True):
       longest_story_id=Subquery(Story.objects.filter(
                                 issue_id=OuterRef('pk'),
                                 type_id=19, deleted=False)
-                                .values('pk').order_by('-page_count')[:1]))
+                                .values('pk')
+                                .order_by('-page_count',
+                                          'sequence_number')[:1]))
 
     if not variant:
         issues_on_sale = issues_on_sale.filter(variant_of=None)
@@ -3512,7 +3542,8 @@ def on_sale_monthly(request, year=None, month=None, variant=True):
                                 issue_id=OuterRef('pk'),
                                 type_id=19, deleted=False)
                                 .values('pk')
-                                .order_by('-page_count')[:1]))
+                                .order_by('-page_count',
+                                          'sequence_number')[:1]))
     if not variant:
         issues_on_sale = issues_on_sale.filter(variant_of=None)
     filter, issues_on_sale = filter_issues(request, issues_on_sale)
