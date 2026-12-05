@@ -6,6 +6,7 @@ from django.conf import settings
 from django.template.defaultfilters import pluralize
 from apps.gcd.views.covers import get_image_tag, get_image_tags_per_issue
 from apps.gcd.models.cover import ZOOM_SMALL, ZOOM_MEDIUM
+from apps.mycomics.models import Collection
 
 register = template.Library()
 
@@ -44,6 +45,15 @@ def item_collections(issue, user):
     items = issue.collectionitem_set.filter(collections__collector__user=user)\
                                     .distinct()
     return items
+
+
+@register.filter
+def collection_count(issue):
+    """
+    The number of collections, of any user, that hold a copy of the
+    issue. Copies in the same collection count once.
+    """
+    return Collection.objects.filter(items__issue=issue).distinct().count()
 
 
 @register.filter
