@@ -86,6 +86,30 @@ def test_bulk_change_link_on_issue_search(client, any_added_issue,
     assert (reverse('edit_issues_in_bulk') in content) is shown
 
 
+@pytest.mark.django_db
+def test_bulk_change_link_stays_in_classic_for_matching_results(
+    client, any_added_issue, searching_indexer,
+):
+    """Keep the Classic bulk-edit link out of the preview."""
+    _allow_reserving(searching_indexer)
+    client.force_login(searching_indexer)
+    query = dict(SEARCH, series=any_added_issue.series.name, order1='series')
+
+    classic = client.get(reverse('process_advanced_search'), query)
+    preview = client.get(reverse('process_advanced_search_preview'), query)
+
+    for response in (classic, preview):
+        assert response.status_code == 200
+        assert response.context['page'].paginator.count == 1
+        assert [
+            row.record.pk for row in response.context['table'].paginated_rows
+        ] == [any_added_issue.pk]
+
+    bulk_url = reverse('edit_issues_in_bulk').encode()
+    assert bulk_url in classic.content
+    assert bulk_url not in preview.content
+
+
 def _creator_name(name):
     """A creator name to credit, of a creator of its own."""
     return CreatorNameDetail.objects.create(

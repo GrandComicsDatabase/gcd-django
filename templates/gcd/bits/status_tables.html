@@ -13,7 +13,7 @@
   </tr>
 </table>
   <div class="flex flex-wrap">
-  {% for issue in series.active_base_issues %}
+  {% for issue in index_status_issues %}
     <div class="border {{ issue|index_status_color }} {{ issue_status_width }} text-center ms-[1px] mt-[1px] hover:bg-blue-400">
       <a class="block hover:no-underline link-with-text-color font-bold" href="{{ issue.get_absolute_url }}">{{ issue.issue_descriptor_series_status|default:issue }}</a> </td>
     </div>
