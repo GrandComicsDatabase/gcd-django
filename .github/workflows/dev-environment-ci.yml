@@ -167,6 +167,21 @@ jobs:
             ./bin/dev --runtime native test -q "$test_file"
           fi
 
+      - name: Run Advanced Search preview regression tests when available
+        run: |
+          # The hybrid suite imports fixtures from the preview suite.
+          preview_test=apps/gcd/tests/test_advanced_search_preview.py
+          if [ -f "$preview_test" ]; then
+            set -- "$preview_test"
+            for test_file in apps/gcd/tests/test_issue_preview_hybrid.py \
+                             apps/oi/tests/test_issue_bulk_edit.py; do
+              if [ -f "$test_file" ]; then
+                set -- "$@" "$test_file"
+              fi
+            done
+            ./bin/dev --runtime native test -q "$@"
+          fi
+
   devcontainer-smoke:
     name: Dev Container CLI lifecycle and Linux ownership
     runs-on: ubuntu-24.04
