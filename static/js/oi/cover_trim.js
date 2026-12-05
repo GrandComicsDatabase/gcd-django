@@ -12,6 +12,7 @@
   const STRIP = 128; // most output rows rendered at once
   const BOX = 4 * 1024 * 1024; // most source pixels read at once
   const CONTACT = 0.06; // a region touches a side along this share of it
+  const PREVIEW = 1024; // the kept copy's long side: PREVIEW to 2 x PREVIEW
 
   /** Mean of factor x factor blocks; read(box) gives the rows of box. */
   async function shrink(read, width, height, factor) {
@@ -412,8 +413,14 @@
       const work = await shrink(read, width, height, factor);
       canvas.width = canvas.height = 0; // frees its pixels at once
       const {found, corners} = await detect(work);
+      const less = Math.max(1, Math.floor(
+        Math.max(work.width, work.height) / PREVIEW));
+      const rows = (box) =>
+        ({data: work.data.subarray(box[1] * work.width * 4)});
+      const copy = await shrink(rows, work.width, work.height, less);
+      copy.scale = factor * less; // original pixels per copy pixel
       const whole = [[0, 0], [width, 0], [width, height], [0, height]];
-      return {width, height, previewUrl, found, source, corners: found ?
+      return {width, height, previewUrl, found, source, copy, corners: found ?
         corners.map((p) => p.map((n) => n * factor)) : whole};
     } catch (failure) {
       release({source, previewUrl});
@@ -442,6 +449,25 @@
     return blob;
   }
 
+  /**
+   * The output of render, small, from the copy load keeps: same plan,
+   * fitted in box {width, height}, never enlarged; an ImageData.
+   */
+  function preview(loaded, corners, turns, box) {
+    const copy = loaded.copy;
+    const job = plan(corners.map((p) => p.map((n) => n / copy.scale)), turns,
+                     copy.width, copy.height);
+    const fit = Math.min(1, box.width / job.size.width,
+                         box.height / job.size.height);
+    const width = Math.max(1, Math.floor(job.size.width * fit));
+    const height = Math.max(1, Math.floor(job.size.height * fit));
+    job.size = {width, height};
+    job.k = 1; // the copy is already a block mean near this size
+    const out = new ImageData(width, height);
+    warp(copy, job, [0, 0, width, height], out);
+    return out;
+  }
+
   /** Frees what load holds: the decoded image and the preview URL. */
   function release(loaded) {
     if (loaded.source && loaded.source.close) loaded.source.close();
@@ -450,7 +476,7 @@
 
   const api = {shrink, backgroundFlood, pickBlob, hull, maxQuad, detect,
                squareToQuad, aspect, spread, plan, tiles, warp, load, render,
-               release};
+               preview, release};
   if (typeof module !== 'undefined') module.exports = api;
   if (typeof window !== 'undefined') window.CoverTrim = api;
 })();

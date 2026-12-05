@@ -335,9 +335,47 @@ test('load: nothing found gives the whole odd-sized image', async () => {
                            [[0, 0], [6145, 0], [6145, 7001], [0, 7001]]);
     assert.deepStrictEqual(canvases.map((c) => [c.width, c.height]),
                            [[0, 0]]);
+    const {width, height, scale} = loaded.copy; // work 2048 x 2333, then / 2
+    assert.deepStrictEqual([width, height, scale], [1024, 1166, 6]);
     T.release(loaded);
   } finally {
     [global.document, global.createImageBitmap] = saved;
+  }
+});
+
+// Proves the preview is the output of plan, smaller: same proportion,
+// inside the box, never above the copy; turns 1 and 3 swap the sides.
+test('preview: proportion of plan, fits the box, never enlarged', () => {
+  const saved = global.ImageData;
+  global.ImageData = function (width, height) {
+    Object.assign(this, {width, height,
+                         data: new Uint8ClampedArray(width * height * 4)});
+  };
+  try {
+    const copy = Object.assign(image(300, 400, art(2)), {scale: 4});
+    const loaded = {copy};
+    const corners = [[80, 120], [1100, 60], [1150, 1500], [40, 1560]];
+    const small = corners.map((p) => p.map((n) => n / 4));
+    const sizes = [], tight = {width: 120, height: 90};
+    const loose = {width: 5000, height: 5000};
+    for (let turns = 0; turns < 4; turns++) {
+      const {size} = T.plan(small, turns, 300, 400);
+      for (const box of [tight, loose]) {
+        const out = T.preview(loaded, corners, turns, box);
+        assert.ok(out instanceof global.ImageData);
+        assert.ok(out.width <= box.width && out.height <= box.height);
+        assert.ok(out.width <= size.width && out.height <= size.height);
+        const ratio = (out.width / out.height) / (size.width / size.height);
+        assert.ok(Math.abs(ratio - 1) < 2 / Math.min(out.width, out.height),
+                  `${turns} ${out.width} ${out.height}`);
+        if (box === loose) sizes.push([out.width, out.height]);
+      }
+    }
+    assert.deepStrictEqual(sizes[1], [sizes[0][1], sizes[0][0]]);
+    assert.deepStrictEqual(sizes[2], sizes[0]);
+    assert.deepStrictEqual(sizes[3], sizes[1]);
+  } finally {
+    global.ImageData = saved;
   }
 });
 

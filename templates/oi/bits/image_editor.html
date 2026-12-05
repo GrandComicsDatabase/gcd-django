@@ -1,9 +1,10 @@
 {% comment %}
   Editor of the chosen cover scan: its four corners trim and straighten it,
-  the rotate buttons turn it. Used with static/js/oi/image_editor.js, which
-  the card's preview button opens when the card has data-editor-title, and
-  static/js/oi/cover_trim.js, which does the image work in the browser. The
-  stage and the loupe are SVG in image pixels, sized by the script.
+  the rotate buttons turn the result. Used with
+  static/js/oi/image_editor.js, which the card's preview button opens when
+  the card has data-editor-title, and static/js/oi/cover_trim.js, which
+  does the image work in the browser. The stage and the loupe are SVG in
+  image pixels, sized by the script.
   Icons: Heroicons v2 (https://heroicons.com), Copyright (c) Tailwind Labs,
   Inc., MIT License
 {% endcomment %}
@@ -17,58 +18,77 @@
     <h2 id="image_editor_title" class="text-gray-900">Trim the cover</h2>
     <p data-editor="status" class="text-gray-600" aria-live="polite"></p>
   </div>
-  <div class="flex flex-1 flex-col overflow-hidden sm:flex-row">
-    <div data-editor="stage"
-         class="relative min-w-0 flex-1 overflow-hidden bg-black">
-      <svg data-editor="view" class="absolute left-0" width="100%"
-           height="100%" xmlns="http://www.w3.org/2000/svg">
-        <g data-editor="turn">
-          <g id="image_editor_view">
-            <image data-editor="image" preserveAspectRatio="none"/>
-            <path data-editor="mask" fill-rule="evenodd" fill="#000"
-                  fill-opacity=".5"/>
-            <polygon data-editor="quad" fill="none" stroke="#000"
-                     stroke-opacity=".6" stroke-width="4"
-                     vector-effect="non-scaling-stroke"/>
-            <polygon data-editor="quad" fill="none" stroke="#3b82f6"
-                     stroke-width="2" vector-effect="non-scaling-stroke"/>
+  <div class="flex flex-1 flex-col gap-1 overflow-hidden sm:flex-row">
+    <div class="flex min-w-0 flex-1 flex-col overflow-hidden">
+      <div role="group" aria-labelledby="image_editor_corners"
+           class="flex flex-none flex-wrap items-center gap-2 bg-gray-50
+                  px-3 py-2">
+        <p id="image_editor_corners" class="font-medium text-gray-900">
+          Corners
+        </p>
+        <button type="button" data-editor="detect"
+                class="flex w-28 items-center justify-center rounded-md
+                       border border-gray-300 bg-white px-3 py-1.5
+                       font-medium text-gray-900 shadow-sm
+                       hover:bg-gray-50">Auto trim</button>
+      </div>
+      <div data-editor="stage"
+           class="relative min-w-0 flex-1 overflow-hidden bg-black">
+        <svg data-editor="view" class="absolute left-0" width="100%"
+             height="100%" xmlns="http://www.w3.org/2000/svg">
+          <g data-editor="cage">
+            <g id="image_editor_view">
+              <image data-editor="image" preserveAspectRatio="none"/>
+              <path data-editor="mask" fill-rule="evenodd" fill="#000"
+                    fill-opacity=".5"/>
+              <polygon data-editor="quad" fill="none" stroke="#000"
+                       stroke-opacity=".6" stroke-width="4"
+                       vector-effect="non-scaling-stroke"/>
+              <polygon data-editor="quad" fill="none" stroke="#3b82f6"
+                       stroke-width="2" vector-effect="non-scaling-stroke"/>
+            </g>
+            <g class="cursor-move" fill="#fff" stroke="#3b82f6"
+               stroke-width="2">
+              <circle data-editor="handle" tabindex="0" role="button"
+                      aria-label="Top left corner"
+                      vector-effect="non-scaling-stroke"/>
+              <circle data-editor="handle" tabindex="0" role="button"
+                      aria-label="Top right corner"
+                      vector-effect="non-scaling-stroke"/>
+              <circle data-editor="handle" tabindex="0" role="button"
+                      aria-label="Bottom right corner"
+                      vector-effect="non-scaling-stroke"/>
+              <circle data-editor="handle" tabindex="0" role="button"
+                      aria-label="Bottom left corner"
+                      vector-effect="non-scaling-stroke"/>
+            </g>
           </g>
-          <g class="cursor-move" fill="#fff" stroke="#3b82f6"
-             stroke-width="2">
-            <circle data-editor="handle" tabindex="0" role="button"
-                    aria-label="Top left corner"
-                    vector-effect="non-scaling-stroke"/>
-            <circle data-editor="handle" tabindex="0" role="button"
-                    aria-label="Top right corner"
-                    vector-effect="non-scaling-stroke"/>
-            <circle data-editor="handle" tabindex="0" role="button"
-                    aria-label="Bottom right corner"
-                    vector-effect="non-scaling-stroke"/>
-            <circle data-editor="handle" tabindex="0" role="button"
-                    aria-label="Bottom left corner"
-                    vector-effect="non-scaling-stroke"/>
+        </svg>
+        <svg data-editor="loupe" aria-hidden="true"
+             class="pointer-events-none absolute hidden border-2
+                    border-gray-200 bg-black shadow-md"
+             width="128" height="128" xmlns="http://www.w3.org/2000/svg">
+          <use href="#image_editor_view"/>
+          <g stroke="#fff" stroke-width="1">
+            <line data-editor="cross" vector-effect="non-scaling-stroke"/>
+            <line data-editor="cross" vector-effect="non-scaling-stroke"/>
           </g>
-        </g>
-      </svg>
-      <svg data-editor="loupe" aria-hidden="true"
-           class="pointer-events-none absolute hidden border-2
-                  border-gray-200 bg-black shadow-md"
-           width="128" height="128" xmlns="http://www.w3.org/2000/svg">
-        <g data-editor="loupe-turn"><use href="#image_editor_view"/></g>
-        <g stroke="#fff" stroke-width="1">
-          <line data-editor="cross" vector-effect="non-scaling-stroke"/>
-          <line data-editor="cross" vector-effect="non-scaling-stroke"/>
-        </g>
-      </svg>
+        </svg>
+      </div>
     </div>
-    <div class="flex-none bg-gray-50 p-3 sm:w-36">
-      <p id="image_editor_rotate" class="font-medium text-gray-900">Rotate</p>
-      <div role="group" aria-labelledby="image_editor_rotate"
-           class="mt-2 flex flex-wrap gap-2">
+    <div class="flex min-w-0 flex-1 flex-col overflow-hidden">
+      <div role="group" aria-labelledby="image_editor_result"
+           class="flex flex-none flex-wrap items-center gap-2 bg-gray-50
+                  px-3 py-2">
+        <p id="image_editor_result" class="font-medium text-gray-900">
+          Result
+        </p>
         <button type="button" data-editor="left" aria-label="Rotate left"
-                class="flex items-center gap-1 rounded-md border
-                       border-gray-300 bg-white px-3 py-1.5 font-medium
-                       text-gray-900 shadow-sm hover:bg-gray-50">
+                title="Rotate left"
+                class="flex w-28 items-center justify-center gap-1
+                       rounded-md border border-gray-300 bg-white px-3
+                       py-1.5 font-medium text-gray-900 shadow-sm
+                       hover:bg-gray-50">
           <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24"
                stroke-width="1.5" stroke="currentColor" aria-hidden="true">
             <path stroke-linecap="round" stroke-linejoin="round"
@@ -77,9 +97,11 @@
           Left
         </button>
         <button type="button" data-editor="right" aria-label="Rotate right"
-                class="flex items-center gap-1 rounded-md border
-                       border-gray-300 bg-white px-3 py-1.5 font-medium
-                       text-gray-900 shadow-sm hover:bg-gray-50">
+                title="Rotate right"
+                class="flex w-28 items-center justify-center gap-1
+                       rounded-md border border-gray-300 bg-white px-3
+                       py-1.5 font-medium text-gray-900 shadow-sm
+                       hover:bg-gray-50">
           <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24"
                stroke-width="1.5" stroke="currentColor" aria-hidden="true">
             <path stroke-linecap="round" stroke-linejoin="round"
@@ -88,14 +110,10 @@
           Right
         </button>
       </div>
-      <div role="group" aria-labelledby="image_editor_corners" class="mt-4">
-        <p id="image_editor_corners" class="font-medium text-gray-900">
-          Corners
-        </p>
-        <button type="button" data-editor="detect"
-                class="mt-2 rounded-md border border-gray-300 bg-white px-3
-                       py-1.5 font-medium text-gray-900 shadow-sm
-                       hover:bg-gray-50">Auto trim</button>
+      <div class="flex min-w-0 flex-1 items-center justify-center
+                  overflow-hidden bg-black">
+        <canvas data-editor="result" role="img" aria-label="Trimmed cover"
+                class="max-w-full"></canvas>
       </div>
     </div>
   </div>

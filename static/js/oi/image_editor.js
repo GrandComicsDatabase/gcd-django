@@ -30,11 +30,11 @@ function setupImageEditor(dialog) {
 
   // The formats the engine decodes; the others upload as they are.
   const TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/bmp'];
-  const NAMES = ['Top left', 'Top right', 'Bottom right', 'Bottom left'];
   const HANDLE_RADIUS = 9;
   const LOUPE = 128;
   const ZOOM = 3;
-  const HINT = 'Drag the corners onto the cover\'s corners.';
+  const HINT = 'Drag the corners onto the cover\'s corners; Apply uploads ' +
+               'the result.';
 
   /** Returns the dialog's elements with the data-editor value. */
   function parts(name) {
@@ -43,14 +43,14 @@ function setupImageEditor(dialog) {
 
   const status = parts('status')[0];
   const view = parts('view')[0];
-  const turnGroup = parts('turn')[0];
+  const cage = parts('cage')[0];
   const image = parts('image')[0];
   const mask = parts('mask')[0];
   const quads = parts('quad');
   const handles = parts('handle');
   const loupe = parts('loupe')[0];
-  const loupeTurn = parts('loupe-turn')[0];
   const crosses = parts('cross');
+  const result = parts('result')[0];
   const applyButton = parts('apply')[0];
   const keepButton = parts('keep')[0];
   const detectButton = parts('detect')[0];
@@ -95,9 +95,8 @@ function setupImageEditor(dialog) {
     state.failed = text;
     state.rendering = false;
     status.textContent = text;
-    applyButton.disabled = true;
-    detectButton.disabled = true;
     keepButton.disabled = false;
+    layout();
   }
 
   /**
@@ -106,6 +105,7 @@ function setupImageEditor(dialog) {
    */
   function release() {
     image.removeAttribute('href');
+    result.width = 0; // the result's pixels too
     if (state && state.loaded) {
       engine.release(state.loaded);
       state.loaded = null;
@@ -189,44 +189,44 @@ function setupImageEditor(dialog) {
     }
   }
 
-  /** Returns the transform that turns the image clockwise by `turns`. */
-  function turnMatrix() {
-    const w = state.width;
-    const h = state.height;
-    return new DOMMatrix([[1, 0, 0, 1, 0, 0], [0, 1, -1, 0, h, 0],
-                          [-1, 0, 0, -1, w, h],
-                          [0, -1, 1, 0, 0, w]][state.turns]);
+  /**
+   * Draws the cover as Apply makes it, trimmed and turned, in the result
+   * pane: at most the pane's size and never above the source's pixels.
+   */
+  function showResult() {
+    const pane = result.parentElement;
+    const preview = engine.preview(state.loaded, state.corners, state.turns,
+                                   {width: pane.clientWidth,
+                                    height: pane.clientHeight});
+    result.width = preview.width;
+    result.height = preview.height;
+    result.getContext('2d').putImageData(preview, 0, 0);
   }
 
-  /** Sizes the stage for the turned image and redraws it. */
+  /** Sizes the stage for the image and redraws it and the result. */
   function layout() {
     const ready = Boolean(state.loaded) && !state.failed;
     view.classList.toggle('hidden', !ready);
+    result.classList.toggle('hidden', !ready);
     applyButton.disabled = !ready || Boolean(state.rendering);
-    detectButton.disabled = !ready;
+    ['detect', 'left', 'right'].forEach(function (name) {
+      parts(name)[0].disabled = !ready;
+    });
     if (!ready) {
       loupe.classList.add('hidden');
       return;
     }
-    const turned = state.turns % 2 === 1;
-    const width = turned ? state.height : state.width;
-    const height = turned ? state.width : state.height;
     // A margin, so that handles on the image's corners show whole.
-    const margin = 0.04 * Math.max(width, height);
-    view.setAttribute('viewBox', [-margin, -margin, width + 2 * margin,
-                                  height + 2 * margin].join(' '));
-    turnGroup.setAttribute('transform', turnMatrix().toString());
-    loupeTurn.setAttribute('transform', turnMatrix().toString());
-    handles.forEach(function (handle, k) {
-      handle.setAttribute('aria-label',
-                          NAMES[(k + state.turns) % 4] + ' corner');
-    });
+    const margin = 0.04 * Math.max(state.width, state.height);
+    view.setAttribute('viewBox', [-margin, -margin, state.width + 2 * margin,
+                                  state.height + 2 * margin].join(' '));
     draw();
+    showResult();
   }
 
   /** Returns how many screen pixels one image pixel takes. */
   function scale() {
-    const ctm = turnGroup.getScreenCTM();
+    const ctm = cage.getScreenCTM();
     return ctm ? Math.hypot(ctm.a, ctm.b) : 1;
   }
 
@@ -255,8 +255,7 @@ function setupImageEditor(dialog) {
    * cover, so that the finger or the pointer does not hide it. */
   function showLoupe() {
     const corner = state.corners[state.active];
-    const at = new DOMPoint(corner[0], corner[1])
-      .matrixTransform(turnMatrix());
+    const at = {x: corner[0], y: corner[1]};
     const half = LOUPE / ZOOM / scale() / 2;
     loupe.setAttribute('viewBox', [at.x - half, at.y - half, 2 * half,
                                    2 * half].join(' '));
@@ -284,13 +283,13 @@ function setupImageEditor(dialog) {
   /** Converts a point of the image to the screen. */
   function toScreen(point) {
     return new DOMPoint(point[0], point[1])
-      .matrixTransform(turnGroup.getScreenCTM());
+      .matrixTransform(cage.getScreenCTM());
   }
 
   /** Converts a point of the screen to the image. */
   function toImage(x, y) {
     const point = new DOMPoint(x, y)
-      .matrixTransform(turnGroup.getScreenCTM().inverse());
+      .matrixTransform(cage.getScreenCTM().inverse());
     return [point.x, point.y];
   }
 
@@ -299,6 +298,9 @@ function setupImageEditor(dialog) {
    * shape non-convex, which a flat cover cannot take, is ignored.
    */
   function moveCorner(k, point) {
+    if (state.rendering) {
+      return; // Apply has read the corners: the cage stays as they are
+    }
     const corners = state.corners.slice();
     corners[k] = [Math.min(Math.max(point[0], 0), state.width),
                   Math.min(Math.max(point[1], 0), state.height)];
@@ -365,6 +367,10 @@ function setupImageEditor(dialog) {
     current.rendering = token;
     applyButton.disabled = true;
     keepButton.disabled = true;
+    // The result stays as it is uploaded.
+    ['detect', 'left', 'right'].forEach(function (name) {
+      parts(name)[0].disabled = true;
+    });
     status.textContent = 'Trimming...';
     /** Tells whether the user still waits for this result. */
     function wanted() {
@@ -448,6 +454,7 @@ function setupImageEditor(dialog) {
       state.corners = state.foundCorners;
       status.textContent = HINT;
       draw();
+      showResult();
     } else {
       status.textContent = 'No edge found: move the corners by hand.';
     }
@@ -456,7 +463,7 @@ function setupImageEditor(dialog) {
   [['left', 3], ['right', 1]].forEach(function (pair) {
     parts(pair[0])[0].addEventListener('click', function () {
       state.turns = (state.turns + pair[1]) % 4;
-      layout();
+      showResult();
     });
   });
   window.addEventListener('resize', function () {
@@ -482,6 +489,7 @@ function setupImageEditor(dialog) {
         if (state.dragging) {
           state.dragging = false;
           draw();
+          showResult();
         }
       });
     });
@@ -501,6 +509,7 @@ function setupImageEditor(dialog) {
         const size = event.shiftKey ? 10 : 1;
         const at = toScreen(state.corners[k]);
         moveCorner(k, toImage(at.x + step[0] * size, at.y + step[1] * size));
+        showResult();
       }
     });
   });
