@@ -59,9 +59,6 @@ function setupImageEditor(dialog) {
   let state = null;
   // Set while this script itself changes the file input.
   let applying = false;
-  // A file the browser kept, e.g. after going back, is only edited once
-  // the user opens the editor.
-  const kept = scanInput.files[0] || null;
 
   button.title = button.dataset.editorTitle;
   button.setAttribute('aria-label', button.dataset.editorTitle);
@@ -112,14 +109,15 @@ function setupImageEditor(dialog) {
     }
   }
 
-  /** Frees the current image, and starts on the file if one is given. */
-  function choose(file, autoOpen) {
+  /**
+   * Frees the current image and takes the file, if one is given; it is
+   * decoded only when the user opens the editor.
+   */
+  function choose(file) {
     release();
     state = null;
     if (file) {
-      state = {original: file, edited: null, autoOpen: autoOpen, turns: 0,
-               active: null};
-      decode(state);
+      state = {original: file, edited: null, turns: 0, active: null};
     }
   }
 
@@ -138,8 +136,8 @@ function setupImageEditor(dialog) {
       return;
     }
     current.pending = false;
-    // A replaced file, or a closed dialog that will not open by itself.
-    if (state !== current || (!current.autoOpen && !dialog.open)) {
+    // A replaced file, or a dialog closed while it was decoded.
+    if (state !== current || !dialog.open) {
       engine.release(result);
       return;
     }
@@ -157,9 +155,8 @@ function setupImageEditor(dialog) {
   }
 
   /**
-   * Shows the detection and, if a cover was found inside a larger image
-   * and the user is not typing, opens the editor by itself. Corners the
-   * user already moved stay when the image is decoded again.
+   * Shows the detection in the open dialog. Corners the user already
+   * moved stay when the image is decoded again.
    */
   function detected(result) {
     state.loaded = result;
@@ -172,21 +169,7 @@ function setupImageEditor(dialog) {
     state.corners = state.corners || state.foundCorners;
     image.setAttribute('width', state.width);
     image.setAttribute('height', state.height);
-    if (dialog.open) {
-      open();
-      return;
-    }
-    const typing = document.activeElement.matches(
-      'input:not([type=file]), select, textarea');
-    // The cover differs from the whole image by more than 1% of the short
-    // side: worth showing without being asked.
-    if (state.autoOpen && result.found && !typing &&
-        distanceFromFrame() > 0.01 * Math.min(state.width, state.height)) {
-      open();
-    } else {
-      // Not shown now: free the decoded image; open() decodes it again.
-      release();
-    }
+    open();
   }
 
   /**
@@ -320,9 +303,8 @@ function setupImageEditor(dialog) {
    * turns; also refreshes it when the detection arrives. */
   function open() {
     if (!state) {
-      choose(scanInput.files[0], false);
+      choose(scanInput.files[0]);
     }
-    state.autoOpen = false;
     if (!state.loaded && !state.pending && !state.failed) {
       decode(state);
     }
@@ -411,18 +393,18 @@ function setupImageEditor(dialog) {
     dialog.close();
   }
 
-  // A new file chosen or dropped in the card: find the cover in it.
+  // A new file chosen or dropped in the card: the editor takes it, and
+  // the upload goes on as without the editor until the user opens it.
   scanInput.addEventListener('change', function () {
     const file = scanInput.files[0];
     // Empty when a picker is cancelled; the card then puts its file back.
-    if (applying || !file || (state && sameFile(file, state.edited)) ||
-        (!state && sameFile(file, kept))) {
+    if (applying || !file || (state && sameFile(file, state.edited))) {
       return;
     }
     if (state && sameFile(file, state.original)) {
       state.edited = null;
     } else {
-      choose(TYPES.includes(file.type) ? file : null, true);
+      choose(TYPES.includes(file.type) ? file : null);
     }
   });
 
@@ -448,7 +430,7 @@ function setupImageEditor(dialog) {
 
   applyButton.addEventListener('click', apply);
   keepButton.addEventListener('click', keepOriginal);
-  // Auto trim: back to the detected corners, keeping the turns.
+  // Auto Trim: back to the detected corners, keeping the turns.
   detectButton.addEventListener('click', function () {
     if (state.found) {
       state.corners = state.foundCorners;
