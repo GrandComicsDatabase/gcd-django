@@ -10,6 +10,8 @@ from django.db.models import Sum, Value
 from django.db.models.functions import NullIf
 from django.utils.safestring import mark_safe
 from django.utils.html import conditional_escape as esc
+from django.utils.html import escape, format_html
+from django.utils.translation import gettext as _
 import django.urls as urlresolvers
 
 import django_tables2 as tables
@@ -280,16 +282,25 @@ class Issue(GcdData):
         return self.indicia_printer.all()
 
     def active_code_numbers(self):
-        return self.code_number.all()
+        return self.code_number.filter(deleted=False)
 
     def get_cover_sequence(self):
+        """
+        Return the first active cover sequence of the issue, for a variant
+        without its own cover that of its base issue, or None. A table that
+        prefetched the cover sequences as cover_sequence_list reads them
+        from there.
+        """
         if not self.variant_of or self.variant_cover_status == 3:
-            cover = self.active_stories().filter(type=STORY_TYPES['cover'])\
-                        .prefetch_related('credits__creator__creator')
+            issue = self
         else:
-            cover = self.variant_of.active_stories()\
-                        .filter(type=STORY_TYPES['cover'])\
-                        .prefetch_related('credits__creator__creator')
+            issue = self.variant_of
+        if hasattr(issue, 'cover_sequence_list'):
+            cover = issue.cover_sequence_list
+        else:
+            cover = issue.active_stories()\
+                         .filter(type=STORY_TYPES['cover'])\
+                         .prefetch_related('credits__creator__creator')
         if cover:
             return cover[0]
         else:
@@ -324,7 +335,13 @@ class Issue(GcdData):
         return cover_story, stories
 
     def _active_covers(self):
+        """
+        Return the covers of the issue that are not deleted. A table that
+        prefetched them as active_covers_list reads them from there.
+        """
         if self.can_have_cover():
+            if hasattr(self, 'active_covers_list'):
+                return self.active_covers_list
             return self.cover_set.exclude(deleted=True)
         else:
             return self.cover_set.none()
@@ -420,21 +437,16 @@ class Issue(GcdData):
         Find the issues immediately before and after the given issue.
         """
 
-        prev_issue = None
-        next_issue = None
-
         earlier_issues = self.series.active_base_issues()\
                              .filter(sort_code__lt=self.sort_code)\
                              .exclude(id=self.variant_of_id)
         earlier_issues = earlier_issues.order_by('-sort_code')
-        if earlier_issues:
-            prev_issue = earlier_issues[0]
+        prev_issue = earlier_issues.first()
 
         later_issues = self.series.active_base_issues()\
                            .filter(sort_code__gt=self.sort_code)
         later_issues = later_issues.order_by('sort_code')
-        if later_issues:
-            next_issue = later_issues[0]
+        next_issue = later_issues.first()
 
         return [prev_issue, next_issue]
 
@@ -596,13 +608,22 @@ class Issue(GcdData):
             'show_issue',
             kwargs={'issue_id': self.id})
 
+    def _publisher_code_suffix(self):
+        """Format the type-1 publisher code only when exactly one is active."""
+        codes = getattr(self, '_series_detail_publisher_codes', None)
+        if codes is None:
+            codes = getattr(self, '_story_search_publisher_codes', None)
+        if codes is not None:
+            return "(%s)" % codes[0].number if len(codes) == 1 else ''
+
+        active_codes = self.active_code_numbers().filter(number_type__id=1)
+        if active_codes.count() == 1:
+            return "(%s)" % active_codes.get().number
+        return ''
+
     def _descriptor_addon(self, show_code=True):
         add_on = ''
-        code_number = ''
-        if show_code and self.active_code_numbers().filter(number_type__id=1)\
-                                                   .count() == 1:
-            code_number = "(%s)" % (self.active_code_numbers()
-                                    .get(number_type__id=1).number)
+        code_number = self._publisher_code_suffix() if show_code else ''
         if self.variant_name:
             add_on = "[%s]" % (self.variant_name)
         elif self.variant_of:
@@ -638,9 +659,9 @@ class Issue(GcdData):
     @property
     def issue_descriptor_series_status(self):
         issue_descriptor = self.issue_descriptor
-        if self.active_code_numbers().filter(number_type__id=1).count() == 1:
-            issue_descriptor += " (%s)" % (self.active_code_numbers()
-                                           .get(number_type__id=1).number)
+        code_number = self._publisher_code_suffix()
+        if code_number:
+            issue_descriptor += ' ' + code_number
         return issue_descriptor
 
     @property
@@ -926,6 +947,92 @@ class ReadingOrderItemCoverTable(IssueCoverTable):
         return ''
 
 
+class CollectionItemCoverTable(IssueCoverTable):
+    """
+    The items of a collection as a grid of covers. The cover and the name
+    of an issue lead to the page of the item in the collection. The owner
+    of the collection also gets a box that selects the item and a button
+    that removes the item from it.
+    """
+    cover = tables.Column(accessor='issue__active_covers', orderable=False)
+    issue = tables.Column(orderable=False)
+    remove_item = tables.Column(accessor='id',
+                                attrs={"div": {"class": "mt-auto"}},
+                                orderable=False)
+
+    def __init__(self, *args, **kwargs):
+        """
+        Takes the collection and the CSRF token of its owner; without the
+        token the column of the boxes and remove buttons is hidden.
+        """
+        self.csrf_token = kwargs.pop('csrf_token')
+        self.collection = kwargs.pop('collection')
+        super().__init__(*args, **kwargs)
+        if not self.csrf_token:
+            self.columns.hide('remove_item')
+
+    class Meta:
+        fields = ('cover', 'issue')
+        exclude = ('publication_date', 'on_sale_date')
+        row_attrs = {'class': 'w-[154px] md:w-[204px] shadow-md p-[2px] '
+                              'flex flex-col'}
+
+    def item_url(self, record):
+        """Returns the address of the page of the item in the collection."""
+        return urlresolvers.reverse(
+          'view_item', kwargs={'item_id': record.id,
+                               'collection_id': self.collection.id})
+
+    def render_cover(self, record):
+        """
+        Shows the first cover of the issue, linked to the item page. A cover
+        with a limited display may only be shown small, so it is.
+        """
+        from apps.gcd.models.cover import ZOOM_SMALL, ZOOM_MEDIUM
+        from apps.gcd.views.covers import get_image_tag
+        issue = record.issue
+        covers = issue.active_covers()
+        cover = covers[0] if covers else None
+        zoom_level = ZOOM_MEDIUM
+        if cover and cover.limit_display:
+            zoom_level = ZOOM_SMALL
+        image = get_image_tag(cover, zoom_level=zoom_level,
+                              alt_text='Cover for %s' % issue.full_name(),
+                              can_have_cover=issue.can_have_cover())
+        return format_html('<a href="{}">{}</a>', self.item_url(record),
+                           image)
+
+    def render_issue(self, record):
+        """Shows the name of the issue, linked to the item page."""
+        return format_html('<a href="{}">{}</a>', self.item_url(record),
+                           record.issue.full_name())
+
+    def render_remove_item(self, record):
+        """
+        Shows the box that selects the item for Move Selected and Remove
+        Selected of the page, and the button that removes the item from
+        the collection once the owner confirms it. The question goes in an
+        attribute and is shown as HTML, so its markup is escaped once more
+        for the attribute.
+        """
+        delete_link = urlresolvers.reverse(
+          'delete_item', kwargs={'item_id': record.id,
+                                 'collection_id': self.collection.id})
+        question = format_html(
+          _('Do you want to remove the issue <b>{issue}</b> from the '
+            'collection <b>{collection}</b>?'),
+          issue=record.issue.full_name(), collection=self.collection.name)
+        return format_html(
+          '<input type="checkbox" name="items" value="{}" aria-label="{}" '
+          'class="h-4 w-4 border-gray-300 rounded"> '
+          '<button type="button" class="btn-blue-editing inline-block w-24" '
+          'hx-headers=\'{{"X-CSRFToken": "{}"}}\' hx-post="{}" '
+          'hx-confirm="{}">{} {}</button>',
+          record.id, record.issue.full_name(),
+          self.csrf_token, delete_link, escape(question),
+          mark_safe(delete_icon_in_button), _('Remove'))
+
+
 class IssuePublisherTable(IssueTable):
     publisher = tables.Column(accessor='series__publisher',
                               verbose_name='Publisher')
@@ -1119,7 +1226,7 @@ class SeriesDetailsIssueTable(PublisherIssueTable):
         super().__init__(*args, **kwargs)
         for column in exclude_columns:
             self.columns.hide(column)
-            self.columns[column].exclude_from_export = True
+            self.columns[column].column.exclude_from_export = True
 
     class Meta:
         model = Issue

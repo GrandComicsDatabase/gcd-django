@@ -93,8 +93,27 @@ jobs:
           Series.objects.get(name='[GCD DEV] Adventures')
           "
 
-      - name: Run application smoke tests
+      - name: Run Advanced Search publisher-country regression tests when available
         run: |
+          # Reverting the batching commit removes this test module.
+          test_file=apps/gcd/tests/test_advanced_issue_publisher_country.py
+          if [ -f "$test_file" ]; then
+            ./bin/dev --runtime native test -q "$test_file"
+          fi
+
+      - name: Run application smoke tests
+        shell: bash
+        run: |
+          # Each Series regression module can be removed by a separate revert.
+          series_tests=()
+          for test_file in \
+            apps/gcd/tests/test_typed_series_search.py \
+            apps/gcd/tests/test_typed_series_page_counts.py; do
+            if [[ -f "$test_file" ]]; then
+              series_tests+=("$test_file")
+            fi
+          done
+
           ./bin/dev --runtime native test -q \
             apps/gcd/tests/test_dev_environment_core.py \
             apps/gcd/tests/test_dev_environment.py \
@@ -115,12 +134,86 @@ jobs:
             apps/gcd/tests/test_issue.py \
             apps/gcd/tests/test_story.py \
             apps/gcd/tests/test_reprint.py \
-            apps/stats/tests/test_countstats.py
+            apps/stats/tests/test_countstats.py \
+            "${series_tests[@]}"
 
       - name: Run API v2 tests when available
         run: |
           if [ -d apps/api_v2/tests ]; then
             ./bin/dev --runtime native test apps/api_v2/tests/ -q
+          fi
+
+      - name: Run Series detail batching regression tests when available
+        shell: bash
+        run: |
+          # The matching test module disappears when a batching commit is reverted.
+          series_detail_tests=()
+          for test_file in \
+            apps/gcd/tests/test_series_detail_publisher_codes.py \
+            apps/gcd/tests/test_series_detail_reservation_locks.py \
+            apps/gcd/tests/test_series_detail_variant_parents.py; do
+            if [[ -f "$test_file" ]]; then
+              series_detail_tests+=("$test_file")
+            fi
+          done
+
+          if (( ${#series_detail_tests[@]} )); then
+            ./bin/dev --runtime native test -q "${series_detail_tests[@]}"
+          fi
+
+      - name: Run Story search batching regression tests when available
+        run: |
+          # Reverting the Story batching commits can remove this test module.
+          test_file=apps/gcd/tests/test_story_search_page_hydration.py
+          if [ -f "$test_file" ]; then
+            ./bin/dev --runtime native test -q "$test_file"
+          fi
+
+      - name: Run Advanced Search count regression tests when available
+        run: |
+          # This module is removed if the count-reuse commit is reverted.
+          test_file=apps/gcd/tests/test_advanced_search_result_count.py
+          if [ -f "$test_file" ]; then
+            ./bin/dev --runtime native test -q "$test_file"
+          fi
+
+      - name: Run Everything search facet regression tests when available
+        run: |
+          # This module is removed if the facet-count reuse commit is reverted.
+          test_file=apps/gcd/tests/test_search_facets.py
+          if [ -f "$test_file" ]; then
+            ./bin/dev --runtime native test -q "$test_file"
+          fi
+
+      - name: Run Pending Review queue regression tests when available
+        run: |
+          # Reverting the Pending Review batching commit removes this module.
+          test_file=apps/oi/tests/test_pending_queue_counts.py
+          if [ -f "$test_file" ]; then
+            ./bin/dev --runtime native test -q "$test_file"
+          fi
+
+      - name: Run Issue Preview reprint regression tests when available
+        run: |
+          # Reverting the Preview reprint batching removes this test module.
+          test_file=apps/oi/tests/test_preview_reprint_batching.py
+          if [ -f "$test_file" ]; then
+            ./bin/dev --runtime native test -q "$test_file"
+          fi
+
+      - name: Run Advanced Search preview regression tests when available
+        run: |
+          # The hybrid suite imports fixtures from the preview suite.
+          preview_test=apps/gcd/tests/test_advanced_search_preview.py
+          if [ -f "$preview_test" ]; then
+            set -- "$preview_test"
+            for test_file in apps/gcd/tests/test_issue_preview_hybrid.py \
+                             apps/oi/tests/test_issue_bulk_edit.py; do
+              if [ -f "$test_file" ]; then
+                set -- "$@" "$test_file"
+              fi
+            done
+            ./bin/dev --runtime native test -q "$@"
           fi
 
   devcontainer-smoke:
