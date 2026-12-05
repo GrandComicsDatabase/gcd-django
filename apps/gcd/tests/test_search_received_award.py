@@ -54,5 +54,6 @@ def test_received_awards_sorted_by_year(client, received_awards):
 
 def test_received_awards_uncertain_year(client, received_awards):
     """An uncertain year is shown with its question mark."""
-    ReceivedAward.objects.filter(award_name='Test Prize B')         .update(award_year_uncertain=True)
+    ReceivedAward.objects.filter(
+        award_name='Test Prize B').update(award_year_uncertain=True)
     assert '1999?' in _search(client)
