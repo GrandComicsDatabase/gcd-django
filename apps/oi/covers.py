@@ -301,6 +301,9 @@ def missing_cover_data(issue):
     comics shows but that issue does not have yet, in the order of the
     form: publication date, price and publisher's brand emblem.  The No
     brand emblem flag counts as given, as does a price of [none].
+
+    Used by uploaded_cover for the Add the Missing Data button on the
+    page after a cover upload, which opens the edit form of the issue.
     """
     missing = []
     if not issue.publication_date:
