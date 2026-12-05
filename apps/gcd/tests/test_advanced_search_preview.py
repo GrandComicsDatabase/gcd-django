@@ -77,6 +77,42 @@ def test_classic_and_preview_forms_have_distinct_routes(client):
     assert PREVIEW not in [item.name for item in classic.templates]
 
 
+@pytest.mark.parametrize('target', ['issue', 'sequence'])
+def test_query_preview_exact_match_respects_case_and_accents(
+    client, series, target,
+):
+    other_series = [
+        Series.objects.create(
+            name=name, sort_name=name, year_began=series.year_began,
+            publisher=series.publisher, country=series.country,
+            language=series.language,
+        )
+        for name in (SERIES.lower(), SERIES.replace('Series', 'Séries'))
+    ]
+    story_type, _ = StoryType.objects.get_or_create(
+        name='Preview Test Story', defaults={'sort_code': 99009})
+    expected = []
+    for item in (series, *other_series):
+        issue = make_issue(item, 1)
+        story = Story.objects.create(
+            issue=issue, type=story_type, sequence_number=0,
+        )
+        expected.append(issue.pk if target == 'issue' else story.pk)
+
+    form = client.get(reverse('advanced_search_preview'), {'target': target})
+    assert b'Matches Exactly (case sensitive)' in form.content
+
+    params = {'target': target, 'series': SERIES, 'method': 'exact'}
+    url = reverse('process_advanced_search_preview')
+    exact = client.get(url, params)
+    assert result_ids(exact, PREVIEW_RESULTS, 1) == expected[:1]
+
+    params['method'] = 'iexact'
+    assert set(result_ids(client.get(url, params), PREVIEW_RESULTS, 3)) == set(
+        expected
+    )
+
+
 def test_classic_preview_link_starts_a_fresh_search(client):
     classic = client.get(reverse('advanced_search'), {
         'target': 'sequence', 'series': SERIES, 'title': MATCHING_TITLE,

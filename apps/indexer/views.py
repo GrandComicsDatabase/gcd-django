@@ -36,7 +36,6 @@ from apps.indexer.models import Indexer, Error
 from apps.indexer.forms import ProfileForm, RegistrationForm, \
                                LongUsernameAuthenticationForm
 
-from apps.oi import states
 from apps.mycomics.models import Collector
 
 from .forms import UserContactForm
@@ -652,10 +651,9 @@ def mentor(request, user_id):
     if request.method == 'POST' and Indexer.objects.filter(
       is_new=True,
       id=indexer.id, mentor__isnull=True).update(mentor=request.user):
-        pending = user.changesets.filter(state=states.PENDING)
-        indexer.assign_pending_changes(request.user)
+        assigned = indexer.assign_pending_changes(request.user)
 
-        if pending.count():
+        if assigned:
             return HttpResponseRedirect(urlresolvers.reverse('reviewing'))
 
         # I kinda assume the HTTP_REFERER is always present, but just in case
@@ -663,7 +661,7 @@ def mentor(request, user_id):
             return HttpResponseRedirect(request.META['HTTP_REFERER'])
 
     indexer.refresh_from_db()
-    return render(request, 'indexer/mentor.html', {'user': user,
+    return render(request, 'indexer/mentor.html', {'profile_user': user,
                                                    'indexer': indexer})
 
 

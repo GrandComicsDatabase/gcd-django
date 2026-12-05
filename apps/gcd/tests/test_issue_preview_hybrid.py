@@ -45,6 +45,7 @@ def uses_story_ids(fields, user=None):
     ({'series': '', 'title': '', 'is_variant': 'None', 'page': '2',
       'sort': '-issue'}, True),
     ({'target': 'sequence'}, False),
+    ({'method': 'exact'}, False),
     ({'method': 'icontains'}, False),
     ({'logic': 'True'}, False),
     ({'credit_is_linked': 'False'}, False),
