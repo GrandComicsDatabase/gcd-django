@@ -27,10 +27,7 @@
           Corners
         </p>
         <button type="button" data-editor="detect"
-                class="flex w-28 items-center justify-center rounded-md
-                       border border-gray-300 bg-white px-3 py-1.5
-                       font-medium text-gray-900 shadow-sm
-                       hover:bg-gray-50">Auto trim</button>
+                class="btn-blue-editing w-28">Auto Trim</button>
       </div>
       <div data-editor="stage"
            class="relative min-w-0 flex-1 overflow-hidden bg-black">
@@ -85,10 +82,8 @@
         </p>
         <button type="button" data-editor="left" aria-label="Rotate left"
                 title="Rotate left"
-                class="flex w-28 items-center justify-center gap-1
-                       rounded-md border border-gray-300 bg-white px-3
-                       py-1.5 font-medium text-gray-900 shadow-sm
-                       hover:bg-gray-50">
+                class="btn-blue-editing flex w-28 items-center
+                       justify-center gap-1">
           <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24"
                stroke-width="1.5" stroke="currentColor" aria-hidden="true">
             <path stroke-linecap="round" stroke-linejoin="round"
@@ -98,10 +93,8 @@
         </button>
         <button type="button" data-editor="right" aria-label="Rotate right"
                 title="Rotate right"
-                class="flex w-28 items-center justify-center gap-1
-                       rounded-md border border-gray-300 bg-white px-3
-                       py-1.5 font-medium text-gray-900 shadow-sm
-                       hover:bg-gray-50">
+                class="btn-blue-editing flex w-28 items-center
+                       justify-center gap-1">
           <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24"
                stroke-width="1.5" stroke="currentColor" aria-hidden="true">
             <path stroke-linecap="round" stroke-linejoin="round"
@@ -119,9 +112,9 @@
   </div>
   <div class="flex flex-none justify-end border-t border-gray-200 px-4 py-2">
     <button type="button" data-editor="keep"
-            class="btn btn-blue-editing py-1 px-4">Keep original</button>
+            class="btn-blue-editing w-28">Keep Original</button>
     <button type="button" data-editor="apply" autofocus
-            class="btn btn-blue-editing py-1 px-4">Apply</button>
+            class="btn-blue-editing w-28">Apply</button>
   </div>
 </dialog>
 <script src="{% static 'js/oi/cover_trim.js' %}"></script>

@@ -50,7 +50,7 @@ def test_cover_pages_have_editor_under_beta(client, any_indexer,
     dialog = html[html.index('<dialog id="image_editor"'):
                   html.index('</dialog>')]
     assert 'data-editor="detect"' in dialog
-    assert '>Auto trim</button>' in dialog
+    assert '>Auto Trim</button>' in dialog
 
 
 @pytest.mark.django_db
