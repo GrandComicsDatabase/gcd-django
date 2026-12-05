@@ -167,6 +167,14 @@ jobs:
             ./bin/dev --runtime native test -q "$test_file"
           fi
 
+      - name: Run Pending Review queue regression tests when available
+        run: |
+          # Reverting the Pending Review batching commit removes this module.
+          test_file=apps/oi/tests/test_pending_queue_counts.py
+          if [ -f "$test_file" ]; then
+            ./bin/dev --runtime native test -q "$test_file"
+          fi
+
       - name: Run Issue Preview reprint regression tests when available
         run: |
           # Reverting the Preview reprint batching removes this test module.
