@@ -5,6 +5,8 @@
     prompt    the bold line of the drop zone; "Upload an image" if left out
     min_side  optional, the least number of pixels of the shorter side: adds
               the hint in the drop zone and the warning
+    editor    optional, under BETA the preview button opens the image editor
+              of templates/oi/bits/image_editor.html instead of a new tab
   The closest ancestor with data-dragging gets those classes while a file is
   dragged over it.
   Icons: Heroicons v2 (https://heroicons.com), Copyright (c) Tailwind Labs,
@@ -21,7 +23,13 @@
     </label>
   </div>
   <div data-upload="selected" class="hidden items-center gap-4" data-shown="flex">
-    <button type="button" data-upload="open" class="max-w-[45%] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600" title="Open at full size" aria-label="Open the image at full size">
+    <button type="button" data-upload="open"
+            class="max-w-[45%] focus-visible:outline focus-visible:outline-2
+                   focus-visible:outline-offset-2
+                   focus-visible:outline-blue-600"
+            title="Open at full size" aria-label="Open the image at full size"
+            {% if editor and BETA %}
+            data-editor-title="Trim or rotate the image"{% endif %}>
       <img data-upload="preview" class="h-48 w-auto max-w-full border border-gray-200 object-contain shadow-sm sm:h-64" alt="Selected image">
     </button>
     <div class="min-w-0 flex-1">
