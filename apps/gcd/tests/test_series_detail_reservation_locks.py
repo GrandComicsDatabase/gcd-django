@@ -103,7 +103,7 @@ def test_index_status_batches_issue_locks_and_uses_active_revision_state(
         series=other_series, number='11', sort_code=11)
     external = issue(11, 'full', variant_of=outside_base)
 
-    # Color follows the IssueRevision, not the changeset attached to the lock.
+    # Legacy colors follow the IssueRevision even if a lock is inconsistent.
     revision(opened, states.OPEN)
     RevisionLock.objects.create(locked_object=opened,
                                 changeset=change(states.REVIEWING))
@@ -113,8 +113,9 @@ def test_index_status_batches_issue_locks_and_uses_active_revision_state(
         RevisionLock.objects.create(locked_object=obj,
                                     changeset=revision(obj, state))
     revision(pending, states.APPROVED)
-    revision(external, states.OPEN, deleted=True)
-    RevisionLock.objects.create(locked_object=external)
+    external_change = revision(external, states.OPEN, deleted=True)
+    RevisionLock.objects.create(locked_object=external,
+                                changeset=external_change)
 
     # An active revision alone, even with a Cover lock at the same ID, is
     # not an Issue lock. The normal indexing color must win.

@@ -2232,8 +2232,8 @@ def _load_series_index_reservations(issues):
 
     states_by_issue = {}
     if locked_ids:
-        # Index Status gets its color from the active revision, not the lock's
-        # changeset. An existing lock may have no changeset yet.
+        # Match index_status_color: use the active IssueRevision's state.
+        # A lock without a changeset is provisional, before revision creation.
         active_revisions = IssueRevision.objects.active_set().filter(
             issue_id__in=locked_ids,
         ).order_by().values_list('issue_id', 'changeset__state')
