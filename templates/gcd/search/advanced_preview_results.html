@@ -1,0 +1,31 @@
+{% extends "gcd/search/tw_generic_list_sortable.html" %}
+
+{% block title %}GCD :: Query Preview results ({{ preview_target }}){% endblock %}
+
+{% block refine_search %}
+  <section id="search_terms" class="mb-4 space-y-2" aria-labelledby="preview-search-summary">
+    <h2 id="preview-search-summary" class="text-lg font-bold">Your search: {{ preview_target }}</h2>
+    {% if preview_active_filters %}
+      <ul class="flex flex-wrap gap-2">
+        {% for filter in preview_active_filters %}
+          <li class="rounded border px-2 py-1">
+            <span>{{ filter.label }}: {{ filter.value }}</span>
+            <a class="ms-1 underline" href="{{ filter.remove_url }}"
+               aria-label="Remove {{ filter.label }} filter">Remove</a>
+          </li>
+        {% endfor %}
+      </ul>
+    {% endif %}
+    <p class="text-sm">
+      Text match: {{ method }} · {{ logic }}
+      {% if preview_credit_source %} · Credit source: {{ preview_credit_source }}{% endif %}
+      {% if preview_same_story %} · Same-story matching{% endif %}
+    </p>
+    <p class="flex flex-wrap gap-4">
+      <a class="underline" href="{{ preview_edit_url }}">Edit search</a>
+      <a class="underline" href="{{ preview_classic_url }}">Open in Advanced Query</a>
+    </p>
+  </section>
+{% endblock %}
+
+{% block search_details %}{% endblock %}
