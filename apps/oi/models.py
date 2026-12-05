@@ -57,7 +57,7 @@ from apps.gcd.models.reprint import validate_reprint_issue_ids
 from apps.gcd.models.story import show_feature, show_feature_as_text, \
                                   show_characters, show_title, \
                                   _build_character_identity_cache, \
-                                  CharacterThroughOrder
+                                  AD_TYPES, CharacterThroughOrder
 from apps.gcd.models.image import CropToFace
 from apps.indexer.views import ErrorWithMessage
 
@@ -1973,6 +1973,16 @@ class Revision(models.Model):
         """
         return {}
 
+    def edit_scans(self):
+        """
+        Return the scans that the edit page shows above the form, as pairs
+        of a label and an image.
+
+        None by default; a revision whose data is read from a scan
+        overrides it.
+        """
+        return []
+
     @classmethod
     def extra_forms_errors(cls, request, form, extra_forms):
         """
@@ -2359,6 +2369,15 @@ class Revision(models.Model):
                                                   StoryRevision]:
             self.is_changed = self.has_reprint_revisions()
 
+    def possible_duplicates(self):
+        """
+        What the compare page of an added object lists as its possible
+        duplicates: a heading, the existing objects and the revisions in
+        the queue that add the same. Derived classes override it; by
+        default there is nothing to list.
+        """
+        return '', [], []
+
     def _start_imp_sum(self):
         """
         Hook for subclasses to initialize state for an IMP calculation.
@@ -2492,6 +2511,15 @@ class Revision(models.Model):
 
     def has_keywords(self):
         return self.keywords != ''
+
+    def objects_to_compare(self):
+        """
+        Objects that the compare page lists next to this revision, so that
+        the approver can check the change against them: a heading and rows
+        of (object, name, image, note). Derived classes override it; by
+        default there is nothing to list.
+        """
+        return '', []
 
 
 class OngoingReservation(models.Model):
@@ -3695,6 +3723,28 @@ class SeriesRevision(Revision):
             return '%s (%s series)' % (self.name, self.year_began)
         return str(self.series)
 
+    def _sort_name(self):
+        """The sort name that this revision gives its series."""
+        if self.leading_article:
+            return remove_leading_article(self.name)
+        return self.name
+
+    def possible_duplicates(self):
+        """
+        The series of the publisher with the sort name of this series, and
+        the new series in the queue with that sort name.
+        """
+        name = self._sort_name()
+        queued = (self.publisher.series_revisions
+                  .filter(previous_revision=None,
+                          changeset__state__in=states.ACTIVE)
+                  .exclude(changeset=self.changeset_id)
+                  .select_related('changeset'))
+        return ('Series with the same name at this publisher',
+                self.publisher.active_series().filter(sort_name=name),
+                [series for series in queued
+                 if series._sort_name().casefold() == name.casefold()])
+
     ######################################
     # TODO old methods, t.b.c
 
@@ -4659,6 +4709,16 @@ class IssueRevision(Revision):
                 'code_number_formset': code_number_formset,
                 'external_link_formset': external_link_formset}
 
+    def edit_scans(self):
+        """
+        Show the indicia scan of the issue above the form of its data.
+        """
+        if self.issue:
+            image = self.issue.indicia_image
+            if image:
+                return [('Indicia Scan', image)]
+        return []
+
     def process_extra_forms(self, extra_forms):
         credits_formset = extra_forms['credits_formset']
         _process_formset(self, credits_formset, revision_type='issue_revision')
@@ -4792,6 +4852,23 @@ class IssueRevision(Revision):
         if self.issue is None:
             return "/issue/revision/%i/preview" % self.id
         return self.issue.get_absolute_url()
+
+    def possible_duplicates(self):
+        """
+        The base issues of the series with a number that the changeset
+        adds, [nn] left out, and such new base issues in the queue.
+        """
+        numbers = list(self.changeset.issuerevisions.exclude(number='[nn]')
+                       .values_list('number', flat=True))
+        return ('Issues of this series with the same number',
+                self.series.active_issues().filter(
+                  variant_of=None, number__in=numbers)
+                .select_related('series'),
+                self.series.issue_revisions.filter(
+                  previous_revision=None, variant_of=None,
+                  number__in=numbers, changeset__state__in=states.ACTIVE)
+                .exclude(changeset=self.changeset_id)
+                .select_related('changeset', 'series'))
 
     ######################################
     # TODO old methods, t.b.c
@@ -5372,6 +5449,9 @@ class PreviewIssue(Issue):
             elif self.variant_of and len(self.active_stories()):
                 cover_story = self.active_stories()[0]
 
+        if not self.variant_of_id:
+            PreviewStory.prepare_reprints(
+                ([cover_story] if cover_story is not None else []) + stories)
         return cover_story, stories
 
     # we do not use ignore on preview, since target does not exist
@@ -6642,6 +6722,17 @@ class StoryRevision(Revision):
                 'characters_formset': characters_formset,
                 'groups_formset': groups_formset}
 
+    def edit_scans(self):
+        """
+        Show the statement of ownership scan of the issue above the form of
+        a statement of ownership sequence.
+        """
+        if self.type_id == STORY_TYPES['soo'] and self.issue:
+            image = self.issue.soo_image
+            if image:
+                return [('Statement of Ownership Scan', image)]
+        return []
+
     @classmethod
     def extra_forms_errors(cls, request, form, extra_forms):
         credits_formset = extra_forms['credits_formset']
@@ -7500,6 +7591,94 @@ class PreviewStory(Story):
         preview_story.revision = story_revision
         preview_story.id = story_revision.id
         return preview_story
+
+    @staticmethod
+    def prepare_reprints(stories):
+        """Batch direct published reprints for simple sequences in a Preview."""
+        by_source = {}
+        for story in stories:
+            if isinstance(story, PreviewStory) and story.revision.story_id:
+                by_source.setdefault(story.revision.story_id, []).append(story)
+        candidates = {pk: rows[0] for pk, rows in by_source.items()
+                      if len(rows) == 1 and rows[0].revision.issue_id}
+
+        # Bound each query's IN lists on large issues.
+        source_ids = list(candidates)
+        for offset in range(0, len(source_ids), 250):
+            batch = {pk: candidates[pk] for pk in source_ids[offset:offset + 250]}
+            PreviewStory._prepare_reprint_batch(batch)
+
+    @staticmethod
+    def _prepare_reprint_batch(batch):
+        source_issues = dict(Story.objects.filter(pk__in=batch, deleted=False)
+                             .values_list('pk', 'issue_id'))
+        batch = {pk: story for pk, story in batch.items()
+                 if source_issues.get(pk) == story.revision.issue_id}
+        by_revision = {story.revision.pk: pk for pk, story in batch.items()}
+
+        # Active revisions in any changeset can affect Preview. Retain the
+        # legacy path for those, including links to a moved sequence revision.
+        active = ReprintRevision.objects.active_set().filter(
+            models.Q(origin_id__in=batch) | models.Q(target_id__in=batch)
+            | models.Q(origin_revision_id__in=by_revision)
+            | models.Q(target_revision_id__in=by_revision)
+        ).order_by().values_list(
+            'origin_id', 'target_id', 'origin_revision_id', 'target_revision_id')
+        for origin, target, origin_revision, target_revision in active:
+            for pk in (origin, target, by_revision.get(origin_revision),
+                       by_revision.get(target_revision)):
+                batch.pop(pk, None)
+        if not batch:
+            return
+
+        incoming = {}
+        outgoing = {}
+        for rows, source, other in ((incoming, 'target', 'origin'),
+                                    (outgoing, 'origin', 'target')):
+            edges = Reprint.objects.filter(**{source + '_id__in': batch})
+            edges = edges.select_related(
+                other, other + '_issue__series__publisher',
+                other + '_issue__series__country')
+            for edge in edges:
+                rows.setdefault(getattr(edge, source + '_id'), []).append(edge)
+
+        # Multiple links in one direction retain the original ordering and
+        # grouping, including any ties in the database sort keys.
+        simple = {pk: story for pk, story in batch.items()
+                  if len(incoming.get(pk, ())) <= 1
+                  and len(outgoing.get(pk, ())) <= 1}
+        link_ids = {edge.pk for pk in simple for edges in (incoming, outgoing)
+                    for edge in edges.get(pk, ())}
+        # Match the legacy raw object-ID check, even when the lock has a
+        # different content type.
+        locked = set(RevisionLock.objects.filter(
+            changeset_id__in={story.revision.changeset_id
+                              for story in simple.values()},
+            object_id__in=link_ids
+        ).values_list('changeset_id', 'object_id'))
+        for pk, story in simple.items():
+            from_rows = incoming.get(pk, ())
+            to_rows = outgoing.get(pk, ())
+            if any((story.revision.changeset_id, edge.pk) in locked
+                   for rows in (from_rows, to_rows) for edge in rows):
+                continue
+            story._preview_reprint_rows = (from_rows, to_rows)
+            ignore = () if story.type_id in (
+                STORY_TYPES['preview'], STORY_TYPES['comics-form ad']) else AD_TYPES
+            story._preview_reprint_count = len(from_rows) + len({
+                edge.target_issue_id for edge in to_rows
+                if edge.target is None or edge.target.type_id not in ignore
+            })
+
+    def has_reprints(self, notes=True, ignore=STORY_TYPES['preview']):
+        if hasattr(self, '_preview_reprint_count'):
+            return (notes and self.reprint_notes) or self._preview_reprint_count > 0
+        return super().has_reprints(notes=notes, ignore=ignore)
+
+    def reprint_count(self):
+        if hasattr(self, '_preview_reprint_count'):
+            return self._preview_reprint_count
+        return super().reprint_count()
 
     @property
     def feature_name(self):
@@ -8524,7 +8703,9 @@ class CharacterNameDetailRevision(Revision):
 
     def _imps_for(self, field_name):
         if field_name == 'sort_name':
-            if self.sort_name == self.name:
+            # A new name with a sort name equal to the name is not worth an
+            # IMP, correcting the sort name of an existing name is.
+            if self.added and self.sort_name == self.name:
                 return 0
             else:
                 return 1
@@ -8771,7 +8952,9 @@ class GroupNameDetailRevision(Revision):
 
     def _imps_for(self, field_name):
         if field_name == 'sort_name':
-            if self.sort_name == self.name:
+            # A new name with a sort name equal to the name is not worth an
+            # IMP, correcting the sort name of an existing name is.
+            if self.added and self.sort_name == self.name:
                 return 0
             else:
                 return 1
@@ -10386,6 +10569,25 @@ class CreatorSignatureRevision(Revision):
 
     def _handle_dependents(self, changes):
         self._handle_dependent_image_revision()
+
+    def objects_to_compare(self):
+        """
+        The other signatures of the creator that are not deleted, with
+        their images, in two queries for any number of signatures.
+        """
+        signatures = list(CreatorSignature.objects.filter(
+          creator_id=self.creator_id, deleted=False)
+          .exclude(id=self.creator_signature_id).order_by('name'))
+        images = {}
+        if signatures and not settings.FAKE_IMAGES:
+            images = {image.object_id: image for image in Image.objects.filter(
+              content_type=ContentType.objects.get_for_model(CreatorSignature),
+              object_id__in=[signature.id for signature in signatures],
+              type__name='CreatorSignature', deleted=False)}
+        return 'Other signatures of this creator', [
+          (signature, signature.name, images.get(signature.id),
+           'generic' if signature.generic else '')
+          for signature in signatures]
 
     def full_name(self):
         return str(self)
