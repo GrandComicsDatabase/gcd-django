@@ -10,7 +10,8 @@ from operator import attrgetter
 from random import randint, choice
 
 from django.db.models import F, Q, Min, Count, Sum, Case, When, Value, \
-                             OuterRef, Subquery
+                             OuterRef, Subquery, Prefetch, \
+                             prefetch_related_objects
 from django.db.models.functions import Coalesce
 from django.conf import settings
 import django.urls as urlresolvers
@@ -85,7 +86,7 @@ from apps.gcd.models.issue import IssueTable, BrandGroupIssueTable, \
                                   IssueCoverTable, \
                                   IssueCoverPublisherTable, \
                                   PublisherIssueCoverTable, \
-                                  DailyChangesIssueTable
+                                  DailyChangesIssueTable, PublisherCodeNumber
 from apps.gcd.models.publisher import BrandEmblemPublisherTable, \
                                       BrandGroupPublisherTable, \
                                       IndiciaPublisherPublisherTable, \
@@ -117,7 +118,7 @@ from apps.oi.models import IssueRevision, SeriesRevision, PublisherRevision, \
                            IndiciaPublisherRevision, ImageRevision, \
                            Changeset, SeriesBondRevision, CreatorRevision, \
                            FeatureRevision, CharacterRevision, GroupRevision, \
-                           CTYPES
+                           RevisionLock, CTYPES
 from apps.select.views import KeywordUsedFilter, filter_series, \
                               filter_issues, filter_covers, filter_sequences, \
                               FilterForLanguage, \
@@ -2242,6 +2243,35 @@ def series(request, series_id):
     return show_series(request, series)
 
 
+def _load_series_index_reservations(issues):
+    """Load reservation states for the issues rendered in Index Status."""
+    if not issues:
+        return
+
+    locked_ids = set(RevisionLock.objects.filter(
+        content_type=ContentType.objects.get_for_model(Issue),
+        object_id__in=[issue.pk for issue in issues],
+    ).values_list('object_id', flat=True))
+
+    states_by_issue = {}
+    if locked_ids:
+        # Index Status gets its color from the active revision, not the lock's
+        # changeset. An existing lock may have no changeset yet.
+        active_revisions = IssueRevision.objects.active_set().filter(
+            issue_id__in=locked_ids,
+        ).order_by().values_list('issue_id', 'changeset__state')
+        for issue_id, state in active_revisions:
+            states_by_issue.setdefault(issue_id, []).append(state)
+
+    for issue in issues:
+        if issue.pk not in locked_ids:
+            issue._series_detail_active_revision_state = None
+        elif len(issue_states := states_by_issue.get(issue.pk, ())) == 1:
+            issue._series_detail_active_revision_state = issue_states[0]
+        # For a lock with missing or ambiguous revisions, keep the existing
+        # per-row lookup instead of silently choosing a state.
+
+
 def show_series(request, series, preview=False):
     """
     Helper function to handle the main work of displaying a series.
@@ -2266,11 +2296,41 @@ def show_series(request, series, preview=False):
                              filter=Q(image_resources__deleted=False)))\
                    .order_by('sort_code')
 
+    index_status_issues = series.active_base_issues()
+    if not preview:
+        index_status_issues = list(index_status_issues)
+        _load_series_index_reservations(index_status_issues)
+        scan_issues = []
+        variants = []
+        for entry in scans:
+            is_cover = isinstance(entry, Cover)
+            scan_issue = entry.issue if is_cover else entry
+            scan_issues.append(scan_issue)
+            # Coverless rows check their parent for inherited scans. Covered
+            # rows only read it when rendering the unnamed variant label.
+            if (scan_issue.variant_of_id is not None
+                    and (not is_cover or not scan_issue.variant_name)):
+                variants.append(scan_issue)
+        prefetch_related_objects(variants, 'variant_of')
+
+        # Keep every model instance: the same Issue can appear as a
+        # separate instance in each of the three status tables.
+        issue_rows = index_status_issues + list(images) + scan_issues
+        publisher_codes = PublisherCodeNumber.objects.filter(
+            number_type_id=1, deleted=False,
+        ).only('issue_id', 'number')
+        prefetch_related_objects(
+            issue_rows,
+            Prefetch('code_number', queryset=publisher_codes,
+                     to_attr='_series_detail_publisher_codes'),
+        )
+
     return render(
       request, 'gcd/details/tw_series.html',
       {
         'series': series,
         'scans': scans,
+        'index_status_issues': index_status_issues,
         'image_resources': images,
         'image_tag': image_tag,
         'image_issue': issue,

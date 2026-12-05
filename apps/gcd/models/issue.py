@@ -593,17 +593,22 @@ class Issue(GcdData):
             'show_issue',
             kwargs={'issue_id': self.id})
 
+    def _publisher_code_suffix(self):
+        """Format the type-1 publisher code only when exactly one is active."""
+        codes = getattr(self, '_series_detail_publisher_codes', None)
+        if codes is None:
+            codes = getattr(self, '_story_search_publisher_codes', None)
+        if codes is not None:
+            return "(%s)" % codes[0].number if len(codes) == 1 else ''
+
+        active_codes = self.active_code_numbers().filter(number_type__id=1)
+        if active_codes.count() == 1:
+            return "(%s)" % active_codes.get().number
+        return ''
+
     def _descriptor_addon(self, show_code=True):
         add_on = ''
-        code_number = ''
-        prefetched = getattr(self, '_story_search_publisher_codes', None)
-        if show_code and prefetched is not None:
-            if len(prefetched) == 1:
-                code_number = "(%s)" % prefetched[0].number
-        elif (show_code and self.active_code_numbers()
-              .filter(number_type__id=1).count() == 1):
-            code_number = "(%s)" % (self.active_code_numbers()
-                                    .get(number_type__id=1).number)
+        code_number = self._publisher_code_suffix() if show_code else ''
         if self.variant_name:
             add_on = "[%s]" % (self.variant_name)
         elif self.variant_of:
@@ -639,9 +644,9 @@ class Issue(GcdData):
     @property
     def issue_descriptor_series_status(self):
         issue_descriptor = self.issue_descriptor
-        if self.active_code_numbers().filter(number_type__id=1).count() == 1:
-            issue_descriptor += " (%s)" % (self.active_code_numbers()
-                                           .get(number_type__id=1).number)
+        code_number = self._publisher_code_suffix()
+        if code_number:
+            issue_descriptor += ' ' + code_number
         return issue_descriptor
 
     @property
