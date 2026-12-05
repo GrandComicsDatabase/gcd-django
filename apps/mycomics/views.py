@@ -18,9 +18,6 @@ from django.utils.html import conditional_escape as esc
 from django.utils.html import mark_safe
 from django.views.decorators.vary import vary_on_headers
 
-from django_tables2 import RequestConfig
-from django_tables2.paginators import LazyPaginator
-
 from djqscsv import render_to_csv_response
 import csv
 
@@ -30,6 +27,7 @@ from apps.gcd.models.issue import CollectionItemCoverTable, \
                                   ReadingOrderItemCoverTable
 from apps.gcd.views import ResponsePaginator, paginate_response
 from apps.gcd.views.details import TW_SORT_GRID_TEMPLATE
+from apps.gcd.views.details import configure_table
 from apps.gcd.templatetags.credits import show_keywords_comma
 from apps.gcd.views.search_haystack import PaginatedFacetedSearchView, \
     GcdSearchQuerySet
@@ -199,7 +197,7 @@ def view_collection(request, collection_id):
     paginator = ResponsePaginator(f.qs, vars=vars,
                                   per_page=get_default_per_page(request),
                                   alpha=True)
-    page_number = paginator.paginate(request).number
+    page = paginator.paginate(request)
     get_copy = request.GET.copy()
     get_copy.pop('page', None)
     if get_copy:
@@ -216,11 +214,7 @@ def view_collection(request, collection_id):
                                      template_name=TW_SORT_GRID_TEMPLATE,
                                      collection=collection,
                                      csrf_token=csrf_token)
-    # The table shows the page of the paginator above, which moves a page
-    # past the end to the last one; RequestConfig would take ?page as is.
-    RequestConfig(request, paginate=False).configure(table)
-    table.paginate(paginator_class=LazyPaginator,
-                   per_page=get_default_per_page(request), page=page_number)
+    configure_table(request, table, page)
     vars['table'] = table
 
     return render(request, COLLECTION_TEMPLATE, vars)
@@ -1371,10 +1365,7 @@ def view_reading_order(request, reading_order_id):
     paginator = ResponsePaginator(items,
                                   per_page=get_default_per_page(request),
                                   vars=vars)
-    page_number = paginator.paginate(request).number
-    RequestConfig(request, paginate={"paginator_class": LazyPaginator,
-                                     'per_page': get_default_per_page(request),
-                                     'page': page_number}).configure(table)
+    configure_table(request, table, paginator.paginate(request))
 
     return render(request, READING_ORDER_TEMPLATE, vars)
 
