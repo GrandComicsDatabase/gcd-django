@@ -149,7 +149,7 @@
                   &amp;brand_emblem={{ brand|urlencode }}
                   &amp;issue_count={{ series.issue_count }}
                   &amp;series_year_began={{ series.year_began }}
-                  ">{% blocktrans trimmed count counter=brand.used_issue_count %}
+                ">{% blocktrans trimmed count counter=brand.used_issue_count %}
                   {{ counter }} issue{% plural %}{{ counter }} issues
                 {% endblocktrans %}</a>)
       {% endfor %}
@@ -209,6 +209,7 @@
   {% with indicia_publisher_counts=series.indicia_publisher_info_counts %}
     {% if indicia_publisher_counts.unknown %}
                 <li> {% trans "without indicia publisher data" %}
+                {% with n=indicia_publisher_counts.unknown %}
                 (<a href="{% url "process_advanced_search" %}?target=issue
                   &amp;method=iexact&amp;logic=False&amp;order1=series
                   &amp;order2=date&amp;order3=
@@ -217,9 +218,10 @@
                   &amp;indicia_publisher={{ is_empty }}
                   &amp;issue_count={{ series.issue_count }}
                   &amp;series_year_began={{ series.year_began }}
-                  ">{% blocktrans trimmed count counter=indicia_publisher_counts.unknown %}
+                  ">{% blocktrans trimmed count counter=n %}
                   {{ counter }} issue{% plural %}{{ counter }} issues
                 {% endblocktrans %}</a>)
+                {% endwith %}
     {% endif %}
   {% endwith %}
               </ul>
