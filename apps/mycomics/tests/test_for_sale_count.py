@@ -1,6 +1,6 @@
 """
-The my.comics.org box of the issue page counts the users who record the
-issue as for sale: each user once, however many copies they offer.
+The my.comics.org box of the issue page states how many copies of the
+issue are recorded as for sale.
 """
 import re
 
@@ -58,25 +58,34 @@ def _for_sale_text(client, issue, user):
     response = client.get(reverse('show_issue',
                                   kwargs={'issue_id': issue.id}))
     assert response.status_code == 200
-    found = re.findall(r'Recorded as for sale by \d+ users?\.',
+    found = re.findall(r'\d+ cop(?:y|ies) recorded as for sale\.',
                        response.content.decode())
     assert len(found) == 1
     return found[0]
 
 
-def test_one_collector_with_two_copies_is_one_user(client, issue):
-    """A collector who offers two copies is counted once."""
+def test_one_copy_is_one_copy(client, issue):
+    """One copy for sale is stated in the singular."""
+    seller = _collector('seller-a', issue, 1)
+
+    text = _for_sale_text(client, issue, seller)
+
+    assert text == '1 copy recorded as for sale.'
+
+
+def test_one_collector_with_two_copies_is_two_copies(client, issue):
+    """A collector who offers two copies offers two copies."""
     seller = _collector('seller-a', issue, 2)
 
     text = _for_sale_text(client, issue, seller)
 
-    assert text == 'Recorded as for sale by 1 user.'
+    assert text == '2 copies recorded as for sale.'
 
 
-def test_two_collectors_are_two_users(client, issue):
+def test_copies_not_for_sale_are_not_counted(client, issue):
     """
-    Two collectors who offer copies are two users; a copy that is not for
-    sale is not counted.
+    The copies of two collectors are all counted; a copy that is not for
+    sale is not.
     """
     seller = _collector('seller-a', issue, 2)
     _collector('seller-b', issue, 1)
@@ -84,7 +93,7 @@ def test_two_collectors_are_two_users(client, issue):
 
     text = _for_sale_text(client, issue, seller)
 
-    assert text == 'Recorded as for sale by 2 users.'
+    assert text == '3 copies recorded as for sale.'
 
 
 def test_count_is_one_query(issue, django_assert_num_queries):
