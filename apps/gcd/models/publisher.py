@@ -5,7 +5,6 @@ from django.db import models
 from django.conf import settings
 from django.db.models import F
 import django.urls as urlresolvers
-from django.contrib.contenttypes.models import ContentType
 from django.contrib.contenttypes.fields import GenericRelation
 from django.utils.safestring import mark_safe
 
@@ -295,15 +294,30 @@ class Brand(BasePublisher):
     generic = models.BooleanField(default=False)
     image_resources = GenericRelation(Image)
 
+    @staticmethod
+    def emblem_prefetch():
+        """
+        Return the prefetch of the image of each emblem of a list.
+
+        The emblems of a list that prefetches it show their images
+        without a query each.
+        """
+        return models.Prefetch(
+          'image_resources', to_attr='emblem_images',
+          queryset=Image.objects.filter(type__id=3, deleted=False))
+
     @property
     def emblem(self):
-        img = Image.objects.filter(
-          object_id=self.id, deleted=False,
-          content_type=ContentType.objects.get_for_model(self), type__id=3)
-        if img:
-            return img.get()
-        else:
-            return None
+        """
+        Return the image of the emblem, or None.
+
+        From the prefetch of emblem_prefetch if the list has it, else
+        with a query that reads only that image.
+        """
+        if hasattr(self, 'emblem_images'):
+            images = self.emblem_images
+            return images[0] if images else None
+        return self.image_resources.filter(type__id=3, deleted=False).first()
 
     def has_dependents(self):
         return bool(self.issue_count or
@@ -622,7 +636,7 @@ class BrandEmblemSearchTable(PublisherBaseTable):
         if not settings.FAKE_IMAGES and value:
             return mark_safe(
               f'<a href="{record.get_absolute_url()}">'
-              f'<img src="{value.thumbnail.url}"></a>')
+              f'<img src="{value.thumbnail_url}"></a>')
         return ''
 
     def render_issue_count(self, value, record):

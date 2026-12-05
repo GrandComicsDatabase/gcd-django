@@ -45,6 +45,7 @@ unidecode
 djangorestframework
 # djangorestframework-yaml
 drf-yaml
+django-rest-framework-condition
 
 # These packages are used in development and testing.
 flake8==6.1.0
@@ -63,4 +64,3 @@ django-extensions<4.2
 redis<5.1
 rq<2.7
 django-rq<3.3
-git+https://github.com/GrandComicsDatabase/haystack-rqueue.git
