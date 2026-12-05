@@ -56,7 +56,8 @@ from apps.gcd.models.publisher import PublisherSearchTable, \
 from apps.gcd.models.story import StoryTable, MatchedSearchStoryTable, \
                                   HaystackMatchedStoryTable, HaystackStoryTable
 from apps.gcd.models.series import SeriesPublisherTable, TypedSeriesPublisherTable
-from apps.gcd.views import paginate_response, ORDER_ALPHA, ORDER_CHRONO, search_preview
+from apps.gcd.views import (paginate_response, ORDER_ALPHA, ORDER_CHRONO,
+                            search_preview)
 from apps.gcd.forms.search import AdvancedSearch, \
                                   PAGE_RANGE_REGEXP, COUNT_RANGE_REGEXP
 from apps.gcd.views.details import issue, IS_EMPTY, \
@@ -1389,7 +1390,8 @@ def do_advanced_search(request, *, form_renderer=None, issue_preview=False):
     return items, target
 
 
-def _build_advanced_search(request, *, form_renderer=None, issue_preview=False):
+def _build_advanced_search(request, *, form_renderer=None,
+                           issue_preview=False):
     """Build the result queryset and a count if the preview already has one."""
     form = AdvancedSearch(request.GET, user=request.user)
 
@@ -1787,7 +1789,8 @@ def process_advanced(request, export_csv=False, *, preview=False):
     template = 'gcd/search/tw_generic_list_sortable.html'
     if preview:
         template = 'gcd/search/advanced_preview_results.html'
-        context.update(search_preview.results_context(request, used_search_terms))
+        context.update(
+            search_preview.results_context(request, used_search_terms))
 
     if target in ['cover', 'issue_cover']:
         context['item_name'] = 'cover'
@@ -2385,7 +2388,7 @@ def _linked_story_credit_filters(search_value, credit_field, prefix, op):
 
 def _issue_preview_credit_q(data, value, field, op, *, issue_level=False,
                            use_story_ids=False):
-    """Match one role on the candidate Story or, for Issue editing, its Issue."""
+    """Match one role on the Story, or on its Issue for Issue editing."""
     text_lookup = 'issue__editing' if issue_level else field
     text = Q(**{f'{text_lookup}__{op}': value})
     source = data['credit_is_linked']
@@ -2575,7 +2578,8 @@ def search_stories(data, op, *, issue_preview=False, use_story_ids=False):
                 None, None, None
         elif data['credit_is_linked'] is True:
             text_credits_q_objs.extend(linked_credits_q_objs)
-        return compute_qobj(data, q_and_only, text_credits_q_objs), None, None, None
+        return (compute_qobj(data, q_and_only, text_credits_q_objs),
+                None, None, None)
     else:  # AND credits
         return compute_qobj(data, q_and_only, text_credits_q_objs), \
           linked_credits_q_objs, compute_qobj(data, q_and_only, q_objs), None

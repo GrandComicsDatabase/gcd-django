@@ -75,8 +75,10 @@ def test_collection_selection_is_an_active_filter_even_for_exclusion(series):
 
     assert uses_story_ids({'in_selected_collection': 'on'}, user) is True
     for include in ('on', ''):
-        assert uses_story_ids({'in_collection': str(collection.pk),
-                               'in_selected_collection': include}, user) is False
+        assert uses_story_ids({
+            'in_collection': str(collection.pk),
+            'in_selected_collection': include,
+        }, user) is False
 
 
 @pytest.mark.parametrize(('source', 'labels'), [
@@ -94,8 +96,12 @@ def test_broad_preview_preserves_same_story_matching_and_sorting(
     scoped = client.get(reverse(PREVIEW_ROUTE), query | {'series': SERIES})
     assert result_ids(broad, PREVIEW_RESULTS, len(expected)) == expected
     assert result_ids(scoped, PREVIEW_RESULTS, len(expected)) == expected
-    sorted_page = client.get(reverse(PREVIEW_ROUTE), query | {'sort': '-issue'})
-    assert result_ids(sorted_page, PREVIEW_RESULTS, len(expected)) == expected[::-1]
+    sorted_page = client.get(
+        reverse(PREVIEW_ROUTE), query | {'sort': '-issue'})
+    assert (
+        result_ids(sorted_page, PREVIEW_RESULTS, len(expected))
+        == expected[::-1]
+    )
 
 
 def test_scoped_issue_story_preview_and_classic_ignore_the_hybrid_limit(
@@ -106,7 +112,8 @@ def test_scoped_issue_story_preview_and_classic_ignore_the_hybrid_limit(
 
     # These inputs have too many candidate stories for the broad path. The
     # neighboring routes must still use their existing matching behavior.
-    scoped = client.get(reverse(PREVIEW_ROUTE), EXACT_PAIR | {'series': SERIES})
+    scoped = client.get(
+        reverse(PREVIEW_ROUTE), EXACT_PAIR | {'series': SERIES})
     assert result_ids(scoped, PREVIEW_RESULTS, 1) == [issues['linked_same'].pk]
 
     story = client.get(reverse(PREVIEW_ROUTE), EXACT_PAIR | {
@@ -117,7 +124,9 @@ def test_scoped_issue_story_preview_and_classic_ignore_the_hybrid_limit(
 
     classic = client.get(reverse(CLASSIC_ROUTE), EXACT_PAIR)
     assert result_ids(classic, CLASSIC_RESULTS, 3) == [
-        issues[label].pk for label in ('linked_same', 'linked_split', 'deleted_story')]
+        issues[label].pk
+        for label in ('linked_same', 'linked_split', 'deleted_story')
+    ]
 
 
 @pytest.fixture
@@ -128,10 +137,12 @@ def single_hybrid_match(series):
     story_type, _ = StoryType.objects.get_or_create(
         name='Hybrid Test Story', defaults={'sort_code': 99010})
     issue = make_issue(series, 1)
-    story = Story.objects.create(issue=issue, type=story_type, sequence_number=0)
+    story = Story.objects.create(
+        issue=issue, type=story_type, sequence_number=0)
     credits = {}
     for role, value in STORY_ROLES.items():
-        creator = Creator.objects.create(gcd_official_name=value, sort_name=value)
+        creator = Creator.objects.create(
+            gcd_official_name=value, sort_name=value)
         name = CreatorNameDetail.objects.create(
             name=value, creator=creator, in_script=latin)
         credit_type, _ = CreditType.objects.get_or_create(
@@ -156,7 +167,8 @@ def test_exact_candidate_limit_accepts_distinct_story_ids(
     assert result_ids(response, PREVIEW_RESULTS, 1) == [issue.pk]
 
 
-@pytest.mark.parametrize('has_match', [True, False], ids=['matches', 'no_matches'])
+@pytest.mark.parametrize(
+    'has_match', [True, False], ids=['matches', 'no_matches'])
 def test_hybrid_uses_projected_count_without_recounting(
     client, single_hybrid_match, monkeypatch, has_match,
 ):
@@ -176,7 +188,10 @@ def test_hybrid_uses_projected_count_without_recounting(
 
     monkeypatch.setattr(search_preview, 'project_issues', project)
     monkeypatch.setattr(QuerySet, 'count', check_count)
-    fields = EXACT_PAIR if has_match else EXACT_PAIR | {'pencils': 'No recurring artist'}
+    fields = (
+        EXACT_PAIR if has_match
+        else EXACT_PAIR | {'pencils': 'No recurring artist'}
+    )
     response = client.get(reverse(PREVIEW_ROUTE), fields)
     expected = [issue.pk] if has_match else []
     assert result_ids(response, PREVIEW_RESULTS, len(expected)) == expected
@@ -198,7 +213,8 @@ def test_candidate_overflow_refines_without_count_or_partial_results(
                                         creator=credit.creator.creator,
                                         in_script=credit.creator.in_script)
     else:
-        other = Story.objects.create(issue=issue, type=story.type, sequence_number=1)
+        other = Story.objects.create(
+            issue=issue, type=story.type, sequence_number=1)
         StoryCredit.objects.create(story=other, creator=credit.creator,
                                    credit_type=credit.credit_type)
 
@@ -210,7 +226,8 @@ def test_candidate_overflow_refines_without_count_or_partial_results(
         story.save(update_fields=list(STORY_ROLES))
 
     def unexpected_table(*args, **kwargs):
-        pytest.fail('Candidate overflow must not attempt to render a result table')
+        pytest.fail(
+            'Candidate overflow must not attempt to render a result table')
 
     monkeypatch.setattr(search, 'generic_sortable_list', unexpected_table)
     monkeypatch.setattr(search_preview, 'project_issues', unexpected_table)
@@ -223,7 +240,8 @@ def test_candidate_overflow_refines_without_count_or_partial_results(
     assert '50,000 results' not in response.content.decode()
     assert 'table' not in response.context and 'page' not in response.context
     form = response.context['form']
-    assert all(form[role].value() == value for role, value in STORY_ROLES.items())
+    assert all(
+        form[role].value() == value for role, value in STORY_ROLES.items())
     assert form['credit_is_linked'].value() == source
     assert form.cleaned_data['credit_is_linked'] is (True if source else None)
 
@@ -256,10 +274,14 @@ def test_issue_display_limit_is_separate_from_credit_probe_limit(
     })
 
     if limit == 2:
-        assert result_ids(response, PREVIEW_RESULTS, 2) == [first.pk, second.pk]
+        assert result_ids(response, PREVIEW_RESULTS, 2) == [
+            first.pk, second.pk,
+        ]
     else:
         assert response.status_code == 200
         assert b'limit the search range' in response.content
         assert b'Return to Advanced Query</a>' in response.content
         assert reverse('advanced_search_preview').encode() in response.content
-        assert 'table' not in response.context and 'page' not in response.context
+        assert (
+            'table' not in response.context and 'page' not in response.context
+        )

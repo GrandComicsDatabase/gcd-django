@@ -15,7 +15,8 @@ from apps.gcd.models import CREDIT_TYPES, CreatorNameDetail, StoryCredit
 TARGETS = {'issue': 'Issues', 'sequence': 'Stories'}
 CREDIT_ROLES = (
     ('script', 'Script'), ('pencils', 'Pencils'), ('inks', 'Inks'),
-    ('colors', 'Colors'), ('letters', 'Letters'), ('story_editing', 'Story editing'),
+    ('colors', 'Colors'), ('letters', 'Letters'),
+    ('story_editing', 'Story editing'),
 )
 CREDIT_LABELS = dict(CREDIT_ROLES)
 CREDIT_INPUTS = {'credit_name', 'credit_role'}
@@ -32,8 +33,8 @@ SERIES = ('series_year_began', 'is_current', 'not_reserved', 'issue_count',
           'tracking_notes', 'color', 'dimensions', 'paper_stock', 'binding')
 VARIANTS = ('is_variant', 'variant_name', 'has_variant_name', 'has_variants')
 ISSUE_DETAILS = ('issue_title', 'volume', 'issue_date', 'indicia_frequency',
-                 'price', 'issue_pages', 'issue_pages_uncertain', 'issue_editing',
-                 'rating', 'issue_notes', 'issue_reprinted')
+                 'price', 'issue_pages', 'issue_pages_uncertain',
+                 'issue_editing', 'rating', 'issue_notes', 'issue_reprinted')
 STORY_DETAILS = ('type', 'feature', 'feature_is_linked', 'job_number', 'pages',
                  'pages_uncertain', 'genre', 'characters', 'first_line',
                  'synopsis', 'reprint_notes', 'reprint_link_notes',
@@ -71,10 +72,14 @@ MORE = {
 }
 FILTER_LABELS = {
     'series': 'Series', 'issues': 'Issue number', 'pub_name': 'Publisher',
-    'start_date': 'Start date', 'end_date': 'End date', 'use_on_sale_date': 'On-sale dates',
-    'cover_needed': 'Cover status', 'country': 'Publisher country', 'language': 'Language',
-    'issue_title': 'Issue title', 'is_variant': 'Variant', 'variant_name': 'Variant name',
-    'isbn': 'ISBN', 'barcode': 'Barcode', 'title': 'Story title', 'type': 'Story type',
+    'start_date': 'Start date', 'end_date': 'End date',
+    'use_on_sale_date': 'On-sale dates',
+    'cover_needed': 'Cover status', 'country': 'Publisher country',
+    'language': 'Language',
+    'issue_title': 'Issue title', 'is_variant': 'Variant',
+    'variant_name': 'Variant name',
+    'isbn': 'ISBN', 'barcode': 'Barcode', 'title': 'Story title',
+    'type': 'Story type',
     'feature': 'Feature', 'feature_is_linked': 'Feature source',
     'notes': 'Story notes', 'pub_notes': 'Publisher notes',
     'brand_notes': 'Brand notes', 'ind_pub_notes': 'Indicia publisher notes',
@@ -84,7 +89,8 @@ FILTER_LABELS = {
 
 class PreviewCreditForm(forms.Form):
     credit_name = forms.CharField(label='Creator name', required=False)
-    credit_role = forms.ChoiceField(label='Role', choices=CREDIT_ROLES, initial='script')
+    credit_role = forms.ChoiceField(label='Role', choices=CREDIT_ROLES,
+                                    initial='script')
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -108,7 +114,7 @@ def edit_params(params):
 
 
 def _story_credit_params(params, credits):
-    """Translate validated preview credit inputs without replacing an existing role."""
+    """Translate validated credits without replacing an existing role."""
     values = params.copy()
     for key in CREDIT_INPUTS:
         values.pop(key, None)
@@ -119,8 +125,9 @@ def _story_credit_params(params, credits):
 
 
 def _classic_credit_params(params):
-    """Translate Story credits for Classic only when the preview inputs are valid."""
-    if params.get('target') == 'sequence' and CREDIT_INPUTS.intersection(params):
+    """Translate valid preview Story credits for Classic."""
+    if (params.get('target') == 'sequence'
+            and CREDIT_INPUTS.intersection(params)):
         form = PreviewCreditForm(params)
         if form.is_valid():
             return _story_credit_params(params, form.cleaned_data)
@@ -128,7 +135,10 @@ def _classic_credit_params(params):
 
 
 def _groups(target, user):
-    collections = (('My Comics collections', COLLECTION_FIELDS),) if user.is_authenticated else ()
+    collections = (
+        (('My Comics collections', COLLECTION_FIELDS),)
+        if user.is_authenticated else ()
+    )
     return (*MORE[target], *collections, ('Match and sort', MATCHING))
 
 
@@ -136,7 +146,9 @@ def supports_preview(params, user):
     target = params.get('target', 'issue')
     if target not in TARGETS:
         return False
-    allowed = {'target', 'page', 'per_page', 'sort', *ESSENTIALS[target], *MATCHING}
+    allowed = {
+        'target', 'page', 'per_page', 'sort', *ESSENTIALS[target], *MATCHING,
+    }
     for _, fields in _groups(target, user):
         allowed.update(fields)
     if target == 'sequence':
@@ -158,9 +170,11 @@ def _initial(params):
     # searches outside that collection. Do not restore the new form's True
     # default when editing such a query.
     if params.get('in_collection'):
-        initial['in_selected_collection'] = _checked(params, 'in_selected_collection')
+        initial['in_selected_collection'] = _checked(
+            params, 'in_selected_collection')
     if 'logic' in params:
-        initial['logic'] = forms.BooleanField(required=False).to_python(params['logic'])
+        initial['logic'] = forms.BooleanField(required=False).to_python(
+            params['logic'])
     if set(params) - {'target'}:
         # Editing a query that omitted an ordering must not add a default sort.
         for name in ('order1', 'order2'):
@@ -171,7 +185,8 @@ def _initial(params):
 def _supports_multiple_values(name):
     field = AdvancedSearch.base_fields.get(name)
     return name in EXTRA_MULTI_VALUES or (
-        field is not None and getattr(field.widget, 'allow_multiple_selected', False))
+        field is not None
+        and getattr(field.widget, 'allow_multiple_selected', False))
 
 
 def _is_checkbox(name):
@@ -181,7 +196,8 @@ def _is_checkbox(name):
 
 
 def _is_tristate(name):
-    return isinstance(AdvancedSearch.base_fields.get(name), forms.NullBooleanField)
+    return isinstance(AdvancedSearch.base_fields.get(name),
+                      forms.NullBooleanField)
 
 
 def _checked(params, name):
@@ -208,7 +224,8 @@ def _classic_link(params):
     unsupported_edit = any(
         params.get(name) and _supports_multiple_values(name)
         and name not in CLASSIC_EDIT_MULTI_VALUES for name in params)
-    route = 'process_advanced_search' if unsupported_edit else 'advanced_search'
+    route = ('process_advanced_search' if unsupported_edit
+             else 'advanced_search')
     return search_url(route, params)
 
 
@@ -230,20 +247,25 @@ def render_form(request, form=None, *, error_text=None, credit_form=None):
         'credit_is_linked': 'Credit source', 'is_variant': 'Is a variant',
         'use_on_sale_date': 'Use on-sale dates instead of cover dates',
         'notes': 'Story notes', 'pub_notes': 'Publisher notes',
-        'brand_notes': 'Brand notes', 'ind_pub_notes': 'Indicia publisher notes',
+        'brand_notes': 'Brand notes',
+        'ind_pub_notes': 'Indicia publisher notes',
         'indexer': 'Indexer', 'in_collection': 'Collections',
     }
     for name, label in labels.items():
         if name in form.fields:
             form[name].label = label
     form['method'].help_text = (
-        'Only options labeled case sensitive distinguish uppercase from lowercase.')
+        'Only options labeled case sensitive distinguish '
+        'uppercase from lowercase.')
     form['logic'].help_text = (
-        'Use AND all fields to combine conditions. See the guide below for how OR works.')
+        'Use AND all fields to combine conditions. '
+        'See the guide below for how OR works.')
 
     if target == 'sequence' and credit_form is None:
         other_credits = {key: params.get(key, '') for key in CREDIT_LABELS}
-        role = next((key for key, name in other_credits.items() if name.strip()), 'script')
+        role = next(
+            (key for key, name in other_credits.items() if name.strip()),
+            'script')
         if not CREDIT_INPUTS.intersection(params):
             # Move the first active role into Essentials. The others are
             # still editable as their original role-specific Classic fields.
@@ -256,8 +278,10 @@ def render_form(request, form=None, *, error_text=None, credit_form=None):
         })
     groups = []
     for label, fields in _groups(target, request.user):
-        bound_fields = [(credit_form if target == 'sequence' and name in CREDIT_LABELS
-                         else form)[name] for name in fields]
+        bound_fields = [
+            (credit_form if target == 'sequence' and name in CREDIT_LABELS
+             else form)[name] for name in fields
+        ]
         groups.append({
             'label': label,
             'fields': bound_fields,
@@ -285,23 +309,25 @@ def advanced_search_preview(request):
     if _collection_login_required(request):
         return HttpResponseBadRequest('Sign in to search your collections.')
     if not supports_preview(request.GET, request.user):
-        return HttpResponseRedirect(search_url('advanced_search',
-                                               _classic_credit_params(request.GET)))
+        return HttpResponseRedirect(search_url(
+            'advanced_search', _classic_credit_params(request.GET)))
     return render_form(request)
 
 
 def submission_response(request):
-    """Route unsupported searches to Classic and translate the Story credit UI."""
+    """Route unsupported searches to Classic and translate Story credits."""
     params = request.GET
     if _collection_login_required(request):
         return HttpResponseBadRequest('Sign in to search your collections.')
     if not CREDIT_INPUTS.intersection(params):
         if not supports_preview(params, request.user):
-            return HttpResponseRedirect(search_url('process_advanced_search', params))
+            return HttpResponseRedirect(search_url(
+                'process_advanced_search', params))
         return None
 
     if params.get('target') != 'sequence':
-        return HttpResponseBadRequest('Choose Stories to use the preview credit fields.')
+        return HttpResponseBadRequest(
+            'Choose Stories to use the preview credit fields.')
     credit_form = PreviewCreditForm(params)
     if not credit_form.is_valid():
         return render_form(request, credit_form=credit_form)
@@ -310,11 +336,14 @@ def submission_response(request):
         role = credit_form.cleaned_data['credit_role']
         other_name = credit_form.cleaned_data[role]
         if other_name and other_name != name:
-            credit_form.add_error(role, 'Use one input per role. This role is already set in Essentials.')
+            credit_form.add_error(
+                role, 'Use one input per role. '
+                'This role is already set in Essentials.')
             return render_form(request, credit_form=credit_form)
     values = _story_credit_params(params, credit_form.cleaned_data)
     # Even a search that needs Classic must keep the translated credit.
-    route = ('process_advanced_search_preview' if supports_preview(values, request.user)
+    route = ('process_advanced_search_preview'
+             if supports_preview(values, request.user)
              else 'process_advanced_search')
     return HttpResponseRedirect(search_url(route, values))
 
@@ -328,19 +357,22 @@ def results_context(request, used_search_terms):
             visible.update(fields)
     active_filters = []
     for key, value in used_search_terms:
-        if key not in visible or key in ('credit_is_linked', 'in_selected_collection'):
+        if (key not in visible
+                or key in ('credit_is_linked', 'in_selected_collection')):
             continue
         if not _has_value(params, key):
             continue
         remaining = params.copy()
         remaining.pop(key, None)
         field = AdvancedSearch.base_fields.get(key)
-        label = FILTER_LABELS.get(key) or (field.label if field is not None else None)
+        label = (FILTER_LABELS.get(key)
+                 or (field.label if field is not None else None))
         label = label or key.replace('_', ' ').capitalize()
         if key == 'cover_needed':
             value = 'Needs a scan or replacement'
         elif key == 'is_variant':
-            value = 'Variants only' if _tristate(params, key) else 'Non-variants only'
+            value = ('Variants only' if _tristate(params, key)
+                     else 'Non-variants only')
         elif key == 'feature_is_linked':
             if not params.get('feature'):
                 continue
@@ -359,11 +391,13 @@ def results_context(request, used_search_terms):
             value = 'Yes'
         elif key == 'image_resources':
             choices = dict(field.choices)
-            value = ', '.join(str(choices[item]) for item in params.getlist(key))
+            value = ', '.join(
+                str(choices[item]) for item in params.getlist(key))
         elif key in ('story_reprinted', 'issue_reprinted'):
             value = dict(field.choices).get(value, value)
         elif key == 'in_collection':
-            label = ('In collections' if _checked(params, 'in_selected_collection')
+            label = ('In collections'
+                     if _checked(params, 'in_selected_collection')
                      else 'Outside collections')
             names = request.user.collector.collections.filter(
                 pk__in=params.getlist(key)).values_list('name', flat=True)
@@ -371,7 +405,8 @@ def results_context(request, used_search_terms):
             remaining.pop('in_selected_collection', None)
         active_filters.append({
             'label': label, 'value': value,
-            'remove_url': search_url('process_advanced_search_preview', remaining),
+            'remove_url': search_url(
+                'process_advanced_search_preview', remaining),
         })
     has_story_credits = any(params.get(role, '').strip()
                             for role in CREDIT_LABELS)
@@ -384,7 +419,8 @@ def results_context(request, used_search_terms):
     return {
         'preview_target': TARGETS[target],
         'logic': ('OR credits, AND other fields'
-                  if forms.BooleanField(required=False).to_python(params.get('logic'))
+                  if forms.BooleanField(required=False).to_python(
+                      params.get('logic'))
                   else 'AND all fields'),
         'preview_edit_url': search_url('advanced_search_preview', params),
         'preview_classic_url': _classic_link(request.GET),
@@ -424,11 +460,13 @@ def _active_filter(key, value):
 
 def use_story_ids(request, data, op):
     """Select the measured broad shape from validated preview form data."""
-    if data['target'] != 'issue' or op != 'iexact' or data['logic'] is not False:
+    if (data['target'] != 'issue' or op != 'iexact'
+            or data['logic'] is not False):
         return False
     if data['credit_is_linked'] is False:
         return False
-    if any(not data[role] or ';' in data[role] for role in ('script', 'pencils')):
+    if any(not data[role] or ';' in data[role]
+           for role in ('script', 'pencils')):
         return False
     if any(len(request.GET.getlist(key)) > 1 for key in _ROUTING_FIELDS):
         return False
@@ -461,7 +499,8 @@ def project_issues(eligible_issues, matching_stories):
     """Return the ordered Issue queryset and known count for the preview."""
     ids = list(matching_stories.filter(
         issue_id__in=eligible_issues.order_by().values('pk'),
-    ).order_by().values_list('issue_id', flat=True).distinct()[:ISSUE_RESULT_LIMIT + 1])
+    ).order_by().values_list(
+        'issue_id', flat=True).distinct()[:ISSUE_RESULT_LIMIT + 1])
     if len(ids) > ISSUE_RESULT_LIMIT:
         # This count is only a lower bound. The view shows its existing
         # over-limit message without rendering a table or displaying it.

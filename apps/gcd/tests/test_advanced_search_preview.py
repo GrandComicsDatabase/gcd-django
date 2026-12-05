@@ -104,7 +104,8 @@ def test_classic_preview_link_starts_a_fresh_search(client):
 
 @pytest.mark.parametrize('target', ['issue', 'sequence'])
 def test_preview_links_to_matching_and_limitations_guide(client, target):
-    response = client.get(reverse('advanced_search_preview'), {'target': target})
+    response = client.get(
+        reverse('advanced_search_preview'), {'target': target})
     assert response.status_code == 200
     assert b'Advanced Query preview</title>' in response.content
     assert b'Advanced Query preview</h1>' in response.content
@@ -114,7 +115,10 @@ def test_preview_links_to_matching_and_limitations_guide(client, target):
     assert b'Creator credits and same-story matching' in response.content
     assert b'Bulk changes are available only in Classic.' in response.content
     assert b'More than 50,000 matches are not displayed' in response.content
-    assert b'Only options labeled case sensitive distinguish uppercase' in response.content
+    assert (
+        b'Only options labeled case sensitive distinguish uppercase'
+        in response.content
+    )
     assert b'All methods case-insensitive.' not in response.content
 
 
@@ -137,8 +141,14 @@ def test_preview_associates_checkbox_group_with_validation_error(client):
 
 def assert_all_classic_fields_shown(response, target):
     form = response.context['form']
-    shown = ['target', *(field.name for field in response.context['essentials'])]
-    shown += [field.name for group in response.context['groups'] for field in group['fields']]
+    shown = [
+        'target', *(field.name for field in response.context['essentials']),
+    ]
+    shown += [
+        field.name
+        for group in response.context['groups']
+        for field in group['fields']
+    ]
     excluded = {'alt_country', 'alt_language'}
     if target == 'sequence':
         shown.append('credit_is_linked')
@@ -148,7 +158,8 @@ def assert_all_classic_fields_shown(response, target):
 
 @pytest.mark.parametrize('target', ['issue', 'sequence'])
 def test_preview_shows_every_applicable_classic_field_once(client, target):
-    response = client.get(reverse('advanced_search_preview'), {'target': target})
+    response = client.get(
+        reverse('advanced_search_preview'), {'target': target})
     assert response.status_code == 200
     assert_all_classic_fields_shown(response, target)
 
@@ -162,7 +173,9 @@ def test_all_classic_multiselects_restore_every_value(name):
     assert search_preview._initial(params)[name] == ['1', '2']
 
 
-def test_issue_preview_matches_classic_and_preserves_edit_state(client, series):
+def test_issue_preview_matches_classic_and_preserves_edit_state(
+    client, series,
+):
     first = make_issue(series, 1)
     second = make_issue(series, 2)
     make_issue(series, 3, deleted=True)
@@ -203,7 +216,8 @@ def test_story_preview_translates_the_selected_credit_role(client, series):
     Story.objects.create(
         issue=issue, type=story_type, sequence_number=1, script=credit_name)
     Story.objects.create(
-        issue=issue, type=story_type, sequence_number=2, pencils='Someone else')
+        issue=issue, type=story_type, sequence_number=2,
+        pencils='Someone else')
     search = {
         'target': 'sequence', 'series': SERIES, 'method': 'iexact',
         'credit_is_linked': 'False', 'order1': 'series',
@@ -214,7 +228,8 @@ def test_story_preview_translates_the_selected_credit_role(client, series):
         dict(search, credit_name=credit_name, credit_role='pencils'))
 
     assert submitted.status_code == 302
-    canonical = query_url(submitted['Location'], 'process_advanced_search_preview')
+    canonical = query_url(
+        submitted['Location'], 'process_advanced_search_preview')
     assert canonical == dict({k: [v] for k, v in search.items()},
                              pencils=[credit_name])
     preview = client.get(submitted['Location'])
@@ -256,11 +271,14 @@ def test_story_preview_combines_credit_roles_and_round_trips_more_filters(
         credit_name=roles['pencils']))
 
     assert submitted.status_code == 302
-    assert query_url(submitted['Location'], 'process_advanced_search_preview') == {
+    assert query_url(
+        submitted['Location'], 'process_advanced_search_preview',
+    ) == {
         key: [value] for key, value in dict(search, **roles).items()
     }
     preview = client.get(submitted['Location'])
-    classic = client.get(reverse('process_advanced_search'), dict(search, **roles))
+    classic = client.get(
+        reverse('process_advanced_search'), dict(search, **roles))
     assert result_ids(preview, PREVIEW_RESULTS, 1) == [match.pk]
     assert result_ids(classic, CLASSIC_RESULTS, 1) == [match.pk]
 
@@ -269,7 +287,10 @@ def test_story_preview_combines_credit_roles_and_round_trips_more_filters(
     assert PREVIEW in [item.name for item in edit.templates]
     primary_role = edit.context['credit_form']['credit_role'].value()
     assert primary_role in roles
-    assert edit.context['credit_form']['credit_name'].value() == roles[primary_role]
+    assert (
+        edit.context['credit_form']['credit_name'].value()
+        == roles[primary_role]
+    )
     other_role = next(role for role in roles if role != primary_role)
     more_fields = {field.name: field for group in edit.context['groups']
                    for field in group['fields']}
@@ -288,7 +309,8 @@ def story_matching_catalog(series):
         defaults={'code': 'Latn', 'number': Script.LATIN_PK, 'name': 'Latin'})
     credits = {}
     for role, name in STORY_ROLES.items():
-        creator = Creator.objects.create(gcd_official_name=name, sort_name=name)
+        creator = Creator.objects.create(
+            gcd_official_name=name, sort_name=name)
         credited_name = CreatorNameDetail.objects.create(
             name=name, creator=creator, in_script=latin)
         credit_type, _ = CreditType.objects.get_or_create(
@@ -300,10 +322,13 @@ def story_matching_catalog(series):
 
     def issue(label):
         number = len(issues) + 1
-        issues[label] = make_issue(series, number, key_date=f'2001-01-{number:02}')
+        issues[label] = make_issue(
+            series, number, key_date=f'2001-01-{number:02}')
         return issues[label]
 
-    def story(label, parent, *, seq=0, text=(), linked=(), deleted_link=(), **fields):
+    def story(
+        label, parent, *, seq=0, text=(), linked=(), deleted_link=(), **fields,
+    ):
         item = Story.objects.create(
             issue=parent, type=story_type, sequence_number=seq,
             job_number=str(seq), **fields,
@@ -311,13 +336,16 @@ def story_matching_catalog(series):
         for role in linked:
             StoryCredit.objects.create(story=item, **credits[role])
         for role in deleted_link:
-            StoryCredit.objects.create(story=item, deleted=True, **credits[role])
+            StoryCredit.objects.create(
+                story=item, deleted=True, **credits[role])
         stories[label] = item
 
-    story('text_same', issue('text_same'), text=STORY_ROLES, title=MATCHING_TITLE)
+    story('text_same', issue('text_same'), text=STORY_ROLES,
+          title=MATCHING_TITLE)
     text_split = issue('text_split')
     story('text_writer', text_split, text=['script'])
-    story('text_penciller', text_split, seq=1, text=['pencils'], title=MATCHING_TITLE)
+    story('text_penciller', text_split, seq=1, text=['pencils'],
+          title=MATCHING_TITLE)
 
     linked_same = issue('linked_same')
     story('linked_same', linked_same, linked=STORY_ROLES, title=MATCHING_TITLE)
@@ -327,7 +355,8 @@ def story_matching_catalog(series):
     story('linked_penciller', linked_split, seq=1, linked=['pencils'],
           title=MATCHING_TITLE)
 
-    story('mixed_same', issue('mixed_same'), linked=['script'], text=['pencils'],
+    story('mixed_same', issue('mixed_same'), linked=['script'],
+          text=['pencils'],
           title=MATCHING_TITLE)
     story('mixed_reversed', issue('mixed_reversed'), text=['script'],
           linked=['pencils'])
@@ -360,7 +389,9 @@ def assert_credit_search(client, records, target, preview, classic, **filters):
         assert result_ids(response, template, len(expected)) == [
             records[label].pk for label in expected]
         if template == PREVIEW_RESULTS:
-            assert response.context['preview_same_story'] == (target == 'issue')
+            assert (
+                response.context['preview_same_story'] == (target == 'issue')
+            )
 
 
 @pytest.mark.parametrize('source,preview,classic', [
@@ -381,23 +412,29 @@ def test_issue_preview_matches_title_and_linked_credit_on_one_story(
     client, story_matching_catalog,
 ):
     issues, _ = story_matching_catalog
-    assert_credit_search(client, issues, 'issue', ['linked_same', 'mixed_same'],
-                         ['linked_same', 'linked_split', 'mixed_same', 'title_split'],
-                         credit_is_linked='', logic='False', title=MATCHING_TITLE,
-                         script=STORY_ROLES['script'])
+    assert_credit_search(
+        client, issues, 'issue', ['linked_same', 'mixed_same'],
+        ['linked_same', 'linked_split', 'mixed_same', 'title_split'],
+        credit_is_linked='', logic='False', title=MATCHING_TITLE,
+        script=STORY_ROLES['script'])
 
 
 def test_issue_preview_or_needs_at_least_one_role_on_the_story_with_the_title(
     client, story_matching_catalog,
 ):
     issues, _ = story_matching_catalog
-    expected = ['text_same', 'text_split', 'linked_same', 'linked_split', 'mixed_same']
-    assert_credit_search(client, issues, 'issue', expected, expected,
-                         credit_is_linked='True', logic='True', title=MATCHING_TITLE,
-                         **STORY_ROLES)
+    expected = [
+        'text_same', 'text_split', 'linked_same', 'linked_split', 'mixed_same',
+    ]
+    assert_credit_search(
+        client, issues, 'issue', expected, expected,
+        credit_is_linked='True', logic='True', title=MATCHING_TITLE,
+        **STORY_ROLES)
 
 
-def test_story_preview_keeps_classic_credit_matching(client, story_matching_catalog):
+def test_story_preview_keeps_classic_credit_matching(
+    client, story_matching_catalog,
+):
     _, stories = story_matching_catalog
     expected = ['text_same', 'linked_same', 'linked_same_second']
     assert_credit_search(client, stories, 'sequence', expected, expected,
@@ -408,8 +445,9 @@ def test_issue_preview_does_not_discard_unmatched_linked_names(
     client, story_matching_catalog,
 ):
     issues, _ = story_matching_catalog
-    assert_credit_search(client, issues, 'issue', [], [], credit_is_linked='',
-                         logic='False', script=STORY_ROLES['script'] + '; Other Writer')
+    assert_credit_search(
+        client, issues, 'issue', [], [], credit_is_linked='', logic='False',
+        script=STORY_ROLES['script'] + '; Other Writer')
 
 
 def test_issue_preview_keeps_issue_editor_separate_from_story_credits(
@@ -422,8 +460,10 @@ def test_issue_preview_keeps_issue_editor_separate_from_story_credits(
     edited_without_story = make_issue(series, 20, key_date='2001-01-20',
                                       editing=editor)
     expected = [edited_issue.pk, edited_without_story.pk]
-    search = {'target': 'issue', 'series': SERIES, 'method': 'iexact',
-              'order1': 'date', 'credit_is_linked': 'True', 'issue_editing': editor}
+    search = {
+        'target': 'issue', 'series': SERIES, 'method': 'iexact',
+        'order1': 'date', 'credit_is_linked': 'True', 'issue_editing': editor,
+    }
 
     preview = client.get(reverse('process_advanced_search_preview'), search)
     classic = client.get(reverse('process_advanced_search'), search)
@@ -436,7 +476,8 @@ def test_issue_preview_keeps_issue_editor_separate_from_story_credits(
     assert result_ids(with_writer, PREVIEW_RESULTS, 1) == [edited_issue.pk]
 
     latin = Script.objects.get(pk=Script.LATIN_PK)
-    creator = Creator.objects.create(gcd_official_name=editor, sort_name=editor)
+    creator = Creator.objects.create(
+        gcd_official_name=editor, sort_name=editor)
     alias = CreatorNameDetail.objects.create(
         creator=creator, name='Credited Alias', in_script=latin)
     editing_type, _ = CreditType.objects.get_or_create(
@@ -451,7 +492,9 @@ def test_issue_preview_keeps_issue_editor_separate_from_story_credits(
         assert result_ids(linked, PREVIEW_RESULTS, 1) == [edited_issue.pk]
 
 
-def test_preview_rejects_conflicting_names_for_same_credit_role(client, series):
+def test_preview_rejects_conflicting_names_for_same_credit_role(
+    client, series,
+):
     response = client.get(reverse('process_advanced_search_preview'), {
         'target': 'sequence', 'series': SERIES, 'method': 'iexact',
         'credit_role': 'pencils', 'credit_name': 'Essentials Penciller',
@@ -460,7 +503,10 @@ def test_preview_rejects_conflicting_names_for_same_credit_role(client, series):
 
     assert response.status_code == 200
     assert PREVIEW in [item.name for item in response.templates]
-    assert response.context['error_text'] or response.context['credit_form'].errors
+    assert (
+        response.context['error_text']
+        or response.context['credit_form'].errors
+    )
     assert query_url(response.context['classic_url'], 'advanced_search') == {
         'target': ['sequence'], 'series': [SERIES], 'method': ['iexact'],
         'pencils': ['More Filters Penciller'],
@@ -472,12 +518,15 @@ def test_preview_rejects_conflicting_names_for_same_credit_role(client, series):
     assert 'table' not in response.context
 
 
-def test_issue_more_filters_match_notes_keywords_and_repeated_languages(client, series):
+def test_issue_more_filters_match_notes_keywords_and_repeated_languages(
+    client, series,
+):
     second_language, _ = Language.objects.get_or_create(
         code='ypv', defaults={'name': 'Second Preview Language'})
     second_series = Series.objects.create(
-        name=SERIES, sort_name=SERIES, year_began=2002, publisher=series.publisher,
-        country=series.country, language=second_language)
+        name=SERIES, sort_name=SERIES, year_began=2002,
+        publisher=series.publisher, country=series.country,
+        language=second_language)
     notes = 'Preview indicia note'
     keyword = 'Preview catalog tag'
     first = make_issue(series, 1, notes=notes)
@@ -507,12 +556,15 @@ def test_issue_more_filters_match_notes_keywords_and_repeated_languages(client, 
 
 
 @pytest.mark.parametrize('include', [True, False])
-def test_signed_in_issue_preview_uses_classic_collection_filter(client, series, include):
+def test_signed_in_issue_preview_uses_classic_collection_filter(
+    client, series, include,
+):
     user = get_user_model().objects.create_user('preview-collector')
     Indexer.objects.create(user=user, country=series.country)
     Collector.objects.create_collector(
         user,
-        grade_system=ConditionGradeScale.objects.create(name='Preview Grade Scale'),
+        grade_system=ConditionGradeScale.objects.create(
+            name='Preview Grade Scale'),
         default_language=series.language)
     collection = user.collector.default_have_collection
     first = make_issue(series, 1)
@@ -532,17 +584,21 @@ def test_signed_in_issue_preview_uses_classic_collection_filter(client, series, 
     expected = [first.pk if include else second.pk]
     assert result_ids(preview, PREVIEW_RESULTS, 1) == expected
     assert result_ids(classic, CLASSIC_RESULTS, 1) == expected
-    assert query_url(preview.context['preview_classic_url'],
-                     'process_advanced_search') == {k: [v] for k, v in search.items()}
+    assert query_url(
+        preview.context['preview_classic_url'], 'process_advanced_search',
+    ) == {k: [v] for k, v in search.items()}
     edit = client.get(preview.context['preview_edit_url'])
     assert_all_classic_fields_shown(edit, 'issue')
-    assert str(collection.pk) in [str(value) for value in
-                                  edit.context['form']['in_collection'].value()]
+    assert str(collection.pk) in [
+        str(value) for value in edit.context['form']['in_collection'].value()
+    ]
     assert edit.context['form']['in_selected_collection'].value() is include
 
 
 @pytest.mark.parametrize('collection_values', [['1', '2'], ['1', '']])
-def test_collection_filter_requires_sign_in_without_dropping_it(client, collection_values):
+def test_collection_filter_requires_sign_in_without_dropping_it(
+    client, collection_values,
+):
     search = {'target': 'issue', 'method': 'iexact', 'series': SERIES,
               'in_collection': collection_values}
     for name in ('advanced_search_preview', 'process_advanced_search_preview'):
@@ -563,7 +619,9 @@ def test_edit_preview_preserves_repeated_sort_params(client):
     assert b'name="sort" value="publisher"' in response.content
 
 
-def test_issue_preview_cover_filter_keeps_classic_replacement_matching(client, series):
+def test_issue_preview_cover_filter_keeps_classic_replacement_matching(
+    client, series,
+):
     no_cover = make_issue(series, 1)
     replacement = make_issue(series, 2)
     active_cover = make_issue(series, 3)
@@ -585,14 +643,16 @@ def test_issue_preview_cover_filter_keeps_classic_replacement_matching(client, s
     cover_filter = next(f for f in preview.context['preview_active_filters']
                         if f['label'] == 'Cover status')
     assert cover_filter['value'] == 'Needs a scan or replacement'
-    removed = query_url(cover_filter['remove_url'], 'process_advanced_search_preview')
+    removed = query_url(
+        cover_filter['remove_url'], 'process_advanced_search_preview')
     assert removed['series'] == [SERIES]
     assert 'cover_needed' not in removed
 
 
 def test_preview_keeps_date_validation_and_editable_input(client, series):
     response = client.get(reverse('process_advanced_search_preview'), {
-        'target': 'issue', 'series': SERIES, 'method': 'iexact', 'start_date': '2001',
+        'target': 'issue', 'series': SERIES, 'method': 'iexact',
+        'start_date': '2001',
     })
 
     assert response.status_code == 200
@@ -610,18 +670,24 @@ def test_invalid_role_does_not_run_a_broader_search(client, series):
     assert response.status_code == 200
     assert PREVIEW in [item.name for item in response.templates]
     assert response.context['credit_form']['credit_role'].errors
-    assert response.context['credit_form']['credit_name'].value() == 'Preview Creator'
+    assert (
+        response.context['credit_form']['credit_name'].value()
+        == 'Preview Creator'
+    )
 
 
 @pytest.mark.parametrize('credits,expected', [
     ({'credit_name': ' Preview Creator & Co. ', 'credit_role': 'pencils'},
      {'pencils': ['Preview Creator & Co.']}),
     ({'credit_name': 'Essentials Penciller', 'credit_role': 'pencils',
-      'pencils': 'More Filters Penciller'}, {'pencils': ['More Filters Penciller']}),
+      'pencils': 'More Filters Penciller'},
+     {'pencils': ['More Filters Penciller']}),
     ({'credit_name': 'Preview Creator', 'credit_role': 'unknown'}, {}),
     ({'pencils': 'Canonical Penciller'}, {'pencils': ['Canonical Penciller']}),
 ], ids=['raw_credit', 'keep_existing', 'invalid_role', 'canonical'])
-def test_story_preview_form_classic_link_preserves_credit_filters(client, credits, expected):
+def test_story_preview_form_classic_link_preserves_credit_filters(
+    client, credits, expected,
+):
     response = client.get(reverse('advanced_search_preview'), {
         'target': 'sequence', 'method': 'iexact', 'series': SERIES,
         'language': ['en', 'fr'], 'page': '2', **credits,
@@ -653,7 +719,8 @@ def test_story_credit_is_translated_even_on_classic_fallback(
     client, preview_route, classic_route,
 ):
     response = client.get(reverse(preview_route), {
-        'target': 'sequence', 'method': 'iexact', 'unknown_filter': 'Outside preview',
+        'target': 'sequence', 'method': 'iexact',
+        'unknown_filter': 'Outside preview',
         'credit_name': 'Preview Creator', 'credit_role': 'pencils',
         'credit_is_linked': 'False', 'language': ['en', 'fr'],
     })
@@ -668,11 +735,16 @@ def test_story_credit_is_translated_even_on_classic_fallback(
 
 
 @pytest.mark.parametrize('search', [
-    {'target': 'publisher', 'method': 'iexact', 'pub_name': 'Another Publisher'},
-    {'target': 'issue', 'method': 'iexact', 'unknown_filter': 'Outside preview',
-     'language': ['en', 'fr']},
+    {
+        'target': 'publisher', 'method': 'iexact',
+        'pub_name': 'Another Publisher',
+    },
+    {
+        'target': 'issue', 'method': 'iexact',
+        'unknown_filter': 'Outside preview', 'language': ['en', 'fr'],
+    },
 ])
-def test_unsupported_preview_search_redirects_to_classic_without_dropping_filters(
+def test_unsupported_preview_search_preserves_filters_on_classic_redirect(
     client, search,
 ):
     response = client.get(reverse('process_advanced_search_preview'), search)
