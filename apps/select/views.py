@@ -3,7 +3,8 @@ from random import random
 
 from haystack.forms import FacetedSearchForm
 
-from django.contrib.auth.decorators import permission_required
+from django.contrib.auth.decorators import login_required, \
+                                           permission_required
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.contrib.contenttypes.models import ContentType
 from django.db.models import BooleanField, Exists, ExpressionWrapper, \
@@ -38,7 +39,7 @@ from apps.gcd.templatetags.credits import get_native_language_name
 from apps.gcd.models.issue import IssuePublisherTable
 from apps.gcd.models.publisher import PublisherSearchTable
 from apps.gcd.models.series import SeriesPublisherTable
-from apps.gcd.models.story import StoryTable
+from apps.gcd.models.story import StoryTable, NO_FEATURE_TYPES
 from apps.indexer.views import render_error
 from apps.select.forms import get_select_cache_form, get_select_search_form, \
                               get_select_issue_story_form, series_label
@@ -116,7 +117,9 @@ def get_select_forms(request, initial, data, publisher=False,
     return search_form, new_search_form, cache_form
 
 
-@permission_required('indexer.can_reserve')
+# Only My Comics takes multiple selects, so a collector who cannot reserve
+# uses them too; the return functions check whose collection it is.
+@login_required
 def process_multiple_selects(request, select_key):
     try:
         data = get_select_data(request, select_key)
@@ -879,6 +882,17 @@ def cache_content(request, issue_id=None, story_id=None, cover_story_id=None):
 # auto-complete objects
 ##############################################################################
 
+def _ended_by_id(qs):
+    """Return the rows in their order, and by id where they tie in it.
+
+    A picker reads its list a page at a time, with a query for each page:
+    rows that tie in the order can come back in another order on the next
+    query, and then one of them is listed twice and another never.
+    """
+    return qs.order_by(*(qs.query.order_by or qs.model._meta.ordering),
+                       'id')
+
+
 def _filter_and_sort(qs, query, field='name', creator_detail=False,
                      disambiguation=False, parent_disambiguation=None,
                      interactive=True, chrono_sort=''):
@@ -933,12 +947,15 @@ def _filter_and_sort(qs, query, field='name', creator_detail=False,
                                             .order_by('qs_order',
                                                       'sort_name',
                                                       'chrono',
-                                                      parent_disambiguation)
+                                                      parent_disambiguation,
+                                                      'id')
                     else:
                         qs_return = qs_match.union(qs_contains)\
                                             .order_by('qs_order',
                                                       'sort_name',
-                                                      'chrono')
+                                                      'chrono',
+                                                      'disambiguation',
+                                                      'id')
                 else:
                     qs_return = qs_match.union(qs_contains)
             else:
@@ -946,8 +963,9 @@ def _filter_and_sort(qs, query, field='name', creator_detail=False,
                     qs_return = qs_contains.select_related('creator')
                 else:
                     qs_return = qs_contains
+                qs_return = _ended_by_id(qs_return)
         return qs_return
-    return qs
+    return _ended_by_id(qs)
 
 
 class CreatorAutocomplete(LoginRequiredMixin,
@@ -1033,9 +1051,13 @@ class FeatureAutocomplete(LoginRequiredMixin,
 
         language = self.forwarded.get('language_code', None)
         type = self.forwarded.get('type', None)
+        chosen_language = self.forwarded.get('language', None)
 
         if language and language not in ['zxx', 'und']:
             qs = qs.filter(language__code__in=[language, 'zxx'])
+
+        if chosen_language:
+            qs = qs.filter(language__code=chosen_language)
 
         if type:
             type = int(type)
@@ -1069,6 +1091,8 @@ class FeatureNameAutocomplete(LoginRequiredMixin,
 
         if type:
             type = int(type)
+            if type in NO_FEATURE_TYPES:
+                return FeatureNameDetail.objects.none()
             if type == STORY_TYPES['letters_page']:
                 qs = qs.filter(feature__feature_type__id=2)
             else:
@@ -1111,12 +1135,16 @@ class FeatureLogoAutocomplete(LoginRequiredMixin,
 
         if type:
             type = int(type)
-            if type == STORY_TYPES['cover']:
+            if type == STORY_TYPES['cover'] or type in NO_FEATURE_TYPES:
                 qs = FeatureLogo.objects.none()
             elif type == STORY_TYPES['letters_page']:
                 qs = qs.filter(feature_name__feature__feature_type__id=2)
             else:
                 qs = qs.exclude(feature_name__feature__feature_type__id=2)
+            if type == STORY_TYPES['in-house column']:
+                qs = qs.filter(feature_name__feature__feature_type__id=4)
+            else:
+                qs = qs.exclude(feature_name__feature__feature_type__id=4)
             if type not in [STORY_TYPES['ad'], STORY_TYPES['comics-form ad']]:
                 qs = qs.exclude(feature_name__feature__feature_type__id=3)
 
@@ -1131,9 +1159,14 @@ class StoryArcAutocomplete(LoginRequiredMixin,
         qs = StoryArc.objects.filter(deleted=False)
 
         language = self.forwarded.get('language_code', None)
+        type = self.forwarded.get('type', None)
 
         if language and language not in ['zxx', 'und']:
             qs = qs.filter(language__code__in=[language, 'zxx'])
+
+        # the sequence form accepts story arcs only for comic stories
+        if type and int(type) != STORY_TYPES['comic story']:
+            return StoryArc.objects.none()
 
         qs = _filter_and_sort(qs, self.q, disambiguation=True,
                               interactive=interactive)
@@ -1204,12 +1237,16 @@ class GroupAutocomplete(LoginRequiredMixin,
         language = self.forwarded.get('language_code', None)
         character_name = self.forwarded.get('character_name', None)
         relation_type = self.forwarded.get('relation_type', None)
+        chosen_language = self.forwarded.get('language', None)
 
         if language and relation_type:
             if relation_type not in ['1', '-1']:
                 qs = qs.filter(language__code__in=[language, 'zxx'])
             elif relation_type in ['1', '-1']:
                 qs = qs.exclude(language__code=language)
+
+        if chosen_language:
+            qs = qs.filter(language__code=chosen_language)
 
         if character_name:
             qs = qs.filter(members__character__character_names=character_name)\
@@ -1772,9 +1809,11 @@ def form_filter_facets(things, fields, content_call={}, dates=False):
     class FilterSearchForm(forms.Form):
         def __init__(self, *args, **kwargs):
             super(FilterSearchForm, self).__init__(*args, **kwargs)
+            # Haystack can run the facet query on a fresh clone on each call.
+            facet_counts = things.facet_counts() if fields or dates else {}
             for field in fields:
                 values = []
-                for value in things.facet_counts()['fields'][field]:
+                for value in facet_counts['fields'][field]:
                     if content_call.get(field, None):
                         label = content_call[field](value[0])
                     else:
@@ -1785,9 +1824,9 @@ def form_filter_facets(things, fields, content_call={}, dates=False):
                     choices=values,
                     required=False
                 )
-            if dates and 'dates' in things.facet_counts():
+            if dates and 'dates' in facet_counts:
                 values = []
-                for value in things.facet_counts()['dates']['date']:
+                for value in facet_counts['dates']['date']:
                     if value[1] > 0:
                         values.append((value[0].strftime("%Y"),
                                        '%s (%d)' % (value[0].strftime("%Y"),
