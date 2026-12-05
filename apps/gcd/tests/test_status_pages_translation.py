@@ -9,6 +9,7 @@ import html
 import re
 from datetime import date
 from types import SimpleNamespace
+from urllib.parse import parse_qsl, urlsplit
 
 import polib
 import pytest
@@ -22,7 +23,7 @@ from django.utils.translation import trans_real
 
 from apps.gcd.models import (
     Brand, BrandGroup, Cover, Creator, Image, ImageType, IndiciaPublisher,
-    Issue, Publisher, Series, SeriesBond, SeriesBondType)
+    Issue, Publisher, Series, SeriesBond, SeriesBondType, Story, StoryType)
 from apps.gcd.views import read_only
 from apps.indexer.models import Indexer
 from apps.oi import states
@@ -495,11 +496,15 @@ def test_covers_count_in_english(client, counted, letter, shown):
     _assert_shown(response.content, (shown,))
 
 
-# The links of the download page, as the page writes them.
+# The links of the download and projects pages, as the pages write them.
 BOARD_VOTES = 'https://docs.comics.org/wiki/GCD_Board_Votes_-_'
 LICENSE_HREF = ('href="' + BOARD_VOTES +
                 '2009#Data_License_and_proper_credit_in_derived_works"')
 POLICY_HREF = 'href="' + BOARD_VOTES + '2010#Data_Distribution_Policy"'
+FILLER_HREF = ('href="https://www.comics.org/search/advanced/process/'
+               '?target=sequence&amp;method=icontains&amp;logic=False'
+               '&amp;type=9&amp;in_selected_collection=on'
+               '&amp;order1=series&amp;order2=date"')
 
 
 def test_download_page_links_to_the_board_votes(client, member, settings,
@@ -512,3 +517,51 @@ def test_download_page_links_to_the_board_votes(client, member, settings,
 
     assert LICENSE_HREF in content
     assert POLICY_HREF in content
+
+
+def _results(client, query):
+    """The ids of the sequences that the advanced query finds."""
+    response = client.get(reverse('process_advanced_search'), query)
+    assert response.status_code == 200
+    return [row.record.id for row in response.context['table'].rows]
+
+
+# The fields that the link to the stories with type filler named empty,
+# before it named only the fields with a value.
+EMPTY_FIELDS = """
+  keywords credit_is_linked title feature feature_is_linked job_number
+  pages pages_uncertain script pencils inks colors letters story_editing
+  first_line characters synopsis reprint_notes story_reprinted notes
+  issues volume issue_title variant_name is_variant issue_date
+  indicia_frequency price issue_pages issue_pages_uncertain issue_editing
+  isbn barcode rating issue_notes issue_reprinted is_indexed order3
+  start_date end_date updated_since pub_name pub_notes brand_group
+  brand_emblem brand_notes indicia_publisher is_surrogate ind_pub_notes
+  series series_year_began series_notes tracking_notes issue_count
+  is_comics color dimensions paper_stock binding publishing_format
+  """.split()
+
+
+def test_projects_page_links_to_the_filler_stories(client, member):
+    """
+    The link to the stories with type filler holds no white space, and it
+    finds what the link with the empty fields also named finds.
+    """
+    issue = Issue.objects.get(id=9601)
+    filler = Story.objects.create(
+      issue=issue, sequence_number=0, type=StoryType.objects.get(id=9))
+    Story.objects.create(
+      issue=issue, sequence_number=1,
+      type=StoryType.objects.get(name='comic story'))
+
+    content = client.get(reverse('projects_toc')).content.decode()
+
+    assert FILLER_HREF in content
+    href = html.unescape(re.search('href="([^"]*type=9[^"]*)"',
+                                   content).group(1))
+    query = dict(parse_qsl(urlsplit(href).query))
+    every_field = dict.fromkeys(EMPTY_FIELDS, '')
+    every_field.update(query)
+    assert len(every_field) == len(EMPTY_FIELDS) + len(query) == 67
+    assert _results(client, query) == [filler.id]
+    assert _results(client, every_field) == [filler.id]
