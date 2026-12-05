@@ -790,12 +790,17 @@ class Changeset(models.Model):
 
         self.state = states.DISCARDED
         self.save()
-        for revision in self.revisions:
-            if revision.source is not None:
-                _free_revision_lock(revision.source)
-                revision.previous_revision = None
-            revision.committed = False
-            revision.save()
+        # The same statements whatever the size of the change: one for the
+        # locks it holds, two for each kind of revision.
+        self.revision_locks.all().delete()
+        now = timezone.now()
+        for revision_set in self._revision_sets():
+            # an instance, as source_name is a property on some classes
+            source = revision_set.model().source_name
+            revision_set.filter(**{source + '__isnull': False}).update(
+              previous_revision=None, committed=False, modified=now)
+            revision_set.filter(**{source + '__isnull': True}).update(
+              committed=False, modified=now)
 
         if self.approver:
             self.approver.indexer.add_imps(IMP_APPROVER_VALUE)
