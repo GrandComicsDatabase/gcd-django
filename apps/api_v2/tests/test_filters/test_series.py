@@ -6,11 +6,15 @@
 from datetime import timedelta
 
 import pytest
+from django.db import OperationalError, transaction
+from django.db.models import CharField, F, Func
+from django.db.models.functions import Collate
 from django.utils import timezone
 
-from apps.api_v2.filters.series import SeriesFilterSet
+from apps.api_v2.filters.series import ConvertToUtf8mb4, SeriesFilterSet
 from apps.gcd.models import Publisher, Series, SeriesPublicationType
 from apps.stddata.models import Country, Language
+from settings import COLLATE_SEARCH
 
 
 @pytest.fixture
@@ -226,6 +230,60 @@ def test_series_search_normalizes_query_whitespace(
     ).qs
 
     assert list(qs) == [exact, prefix]
+
+
+def test_series_search_collates_a_utf8mb3_name(
+    country,
+    language,
+    publisher,
+    series_publication_type,
+):
+    """Search converts the name to utf8mb4 before its collation.
+
+    The database of the site keeps the series names in utf8mb3, where
+    COLLATE with the utf8mb4 search collation fails; the name converted
+    to utf8mb3 in the query stands in for that column.
+    """
+    matching = _create_series(
+        country=country,
+        language=language,
+        name='Batman Adventures',
+        publication_type=series_publication_type,
+        publisher=publisher,
+        year_began=1992,
+    )
+    _create_series(
+        country=country,
+        language=language,
+        name='Batmán Adventures',
+        publication_type=series_publication_type,
+        publisher=publisher,
+        year_began=1993,
+    )
+    utf8mb3_name = Func(
+        F('name'),
+        template='CONVERT(%(expressions)s USING utf8mb3)',
+        output_field=CharField(),
+    )
+
+    with pytest.raises(OperationalError), transaction.atomic():
+        list(
+            Series.objects.annotate(
+                title=Collate(utf8mb3_name, COLLATE_SEARCH),
+            ),
+        )
+    qs = Series.objects.annotate(
+        title=Collate(ConvertToUtf8mb4(utf8mb3_name), COLLATE_SEARCH),
+    ).filter(title__icontains='BATMAN')
+    search = SeriesFilterSet(
+        {'search': 'batman'},
+        queryset=Series.objects.all(),
+    ).qs
+
+    assert list(qs) == [matching]
+    assert 'CONVERT(`gcd_series`.`name` USING utf8mb4) COLLATE' in str(
+        search.query,
+    )
 
 
 @pytest.mark.parametrize(

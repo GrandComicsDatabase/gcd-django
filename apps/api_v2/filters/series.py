@@ -6,7 +6,14 @@
 import re
 
 import django_filters
-from django.db.models import Case, IntegerField, Value, When
+from django.db.models import (
+    Case,
+    CharField,
+    Func,
+    IntegerField,
+    Value,
+    When,
+)
 from django.db.models.functions import Collate
 
 from apps.api_v2.filters.common import (
@@ -17,6 +24,17 @@ from apps.api_v2.filters.common import (
 )
 from apps.gcd.models import Series
 from settings import COLLATE_SEARCH
+
+
+class ConvertToUtf8mb4(Func):
+    """A text expression converted to the utf8mb4 character set.
+
+    COLLATE_SEARCH is a utf8mb4 collation, which MySQL and MariaDB refuse
+    on a column of another character set, such as utf8mb3.
+    """
+
+    template = 'CONVERT(%(expressions)s USING utf8mb4)'
+    output_field = CharField()
 
 
 class SeriesFilterSet(TimestampFilterSet):
@@ -70,7 +88,7 @@ class SeriesFilterSet(TimestampFilterSet):
         return (
             queryset.annotate(
                 _search_title=Collate(
-                    'name',
+                    ConvertToUtf8mb4('name'),
                     COLLATE_SEARCH,
                 ),
                 _search_rank=Case(
