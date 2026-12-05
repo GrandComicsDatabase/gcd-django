@@ -9,9 +9,9 @@ GCD :: Changes Pending Review
   {{ block.super }}
 <nav class="flex items-center justify-between flex-wrap bg-blue-100 px-1 lg:px-2">
   {% for section in data %}
-    {% if section.changesets.count %}
+    {% if section.pending_count %}
     <a class="font-bold px-1 link-with-text-color hover:bg-blue-400 hover:no-underline" href="#{{ section.object_name }}">
-      {{ section.object_name }} ({{ section.changesets.count }})
+      {{ section.object_name }} ({{ section.pending_count }})
     </a>
     {% endif %}
   {% endfor %}
