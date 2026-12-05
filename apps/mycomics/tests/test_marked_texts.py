@@ -449,10 +449,14 @@ def test_issue_page_box_numbers_in_six_languages(client, data, six_languages,
     texts = SIX_LANGUAGES[lang][1]
     for count, form in zip(COUNTS, FORMS[lang]):
         CollectionItem.objects.filter(issue=issue).delete()
+        Collection.objects.filter(name__startswith='Box ').delete()
         for number in range(count):
+            # the box counts collections, so each copy has its own
+            box = Collection.objects.create(
+              collector=data['have'].collector, name='Box %d' % number)
             item = CollectionItem.objects.create(issue=issue, own=True,
                                                  for_sale=True)
-            item.collections.add(data['have'])
+            item.collections.add(box)
         content = client.get(url + '?lang=' + lang).content.decode()
         expected = [texts[0][form] % {'total': count}]
         if count:
