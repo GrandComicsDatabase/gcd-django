@@ -22,7 +22,9 @@
   </ul>
   {% endif %}
   <div>
-Tracked in {{ issue.collectionitem_set.count }} collections.
+  {% with count=issue|collection_count %}
+Tracked in {{ count }} collection{{ count|pluralize }}.
+  {% endwith %}
   {% if request.user.is_authenticated %}
     {% with for_sale=issue|for_sale %}
       {% if for_sale %}
