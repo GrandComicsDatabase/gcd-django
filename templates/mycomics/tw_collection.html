@@ -8,6 +8,10 @@
   {% include "mycomics/bits/tw_collection_header.html" %}
 {% endblock %}
 
+{% block body_attrs %}
+  hx-on-htmx-after-swap="htmx.find(htmx.find('.modal-content'), 'select, textarea, input:not([type=hidden]), checkbox')?.focus()"
+{% endblock %}
+
 {% block view_body %}
   {% if messages %}
 <ul class="bg-red-100 rounded px-1 mt-1">
@@ -59,34 +63,30 @@
        hx-target="body" hx-swap="beforeend">
       {% trans "Edit Shown Items" %}</a>
   {% endif %}
-  {% if collection_list %}
-    <h3>{% trans "Collections" %}:</h3>
-    {% with icons="img/gcd/icons/"|add:ICON_SET_SYMBOLIC|add:"/" %}
-    <ul class="border rounded divide-y">
-    {% for col_item in collection_list %}
-      <li>
-        <a class="block px-2 py-2 hover:bg-red-100
-                  {% if col_item.id == collection.id %}bg-red-200{% endif %}"
-           href="{% url "view_collection" col_item.id %}">
-          {% if col_item.public %}
-            <img class="inline"
-                 src="{% static icons|add:'view-reveal-symbolic.svg' %}"
-                 title="{% trans 'public collection' %}"
-                 alt="{% trans 'public collection' %}">
-          {% else %}
-            <img class="inline"
-                 src="{% static icons|add:'view-conceal-symbolic.svg' %}"
-                 title="{% trans 'non-public collection' %}"
-                 alt="{% trans 'non-public collection' %}">
-          {% endif %}
-          {{ col_item }}</a>
-      </li>
-    {% endfor %}
-    </ul>
-    {% endwith %}
-  {% endif %}
+  {% include "mycomics/bits/tw_collections_list.html" with collection_url_name="view_collection" %}
   </div>
   <div class="flex-1 min-w-0">
+  {% if request.user.collector == collection.collector %}
+    {% url "move_or_delete_items" collection.id as selected_url %}
+    <div class="flex flex-wrap items-center border rounded px-1 mb-1">
+      <label class="me-2">
+        <input type="checkbox" class="h-4 w-4 border-gray-300 rounded"
+               onchange="for (const box of
+                            document.getElementsByName('items'))
+                          box.checked = this.checked;">
+        {% trans "Select all on this page" %}</label>
+      <button class="btn-blue-editing w-48" type="button"
+              hx-get="{{ selected_url }}?{{ request.GET.urlencode }}"
+              hx-vals='{"action": "move"}' hx-include="[name='items']"
+              hx-target="body" hx-swap="beforeend"
+        >{% trans "Move Selected" %}</button>
+      <button class="btn-blue-editing w-48" type="button"
+              hx-get="{{ selected_url }}?{{ request.GET.urlencode }}"
+              hx-vals='{"action": "delete"}' hx-include="[name='items']"
+              hx-target="body" hx-swap="beforeend"
+        >{% trans "Remove Selected" %}</button>
+    </div>
+  {% endif %}
     {% render_table table %}
   {% if request.user.collector == collection.collector %}
     <div class="flex flex-wrap justify-end">

@@ -1,0 +1,43 @@
+# -*- coding: utf-8 -*-
+"""Tests of the error pages for an id that does not exist."""
+
+import pytest
+from django.urls import reverse
+
+
+@pytest.fixture
+def logged_in(client, any_indexer):
+    """A client logged in as an indexer who can reserve."""
+    any_indexer.is_superuser = True
+    any_indexer.save()
+    any_indexer.indexer.max_reservations = 10
+    any_indexer.indexer.save()
+    client.force_login(any_indexer)
+    return client
+
+
+@pytest.mark.django_db
+def test_add_series_to_an_unknown_publisher(logged_in):
+    """Adding a series to a publisher that does not exist finds nothing."""
+    response = logged_in.get(reverse('add_series',
+                                     kwargs={'publisher_id': 999999}))
+
+    assert response.status_code == 404
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('button', [None, 'copy', 'copy_cover'])
+def test_add_sequence_to_an_unknown_issue_revision(logged_in,
+                                                   any_editing_changeset,
+                                                   button):
+    """Adding or copying a sequence to a revision not in the change finds
+    nothing."""
+    query = {'added_sequence_number': '1'}
+    if button:
+        query[button] = '1'
+    response = logged_in.get(
+      reverse('add_story', kwargs={'issue_revision_id': 999999,
+                                   'changeset_id': any_editing_changeset.id}),
+      query)
+
+    assert response.status_code == 404

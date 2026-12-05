@@ -93,6 +93,14 @@ jobs:
           Series.objects.get(name='[GCD DEV] Adventures')
           "
 
+      - name: Run Advanced Search publisher-country regression tests when available
+        run: |
+          # Reverting the batching commit removes this test module.
+          test_file=apps/gcd/tests/test_advanced_issue_publisher_country.py
+          if [ -f "$test_file" ]; then
+            ./bin/dev --runtime native test -q "$test_file"
+          fi
+
       - name: Run application smoke tests
         shell: bash
         run: |
@@ -135,6 +143,14 @@ jobs:
             ./bin/dev --runtime native test apps/api_v2/tests/ -q
           fi
 
+      - name: Run Story search batching regression tests when available
+        run: |
+          # Reverting the Story batching commits can remove this test module.
+          test_file=apps/gcd/tests/test_story_search_page_hydration.py
+          if [ -f "$test_file" ]; then
+            ./bin/dev --runtime native test -q "$test_file"
+          fi
+
       - name: Run Advanced Search count regression tests when available
         run: |
           # This module is removed if the count-reuse commit is reverted.
@@ -147,6 +163,22 @@ jobs:
         run: |
           # This module is removed if the facet-count reuse commit is reverted.
           test_file=apps/gcd/tests/test_search_facets.py
+          if [ -f "$test_file" ]; then
+            ./bin/dev --runtime native test -q "$test_file"
+          fi
+
+      - name: Run Pending Review queue regression tests when available
+        run: |
+          # Reverting the Pending Review batching commit removes this module.
+          test_file=apps/oi/tests/test_pending_queue_counts.py
+          if [ -f "$test_file" ]; then
+            ./bin/dev --runtime native test -q "$test_file"
+          fi
+
+      - name: Run Issue Preview reprint regression tests when available
+        run: |
+          # Reverting the Preview reprint batching removes this test module.
+          test_file=apps/oi/tests/test_preview_reprint_batching.py
           if [ -f "$test_file" ]; then
             ./bin/dev --runtime native test -q "$test_file"
           fi
