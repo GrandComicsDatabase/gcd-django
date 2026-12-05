@@ -10,6 +10,8 @@
   const EDGE = 0.0015; // found sides move in this share of the longest side
   const NORMALS = 60; // normals per side in refineSide
   const LONGEST = 3000; // long side of the output
+  // The output's JPEG quality: "approximately 70%" (wiki, Covers FAQ).
+  const QUALITY = 0.7;
   const STRIP = 128; // most output rows rendered at once
   const BOX = 4 * 1024 * 1024; // most source pixels read at once
   const CONTACT = 0.06; // a region touches a side along this share of it
@@ -457,7 +459,7 @@
     }
   }
 
-  /** Renders part by part, yielding between them; JPEG 0.8, no EXIF. */
+  /** Renders part by part, yielding between them; JPEG, no EXIF. */
   async function render(loaded, corners, turns, options) {
     const progress = (options && options.onProgress) || function () {};
     const job = plan(corners, turns, loaded.width, loaded.height);
@@ -473,7 +475,7 @@
     }
     reader.width = reader.height = 0; // frees its pixels at once
     const blob = await new Promise((resolve) =>
-      canvas.toBlob(resolve, 'image/jpeg', 0.8));
+      canvas.toBlob(resolve, 'image/jpeg', QUALITY));
     if (!blob) throw new Error('cover_trim: JPEG encoding failed');
     return blob;
   }
