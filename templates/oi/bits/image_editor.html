@@ -4,11 +4,13 @@
   static/js/oi/image_editor.js, which the card's preview button opens when
   the card has data-editor-title, and static/js/oi/cover_trim.js, which
   does the image work in the browser. The stage and the loupe are SVG in
-  image pixels, sized by the script.
+  image pixels, sized by the script. The scripts are compressed like the
+  page's own, so that their URL changes with their content and no browser
+  runs a copy it kept from an older version.
   Icons: Heroicons v2 (https://heroicons.com), Copyright (c) Tailwind Labs,
   Inc., MIT License
 {% endcomment %}
-{% load static %}
+{% load static compress %}
 {% if BETA %}
 <dialog id="image_editor" aria-labelledby="image_editor_title"
         class="hidden h-screen w-full flex-col rounded-xl border
@@ -117,6 +119,8 @@
             class="btn-blue-editing w-28">Apply</button>
   </div>
 </dialog>
-<script src="{% static 'js/oi/cover_trim.js' %}"></script>
-<script src="{% static 'js/oi/image_editor.js' %}"></script>
+{% compress js %}
+  <script src="{% static 'js/oi/cover_trim.js' %}"></script>
+  <script src="{% static 'js/oi/image_editor.js' %}"></script>
+{% endcompress %}
 {% endif %}

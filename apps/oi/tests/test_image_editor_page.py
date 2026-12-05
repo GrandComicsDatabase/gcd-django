@@ -107,17 +107,20 @@ def test_editor_adds_no_query(client, any_indexer, any_added_issue):
     assert counts[True] == counts[False]
 
 
-def test_editor_scripts_outside_compress():
-    """The engine and the editor load outside the compressed block of the
-    cover page, the engine first."""
+def test_editor_scripts_in_own_compress_block():
+    """The engine and the editor load in a compressed block of their own,
+    whose URL changes with their content, the engine first; both come
+    before the cover page's block with image_upload.js."""
     page = (ROOT / 'templates/oi/edit/upload_cover.html').read_text(
       encoding='utf-8')
     editor = EDITOR.read_text(encoding='utf-8')
     include = page.index('{% include "oi/bits/image_editor.html" %}')
+    engine = editor.index("{% static 'js/oi/cover_trim.js' %}")
+    script = editor.index("{% static 'js/oi/image_editor.js' %}")
 
     assert include < page.index('{% compress js %}')
-    assert (editor.index("{% static 'js/oi/cover_trim.js' %}") <
-            editor.index("{% static 'js/oi/image_editor.js' %}"))
+    assert (editor.index('{% compress js %}') < engine < script <
+            editor.index('{% endcompress %}'))
 
 
 def test_editor_classes_exist_in_output_css():
