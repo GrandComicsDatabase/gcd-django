@@ -205,4 +205,8 @@ def test_index_status_leaves_empty_what_does_not_apply_to_a_variant(client):
       ['', None, None, None, None, None, 'True', None],
       ['', None, None, None, 1, 'True', 'True', None]]
     page = response.content.decode()
-    assert page.count(_right(table.default)) == 4 + 4 + 3
+    # the dashes of the page columns line up with the units digits
+    aligned_dash = _right('%s<span class="invisible">.000</span>' %
+                          table.default)
+    assert page.count(aligned_dash) == 3 + 3 + 3
+    assert page.count(_right(table.default)) == 1 + 1

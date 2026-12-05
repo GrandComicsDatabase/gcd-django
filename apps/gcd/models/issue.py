@@ -1297,12 +1297,14 @@ class SeriesIndexStatusTable(tables.Table):
                           verbose_name='Issue')
     page_count = tables.Column(verbose_name='Total Pages', empty_values=(),
                                attrs={'td': {'class': TW_COLUMN_ALIGN_RIGHT}})
+    # the page sums of a variant are None: their render shows the default
     indexed_pages = tables.Column(verbose_name='Indexed Pages',
+                                  empty_values=(),
                                   attrs={'td': {'class':
                                                 TW_COLUMN_ALIGN_RIGHT}})
-    comic_pages = tables.Column(verbose_name='Comic Pages',
+    comic_pages = tables.Column(verbose_name='Comic Pages', empty_values=(),
                                 attrs={'td': {'class': TW_COLUMN_ALIGN_RIGHT}})
-    ad_pages = tables.Column(verbose_name='Ad Pages',
+    ad_pages = tables.Column(verbose_name='Ad Pages', empty_values=(),
                              attrs={'td': {'class': TW_COLUMN_ALIGN_RIGHT}})
     unknown_credits = tables.Column(verbose_name='"?" Credits',
                                     attrs={'td': {'class':
@@ -1322,10 +1324,16 @@ class SeriesIndexStatusTable(tables.Table):
                                    record.page_count_uncertain)
 
     def render_indexed_pages(self, value):
+        if value is None:
+            # the default of the tables, in line with the units digits
+            return format_html('{}<span class="invisible">.000</span>',
+                               self.default)
         return _aligned_page_count(value)
 
     def value_indexed_pages(self, value):
         from apps.gcd.templatetags.credits import format_page_count
+        if value is None:
+            return None
         return format_page_count(value)
 
     render_comic_pages = render_ad_pages = render_indexed_pages
