@@ -68,7 +68,8 @@
   <form method="POST" action="{% url 'my_series_issues' series_id=series.id %}">
     {% csrf_token %}
     <div>
-      <button class="w-full"><input class="mt-1 m-0 w-full btn btn-blue-editing"
+      <button class="w-full"><input
+        class="mt-1 m-0 w-full btn btn-blue-editing"
         type="submit" name="confirm_selection"
         value="{% trans 'Add All Issues' %}"></button>
       <span class="ms-1">{% trans "(without variants) to" %}</span>
@@ -83,7 +84,8 @@
           action="{% url 'my_series_issues' series_id=series.id %}">
   {% csrf_token %}
     <div>
-      <button class="w-full"><input class="m-0 my-1 w-full btn btn-blue-editing"
+      <button class="w-full"><input
+        class="m-0 my-1 w-full btn btn-blue-editing"
         type="submit" name="import_issues"
         value="{% trans 'Import Issues From File' %}"></button>
       <input class="ms-1" type="file" name="import_my_issues_to_series">

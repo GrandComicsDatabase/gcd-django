@@ -38,7 +38,8 @@
     </btn></a>
   </div>
   {% else %} 
-    {% if request.user.collector %}{% with owner=reading_order.collector.user %}
+    {% if request.user.collector %}
+    {% with owner=reading_order.collector.user %}
   <div class="btn-group my-1 pull-right">
     {% blocktrans trimmed with url=owner.get_absolute_url name=owner.indexer %}
     provided by <a href="{{ url }}">{{ name }}</a>
