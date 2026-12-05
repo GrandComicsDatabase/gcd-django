@@ -115,3 +115,94 @@ def test_index_status_needs_no_query_per_issue(client):
 
     assert len(response.context['table'].page.object_list) == 300
     assert len(large_queries) == len(small_queries)
+
+
+def _variant(base, status, sort_code):
+    """
+    Add a variant of the base issue with the given variant cover status.
+    """
+    return Issue.objects.create(series=base.series, number=base.number,
+                                sort_code=sort_code, variant_of=base,
+                                variant_name='Some Variant',
+                                variant_cover_status=status)
+
+
+def _right(content):
+    """
+    Return a right-aligned number cell of the table with this content.
+    """
+    return '<td class="px-2 sm:text-right text-left">%s</td>' % content
+
+
+@pytest.mark.django_db
+def test_index_status_aligns_the_numbers_on_the_decimal_point(client):
+    series = _series(2)
+    first, second = series.active_issues().order_by('sort_code')
+    Issue.objects.filter(id=first.id).update(page_count=32,
+                                             page_count_uncertain=True)
+    Issue.objects.filter(id=second.id).update(page_count='2.5')
+    Story.objects.bulk_create([_story(first, 1, 'comic story', 28),
+                               _story(second, 1, 'comic story', '0.25')])
+
+    response = _status_page(client, series)
+
+    page = response.content.decode()
+    for cell in ('32<span class="invisible">.000</span> ?',
+                 '2.5<span class="invisible">00 ?</span>',
+                 '28<span class="invisible">.000</span>',
+                 '0.25<span class="invisible">0</span>', '0'):
+        assert _right(cell) in page
+    rows = list(response.context['table'].as_values())
+    assert [row[1:4] for row in rows[1:]] == [['32 ?', '28', '28'],
+                                              ['2.5', '0.25', '0.25']]
+
+
+@pytest.mark.django_db
+def test_index_status_shows_the_variants_only_on_request(client):
+    series = _series(1)
+    base = series.active_issues().get()
+    variant = _variant(base, 1, 2)
+
+    response = _status_page(client, series)
+
+    assert [row.record for row in response.context['table'].page] == [base]
+    assert '<a href="?variants=1"><button class="btn btn-blue">' \
+        'Show With Variants</button></a>' in response.content.decode()
+
+    response = client.get(reverse('series_index_status',
+                                  kwargs={'series_id': series.id}),
+                          {'variants': '1', 'sort': 'issue', 'page': '1'})
+
+    assert [row.record for row in response.context['table'].page] == [
+      base, variant]
+    assert '<a href="?sort=issue"><button class="btn btn-blue">' \
+        'Show Without Variants</button></a>' in response.content.decode()
+
+
+@pytest.mark.django_db
+def test_index_status_leaves_empty_what_does_not_apply_to_a_variant(client):
+    series = _series(1)
+    base = series.active_issues().get()
+    same, scan, artwork = (_variant(base, status, status + 1)
+                           for status in (1, 2, 3))
+    Issue.objects.filter(id=same.id).update(page_count=32)
+    Cover.objects.bulk_create(Cover(issue=issue)
+                              for issue in (base, scan, artwork))
+    Story.objects.bulk_create([
+      _story(base, 0, 'cover', 1, pencils='?'),
+      _story(base, 1, 'comic story', 20),
+      _story(artwork, 0, 'cover', 1, pencils='?')])
+    Image.objects.create(object=same, type_id=1)
+
+    response = client.get(reverse('series_index_status',
+                                  kwargs={'series_id': series.id}),
+                          {'variants': '1'})
+
+    table = response.context['table']
+    assert [row[1:] for row in list(table.as_values())[1:]] == [
+      ['', '21', '20', '0', 1, 'True', 'True', None],
+      ['32', None, None, None, None, None, None, 'indicia scan'],
+      ['', None, None, None, None, None, 'True', None],
+      ['', None, None, None, 1, 'True', 'True', None]]
+    page = response.content.decode()
+    assert page.count(_right(table.default)) == 4 + 4 + 3

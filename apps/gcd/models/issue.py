@@ -27,7 +27,8 @@ from .story import StoryType, STORY_TYPES, AD_TYPES, CreditType
 from .creator import CreatorNameDetail
 from .award import ReceivedAward
 from .datasource import ExternalLink
-from .support_tables import render_publisher, DailyChangesTable
+from .support_tables import render_publisher, DailyChangesTable, \
+                            TW_COLUMN_ALIGN_RIGHT
 
 from apps.gcd.svg_icons import delete_icon_in_button, edit_icon_in_button
 
@@ -1264,26 +1265,63 @@ class SeriesDetailsIssueTable(PublisherIssueTable):
         return show_page_count(record)
 
 
+def _aligned_page_count(page_count, uncertain=None):
+    """
+    Return a page count whose decimal point lines up in a right-aligned
+    column: invisible zeros fill it up to the three decimals a page count
+    can have, and an invisible " ?" stands in for a missing uncertain mark
+    where the column has such marks.
+    """
+    from apps.gcd.templatetags.credits import format_page_count
+    number = format_page_count(page_count)
+    if not number:
+        return '?' if uncertain else ''
+    _, point, decimals = number.partition('.')
+    hidden = ('' if point else '.') + '0' * (3 - len(decimals))
+    if uncertain is False:
+        hidden += ' ?'
+    shown = ' ?' if uncertain else ''
+    if not hidden:
+        return number + shown
+    return format_html('{}<span class="invisible">{}</span>{}', number,
+                       hidden, shown)
+
+
 class SeriesIndexStatusTable(tables.Table):
     issue = tables.Column(accessor='number', order_by='sort_code',
                           verbose_name='Issue')
-    page_count = tables.Column(verbose_name='Total Pages', empty_values=())
-    indexed_pages = tables.Column(verbose_name='Indexed Pages')
-    comic_pages = tables.Column(verbose_name='Comic Pages')
-    ad_pages = tables.Column(verbose_name='Ad Pages')
-    unknown_credits = tables.Column(verbose_name='"?" Credits')
+    page_count = tables.Column(verbose_name='Total Pages', empty_values=(),
+                               attrs={'td': {'class': TW_COLUMN_ALIGN_RIGHT}})
+    indexed_pages = tables.Column(verbose_name='Indexed Pages',
+                                  attrs={'td': {'class':
+                                                TW_COLUMN_ALIGN_RIGHT}})
+    comic_pages = tables.Column(verbose_name='Comic Pages',
+                                attrs={'td': {'class': TW_COLUMN_ALIGN_RIGHT}})
+    ad_pages = tables.Column(verbose_name='Ad Pages',
+                             attrs={'td': {'class': TW_COLUMN_ALIGN_RIGHT}})
+    unknown_credits = tables.Column(verbose_name='"?" Credits',
+                                    attrs={'td': {'class':
+                                                  TW_COLUMN_ALIGN_RIGHT}})
     cover_sequence = tables.BooleanColumn(verbose_name='Cover Sequence',
-                                          yesno='Yes,No')
+                                          yesno='Yes,No', null=True)
     cover_scan = tables.BooleanColumn(verbose_name='Cover Scan',
-                                      yesno='Yes,No')
+                                      yesno='Yes,No', null=True)
     other_scans = tables.Column(verbose_name='Other Scans')
 
     render_issue = SeriesDetailsIssueTable.render_issue
     value_issue = SeriesDetailsIssueTable.value_issue
-    render_page_count = SeriesDetailsIssueTable.render_page_count
+    value_page_count = SeriesDetailsIssueTable.render_page_count
+
+    def render_page_count(self, record):
+        return _aligned_page_count(record.page_count,
+                                   record.page_count_uncertain)
 
     def render_indexed_pages(self, value):
+        return _aligned_page_count(value)
+
+    def value_indexed_pages(self, value):
         from apps.gcd.templatetags.credits import format_page_count
         return format_page_count(value)
 
     render_comic_pages = render_ad_pages = render_indexed_pages
+    value_comic_pages = value_ad_pages = value_indexed_pages
