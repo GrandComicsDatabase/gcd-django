@@ -34,13 +34,16 @@ def test_series_sentence(fields, sentence):
 
 
 @pytest.mark.parametrize(('years', 'sentence'), (
-  ({'year_began': 1985}, 'Comics publisher (Testland) from 1985.'),
+  ({'year_began': 1985}, 'Publisher (Testland) from 1985.'),
   ({'year_began': 1985, 'year_ended': 2005, 'year_ended_uncertain': True},
-   'Comics publisher (Testland) from 1985 until 2005 ?.'),
-  ({}, 'Comics publisher (Testland).'),
+   'Publisher (Testland) from 1985 until 2005 ?.'),
+  ({}, 'Publisher (Testland).'),
 ), ids=('ongoing', 'ended', 'no-years'))
 def test_publisher_sentence(years, sentence):
-    """The sentence states the country and the known years."""
+    """
+    The sentence states the country and the known years. It does not say
+    "comics": a publisher has no comics flag, only its series have one.
+    """
     publisher = Publisher(name='Test Publisher',
                           country=Country(code='lp', name='Testland'),
                           **years)
@@ -88,6 +91,6 @@ def test_publisher_page_has_title_and_description(client, series):
     assert ('<meta property="og:title"'
             ' content="Smith &amp; &quot;Sons&quot;">') in page
     assert ('<meta name="description" property="og:description"\n'
-            '        content="Comics publisher (Testland) from 1985.">'
+            '        content="Publisher (Testland) from 1985.">'
             ) in page
     assert '"Sons"' not in page.split('</head>')[0]
