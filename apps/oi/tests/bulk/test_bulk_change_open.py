@@ -108,7 +108,7 @@ def _operate(client, changeset, params):
 def _remove(client, changeset, *ids):
     """Post the removal of the objects of the revisions with these ids."""
     return client.post(_process(changeset),
-                       {'bulk_remove': 'Remove selected',
+                       {'bulk_remove': 'Remove Selected',
                         'selected': [str(value) for value in ids]})
 
 
@@ -555,7 +555,7 @@ def test_remove_form_as_rendered(client, change):
              ('POST', _process(change))]
 
     client.post(forms[0]['action'], page.data(
-      forms[0], selected=value, bulk_remove='Remove selected'))
+      forms[0], selected=value, bulk_remove='Remove Selected'))
 
     assert first.id not in [revision.id for revision in _revisions(change)]
     assert change.issuerevisions.count() == 2
