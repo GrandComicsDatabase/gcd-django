@@ -37,7 +37,7 @@ def test_one_row_for_each_changed_field(client, bulk_change,
     case = ('Indicia Frequency', "<span class='deleted'>m</span>onthly",
             "<span class='added'>M</span>onthly")
     spaces = ('Price', '0.10 USD',
-              "0.10 <span class='added'> </span>USD")
+              "0.10 <span class='added'>\u00a0</span>USD")
     assert [(revision.issue, fields) for revision, fields
             in response.context['rows']] == \
         [(approved_issues[0], [case, spaces]),
