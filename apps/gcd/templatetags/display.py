@@ -59,7 +59,7 @@ def absolute_url(item, popup=None, descriptor=''):
                          'delay-100 duration-300 absolute transition-opacity' \
                          ' group-hover:opacity-100 pointer-events-none"> '\
                          '<img src="%s"></span>' \
-                         % popup.thumbnail.url
+                         % popup.thumbnail_url
             return mark_safe('<a href="%s" class="group">%s%s</a>' %
                              (item.get_absolute_url(), descriptor, image_link))
         else:
@@ -277,11 +277,18 @@ def index_status_color(issue):
     Color for issue indexing status. If clauses arranged in order of most
     likely case to least.
     """
-    from apps.oi.templatetags.editing import is_locked
+    if hasattr(issue, '_series_detail_active_revision_state'):
+        revision_state = issue._series_detail_active_revision_state
+    else:
+        from apps.oi.templatetags.editing import is_locked
 
-    if is_locked(issue):
-        active = issue.revisions.get(changeset__state__in=states.ACTIVE)
-        if active.changeset.state == states.OPEN:
+        revision_state = None
+        if is_locked(issue):
+            active = issue.revisions.get(changeset__state__in=states.ACTIVE)
+            revision_state = active.changeset.state
+
+    if revision_state is not None:
+        if revision_state == states.OPEN:
             return 'bg-red-400'
         else:
             return 'bg-yellow-400'
