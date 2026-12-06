@@ -8,8 +8,8 @@ class Migration(migrations.Migration):
 
     """The revisions of the boxes of characters on covers."""
     dependencies = [
-        ('gcd', '0077_cover_character_box'),
-        ('oi', '0067_changeset_comment_utf8mb4'),
+        ('gcd', '0079_cover_character_box'),
+        ('oi', '0068_publisherrevision_leading_article'),
     ]
 
     operations = [

@@ -8,7 +8,7 @@ class Migration(migrations.Migration):
 
     """The boxes of characters on covers."""
     dependencies = [
-        ('gcd', '0076_story_issue_longest_index'),
+        ('gcd', '0078_publisher_sort_name'),
     ]
 
     operations = [
