@@ -1194,6 +1194,8 @@ class Story(GcdData):
         return self.awards.exclude(deleted=True)
 
     def process_appearing_characters(self):
+        if getattr(self, '_public_empty_character_panel', False):
+            return [], []
         return process_appearing_characters(self)
 
     def _show_characters(cls, story, css_style=True, bare_value=False):
