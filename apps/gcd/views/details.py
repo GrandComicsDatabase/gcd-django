@@ -46,7 +46,7 @@ from apps.mycomics.models import Collection, CollectionItem
 
 from apps.gcd.models import Publisher, Series, Issue, StoryType, Image, \
                             IndiciaPublisher, Brand, BrandGroup, BrandUse, \
-                            Cover, \
+                            Cover, Reprint, \
                             SeriesBond, Award, Creator, CreatorMembership, \
                             ReceivedAward, CreatorDegree, \
                             CreatorArtInfluence, CreatorRelation, \
@@ -58,7 +58,8 @@ from apps.gcd.models import Publisher, Series, Issue, StoryType, Image, \
                             Character, CharacterNameDetail, Group, \
                             GroupNameDetail, Universe, Multiverse, \
                             IssueCredit, \
-                            StoryCredit, StoryArc, StoryArcRelation, \
+                            StoryCharacter, StoryGroup, StoryCredit, \
+                            StoryArc, StoryArcRelation, \
                             CharacterRelation, GroupRelation, \
                             GroupMembership, Topic, TopicNameDetail
 from apps.gcd.models.creator import GenericCreatorTable, \
@@ -6289,6 +6290,43 @@ def issue_form(request):
         raise Http404
 
 
+def _mark_empty_public_character_panels(request, cover_story, stories,
+                                       not_shown_types):
+    """Mark published Name panels with text but no structured links."""
+    candidates = [story for story in stories if story.characters]
+    if cover_story and cover_story.characters:
+        candidates.append(cover_story)
+    # Two bulk queries aren't worthwhile for a handful of candidates.
+    min_candidates = 16
+    if len(candidates) < min_candidates:
+        return
+
+    hidden_types = set(not_shown_types)
+    if hidden_types:
+        indexer = getattr(request.user, 'indexer', None)
+        hidden_interior_types = set(indexer.no_show_sequences.values_list(
+            'id', flat=True)) if indexer is not None else set()
+        candidates = [story for story in candidates
+                      if story.type_id not in hidden_types and
+                      (story is cover_story or
+                       story.type_id not in hidden_interior_types)]
+    story_ids = list(dict.fromkeys(story.pk for story in candidates))
+    if len(story_ids) < min_candidates:
+        return
+
+    linked_story_ids = set()
+    for offset in range(0, len(story_ids), 250):
+        batch = story_ids[offset:offset + 250]
+        for model in (StoryCharacter, StoryGroup):
+            linked_story_ids.update(
+                model.objects.filter(story_id__in=batch, deleted=False)
+                .order_by().values_list('story_id', flat=True).distinct()
+            )
+    for story in candidates:
+        if story.pk not in linked_story_ids:
+            story._public_empty_character_panel = True
+
+
 def issue(request, issue_id):
     """
     Display the issue details page, including story details.
@@ -6303,6 +6341,60 @@ def issue(request, issue_id):
                                kwargs={'model_name': 'issue', 'id': issue_id}))
 
     return show_issue(request, issue)
+
+
+def _ordered_public_reprints(rows, issue_field):
+    """Use the old lookup when the database sort could contain a tie."""
+    keys = set()
+    for reprint in rows:
+        issue = getattr(reprint, issue_field)
+        # Ignore text keys here: Python can't reproduce MySQL's collation
+        # for the issue date and series name.
+        key = (issue.series.year_began, issue.sort_code)
+        if key in keys:
+            return None
+        keys.add(key)
+    return rows
+
+
+def _load_public_story_reprints(stories):
+    """Load the direct reprints of the Stories displayed on a public Issue."""
+    story_ids = list(dict.fromkeys(story.pk for story in stories))
+    incoming, outgoing = {}, {}
+    # Bound the IN lists for issues with many sequences.
+    for offset in range(0, len(story_ids), 250):
+        batch = story_ids[offset:offset + 250]
+        for source, other, grouped in (
+            ('target', 'origin', incoming),
+            ('origin', 'target', outgoing),
+        ):
+            issue_field = f'{other}_issue'
+            rows = Reprint.objects.filter(**{f'{source}_id__in': batch})
+            rows = rows.select_related(
+                other, f'{issue_field}__series__publisher',
+                f'{issue_field}__series__country',
+            ).order_by(
+                f'{source}_id', f'{issue_field}__key_date',
+                f'{issue_field}__series', f'{issue_field}__sort_code',
+            )
+            for reprint in rows:
+                pk = getattr(reprint, f'{source}_id')
+                grouped.setdefault(pk, []).append(reprint)
+
+    for story in stories:
+        from_rows = incoming.get(story.pk, ())
+        to_rows = outgoing.get(story.pk, ())
+        ignore = () if story.type_id in (
+            STORY_TYPES['preview'], STORY_TYPES['comics-form ad'],
+        ) else AD_TYPES
+        story._public_reprint_count = len(from_rows) + len({
+            row.target_issue_id for row in to_rows
+            if row.target is None or row.target.type_id not in ignore
+        })
+        story._public_reprint_rows = (
+            _ordered_public_reprints(from_rows, 'origin_issue'),
+            _ordered_public_reprints(to_rows, 'target_issue'),
+        )
 
 
 def show_issue(request, issue, preview=False):
@@ -6369,8 +6461,14 @@ def show_issue(request, issue, preview=False):
     # to send the cover and interior stories to the UI separately, as the
     # UI should not be concerned with the designation of story 0 as the cover.
     cover_story, stories = issue.shown_stories()
-    indexed_pages = sum_page_counts([cover_story] + stories if cover_story
-                                    else stories)
+    displayed_stories = [cover_story] + stories if cover_story else stories
+    indexed_pages = sum_page_counts(displayed_stories)
+    if not preview:
+        hidden_types = set(not_shown_types)
+        _load_public_story_reprints([
+            story for story in displayed_stories
+            if story.type_id not in hidden_types
+        ])
 
     # get reservations which got approved and make unique for indexers
     oi_indexers = []
@@ -6401,6 +6499,10 @@ def show_issue(request, issue, preview=False):
         list_or_face = request.GET['display']
     else:
         list_or_face = 'list'
+
+    if not preview:
+        _mark_empty_public_character_panels(request, cover_story, stories,
+                                            not_shown_types)
 
     return render(
       request, 'gcd/details/tw_issue.html',
