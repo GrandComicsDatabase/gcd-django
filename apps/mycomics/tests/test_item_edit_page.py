@@ -284,7 +284,8 @@ def test_change_on_the_issue_page_opens_the_dialog(client, item, settings):
     view = reverse('view_item', kwargs={'item_id': item.id,
                                         'collection_id': 1})
     assert re.search(r"formaction='https://my\.comics\.org/+%s#edit-item'"
-                     r'>Change</button>' % re.escape(view.lstrip('/')), page)
+                     r'\s*>Change</button>' % re.escape(view.lstrip('/')),
+                     page)
 
 
 def test_edit_address_on_www_leads_to_my_comics(client, item, settings):
