@@ -141,9 +141,11 @@ class Indexer(models.Model):
         Give mentor the pending changes of this indexer.  A change that
         someone else holds is theirs to finish, so it is skipped.  Each
         one is locked by its primary key: with a plan that merges two
-        indexes MySQL waits in spite of SKIP LOCKED.
+        indexes MySQL waits in spite of SKIP LOCKED.  Returns the number
+        of changes that mentor got.
         """
         changes = self.user.changesets
+        assigned = 0
         for change_id in changes.filter(state=states.PENDING) \
                                 .values_list('id', flat=True):
             change = changes.model.objects \
@@ -152,6 +154,8 @@ class Indexer(models.Model):
                             .first()
             if change:
                 change.assign(approver=mentor, notes='')
+                assigned += 1
+        return assigned
 
     def add_imps(self, value):
         old_imps = self.imps
