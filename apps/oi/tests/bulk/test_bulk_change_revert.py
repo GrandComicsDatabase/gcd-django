@@ -136,7 +136,7 @@ def older_change(client, settings, bulk_change, approved_issues,
     """
     settings.BULK_CHANGE_ENABLED = True
     client.force_login(reserving_indexer)
-    changeset = bulk_change(approved_issues, IssueRevision, price='0.25 USD')
+    changeset = bulk_change(approved_issues, price='0.25 USD')
     Changeset.objects.filter(id=changeset.id).update(
       change_type=CTYPES['issue_bulk'])
     changeset = Changeset.objects.get(id=changeset.id)
@@ -1086,7 +1086,7 @@ def test_older_kind_offers_nothing_before_its_approval(client, settings,
     """A change of the older kind not yet approved offers nothing."""
     settings.BULK_CHANGE_ENABLED = True
     client.force_login(reserving_indexer)
-    changeset = bulk_change(approved_issues, IssueRevision, price='0.25 USD')
+    changeset = bulk_change(approved_issues, price='0.25 USD')
     Changeset.objects.filter(id=changeset.id).update(
       change_type=CTYPES['issue_bulk'])
 

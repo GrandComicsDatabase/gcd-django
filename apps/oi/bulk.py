@@ -2276,8 +2276,7 @@ def revert_refusal(changeset):
         return 'Only a bulk change can be reverted.'
     if changeset.state != states.APPROVED:
         return 'Only an approved bulk change can be reverted.'
-    if changeset.bulk_target()[0] is None or \
-       operation_record(changeset) is None:
+    if operation_record(changeset) is None:
         return ('This bulk change has no record of its operations, so it '
                 'cannot be reverted.')
     return None
