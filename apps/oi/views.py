@@ -1829,13 +1829,12 @@ def _bulk_compare(request, changeset):
     actions of any change.
     """
     name, revisions = changeset.bulk_target()
-    context = {'changeset': changeset, 'states': states}
-    if name is None:
-        context['heading'] = 'no objects'
-        revisions = changeset.issuerevisions.none()
-    else:
-        context['heading'] = bulk.compare_heading(name, revisions)
-        context['object_label'] = BULK_OBJECT_NAMES[name][0]
+    singular, plural = BULK_OBJECT_NAMES[name]
+    count = revisions.count()
+    context = {'changeset': changeset, 'states': states,
+               'heading': '%d %s' % (count,
+                                     singular if count == 1 else plural),
+               'object_label': singular}
     page = ResponsePaginator(revisions, vars=context,
                              per_page=settings.BULK_CHANGE_MAX) \
         .paginate(request)
