@@ -170,9 +170,10 @@ class Publisher(BasePublisher):
     def meta_description(self):
         """
         Return one sentence on the publisher for link previews and search
-        engines: country and years of comics publishing.
+        engines: country and years of publishing. It does not say comics,
+        as a publisher has no comics flag, only its series have one.
         """
-        text = 'Comics publisher (%s)' % self.country
+        text = 'Publisher (%s)' % self.country
         if self.year_began:
             text += ' from %s' % _display_year(self.year_began,
                                                self.year_began_uncertain)
