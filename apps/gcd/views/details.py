@@ -6337,6 +6337,12 @@ def _load_public_story_reprints(stories):
         )
 
 
+def _load_public_story_arcs(stories):
+    """Share the ordered arcs between the content check and display."""
+    for offset in range(0, len(stories), 250):
+        prefetch_related_objects(stories[offset:offset + 250], 'story_arc')
+
+
 def show_issue(request, issue, preview=False):
     """
     Helper function to handle the main work of displaying an issue.
@@ -6405,10 +6411,12 @@ def show_issue(request, issue, preview=False):
     indexed_pages = sum_page_counts(displayed_stories)
     if not preview:
         hidden_types = set(not_shown_types)
-        _load_public_story_reprints([
+        public_stories = [
             story for story in displayed_stories
             if story.type_id not in hidden_types
-        ])
+        ]
+        _load_public_story_reprints(public_stories)
+        _load_public_story_arcs(public_stories)
 
     # get reservations which got approved and make unique for indexers
     oi_indexers = []
