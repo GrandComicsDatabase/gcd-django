@@ -191,7 +191,7 @@ class FeatureRevisionForm(CharacterBaseForm):
         return cd
 
 
-def get_feature_logo_revision_form(revision=None, user=None):
+def get_feature_logo_revision_form(revision=None, user=None, feature=None):
     class RuntimeFeatureLogoRevisionForm(FeatureLogoRevisionForm):
         def __init__(self, *args, **kwargs):
             super(RuntimeFeatureLogoRevisionForm,
@@ -203,6 +203,16 @@ def get_feature_logo_revision_form(revision=None, user=None):
                   'Select a file if you want to replace the existing image.'
                 self.fields['generic'] = forms.BooleanField(widget=HiddenInput,
                                                             required=False)
+            if feature:
+                # a logo added to a feature takes only its names, all of one
+                # language, so the language box has nothing to narrow
+                names = feature.active_names()
+                field = self.fields['feature_name']
+                field.queryset = names
+                field.widget.forward = [forward.Const(feature.id, 'feature')]
+                if names.count() == 1:
+                    field.initial = list(names)
+                del self.fields['feature_name_language']
 
         if revision and revision.source:
             if revision.source.generic:
@@ -255,13 +265,27 @@ class FeatureLogoRevisionForm(forms.ModelForm):
         super(FeatureLogoRevisionForm, self).__init__(*args, **kwargs)
         ordering = list(self.fields)
         ordering.insert(3, 'feature_logo_image')
+        ordering.insert(2, 'feature_name_language')
         new_fields = OrderedDict([(f, self.fields[f]) for f in ordering])
         self.fields = new_fields
+
+    # only narrows the list of Feature name, it is not saved
+    feature_name_language = forms.ModelChoiceField(
+        queryset=Language.objects.filter(
+          id__in=Feature.objects.filter(deleted=False).values('language')),
+        to_field_name='code',
+        required=False,
+        empty_label='All languages',
+        label='Feature language',
+        help_text='Feature name lists only the names of the features of this '
+                  'language.'
+    )
 
     feature_name = forms.ModelMultipleChoiceField(
         queryset=FeatureNameDetail.objects.filter(deleted=False),
         widget=autocomplete.ModelSelect2Multiple(
-          url='feature_name_autocomplete')
+          url='feature_name_autocomplete',
+          forward=[forward.Field('feature_name_language', 'language')])
     )
     generic = forms.BooleanField(
         required=False,
