@@ -1065,9 +1065,7 @@ def general_guidelines(type_name):
     return ['The uploaded scan needs to be a readable scan of the %s.' %
             type_name,
             'Please use large images scanned with at least 150 DPI, where '
-            '300 DPI is preferred.',
-            'Upload only the %s and not a scan of the full page, i.e. without'
-            ' any artwork.' % type_name]
+            '300 DPI is preferred.']
 
 
 def _display_image_upload_form(request, form, display_obj, model_name,
@@ -1080,11 +1078,23 @@ def _display_image_upload_form(request, form, display_obj, model_name,
     if image_type == 'IndiciaScan':
         kwargs['header'] = 'Upload a %s scan of the indicia for' \
                            % kwargs['upload_type']
-        kwargs['guidelines'] = general_guidelines('indicia')
+        # what an indicia scan may show: policy vote
+        # https://www.comics.org/voting/ballot/542/
+        kwargs['guidelines'] = general_guidelines('indicia') + [
+          'You may upload scans of any block(s) of text with publishing '
+          'data, such as title, issue or volume number, publication or '
+          'copyright date, publisher, printer, and editorial and '
+          'production staff.',
+          'Make a reasonable attempt to exclude artwork. You may edit the '
+          'scan to remove art or to bring together data that is printed '
+          'separately.']
     if image_type == 'SoOScan':
         kwargs['header'] = 'Upload a %s scan of the statement of ownership' \
                            % kwargs['upload_type']
-        kwargs['guidelines'] = general_guidelines('statement of ownership')
+        type_name = 'statement of ownership'
+        kwargs['guidelines'] = general_guidelines(type_name) + [
+          'Upload only the %s and not a scan of the full page, i.e. without'
+          ' any artwork.' % type_name]
     if image_type == 'BrandScan':
         kwargs['header'] = 'Upload a %s scan of the brand emblem' \
                            % kwargs['upload_type']
