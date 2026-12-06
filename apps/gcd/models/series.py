@@ -131,11 +131,23 @@ class Series(GcdData):
         uniformly and provide access to the underlying SeriesBond.
 
         Does *not* automatically call has_series_bonds.
+
+        The rows come with what the sorting and the Tracking box of
+        show_series_tracking read of them: bond type, series, issues and
+        default issues with their series and publishers. Two queries for
+        any number of bonds.
         """
+        related = ('bond_type', 'origin__publisher', 'target__publisher',
+                   'origin_issue__series__publisher',
+                   'target_issue__series__publisher',
+                   'origin__last_issue__series__publisher',
+                   'target__first_issue__series__publisher')
+        to_bonds = self.to_series_bond.filter(**filter_args)
+        from_bonds = self.from_series_bond.filter(**filter_args)
         bonds = [SeriesRelativeBond(self, b)
-                 for b in self.to_series_bond.filter(**filter_args)]
+                 for b in to_bonds.select_related(*related)]
         bonds.extend([SeriesRelativeBond(self, b)
-                      for b in self.from_series_bond.filter(**filter_args)])
+                      for b in from_bonds.select_related(*related)])
         return bonds
 
     def has_dependents(self):
