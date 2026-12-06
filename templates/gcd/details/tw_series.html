@@ -57,6 +57,9 @@
   {% url 'series_timeline' series_id=series.id as page_url %}
   {% trans "Series Monthly Timeline" as page_label %}
             <li><a href="{{ page_url }}">{{ page_label }}</a></li>
+  {% url 'series_index_status' series_id=series.id as page_url %}
+  {% trans "Indexing State by Issue" as page_label %}
+            <li><a href="{{ page_url }}">{{ page_label }}</a></li>
           </ul>
           <ul class="object-page-link-list">
   {% url "series_overview" series_id=series.id as page_url %}
