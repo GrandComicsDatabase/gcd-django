@@ -128,7 +128,7 @@ def test_migration_loads_the_topic_types(db):
     The migration loads the thirteen types into an empty table and leaves
     a table with rows as it is.
     """
-    migration = importlib.import_module('apps.gcd.migrations.0077_add_topic')
+    migration = importlib.import_module('apps.gcd.migrations.0079_add_topic')
     TopicType.objects.all().delete()
 
     migration.load_topic_types(apps, None)
