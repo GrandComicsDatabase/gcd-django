@@ -4,12 +4,17 @@
 The topic page shows the names of the topic with their languages of use
 and the numbers of its tagged stories, characters and groups, each linked
 to its list. The page of a keyword links to the topic that has the
-keyword as a name. Each test creates its records.
+keyword as a name. The pages of the queue: the row Add Topic of the Add
+page, the form with the keyword menu, Edit and Delete on the topic page,
+the queue, the preview, the change history and the daily changes. Each
+test creates its records.
 """
 
 import re
 
 import pytest
+from django.conf import settings
+from django.contrib.auth.models import User
 from django.db import connection, reset_queries
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
@@ -21,6 +26,10 @@ from apps.gcd.models import (Character, CharacterNameDetail, Group, Issue,
                              Topic, TopicNameDetail, TopicQuestion,
                              TopicType)
 from apps.gcd.models.story import STORY_TYPES
+from apps.oi.tests.test_topic_revision import (_approve, _approved_topic,
+                                               _data, _keywords, _make_user,
+                                               _propose)
+from apps.oi.views import _do_reserve
 from apps.stddata.models import Country, Language
 
 pytestmark = pytest.mark.django_db
@@ -179,7 +188,9 @@ def test_topic_page_shows_the_names_the_type_and_the_numbers(client,
                      _row(content, 'Number of Tagged Characters'))
     assert re.search(r'>1</a>', _row(content, 'Number of Tagged Groups'))
     assert '<strong>people</strong>' in content
-    assert 'View Change History' not in content
+    assert reverse('change_history',
+                   kwargs={'model_name': 'topic',
+                           'id': kryptonians.id}) in content
 
 
 def test_topic_page_without_type_tagged_records_or_names(client, catalog):
@@ -271,7 +282,8 @@ def _queries(client, url):
 def test_topic_page_queries_do_not_grow_with_the_names(client, catalog):
     """The page of a topic with 4 names, each with its stories, characters
     and groups, runs the queries of the page with 1 name: the topic, its
-    type, its names, their languages and the three numbers."""
+    type, its names, their languages, the three numbers and the lock of
+    the box Editing."""
     topic = _topic('Dogs', [('dogs', None)],
                    topic_type=TopicType.objects.create(
                        name='Topic test type',
@@ -293,14 +305,15 @@ def test_topic_page_queries_do_not_grow_with_the_names(client, catalog):
 
     four_names = _queries(client, url)
 
-    assert four_names == one_name == 7
+    assert four_names == one_name == 8
     assert len(_names(_page(client, url))) == 4
 
 
 # the queries of each list of a topic: the topic, the number of rows and
-# the rows; the Sequences List also reads the choices of its filter and,
-# for the rows of the page, their story arcs, features and publisher codes
-LIST_QUERIES = {'topic_sequences': 16,
+# the rows; the Sequences List also reads the choices of its filter, the
+# ids of the rows of the page apart from the rows and, for these rows,
+# their story arcs, features and publisher codes
+LIST_QUERIES = {'topic_sequences': 17,
                 'topic_tagged_characters': 3,
                 'topic_tagged_groups': 3}
 
@@ -330,6 +343,44 @@ def test_list_queries_do_not_grow_with_the_rows(client, catalog, url_name):
 
     assert four_rows == one_row == LIST_QUERIES[url_name]
     assert len(_rows(client, url)) == 4
+
+
+def test_sequences_list_sorts_and_counts_the_story_ids(client, kryptonians):
+    """The Sequences List filtered by the core types, the link of the
+    Number of Stories, is sorted by publication date, and its count and
+    its sort read the ids of the stories, not their whole rows: no query
+    selects the distinct stories with their titles."""
+    later = Story.objects.get(keywords__name='Kryptonier')
+    Issue.objects.filter(id=later.issue_id).update(key_date='1966-01-00')
+    content = _page(client, kryptonians.get_absolute_url())
+    url = _link(content, 'Number of Stories')
+
+    reset_queries()
+    with CaptureQueriesContext(connection) as context:
+        response = client.get(url)
+
+    assert response.status_code == 200
+    assert response.context['page'].paginator.count == 2
+    assert [row.record.id for row in response.context['table'].page
+            .object_list][-1] == later.id
+    assert not [query for query in context.captured_queries
+                if 'DISTINCT' in query['sql']
+                and '`gcd_story`.`title`' in query['sql']]
+
+
+def test_sequences_list_export_has_all_its_rows(client, kryptonians):
+    """The export of the Sequences List, for a user who is logged in, has
+    a line for each sequence of the list, with its publisher."""
+    client.force_login(_make_user('topic_exporter'))
+
+    response = client.get(reverse('topic_sequences',
+                                  kwargs={'topic_id': kryptonians.id}),
+                          {'_export': 'csv'})
+
+    assert response.status_code == 200
+    export = response.content.decode()
+    assert len(export.splitlines()) == 4
+    assert export.count('Topic Test Publisher') == 3
 
 
 def test_keyword_page_links_to_the_topic_of_the_keyword(client,
@@ -406,3 +457,158 @@ def test_pages_escape_the_names_and_the_disambiguation(client, catalog):
                      content)
     assert _row(content, 'Disambiguation') == ESCAPED_MARKUP
     assert '>%s</a> (Testish T)' % ESCAPED_MARKUP in _row(content, 'Names')
+
+
+@pytest.fixture
+def indexers(db):
+    """Return an indexer who proposes the topics and an editor who
+    approves them."""
+    return (_make_user('topic-page-author'),
+            _make_user('topic-page-editor', approver=True))
+
+
+def _topic_names(label, count):
+    """Return the names of a new topic: count new keywords in use, each
+    for every language; the first one is the official name."""
+    return [(keyword, None) for keyword in _keywords(
+        *['%s %d-%d' % (label, count, number) for number in range(count)])]
+
+
+MENU_URL = 'data-autocomplete-light-url="%s"'
+# select2.js with DEBUG, select2.min.js without.
+MENU_SCRIPT = 'autocomplete_light/select2'
+
+
+def test_add_page_leads_to_the_topic_form(client, indexers):
+    """The Add page has the row Add Topic, whose form has the official
+    name on top, then the disambiguation, then the other names, each
+    keyword with the menu that never creates one."""
+    client.force_login(indexers[0])
+
+    assert '<a href="%s">Add Topic</a>' % reverse('add_topic') in \
+        _page(client, reverse('add'))
+    content = _page(client, reverse('add_topic'))
+    assert MENU_URL % reverse('topic_keyword_autocomplete') in content
+    assert MENU_SCRIPT in content
+    assert content.index('Official name') < \
+        content.index('Disambiguation') < content.index('Additional Names')
+
+
+def test_topic_page_edit_delete_and_history(client, indexers):
+    """A signed-in user finds Edit and Delete on the topic page, the
+    approved change is in the change history, and the edit loads the
+    keyword menu."""
+    author, editor = indexers
+    topic = _approved_topic(client, author, editor,
+                            _topic_names('Cave', 1))
+    added = topic.revisions.get().changeset
+
+    content = _page(client, topic.get_absolute_url())
+    for url_name in ('reserve_revision', 'delete_revision'):
+        assert reverse(url_name, kwargs={'model_name': 'topic',
+                                         'id': topic.id}) in content
+    content = _page(client, reverse('change_history', kwargs={
+        'model_name': 'topic', 'id': topic.id}))
+    assert reverse('compare', kwargs={'id': added.id}) in content
+    changeset = _do_reserve(author, topic, 'topic')
+    client.force_login(author)
+    content = _page(client, reverse('edit', kwargs={'id': changeset.id}))
+    assert MENU_URL % reverse('topic_keyword_autocomplete') in content
+    assert MENU_SCRIPT in content
+
+
+def _keyword_menu_classes(content):
+    """Return the class names of each keyword select of the page."""
+    return [classes.split() for classes in re.findall(
+        r'<select name="[^"]*-keyword" class="([^"]*)"', content)]
+
+
+def test_keyword_menus_open_on_add_and_edit(client, indexers):
+    """No keyword select of Add Topic and of its edit has the class
+    select2: select2 gives it to its own box, and on a mouse press closes
+    every open menu but the nearest element with that class, so a select
+    with it closes its menu as it opens and nothing can be typed."""
+    author, editor = indexers
+    client.force_login(author)
+    add_menus = _keyword_menu_classes(_page(client, reverse('add_topic')))
+    topic = _approved_topic(client, author, editor,
+                            _topic_names('Lair', 1))
+    changeset = _do_reserve(author, topic, 'topic')
+    client.force_login(author)
+    edit_menus = _keyword_menu_classes(
+        _page(client, reverse('edit', kwargs={'id': changeset.id})))
+
+    assert len(add_menus) == 2
+    assert len(edit_menus) == 2
+    assert [menu for menu in add_menus + edit_menus
+            if 'select2' in menu] == []
+
+
+def test_queue_preview_and_compare_with_1_and_10_names(client, indexers):
+    """A proposed topic is in the section Topics of the queue; its preview
+    shows the names without the numbers and its compare page the names.
+    The queries of the three pages do not grow with the names; the queue
+    reads one revision per change, as for every type of record."""
+    author, editor = indexers
+    counts = []
+    for count in (1, 10):
+        names = _topic_names('Cave', count)
+        changeset = _propose(client, author, _data(names))
+        revision = changeset.topicrevisions.get()
+        client.force_login(editor)
+        urls = (reverse('pending'),
+                reverse('preview_revision', kwargs={'model_name': 'topic',
+                                                    'id': revision.id}),
+                reverse('compare', kwargs={'id': changeset.id}))
+        queue, preview, compare = (_page(client, url) for url in urls)
+        counts.append([_queries(client, url) for url in urls])
+
+        assert 'href="#Topics"' in queue
+        assert re.search(r'<h1[^>]*>\s*Cave %d-0\s*</h1>' % count, preview)
+        assert 'Number of Stories' not in preview
+        assert all(keyword.name in compare for keyword, code in names)
+        assert _approve(client, editor, changeset).status_code == 302
+    assert counts[0] == counts[1], counts
+
+    # the queue reads the revision of each change, as for every type of
+    # record; the type of the topic comes with it, not in a query more
+    locations = TopicType.objects.get(name='Locations')
+    queue = []
+    for label in ('Lair', 'Den', 'Hideout'):
+        _propose(client, author, _data(_topic_names(label, 1),
+                                       topic_type=locations))
+        client.force_login(editor)
+        queue.append(_queries(client, reverse('pending')))
+    assert queue == [queue[0], queue[0] + 1, queue[0] + 2], queue
+
+
+def _daily_changes(client):
+    """Return the content of the changes of today and its queries."""
+    url = reverse('changes_today')
+    return _page(client, url), _queries(client, url)
+
+
+def test_daily_changes_with_and_without_topics(client, indexers):
+    """Without topics of the day the daily changes have no section Topic;
+    with 1 or 10 topics they list each with its change history, with three
+    queries more in both cases: the menu at the top counts twice and the
+    section reads the rows, as for the creators."""
+    author, editor = indexers
+    User.objects.get_or_create(username=settings.ANON_USER_NAME)
+    content, without_topics = _daily_changes(client)
+    assert 'Topic (' not in content
+    counts = []
+    for count in (1, 10):
+        topics = [_approved_topic(client, author, editor,
+                                  _topic_names('Day %d' % count, number + 1))
+                  for number in range(count)]
+        client.logout()
+
+        content, queries = _daily_changes(client)
+
+        assert 'href="#Topics"' in content
+        for topic in topics:
+            assert reverse('change_history', kwargs={
+                'model_name': 'topic', 'id': topic.id}) in content
+        counts.append(queries)
+    assert counts == [without_topics + 3] * 2

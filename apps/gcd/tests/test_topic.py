@@ -1,5 +1,5 @@
 """
-Tests of the topic models, their keyword queries and their admin.
+Tests of the topic models, and their keyword queries.
 
 Each test creates its records; the topic types come from the migration.
 """
@@ -16,23 +16,20 @@ from django.db.models import ProtectedError
 
 from taggit.models import Tag
 
-from apps.gcd.admin import TopicAdmin, TopicNameDetailInline, TopicTypeAdmin
+from apps.gcd.admin import TopicTypeAdmin
 from apps.gcd.models import (Brand, BrandGroup, Character, Feature,
                              FeatureType, Group, IndiciaPrinter,
                              IndiciaPublisher, Issue, Printer, Publisher,
                              Series, Story, StoryType, Topic,
                              TopicNameDetail, TopicQuestion, TopicType)
-from apps.gcd.models.character import keyword_is_used, topics_with_keyword
 from apps.mycomics.models import Collector, ConditionGradeScale
+from apps.oi.models import topic_keyword_problems
 from apps.stddata.models import Country, Language
 
 TYPE_NAMES = [
     'Objects', 'Vehicles', 'Peoples and species', 'Roles and occupations',
     'Organizations', 'Events', 'Activities and sciences', 'Themes and ideas',
     'Other', 'Locations', 'Periods', 'Audiences', 'Collecting terms']
-
-ADD_URL = '/admin/gcd/topic/add/'
-CHANGE_URL = '/admin/gcd/topic/%d/change/'
 
 RECORDS = ['story', 'issue', 'series', 'feature', 'character', 'group',
            'publisher', 'indicia_publisher', 'brand_group', 'brand',
@@ -126,43 +123,6 @@ def _name_pairs(topic):
             for name in topic.active_names()}
 
 
-def _admin_data(names, topic=None, initial=0, **fields):
-    """
-    Returns the POST data of the admin form of a topic with its names.
-
-    Each name is a tuple (keyword, language, official) and, for a name
-    already saved, its id as a fourth item.
-    """
-    data = {'name': 'Kryptonians', 'disambiguation': '', 'topic_type': '',
-            'notes': '', '_save': 'Save',
-            'topic_names-TOTAL_FORMS': len(names),
-            'topic_names-INITIAL_FORMS': initial,
-            'topic_names-MIN_NUM_FORMS': 0,
-            'topic_names-MAX_NUM_FORMS': 1000}
-    data.update(fields)
-    for index, name in enumerate(names):
-        prefix = 'topic_names-%d-' % index
-        keyword, language, official = name[:3]
-        data[prefix + 'keyword'] = keyword.id
-        data[prefix + 'language'] = language.id if language else ''
-        if official:
-            data[prefix + 'is_official_name'] = 'on'
-        if len(name) > 3:
-            data[prefix + 'id'] = name[3].id
-            data[prefix + 'topic'] = topic.id
-    return data
-
-
-def _form_errors(response):
-    """
-    Returns the errors of the topic names shown by the admin form.
-    """
-    formset = response.context['inline_admin_formsets'][0].formset
-    return ([error for errors in formset.errors
-             for error in errors.get('keyword', [])],
-            formset.non_form_errors())
-
-
 def test_migration_loads_the_topic_types(db):
     """
     The migration loads the thirteen types into an empty table and leaves
@@ -226,7 +186,7 @@ def test_names_in_every_language_and_in_one(topic_types, catalog):
 
 def test_page_name_and_str(db):
     """
-    The header of the topic page shows the name, the admin shows the
+    The header of the topic page shows the name; the string shows the
     disambiguation too.
     """
     planet = Topic.objects.create(name='Krypton', disambiguation='planet')
@@ -245,7 +205,7 @@ def test_keyword_on_each_kind_of_record_is_used(catalog, record):
     """
     tag = _tag(catalog[record], 'Kree')['Kree']
 
-    assert keyword_is_used(tag)
+    assert tag.id not in topic_keyword_problems([tag])
 
 
 def test_keyword_only_on_a_deleted_record_is_not_used(catalog):
@@ -257,7 +217,7 @@ def test_keyword_only_on_a_deleted_record_is_not_used(catalog):
     story.deleted = True
     story.save()
 
-    assert not keyword_is_used(tag)
+    assert tag.id in topic_keyword_problems([tag])
 
 
 def test_keyword_of_a_collection_only_is_not_used(catalog):
@@ -273,14 +233,17 @@ def test_keyword_of_a_collection_only_is_not_used(catalog):
     collection = user.collector.default_have_collection
     collection.keywords.add('my label')
 
-    assert not keyword_is_used(Tag.objects.get(name='my label'))
-    assert not keyword_is_used(Tag.objects.create(name='never used'))
+    label = Tag.objects.get(name='my label')
+    never_used = Tag.objects.create(name='never used')
+
+    problems = topic_keyword_problems([label, never_used])
+    assert set(problems) == {label.id, never_used.id}
 
 
-def test_topics_with_keyword_skips_deleted_names_and_topics(catalog):
+def test_taken_keyword_skips_deleted_names_and_topics(catalog):
     """
     Only an active name of a topic that is not deleted keeps a keyword; a
-    keyword in two languages of one topic gives the topic once.
+    keyword in two languages of one topic names the topic once.
     """
     tags = _tag(catalog['story'], 'Kree', 'Kree Empire', 'Skrulls')
     kree = Topic.objects.create(name='Kree')
@@ -292,9 +255,10 @@ def test_topics_with_keyword_skips_deleted_names_and_topics(catalog):
     skrulls = Topic.objects.create(name='Skrulls', deleted=True)
     TopicNameDetail.objects.create(topic=skrulls, keyword=tags['Skrulls'])
 
-    assert list(topics_with_keyword(tags['Kree'])) == [kree]
-    assert not topics_with_keyword(tags['Kree Empire']).exists()
-    assert not topics_with_keyword(tags['Skrulls']).exists()
+    problems = topic_keyword_problems(tags.values())
+    assert problems == {
+        tags['Kree'].id: 'The keyword "Kree" is already a name of the '
+                         'topic "Kree".'}
 
 
 @pytest.mark.parametrize('deleted', [False, True])
@@ -312,128 +276,10 @@ def test_keyword_of_a_name_cannot_be_deleted(catalog, deleted):
     assert Tag.objects.filter(id=tag.id).exists()
 
 
-def test_topics_and_types_are_in_the_admin():
+def test_types_are_in_the_admin_and_topics_are_not():
     """
-    The staff edit the types and the topics in the admin, the names of a
-    topic in its own form.
+    The staff see the fixed list of types in the admin; topics are added
+    and changed through the queue.
     """
     assert isinstance(admin.site._registry[TopicType], TopicTypeAdmin)
-    topic_admin = admin.site._registry[Topic]
-    assert isinstance(topic_admin, TopicAdmin)
-    assert topic_admin.inlines == (TopicNameDetailInline,)
-
-
-def test_admin_adds_a_topic_with_its_names(admin_client, topic_types,
-                                           catalog):
-    """
-    The add page shows the form, and a topic with one official name and
-    names in two languages is saved.
-    """
-    tags = _tag(catalog['character'], 'Kryptonians', 'Kryptonier')
-    german = _language('de')
-
-    assert admin_client.get(ADD_URL).status_code == 200
-    response = admin_client.post(ADD_URL, _admin_data(
-        [(tags['Kryptonians'], None, True), (tags['Kryptonier'], german,
-                                             False)],
-        topic_type=topic_types['Peoples and species'].id))
-
-    assert response.status_code == 302
-    topic = Topic.objects.get(name='Kryptonians')
-    assert topic.topic_type.name == 'Peoples and species'
-    assert topic.active_names().get(is_official_name=True).keyword == \
-        tags['Kryptonians']
-    assert _name_pairs(topic) == {('Kryptonians', None),
-                                  ('Kryptonier', 'de')}
-
-
-def test_admin_refuses_an_unused_keyword(admin_client, catalog):
-    """
-    A keyword that tags no record is not a name.
-    """
-    tag = Tag.objects.create(name='Kryptonians')
-
-    response = admin_client.post(ADD_URL,
-                                 _admin_data([(tag, None, True)]))
-
-    assert response.status_code == 200
-    assert _form_errors(response)[0] == ['The keyword tags no record.']
-    assert not Topic.objects.exists()
-
-
-def test_admin_refuses_a_keyword_of_another_topic(admin_client, catalog):
-    """
-    A keyword that is an active name of another topic is refused, also in
-    another language.
-    """
-    tag = _tag(catalog['story'], 'Kree')['Kree']
-    TopicNameDetail.objects.create(topic=Topic.objects.create(name='Kree'),
-                                   keyword=tag)
-
-    response = admin_client.post(ADD_URL, _admin_data(
-        [(tag, _language('it'), True)], name='Kree [aliens]'))
-
-    assert response.status_code == 200
-    assert _form_errors(response)[0] == [
-        'The keyword is a name of another topic.']
-    assert Topic.objects.count() == 1
-
-
-def test_admin_refuses_a_keyword_twice_in_one_language(admin_client,
-                                                       catalog):
-    """
-    The same keyword twice with the same language is refused.
-    """
-    tag = _tag(catalog['story'], 'Kree')['Kree']
-
-    response = admin_client.post(ADD_URL, _admin_data(
-        [(tag, None, True), (tag, None, False)], name='Kree'))
-
-    assert response.status_code == 200
-    assert _form_errors(response)[0] == [
-        'The keyword is already a name in this language.']
-
-
-@pytest.mark.parametrize('official', [(False, False), (True, True)])
-def test_admin_wants_one_official_name(admin_client, catalog, official):
-    """
-    A topic with no official name, or with two, is refused.
-    """
-    tags = _tag(catalog['story'], 'Kree', 'Kree Empire')
-
-    response = admin_client.post(ADD_URL, _admin_data(
-        [(tags['Kree'], None, official[0]),
-         (tags['Kree Empire'], None, official[1])], name='Kree'))
-
-    assert response.status_code == 200
-    assert list(_form_errors(response)[1]) == [
-        'A topic has exactly one official name.']
-    assert not Topic.objects.exists()
-
-
-def test_admin_marks_a_removed_name_deleted(admin_client, catalog):
-    """
-    A name removed in the admin stays as a deleted name, the change page
-    no longer shows it, and its keyword is free for another topic.
-    """
-    tags = _tag(catalog['story'], 'Kree', 'Kree Empire')
-    kree = Topic.objects.create(name='Kree')
-    official = TopicNameDetail.objects.create(
-        topic=kree, keyword=tags['Kree'], is_official_name=True)
-    empire = TopicNameDetail.objects.create(topic=kree,
-                                            keyword=tags['Kree Empire'])
-    data = _admin_data([(tags['Kree'], None, True, official),
-                        (tags['Kree Empire'], None, False, empire)],
-                       topic=kree, initial=2, name='Kree')
-    data['topic_names-1-DELETE'] = 'on'
-
-    response = admin_client.post(CHANGE_URL % kree.id, data)
-
-    assert response.status_code == 302
-    empire.refresh_from_db()
-    assert empire.deleted
-    assert list(kree.active_names()) == [official]
-    assert not topics_with_keyword(tags['Kree Empire']).exists()
-    response = admin_client.get(CHANGE_URL % kree.id)
-    formset = response.context['inline_admin_formsets'][0].formset
-    assert [form.instance for form in formset.initial_forms] == [official]
+    assert Topic not in admin.site._registry

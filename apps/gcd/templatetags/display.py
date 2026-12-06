@@ -23,6 +23,7 @@ from apps.gcd.models import Publisher, IndiciaPublisher, Brand, BrandGroup, \
                             StoryArc, Printer, IndiciaPrinter, \
                             Character, Group, CharacterRelation, \
                             GroupRelation, GroupMembership, Universe, \
+                            Topic, \
                             INDEXED, SeriesBond, BOND_TRACKING, \
                             SUBNUMBER_TRACKING, MERGE_TRACKING, REBOOT_TRACKING
 from apps.gcd.views.covers import get_image_tag
@@ -373,6 +374,8 @@ def changed_fields(changeset, object):
         revision = changeset.characterrevisions.get(character=object.id)
     elif object_class is Group:
         revision = changeset.grouprevisions.get(group=object.id)
+    elif object_class is Topic:
+        revision = changeset.topicrevisions.get(topic=object.id)
     elif object_class is CharacterRelation:
         revision = changeset.characterrelationrevisions\
                             .get(character_relation=object.id)

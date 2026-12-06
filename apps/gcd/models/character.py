@@ -724,9 +724,9 @@ class TopicQuestion(models.IntegerChoices):
     """
     The question that all topics of a type answer.
 
-    Shown with the type in the admin. Each question says whom it asks
-    about: the story for the subject, the place and the time, the comic
-    for the audience and the form.
+    Shown with the type in the admin list of types. Each question says
+    whom it asks about: the story for the subject, the place and the
+    time, the comic for the audience and the form.
     """
     SUBJECT = 1, 'What is the story about?'
     PLACE = 2, 'Where is the story set?'
@@ -739,9 +739,8 @@ class TopicType(models.Model):
     """
     The type of a topic, such as Locations or Peoples and species.
 
-    The types come with the migration and are changed only in the admin.
-    The staff choose the type of a topic in the admin, and the topic page
-    shows it.
+    The types are a fixed list that comes with the migration. An editor
+    chooses the type of a topic in the queue, and the topic page shows it.
     """
 
     class Meta:
@@ -758,7 +757,7 @@ class TopicType(models.Model):
 
     def __str__(self):
         """
-        Returns the name of the type, for the admin and the topic page.
+        Returns the name of the type, for the topic page and the queue.
         """
         return self.name
 
@@ -770,13 +769,13 @@ class Topic(GcdData):
     The keywords stay as the indexers wrote them on the records; each
     name of the topic points to one of them, with the language of the
     comics in which the keyword is used. The topic page lists the
-    characters, groups and stories tagged with any of its names. Topics
-    are entered by the staff in the admin.
+    characters, groups and stories tagged with any of its names. A topic
+    is added and changed with the changes in the queue.
     """
 
     class Meta:
         """
-        Table, ordering and admin name of the topics.
+        Table, ordering and plural name of the topics.
         """
         app_label = 'gcd'
         db_table = 'gcd_topic'
@@ -798,7 +797,7 @@ class Topic(GcdData):
         """
         Returns the names that are not deleted, as for a character.
 
-        The topic page and the admin show these names, and their keywords
+        The topic page and the queue show these names, and their keywords
         give the records listed on the topic page.
         """
         return self.topic_names.exclude(deleted=True)
@@ -807,7 +806,7 @@ class Topic(GcdData):
     def disambiguated(self):
         """
         Returns the name followed by the disambiguation, if there is one,
-        for the links in the notes and for the admin.
+        for the links in the notes and for the queue.
         """
         if self.disambiguation:
             return '%s [%s]' % (self.name, self.disambiguation)
@@ -833,7 +832,7 @@ class Topic(GcdData):
 
     def __str__(self):
         """
-        Returns the name with the disambiguation, for the admin.
+        Returns the name with the disambiguation.
         """
         return self.disambiguated
 
@@ -852,7 +851,7 @@ class TopicNameDetail(GcdData):
 
     class Meta:
         """
-        Table, ordering and admin name of the topic names.
+        Table, ordering and plural name of the topic names.
         """
         app_label = 'gcd'
         db_table = 'gcd_topic_name_detail'
@@ -870,47 +869,9 @@ class TopicNameDetail(GcdData):
 
     def __str__(self):
         """
-        Returns the topic followed by the keyword of the name, for the
-        admin.
+        Returns the topic followed by the keyword of the name.
         """
         return '%s - %s' % (str(self.topic), self.keyword.name)
-
-
-def keyword_is_used(keyword):
-    """
-    Returns whether the keyword tags a record that is not deleted.
-
-    The admin of the topics accepts a keyword as a name only if it is
-    used. All GCD records with keywords count: stories, issues, series,
-    features, characters, groups, publishers, indicia publishers, brand
-    groups, brands, printers and indicia printers. The labels of the
-    my.comics collections use the same tag table and never count.
-    """
-    from .feature import Feature
-    from .issue import Issue
-    from .publisher import (Publisher, IndiciaPublisher, BrandGroup, Brand,
-                            Printer, IndiciaPrinter)
-    from .series import Series
-    from .story import Story
-    for model in (Story, Issue, Series, Feature, Character, Group,
-                  Publisher, IndiciaPublisher, BrandGroup, Brand, Printer,
-                  IndiciaPrinter):
-        if model.objects.filter(keywords=keyword, deleted=False).exists():
-            return True
-    return False
-
-
-def topics_with_keyword(keyword):
-    """
-    Returns the topics that are not deleted and have the keyword as an
-    active name.
-
-    A keyword is a name of one topic only: the admin of the topics uses
-    this query to refuse a keyword that another topic has.
-    """
-    return Topic.objects.filter(deleted=False,
-                                topic_names__keyword=keyword,
-                                topic_names__deleted=False).distinct()
 
 
 class CharacterTable(tables.Table):

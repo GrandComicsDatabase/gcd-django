@@ -27,6 +27,7 @@ from django.utils.html import format_html, format_html_join
 from django.utils.safestring import mark_safe
 
 from django_tables2 import RequestConfig
+from django_tables2.data import TableQuerysetData
 from django_tables2.paginators import LazyPaginator
 from django_tables2.export.export import TableExport
 import django_tables2 as tables
@@ -121,7 +122,7 @@ from apps.oi.models import IssueRevision, SeriesRevision, PublisherRevision, \
                            IndiciaPublisherRevision, ImageRevision, \
                            Changeset, SeriesBondRevision, CreatorRevision, \
                            FeatureRevision, CharacterRevision, GroupRevision, \
-                           RevisionLock, CTYPES
+                           RevisionLock, TopicRevision, CTYPES
 from apps.select.views import KeywordUsedFilter, filter_series, \
                               filter_issues, filter_covers, filter_sequences, \
                               FilterForLanguage, \
@@ -3028,10 +3029,11 @@ CORE_TYPES_QUERY = urlencode([('story_type', story_type)
                               for story_type in CORE_TYPES])
 
 
-def show_topic(request, topic):
+def show_topic(request, topic, preview=False):
     """
     Display a topic with its names and the numbers of its tagged stories,
-    characters and groups, each linked to its list.
+    characters and groups, each linked to its list; with preview, the
+    topic of a revision in the queue, as the page of a character.
 
     The header is the name saved in the topic. The row Names starts with
     the official name, followed by the other names in the order of their
@@ -3042,7 +3044,9 @@ def show_topic(request, topic):
     Tagged Characters and the Number of Tagged Groups lead to their lists.
 
     The queries do not grow with the names: one for the names, one for
-    their languages and one for each number.
+    their languages and one for each number. The preview, whose names are
+    those of the revision (PreviewTopic), leaves out the numbers, which
+    count the records of the names already approved.
     """
     names = list(topic.active_names().select_related('keyword')
                                      .order_by('keyword__name', 'keyword_id',
@@ -3062,17 +3066,20 @@ def show_topic(request, topic):
       'topic': topic,
       'topic_names': format_html_join(', ', '<a href="{}">{}</a>{}',
                                       name_links),
-      'story_count': _topic_sequences_query(topic).filter(
-        type__id__in=CORE_TYPES).count(),
-      'stories_url': '%s?%s' % (
-        urlresolvers.reverse('topic_sequences',
-                             kwargs={'topic_id': topic.id}),
-        CORE_TYPES_QUERY),
-      'tagged_character_count': _topic_tagged_characters_query(
-        topic).count(),
-      'tagged_group_count': _topic_tagged_characters_query(
-        topic, group=True).count(),
-      'error_subject': '%s' % topic}
+      'error_subject': '%s' % topic,
+      'preview': preview}
+    if not preview:
+        context.update({
+          'story_count': _topic_sequences_query(topic).filter(
+            type__id__in=CORE_TYPES).count(),
+          'stories_url': '%s?%s' % (
+            urlresolvers.reverse('topic_sequences',
+                                 kwargs={'topic_id': topic.id}),
+            CORE_TYPES_QUERY),
+          'tagged_character_count': _topic_tagged_characters_query(
+            topic).count(),
+          'tagged_group_count': _topic_tagged_characters_query(
+            topic, group=True).count()})
     return render(request, 'gcd/details/tw_topic.html', context)
 
 
@@ -3131,6 +3138,47 @@ class TopicStoryTable(StoryTable):
         return record.show_story_arc_as_text()
 
 
+def _topic_story_rows(stories):
+    """
+    Returns the stories with what the rows of the Sequences List of a
+    topic show (TopicStoryTable): the type and the feature of the
+    sequence, its story arcs, the publisher with its country and the
+    publisher code of the issue, all read for the rows at once, as the
+    story search reads them (HaystackStoryTable).
+    """
+    publisher_codes = PublisherCodeNumber.objects.filter(
+      number_type_id=1, deleted=False).only('issue_id', 'number')
+    return stories.select_related('type',
+                                  'issue__series__publisher__country')\
+                  .prefetch_related(
+                    'story_arc', 'feature_name',
+                    Prefetch('issue__code_number',
+                             queryset=publisher_codes,
+                             to_attr='_story_search_publisher_codes'))
+
+
+class TopicStoryPageData(TableQuerysetData):
+    """
+    The rows of the Sequences List of a topic (topic_sequences), as the
+    issues of the Advanced Query (_AdvancedIssuePageData): the table sorts
+    and slices the ids of the stories alone, and only the stories of the
+    page are read with what their rows show (_topic_story_rows). Sorting
+    all the tagged stories with their whole rows takes seconds for a
+    topic with tens of thousands of stories.
+    """
+
+    def __getitem__(self, key):
+        """
+        Returns the stories of the slice key in the order of the table,
+        and any other key as TableQuerysetData does.
+        """
+        if not isinstance(key, slice):
+            return super().__getitem__(key)
+        story_ids = list(self.data.values_list('id', flat=True)[key])
+        stories = _topic_story_rows(Story.objects.all()).in_bulk(story_ids)
+        return [stories[story_id] for story_id in story_ids]
+
+
 def topic_sequences(request, topic_id):
     """
     Lists the sequences of all types tagged with the topic: the list of
@@ -3138,24 +3186,24 @@ def topic_sequences(request, topic_id):
     the core types.
 
     Each sequence has its story arcs (TopicStoryTable). The queries do not
-    grow with the rows of the page.
+    grow with the rows: the count and the sort of the stories read their
+    ids alone, and only the rows of the page are read whole
+    (TopicStoryPageData); the export reads all its rows at once.
     """
     topic = get_gcd_object(Topic, topic_id)
-    # the rows show the type and the feature of the sequence, the
-    # publisher with its country and the publisher code of the issue: all
-    # read for the rows of the page at once, as the story search reads
-    # them (HaystackStoryTable)
-    publisher_codes = PublisherCodeNumber.objects.filter(
-      number_type_id=1, deleted=False).only('issue_id', 'number')
-    stories = _topic_sequences_query(topic)
-    stories = stories.select_related('type',
-                                     'issue__series__publisher__country')\
-                     .prefetch_related(
-                       'story_arc', 'feature_name',
-                       Prefetch('issue__code_number',
-                                queryset=publisher_codes,
-                                to_attr='_story_search_publisher_codes'))
-    filter, stories = filter_sequences(request, stories)
+    # the table sorts the rows: without the default order of the stories
+    # the filter reads the countries, languages and publishers unsorted
+    filter, stories = filter_sequences(
+      request, _topic_sequences_query(topic).order_by())
+    # the filter of the types makes the stories distinct, though each
+    # comes once: the count reads their ids alone
+    story_count = stories.values('id').count()
+    # an order for the paginator and the export of the database rows
+    stories = stories.order_by('id')
+    if '_export' in request.GET:
+        table_items = _topic_story_rows(stories)
+    else:
+        table_items = TopicStoryPageData(stories)
 
     context = {
         'item_name': 'sequence',
@@ -3164,11 +3212,12 @@ def topic_sequences(request, topic_id):
         'filter_form': filter.form,
     }
     template = 'gcd/search/tw_list_sortable.html'
-    table = TopicStoryTable(stories,
+    table = TopicStoryTable(table_items,
                             attrs={'class': 'sortable_listing'},
                             template_name=TW_SORT_TABLE_TEMPLATE,
                             order_by=('publication_date'))
-    return generic_sortable_list(request, stories, table, template, context)
+    return generic_sortable_list(request, stories, table, template, context,
+                                 known_count=story_count)
 
 
 def change_history(request, model_name, id):
@@ -3186,7 +3235,8 @@ def change_history(request, model_name, id):
                           'creator_relation', 'creator_school',
                           'creator_signature', 'feature', 'feature_logo',
                           'character', 'group', 'character_relation',
-                          'group_relation', 'group_membership', 'universe']:
+                          'group_relation', 'group_membership', 'universe',
+                          'topic']:
         if not (model_name == 'imprint' and
            get_object_or_404(Publisher, id=id).deleted):
             return render(
@@ -3663,6 +3713,14 @@ def daily_changes(request, show_date=None, user=False):
     RequestConfig(request, paginate=False).configure(group_table)
     data.append(group_table)
 
+    topic_revisions = list(_get_daily_revisions(TopicRevision, args,
+                                                'topic', user=user))
+    topics = Topic.objects.filter(id__in=topic_revisions).distinct()\
+                  .select_related('topic_type')
+    topics.object_name = 'Topics'
+    if topic_revisions:
+        data.append(topics)
+
     issue_revisions = list(_get_daily_revisions(IssueRevision, args, 'issue',
                                                 user=user))
     issue_revisions.extend(list(_get_daily_revisions(IssueRevision, args,
@@ -3729,6 +3787,7 @@ def daily_changes(request, show_date=None, user=False):
         'feature_table': feature_table,
         'character_table': character_table,
         'group_table': group_table,
+        'topics': topics,
         'issue_table': issue_table,
         'all_images': images,
         'data': data

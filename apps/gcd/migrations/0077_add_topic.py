@@ -10,8 +10,8 @@ from django.db import migrations, models
 
 def load_topic_types(apps, schema_editor):
     """
-    Loads the topic types that the admin offers for a topic, unless the
-    table already has rows.
+    Loads the topic types that an editor chooses from for a topic, unless
+    the table already has rows.
     """
     if not apps.get_model('gcd', 'TopicType').objects.exists():
         call_command('loaddata', 'topictype')

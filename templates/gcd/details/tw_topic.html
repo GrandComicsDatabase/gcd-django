@@ -38,6 +38,7 @@ GCD :: Topic :: {{ topic.name }}
               <td>{{ topic_names }}</td>
             </tr>
 {% endif %}
+{% if not preview %}
             <tr>
               <td class="sm:w-64">Number of Stories:</td>
               <td><a href="{{ stories_url }}">{{ story_count }}</a></td>
@@ -56,6 +57,7 @@ GCD :: Topic :: {{ topic.name }}
               <td><a href="{{ url }}">{{ tagged_group_count }}</a></td>
             </tr>
 {% endif %}
+{% endif %}
           </table>
         </div>
       </div>
@@ -68,5 +70,14 @@ GCD :: Topic :: {{ topic.name }}
 {% endif %}
 {% endblock %}
 
+{% block editing %}
+  {% with object=topic object_class='topic' object_name='topic' %}
+    {% include "gcd/bits/tw_status_banner.html" %}
+  {% endwith %}
+{% endblock %}
+
 {% block change_history %}
+  {% with model_name='topic' object=topic %}
+    {{ block.super }}
+  {% endwith %}
 {% endblock change_history %}

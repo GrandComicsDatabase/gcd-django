@@ -11,7 +11,7 @@ from datetime import timedelta
 from django import forms
 from django.conf import settings
 from django.db import models, transaction, IntegrityError
-from django.db.models import F, Manager
+from django.db.models import Exists, F, Manager, OuterRef, Q
 from django.db.models.fields import Field, related
 from django.contrib.auth.models import User
 from django.contrib.contenttypes.models import ContentType
@@ -27,6 +27,7 @@ from imagekit.cachefiles.backends import CacheFileState
 from imagekit.models import ImageSpecField
 from imagekit.processors import ResizeToFit
 from taggit.managers import TaggableManager
+from taggit.models import Tag
 
 from apps.oi import states, relpath
 
@@ -48,7 +49,8 @@ from apps.gcd.models import (
     Creator, CreatorArtInfluence, CreatorDegree, CreatorMembership,
     CreatorNameDetail, CreatorNonComicWork, CreatorSchool, CreatorRelation,
     CreatorSignature, NonComicWorkYear, Award, ReceivedAward, DataSource,
-    ExternalLink, STORY_TYPES, CREDIT_TYPES, VCS_Codes)
+    ExternalLink, Topic, TopicNameDetail, TopicType,
+    STORY_TYPES, CREDIT_TYPES, VCS_Codes)
 
 from apps.gcd.models.gcddata import GcdData, GcdLink
 
@@ -107,7 +109,8 @@ CTYPES = {
     'group_relation': 35,
     'universe': 36,
     'story_arc': 37,
-    'story_arc_relation': 38
+    'story_arc_relation': 38,
+    'topic': 39
 }
 
 CTYPES_INLINE = frozenset((CTYPES['publisher'],
@@ -129,6 +132,7 @@ CTYPES_INLINE = frozenset((CTYPES['publisher'],
                            CTYPES['group'],
                            CTYPES['group_relation'],
                            CTYPES['group_membership'],
+                           CTYPES['topic'],
                            CTYPES['cover'],
                            CTYPES['reprint'],
                            CTYPES['image'],
@@ -437,6 +441,13 @@ class Changeset(models.Model):
 
         if self.change_type == CTYPES['group_membership']:
             return (self.groupmembershiprevisions.all(),)
+
+        if self.change_type == CTYPES['topic']:
+            # the names with the values that the IMPs and the compare read
+            return (self.topicrevisions.select_related('topic_type'),
+                    self.topicnamedetailrevisions.select_related(
+                      'keyword', 'language', 'previous_revision__keyword',
+                      'previous_revision__language'))
 
         if self.change_type == CTYPES['series']:
             return (self.seriesrevisions.all(),
@@ -999,6 +1010,7 @@ class Changeset(models.Model):
                        isinstance(revision, IssueCreditRevision) or \
                        isinstance(revision, ReprintRevision) or \
                        isinstance(revision, CharacterNameDetailRevision) or \
+                       isinstance(revision, TopicNameDetailRevision) or \
                        isinstance(revision, CreatorNameDetailRevision) or \
                        isinstance(revision, DataSourceRevision) or \
                        isinstance(revision, StoryCharacterRevision) or \
@@ -9053,6 +9065,378 @@ class GroupMembershipRevision(Revision):
                 self._seen_year_left = True
                 return 1
         elif field_name in self._base_field_list:
+            return 1
+        return 0
+
+
+# The records whose keywords can become names of a topic: every GCD
+# record with keywords. The labels of the my.comics collections use the
+# same tag table and never count.
+KEYWORD_RECORDS = (Story, Issue, Series, Feature, Character, Group,
+                   Publisher, IndiciaPublisher, BrandGroup, Brand, Printer,
+                   IndiciaPrinter)
+
+
+def topic_name_from_keyword(keyword_name):
+    """
+    Returns the name that a topic takes from the keyword of its official
+    name, without a final part in parentheses.
+
+    The topic page shows the disambiguation in a row of its own, so the
+    keyword "Batmobile (car)" names the topic "Batmobile".
+    """
+    keyword_name = keyword_name.strip()
+    match = re.match(r'^(.*\S)\s*\([^()]+\)$', keyword_name)
+    if match:
+        return match.group(1)
+    return keyword_name
+
+
+def topic_keyword_problems(keywords, topic=None):
+    """
+    Returns why each keyword cannot become a name of the topic, by the id
+    of the keyword; a keyword that can is not in the dict.
+
+    A keyword becomes a name only if a record that is not deleted uses it
+    and no other active topic has it as an active name. The names formset
+    checks the new keywords of a change on submission, TopicRevision again
+    on approval, as another change may have taken a keyword meanwhile, or
+    the last record may have dropped it. Two queries, whatever the number
+    of keywords: one for the keywords in use, one for the taken ones.
+    """
+    keywords = {keyword.id: keyword for keyword in keywords}
+    if not keywords:
+        return {}
+    in_use = Q()
+    for model in KEYWORD_RECORDS:
+        in_use |= Q(Exists(model.objects.filter(keywords=OuterRef('pk'),
+                                                deleted=False)))
+    used_ids = set(Tag.objects.filter(in_use, id__in=keywords)
+                              .values_list('id', flat=True))
+    problems = {keyword_id: 'The keyword "%s" is not used by any record.'
+                % keyword.name for keyword_id, keyword in keywords.items()
+                if keyword_id not in used_ids}
+    taken = TopicNameDetail.objects.filter(
+      keyword_id__in=used_ids, deleted=False,
+      topic__deleted=False).select_related('topic').order_by('-id')
+    if topic is not None:
+        taken = taken.exclude(topic=topic)
+    for name in taken:
+        problems[name.keyword_id] = (
+          'The keyword "%s" is already a name of the topic "%s".'
+          % (keywords[name.keyword_id].name, name.topic))
+    return problems
+
+
+def topic_name_problem(name, disambiguation, topic=None):
+    """
+    Returns why the official name with the disambiguation is taken, or ''.
+
+    The pair is unique among the active topics: Krypton [planet] and
+    Krypton [element]. The collation of the database ignores case and
+    accents, so batcave is the name of Batcave. The names formset checks
+    it on submission, TopicRevision again on approval.
+    """
+    other_topics = Topic.objects.filter(deleted=False, name=name,
+                                        disambiguation=disambiguation)
+    if topic is not None:
+        other_topics = other_topics.exclude(id=topic.id)
+    other_topic = other_topics.order_by('id').first()
+    if other_topic is not None:
+        return ('The topic "%s" already exists. A disambiguation can tell '
+                'two topics with the same name apart.' % other_topic)
+    return ''
+
+
+class TopicRevision(Revision):
+    """
+    Revision of a topic; its names are in TopicNameDetailRevision.
+
+    The name of the topic is copied from the keyword of its official name,
+    as a character takes the name of its official name. Two open changes
+    can each be right and break a rule together, so the approval checks
+    the keywords and the official name again.
+    """
+
+    class Meta:
+        """
+        Table and ordering of the topic revisions.
+        """
+        db_table = 'oi_topic_revision'
+        ordering = ['created', '-id']
+
+    topic = models.ForeignKey(Topic, on_delete=models.CASCADE, null=True,
+                              related_name='revisions')
+    name = models.CharField(max_length=255, db_index=True)
+    disambiguation = models.CharField(max_length=255, default='',
+                                      blank=True, db_index=True)
+    topic_type = models.ForeignKey(TopicType, on_delete=models.CASCADE,
+                                   null=True, blank=True)
+    notes = models.TextField(blank=True)
+
+    source_name = 'topic'
+    source_class = Topic
+
+    _base_field_list = ['disambiguation', 'topic_type', 'notes']
+
+    @property
+    def source(self):
+        """
+        Returns the topic of this revision.
+        """
+        return self.topic
+
+    @source.setter
+    def source(self, value):
+        """
+        Sets the topic of this revision.
+        """
+        self.topic = value
+
+    def _do_create_dependent_revisions(self, delete=False):
+        """
+        Locks the active names of the topic and adds their revisions to the
+        change; the deletion of a topic deletes its names, so their keywords
+        are free again for other topics.
+        """
+        for name_detail in self.topic.active_names():
+            if _get_revision_lock(name_detail,
+                                  changeset=self.changeset) is None:
+                raise IntegrityError("needed Name lock not possible")
+            topic_name = TopicNameDetailRevision.clone(name_detail,
+                                                       self.changeset)
+            topic_name.save_added_revision(changeset=self.changeset,
+                                           topic_revision=self)
+            if delete:
+                topic_name.deleted = True
+                topic_name.save()
+
+    def extra_forms(self, request):
+        """
+        Returns the formset of the names, the official name first, so that
+        the page opens with it on top.
+        """
+        from apps.oi.forms import TopicRevisionFormSet
+
+        names = self.topic_name_revisions.filter(deleted=False)\
+                    .select_related('keyword', 'topic_name_detail')\
+                    .order_by('-is_official_name', 'keyword__name', 'id')
+        return {'topic_names_formset': TopicRevisionFormSet(
+          request.POST or None, instance=self, queryset=names)}
+
+    def process_extra_forms(self, extra_forms):
+        """
+        Saves the names, removes the deleted ones and copies the name of
+        the topic from the keyword of the official name, as a character
+        copies the name of its official name.
+        """
+        topic_names_formset = extra_forms['topic_names_formset']
+        _process_formset(self, topic_names_formset,
+                         revision_type='topic_revision')
+        if topic_names_formset.deleted_forms:
+            _removed_related_objects(topic_names_formset.deleted_forms,
+                                     'topic_name_detail')
+        keyword = topic_names_formset.official_keyword()
+        self.name = topic_name_from_keyword(keyword.name)
+        self.save()
+
+    def _pre_commit_check(self):
+        """
+        Stops the approval with a message if a rule is broken now.
+
+        Another change approved after the submission can have taken a new
+        keyword or the official name, or the last record can have dropped
+        a new keyword. The most restrictive error comes first: when the
+        keyword of the official name can no longer be a name, the official
+        name is not checked, as a disambiguation would not solve it. The
+        approval runs in the transaction of the request, which is rolled
+        back with the message. The queries do not grow with the names.
+        """
+        if self.deleted:
+            return
+        names = list(self.topic_name_revisions.filter(deleted=False)
+                         .select_related('keyword', 'topic_name_detail'))
+        problems = topic_keyword_problems(
+          [name.keyword for name in names if name.adds_keyword()],
+          self.topic)
+        messages = list(problems.values())
+        official = [name for name in names if name.is_official_name]
+        if len(official) == 1 and official[0].keyword_id not in problems:
+            problem = topic_name_problem(self.name, self.disambiguation,
+                                         self.topic)
+            if problem:
+                messages.append(problem)
+        if messages:
+            raise ErrorWithMessage('This change cannot be approved. %s'
+                                   % ' '.join(messages))
+
+    def get_absolute_url(self):
+        """
+        Returns the topic page, or the preview for a new topic.
+        """
+        if self.topic is None:
+            return "/topic/revision/%i/preview" % self.id
+        return self.topic.get_absolute_url()
+
+    def __str__(self):
+        """
+        Returns the name followed by the disambiguation, as the topic.
+        """
+        if self.disambiguation:
+            return '%s [%s]' % (self.name, self.disambiguation)
+        return self.name
+
+    def _field_list(self):
+        """
+        Returns the fields of the compare page; the name is shown with the
+        names, as for a character.
+        """
+        return list(self._base_field_list)
+
+    def _get_blank_values(self):
+        """
+        Returns the values of the fields for a new topic.
+        """
+        return {
+            'name': '',
+            'disambiguation': '',
+            'topic_type': None,
+            'notes': '',
+        }
+
+    def _imps_for(self, field_name):
+        """
+        Counts one IMP for each changed field.
+        """
+        if field_name in self._base_field_list:
+            return 1
+        return 0
+
+    def _queue_name(self):
+        """
+        Returns the name with the type, if any, for the queues.
+        """
+        if self.topic_type_id:
+            return '%s (%s)' % (self, self.topic_type)
+        return str(self)
+
+
+class PreviewTopic(Topic):
+    """
+    Topic shown in the preview of a revision, with the revised names.
+    """
+
+    class Meta:
+        """
+        A proxy, so that no table is needed.
+        """
+        proxy = True
+
+    def active_names(self):
+        """
+        Returns the names of the revision instead of the stored ones.
+        """
+        return self.revision.topic_name_revisions.filter(deleted=False)
+
+
+class TopicNameDetailRevision(Revision):
+    """
+    Revision of a name of a topic: a keyword with the language of the
+    comics in which it names the topic, empty for every language, and
+    whether it is the official name.
+    """
+
+    class Meta:
+        """
+        Table, ordering and plural name of the topic name revisions.
+        """
+        db_table = 'oi_topic_name_detail_revision'
+        ordering = ['keyword__name', 'id']
+        verbose_name_plural = 'Topic Name Detail Revisions'
+
+    topic_name_detail = models.ForeignKey(TopicNameDetail,
+                                          on_delete=models.CASCADE,
+                                          null=True,
+                                          related_name='revisions')
+    topic_revision = models.ForeignKey(TopicRevision,
+                                       on_delete=models.CASCADE, null=True,
+                                       related_name='topic_name_revisions')
+    topic = models.ForeignKey(Topic, on_delete=models.CASCADE, null=True,
+                              related_name='name_revisions')
+    keyword = models.ForeignKey(Tag, on_delete=models.PROTECT,
+                                related_name='topic_name_revisions')
+    language = models.ForeignKey(Language, on_delete=models.CASCADE,
+                                 null=True, blank=True)
+    is_official_name = models.BooleanField(default=False)
+
+    source_name = 'topic_name_detail'
+    source_class = TopicNameDetail
+
+    _base_field_list = ['keyword', 'language', 'is_official_name']
+
+    @property
+    def source(self):
+        """
+        Returns the topic name of this revision.
+        """
+        return self.topic_name_detail
+
+    @source.setter
+    def source(self, value):
+        """
+        Sets the topic name of this revision.
+        """
+        self.topic_name_detail = value
+
+    def _do_complete_added_revision(self, topic_revision):
+        """
+        Links an added name to the revision of its topic.
+        """
+        self.topic_revision = topic_revision
+
+    def _post_create_for_add(self, changes):
+        """
+        Sets the topic of a new name from the revision of its topic, which
+        the approval saves first.
+        """
+        self.topic = self.topic_revision.topic
+
+    def adds_keyword(self):
+        """
+        Returns whether the keyword is new for the name, so that it needs
+        the checks: the name of a keyword that is no longer used stays, as
+        the keyword can come back.
+        """
+        return self.topic_name_detail is None or \
+            self.topic_name_detail.keyword_id != self.keyword_id
+
+    def __str__(self):
+        """
+        Returns the topic followed by the keyword of the name.
+        """
+        return '%s - %s' % (self.topic_revision, self.keyword.name)
+
+    def _field_list(self):
+        """
+        Returns the fields of the compare page, as a new list.
+        """
+        return list(self._base_field_list)
+
+    def _get_blank_values(self):
+        """
+        Returns the values of the fields for a new name.
+        """
+        return {
+            'keyword': None,
+            'language': None,
+            'is_official_name': False,
+        }
+
+    def _imps_for(self, field_name):
+        """
+        Counts one IMP for each changed field.
+        """
+        if field_name in self._base_field_list:
             return 1
         return 0
 
