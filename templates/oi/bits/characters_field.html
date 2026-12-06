@@ -1,0 +1,26 @@
+{% load crispy_forms_field %}
+{% load editing %}
+{% comment %}
+The row of the characters text of a sequence, as oi/bits/uni_field.html,
+with the Validate Characters button under the label, next to the field,
+and the box of the check under the field.
+{% endcomment %}
+<tr>
+  <th>
+    <label for="{{ field.id_for_label }}">
+    {% if request.user.indexer.show_wiki_links %}
+      {{ field.label }}{{ doc_links|show_doc_link:field.name }}:
+    {% else %}
+      {{ field.label }}:
+    {% endif %}
+    </label>
+    <br class="max-sm:hidden">
+    <button type="button" class="mx-0 btn-blue-editing inline"
+            hx-post="{% url 'validate_characters' %}"
+            hx-params="characters,csrfmiddlewaretoken"
+            hx-target="#characters-check">Validate Characters</button>
+  </th>
+  <td>{{ field.errors }}{% crispy_field field %}
+    <div id="characters-check" aria-live="polite"></div>
+  </td>
+</tr>
