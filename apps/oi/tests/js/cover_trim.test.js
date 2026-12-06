@@ -1,5 +1,5 @@
 // Tests of static/js/oi/cover_trim.js on synthetic images:
-// node --test "apps/oi/tests/js/*.test.js"
+// node --test apps/oi/tests/js/cover_trim.test.js
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert');
