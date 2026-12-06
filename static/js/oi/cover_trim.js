@@ -345,10 +345,15 @@
     return {low, high};
   }
 
-  /** {map, size, k}: the largest output with no direction magnified. */
-  function plan(corners, turns, width, height) {
+  /**
+   * {map, size, k}: the largest output with no direction magnified. The
+   * proportion is that of the width x height original; map and size are
+   * for a copy with factor original pixels per pixel (preview), default 1.
+   */
+  function plan(corners, turns, width, height, factor = 1) {
     const quad = corners.map((p, i) => corners[(i + 4 - turns % 4) % 4]);
-    const ratio = aspect(quad, width, height), map = squareToQuad(quad);
+    const ratio = aspect(quad, width, height);
+    const map = squareToQuad(quad.map((p) => p.map((n) => n / factor)));
     const unit = spread(map, ratio, 1).low; // singular values of 1 x ratio
     const scale = Math.min(unit, LONGEST / Math.max(ratio, 1));
     const size = {width: Math.max(1, Math.floor(scale * ratio + 1e-9)),
@@ -487,8 +492,8 @@
    * the small one fills less than 2/3 of box: it then shrinks < 2 x.
    */
   function preview(loaded, corners, turns, box) {
-    const on = (from) => plan(corners.map((p) => p.map((n) =>
-      n / from.scale)), turns, from.width, from.height);
+    const on = (from) =>
+      plan(corners, turns, loaded.width, loaded.height, from.scale);
     const fits = (size) => Math.min(box.width / size.width,
                                     box.height / size.height);
     let copy = loaded.copy, job = on(copy);

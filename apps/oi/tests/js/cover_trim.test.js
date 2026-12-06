@@ -1,5 +1,5 @@
 // Tests of static/js/oi/cover_trim.js on synthetic images:
-// node --test "apps/oi/tests/js/*.test.js"
+// node --test apps/oi/tests/js/cover_trim.test.js
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert');
@@ -378,7 +378,7 @@ test('preview: proportion of plan, fits the box, never enlarged', () => {
   try {
     const copy = Object.assign(image(300, 400, art(2)), {scale: 4});
     const work = Object.assign(image(600, 800, art(2)), {scale: 2});
-    const loaded = {copy, work};
+    const loaded = {width: 1200, height: 1600, copy, work};
     const corners = [[80, 120], [1100, 60], [1150, 1500], [40, 1560]];
     const sizes = [], tight = {width: 120, height: 90};
     const loose = {width: 5000, height: 5000};
@@ -414,6 +414,33 @@ test('preview: proportion of plan, fits the box, never enlarged', () => {
                            [size.width, size.height]);
     const large = T.preview(loaded, corners, 0, near(1.6));
     assert.ok(large.width > size.width && large.height > size.height);
+  } finally {
+    global.ImageData = saved;
+  }
+});
+
+// Proves the preview has the proportion of the output that render makes
+// from the original, also when the copy's rounded size puts the focal of
+// a photo on the other side of the 0.3 x long side limit of aspect.
+test('preview: proportion of the original plan near the focal limit', () => {
+  const saved = global.ImageData;
+  global.ImageData = function (width, height) {
+    Object.assign(this, {width, height,
+                         data: new Uint8ClampedArray(width * height * 4)});
+  };
+  try {
+    // load of a 5002 x 4002 photo: a 2501 x 2001 working copy and a
+    // 1250 x 1000 small copy, which a box of 120 x 160 reads
+    const blank = (width, height, scale) => ({width, height, scale,
+      data: new Uint8ClampedArray(width * height * 4)});
+    const loaded = {width: 5002, height: 4002,
+                    copy: blank(1250, 1000, 4), work: blank(2501, 2001, 2)};
+    const corners = [[2039, 1539], [2835, 1420], [2919, 2419], [2303, 2358]];
+    const {size} = T.plan(corners, 0, 5002, 4002);
+    const out = T.preview(loaded, corners, 0, {width: 120, height: 160});
+    const ratio = (out.width / out.height) / (size.width / size.height);
+    assert.ok(Math.abs(ratio - 1) < 2 / Math.min(out.width, out.height),
+              `${out.width} ${out.height} ${size.width} ${size.height}`);
   } finally {
     global.ImageData = saved;
   }
