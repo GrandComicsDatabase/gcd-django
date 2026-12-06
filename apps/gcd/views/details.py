@@ -3125,6 +3125,9 @@ def scans(request, series_id):
 def covers_to_replace(request, starts_with=None):
     """
     Display the covers that are marked for replacement.
+
+    The covers can be filtered by the country, language and publisher of
+    their series, as on the page of the covers uploaded on a day.
     """
 
     covers = Cover.objects.filter(marked=True)
@@ -3137,11 +3140,15 @@ def covers_to_replace(request, starts_with=None):
                              "issue__key_date")
     covers = covers.select_related('issue__series__publisher__country')
 
+    filter = filter_covers(request, covers)
+    covers = filter.qs
+
     context = {
         'item_name': 'cover',
         'plural_suffix': 's',
         'heading': heading,
         'starts_with': starts_with,
+        'filter_form': filter.form,
         'result_disclaimer': 'A click on the cover leads to the large cover '
                              'view, a click on the issue name to the issue '
                              'data, or one can replace the cover directly.',
