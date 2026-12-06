@@ -1716,6 +1716,11 @@ def process_advanced(request, export_csv=False):
                                      template_name=TW_SORT_TABLE_TEMPLATE)
         context['item_name'] = 'series'
         context['plural_suffix'] = ''
+        # Imported here, as apps.oi.views imports this module.
+        from apps.oi import bulk
+        # The sentence for a bulk change, only for the new one of series.
+        if bulk.entry_allowed(request.user, items):
+            context['bulk_edit'] = urlresolvers.reverse('edit_issues_in_bulk')
 
     if target == 'publisher':
         table = PublisherSearchTable(items,
