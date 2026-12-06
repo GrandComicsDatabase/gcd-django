@@ -192,14 +192,14 @@ def test_fields_of_the_series_form_have_a_policy():
 
 
 @pytest.fixture
-def series_list(approved_series, approved_stories, any_language):
+def series_list(approved_series, any_added_story, any_language):
     """
     Return a function that gives, for the name of a list of series, its
     address, its query and the ids of the series that it holds.  The
     creator, the character and the group appear in a sequence of the
     series of the approved issues, of the publisher of the series.
     """
-    story = approved_stories[0]
+    story = any_added_story
     issue_series = story.issue.series
     publisher = issue_series.publisher
 
