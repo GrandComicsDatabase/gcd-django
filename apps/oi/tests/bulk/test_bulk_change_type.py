@@ -93,7 +93,8 @@ def test_approval(bulk_change, approved_issues, approve_change):
     """
     changeset = bulk_change(approved_issues, price='0.25 USD')
     first, second = changeset.issuerevisions.order_by('id')[:2]
-    first.volume = '2'
+    # a volume beside "no volume" would fail the check of the submission
+    first.volume, first.no_volume = '2', False
     first.save()
     second.no_volume = False
     second.rating = 'All Ages'
