@@ -45,9 +45,9 @@ def _png(width=600, height=900):
     return data.getvalue()
 
 
-def _upload_url(issue):
+def _upload_url(issue, image_type='IndiciaScan'):
     return reverse('upload_image', kwargs={
-      'model_name': 'issue', 'id': issue.id, 'image_type': 'IndiciaScan'})
+      'model_name': 'issue', 'id': issue.id, 'image_type': image_type})
 
 
 @pytest.mark.django_db
@@ -72,6 +72,36 @@ def test_image_page_shows_upload_card(client, any_indexer, any_added_issue,
     # No pixel rule exists for these images.
     assert 'data-min-short-side' not in html
     assert 'too small' not in html
+
+
+@pytest.mark.django_db
+def test_indicia_guidelines_follow_ballot(client, any_indexer,
+                                          any_added_issue, indicia_type):
+    """The indicia upload page states the rule of policy ballot 542."""
+    client.force_login(any_indexer)
+
+    response = client.get(_upload_url(any_added_issue))
+
+    html = response.content.decode()
+    assert 'You may upload scans of any block(s) of text with' in html
+    assert 'Make a reasonable attempt to exclude artwork.' in html
+    assert 'without any artwork' not in html
+
+
+@pytest.mark.django_db
+def test_statement_of_ownership_guidelines_unchanged(client, any_indexer,
+                                                     any_added_issue):
+    """The statement of ownership upload page keeps its old rule."""
+    ImageType.objects.get_or_create(
+      name='SoOScan', defaults={'description': 'Statement of Ownership'})
+    client.force_login(any_indexer)
+
+    response = client.get(_upload_url(any_added_issue, 'SoOScan'))
+
+    html = response.content.decode()
+    assert ('Upload only the statement of ownership and not a scan of the'
+            ' full page, i.e. without any artwork.' in html)
+    assert 'block(s) of text' not in html
 
 
 @pytest.mark.django_db

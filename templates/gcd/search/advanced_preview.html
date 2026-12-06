@@ -1,0 +1,89 @@
+{% extends "gcd/tw_base_view.html" %}
+
+{% block title %}GCD :: Query Preview{% endblock %}
+
+{% block view_body %}
+<div class="mx-auto max-w-4xl space-y-4">
+  <h1 class="text-2xl font-bold">Query Preview</h1>
+  <div class="flex flex-wrap gap-x-4 gap-y-1">
+    <p><a class="underline" href="{{ classic_url }}">Open Advanced Query</a></p>
+    <p><a class="underline" href="#preview-search-help">How Query Preview works and its limits</a></p>
+  </div>
+
+  <nav aria-label="Result type">
+    <h2 class="font-bold">What are you looking for?</h2>
+    <ul class="flex flex-wrap gap-4">
+      <li>
+        <a class="underline" href="{% url 'advanced_search_preview' %}?target=issue"
+           {% if target_key == 'issue' %}aria-current="page"{% endif %}>Issues</a>
+      </li>
+      <li>
+        <a class="underline" href="{% url 'advanced_search_preview' %}?target=sequence"
+           {% if target_key == 'sequence' %}aria-current="page"{% endif %}>Stories</a>
+      </li>
+    </ul>
+    <p class="text-sm">Changing result type starts a new search.</p>
+  </nav>
+
+  {% if error_text or form.non_field_errors or form.target.errors or form.errors or credit_form.errors %}
+    <div class="error_message" role="alert">
+      {% if error_text %}<p>{{ error_text }}</p>{% endif %}
+      {{ form.non_field_errors }}
+      {{ form.target.errors }}
+      {% if form.errors or credit_form.errors %}<p>Check the highlighted fields and search again.</p>{% endif %}
+    </div>
+  {% endif %}
+
+  <form class="space-y-4" method="get" action="{% url 'process_advanced_search_preview' %}">
+    <input type="hidden" name="target" value="{{ target_key }}">
+    {% for sort in sort_values %}<input type="hidden" name="sort" value="{{ sort }}">{% endfor %}
+    {% if per_page %}<input type="hidden" name="per_page" value="{{ per_page }}">{% endif %}
+    <fieldset class="space-y-3">
+      <legend class="text-lg font-bold">{{ target_label }} · Essentials</legend>
+      {% if credit_form %}
+        {% include "gcd/search/advanced_preview_field.html" with field=credit_form.credit_name only %}
+        <div class="grid gap-3 sm:grid-cols-2">
+          {% include "gcd/search/advanced_preview_field.html" with field=credit_form.credit_role only %}
+          {% include "gcd/search/advanced_preview_field.html" with field=form.credit_is_linked only %}
+        </div>
+      {% endif %}
+      <div class="grid gap-3 sm:grid-cols-2">
+        {% for field in essentials %}
+          {% include "gcd/search/advanced_preview_field.html" with field=field only %}
+        {% endfor %}
+      </div>
+      {% if target_key == 'issue' %}
+        <p class="text-sm">Issue numbers can include text or ranges, such as Annual 2 or 1-12.</p>
+        <p class="text-sm">Dates are optional. Use full dates, such as 1961-01-01.</p>
+      {% endif %}
+    </fieldset>
+
+    <section class="space-y-2" aria-labelledby="preview-more-filters">
+      <h2 id="preview-more-filters" class="text-lg font-bold">More filters</h2>
+      {% for group in groups %}
+        <details class="rounded border p-3" {% if group.open %}open{% endif %}>
+          <summary class="cursor-pointer font-bold">{{ group.label }}</summary>
+          <div class="mt-2 grid gap-3 sm:grid-cols-2">
+            {% for field in group.fields %}
+              {% include "gcd/search/advanced_preview_field.html" with field=field only %}
+            {% endfor %}
+          </div>
+          {% if group.label == "Cover scans" %}
+            <p class="mt-2 text-sm">Includes issues with no active scan or with a scan marked for replacement.</p>
+          {% elif group.label == "Related story credits" %}
+            <p class="mt-2 text-sm">Story credits and related story details are checked on the same non-deleted story. With both sources selected, each role can match a linked or text credit.</p>
+          {% elif group.label == "Additional credits" %}
+            <p class="mt-2 text-sm">Add other roles to the credit in Essentials. Use one input per role.</p>
+          {% elif target_key == 'sequence' and group.label == "Publication" %}
+            <p class="mt-2 text-sm">Dates are optional. Use full dates, such as 1961-01-01.</p>
+          {% endif %}
+        </details>
+      {% endfor %}
+    </section>
+
+    <button type="submit" class="btn-blue-editing">Search {{ target_label|lower }}</button>
+  </form>
+
+  {% include "gcd/search/advanced_preview_help.html" only %}
+</div>
+{% endblock %}
