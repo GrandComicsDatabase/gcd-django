@@ -1774,7 +1774,13 @@ def filter_covers(request, covers):
                          country='issue__series__country',
                          language='issue__series__language',
                          publisher='issue__series__publisher')
-    return filter
+    covers = filter.qs
+    if not covers.exists():
+        filter.form.fields.pop('publisher', None)
+        filter.form.fields.pop('country', None)
+        filter.form.fields.pop('language', None)
+
+    return filter, covers
 
 
 def filter_sequences(request, sequences, language_filter=True):
