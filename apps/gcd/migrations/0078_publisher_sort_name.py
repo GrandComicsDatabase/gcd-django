@@ -11,10 +11,14 @@ def fill_sort_name(apps, schema_editor):
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('gcd', '0076_story_issue_longest_index'),
+        ('gcd', '0077_cover_position'),
     ]
 
     operations = [
+        migrations.AlterModelOptions(
+            name='publisher',
+            options={'ordering': ['sort_name', 'year_began']},
+        ),
         migrations.AddField(
             model_name='publisher',
             name='sort_name',
