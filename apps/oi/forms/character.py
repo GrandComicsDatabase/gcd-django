@@ -782,7 +782,7 @@ class TopicInlineFormSet(forms.BaseInlineFormSet):
             problem = problems.get(form.cleaned_data['keyword'].id)
             if problem:
                 form.add_error('keyword', problem)
-        if official_keyword.id in problems or any(self.errors):
+        if any(self.errors):
             return
         problem = topic_name_problem(
           topic_name_from_keyword(official_keyword.name),

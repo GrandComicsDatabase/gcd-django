@@ -3722,8 +3722,7 @@ def daily_changes(request, show_date=None, user=False):
     topics = Topic.objects.filter(id__in=topic_revisions).distinct()\
                   .select_related('topic_type')
     topics.object_name = 'Topics'
-    if topic_revisions:
-        data.append(topics)
+    data.append(topics)
 
     issue_revisions = list(_get_daily_revisions(IssueRevision, args, 'issue',
                                                 user=user))
