@@ -86,8 +86,10 @@ def test_series_relative_bonds():
     with mock.patch(srb_path) as srb_mock, \
             mock.patch(to_path) as to_mock, mock.patch(from_path) as from_mock:
 
-        to_mock.filter.return_value = FIRST_RESULTS
-        from_mock.filter.return_value = SECOND_RESULTS
+        to_mock.filter.return_value.select_related.return_value = \
+            FIRST_RESULTS
+        from_mock.filter.return_value.select_related.return_value = \
+            SECOND_RESULTS
 
         # Make the SRB constructor return a different value each time so
         # that we can verify that the calls went through in the right order.
