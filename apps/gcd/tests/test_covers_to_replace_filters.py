@@ -245,3 +245,71 @@ def test_queries_do_not_grow_with_the_filtered_covers(client, places):
         page = _get(client, PAGE, {'country': country})[1]
     assert _count(page) == 5
     assert len(many) == len(few)
+
+
+def _no_choice(page):
+    """Whether the page offers no Country, Language or Publisher box."""
+    return not re.search(r'name="(%s)" value="\d+"' % '|'.join(FIELDS),
+                         page)
+
+
+def test_no_choices_on_a_letter_page_without_covers(client, covers,
+                                                    places):
+    """
+    A letter page with no marked series offers no checkbox (point 3: the
+    choices list only values of the page's marked covers, and the page
+    has none). Place 3 has a publisher, a country and a language with no
+    marked cover, so a form that offers every row is caught too.
+    """
+    page = _get(client, PAGE + 'with/Q/')[1]
+    assert not _listed(page, covers['alpha_one'])
+    assert _no_choice(page)
+
+
+def test_no_choices_outside_the_page_with_a_filter(client, covers,
+                                                   places):
+    """
+    A filter and a letter that match no cover offer no value outside the
+    marked covers of the letter (point 3): the series of the country of
+    place 2 do not start with B, place 3 has no marked cover.
+    """
+    page = _get(client, PAGE + 'with/B/',
+                {'country': places['2']['country'].id})[1]
+    assert not _listed(page, covers['alpha_two'])
+    for tag in ('2', '3'):
+        for field in FIELDS:
+            assert _choice(field, places[tag][field]) not in page, (
+                field, tag)
+
+
+def test_all_covers_link_keeps_the_filter(client, covers, places):
+    """
+    On a letter page with a filter, the link to all the marked covers
+    keeps the filter (point 4: the links of the page keep the filter set).
+    """
+    country = places['1']['country'].id
+    base = PAGE + 'with/A/'
+    page = _get(client, base, {'country': country})[1]
+    links = _hrefs(page, PAGE, base=base)
+    assert links, 'no link to all the marked covers'
+    for link in links:
+        query = parse_qs(urlsplit(link).query)
+        assert query.get('country') == [str(country)], link
+
+
+def test_letter_links_from_page_two(client, places):
+    """
+    From page 2 of a filtered list, the letter links keep the filter and
+    do not carry page=2. This reads point 4: a letter narrows the
+    filtered list, so it opens the first page of the narrowed list.
+    """
+    _covers(places['1'], 'Long Series', *([True] * 51))
+    country = places['1']['country'].id
+    page = _get(client, PAGE, {'country': country, 'page': 2})[1]
+    assert '51 to 51 of 51 covers' in page
+    links = _hrefs(page, r'%swith/[A-Z]/' % PAGE, base=PAGE)
+    assert {urlsplit(link).path[-2] for link in links} == set(LETTERS)
+    for link in links:
+        query = parse_qs(urlsplit(link).query)
+        assert query.get('country') == [str(country)], link
+        assert 'page' not in query, link
