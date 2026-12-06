@@ -160,6 +160,13 @@
     {% endif %}
   <ul class="object-page-link-list columns-1">
     {{ series|show_series_tracking }}
+    {% if series.has_numbering_bonds %}
+    <li>
+      <a href="{% url 'series_numbering' series_id=series.id %}">
+        Issues along the Series Bonds
+      </a>
+    </li>
+    {% endif %}
   </ul>
   {% endif %}
   {% if series.notes %}
