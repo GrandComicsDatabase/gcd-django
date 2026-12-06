@@ -3,6 +3,7 @@
 """View methods for pages displaying entity details."""
 
 import re
+from collections import Counter
 from math import ceil
 from urllib.parse import urlencode, quote
 from datetime import date, datetime, time, timedelta
@@ -14,6 +15,7 @@ from django.db.models import F, Q, Min, Count, Sum, Case, When, Value, \
                              prefetch_related_objects
 from django.db.models.functions import Coalesce
 from django.conf import settings
+from django.core.cache import cache
 import django.urls as urlresolvers
 from django.shortcuts import get_object_or_404, \
                              render
@@ -68,6 +70,7 @@ from apps.gcd.models.character import CharacterTable, CreatorCharacterTable, \
                                       UniverseCharacterTable, \
                                       UniverseGroupTable, \
                                       SeriesCharacterTable, \
+                                      SeriesTextCharacterTable, \
                                       FeatureCharacterTable, \
                                       CharacterCharacterTable, \
                                       CharacterGroupTable, \
@@ -116,6 +119,7 @@ from apps.gcd.models.cover import CoverIssuePublisherTable, \
 from apps.gcd.forms import get_generic_select_form
 from apps.gcd.templatetags.display import sum_page_counts
 from apps.oi import states
+from apps.oi.characters_text import item_names, _key as characters_key
 from apps.oi.models import IssueRevision, SeriesRevision, PublisherRevision, \
                            BrandGroupRevision, BrandRevision, CoverRevision, \
                            IndiciaPublisherRevision, ImageRevision, \
@@ -2728,6 +2732,109 @@ def series_characters(request, series_id):
                                  template_name=TW_SORT_TABLE_TEMPLATE,
                                  order_by=('name'))
     return generic_sortable_list(request, characters, table, template, context)
+
+
+def _text_character_rows(sequences):
+    """
+    The names in the characters texts of sequences, one row per name.
+
+    sequences gives (sequence id, issue id, issue number, variant name,
+    publication date, text) in the order of the series; a row keeps the
+    first issue with its name. A row is a name that starts an item
+    of a text: the reader cannot tell the other names of a character from
+    the members of a group in square brackets, so these are not rows.
+    Names that differ only in case or white space are one row, shown in
+    their most frequent spelling. Items the reader cannot read are counted
+    and left out.
+
+    Returns the rows, most frequent first, the number of items that could
+    not be read and the number of sequences with such items.
+    """
+    names = {}
+    keys = {}
+    unread_items = 0
+    unread_sequences = set()
+    for position, (story_id, issue_id, number, variant, published, text) \
+            in enumerate(sequences):
+        if variant:
+            number = '%s [%s]' % (number, variant)
+        for name in item_names(text):
+            if name is None:
+                unread_items += 1
+                unread_sequences.add(story_id)
+                continue
+            key = keys.get(name)
+            if key is None:
+                key = keys[name] = characters_key(name)
+            if key not in names:
+                names[key] = {'key': key, 'spellings': Counter(),
+                              'issues': set(), 'sequences': set(),
+                              'first_issue_id': issue_id,
+                              'first_number': number,
+                              'first_date': published,
+                              'first_sort': position}
+            entry = names[key]
+            entry['spellings'][name] += 1
+            entry['issues'].add(issue_id)
+            entry['sequences'].add(story_id)
+    rows = []
+    for entry in names.values():
+        entry['name'] = entry.pop('spellings').most_common(1)[0][0]
+        entry['issue_count'] = len(entry.pop('issues'))
+        entry['sequence_count'] = len(entry.pop('sequences'))
+        rows.append(entry)
+    rows.sort(key=lambda row: (-row['issue_count'], -row['sequence_count'],
+                               row['key']))
+    return rows, unread_items, len(unread_sequences)
+
+
+def series_text_characters(request, series_id):
+    """
+    The names in the characters text of the sequences of a series, of the
+    sequence types of the Character List.
+
+    Reading all texts of a large series takes seconds, so the result is
+    cached under the series and its modified time, which the approval of
+    an issue changeset updates.
+    """
+    series = get_gcd_object(Series, series_id)
+    if request.GET.get('_export') in ('db_csv', 'db_json'):
+        raise Http404('The names have no database fields.')
+    cache_key = 'series_text_characters_%d_%s' % (
+      series.id, series.modified.strftime('%Y%m%d%H%M%S%f'))
+    found = cache.get(cache_key)
+    if found is None:
+        sequences = series.text_character_stories()\
+                          .order_by('issue__sort_code', 'sequence_number',
+                                    'id')\
+                          .values_list('id', 'issue_id', 'issue__number',
+                                       'issue__variant_name',
+                                       'issue__publication_date',
+                                       'characters')
+        found = _text_character_rows(sequences)
+        cache.set(cache_key, found, 24 * 60 * 60)
+    rows, unread_items, unread_sequences = found
+
+    disclaimer = 'Names that start an item of the characters text of the ' \
+                 'sequences; names in square brackets are not listed.'
+    if unread_items:
+        disclaimer += ' %d item%s in %d sequence%s could not be read and ' \
+                      '%s not counted.' % (
+                        unread_items, pluralize(unread_items),
+                        unread_sequences, pluralize(unread_sequences),
+                        pluralize(unread_items, 'is,are'))
+    context = {
+        'result_disclaimer': disclaimer,
+        'item_name': 'name',
+        'plural_suffix': 's',
+        'heading': 'in the characters text of series %s' % (series)
+    }
+    template = 'gcd/search/tw_list_sortable.html'
+    table = SeriesTextCharacterTable(rows,
+                                     template_name=TW_SORT_TABLE_TEMPLATE,
+                                     order_by=('-issue_count',))
+    table.no_raw_export = True
+    return generic_sortable_list(request, rows, table, template, context)
 
 
 def series_issues_to_migrate(request, series_id):
