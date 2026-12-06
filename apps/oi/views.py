@@ -3243,6 +3243,8 @@ def _build_issue(form, revision_sort_code, number,
       page_count_uncertain=cd['page_count_uncertain'],
       editing=cd['editing'],
       no_editing=cd['no_editing'],
+      indicia_printer_not_printed=cd['indicia_printer_not_printed'],
+      indicia_printer_sourced_by=cd['indicia_printer_sourced_by'],
       no_isbn=cd['no_isbn'],
       no_barcode=cd['no_barcode'],
       rating=cd['rating'],
@@ -4751,7 +4753,6 @@ def edit_reprint(request, id, which_side=None):
                                kwargs={'reprint_revision_id': id,
                                        'story_id': story.id,
                                        'issue_id': issue.id}))
-        raise ValueError
     elif which_side.startswith('edit_note'):
         if which_side == 'edit_note_origin':
             which_side = 'target'
