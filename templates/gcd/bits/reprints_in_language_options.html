@@ -1,0 +1,29 @@
+<form method="GET" class="flex flex-wrap items-center gap-1 mb-1">
+{% for name, value in other_parameters %}
+  <input type="hidden" name="{{ name }}" value="{{ value }}">
+{% endfor %}
+  <label for="reprints_list" class="font-medium">Show</label>
+  <select id="reprints_list" name="list" class="border rounded-md border-gray-300 h-8 py-0">
+{% for value, label in lists %}
+    <option value="{{ value }}"{% if value == list_type %} selected{% endif %}>{{ label }}</option>
+{% endfor %}
+  </select>
+  <select id="reprints_status" name="status" aria-label="reprinted or not" class="border rounded-md border-gray-300 h-8 py-0">
+{% for value, label in states %}
+    <option value="{{ value }}"{% if value == state %} selected{% endif %}>{{ label }}</option>
+{% endfor %}
+  </select>
+  <label for="reprints_language" class="font-medium">in</label>
+  <select id="reprints_language" name="target_language" required class="border rounded-md border-gray-300 h-8 py-0">
+    <option value=""{% if not target_language %} selected{% endif %}>---------</option>
+{% for choice in languages %}
+    <option value="{{ choice.code }}"{% if choice == target_language %} selected{% endif %}>{{ choice.name }}</option>
+{% endfor %}
+  </select>
+  <button class="btn btn-blue h-8">Show</button>
+</form>
+<div class="text-sm">
+  Original comic stories only, without stories that are themselves a reprint.
+  Only reprints recorded in the GCD count, including reprints of the whole issue
+  and reprints of a reprint, so a story can count as not reprinted although it was.
+</div>
