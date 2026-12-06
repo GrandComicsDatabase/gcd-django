@@ -398,6 +398,69 @@ def test_delete_deletes_the_names_and_frees_the_keyword(client, author,
     assert _add_formset(_data([(batcave, None)])).is_valid()
 
 
+def test_approval_with_a_taken_keyword_does_not_check_the_name(
+      client, author, editor):
+    """A taken official keyword stops the approval with its error only."""
+    batcave, = _keywords('Batcave')
+    first = _propose(client, author, _data([(batcave, None)]))
+    second = _propose(client, author, _data([(batcave, None)]))
+    assert _approve(client, editor, first).status_code == 302
+    content = _approve(client, editor, second).content.decode()
+    # the name Batcave is taken too, but a disambiguation would not
+    # free the keyword, so only the error of the keyword is shown
+    assert 'is already a name of the topic' in content
+    assert BATCAVE_TAKEN.replace('"', '&quot;') not in content
+    assert Topic.objects.count() == 1
+
+
+def test_edit_removes_a_name_and_adds_its_keyword_again(client, author,
+                                                        editor):
+    """A keyword of the topic itself can come back in a new row."""
+    batcave, bat_cave = _keywords('Batcave', 'Bat-Cave')
+    topic = _approved_topic(client, author, editor,
+                            [(batcave, None), (bat_cave, None)])
+    changeset = _do_reserve(author, topic, 'topic')
+    data = _edit_data(changeset.topicrevisions.get())
+    # the name for every language becomes a name for the German comics
+    data['%s-1-DELETE' % PREFIX] = ['on']
+    data['%s-2-keyword' % PREFIX] = [str(bat_cave.id)]
+    data['%s-2-language' % PREFIX] = [
+      str(Language.objects.get(code='de').id)]
+    data['submit'] = ['Submit']
+    client.force_login(author)
+    response = client.post(reverse('process', kwargs={'id': changeset.id}),
+                           data)
+    assert response.status_code == 302
+    assert _approve(client, editor, changeset).status_code == 302
+    changeset.refresh_from_db()
+    assert changeset.state == states.APPROVED
+    assert _names(topic) == {('Batcave', None, True),
+                             ('Bat-Cave', 'de', False)}
+
+
+def test_approval_keeps_a_name_whose_keyword_is_no_longer_used(
+      client, author, editor):
+    """An unchanged name stays when its keyword lost its records."""
+    batcave, bat_cave = _keywords('Batcave', 'Bat-Cave')
+    topic = _approved_topic(client, author, editor,
+                            [(batcave, None), (bat_cave, None)])
+    Publisher.objects.get().keywords.remove('Bat-Cave')
+    changeset = _do_reserve(author, topic, 'topic')
+    data = _edit_data(changeset.topicrevisions.get())
+    data['notes'] = ['The base of Batman under Wayne Manor.']
+    data['submit'] = ['Submit']
+    client.force_login(author)
+    assert client.post(reverse('process', kwargs={'id': changeset.id}),
+                       data).status_code == 302
+    assert _approve(client, editor, changeset).status_code == 302
+    changeset.refresh_from_db()
+    assert changeset.state == states.APPROVED
+    topic.refresh_from_db()
+    assert topic.notes == 'The base of Batman under Wayne Manor.'
+    assert _names(topic) == {('Batcave', None, True),
+                             ('Bat-Cave', None, False)}
+
+
 def _topic_with_names(client, author, editor, count):
     """
     Returns an approved topic with count names and an open edit of it.
