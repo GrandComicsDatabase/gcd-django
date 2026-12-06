@@ -32,6 +32,7 @@ from django_tables2.export.export import TableExport
 import django_tables2 as tables
 
 from djqscsv import render_to_csv_response
+from django_mysql.models import GroupConcat
 
 from taggit.models import Tag, TaggedItem
 
@@ -84,6 +85,7 @@ from apps.gcd.models.issue import IssueTable, BrandGroupIssueTable, \
                                   IndiciaPublisherIssueCoverTable, \
                                   IssuePublisherTable, PublisherIssueTable, \
                                   SeriesDetailsIssueTable, \
+                                  SeriesIndexStatusTable, VCS_Codes, \
                                   IssueCoverTable, \
                                   IssueCoverPublisherTable, \
                                   PublisherIssueCoverTable, \
@@ -98,7 +100,7 @@ from apps.gcd.models.series import SeriesTable, CreatorSeriesTable, \
                                    CharacterSeriesTable, GroupSeriesTable, \
                                    DailyChangesSeriesTable
 from apps.gcd.models.story import CREDIT_TYPES, CORE_TYPES, AD_TYPES, \
-                                  StoryTable
+                                  STORY_TYPES, StoryTable
 from apps.gcd.views import paginate_response, ORDER_CHRONO, \
                            ResponsePaginator
 from apps.gcd.views.covers import get_image_tag, get_generic_image_tag, \
@@ -3283,6 +3285,83 @@ def status(request, series_id):
     return HttpResponseRedirect(
       urlresolvers.reverse('show_series',
                            kwargs={'series_id': series_id}) + '#index_status')
+
+
+def series_index_status(request, series_id):
+    """
+    Display a table with the indexing state of each issue of a series.
+    """
+    series = get_gcd_object(Series, series_id)
+    stories = Q(story__deleted=False)
+
+    def pages(*types):
+        story_types = Q(story__type__in=types) if types else Q()
+        return Sum('story__page_count', filter=stories & story_types,
+                   default=0)
+
+    scans = Image.objects.filter(
+      object_id=OuterRef('pk'), deleted=False,
+      content_type__app_label='gcd', content_type__model='issue')\
+      .values('object_id')\
+      .annotate(types=GroupConcat('type__description', separator=', ',
+                                  ordering='asc'))
+    uncertain_credits = Coalesce(Subquery(StoryCredit.objects.filter(
+      story__issue=OuterRef('pk'), story__deleted=False, deleted=False,
+      uncertain=True).values('story__issue').annotate(count=Count('pk'))
+      .values('count')), 0)
+
+    # A variant shares the sequences of its base issue and has at most its
+    # own cover sequence and cover scan, as its variant cover status allows;
+    # a value that does not apply to a variant is left empty.
+    base = Q(variant_of=None)
+    own_cover = base | Q(variant_cover_status=VCS_Codes.ARTWORK_DIFFERENCE)
+    own_scan = base | ~Q(variant_cover_status=VCS_Codes.NO_DIFFERENCE)
+
+    def only(condition, value):
+        return Case(When(condition, then=value), default=None)
+
+    show_variants = request.GET.get('variants') == '1'
+    issues = series.active_issues()
+    if not show_variants:
+        issues = issues.filter(base)
+    issues = issues.order_by('sort_code').annotate(
+      indexed_pages=only(base, pages()),
+      comic_pages=only(base, pages(STORY_TYPES['comic story'])),
+      ad_pages=only(base, pages(*AD_TYPES)),
+      unknown_credits=only(own_cover, sum((Count('story', filter=stories & Q(
+        **{'story__%s__startswith' % credit: '?'}))
+        for credit in CREDIT_TYPES), uncertain_credits)),
+      cover_sequence=only(own_cover, Count('story', filter=stories & Q(
+        story__type=STORY_TYPES['cover']))),
+      cover_scan=only(own_scan, Exists(Cover.objects.filter(
+        issue=OuterRef('pk'), deleted=False))),
+      other_scans=Subquery(scans.values('types')))
+
+    switch = request.GET.copy()
+    switch.pop('page', None)
+    if show_variants:
+        switch.pop('variants')
+    else:
+        switch['variants'] = '1'
+    context = {
+        'item_name': 'issue',
+        'plural_suffix': 's',
+        'heading': mark_safe('with their indexing state for %s' %
+                             series.full_name_with_link(publisher=True)),
+        'result_disclaimer': format_html(
+          'Indexed pages add up the page counts of all sequences; "?" '
+          'credits count the credit fields that start with "?" and the '
+          'uncertain credits.<div class="mt-1"><a href="?{}"><button '
+          'class="btn btn-blue">{}</button></a></div>', switch.urlencode(),
+          'Show Without Variants' if show_variants
+          else 'Show With Variants'),
+    }
+    template = 'gcd/search/tw_list_sortable.html'
+    table = SeriesIndexStatusTable(issues,
+                                   template_name=TW_SORT_TABLE_TEMPLATE,
+                                   order_by=('issue'))
+    return generic_sortable_list(request, issues, table, template, context,
+                                 500)
 
 
 def _get_scan_table(series, show_cover=True):
