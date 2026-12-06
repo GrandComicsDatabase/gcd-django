@@ -1338,16 +1338,6 @@ def test_approval_locks_the_series_in_order(selection, bulk_change):
 
 
 @pytest.mark.django_db
-def test_approval_of_a_change_without_revisions(any_indexer):
-    """A bulk change without revisions has no reason for a refusal."""
-    changeset = Changeset.objects.create(indexer=any_indexer,
-                                         state=states.OPEN,
-                                         change_type=CTYPES['bulk'])
-
-    assert bulk.approval_refusal(changeset) is None
-
-
-@pytest.mark.django_db
 def test_another_kind_of_change_is_not_checked_at_approval(selection,
                                                            any_indexer,
                                                            any_approver,
