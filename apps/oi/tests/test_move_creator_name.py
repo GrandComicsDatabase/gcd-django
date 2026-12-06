@@ -299,6 +299,52 @@ def test_a_retracted_move_cannot_make_the_name_official(client, creators,
 
 
 @pytest.mark.django_db
+def test_approval_keeps_a_change_of_the_new_creator_made_meanwhile(
+        client, creators, editor, any_country):
+    """Marking the new creator as changed writes no older values of it."""
+    wrong, right = creators
+    changeset = _submit_move(client, _other_name(wrong), right)
+    post_save_object = CreatorNameDetailRevision._post_save_object
+
+    def change_meanwhile(revision, changes):
+        """Another approval changes the new creator after it was read."""
+        if revision.creator_id == right.id:
+            Creator.objects.filter(id=right.id).update(
+              notes='Changed meanwhile')
+        post_save_object(revision, changes)
+
+    with patch.object(CreatorNameDetailRevision, '_post_save_object',
+                      change_meanwhile):
+        _approve(client, changeset, any_country)
+
+    right.refresh_from_db()
+    assert right.notes == 'Changed meanwhile'
+
+
+@pytest.mark.django_db
+def test_a_signature_that_came_while_the_move_waited_stops_it(
+        client, creators, editor, any_added_story, any_country):
+    """The approval checks the name again: a signed credit came since."""
+    wrong, right = creators
+    name = _other_name(wrong)
+    changeset = _submit_move(client, name, right)
+    StoryCredit.objects.create(
+      story=any_added_story, creator=name, credit_type=_credit_type(),
+      signature=CreatorSignature.objects.create(creator=wrong, name='Scrawl'))
+
+    client.force_login(_editor('approver', any_country))
+    url = reverse('process', kwargs={'id': changeset.id})
+    client.post(url, {'assign': 'Assign', 'comments': ''})
+    response = client.post(url, {'approve': 'Approve', 'comments': ''})
+
+    assert 'can no longer be moved' in response.content.decode()
+    name.refresh_from_db()
+    assert name.creator == wrong
+    changeset.refresh_from_db()
+    assert changeset.state == states.REVIEWING
+
+
+@pytest.mark.django_db
 def test_approval_marks_the_new_creator_as_changed(client, creators, editor,
                                                    any_country):
     """The search entry of the new creator is rebuilt from its names."""
@@ -577,6 +623,21 @@ def test_a_name_the_new_creator_already_has_is_refused(client, creators,
 
     assert 'already has this name' in response.content.decode()
     assert not _open_changes()
+
+
+@pytest.mark.django_db
+def test_a_name_already_on_its_way_to_the_new_creator_is_refused(
+        client, creators, editor, any_indexer, any_country):
+    """Two moves in the queue would give the new creator the name twice."""
+    wrong, right = creators
+    _submit_move(client, _other_name(wrong), right)
+    name = _other_name(_creator('Third Creator', any_indexer))
+
+    client.force_login(_editor('mover2', any_country))
+    response = client.post(_url(name), {'creator': right.id})
+
+    assert 'already has this name' in response.content.decode()
+    assert Changeset.objects.filter(state=states.PENDING).count() == 1
 
 
 @pytest.mark.django_db

@@ -120,6 +120,9 @@ class MoveCreatorNameForm(forms.Form):
               'This creator has a pending deletion.')
         names = [remove_diacritics(other.name)
                  for other in creator.active_names()]
+        # a move still in the queue brings its name as well
+        names += [remove_diacritics(other.name)
+                  for other in creator.name_revisions.active_set()]
         if remove_diacritics(self.name.name) in names:
             raise forms.ValidationError(
               'This creator already has this name.')

@@ -10429,13 +10429,27 @@ class CreatorNameDetailRevision(Revision):
         return bool(previous and previous.creator_id and
                     previous.creator_id != self.creator_id)
 
+    def _pre_commit_check(self):
+        """
+        Refuse a move when the name may no longer go to another creator:
+        a signed credit, or a relation, may have come since it was asked for.
+        """
+        if self._moves_to_other_creator() and \
+           not self.creator_name_detail.can_move_to_other_creator():
+            raise ErrorWithMessage(
+              'The name "%s" can no longer be moved to another creator: it '
+              'stands for a relation between creators, or has credits with a '
+              'signature of its creator. Please discard this change.'
+              % self.creator_name_detail.name)
+
     def _post_save_object(self, changes):
         """Mark the new creator as changed.
 
-        Its search entry lists its names.
+        Its search entry lists its names. Only the time of the change is
+        written, so that a change of the creator approved meanwhile stays.
         """
         if self._moves_to_other_creator():
-            self.creator.save()
+            self.creator.save(update_fields=['modified'])
 
     def _field_list(self):
         field_list = ['name', 'sort_name', 'is_official_name', 'given_name',
