@@ -885,7 +885,7 @@ def test_removed_objects_count_as_left_out(client, approved, approve_change):
     revert = _revert(client, approved)
     selected = revert.issuerevisions.order_by('issue_id').first()
     response = client.post(reverse('process', kwargs={'id': revert.id}),
-                           {'bulk_remove': 'Remove selected',
+                           {'bulk_remove': 'Remove Selected',
                             'selected': [str(selected.id)]})
     assert response.status_code == 302
 
@@ -1574,7 +1574,7 @@ def test_removal_counts_the_values_of_the_object(client, make_change,
     selected = revert.issuerevisions.order_by('issue_id').first()
 
     response = client.post(reverse('process', kwargs={'id': revert.id}),
-                           {'bulk_remove': 'Remove selected',
+                           {'bulk_remove': 'Remove Selected',
                             'selected': [str(selected.id)]})
 
     assert response.status_code == 302
@@ -1952,7 +1952,7 @@ def test_active_revert_offers_nothing_for_an_object_it_left(client, approved):
     revert = _revert(client, approved)
     selected = revert.issuerevisions.order_by('issue_id').first()
     response = client.post(reverse('process', kwargs={'id': revert.id}),
-                           {'bulk_remove': 'Remove selected',
+                           {'bulk_remove': 'Remove Selected',
                             'selected': [str(selected.id)]})
     assert response.status_code == 302
 
