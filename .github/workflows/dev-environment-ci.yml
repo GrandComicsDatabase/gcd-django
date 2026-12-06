@@ -201,6 +201,14 @@ jobs:
             ./bin/dev --runtime native test -q "$test_file"
           fi
 
+      - name: Run public Issue reprint regression tests when available
+        run: |
+          # Reverting the public Issue batching commit removes this module.
+          test_file=apps/gcd/tests/test_public_issue_reprint_batching.py
+          if [ -f "$test_file" ]; then
+            ./bin/dev --runtime native test -q "$test_file"
+          fi
+
       - name: Run Advanced Search preview regression tests when available
         run: |
           # The hybrid suite imports fixtures from the preview suite.
