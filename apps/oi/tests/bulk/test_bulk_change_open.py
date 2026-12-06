@@ -18,8 +18,7 @@ from apps.gcd.models import Series
 from apps.oi import bulk, coordinators, states
 from apps.oi.models import (
     Changeset, ChangesetComment, CoverRevision, IssueRevision,
-    ReprintRevision, RevisionLock, CTYPES, _get_revision_lock,
-    bulk_object_name)
+    ReprintRevision, RevisionLock, CTYPES, _get_revision_lock)
 from apps.oi.templatetags.editing import is_overdue
 from apps.oi.tests.bulk.invariants import check_invariants
 from apps.oi.tests.bulk.page_forms import PageForms
@@ -376,18 +375,6 @@ def test_object_with_two_changed_fields_has_one_box(client, change):
 
 
 @pytest.mark.django_db
-def test_change_without_objects_takes_no_work(client, settings, bulk_change,
-                                              reserving_indexer):
-    """A bulk change that holds no objects has nothing to work on."""
-    settings.BULK_CHANGE_ENABLED = True
-    changeset = bulk_change([], IssueRevision)
-    client.force_login(reserving_indexer)
-
-    assert 'This bulk change holds no objects.' in \
-        _text(client.get(_page(changeset)))
-
-
-@pytest.mark.django_db
 def test_refused_operation_says_why(client, change, approved_issues):
     """
     An operation that the edit form refuses for every revision gives the
@@ -560,7 +547,7 @@ def test_remove_form_as_rendered(client, change):
     boxes = {unescape(label): value for value, label in re.findall(
       r'name="selected" value="([^"]*)"\s+aria-label="Remove ([^"]*)"',
       remove_form)}
-    value = boxes[bulk_object_name(first)]
+    value = boxes[str(first)]
     assert value == str(first.id)
     page = PageForms(html)
     forms = [form for form in page.forms
@@ -634,7 +621,7 @@ def test_remove_needs_objects_of_the_change(client, change, bulk_change,
     Nothing selected, a text, too long a number or the id of a revision
     of another change: a message, and every revision stays.
     """
-    other = bulk_change([approved_variant], IssueRevision, price='0.25 USD')
+    other = bulk_change([approved_variant], price='0.25 USD')
     foreign = other.issuerevisions.get()
     message = 'Please select the objects to remove.'
 
@@ -836,7 +823,7 @@ def test_sweep_leaves_a_change_worked_on_after_selection(
     work is older than that, is still discarded, and so is a change of
     another kind, which counts from its creation.
     """
-    alone = bulk_change([approved_variant], IssueRevision)
+    alone = bulk_change([approved_variant])
     _made_long_ago(change)
     _made_long_ago(alone)
     Changeset.objects.filter(id=alone.id).update(
@@ -1038,31 +1025,6 @@ def test_way_out_counts_objects_not_messages(client, change, monkeypatch):
 
     assert 'First message. Second message.' in refusal
     assert refusal.endswith(REMOVE_OR_DISCARD)
-
-
-@pytest.mark.django_db
-def test_way_out_counts_no_anchor(sequence_change, approved_stories,
-                                  monkeypatch):
-    """
-    The issues that anchor the sequences of a change are not objects of
-    it: a refusal that names one sequence of two and its issue leaves
-    Remove as the way out, not Discard alone.
-    """
-    change = sequence_change(approved_stories, title='New')
-    # A sequence and its anchor with different ids, so that counting the
-    # anchor would make two objects named.
-    named, anchor = next(
-      (story, issue) for story in change.storyrevisions.all()
-      for issue in change.issuerevisions.filter(issue=story.issue)
-      if story.id != issue.id)
-    monkeypatch.setattr(bulk, '_submit_problems', lambda changeset, forms: [
-      (named, 'Sequence message.'), (anchor, 'Issue message.')])
-
-    refusal = bulk.operation_refusal(change)
-
-    assert 'Sequence message. Issue message.' in refusal
-    assert refusal.endswith('Please remove these sequences from this '
-                            'change, or discard it.')
 
 
 @pytest.mark.django_db

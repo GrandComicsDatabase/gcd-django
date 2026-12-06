@@ -11,6 +11,7 @@ from django import template
 from django.template.defaultfilters import title
 
 from apps.oi import states
+from apps.oi.models import CTYPES
 from apps.gcd.templatetags.credits import show_page_count
 from apps.gcd.models import Creator, CreatorMembership, ReceivedAward, \
                                     CreatorArtInfluence, CreatorNonComicWork, \
@@ -415,22 +416,27 @@ def changed_fields(changeset, object):
         changed_list = ['%s deleted' %
                         title(revision.source_name.replace('_', ' '))]
     else:
-        for field in changeset.changed_field_names([revision])[revision.id]:
+        for field in changeset.changed_field_names(revision):
             changed_list.append(field_name(field))
     return ", ".join(changed_list)
 
 
 @register.filter
-def changed_story_list(changeset, object=None):
+def changed_story_list(changeset):
     """
-    get a bulleted list of changes at the sequence level, for the
-    sequences that the changeset lists in the history of the object
+    get a bulleted list of changes at the sequence level
     """
-    story_revisions = changeset.history_story_revisions(object)
+    if changeset.issuerevisions.count() and \
+       changeset.change_type not in [CTYPES['series'],
+                                     CTYPES['issue_bulk']]:
+        # only relevant for single issue changesets
+        story_revisions = changeset.storyrevisions.all()\
+                                   .order_by('sequence_number')
+    else:
+        return ''
 
     output = ''
     if story_revisions.count() > 0:
-        changes = changeset.changed_field_names(story_revisions)
         for story_revision in story_revisions:
             story_changed_list = []
             if story_revision.added:
@@ -438,8 +444,10 @@ def changed_story_list(changeset, object=None):
             elif story_revision.deleted:
                 story_changed_list = ['Sequence deleted']
             else:
-                for field in changes[story_revision.id]:
-                    story_changed_list.append(field_name(field))
+                story_revision.compare_changes()
+                for field in story_revision._field_list():
+                    if story_revision.changed[field]:
+                        story_changed_list.append(field_name(field))
             if story_changed_list:
                 output += '<li>Sequence %s : %s' % \
                           (story_revision.sequence_number,

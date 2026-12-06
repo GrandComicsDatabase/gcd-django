@@ -8,18 +8,18 @@
   <th> Old </th>
   <th> New </th>
 </tr>
-{% for revision, name, fields in rows %}
+{% for revision, fields in rows %}
   {% for label, old, new in fields %}
 <tr class="hover:bg-blue-50 [&>td]:px-1.5 border border-gray-200">
     {% if forloop.first %}
       {% if can_remove %}
   <td rowspan="{{ fields|length }}">
     <input type="checkbox" name="selected" value="{{ revision.id }}"
-           aria-label="Remove {{ name }}">
+           aria-label="Remove {{ revision }}">
   </td>
       {% endif %}
   <td rowspan="{{ fields|length }}">
-    <a href="{{ revision.source.get_absolute_url }}">{{ name }}</a>
+    <a href="{{ revision.source.get_absolute_url }}">{{ revision }}</a>
   </td>
     {% endif %}
   <td> {{ label }} </td>

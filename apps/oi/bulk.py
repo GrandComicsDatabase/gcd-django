@@ -38,7 +38,7 @@ from apps.indexer.views import ErrorWithMessage, render_error
 from apps.oi import states
 from apps.oi.models import (
     BULK_OBJECT_NAMES, BULK_REVISION_ORDER, CTYPES, Changeset, IssueRevision,
-    RevisionLock, _free_revision_lock, _get_revision_lock, bulk_object_name)
+    RevisionLock, _free_revision_lock, _get_revision_lock)
 from apps.oi.templatetags.compare import key_date_years_note, show_diff
 from apps.oi.validation import revision_form_messages
 
@@ -266,12 +266,10 @@ def _previous_ids(rev_class, source, rows):
     Map the id of each revision in rows to the id of its previous revision.
 
     A discarded revision has lost the link.  As in Revision.previous(),
-    the latest revision of its object created no later than itself takes
-    its place, with one query for all of them: a revision of an approved
-    change, as the clone that made the discarded one required, whatever
-    its committed flag, which not every approved revision has.  Of two
-    revisions stored with the same time, the one with the lower id was
-    made first.
+    the latest revision of its object made before it takes its place, with
+    one query for all of them: here the one of an approved change with the
+    highest lower id, whatever its committed flag, which not every
+    approved revision has.
     """
     previous = {revision_id: row['previous_revision_id']
                 for revision_id, row in rows.items()}
@@ -285,17 +283,11 @@ def _previous_ids(rev_class, source, rows):
                         .filter(changeset__state=states.APPROVED,
                                 **{source + '__in': {row[source]
                                                      for row in lost}}) \
-                        .order_by('created', 'id') \
-                        .values('id', 'created', source):
-        approved[row[source]].append(row)
+                        .order_by('id').values('id', source):
+        approved[row[source]].append(row['id'])
     for row in lost:
-        earlier = [other['id'] for other in approved[row[source]]
-                   if (other['created'], other['id'])
-                   < (row['created'], row['id'])]
-        if not earlier:
-            raise ValueError('Revision %d of a bulk change has no previous '
-                             'revision.' % row['id'])
-        previous[row['id']] = earlier[-1]
+        previous[row['id']] = [other for other in approved[row[source]]
+                               if other < row['id']][-1]
     return previous
 
 
@@ -351,7 +343,7 @@ def _diff_and_values(rev_class, revision_ids):
     rows = {row['id']: row for row in rev_class.objects
             .filter(id__in=revision_ids)
             .values(*dict.fromkeys(['id', 'previous_revision_id',
-                                    'created', source] + columns))}
+                                    source] + columns))}
     previous = _previous_ids(rev_class, source, rows)
     old_rows = {row['id']: row for row in rev_class.objects
                 .filter(id__in=set(previous.values()))
@@ -424,12 +416,9 @@ def changeset_imps(changeset):
     logical field earns the most points that a revision which changed
     it gets: a rule that reads the values of a revision, such as the
     page count that an uncertain flag needs, counts if any revision that
-    changed the field meets it.  Only the changed objects count, not the
-    revisions that anchor them, such as the issues of changed sequences.
+    changed the field meets it.
     """
     name, revisions = changeset.bulk_target()
-    if name is None:
-        return 0
     revision_ids = list(revisions.values_list('id', flat=True))
     diff = exact_diff(revisions.model, revision_ids)
     changed_ids = [revision_id for revision_id in revision_ids
@@ -442,21 +431,6 @@ def changeset_imps(changeset):
         for key, earned in _logical_points(revision, names).items():
             points[key] = max(points[key], earned)
     return sum(points.values())
-
-
-def compare_heading(name, revisions):
-    """
-    Return the heading of the page of a bulk change, such as "248
-    sequences in 97 issues", for the set name and the revisions that
-    bulk_target() returns.
-    """
-    count = revisions.count()
-    singular, plural = BULK_OBJECT_NAMES[name]
-    heading = '%d %s' % (count, singular if count == 1 else plural)
-    if name == 'storyrevisions':
-        issues = revisions.order_by().values('issue_id').distinct().count()
-        heading += ' in %d issue%s' % (issues, '' if issues == 1 else 's')
-    return heading
 
 
 def _related_names(rev_class, diff):
@@ -617,14 +591,12 @@ def _years_notes(rev_class, revisions, diff, new_values):
 def compare_rows(revisions):
     """
     Return the rows of the page of a bulk change for revisions of one
-    class: for each revision with changes, a tuple of the revision, the
-    name of its object and its changed fields, in the order of
-    _compared_fields, each as (label, old HTML, new HTML).  A cell ends
-    with the notes that _years_notes gives for its side and row.
+    class: for each revision with changes, a pair of the revision and its
+    changed fields, in the order of _compared_fields, each as (label, old
+    HTML, new HTML).  A cell ends with the notes that _years_notes gives
+    for its side and row.
     """
     revisions = list(revisions)
-    if not revisions:
-        return []
     rev_class = type(revisions[0])
     diff, new_values = _diff_and_values(
       rev_class, [revision.id for revision in revisions])
@@ -640,7 +612,7 @@ def compare_rows(revisions):
             fields.append((field_name(name),) + tuple(
               mark_safe(cell + end) for cell, end in zip(shown, ends)))
         if fields:
-            rows.append((revision, bulk_object_name(revision), fields))
+            rows.append((revision, fields))
     return rows
 
 
@@ -1642,8 +1614,6 @@ def _turned_off(changeset):
     whose revision changed the field counts.
     """
     revisions = changeset.bulk_target()[1]
-    if revisions is None:
-        return []
     rev_class = revisions.model
     parent = TURNED_OFF_BY.get(rev_class.source_class, (None,))[0]
     if parent is None:
@@ -1654,7 +1624,7 @@ def _turned_off(changeset):
       '%s__%s' % (rev_class.source_name, parent)))
     diff = exact_diff(rev_class, [revision.id for revision in revisions])
     return [(revision, '%s: %s is turned off in its %s.' % (
-               bulk_object_name(revision), field_name(name), parent))
+               revision, field_name(name), parent))
             for revision in revisions
             for name in names
             if name in diff[revision.id]
@@ -1678,9 +1648,7 @@ def approval_refusal(changeset):
     the values are written, and an approval in the series of an Apply
     waits for the Apply before it writes anything.
     """
-    target, revisions = changeset.bulk_target()
-    if target is None:
-        return None
+    revisions = changeset.bulk_target()[1]
     rev_class = revisions.model
     parent = TURNED_OFF_BY.get(rev_class.source_class, (None,))[0]
     if parent:
@@ -1730,8 +1698,7 @@ def _submit_problems(changeset, forms=True):
         for revision in revisions:
             for message in revision_form_messages(revision,
                                                   changeset.indexer):
-                problems.append((revision, '%s: %s' % (
-                  bulk_object_name(revision), message)))
+                problems.append((revision, '%s: %s' % (revision, message)))
     return problems
 
 
@@ -1748,8 +1715,7 @@ def change_refusal(user, changeset):
     """
     Return why user may not work on the bulk change changeset, by a
     further operation or by taking objects out of it, or None if they
-    may: bulk changes are on, it is theirs, it is open, and it holds
-    objects.
+    may: bulk changes are on, it is theirs and it is open.
     """
     if not settings.BULK_CHANGE_ENABLED:
         return 'Bulk changes are turned off.'
@@ -1758,8 +1724,6 @@ def change_refusal(user, changeset):
         return 'Only the author of a bulk change may work on it.'
     if changeset.state != states.OPEN:
         return 'Only an open bulk change can be changed.'
-    if changeset.bulk_target()[0] is None:
-        return 'This bulk change holds no objects.'
     return None
 
 
@@ -1889,9 +1853,8 @@ def operation_refusal(changeset, forms=True):
         return None
     name, revisions = changeset.bulk_target()
     singular, plural = BULK_OBJECT_NAMES[name]
-    # Only the objects of the change count, not the anchors beside them.
     named = {revision.id for revision, message in problems
-             if isinstance(revision, revisions.model)}
+             if revision is not None}
     if any(revision is None for revision, message in problems):
         # A problem of the whole change names no object to take out.
         way_out = CHANGE_DISCARD
