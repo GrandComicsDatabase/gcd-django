@@ -136,12 +136,17 @@ def test_filter_narrows_list_and_count(client, covers, places, field):
 
 
 def test_filter_with_several_values(client, covers, places):
-    """Several values of one filter keep the covers of each value."""
+    """
+    Several values of one filter keep the covers of each value and drop
+    a marked cover of another value.
+    """
+    other = _covers(places['3'], 'Gamma Five', True)[0]
     page = _get(client, PAGE, {'country': [places['1']['country'].id,
                                            places['2']['country'].id]})[1]
     assert _count(page) == 3
     for name in ('alpha_one', 'alpha_two', 'beta_three'):
         assert _listed(page, covers[name])
+    assert not _listed(page, other)
 
 
 def test_filters_combine(client, covers, places):
