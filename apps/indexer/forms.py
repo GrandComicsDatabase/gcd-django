@@ -298,6 +298,21 @@ class ProfileForm(AccountForm):
       initial=3, min_value=1, required=True,
       help_text=AccountForm.base_fields['cache_size'].help_text)
 
+    is_away = forms.BooleanField(
+      label='Away', required=False,
+      help_text=('If checked, changes that would go to you as editor go to '
+                 'the general queue.'))
+
+    def __init__(self, *args, editor=False, **kwargs):
+        """
+        editor tells whether the user may approve changes; only then the
+        form has the away flag, which Changeset.submit reads to keep
+        changes out of the editor's Reviewing queue.
+        """
+        super(ProfileForm, self).__init__(*args, **kwargs)
+        if not editor:
+            del self.fields['is_away']
+
 
 class PasswordResetForm(SetPasswordForm):
     """

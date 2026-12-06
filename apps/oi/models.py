@@ -721,7 +721,7 @@ class Changeset(models.Model):
             self.approver = self.indexer.indexer.mentor
 
         editor = getattr(self.approver, 'indexer', None)
-        if editor is not None and editor.is_away():
+        if editor is not None and editor.is_away:
             self.approver = None
 
         new_state = states.PENDING

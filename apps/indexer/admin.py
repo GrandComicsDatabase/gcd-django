@@ -22,7 +22,7 @@ class IndexerAdmin(admin.ModelAdmin):
         }),
         ('Indexing', {
             'fields': ('mentor', 'is_new', 'max_reservations', 'max_ongoing',
-                       'away_until'),
+                       'is_away'),
         }),
         ('Profile', {
             'fields': ('country', 'languages', 'interests', 'deceased'),
