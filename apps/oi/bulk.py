@@ -35,8 +35,8 @@ from apps.indexer.models import Indexer
 from apps.indexer.views import ErrorWithMessage, render_error
 from apps.oi import states
 from apps.oi.models import (
-    BULK_OBJECT_NAMES, BULK_REVISION_ORDER, CTYPES, Changeset, IssueRevision,
-    RevisionLock, _get_revision_lock)
+    BULK_REVISION_ORDER, CTYPES, Changeset, IssueRevision, RevisionLock,
+    _get_revision_lock)
 from apps.oi.templatetags.compare import key_date_years_note, show_diff
 from apps.oi.validation import revision_form_messages
 
@@ -1333,7 +1333,7 @@ def turned_off_messages(changeset):
       '%s__%s' % (rev_class.source_name, parent)))
     diff = exact_diff(rev_class, [revision.id for revision in revisions])
     return ['%s: %s is turned off in its %s.' % (
-              bulk_object_name(revision), field_name(name), parent)
+              revision, field_name(name), parent)
             for revision in revisions
             if name in diff[revision.id]
             and not applicable(revision.source, name)]
@@ -1347,9 +1347,7 @@ def approval_refusal(changeset):
     the values are written, and an approval in the series of an Apply
     waits for the Apply before it writes anything.
     """
-    target, revisions = changeset.bulk_target()
-    if target is None:
-        return None
+    revisions = changeset.bulk_target()[1]
     rev_class = revisions.model
     parent = TURNED_OFF_BY.get(rev_class.source_class, (None,))[0]
     if parent:
@@ -1387,6 +1385,5 @@ def submit_messages(changeset):
         for revision in revisions:
             for message in revision_form_messages(revision,
                                                   changeset.indexer):
-                messages.append('%s: %s' % (bulk_object_name(revision),
-                                            message))
+                messages.append('%s: %s' % (revision, message))
     return messages
