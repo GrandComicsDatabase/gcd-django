@@ -105,3 +105,14 @@ def test_queries_do_not_grow_with_the_entries(menu_client):
     texts, more = _texts(menu_client, {'q': 'Batmenu10', 'page': 2})
     assert texts == ['Batmenu10 99']
     assert not more
+
+
+def test_spaces_around_the_text_are_ignored(menu_client):
+    """Spaces typed around the text find the keywords that the text
+    finds, the keyword with exactly the text first."""
+    longer = Tag.objects.create(name='Batcave Annex', slug='batcave-annex')
+    exact = Tag.objects.create(name='Batcave', slug='batcave')
+
+    texts, more = _texts(menu_client, {'q': '  batcave '})
+
+    assert texts == [exact.name, longer.name]

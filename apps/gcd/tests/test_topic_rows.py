@@ -143,3 +143,38 @@ def test_queries_constant_in_topics(client, records):
             assert page.count('Topics:') == 1
             counts.append(len(context.captured_queries))
     assert counts[:2] == counts[2:]
+
+
+def test_topic_with_two_names_of_the_record_shown_once(client, records):
+    """
+    A record tagged with Bat-Cave and Batcave, two names of the topic
+    Batcave, shows the topic once in the row Topics.
+    """
+    batcave = _topic('Batcave', 'Bat-Cave')
+    for record, model_name, url in records:
+        record.keywords.add('Batcave')
+    TopicNameDetail.objects.create(topic=batcave,
+                                   keyword=Tag.objects.get(name='Batcave'))
+    for record, model_name, url in records:
+        assert _topics_row(batcave) in _page(client, url)
+
+
+def test_topics_by_name_then_disambiguation(client, records):
+    """
+    The row Topics lists the topics by name, then by disambiguation,
+    whatever the order in which they were added.
+    """
+    kryptonians = _topic('Kryptonians', 'Kryptonians')
+    earth_two = _topic('Batcave', 'Bat-Cave')
+    for record, model_name, url in records:
+        record.keywords.add('Batcave')
+    earth_one = _topic('Batcave', 'Batcave')
+    Topic.objects.filter(id=earth_two.id).update(disambiguation='Earth-Two')
+    Topic.objects.filter(id=earth_one.id).update(disambiguation='Earth-One')
+    links = '; '.join('<a href="%s">%s</a>' % (topic.get_absolute_url(),
+                                               text)
+                      for topic, text in ((earth_one, 'Batcave [Earth-One]'),
+                                          (earth_two, 'Batcave [Earth-Two]'),
+                                          (kryptonians, 'Kryptonians')))
+    for record, model_name, url in records:
+        assert '<td>%s</td>' % links in _page(client, url)

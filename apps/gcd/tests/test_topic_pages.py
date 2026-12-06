@@ -674,3 +674,216 @@ def test_add_topic_needs_the_permission_to_reserve(client):
 
     assert response.status_code == 302
     assert response.url.startswith(settings.LOGIN_URL)
+
+
+def test_names_start_with_the_official_name(client, catalog):
+    """The row Names starts with the official name also when another name
+    comes before it in alphabetical order: Gotham City, then Gotham."""
+    topic = _topic('Gotham City', [('Gotham City', None), ('Gotham', None)])
+
+    content = _page(client, topic.get_absolute_url())
+
+    assert _row(content, 'Names') == ', '.join((
+        _keyword_link('Gotham City'), _keyword_link('Gotham')))
+
+
+@pytest.mark.parametrize('other', ({'deleted': True}, {'type_name': 'ad'}))
+def test_name_languages_count_the_stories_of_the_number(client, catalog,
+                                                        other):
+    """The languages beside a name come from the stories that the Number
+    of Stories counts: a language whose only story with the name is
+    deleted, or an advertisement, is not shown."""
+    topic = _topic('Kryptonians', [('Kryptonier', None)])
+    _story(catalog['t7'], 'Kryptonier')
+    _story(catalog['t8'], 'Kryptonier', **other)
+
+    content = _page(client, topic.get_absolute_url())
+
+    assert _row(content, 'Names') == _keyword_link('Kryptonier',
+                                                   'Testish T')
+    assert re.search(r'>1</a>', _row(content, 'Number of Stories'))
+
+
+def test_name_in_two_languages_is_shown_once(client, catalog):
+    """A keyword that is a name in two languages, jul in Danish and in
+    Swedish, appears once in the row Names."""
+    topic = _topic('Christmas', [('jul', 't7'), ('jul', 't8')])
+
+    content = _page(client, topic.get_absolute_url())
+
+    assert _row(content, 'Names') == _keyword_link('jul')
+
+
+def test_languages_of_a_name_most_stories_first(client, catalog):
+    """Among the languages of a name, the language with more stories comes
+    first, before a language that comes earlier by name."""
+    topic = _topic('Kryptonians', [('Kryptonier', None)])
+    _story(catalog['t7'], 'Kryptonier')
+    _story(catalog['t7'], 'Kryptonier')
+    _story(catalog['t8'], 'Kryptonier')
+
+    content = _page(client, topic.get_absolute_url())
+
+    assert _row(content, 'Names') == _keyword_link(
+        'Kryptonier', 'Testish T, Otherish T')
+
+
+def _topic_lines(content):
+    """Return the links of the lines "Topic:" of a keyword page."""
+    return re.findall(r'<span class="font-bold">Topic:</span> '
+                      r'<a href="([^"]*)">', content)
+
+
+def test_keyword_page_shows_a_topic_once(client, catalog):
+    """Two keywords with the same text in a different case, Batcave and
+    batcave, both names of the topic Batcave, give one line "Topic:" on
+    the page of the keyword."""
+    upper = Tag.objects.create(name='Batcave', slug='batcave-topic-1')
+    lower = Tag.objects.create(name='batcave', slug='batcave-topic-2')
+    _story(catalog['t7'], upper, lower)
+    topic = Topic.objects.create(name='Batcave')
+    TopicNameDetail.objects.create(topic=topic, keyword=upper,
+                                   is_official_name=True)
+    TopicNameDetail.objects.create(topic=topic, keyword=lower)
+
+    content = _page(client, reverse('show_keyword',
+                                    kwargs={'keyword': 'Batcave'}))
+
+    assert _topic_lines(content) == [topic.get_absolute_url()]
+
+
+def test_keyword_page_topics_in_the_order_of_the_keywords(client,
+                                                          catalog):
+    """Two keywords with the same text, each a name of its own topic, give
+    their lines "Topic:" in the order of the keywords, the older keyword
+    first, whatever the order of the topics."""
+    older = Tag.objects.create(name='Batcave', slug='batcave-order-1')
+    newer = Tag.objects.create(name='batcave', slug='batcave-order-2')
+    _story(catalog['t7'], older, newer)
+    newer_topic = Topic.objects.create(name='Batcave',
+                                       disambiguation='Earth-Two')
+    older_topic = Topic.objects.create(name='Batcave',
+                                       disambiguation='Earth-One')
+    TopicNameDetail.objects.create(topic=newer_topic, keyword=newer,
+                                   is_official_name=True)
+    TopicNameDetail.objects.create(topic=older_topic, keyword=older,
+                                   is_official_name=True)
+
+    content = _page(client, reverse('show_keyword',
+                                    kwargs={'keyword': 'Batcave'}))
+
+    assert _topic_lines(content) == [older_topic.get_absolute_url(),
+                                     newer_topic.get_absolute_url()]
+
+
+def test_sequences_list_rows_in_the_order_of_the_table(client, catalog):
+    """The Sequences List shows its rows by publication date, and in the
+    reverse order when the user sorts by the column Publication Date,
+    also when the stories were entered in another order."""
+    stories = {}
+    for name, key_date in (('middle', '1966-01-00'),
+                           ('latest', '1967-01-00'),
+                           ('earliest', '1965-01-00')):
+        stories[name] = _story(catalog['t7'], 'dogs')
+        Issue.objects.filter(id=stories[name].issue_id).update(
+            key_date=key_date)
+    topic = _topic('Dogs', [('dogs', None)])
+    url = reverse('topic_sequences', kwargs={'topic_id': topic.id})
+
+    for data, order in (({}, ['earliest', 'middle', 'latest']),
+                        ({'sort': '-publication_date'},
+                         ['latest', 'middle', 'earliest'])):
+        response = client.get(url, data)
+
+        assert response.status_code == 200
+        assert [row.record for row in response.context['table'].page
+                .object_list] == [stories[name] for name in order]
+
+
+def test_sequences_export_queries_do_not_grow_with_the_rows(client,
+                                                            catalog):
+    """The export of the Sequences List with 4 rows, each with a story
+    arc, runs the queries of the export with 1 row, and has all its
+    rows."""
+    client.force_login(_make_user('topic_export_queries'))
+    topic = _topic('Dogs', [('dogs', None)])
+    url = '%s?_export=csv' % reverse('topic_sequences',
+                                     kwargs={'topic_id': topic.id})
+
+    def add_row(number):
+        """Add a tagged story with a story arc."""
+        story = _story(catalog['t7'], 'dogs')
+        story.story_arc.add(StoryArc.objects.create(
+            name='Arc %d' % number, language=story.issue.series.language))
+
+    add_row(1)
+    _queries(client, url)
+    one_row = _queries(client, url)
+    for number in range(2, 5):
+        add_row(number)
+
+    four_rows = _queries(client, url)
+
+    assert four_rows == one_row
+    export = client.get(url).content.decode()
+    assert len(export.splitlines()) == 5
+    assert all('Arc %d' % number in export for number in range(1, 5))
+
+
+def test_my_daily_changes_leave_out_the_topics_of_others(client,
+                                                         indexers):
+    """The daily changes of a user list the topics the user changed, not
+    those changed by another user."""
+    author, editor = indexers
+    other = _make_user('topic-page-other')
+    User.objects.get_or_create(username=settings.ANON_USER_NAME)
+    topic = _approved_topic(client, author, editor,
+                            _topic_names('Mine', 1))
+    history = reverse('change_history', kwargs={'model_name': 'topic',
+                                                'id': topic.id})
+
+    for user, listed in ((author, True), (other, False)):
+        client.force_login(user)
+        content = _page(client, reverse('my_changes_today'))
+
+        assert (history in content) == listed
+
+
+def test_daily_changes_types_of_the_topics(client, indexers):
+    """The section Topics of the daily changes shows the type of each
+    topic, "without type" for a topic without one, and reads the types
+    with the same queries for 1 and for 3 topics with a type."""
+    author, editor = indexers
+    User.objects.get_or_create(username=settings.ANON_USER_NAME)
+    _approved_topic(client, author, editor, _topic_names('Untyped', 1))
+    client.logout()
+    content = _daily_changes(client)[0]
+    assert re.search(r'<td>\s*without type\s*</td>', content)
+    counts = []
+    for label, count, total in (('Typed', 1, 2), ('More typed', 2, 4)):
+        for number in range(count):
+            _approved_topic(
+                client, author, editor, _topic_names(label, number + 1),
+                topic_type=TopicType.objects.create(
+                    name='%s type %d' % (label, number),
+                    question=TopicQuestion.SUBJECT))
+        client.logout()
+
+        content, queries = _daily_changes(client)
+
+        assert content.count('<td> <a href="/topic/') == total
+        counts.append(queries)
+    assert 'More typed type 1' in content
+    assert counts[0] == counts[1], counts
+
+
+def test_topic_without_notes_has_no_heading_notes(client, catalog):
+    """A topic without notes shows no heading Notes; a topic with notes
+    shows the heading and the notes."""
+    without_notes = _topic('Gothamites', [])
+    with_notes = _topic('Metropolitans', [], notes='People of Metropolis.')
+
+    assert 'Notes:' not in _page(client, without_notes.get_absolute_url())
+    content = _page(client, with_notes.get_absolute_url())
+    assert '<h3 class="mt-2">Notes:</h3>' in content
+    assert 'People of Metropolis.' in content

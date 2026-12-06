@@ -6,6 +6,8 @@ again on approval, the compare page, and the queries of the form, of the
 compare page and of the checks, which do not grow with the names.
 """
 
+import re
+
 import pytest
 
 from django.contrib.auth.models import Permission, User
@@ -24,6 +26,7 @@ from apps.oi.forms import (AddTopicRevisionFormSet, TopicRevisionFormSet,
                            get_revision_form)
 from apps.oi.models import (CTYPES, CTYPES_INLINE, Changeset, TopicRevision,
                             topic_name_from_keyword)
+from apps.oi.templatetags.compare import field_value
 from apps.oi.templatetags.editing import header_link
 from apps.oi.views import (DISPLAY_CLASSES, REVISION_CLASSES, _add_form_data,
                            _add_formset_data, _do_reserve)
@@ -503,3 +506,216 @@ def test_queries_do_not_grow_with_the_names(client, author, editor):
         counts.append((add_checks, edit_checks, edit_page, compare_page,
                        approval_checks))
     assert counts[0] == counts[1], counts
+
+
+def _submit(client, author, changeset, data):
+    """
+    Submits the edit of the changeset with the data as the author.
+    """
+    data['submit'] = ['Submit']
+    client.force_login(author)
+    response = client.post(reverse('process', kwargs={'id': changeset.id}),
+                           data)
+    assert response.status_code == 302
+
+
+def _row_tags(content, field):
+    """
+    Returns the input tags of the field in the rows of the names, by row.
+    """
+    return re.findall(r'<input[^>]*name="%s-\d+-%s"[^>]*>' % (PREFIX, field),
+                      content)
+
+
+def test_approval_checks_of_an_added_topic_do_not_grow_with_the_names(
+      client, author):
+    """Approving Add Topic checks 1 and 10 new names with equal queries."""
+    counts = []
+    for count in (1, 10):
+        keywords = _keywords(*['Lair %d-%d' % (count, number)
+                               for number in range(count)])
+        changeset = _propose(client, author, _data(
+          [(keyword, None) for keyword in keywords]))
+        revision = changeset.topicrevisions.get()
+        counts.append(_queries(revision._pre_commit_check))
+    assert counts[0] == counts[1], counts
+
+
+def test_imps_of_an_edit_do_not_grow_with_the_changed_names(
+      client, author, editor):
+    """The IMPs of 1 and 10 changed names are counted with equal queries."""
+    german = Language.objects.get(code='de')
+    counts = []
+    for count in (1, 10):
+        topic, changeset = _topic_with_names(client, author, editor, count)
+        data = _edit_data(changeset.topicrevisions.get())
+        for number in range(count):
+            data['%s-%d-language' % (PREFIX, number)] = [str(german.id)]
+        _submit(client, author, changeset, data)
+        changeset = Changeset.objects.get(id=changeset.id)
+        # one IMP for the new language of each name
+        assert changeset.imps == count
+        counts.append(_queries(changeset.calculate_imps))
+        assert changeset.imps == count
+    assert counts[0] == counts[1], counts
+
+
+def test_add_topic_keeps_the_name_on_top_when_its_removal_is_posted(
+      client, author):
+    """A removal posted by hand for the name on top of Add is ignored."""
+    batcave, bat_cave = _keywords('Batcave', 'Bat-Cave')
+    data = _data([(batcave, None), (bat_cave, None)])
+    data['%s-0-DELETE' % PREFIX] = 'on'
+    client.force_login(author)
+    response = client.post(reverse('add_topic'), data)
+    assert response.status_code == 302
+    revision = Changeset.objects.get(indexer=author).topicrevisions.get()
+    assert revision.name == 'Batcave'
+    assert {(name.keyword.name, name.is_official_name) for name in
+            revision.topic_name_revisions.filter(deleted=False)} == {
+      ('Batcave', True), ('Bat-Cave', False)}
+
+
+def test_add_topic_offers_no_removal_of_the_name_on_top(client, author):
+    """On Add Topic only the name on top has no Remove Above."""
+    client.force_login(author)
+    content = client.get(reverse('add_topic')).content.decode()
+    rows = re.findall(r'<tr class="([^"]*formset_row-%s[^"]*)"' % PREFIX,
+                      content)
+    assert [('no_delete' in row.split()) for row in rows] == [True, False]
+
+
+def test_add_topic_opens_with_the_name_on_top_checked_as_official(
+      client, author):
+    """Add Topic opens with the first name checked, the next one not."""
+    client.force_login(author)
+    content = client.get(reverse('add_topic')).content.decode()
+    first, second = _row_tags(content, 'is_official_name')
+    assert ' checked' in first
+    assert ' checked' not in second
+
+
+def test_cancel_of_add_topic_goes_back_to_the_add_page(client, author):
+    """Cancel on Add Topic returns to the Add page and saves nothing."""
+    batcave, = _keywords('Batcave')
+    data = _data([(batcave, None)])
+    data['cancel'] = 'Cancel'
+    client.force_login(author)
+    response = client.post(reverse('add_topic'), data)
+    assert response.status_code == 302
+    assert response.url == reverse('add')
+    assert not Changeset.objects.exists()
+
+
+def test_add_topic_refuses_an_indexer_at_the_change_limit(client, author,
+                                                          editor):
+    """An indexer with all the open changes allowed cannot add a topic."""
+    batcave, bat_cave = _keywords('Batcave', 'Bat-Cave')
+    topic = _approved_topic(client, author, editor, [(batcave, None)])
+    _do_reserve(author, topic, 'topic')
+    Indexer.objects.filter(user=author).update(max_reservations=1)
+    client.force_login(author)
+    limit = 'You have reached your limit of open changes.'
+    response = client.get(reverse('add_topic'), follow=True)
+    assert limit in response.content.decode()
+    response = client.post(reverse('add_topic'),
+                           _data([(bat_cave, None)]), follow=True)
+    assert limit in response.content.decode()
+    # the Add Topic of Batcave and its edit, no third change
+    assert Changeset.objects.filter(indexer=author).count() == 2
+
+
+def test_revision_shows_the_disambiguation_in_square_brackets():
+    """A topic revision reads as its name and [disambiguation]."""
+    assert str(TopicRevision(name='Krypton', disambiguation='planet')) == \
+        'Krypton [planet]'
+    assert str(TopicRevision(name='Batcave')) == 'Batcave'
+
+
+def test_edit_gives_one_imp_for_each_changed_field(client, author, editor):
+    """Disambiguation, type and notes changed give the indexer 3 IMPs."""
+    batcave, = _keywords('Batcave')
+    topic = _approved_topic(client, author, editor, [(batcave, None)])
+    locations = TopicType.objects.get(name='Locations')
+    changeset = _do_reserve(author, topic, 'topic')
+    data = _edit_data(changeset.topicrevisions.get())
+    data['disambiguation'] = ['cave']
+    data['topic_type'] = [str(locations.id)]
+    data['notes'] = ['The base of Batman under Wayne Manor.']
+    _submit(client, author, changeset, data)
+    changeset.refresh_from_db()
+    assert changeset.imps == 3
+    imps = Indexer.objects.get(user=author).imps
+    assert _approve(client, editor, changeset).status_code == 302
+    assert Indexer.objects.get(user=author).imps == imps + 3
+
+
+def test_removed_name_counts_one_imp_besides_the_changed_fields(
+      client, author, editor):
+    """An edit that changes the notes and removes a name gives 2 IMPs."""
+    batcave, bat_cave = _keywords('Batcave', 'Bat-Cave')
+    topic = _approved_topic(client, author, editor,
+                            [(batcave, None), (bat_cave, None)])
+    changeset = _do_reserve(author, topic, 'topic')
+    data = _edit_data(changeset.topicrevisions.get())
+    data['notes'] = ['The base of Batman under Wayne Manor.']
+    data['%s-1-DELETE' % PREFIX] = ['on']
+    _submit(client, author, changeset, data)
+    changeset.refresh_from_db()
+    # one for the notes, one for the removal of Bat-Cave
+    assert changeset.imps == 2
+
+
+def test_new_topic_without_disambiguation_counts_only_its_name(client,
+                                                               author):
+    """A new topic with no disambiguation, type or notes: only its name."""
+    batcave, = _keywords('Batcave')
+    changeset = _propose(client, author, _data([(batcave, None)]))
+    revision = changeset.topicrevisions.get()
+    revision.compare_changes()
+    assert revision.changed == {'disambiguation': False,
+                                'topic_type': False, 'notes': False}
+    # the keyword of the name and its official check
+    assert changeset.imps == 2
+
+
+def test_compare_shows_an_empty_language_and_type(client, author):
+    """A name in every language and a topic without type show no None."""
+    batcave, = _keywords('Batcave')
+    changeset = _propose(client, author, _data([(batcave, None)]))
+    assert field_value(changeset.topicnamedetailrevisions.get(),
+                       'language') == ''
+    assert field_value(changeset.topicrevisions.get(), 'topic_type') == ''
+
+
+def test_link_of_a_new_topic_leads_to_its_preview(client, author):
+    """The queue links a new topic to the preview of its revision."""
+    batcave, = _keywords('Batcave')
+    changeset = _propose(client, author, _data([(batcave, None)]))
+    revision = changeset.topicrevisions.get()
+    url = '/topic/revision/%d/preview' % revision.id
+    assert revision.get_absolute_url() == url
+    assert 'href="%s"' % url in header_link(changeset)
+    response = client.get(url, follow=True)
+    assert response.status_code == 200
+    assert 'Batcave' in response.content.decode()
+
+
+def test_preview_of_an_edit_leaves_out_a_removed_name(client, author,
+                                                      editor):
+    """The preview of an edit that removes a name does not show it."""
+    batcave, bat_cave = _keywords('Batcave', 'Bat-Cave')
+    topic = _approved_topic(client, author, editor,
+                            [(batcave, None), (bat_cave, None)])
+    changeset = _do_reserve(author, topic, 'topic')
+    revision = changeset.topicrevisions.get()
+    data = _edit_data(revision)
+    data['%s-1-DELETE' % PREFIX] = ['on']
+    _submit(client, author, changeset, data)
+    response = client.get(reverse('preview_revision',
+                                  kwargs={'model_name': 'topic',
+                                          'id': revision.id}))
+    assert response.status_code == 200
+    content = response.content.decode()
+    assert 'Batcave' in content
+    assert 'Bat-Cave' not in content
