@@ -1428,8 +1428,6 @@ def _turned_off(changeset):
     whose revision changed the field counts.
     """
     revisions = changeset.bulk_target()[1]
-    if revisions is None:
-        return []
     rev_class = revisions.model
     parent = TURNED_OFF_BY.get(rev_class.source_class, (None,))[0]
     if parent is None:
@@ -1527,8 +1525,7 @@ def change_refusal(user, changeset):
     """
     Return why user may not work on the bulk change changeset, by a
     further operation or by taking objects out of it, or None if they
-    may: bulk changes are on, it is theirs, it is open, and it holds
-    objects.
+    may: bulk changes are on, it is theirs and it is open.
     """
     if not settings.BULK_CHANGE_ENABLED:
         return 'Bulk changes are turned off.'
@@ -1537,8 +1534,6 @@ def change_refusal(user, changeset):
         return 'Only the author of a bulk change may work on it.'
     if changeset.state != states.OPEN:
         return 'Only an open bulk change can be changed.'
-    if changeset.bulk_target()[0] is None:
-        return 'This bulk change holds no objects.'
     return None
 
 
@@ -1646,9 +1641,8 @@ def operation_refusal(changeset, forms=True):
         return None
     name, revisions = changeset.bulk_target()
     singular, plural = BULK_OBJECT_NAMES[name]
-    # Only the objects of the change count, not the anchors beside them.
     named = {revision.id for revision, message in problems
-             if isinstance(revision, revisions.model)}
+             if revision is not None}
     if any(revision is None for revision, message in problems):
         # A problem of the whole change names no object to take out.
         way_out = CHANGE_DISCARD
