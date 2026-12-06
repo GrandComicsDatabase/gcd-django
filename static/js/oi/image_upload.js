@@ -133,9 +133,11 @@ function setupImageUpload(card) {
     scanPreview.src = url;
   });
 
-  // Open the full-size image in a new tab.
+  // Open the full-size image in a new tab, unless a listener of the
+  // cancelable imageupload:open event, e.g. the image editor, takes over.
   scanOpen.addEventListener('click', function () {
-    if (scanUrl) {
+    const opening = new Event('imageupload:open', {cancelable: true});
+    if (scanUrl && card.dispatchEvent(opening)) {
       window.open(scanUrl, '_blank');
     }
   });
