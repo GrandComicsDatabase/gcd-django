@@ -15,10 +15,13 @@
   {% trans "Use Camera" %}
 </button>
 <template id="cover_camera">
-  <div id="modal" class="overflow-y-auto">
+  <div id="modal" class="overflow-y-auto" role="dialog"
+       aria-labelledby="cover_camera_title">
     <div class="modal-underlay" data-camera="cancel"></div>
     <div class="modal-content">
-      <h2 class="text-gray-900">{% trans "Photo of the cover" %}</h2>
+      <h2 id="cover_camera_title" class="text-gray-900">
+        {% trans "Photo of the cover" %}
+      </h2>
       <div class="text-gray-600" aria-live="polite">
         <p data-when="starting">{% trans "Starting the camera..." %}</p>
         <p data-when="denied" class="hidden text-red-700">
