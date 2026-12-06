@@ -661,3 +661,16 @@ def test_daily_changes_with_and_without_topics(client, indexers):
                 'model_name': 'topic', 'id': topic.id}) in content
         counts.append(queries)
     assert counts == [without_topics + 3] * 2
+
+
+def test_add_topic_needs_the_permission_to_reserve(client):
+    """An indexer who cannot reserve does not open Add Topic and goes to
+    the login page, as for the other Add pages."""
+    indexer = _make_user('topic_no_reserve')
+    indexer.user_permissions.clear()
+    client.force_login(indexer)
+
+    response = client.get(reverse('add_topic'))
+
+    assert response.status_code == 302
+    assert response.url.startswith(settings.LOGIN_URL)
