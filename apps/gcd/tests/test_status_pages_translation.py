@@ -62,8 +62,8 @@ DAILY_CHANGES = (
     'Numbering From', 'Continues In', 'Image', 'Change History')
 COVERS = (
     'Covers To Replace', 'for series starting with T', 'all marked covers',
-    'Displaying 1 to 1 of 1 cover needing replacement.',
-    'A click on the cover leads', 'upload replacement cover')
+    'marked for replacement', 'A click on the cover leads',
+    'Upload Replacement Cover')
 SEVERAL_COVERS = (
     'Issues with Several Covers', 'Issues: [it] with several covers',
     'Submit', 'Publisher', 'Series', 'Issue')
@@ -205,10 +205,6 @@ def site_data():
 # The texts with a number: singular, plural, and what the test translation
 # shows after "[<language> <form>]".
 PLURALS = (
-    ('Displaying %(start)s to %(end)s of %(counter)s cover needing '
-     'replacement.',
-     'Displaying %(start)s to %(end)s of %(counter)s covers needing '
-     'replacement.', 'covers %(counter)s'),
     ('You have started a download of this file within the last '
      '%(minutes)d minute.  Please check your download window.  If you '
      'need to start a new download, please wait at least %(minutes)d '
@@ -218,7 +214,9 @@ PLURALS = (
      'need to start a new download, please wait at least %(minutes)d '
      'minutes in order to avoid consuming excess bandwidth.',
      'minutes %(minutes)d'))
-PLAIN = ('Covers To Replace', 'all marked covers')
+PLAIN = ('Covers To Replace', 'all marked covers',
+         'marked for replacement',
+         'for series starting with %(letter)s')
 # The plural rule of each language, and the form it gives 0, 1, 2 and 5.
 PLURAL_FORMS = {
     'it': ('nplurals=2; plural=(n != 1);', {0: 1, 1: 0, 2: 1, 5: 1}),
@@ -448,19 +446,19 @@ def test_date_help_text_in_italian(italian):
 @pytest.mark.parametrize('language', PLURAL_FORMS)
 def test_covers_count_in_six_languages(client, catalogs, counted, language):
     """
-    The count of the covers to replace takes the plural form of the
-    language: in French 0 and 1 take the first form, in Serbian 1, 2 to 4
-    and 5 or more take three forms, in Japanese every number takes the
-    one form.
+    The list of the covers to replace takes the title, the heading and
+    the link back to all marked covers from the catalog of each of the
+    six languages, whatever the count of the covers: the count line is
+    the shared list header, which the Tailwind page does not translate.
     """
-    forms = PLURAL_FORMS[language][1]
     for count, letter in COUNTS.items():
         response = client.get('/covers_to_replace/with/%s/?lang=%s'
                               % (letter, language))
 
         _assert_shown(response.content, (
-          '[%s %d] covers %d' % (language, forms[count], count),
           '[%s] Covers To Replace' % language,
+          '[%s] marked for replacement' % language,
+          '[%s] for series starting with %s' % (language, letter),
           '[%s] all marked covers' % language))
 
 
@@ -487,8 +485,10 @@ def test_download_minutes_in_six_languages(client, catalogs, member,
 
 
 @pytest.mark.parametrize('letter, shown', (
-  ('A', 'Displaying 1 to 1 of 1 cover needing replacement.'),
-  ('B', 'Displaying 1 to 2 of 2 covers needing replacement.')))
+  ('A', '1 to 1 of 1 cover marked for replacement for series starting '
+        'with A'),
+  ('B', '1 to 2 of 2 covers marked for replacement for series starting '
+        'with B')))
 def test_covers_count_in_english(client, counted, letter, shown):
     """In English one cover is "1 cover", more are "covers"."""
     response = client.get('/covers_to_replace/with/%s/' % letter)
