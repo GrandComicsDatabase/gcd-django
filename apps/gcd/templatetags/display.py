@@ -416,10 +416,8 @@ def changed_fields(changeset, object):
         changed_list = ['%s deleted' %
                         title(revision.source_name.replace('_', ' '))]
     else:
-        revision.compare_changes()
-        for field in revision._field_list():
-            if revision.changed[field]:
-                changed_list.append(field_name(field))
+        for field in changeset.changed_field_names(revision):
+            changed_list.append(field_name(field))
     return ", ".join(changed_list)
 
 

@@ -47,7 +47,11 @@ def clear_reservations_three_weeks(request=None):
     changes_overdue = list(changes.exclude(change_type__in=
                                            [CTYPES['issue'],
                                             CTYPES['two_issues'],
-                                            CTYPES['variant_add']]))
+                                            CTYPES['variant_add']])
+                           # a bulk change counts from its last work: it
+                           # may have been sent back or retracted
+                           .exclude(change_type=CTYPES['bulk'],
+                                    modified__gte=clearing_date))
     for c in changes_issue:
         # issue edits with more than two existing revisions cannot be
         # changes due to ongoing reservations (which have more time)
@@ -96,7 +100,18 @@ def clear_reservations(request=None, changes=None):
         if changeset is None:
             continue
         changed = False
-        if changeset.inline():
+        if changeset.change_type == CTYPES['bulk']:
+            # The list was made before this loop, and a bulk change counts
+            # from its last work: leave one worked on since then, as the
+            # locked row shows it at any isolation level.
+            clearing_date = timezone.now() - timedelta(
+                weeks=settings.RESERVE_ISSUE_WEEKS)
+            if changeset.modified >= clearing_date:
+                continue
+            # A bulk change is never submitted for its indexer: an old
+            # one is discarded, which frees its locks.
+            revision = None
+        elif changeset.inline():
             revision = changeset.inline_revision()
         elif changeset.issuerevisions.count() > 0:
             revision = changeset.issuerevisions.all()[0]
@@ -104,7 +119,7 @@ def clear_reservations(request=None, changes=None):
             raise NotImplementedError
 
         # old (forgotten) cover uploads stay unchanged and get discarded
-        if changeset.change_type != CTYPES['cover']:
+        if revision and changeset.change_type != CTYPES['cover']:
             revision.compare_changes()
             if revision.is_changed:
                 changed = True
@@ -139,10 +154,14 @@ def clear_reservations(request=None, changes=None):
                 changeset.submit(notes=notes)
             submitted_list.append(mark_safe(info_text))
         else:
+            if revision:
+                notes = ('This is an automatic discard of an unchanged '
+                         'edit which was reserved for 9 weeks')
+            else:
+                notes = ('This is an automatic discard of a bulk change '
+                         'which was not submitted in time.')
             if not SCRIPT_DEBUG:
-                changeset.discard(changeset.indexer, notes='This is an '
-                                  'automatic discard of an unchanged edit '
-                                  'which was reserved for 9 weeks')
+                changeset.discard(changeset.indexer, notes=notes)
             discarded_list.append(mark_safe(info_text))
     return render(request, 'oi/edit/clear_reservations.html',
                   {'submitted_list': submitted_list,
