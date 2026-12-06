@@ -80,7 +80,7 @@ class BasePublisher(GcdData):
 
 class Publisher(BasePublisher):
     class Meta:
-        ordering = ['name']
+        ordering = ['sort_name', 'year_began']
         app_label = 'gcd'
 
     # The name without its leading article, for the sorted lists of the
