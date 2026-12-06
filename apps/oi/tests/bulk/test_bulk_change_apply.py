@@ -10,7 +10,7 @@ from django.test import RequestFactory
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
-from apps.gcd.models import IndiciaPublisher, Issue, Series, Story
+from apps.gcd.models import IndiciaPublisher, Issue, Series
 from apps.indexer.views import ErrorWithMessage
 from apps.oi import bulk, states
 from apps.oi.models import (
@@ -112,7 +112,7 @@ def test_approval_refused_only_after_a_lock_conflict(client, selection,
                                                      monkeypatch, bulk_change,
                                                      any_approver):
     """Another database error of an approval stays a server error."""
-    changeset = bulk_change(selection[:1], IssueRevision, price='0.12 USD')
+    changeset = bulk_change(selection[:1], price='0.12 USD')
     changeset.submit()
     changeset.assign(any_approver)
     client.force_login(any_approver)
@@ -661,17 +661,21 @@ def test_manual_edits_are_refused(client, selection):
 
 @pytest.mark.django_db
 def test_manual_edits_of_sequences_and_series_are_refused(
-      client, selection, reserving_indexer, bulk_change, sequence_change,
-      approved_stories):
+      client, selection, reserving_indexer, bulk_change, any_added_story):
     """
     No route changes the sequences or the series of a bulk change by
-    hand, nor copies sequences into it.
+    hand, nor copies sequences into it.  The test puts the revisions of
+    a sequence and of a series in the change, as no operation does.
     """
-    changeset = sequence_change(approved_stories[:1], title='New')
-    story_revision = changeset.storyrevisions.get()
-    series_change = bulk_change([approved_stories[0].issue.series],
-                                SeriesRevision, notes='New')
-    series_revision = series_change.seriesrevisions.get()
+    changeset = bulk_change([any_added_story.issue])
+    revisions = []
+    for data_object, rev_class in ((any_added_story, StoryRevision),
+                                   (any_added_story.issue.series,
+                                    SeriesRevision)):
+        assert _get_revision_lock(data_object, changeset) is not None
+        revisions.append(rev_class.clone(data_object=data_object,
+                                         changeset=changeset))
+    story_revision, series_revision = revisions
     routes = _manual_sequence_edits(story_revision) + [
       ('get', reverse('move_series', kwargs={
         'series_revision_id': series_revision.id, 'publisher_id': 1}))]
@@ -686,7 +690,7 @@ def test_manual_edits_of_sequences_and_series_are_refused(
                                    kwargs={'id': story_revision.id}))
     assert REFUSED in response.content.decode()
     StoryRevision.objects.filter(id=story_revision.id).update(
-      story=approved_stories[0])
+      story=any_added_story)
 
     request = RequestFactory().post('/')
     request.user = reserving_indexer
@@ -695,7 +699,7 @@ def test_manual_edits_of_sequences_and_series_are_refused(
           request, {'issue_revision_id': changeset.issuerevisions.get().id},
           'key')
     story_revision.refresh_from_db()
-    assert story_revision.title == 'New'
+    assert story_revision.title == any_added_story.title
 
 
 @pytest.mark.django_db
@@ -1102,7 +1106,7 @@ def test_the_page_of_the_change_notes_a_key_date_outside_the_years(
 
     note = ('<br><br>Note: Indicia publisher "Held" used in 2023, after '
             'its last year 1950.')
-    news = [new for revision, name, fields in response.context['rows']
+    news = [new for revision, fields in response.context['rows']
             for field, old, new in fields if field == 'Key Date']
     assert len(news) == 3
     for new in news:
@@ -1297,8 +1301,8 @@ def _add_record(changeset, model, name, changed):
 def test_turned_off_counts_only_revisions_that_change_the_field(selection,
                                                                 bulk_change):
     """A revision that left the field as it was is no reason to refuse."""
-    changeset = bulk_change(selection[:1], IssueRevision, rating='Teen')
-    bulk_change(selection[1:2], IssueRevision, changeset=changeset)
+    changeset = bulk_change(selection[:1], rating='Teen')
+    bulk_change(selection[1:2], changeset=changeset)
     _add_record(changeset, Issue, 'rating', changed=1)
     Series.objects.filter(id=selection[0].series_id).update(has_rating=False)
 
@@ -1312,7 +1316,7 @@ def test_turned_off_counts_only_revisions_that_change_the_field(selection,
 @pytest.mark.django_db
 def test_flag_of_another_field_is_no_reason_to_refuse(selection, bulk_change):
     """Only the field of the operation counts, not the other flags."""
-    changeset = bulk_change(selection[:1], IssueRevision, rating='Teen')
+    changeset = bulk_change(selection[:1], rating='Teen')
     _add_record(changeset, Issue, 'rating', changed=1)
     Series.objects.filter(id=selection[0].series_id).update(has_isbn=False)
 
@@ -1320,28 +1324,9 @@ def test_flag_of_another_field_is_no_reason_to_refuse(selection, bulk_change):
 
 
 @pytest.mark.django_db
-def test_turned_off_without_flags(sequence_change, approved_stories):
-    """Objects whose fields no flag turns off give no message."""
-    sequences = sequence_change(approved_stories[:1], genre='Superhero')
-    _add_record(sequences, Story, 'genre', changed=1)
-
-    assert bulk.turned_off_messages(sequences) == []
-
-
-@pytest.mark.django_db
-def test_turned_off_of_a_change_without_revisions(any_indexer):
-    """A bulk change without revisions has no field turned off."""
-    changeset = Changeset.objects.create(indexer=any_indexer,
-                                         state=states.OPEN,
-                                         change_type=CTYPES['bulk'])
-
-    assert bulk.turned_off_messages(changeset) == []
-
-
-@pytest.mark.django_db
 def test_approval_locks_the_series_in_order(selection, bulk_change):
     """The series are locked, in id order, before their flags are read."""
-    changeset = bulk_change(selection[:1], IssueRevision, price='0.12 USD')
+    changeset = bulk_change(selection[:1], price='0.12 USD')
 
     with CaptureQueriesContext(connection) as queries:
         assert bulk.approval_refusal(changeset) is None
