@@ -110,7 +110,7 @@ CTYPES = {
     'universe': 36,
     'story_arc': 37,
     'story_arc_relation': 38,
-    'topic': 39
+    'topic': 40
 }
 
 CTYPES_INLINE = frozenset((CTYPES['publisher'],

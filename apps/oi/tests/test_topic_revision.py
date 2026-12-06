@@ -191,7 +191,7 @@ def test_topic_takes_its_name_from_the_official_keyword(keyword, name):
 
 def test_topic_is_registered_in_the_editing_flow():
     """The change type, the classes of the views and the Add route."""
-    assert CTYPES['topic'] == 39
+    assert CTYPES['topic'] == 40
     assert CTYPES['topic'] in CTYPES_INLINE
     assert REVISION_CLASSES['topic'] is TopicRevision
     assert DISPLAY_CLASSES['topic'] is Topic
