@@ -115,6 +115,7 @@ from apps.gcd.models.cover import CoverIssuePublisherTable, \
 from apps.gcd.forms import get_generic_select_form
 from apps.gcd.templatetags.display import sum_page_counts
 from apps.oi import states
+from apps.oi.forms.creator import MoveCreatorNameForm
 from apps.oi.models import IssueRevision, SeriesRevision, PublisherRevision, \
                            BrandGroupRevision, BrandRevision, CoverRevision, \
                            IndiciaPublisherRevision, ImageRevision, \
@@ -391,7 +392,9 @@ def show_creator(request, creator, preview=False):
             'other_names': other_names,
             'error_subject': creator,
             'preview': preview,
-            'studio_types': [2, 3]}
+            'studio_types': [2, 3],
+            # scripts of the modal that gives a name to another creator
+            'move_name_media': MoveCreatorNameForm(name=None).media}
     return render(request, 'gcd/details/tw_creator.html', vars)
 
 
