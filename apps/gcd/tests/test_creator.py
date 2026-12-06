@@ -24,45 +24,39 @@ def _house_name_credit(matching_name):
         is_sourced=False,
         credit_name='')
 
-    active_names = mock.MagicMock()
-    target_creator = mock.MagicMock()
-    official_name = SimpleNamespace(
-        name='Official House Name', creator=target_creator)
-    active_names.get.return_value = official_name
-    active_names.filter.return_value.first.return_value = matching_name
-    target_creator.active_names.return_value = active_names
+    # the names of the creator behind the house name, as
+    # relations_for_credit loads them with the relation
+    names = [SimpleNamespace(name='Official House Name',
+                             is_official_name=True)]
+    if matching_name:
+        names.append(matching_name)
+    relation = SimpleNamespace(
+        to_creator=SimpleNamespace(active_name_list=names))
 
-    relation_manager = mock.MagicMock()
-    relation_manager.filter.return_value.exists.return_value = True
-    relation_manager.get.return_value.to_creator = target_creator
-
-    return house_name, credit, relation_manager, active_names
+    return house_name, credit, relation
 
 
-def test_display_credit_queries_matching_house_name_once():
-    matching_name = SimpleNamespace(name='House Alias')
-    house_name, credit, relation_manager, active_names = \
-        _house_name_credit(matching_name)
+def test_display_credit_shows_matching_house_name():
+    matching_name = SimpleNamespace(name='House Alias',
+                                    is_official_name=False)
+    house_name, credit, relation = _house_name_credit(matching_name)
 
-    with mock.patch.object(
-      CreatorNameDetail, 'creator_relation',
-      new_callable=mock.PropertyMock, return_value=relation_manager):
+    with mock.patch.object(CreatorNameDetail, '_active_relation',
+                           return_value=relation) as active_relation:
         credit_text = house_name.display_credit(credit, url=False)
 
     assert credit_text == \
         'Credited Creator (under house name House Alias)'
-    active_names.filter.assert_called_once_with(name='House Alias')
+    active_relation.assert_called_once_with()
 
 
 def test_display_credit_keeps_official_house_name_without_match():
-    house_name, credit, relation_manager, active_names = \
-        _house_name_credit(None)
+    house_name, credit, relation = _house_name_credit(None)
 
-    with mock.patch.object(
-      CreatorNameDetail, 'creator_relation',
-      new_callable=mock.PropertyMock, return_value=relation_manager):
+    with mock.patch.object(CreatorNameDetail, '_active_relation',
+                           return_value=relation) as active_relation:
         credit_text = house_name.display_credit(credit, url=False)
 
     assert credit_text == \
         'Credited Creator (under house name Official House Name)'
-    active_names.filter.assert_called_once_with(name='House Alias')
+    active_relation.assert_called_once_with()
