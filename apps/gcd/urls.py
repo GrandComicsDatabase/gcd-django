@@ -799,9 +799,9 @@ urlpatterns = [
 
     # list covers marked for replacement
     path('covers_to_replace/',
-         gcd_views.details.covers_to_replace),
+         gcd_views.details.covers_to_replace, name='covers_to_replace'),
     path('covers_to_replace/with/<str:starts_with>/',
-         gcd_views.details.covers_to_replace),
+         gcd_views.details.covers_to_replace, name='covers_to_replace'),
 
     # calendar
     path('calendar/',
