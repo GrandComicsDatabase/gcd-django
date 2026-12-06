@@ -27,7 +27,8 @@ from .story import StoryType, STORY_TYPES, AD_TYPES, CreditType
 from .creator import CreatorNameDetail
 from .award import ReceivedAward
 from .datasource import ExternalLink
-from .support_tables import render_publisher, DailyChangesTable
+from .support_tables import render_publisher, DailyChangesTable, \
+                            TW_COLUMN_ALIGN_RIGHT
 
 from apps.gcd.svg_icons import delete_icon_in_button, edit_icon_in_button
 
@@ -342,7 +343,10 @@ class Issue(GcdData):
         if self.can_have_cover():
             if hasattr(self, 'active_covers_list'):
                 return self.active_covers_list
-            return self.cover_set.exclude(deleted=True)
+            # 'issue' first, so the covers of variants joined to these
+            # with | still come after them, as by the default ordering
+            return self.cover_set.exclude(deleted=True) \
+                                 .order_by('issue', 'position', 'id')
         else:
             return self.cover_set.none()
 
@@ -608,17 +612,22 @@ class Issue(GcdData):
             'show_issue',
             kwargs={'issue_id': self.id})
 
+    def _publisher_code_suffix(self):
+        """Format the type-1 publisher code only when exactly one is active."""
+        codes = getattr(self, '_series_detail_publisher_codes', None)
+        if codes is None:
+            codes = getattr(self, '_story_search_publisher_codes', None)
+        if codes is not None:
+            return "(%s)" % codes[0].number if len(codes) == 1 else ''
+
+        active_codes = self.active_code_numbers().filter(number_type__id=1)
+        if active_codes.count() == 1:
+            return "(%s)" % active_codes.get().number
+        return ''
+
     def _descriptor_addon(self, show_code=True):
         add_on = ''
-        code_number = ''
-        prefetched = getattr(self, '_story_search_publisher_codes', None)
-        if show_code and prefetched is not None:
-            if len(prefetched) == 1:
-                code_number = "(%s)" % prefetched[0].number
-        elif (show_code and self.active_code_numbers()
-              .filter(number_type__id=1).count() == 1):
-            code_number = "(%s)" % (self.active_code_numbers()
-                                    .get(number_type__id=1).number)
+        code_number = self._publisher_code_suffix() if show_code else ''
         if self.variant_name:
             add_on = "[%s]" % (self.variant_name)
         elif self.variant_of:
@@ -654,9 +663,9 @@ class Issue(GcdData):
     @property
     def issue_descriptor_series_status(self):
         issue_descriptor = self.issue_descriptor
-        if self.active_code_numbers().filter(number_type__id=1).count() == 1:
-            issue_descriptor += " (%s)" % (self.active_code_numbers()
-                                           .get(number_type__id=1).number)
+        code_number = self._publisher_code_suffix()
+        if code_number:
+            issue_descriptor += ' ' + code_number
         return issue_descriptor
 
     @property
@@ -1262,3 +1271,73 @@ class SeriesDetailsIssueTable(PublisherIssueTable):
     def render_page_count(self, record):
         from apps.gcd.templatetags.credits import show_page_count
         return show_page_count(record)
+
+
+def _aligned_page_count(page_count, uncertain=None):
+    """
+    Return a page count whose decimal point lines up in a right-aligned
+    column: invisible zeros fill it up to the three decimals a page count
+    can have, and an invisible " ?" stands in for a missing uncertain mark
+    where the column has such marks.
+    """
+    from apps.gcd.templatetags.credits import format_page_count
+    number = format_page_count(page_count)
+    if not number:
+        return '?' if uncertain else ''
+    _, point, decimals = number.partition('.')
+    hidden = ('' if point else '.') + '0' * (3 - len(decimals))
+    if uncertain is False:
+        hidden += ' ?'
+    shown = ' ?' if uncertain else ''
+    if not hidden:
+        return number + shown
+    return format_html('{}<span class="invisible">{}</span>{}', number,
+                       hidden, shown)
+
+
+class SeriesIndexStatusTable(tables.Table):
+    issue = tables.Column(accessor='number', order_by='sort_code',
+                          verbose_name='Issue')
+    page_count = tables.Column(verbose_name='Total Pages', empty_values=(),
+                               attrs={'td': {'class': TW_COLUMN_ALIGN_RIGHT}})
+    # the page sums of a variant are None: their render shows the default
+    indexed_pages = tables.Column(verbose_name='Indexed Pages',
+                                  empty_values=(),
+                                  attrs={'td': {'class':
+                                                TW_COLUMN_ALIGN_RIGHT}})
+    comic_pages = tables.Column(verbose_name='Comic Pages', empty_values=(),
+                                attrs={'td': {'class': TW_COLUMN_ALIGN_RIGHT}})
+    ad_pages = tables.Column(verbose_name='Ad Pages', empty_values=(),
+                             attrs={'td': {'class': TW_COLUMN_ALIGN_RIGHT}})
+    unknown_credits = tables.Column(verbose_name='"?" Credits',
+                                    attrs={'td': {'class':
+                                                  TW_COLUMN_ALIGN_RIGHT}})
+    cover_sequence = tables.BooleanColumn(verbose_name='Cover Sequence',
+                                          yesno='Yes,No', null=True)
+    cover_scan = tables.BooleanColumn(verbose_name='Cover Scan',
+                                      yesno='Yes,No', null=True)
+    other_scans = tables.Column(verbose_name='Other Scans')
+
+    render_issue = SeriesDetailsIssueTable.render_issue
+    value_issue = SeriesDetailsIssueTable.value_issue
+    value_page_count = SeriesDetailsIssueTable.render_page_count
+
+    def render_page_count(self, record):
+        return _aligned_page_count(record.page_count,
+                                   record.page_count_uncertain)
+
+    def render_indexed_pages(self, value):
+        if value is None:
+            # the default of the tables, in line with the units digits
+            return format_html('{}<span class="invisible">.000</span>',
+                               self.default)
+        return _aligned_page_count(value)
+
+    def value_indexed_pages(self, value):
+        from apps.gcd.templatetags.credits import format_page_count
+        if value is None:
+            return None
+        return format_page_count(value)
+
+    render_comic_pages = render_ad_pages = render_indexed_pages
+    value_comic_pages = value_ad_pages = value_indexed_pages

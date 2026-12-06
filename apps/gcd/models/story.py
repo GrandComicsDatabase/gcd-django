@@ -1163,6 +1163,9 @@ class Story(GcdData):
         return self.feature != '' or self.feature_name.count() > 0
 
     def has_reprints(self, notes=True, ignore=STORY_TYPES['preview']):
+        if '_public_reprint_count' in self.__dict__:
+            return ((notes and self.reprint_notes)
+                    or self._public_reprint_count > 0)
         if self.type_id not in [STORY_TYPES['preview'],
                                 STORY_TYPES['comics-form ad']]:
             ignore = AD_TYPES
@@ -1174,6 +1177,8 @@ class Story(GcdData):
                                     .count() > 0)
 
     def reprint_count(self):
+        if '_public_reprint_count' in self.__dict__:
+            return self._public_reprint_count
         if self.type_id not in [STORY_TYPES['preview'],
                                 STORY_TYPES['comics-form ad']]:
             ignore = AD_TYPES
@@ -1194,6 +1199,8 @@ class Story(GcdData):
         return self.awards.exclude(deleted=True)
 
     def process_appearing_characters(self):
+        if getattr(self, '_public_empty_character_panel', False):
+            return [], []
         return process_appearing_characters(self)
 
     def _show_characters(cls, story, css_style=True, bare_value=False):
