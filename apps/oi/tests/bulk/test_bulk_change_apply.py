@@ -665,17 +665,16 @@ def test_manual_edits_of_sequences_and_series_are_refused(
     """
     No route changes the sequences or the series of a bulk change by
     hand, nor copies sequences into it.  The test puts the revisions of
-    a sequence and of a series in the change, as no operation does.
+    a sequence and of a series in the change, as no operation does; only
+    the series is locked, as a bulk change locks only its objects.
     """
     changeset = bulk_change([any_added_story.issue])
-    revisions = []
-    for data_object, rev_class in ((any_added_story, StoryRevision),
-                                   (any_added_story.issue.series,
-                                    SeriesRevision)):
-        assert _get_revision_lock(data_object, changeset) is not None
-        revisions.append(rev_class.clone(data_object=data_object,
-                                         changeset=changeset))
-    story_revision, series_revision = revisions
+    series = any_added_story.issue.series
+    assert _get_revision_lock(series, changeset) is not None
+    series_revision = SeriesRevision.clone(data_object=series,
+                                           changeset=changeset)
+    story_revision = StoryRevision.clone(data_object=any_added_story,
+                                         changeset=changeset)
     routes = _manual_sequence_edits(story_revision) + [
       ('get', reverse('move_series', kwargs={
         'series_revision_id': series_revision.id, 'publisher_id': 1}))]
