@@ -2806,7 +2806,7 @@ class PublisherRevision(PublisherRevisionBase):
     def _imps_for(self, field_name):
         # We don't actually ever change parent and is_master since imprint
         # objects are hidden from direct access by the indexer.
-        if field_name == 'country':
+        if field_name in ['country', 'leading_article']:
             return 1
         return PublisherRevisionBase._imps_for(self, field_name)
 
