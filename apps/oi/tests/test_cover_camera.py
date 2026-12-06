@@ -62,3 +62,22 @@ def test_no_camera_outside_beta(client, any_indexer, any_added_issue):
     assert 'data-image-upload' in html
     assert 'data-camera' not in html
     assert 'cover_camera' not in html
+
+
+@pytest.mark.django_db
+@override_settings(BETA=True)
+def test_camera_modal_is_a_named_dialog(client, any_indexer,
+                                        any_added_issue):
+    """Assistive technology announces the modal as a dialog named by its
+    heading."""
+    html = _upload_page(client, any_indexer, any_added_issue)
+
+    modal = html[html.index('<template id="cover_camera">'):]
+    modal = modal[:modal.index('</template>')]
+    box = re.search(r'<div id="modal"[^>]*>', modal)
+    assert box
+    assert 'role="dialog"' in box.group(0)
+    name = re.search(r'aria-labelledby="([^"]+)"', box.group(0))
+    assert name
+    assert re.search(r'<h2 id="%s"[^>]*>\s*Photo of the cover' %
+                     name.group(1), modal)
