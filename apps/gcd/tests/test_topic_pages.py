@@ -26,8 +26,9 @@ from apps.gcd.models import (Character, CharacterNameDetail, Group, Issue,
                              Topic, TopicNameDetail, TopicQuestion,
                              TopicType)
 from apps.gcd.models.story import STORY_TYPES
-from apps.oi.tests.test_topic_revision import (_approve, _approved_topic,
-                                               _data, _keywords, _make_user,
+from apps.oi.tests.test_topic_revision import (PREFIX, _approve,
+                                               _approved_topic, _data,
+                                               _keywords, _make_user,
                                                _propose)
 from apps.oi.views import _do_reserve
 from apps.stddata.models import Country, Language
@@ -542,6 +543,44 @@ def test_keyword_menus_open_on_add_and_edit(client, indexers):
     assert len(edit_menus) == 2
     assert [menu for menu in add_menus + edit_menus
             if 'select2' in menu] == []
+
+
+def _name_row_classes(content):
+    """Return the class names of each row of the names, by the number of
+    its form."""
+    rows = {}
+    for row in content.split('<tr class="')[1:]:
+        match = re.search(r'name="%s-(\d+)-keyword"' % PREFIX, row)
+        if match:
+            rows[int(match.group(1))] = row[:row.index('"')].split()
+    return rows
+
+
+def test_add_page_back_with_an_error_hides_the_empty_name_row(client,
+                                                               indexers):
+    """Add Topic opens with its empty row hidden, the one Add Another
+    copies; when the page comes back with an error, the rows sent with a
+    keyword are shown and the empty row stays hidden."""
+    author, editor = indexers
+    kree = _topic_names('Kree', 1)
+    _approved_topic(client, author, editor, kree)
+    data = _data(_topic_names('Cave', 1) + kree)
+    # the empty row the page opened with, then the row of Add Another
+    for field in ('keyword', 'language'):
+        data['%s-2-%s' % (PREFIX, field)] = data['%s-1-%s' % (PREFIX, field)]
+        data['%s-1-%s' % (PREFIX, field)] = ''
+    data['%s-TOTAL_FORMS' % PREFIX] = '3'
+    client.force_login(author)
+
+    response = client.post(reverse('add_topic'), data)
+
+    content = response.content.decode()
+    rows = _name_row_classes(content)
+    assert response.status_code == 200
+    assert 'is already a name of the topic' in content
+    assert sorted(rows) == [0, 1, 2]
+    assert 'hidden' in rows[1]
+    assert 'hidden' not in rows[0] + rows[2]
 
 
 def test_queue_preview_and_compare_with_1_and_10_names(client, indexers):
