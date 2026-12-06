@@ -55,6 +55,7 @@
             <li><a href='{% url "series_creators" series_id=series.id %}'>Creator List</a></li>
             <li><a href='{% url "series_creator_names" series_id=series.id %}'>Creator Name List</a></li>
             <li><a href='{% url "series_characters" series_id=series.id %}'>Character List</a></li>
+            <li><a href='{% url "series_reprints_in_language" series_id=series.id %}'>Reprints in a Language</a></li>
   {% if series.issues_to_migrate.count %}
             <li><a href='{% url "series_migrate" series_id=series.id %}'>{{ series.issues_to_migrate.count }} issues</a> with content to migrate.</li>
   {% endif %}
