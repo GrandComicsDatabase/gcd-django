@@ -8,8 +8,11 @@ import pytest
 from dal import autocomplete
 from django.forms import ValidationError
 
+from apps.gcd.models import ALSO_KNOWN_AS_TRACKING, Issue
 from apps.oi.forms import get_revision_form
-from apps.oi.forms.series import SeriesRevisionForm
+from apps.oi.forms.series import (
+    SeriesRevisionForm, get_series_bond_revision_form)
+from apps.oi.models import SeriesBondRevision
 from apps.oi.forms.story import (
     StoryCharacterRevisionForm, StoryCreditRevisionForm,
     StoryGroupRevisionForm, StoryRevisionForm)
@@ -156,3 +159,40 @@ def test_series_edit_form_keeps_the_excluded_fields_of_the_base_form():
         assert 'format' not in form_class.base_fields
 
     assert SeriesRevisionForm.Meta.exclude == excluded
+
+
+@pytest.mark.django_db
+def test_series_bond_type_menu_offers_also_known_as():
+    """ The migration adds the type and the Bond type menu offers it. """
+    form = get_series_bond_revision_form()()
+
+    bond_type = form.fields['bond_type'].queryset.get(
+        id=ALSO_KNOWN_AS_TRACKING)
+    assert bond_type.name == 'issue_also_known_as'
+    assert '<option value="%d">%s</option>' % (
+        ALSO_KNOWN_AS_TRACKING, bond_type.description) in str(form)
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('bond_type_id, with_issue, valid', [
+    (ALSO_KNOWN_AS_TRACKING, False, False),
+    (ALSO_KNOWN_AS_TRACKING, True, True),
+    (1, False, True)])
+def test_series_bond_form_also_known_as_needs_a_target_issue(
+        series_bond_add_values, any_adding_changeset, bond_type_id,
+        with_issue, valid):
+    """ Only the also known as type needs a target issue. """
+    target = series_bond_add_values['target']
+    revision = SeriesBondRevision(changeset=any_adding_changeset,
+                                  origin=series_bond_add_values['origin'],
+                                  target=target)
+    if with_issue:
+        revision.target_issue = Issue.objects.create(
+            series=target, number='1', sort_code=1)
+    form = get_series_bond_revision_form(revision)(
+        {'bond_type': bond_type_id, 'notes': ''}, instance=revision)
+
+    assert form.is_valid() is valid
+    if not valid:
+        assert form.non_field_errors()[0].startswith(
+            'This bond type needs an issue, not a series,')

@@ -4,8 +4,10 @@
 import pytest
 import mock
 
-from apps.gcd.models import Publisher, Series, Issue
-from apps.oi.models import Changeset, Revision, SeriesRevision, IssueRevision
+from apps.gcd.models import (
+    Publisher, Series, Issue, ALSO_KNOWN_AS_TRACKING)
+from apps.oi.models import (
+    Changeset, Revision, SeriesRevision, IssueRevision, SeriesBondRevision)
 from apps.stddata.models import Country, Language
 
 CSTATS = 'apps.stats.models.CountStats'
@@ -427,3 +429,26 @@ def test_handle_dependents_no_singleton():
             sr = SeriesRevision()
             sr._handle_dependents({'to is_singleton': False})
             assert ir_class_mock.called is False
+
+
+@pytest.mark.parametrize('bond_type_id, origin, target, target_label', [
+    (ALSO_KNOWN_AS_TRACKING, 'Origin (1990 series) after #13',
+     'Target (2001 series) #1', 'also has the issue'),
+    (1, 'Origin (1990 series) is from #13 on', 'Target (2001 series) with #1',
+     'continued at')])
+def test_series_bond_sentence(bond_type_id, origin, target, target_label):
+    """
+    The changeset page reads an also known as bond as an issue of the
+    origin series; other types keep the numbering sentence.
+    """
+    origin_series = Series(name='Origin', year_began=1990)
+    target_series = Series(name='Target', year_began=2001)
+    revision = SeriesBondRevision(
+        origin=origin_series, target=target_series,
+        origin_issue=Issue(series=origin_series, number='13'),
+        target_issue=Issue(series=target_series, number='1'),
+        bond_type_id=bond_type_id)
+
+    assert revision.bond_sentence() == {
+        'origin_label': 'The numbering of', 'origin': origin,
+        'target_label': target_label, 'target': target}

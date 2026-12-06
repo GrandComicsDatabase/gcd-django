@@ -10,14 +10,17 @@ from django.template.base import VariableNode
 from django.template.defaulttags import ForNode, IfNode
 from django.template.loader import get_template, render_to_string
 from django.urls import reverse
+from django.db import connection
 from django.test import RequestFactory, override_settings
+from django.test.utils import CaptureQueriesContext
 from markdownx.utils import markdownify
 
 from apps.gcd.markdown_extension import render_markdown
 from apps.stddata.models import Country, Language
 from apps.gcd.models import (
     Character, CharacterNameDetail, Group, GroupMembership, GroupNameDetail,
-    Issue, Publisher, Reprint, Series, Story, StoryType)
+    Issue, Publisher, Reprint, Series, SeriesBond, Story, StoryType,
+    ALSO_KNOWN_AS_TRACKING)
 from apps.gcd.models.character import GroupMembershipType
 from apps.gcd.models.story import character_notes
 from apps.gcd.templatetags.credits import (
@@ -469,6 +472,71 @@ def test_bond_notes_remain_plain_in_tracking():
     assert SOURCE + '&lt;b&gt;x&lt;/b&gt;' in rendered
     assert '<strong>Membership note</strong>' not in rendered
     assert '</dd></dl>' in rendered
+
+
+def _tracking_series(publisher, name, numbers):
+    """ A series with issues of these numbers and its first and last. """
+    series = Series.objects.create(
+        name=name, publisher=publisher, country=publisher.country,
+        language=Language.objects.get(code='en'), year_began=2020)
+    for sort_code, number in enumerate(numbers):
+        Issue.objects.create(series=series, number=number,
+                             sort_code=sort_code)
+    series.set_first_last_issues()
+    return series
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('origin_number, after', [
+    (None, ''), ('13', ', after #13'), ('20', '')])
+def test_tracking_lines_of_an_also_known_as_bond(origin_number, after):
+    """
+    The target series names its issue and the origin series; the origin
+    series names the issue, after the origin issue unless it is the last.
+    """
+    publisher = Publisher.objects.create(
+        name='Example', country=Country.objects.get(code='us'))
+    origin = _tracking_series(publisher, 'Origin', ['13', '20'])
+    target = _tracking_series(publisher, 'Target', ['1'])
+    issue = target.first_issue
+    SeriesBond.objects.create(
+        origin=origin, target=target, target_issue=issue,
+        origin_issue=origin.issue_set.filter(number=origin_number).first(),
+        bond_type_id=ALSO_KNOWN_AS_TRACKING)
+
+    assert show_series_tracking(target) == (
+        '<li> #1 is also known as an issue of %s' %
+        origin.full_name_with_link())
+    assert show_series_tracking(origin) == (
+        '<li> %s is also known as an issue of this series%s' % (
+            issue.full_name_with_link(), after))
+
+
+@pytest.mark.django_db
+def test_tracking_queries_do_not_grow_with_also_known_as_bonds():
+    """
+    One bond or three: the Tracking boxes of the series of the issues and
+    of the series they are also known in take as many queries.
+    """
+    publisher = Publisher.objects.create(
+        name='Example', country=Country.objects.get(code='us'))
+    origin = _tracking_series(publisher, 'Origin', ['13', '20'])
+    target = _tracking_series(publisher, 'Target', ['1', '2', '3'])
+    counts = []
+    for number in ('1', '2', '3'):
+        SeriesBond.objects.create(
+            origin=origin, target=target,
+            target_issue=target.issue_set.get(number=number),
+            origin_issue=origin.issue_set.get(number='13'),
+            bond_type_id=ALSO_KNOWN_AS_TRACKING)
+        series = (Series.objects.get(id=origin.id),
+                  Series.objects.get(id=target.id))
+        with CaptureQueriesContext(connection) as queries:
+            for one in series:
+                show_series_tracking(one)
+        counts.append(len(queries))
+
+    assert counts[0] == counts[2]
 
 
 def test_review_preview_preserves_markdown_source():

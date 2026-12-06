@@ -10,8 +10,10 @@ from django.db import connection
 from django.db.models import QuerySet
 from django.db.models.signals import post_init
 from django.test.utils import CaptureQueriesContext
+from django.urls import reverse
 
-from apps.gcd.models import Series, Issue, Cover
+from apps.gcd.models import (
+    Series, Issue, Cover, SeriesBond, ALSO_KNOWN_AS_TRACKING)
 from apps.gcd.models.issue import INDEXED
 from apps.gcd.models.story import STORY_TYPES
 
@@ -657,3 +659,55 @@ def test_prev_next_issue_reads_only_the_two_neighbours(seeded_series):
     assert (prev_issue.sort_code, next_issue.sort_code) == (119, 121)
     assert len(queries) == 2
     assert len(built) == 2
+
+
+def _origin_series(series, name):
+    """ Another series of the publisher of the series. """
+    return Series.objects.create(
+      name=name, sort_name=name, year_began=2024,
+      publisher=series.publisher, country=series.country,
+      language=series.language, is_comics_publication=True)
+
+
+def _bond(issue, origin, bond_type_id=ALSO_KNOWN_AS_TRACKING):
+    """ A bond from the origin series to the issue as its target issue. """
+    return SeriesBond.objects.create(
+      origin=origin, target=issue.series, target_issue=issue,
+      bond_type_id=bond_type_id)
+
+
+def test_also_known_as_names_the_origin_series(seeded_series):
+    """ One line per also known as bond, none for other bond types. """
+    issue = _add_issue(seeded_series, 100)
+    origin = _origin_series(seeded_series, 'Origin Series')
+    _bond(issue, origin)
+    _bond(issue, _origin_series(seeded_series, 'Continued'), 1)
+
+    assert issue.also_known_as() == [
+      'This issue is also known as an issue of %s.' %
+      origin.full_name_with_link()]
+
+
+def test_issue_page_also_known_as_lines_in_constant_queries(seeded_series,
+                                                            client):
+    """
+    The issue page shows a line with the series link for each also known
+    as bond, with the same number of queries for one bond or three.
+    """
+    issue = _add_issue(seeded_series, 100)
+    url = reverse('show_issue', kwargs={'issue_id': issue.id})
+    origins = []
+    counts = []
+    for name in ('First Origin', 'Second Origin', 'Third Origin'):
+        origins.append(_origin_series(seeded_series, name))
+        _bond(issue, origins[-1])
+        client.get(url)
+        with CaptureQueriesContext(connection) as queries:
+            response = client.get(url)
+        counts.append(len(queries))
+
+    page = response.content.decode()
+    for origin in origins:
+        assert 'This issue is also known as an issue of %s.' % (
+          origin.full_name_with_link()) in page
+    assert counts[0] == counts[1] == counts[2]
