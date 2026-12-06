@@ -10,14 +10,17 @@ one, which Add Another copies with its Remove Above: it stays hidden
 (hideLastAddForm of jquery.formset.js), so the block shows only Add
 Another until a name is added. The hidden row is posted empty and is no
 name. A page that comes back with an error shows the rows sent with a
-keyword; a new row sent empty stays hidden.
+keyword; a new row sent empty stays hidden, by the hidden attribute with
+the class [&[hidden]]:hidden, since the display of the rows of an editing
+table outranks the class hidden. Add Another removes the attribute from
+the row it copies.
 {% endcomment %}
 {% for form in formset.forms|slice:"1:" %}
 <tr class="{% cycle 'row2' 'row1' %} formset_row-{{ formset.prefix }}
-           {% if form.no_delete %}no_delete{% endif %}
-           {% if formset.is_bound and not form.instance.pk %}
-             {% if not form.has_changed %}hidden{% endif %}
-           {% endif %}">
+           {% if form.no_delete %}no_delete{% endif %} [&[hidden]]:hidden"
+    {% if formset.is_bound and not form.instance.pk %}
+      {% if not form.has_changed %}hidden{% endif %}
+    {% endif %}>
   <td colspan="2">
     <hr>
     <table class="editing w-full">
@@ -49,6 +52,7 @@ keyword; a new row sent empty stays hidden.
     hideLastAddForm: true,
     {% endif %}
     added: function (row) {
+      row.removeAttr('hidden');
       row.find('input[type=checkbox]').change();
       htmx.process(document.body);
     },
