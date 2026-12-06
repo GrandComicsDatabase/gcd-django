@@ -47,9 +47,13 @@ GCD :: Cover upload for {{ issue.series.name }} {{ issue.display_number }}
     {{ form.non_field_errors }}
     <div class="grid gap-4 md:grid-cols-5 md:gap-y-0">
     <section class="min-w-0 rounded-xl border border-gray-200 bg-white shadow-sm transition md:col-span-2 md:row-span-2 md:grid md:grid-rows-subgrid" data-dragging="ring-2 ring-blue-500 bg-blue-50">
-      <div class="border-b border-gray-200 px-4 py-3">
-        <h2 class="text-gray-900">Cover image</h2>
-        <p class="text-gray-600">A scan of the printed cover.</p>
+      <div class="flex items-center justify-between gap-3 border-b
+                  border-gray-200 px-4 py-3">
+        <div>
+          <h2 class="text-gray-900">Cover image</h2>
+          <p class="text-gray-600">A scan of the printed cover.</p>
+        </div>
+        {% include "oi/bits/cover_camera.html" with field=form.scan %}
       </div>
       <div class="p-4">
         {{ form.scan.errors }}
