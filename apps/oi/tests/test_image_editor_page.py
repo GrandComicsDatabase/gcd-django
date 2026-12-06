@@ -38,7 +38,8 @@ def test_cover_pages_have_editor_under_beta(client, any_indexer,
     url = _cover_urls(any_added_issue)[page]
     client.force_login(any_indexer)
 
-    with override_settings(BETA=True):
+    # Uncompressed, the page names the scripts whatever settings_local says.
+    with override_settings(BETA=True, COMPRESS_ENABLED=False):
         response = client.get(url)
 
     assert response.status_code == 200
