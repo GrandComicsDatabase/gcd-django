@@ -22,7 +22,8 @@ from .feature import (Feature, FeatureLogo, FeatureType, FeatureRelation,
 from .character import (Character, CharacterNameDetail, CharacterRelationType,
                         CharacterRelation, Group, GroupNameDetail,
                         GroupRelation, GroupRelationType, GroupMembership,
-                        GroupMembershipType, Universe, Multiverse)
+                        GroupMembershipType, Universe, Multiverse,
+                        TopicQuestion, TopicType, Topic, TopicNameDetail)
 from .cover import Cover
 from .reprint import Reprint
 from .seriesbond import SeriesBondType, SeriesBond, BOND_TRACKING, \

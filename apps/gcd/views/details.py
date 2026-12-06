@@ -23,7 +23,7 @@ from django.contrib.auth.models import User
 from django.contrib.contenttypes.models import ContentType
 from django.template.defaultfilters import pluralize
 from django.views.decorators.clickjacking import xframe_options_sameorigin
-from django.utils.html import format_html
+from django.utils.html import format_html, format_html_join
 from django.utils.safestring import mark_safe
 
 from django_tables2 import RequestConfig
@@ -57,7 +57,8 @@ from apps.gcd.models import Publisher, Series, Issue, StoryType, Image, \
                             GroupNameDetail, Universe, Multiverse, \
                             IssueCredit, \
                             StoryCredit, StoryArc, StoryArcRelation, \
-                            CharacterRelation, GroupRelation, GroupMembership
+                            CharacterRelation, GroupRelation, \
+                            GroupMembership, Topic, TopicNameDetail
 from apps.gcd.models.creator import GenericCreatorTable, \
                                     GenericCreatorNameTable, \
                                     CreatorPortraitTable, \
@@ -2808,6 +2809,9 @@ class KeywordTable(tables.Table):
 def keyword(request, keyword, model_name=''):
     """
     Display the objects associated to a keyword.
+
+    Above the list, a line "Topic:" with a link to each topic that has
+    the keyword as a name (_keyword_page_topics).
     """
     if 'content_type' in request.GET:
         table_types = ContentType.objects.get_for_models(
@@ -2878,9 +2882,291 @@ def keyword(request, keyword, model_name=''):
                }
     if filter:
         context['filter'] = filter
+    keyword_topics = _keyword_page_topics(keyword)
+    if keyword_topics:
+        context['result_disclaimer'] = keyword_topics
 
     return generic_sortable_list(request, objs, table,
                                  'gcd/search/tw_list_sortable.html', context)
+
+
+def _keyword_page_topics(keyword):
+    """
+    Returns the lines "Topic:" that the page of a keyword (keyword) shows
+    above its records, or '' without a topic.
+
+    Each topic that is not deleted and has an active name with the text of
+    the keyword gets one line with a link to its page, once, in the order
+    of the keywords. The page of a keyword goes by its text, and a text
+    can be several keywords (Batcave and batcave). One query.
+    """
+    names = TopicNameDetail.objects.filter(
+      keyword__name=keyword, deleted=False, topic__deleted=False)
+    names = names.select_related('topic').order_by('keyword_id', 'id')
+    topics = []
+    for name in names:
+        if name.topic not in topics:
+            topics.append(name.topic)
+    return format_html_join(
+      '', '<div class="mt-1"><span class="font-bold">Topic:</span> '
+      '<a href="{}">{}</a></div>',
+      ((topic.get_absolute_url(), topic) for topic in topics))
+
+
+def topic(request, topic_id):
+    """
+    Display the details page for a Topic.
+    """
+    topic = get_gcd_object(Topic, topic_id)
+    return show_topic(request, topic)
+
+
+def _topic_keywords(names):
+    """
+    Returns each keyword of the names once, in the order of the names, for
+    the row Names of the topic page (show_topic).
+
+    A keyword can be a name of a topic in several languages, with one name
+    for each language (jul: Danish, Norwegian, Swedish); the page shows it
+    once. Two keywords with the same text stay two keywords.
+    """
+    keywords = {}
+    for name in names:
+        keywords.setdefault(name.keyword_id, name.keyword)
+    return list(keywords.values())
+
+
+def _topic_official_name(names, keywords):
+    """
+    Returns the keyword of the official name, or None, and the other
+    keywords, for the row Names of the topic page (show_topic), which
+    starts with the official name.
+
+    keywords are those of the active names, each once (_topic_keywords).
+    The official name is the keyword of the name checked as official in
+    any of its languages, so that a keyword is shown once.
+    """
+    official_ids = {name.keyword_id for name in names
+                    if name.is_official_name}
+    official_name = next((keyword for keyword in keywords
+                          if keyword.id in official_ids), None)
+    return official_name, [keyword for keyword in keywords
+                           if keyword is not official_name]
+
+
+def _names_languages(keywords):
+    """
+    Returns the languages of use of the keywords, by the id of each
+    keyword, shown in brackets after each name of the topic page
+    (show_topic).
+
+    The languages are those of the series in which the keyword tags stories
+    of the core types, most stories first and then by name. A keyword
+    without such stories has no entry. One grouped query, whatever the
+    number of keywords.
+    """
+    language = 'issue__series__language__name'
+    counts = Story.objects.filter(
+      keywords__id__in={keyword.id for keyword in keywords},
+      type__id__in=CORE_TYPES, deleted=False)
+    counts = counts.values_list('keywords__id', language).annotate(
+      stories=Count('id', distinct=True)).order_by('keywords__id',
+                                                   '-stories', language)
+    languages = {}
+    for keyword_id, name, stories in counts:
+        languages.setdefault(keyword_id, []).append(name)
+    return languages
+
+
+def _tagged_query(topic):
+    """
+    Returns the lookups of the records not deleted and tagged with an
+    active name of the topic: the characters and the groups of its lists
+    of the tagged characters and groups, and the stories of its Sequences
+    List (_topic_sequences_query).
+
+    Every name tags the records, and the language of a name does not
+    filter them. A record with two names of the topic, Batcave and
+    Bat-Cave, comes twice through the names, so the lists are distinct.
+    """
+    return {'keywords__topic_names__topic': topic,
+            'keywords__topic_names__deleted': False,
+            'deleted': False}
+
+
+def _topic_sequences_query(topic):
+    """
+    Returns the sequences of all types tagged with the topic, the rows of
+    its Sequences List before its filters; with the core types, the
+    stories of the Number of Stories of the topic page.
+
+    The tagged stories are chosen by their ids only, in a subquery, so
+    that a story with two names of the topic comes once without a
+    DISTINCT on all the columns of the stories: the list, its count and
+    the Number of Stories stay fast for a topic with many stories.
+    """
+    tagged_ids = Story.objects.filter(**_tagged_query(topic)).values('id')
+    return Story.objects.filter(id__in=tagged_ids)
+
+
+def _topic_tagged_characters_query(topic, group=False):
+    """
+    Returns the characters, with group the groups, tagged with the topic:
+    the rows of its lists of the tagged characters and groups, which the
+    topic page counts in its rows Number of Tagged Characters and Number
+    of Tagged Groups. A character with two names of the topic comes once.
+    """
+    model = Group if group else Character
+    return model.objects.filter(**_tagged_query(topic)).distinct()
+
+
+# the lookups of the core types in the url of the Sequences List of a
+# topic, so that the Number of Stories leads to the stories it counts
+CORE_TYPES_QUERY = urlencode([('story_type', story_type)
+                              for story_type in CORE_TYPES])
+
+
+def show_topic(request, topic):
+    """
+    Display a topic with its names and the numbers of its tagged stories,
+    characters and groups, each linked to its list.
+
+    The header is the name saved in the topic. The row Names starts with
+    the official name, followed by the other names in the order of their
+    keywords, each linked to the page of its keyword and followed by its
+    languages of use in brackets (_names_languages). The
+    Number of Stories counts the tagged stories of the core types and
+    leads to the Sequences List filtered by these types; the Number of
+    Tagged Characters and the Number of Tagged Groups lead to their lists.
+
+    The queries do not grow with the names: one for the names, one for
+    their languages and one for each number.
+    """
+    names = list(topic.active_names().select_related('keyword')
+                                     .order_by('keyword__name', 'keyword_id',
+                                               'id'))
+    official_name, name_keywords = _topic_official_name(
+      names, _topic_keywords(names))
+    if official_name:
+        name_keywords.insert(0, official_name)
+    languages = _names_languages(name_keywords)
+    name_links = ((urlresolvers.reverse('show_keyword',
+                                        kwargs={'keyword': keyword.name}),
+                   keyword.name,
+                   ' (%s)' % ', '.join(languages[keyword.id])
+                   if keyword.id in languages else '')
+                  for keyword in name_keywords)
+    context = {
+      'topic': topic,
+      'topic_names': format_html_join(', ', '<a href="{}">{}</a>{}',
+                                      name_links),
+      'story_count': _topic_sequences_query(topic).filter(
+        type__id__in=CORE_TYPES).count(),
+      'stories_url': '%s?%s' % (
+        urlresolvers.reverse('topic_sequences',
+                             kwargs={'topic_id': topic.id}),
+        CORE_TYPES_QUERY),
+      'tagged_character_count': _topic_tagged_characters_query(
+        topic).count(),
+      'tagged_group_count': _topic_tagged_characters_query(
+        topic, group=True).count(),
+      'error_subject': '%s' % topic}
+    return render(request, 'gcd/details/tw_topic.html', context)
+
+
+def topic_tagged_characters(request, topic_id, group=False):
+    """
+    Lists the characters, with group the groups, tagged with the topic, as
+    the page of a keyword lists the characters or the groups with the
+    keyword (keyword), with its table: the list of the Number of Tagged
+    Characters or of the Number of Tagged Groups of the topic page.
+    """
+    topic = get_gcd_object(Topic, topic_id)
+    # each row shows the language of the character
+    objs = _topic_tagged_characters_query(topic, group=group)\
+        .select_related('language')
+    if group:
+        object_type = 'group'
+    else:
+        object_type = 'character'
+    context = {
+        'item_name': object_type,
+        'plural_suffix': 's',
+        'heading': 'tagged %s' % topic
+    }
+    template = 'gcd/search/tw_list_sortable.html'
+    table = CharacterTable(objs,
+                           template_name=TW_SORT_TABLE_TEMPLATE,
+                           order_by=('name'), group=group)
+    return generic_sortable_list(request, objs, table, template, context)
+
+
+class TopicStoryTable(StoryTable):
+    """
+    The sequences of the Sequences List of a topic, with the column Story
+    Arc after those of StoryTable, as MatchedSearchStoryTable adds its
+    column: a crossover tagged with a keyword shows which of its stories
+    are not in the story arc. Each story arc of the sequence is linked to
+    its page (Story.show_story_arc). The story arcs are many to many, so
+    the column is not sortable.
+    """
+    # without a Meta of its own, which would put a field of the model
+    # first, the column follows those of StoryTable
+    story_arc = tables.Column(accessor='id', orderable=False,
+                              verbose_name='Story Arc')
+
+    def render_story_arc(self, record):
+        """
+        Returns the story arcs of the sequence, each linked to its page.
+        """
+        return record.show_story_arc()
+
+    def value_story_arc(self, record):
+        """
+        Returns the names of the story arcs of the sequence, for the
+        export.
+        """
+        return record.show_story_arc_as_text()
+
+
+def topic_sequences(request, topic_id):
+    """
+    Lists the sequences of all types tagged with the topic: the list of
+    the Number of Stories of the topic page, which leads here filtered by
+    the core types.
+
+    Each sequence has its story arcs (TopicStoryTable). The queries do not
+    grow with the rows of the page.
+    """
+    topic = get_gcd_object(Topic, topic_id)
+    # the rows show the type and the feature of the sequence, the
+    # publisher with its country and the publisher code of the issue: all
+    # read for the rows of the page at once, as the story search reads
+    # them (HaystackStoryTable)
+    publisher_codes = PublisherCodeNumber.objects.filter(
+      number_type_id=1, deleted=False).only('issue_id', 'number')
+    stories = _topic_sequences_query(topic)
+    stories = stories.select_related('type',
+                                     'issue__series__publisher__country')\
+                     .prefetch_related(
+                       'story_arc', 'feature_name',
+                       Prefetch('issue__code_number',
+                                queryset=publisher_codes,
+                                to_attr='_story_search_publisher_codes'))
+    filter, stories = filter_sequences(request, stories)
+
+    context = {
+        'item_name': 'sequence',
+        'plural_suffix': 's',
+        'heading': 'tagged %s' % topic,
+        'filter_form': filter.form,
+    }
+    template = 'gcd/search/tw_list_sortable.html'
+    table = TopicStoryTable(stories,
+                            attrs={'class': 'sortable_listing'},
+                            template_name=TW_SORT_TABLE_TEMPLATE,
+                            order_by=('publication_date'))
+    return generic_sortable_list(request, stories, table, template, context)
 
 
 def change_history(request, model_name, id):
