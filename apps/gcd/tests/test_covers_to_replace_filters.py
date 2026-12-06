@@ -10,7 +10,7 @@ kept by the letter links and the page links.
 
 import html
 import re
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import parse_qs, urljoin, urlsplit
 
 import pytest
 from django.db import connection
@@ -97,10 +97,13 @@ def _choice(field, value):
     return 'name="%s" value="%d"' % (field, value.id)
 
 
-def _hrefs(page, pattern):
-    """The links of the page whose path matches `pattern`, unescaped."""
-    links = [html.unescape(href) for href in re.findall(r'href="([^"]*)"',
-                                                        page)]
+def _hrefs(page, pattern, base=''):
+    """
+    The links of the page whose path matches `pattern`, unescaped and
+    resolved against `base`, the URL of the page, as a browser does.
+    """
+    links = [urljoin(base, html.unescape(href))
+             for href in re.findall(r'href="([^"]*)"', page)]
     return [link for link in links
             if re.fullmatch(pattern, urlsplit(link).path)]
 
@@ -208,7 +211,7 @@ def test_page_links_keep_the_filter(client, places):
     country = places['1']['country'].id
     page = _get(client, PAGE, {'country': country})[1]
     assert _count(page) == 51
-    links = [link for link in _hrefs(page, PAGE)
+    links = [link for link in _hrefs(page, PAGE, base=PAGE)
              if parse_qs(urlsplit(link).query).get('page') == ['2']]
     assert links
     for link in links:
