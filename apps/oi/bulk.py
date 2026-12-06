@@ -2363,6 +2363,14 @@ def _later_rows(data_object, unit):
     return rows
 
 
+class _RevertRow(SimpleNamespace):
+    """The object of a row of a revert, in place of its revision."""
+
+    def __str__(self):
+        """Return the name of the object, as its revision gives it."""
+        return str(self.source)
+
+
 def revert_plan(changeset, user):
     """
     Return what a revert of the approved bulk change changeset would do
@@ -2416,8 +2424,7 @@ def revert_plan(changeset, user):
                                              result.message))
         if fields:
             plan['objects'] += 1
-            plan['rows'].append((SimpleNamespace(source=data_object),
-                                 str(data_object), fields))
+            plan['rows'].append((_RevertRow(source=data_object), fields))
     plan['others'] = plan['total'] - plan['values']
     plan['part'] = _part_of_change(plan['values'], plan['total'],
                                    _revert_labels(name, names))
