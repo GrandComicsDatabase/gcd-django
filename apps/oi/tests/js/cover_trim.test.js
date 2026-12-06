@@ -378,7 +378,7 @@ test('preview: proportion of plan, fits the box, never enlarged', () => {
   try {
     const copy = Object.assign(image(300, 400, art(2)), {scale: 4});
     const work = Object.assign(image(600, 800, art(2)), {scale: 2});
-    const loaded = {copy, work};
+    const loaded = {width: 1200, height: 1600, copy, work};
     const corners = [[80, 120], [1100, 60], [1150, 1500], [40, 1560]];
     const sizes = [], tight = {width: 120, height: 90};
     const loose = {width: 5000, height: 5000};
