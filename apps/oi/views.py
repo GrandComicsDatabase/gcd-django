@@ -1840,25 +1840,23 @@ def _bulk_compare(request, changeset):
     start one.
     """
     name, revisions = changeset.bulk_target()
+    singular, plural = BULK_OBJECT_NAMES[name]
+    count = revisions.count()
     can_change = bulk.change_refusal(request.user, changeset) is None
     context = {'changeset': changeset, 'states': states,
-               'can_change': can_change}
-    if name is None:
-        context['heading'] = 'no objects'
-        revisions = changeset.issuerevisions.none()
-    else:
-        context['heading'] = bulk.compare_heading(name, revisions)
-        context['object_label'], context['objects_label'] = \
-            BULK_OBJECT_NAMES[name]
-        context['can_remove'] = can_change and revisions.count() > 1
-        context['no_operation'] = can_change and \
-            bulk.operation_refusal(changeset, forms=False)
-        may_reserve = request.user.has_perm('indexer.can_reserve')
-        context['reverts'] = bulk.revert_summary(changeset, may_reserve)
-        if changeset.state == states.APPROVED and \
-           settings.BULK_CHANGE_ENABLED:
-            context['revert_status'] = bulk.revert_status(changeset,
-                                                          may_reserve)
+               'heading': '%d %s' % (count,
+                                     singular if count == 1 else plural),
+               'object_label': singular, 'objects_label': plural,
+               'can_change': can_change,
+               'can_remove': can_change and count > 1}
+    context['no_operation'] = can_change and \
+        bulk.operation_refusal(changeset, forms=False)
+    may_reserve = request.user.has_perm('indexer.can_reserve')
+    context['reverts'] = bulk.revert_summary(changeset, may_reserve)
+    if changeset.state == states.APPROVED and \
+       settings.BULK_CHANGE_ENABLED:
+        context['revert_status'] = bulk.revert_status(changeset,
+                                                      may_reserve)
     page = ResponsePaginator(revisions, vars=context,
                              per_page=settings.BULK_CHANGE_MAX) \
         .paginate(request)
