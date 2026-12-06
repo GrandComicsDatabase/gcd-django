@@ -57,7 +57,8 @@ from apps.gcd.models import Publisher, Series, Issue, StoryType, Image, \
                             Character, CharacterNameDetail, Group, \
                             GroupNameDetail, Universe, Multiverse, \
                             IssueCredit, \
-                            StoryCredit, StoryArc, StoryArcRelation, \
+                            StoryCharacter, StoryGroup, StoryCredit, \
+                            StoryArc, StoryArcRelation, \
                             CharacterRelation, GroupRelation, GroupMembership
 from apps.gcd.models.creator import GenericCreatorTable, \
                                     GenericCreatorNameTable, \
@@ -5944,6 +5945,43 @@ def issue_form(request):
         raise Http404
 
 
+def _mark_empty_public_character_panels(request, cover_story, stories,
+                                       not_shown_types):
+    """Mark published Name panels with text but no structured links."""
+    candidates = [story for story in stories if story.characters]
+    if cover_story and cover_story.characters:
+        candidates.append(cover_story)
+    # Two bulk queries aren't worthwhile for a handful of candidates.
+    min_candidates = 16
+    if len(candidates) < min_candidates:
+        return
+
+    hidden_types = set(not_shown_types)
+    if hidden_types:
+        indexer = getattr(request.user, 'indexer', None)
+        hidden_interior_types = set(indexer.no_show_sequences.values_list(
+            'id', flat=True)) if indexer is not None else set()
+        candidates = [story for story in candidates
+                      if story.type_id not in hidden_types and
+                      (story is cover_story or
+                       story.type_id not in hidden_interior_types)]
+    story_ids = list(dict.fromkeys(story.pk for story in candidates))
+    if len(story_ids) < min_candidates:
+        return
+
+    linked_story_ids = set()
+    for offset in range(0, len(story_ids), 250):
+        batch = story_ids[offset:offset + 250]
+        for model in (StoryCharacter, StoryGroup):
+            linked_story_ids.update(
+                model.objects.filter(story_id__in=batch, deleted=False)
+                .order_by().values_list('story_id', flat=True).distinct()
+            )
+    for story in candidates:
+        if story.pk not in linked_story_ids:
+            story._public_empty_character_panel = True
+
+
 def issue(request, issue_id):
     """
     Display the issue details page, including story details.
@@ -6116,6 +6154,10 @@ def show_issue(request, issue, preview=False):
         list_or_face = request.GET['display']
     else:
         list_or_face = 'list'
+
+    if not preview:
+        _mark_empty_public_character_panels(request, cover_story, stories,
+                                            not_shown_types)
 
     return render(
       request, 'gcd/details/tw_issue.html',
