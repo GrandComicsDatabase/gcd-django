@@ -1108,6 +1108,21 @@ def _get_revision_lock(object, changeset=None):
     return revision_lock
 
 
+def _read_source_locked(revision):
+    """
+    Read the object of an edit or deletion again with its row locked, in
+    the transaction of an approval: an approval that changes it at this
+    moment is waited for, and what it wrote, counts included, is not
+    written back over.
+    """
+    if revision.added or not transaction.get_connection().in_atomic_block:
+        return
+    source = revision.source
+    if source is not None:
+        source.refresh_from_db(
+          from_queryset=type(source)._base_manager.select_for_update())
+
+
 def _free_revision_lock(object):
     with transaction.atomic():
         revision_lock = RevisionLock.objects.get(
@@ -2001,6 +2016,15 @@ class Revision(models.Model):
     # Methods for saving the Revision back to the data object, including
     # hook methods for customizing that process.
 
+    def _lock_source(self):
+        """
+        Runs first in commit_to_display; does nothing here.
+
+        Revisions whose object has counts that other approvals write
+        override it to read the object again with its row locked.
+        """
+        pass
+
     def _pre_commit_check(self):
         """
         Runs sanity checks before anything else in commit_to_display.
@@ -2144,6 +2168,7 @@ class Revision(models.Model):
 
         Revisions should handle their own dependencies on other revisions.
         """
+        self._lock_source()
         self._pre_commit_check()
         changes = self._get_major_changes()
 
@@ -2630,6 +2655,10 @@ class PublisherRevisionBase(Revision):
         if self.source is None:
             return self.name
         return str(self.source)
+
+    def _lock_source(self):
+        """Read the object again locked: approvals write its counts."""
+        _read_source_locked(self)
 
     ######################################
     # TODO old methods, t.b.c
@@ -3656,6 +3685,10 @@ class SeriesRevision(Revision):
             issue_revision.save()
             # TODO if joint delete changed, check here in regard to counting
             issue_revision.commit_to_display()
+
+    def _lock_source(self):
+        """Read the series again locked: approvals write its counts."""
+        _read_source_locked(self)
 
     def _post_assign_fields(self, changes):
         if self.leading_article:
