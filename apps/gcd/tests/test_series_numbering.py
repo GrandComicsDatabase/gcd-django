@@ -7,6 +7,8 @@ series/<id>/numbering/ lists those issues and is linked from the
 Tracking box of the series page.
 """
 
+import csv
+
 import pytest
 from django.contrib.auth.models import User
 from django.db import connection, reset_queries
@@ -268,6 +270,21 @@ def test_loop_lists_each_issue_once(make_series):
     assert _rows(second) == ['B 3', 'A 1', 'A 2']
 
 
+def test_series_without_issues_leads_on(make_series):
+    """A series without base issues gives none; its bonds are followed."""
+    first = make_series('A', ['1'])
+    empty = make_series('E', [])
+    second = make_series('B', ['1', '2'])
+    _bond(first, empty, MINOR)
+    reached = _bond(empty, second, MINOR, target_issue='2')
+
+    rows = empty.numbering_issues()
+
+    assert _rows(empty) == ['B 2']
+    assert rows[0].numbering_bond == reached
+    assert _rows(first) == ['A 1', 'B 2']
+
+
 def test_variants_and_deleted_issues_are_not_listed(make_series):
     """Only base issues are listed."""
     first = make_series('A', ['1'])
@@ -350,8 +367,10 @@ def test_export_of_the_page(client, make_series):
     raw = client.get(url, {'_export': 'db_csv'})
 
     assert shown.status_code == 200
-    # a header and the two issues
-    assert len(shown.content.decode().splitlines()) == 3
+    # a header and the two issues, each number as entered
+    exported = list(csv.reader(shown.content.decode().splitlines()))
+    issue = exported[0].index('Issue')
+    assert [row[issue] for row in exported[1:]] == ['1', '2']
     assert raw.status_code == 200
     assert 'There is no raw export for these objects.' in \
         raw.content.decode()

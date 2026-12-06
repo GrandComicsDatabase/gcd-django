@@ -1364,7 +1364,11 @@ class SeriesNumberingIssueTable(tables.Table):
 
     def render_issue(self, record):
         from apps.gcd.templatetags.display import absolute_url
-        return absolute_url(record, descriptor=esc(record.number))
+        return absolute_url(record, descriptor=esc(self.value_issue(record)))
+
+    def value_issue(self, record):
+        """The issue number as entered, for the export of the table."""
+        return record.number
 
     def render_title(self, record, value, column):
         if record.series.has_issue_title:

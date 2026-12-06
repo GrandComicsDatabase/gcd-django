@@ -185,6 +185,8 @@ class Series(GcdData):
         - After a stretch, the bonds leaving from its last issue and the
           subnumbering bonds leaving from it are followed, by the
           position of their origin issue, then by id.
+        - A series without base issues gives none, and every bond leaving
+          it is followed.
         - An issue already given ends its stretch and no bond of the
           stretch is followed: bonds can form loops.
         The first issue of each stretch reached by a bond has that bond
@@ -235,7 +237,8 @@ class Series(GcdData):
             last = len(series_issues) - 1
             exits = [(position.get((series_id, out[4]), last), out)
                      for out in leaving[series_id]]
-            exits = [(index, out) for index, out in exits if index >= start]
+            exits = [(index, out) for index, out in exits
+                     if index >= start or not series_issues]
             if not bond or bond[1] != SUBNUMBER_TRACKING:
                 stop = min([index for index, out in exits
                             if out[1] != SUBNUMBER_TRACKING], default=last)
