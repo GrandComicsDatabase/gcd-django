@@ -3,29 +3,29 @@ import pytest
 
 from django.contrib.auth.models import Permission, User
 
-from apps.gcd.models import StoryType
 from apps.indexer.models import Indexer
 from apps.oi import states
 from apps.oi.models import (
-    Changeset, IssueRevision, StoryRevision, CTYPES, _get_revision_lock)
+    Changeset, IndiciaPublisherRevision, IssueRevision, CTYPES,
+    _get_revision_lock)
 
 
 @pytest.fixture
 def bulk_change(any_indexer):
     """
-    Return a function that builds a bulk change by hand: for each object a
-    lock and a cloned revision with the given values, in a new OPEN bulk
-    change of any_indexer or in the given changeset.
+    Return a function that builds a bulk change of issues by hand: for
+    each issue a lock and a cloned revision with the given values, in a
+    new OPEN bulk change of any_indexer or in the given changeset.
     """
-    def build(objects, rev_class, changeset=None, **values):
+    def build(issues, changeset=None, **values):
         if changeset is None:
             changeset = Changeset.objects.create(
               indexer=any_indexer, state=states.OPEN,
               change_type=CTYPES['bulk'])
-        for data_object in objects:
-            assert _get_revision_lock(data_object, changeset) is not None
-            revision = rev_class.clone(data_object=data_object,
-                                       changeset=changeset)
+        for issue in issues:
+            assert _get_revision_lock(issue, changeset) is not None
+            revision = IssueRevision.clone(data_object=issue,
+                                           changeset=changeset)
             for name, value in values.items():
                 setattr(revision, name, value)
             revision.save()
@@ -34,31 +34,12 @@ def bulk_change(any_indexer):
 
 
 @pytest.fixture
-def sequence_change(bulk_change):
-    """
-    Return a function that builds a bulk change of sequences, with the
-    unchanged revisions of their issues that anchor them.
-    """
-    def build(stories, **values):
-        changeset = bulk_change(stories, StoryRevision, **values)
-        return bulk_change([story.issue for story in stories],
-                           IssueRevision, changeset=changeset)
-    return build
-
-
-@pytest.fixture
 def approve_change(any_approver):
-    """
-    Return a function that submits a change and approves it.  The points
-    of the indexer and of the approver are read again, as a new request
-    would.
-    """
+    """Return a function that submits a change and approves it."""
     def approve(changeset):
         changeset.submit()
         changeset.assign(any_approver)
         changeset.approve()
-        changeset.indexer.indexer.refresh_from_db()
-        any_approver.indexer.refresh_from_db()
     return approve
 
 
@@ -80,25 +61,22 @@ def approved_issues(any_added_issue, any_adding_changeset):
 
 
 @pytest.fixture
-def approved_stories(approved_issues, any_adding_changeset):
+def add_indicia_publisher(indicia_publisher_add_values,
+                          any_adding_changeset):
     """
-    One approved sequence in each of the first two issues, with sequence
-    numbers 1 and 2.
+    Return a function that adds an approved indicia publisher with the
+    given name and certain years.
     """
-    stories = []
-    for number, issue in enumerate(approved_issues[:2], start=1):
-        revision = StoryRevision(
-          changeset=any_adding_changeset, issue=issue, sequence_number=number,
-          title='Story %d' % number,
-          type=StoryType.objects.get(name='comic story'),
-          script='Test Person One', pencils='Test Person Two',
-          inks='Test Person Three', letters='Test Person Four',
-          no_colors=True, no_editing=True, page_count=8,
-          genre='superhero')
+    def add(name, began, ended):
+        revision = IndiciaPublisherRevision(
+          changeset=any_adding_changeset,
+          **dict(indicia_publisher_add_values, name=name, year_began=began,
+                 year_ended=ended, year_began_uncertain=False,
+                 year_ended_uncertain=False))
         revision.save()
         revision.commit_to_display()
-        stories.append(revision.story)
-    return stories
+        return revision.indicia_publisher
+    return add
 
 
 @pytest.fixture
