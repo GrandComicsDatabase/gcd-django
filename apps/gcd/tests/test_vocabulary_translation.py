@@ -3,7 +3,6 @@ The pages show the names of the sequence types and of the character roles
 in the language of the page when a message file translates them; the text
 built for search, export and the API keeps the names of the database.
 """
-import importlib
 import json
 from pathlib import Path
 from types import SimpleNamespace
@@ -16,6 +15,7 @@ from django.urls import reverse
 from django.utils import translation
 
 from apps.gcd.models import Story
+import apps.gcd.models.story as story_module
 from apps.gcd.models.story import DEPRECATED_TYPES, character_notes
 
 FIXTURES = Path(__file__).resolve().parents[1] / 'fixtures'
@@ -38,13 +38,12 @@ def test_each_type_and_role_has_a_msgid():
     Every sequence type in use and every character role of the fixtures is
     listed for makemessages, once.
     """
-    vocabulary = importlib.import_module('apps.gcd.models.vocabulary')
     types = [name for pk, name in _fixture_names('storytype.yaml').items()
              if pk not in DEPRECATED_TYPES]
     roles = list(_fixture_names('characterrole.json').values())
 
-    assert sorted(vocabulary.STORY_TYPE_NAMES) == sorted(types)
-    assert sorted(vocabulary.CHARACTER_ROLE_NAMES) == sorted(roles)
+    assert sorted(story_module.STORY_TYPE_NAMES) == sorted(types)
+    assert sorted(story_module.CHARACTER_ROLE_NAMES) == sorted(roles)
 
 
 @pytest.fixture
