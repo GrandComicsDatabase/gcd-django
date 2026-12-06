@@ -1165,6 +1165,15 @@ class CreatorSearchTable(CreatorBaseTable):
         fields = ('creator', 'date_of_birth', 'place_of_birth', 'first_credit',
                   'issue_count',)
 
+    def render_creator(self, record):
+        """Add the disambiguation, as the other creator searches do."""
+        from apps.gcd.templatetags.display import absolute_url
+        from apps.gcd.templatetags.credits import show_country_info
+        display_country = "<img class='pe-1 inline' %s>" % (
+          show_country_info(record.birth_country))
+        return mark_safe(display_country) + absolute_url(
+          record, descriptor=esc(record.search_result_name()))
+
     def order_date_of_birth(self, query_set, is_descending):
         direction = '-' if is_descending else ''
         query_set = query_set.order_by(direction + 'birth_date',
