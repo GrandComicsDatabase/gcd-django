@@ -28,6 +28,7 @@ from .creator import CreatorNameDetail
 from .award import ReceivedAward
 from .datasource import ExternalLink
 from .support_tables import render_publisher, DailyChangesTable
+from .seriesbond import ALSO_KNOWN_AS_TRACKING
 
 from apps.gcd.svg_icons import delete_icon_in_button, edit_icon_in_button
 
@@ -424,6 +425,21 @@ class Issue(GcdData):
             return True
         else:
             return False
+
+    def also_known_as(self):
+        """
+        The lines of the issue page, next to the variant line, for the
+        series bonds of the also known as type whose target issue is this
+        issue: "This issue is also known as an issue of <series link>."
+        One query for any number of bonds.
+        """
+        bonds = self.from_series_issue_bond\
+                    .filter(bond_type_id=ALSO_KNOWN_AS_TRACKING)\
+                    .select_related('origin__publisher').order_by('id')
+        return [format_html(_('This issue is also known as an issue of '
+                              '{series}.'),
+                            series=bond.origin.full_name_with_link())
+                for bond in bonds]
 
     def other_variants(self):
         if self.variant_of:

@@ -133,6 +133,9 @@
 {% if issue.variant_of %}
 This issue is a variant of <a href="{{ issue.variant_of.get_absolute_url }}">{{ issue.variant_of.full_name }}</a>.
 {% endif %}
+{% for also_known_as in issue.also_known_as %}
+{{ also_known_as }}
+{% endfor %}
 {% if issue.other_variants %}
   {% with num_variants=issue.other_variants|length %}
     {% if num_variants > request.user.indexer.variant_threshold|default:6 %}

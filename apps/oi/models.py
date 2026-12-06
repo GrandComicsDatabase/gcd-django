@@ -48,7 +48,8 @@ from apps.gcd.models import (
     Creator, CreatorArtInfluence, CreatorDegree, CreatorMembership,
     CreatorNameDetail, CreatorNonComicWork, CreatorSchool, CreatorRelation,
     CreatorSignature, NonComicWorkYear, Award, ReceivedAward, DataSource,
-    ExternalLink, STORY_TYPES, CREDIT_TYPES, VCS_Codes)
+    ExternalLink, STORY_TYPES, CREDIT_TYPES, VCS_Codes,
+    ALSO_KNOWN_AS_TRACKING)
 
 from apps.gcd.models.gcddata import GcdData, GcdLink
 
@@ -3903,6 +3904,32 @@ class SeriesBondRevision(Revision):
 
     def _queue_name(self):
         return '%s continues at %s' % (self.origin, self.target)
+
+    def bond_sentence(self):
+        """
+        The two rows of the bond on its changeset page, read as one
+        sentence (oi/edit/series_bond_changeset.html): a label and a text
+        for the origin side and for the target side.
+        """
+        origin = str(self.origin)
+        target = str(self.target)
+        if self.bond_type_id == ALSO_KNOWN_AS_TRACKING:
+            if self.origin_issue:
+                origin += ' after %s' % self.origin_issue.display_number
+            if self.target_issue:
+                target += ' %s' % self.target_issue.display_number
+            target_label = 'also has the issue'
+        else:
+            if self.origin_issue:
+                origin += ' is from %s on' % (
+                    self.origin_issue.display_number)
+            else:
+                origin += ' is'
+            if self.target_issue:
+                target += ' with %s' % self.target_issue.display_number
+            target_label = 'continued at'
+        return {'origin_label': 'The numbering of', 'origin': origin,
+                'target_label': target_label, 'target': target}
 
     def commit_to_display(self):
         series_bond = self.series_bond

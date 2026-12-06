@@ -4,10 +4,13 @@ from functools import total_ordering
 
 from .gcddata import GcdLink
 
-BOND_TRACKING = {1, 2, 3, 4, 5, 6, 7}
+BOND_TRACKING = {1, 2, 3, 4, 5, 6, 7, 8}
 SUBNUMBER_TRACKING = 4
 MERGE_TRACKING = {5, 6}
 REBOOT_TRACKING = {7}
+# One issue, the target issue, that is also known as an issue of the
+# origin series; the numbering does not continue from it.
+ALSO_KNOWN_AS_TRACKING = 8
 
 
 class SeriesBondType(models.Model):

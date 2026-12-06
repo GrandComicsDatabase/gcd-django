@@ -24,7 +24,8 @@ from apps.gcd.models import Publisher, IndiciaPublisher, Brand, BrandGroup, \
                             Character, Group, CharacterRelation, \
                             GroupRelation, GroupMembership, Universe, \
                             INDEXED, SeriesBond, BOND_TRACKING, \
-                            SUBNUMBER_TRACKING, MERGE_TRACKING, REBOOT_TRACKING
+                            SUBNUMBER_TRACKING, MERGE_TRACKING, \
+                            REBOOT_TRACKING, ALSO_KNOWN_AS_TRACKING
 from apps.gcd.views.covers import get_image_tag
 
 register = template.Library()
@@ -212,6 +213,10 @@ def show_series_tracking(series):
             break
 
     for srbond in srbonds:
+        if srbond.bond.bond_type.id == ALSO_KNOWN_AS_TRACKING:
+            tracking_line += _also_known_as_item(series, srbond)
+            tracking_line += _bond_notes(srbond, has_interior_notes)
+            continue
         if series == srbond.bond.target:
             near_issue_preposition = "with"
             far_issue_preposition = "from"
@@ -245,15 +250,41 @@ def show_series_tracking(series):
             tracking_line += '%s %s' % (
                 far_preposition, srbond.far_series.full_name_with_link())
 
-        if srbond.bond.notes:
-            tracking_line += (
-                '<dl class="bond_notes"><dt>Note:</dt><dd>%s</dd></dl>' %
-                esc(srbond.bond.notes))
-        elif has_interior_notes:
-            # Put in a blank dl to make the spacing uniform.
-            tracking_line += '<dl></dl>'
+        tracking_line += _bond_notes(srbond, has_interior_notes)
 
     return mark_safe(tracking_line)
+
+
+def _bond_notes(srbond, has_interior_notes):
+    """
+    The notes of a bond after its line in the Tracking box of
+    show_series_tracking, or a blank dl for uniform spacing.
+    """
+    if srbond.bond.notes:
+        return ('<dl class="bond_notes"><dt>Note:</dt><dd>%s</dd></dl>' %
+                esc(srbond.bond.notes))
+    if has_interior_notes:
+        # Put in a blank dl to make the spacing uniform.
+        return '<dl></dl>'
+    return ''
+
+
+def _also_known_as_item(series, srbond):
+    """
+    The Tracking box line of an also known as bond. On the page of the
+    target series its issue is also known as an issue of the origin
+    series; on the page of the origin series the line names that issue,
+    after the origin issue when the bond has one that is not the last.
+    """
+    if series == srbond.bond.target:
+        return '<li> %s is also known as an issue of %s' % (
+            esc(srbond.near_issue.display_number),
+            srbond.far_series.full_name_with_link())
+    item = '<li> %s is also known as an issue of this series' % (
+        srbond.far_issue.full_name_with_link())
+    if srbond.near_issue != srbond.near_issue_default:
+        item += ', after %s' % esc(srbond.near_issue.display_number)
+    return item
 
 
 @register.filter

@@ -18,7 +18,8 @@ from apps.oi.models import (
     get_series_bond_field_list, remove_leading_article)
 
 from apps.stddata.models import Country
-from apps.gcd.models import BOND_TRACKING, SeriesBondType
+from apps.gcd.models import (
+    BOND_TRACKING, ALSO_KNOWN_AS_TRACKING, SeriesBondType)
 
 
 def get_series_revision_form(publisher=None, revision=None, user=None):
@@ -226,3 +227,19 @@ class SeriesBondRevisionForm(forms.ModelForm):
         }
 
     comments = _get_comments_form_field()
+
+    def clean(self):
+        """
+        Refuse the also known as type without a target issue: that type
+        links one issue, the target issue, to the origin series.
+        """
+        cd = super().clean()
+        bond_type = cd.get('bond_type')
+        if bond_type and bond_type.id == ALSO_KNOWN_AS_TRACKING and \
+           not self.instance.target_issue_id:
+            raise forms.ValidationError(
+                'This bond type needs an issue, not a series, in the '
+                'second row of the bond. Select there with "Edit" the '
+                'issue that is also known as an issue of the series in '
+                'the first row.')
+        return cd
