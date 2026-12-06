@@ -72,6 +72,9 @@
             <li><a href='{{ page_url }}'>{{ page_label }}</a></li>
   {% url "series_characters" series_id=series.id as page_url %}
             <li><a href='{{ page_url }}'>{% trans "Character List" %}</a></li>
+  {% url "series_reprints_in_language" series_id=series.id as page_url %}
+  {% trans "Reprints in a Language" as page_label %}
+            <li><a href='{{ page_url }}'>{{ page_label }}</a></li>
   {% if series.issues_to_migrate.count %}
     {% url "series_migrate" series_id=series.id as page_url %}
     {% with issues=series.issues_to_migrate.count %}
