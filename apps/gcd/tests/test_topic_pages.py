@@ -545,14 +545,15 @@ def test_keyword_menus_open_on_add_and_edit(client, indexers):
             if 'select2' in menu] == []
 
 
-def _name_row_classes(content):
-    """Return the class names of each row of the names, by the number of
-    its form."""
+def _name_rows(content):
+    """Return the class names and the other attributes of each row of the
+    names, by the number of its form."""
     rows = {}
     for row in content.split('<tr class="')[1:]:
         match = re.search(r'name="%s-(\d+)-keyword"' % PREFIX, row)
         if match:
-            rows[int(match.group(1))] = row[:row.index('"')].split()
+            classes, attributes = row[:row.index('>')].split('"', 1)
+            rows[int(match.group(1))] = (classes.split(), attributes.split())
     return rows
 
 
@@ -560,27 +561,36 @@ def test_add_page_back_with_an_error_hides_the_empty_name_row(client,
                                                                indexers):
     """Add Topic opens with its empty row hidden, the one Add Another
     copies; when the page comes back with an error, the rows sent with a
-    keyword are shown and the empty row stays hidden."""
+    keyword are shown and the rows sent empty stay hidden. A row of the
+    names is a row of an editing table, whose display in output.css
+    outranks the class hidden: the row is hidden by its hidden attribute
+    with the class that output.css gives display none for it."""
     author, editor = indexers
     kree = _topic_names('Kree', 1)
     _approved_topic(client, author, editor, kree)
     data = _data(_topic_names('Cave', 1) + kree)
-    # the empty row the page opened with, then the row of Add Another
+    # the empty row the page opened with, the row of Add Another with
+    # Kree, then a row of Add Another left empty
     for field in ('keyword', 'language'):
         data['%s-2-%s' % (PREFIX, field)] = data['%s-1-%s' % (PREFIX, field)]
         data['%s-1-%s' % (PREFIX, field)] = ''
-    data['%s-TOTAL_FORMS' % PREFIX] = '3'
+        data['%s-3-%s' % (PREFIX, field)] = ''
+    data['%s-TOTAL_FORMS' % PREFIX] = '4'
     client.force_login(author)
 
     response = client.post(reverse('add_topic'), data)
 
     content = response.content.decode()
-    rows = _name_row_classes(content)
+    rows = _name_rows(content)
     assert response.status_code == 200
     assert 'is already a name of the topic' in content
-    assert sorted(rows) == [0, 1, 2]
-    assert 'hidden' in rows[1]
-    assert 'hidden' not in rows[0] + rows[2]
+    assert sorted(rows) == [0, 1, 2, 3]
+    for empty in (1, 3):
+        classes, attributes = rows[empty]
+        assert 'hidden' in attributes
+        assert '[&[hidden]]:hidden' in classes
+    for sent in (0, 2):
+        assert 'hidden' not in rows[sent][1]
 
 
 def test_queue_preview_and_compare_with_1_and_10_names(client, indexers):
