@@ -24,7 +24,7 @@ class Migration(migrations.Migration):
     """
 
     dependencies = [
-        ('gcd', '0076_story_issue_longest_index'),
+        ('gcd', '0078_publisher_sort_name'),
         ('stddata', '0003_script'),
         ('taggit', '0006_rename_taggeditem_content_type_object_id_'
                    'taggit_tagg_content_8fc721_idx'),
