@@ -161,6 +161,14 @@ jobs:
             ./bin/dev --runtime native test -q "${series_detail_tests[@]}"
           fi
 
+      - name: Run public Issue character panel regression tests when available
+        run: |
+          # Reverting the character panel optimization removes this module.
+          test_file=apps/gcd/tests/test_public_issue_character_panels.py
+          if [ -f "$test_file" ]; then
+            ./bin/dev --runtime native test -q "$test_file"
+          fi
+
       - name: Run Story search batching regression tests when available
         run: |
           # Reverting the Story batching commits can remove this test module.
