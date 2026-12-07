@@ -13,7 +13,8 @@ it refuses to delete the keyword of a name.
 import pytest
 
 from django.contrib.auth.models import Permission, User
-from django.db.models import ProtectedError
+from django.db.migrations.loader import MigrationLoader
+from django.db.models import PROTECT, SET_NULL, ProtectedError
 from django.urls import reverse
 
 from taggit.models import Tag
@@ -302,3 +303,25 @@ def test_admin_refuses_to_delete_the_language_of_a_name(
     client.post(url, {'post': 'yes'})
     assert Language.objects.filter(id=island_tongue.id).exists()
     assert topic.topic_names.get().language == island_tongue
+
+
+@pytest.mark.parametrize('app_label, model_name, field_name, on_delete', [
+    ('gcd', 'topic', 'topic_type', SET_NULL),
+    ('gcd', 'topicnamedetail', 'language', PROTECT),
+    ('oi', 'topicrevision', 'topic_type', SET_NULL),
+    ('oi', 'topicnamedetailrevision', 'language', PROTECT),
+])
+def test_migrations_keep_the_topics_of_a_deleted_entry(
+      app_label, model_name, field_name, on_delete):
+    """
+    The migrations give the type and the language of the topics, their
+    names and their revisions the same on_delete as the models: an empty
+    type for a deleted type, a refused delete for a language in use.
+    on_delete is not part of the tables, so the tests above, which run on
+    the models, cannot see a migration left on CASCADE; the state that
+    the migrations build shows it.
+    """
+    state = MigrationLoader(None, ignore_no_migrations=True).project_state()
+    field = state.models[app_label, model_name].fields[field_name]
+
+    assert field.remote_field.on_delete is on_delete
