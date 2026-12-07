@@ -661,8 +661,7 @@ class Changeset(models.Model):
                 name += issuerevisions[1].queue_name()
             return name
         elif self.change_type == CTYPES['variant_add']:
-            return self.issuerevisions \
-                       .get(variant_of__isnull=False).queue_name()
+            return self._added_issue_revision().queue_name()
         elif self.change_type == CTYPES['image']:
             return self.imagerevisions.get().queue_name()
         elif self.change_type == CTYPES['series_bond']:
@@ -672,11 +671,25 @@ class Changeset(models.Model):
         else:
             return self.inline_revision(cache_safe=True).queue_name()
 
+    def _added_issue_revision(self):
+        """
+        Return the issue revision a variant_add changeset adds, a variant
+        or an "also known as" record: the one linked to its base issue.
+
+        It is read from cached_revisions, so the queue name and the queue
+        descriptor of one queue row share one query.
+        """
+        return next(revision for revision in self.cached_revisions
+                    if isinstance(revision, IssueRevision) and
+                    revision.variant_of_id is not None)
+
     def queue_descriptor(self):
         if self.change_type == CTYPES['issue_add']:
             return '[ADDED]'
         elif self.change_type == CTYPES['variant_add']:
-            return '[VARIANT + BASE]'
+            # "[VARIANT + BASE]" or "[ALSO KNOWN AS + BASE]"
+            return '[%s + BASE]' % self._added_issue_revision() \
+                .get_relation_type_display().upper()
         return next(self.cached_revisions).queue_descriptor()
 
     def changeset_action(self):
@@ -1042,7 +1055,9 @@ class Changeset(models.Model):
         if self.change_type == CTYPES['two_issues']:
             return self.queue_name()
         if self.change_type == CTYPES['variant_add']:
-            return self.queue_name() + ' [Variant]'
+            # " [Variant]" or " [Also Known As]"
+            return '%s [%s]' % (self.queue_name(), self._added_issue_revision()
+                                .get_relation_type_display().title())
         if self.id:
             return 'Changeset: %d' % self.id
         return "Changeset"
@@ -4710,6 +4725,9 @@ class IssueRevision(Revision):
     def extra_forms(self, request):
         from apps.oi.forms import IssueRevisionFormSet, \
             PublisherCodeNumberFormSet
+        if self.relation_type == IssueRelationType.ALSO_KNOWN_AS:
+            # the record holds only its series, number and place (#1179)
+            return {}
         credits_formset = IssueRevisionFormSet(
           request.POST or None,
           instance=self,
@@ -4739,6 +4757,9 @@ class IssueRevision(Revision):
         return []
 
     def process_extra_forms(self, extra_forms):
+        if self.relation_type == IssueRelationType.ALSO_KNOWN_AS:
+            # no credits, code numbers or links: extra_forms gave none
+            return
         credits_formset = extra_forms['credits_formset']
         _process_formset(self, credits_formset, revision_type='issue_revision')
         removed_credits = credits_formset.deleted_forms

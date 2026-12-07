@@ -26,7 +26,8 @@ from .support import (GENERIC_ERROR_MESSAGE, ISSUE_HELP_LINKS,
 from apps.oi.models import CTYPES, IssueRevision, IssueCreditRevision, \
                            PublisherCodeNumberRevision, get_issue_field_list
 from apps.gcd.models import Issue, Brand, IndiciaPublisher, CreditType, \
-                            CreatorNameDetail, IndiciaPrinter
+                            CreatorNameDetail, IndiciaPrinter, \
+                            IssueRelationType
 
 
 def _common_clean(cd, data):
@@ -98,6 +99,9 @@ def _common_clean(cd, data):
 
 def get_issue_revision_form(publisher, series=None, revision=None,
                             variant_of=None, user=None, edit_with_base=False):
+    if revision is not None and \
+       revision.relation_type == IssueRelationType.ALSO_KNOWN_AS:
+        return get_also_known_as_revision_form(revision)
     if series is None and revision is not None:
         series = revision.series
     if revision is not None and revision.variant_of:
@@ -488,10 +492,37 @@ class AlsoKnownAsRevisionForm(forms.ModelForm):
     def __init__(self, *args, series, **kwargs):
         """Offer as places the issues of `series`, the second series."""
         super().__init__(*args, **kwargs)
-        # the label of each issue names its series: read it with the issues
-        self.fields['after'].queryset = series.active_issues() \
-                                              .select_related('series')
-        self.fields['after'].empty_label = '[add as first issue]'
+        if 'after' in self.fields:
+            # the label of each issue names its series: read them together
+            self.fields['after'].queryset = series.active_issues() \
+                                                  .select_related('series')
+            self.fields['after'].empty_label = '[add as first issue]'
+
+
+def get_also_known_as_revision_form(revision):
+    """
+    Return the edit form of the revision of an "also known as" record:
+    place and number while the record is being added, then the number
+    only; an approved record changes place by Reorder Issues of its
+    series. Rendered with crispy inside the form of oi/edit/revision.html.
+    """
+    class RuntimeAlsoKnownAsRevisionForm(AlsoKnownAsRevisionForm):
+        class Meta(AlsoKnownAsRevisionForm.Meta):
+            if revision.source is not None:
+                fields = ['number']
+
+        comments = _get_comments_form_field()
+
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, series=revision.series, **kwargs)
+            self.helper = FormHelper()
+            self.helper.form_tag = False
+            self.helper.layout = Layout(*(
+                BaseField(Field(field, template='oi/bits/uni_field.html'))
+                for field in self.fields))
+            self.helper.doc_links = ISSUE_HELP_LINKS
+
+    return RuntimeAlsoKnownAsRevisionForm
 
 
 class IssueCreditRevisionForm(forms.ModelForm):

@@ -27,13 +27,11 @@
       <button class="btn-blue-editing"><input type="submit" value="Migrate Editing" class="text-red-600"></button>
     </form>
   {% endif %}
-  {% if issue_revision.relation_type != 2 %}
     <form class="sm:inline-block" method="GET"
           action="{% url 'edit_revision' model_name='issue' id=issue_revision.id %}">
       <button class="btn-blue-editing"><input type="submit" id="edit_issue_{{ issue_revision.id }}"
            name="edit_issue_{{ issue_revision.id }}" value="Edit Issue Fields"></button>
     </form>
-  {% endif %}
   {% if changeset.change_type == CTYPES.variant_add %}
     {% if issue_revision.variant_of and not issue_revision.issue %}
     <form class="sm:inline-block" method="GET"

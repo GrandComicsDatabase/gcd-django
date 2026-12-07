@@ -5,7 +5,7 @@ from django.contrib.auth.models import User
 
 from apps.stddata.models import Country, Language
 from apps.gcd.models import Publisher, Series, Issue, INDEXED, Story, Cover, \
-                            Creator
+                            Creator, IssueRelationType
 
 
 class CountStatsManager(models.Manager):
@@ -43,9 +43,11 @@ class CountStatsManager(models.Manager):
                     count=Issue.objects.filter(variant_of=None,
                                                **kwargs).count())
 
+        # an "also known as" record is not a variant issue (#1179)
         self.create(name='variant issues', language=language, country=country,
-                    count=Issue.objects.filter(**kwargs)
-                                       .exclude(variant_of=None).count())
+                    count=Issue.objects.filter(
+                        relation_type=IssueRelationType.VARIANT, **kwargs)
+                    .exclude(variant_of=None).count())
 
         self.create(name='issue indexes', language=language, country=country,
                     count=Issue.objects.filter(variant_of=None, **kwargs)
