@@ -274,8 +274,8 @@ DATETIME_FORMAT = 'Y-m-d H:i:s'
 # dates using the format of the current locale.
 # USE_L10N = False
 
-# for series reorders with many issues
-DATA_UPLOAD_MAX_NUMBER_FIELDS = 5120
+# for series reorders with many issues or many characters
+DATA_UPLOAD_MAX_NUMBER_FIELDS = 6120
 
 # type of implicitly generated primary key
 DEFAULT_AUTO_FIELD = 'django.db.models.AutoField'
