@@ -22,6 +22,7 @@ from django.http import HttpResponseRedirect, Http404, JsonResponse, \
                         HttpResponse
 from django.contrib.auth.models import User
 from django.contrib.contenttypes.models import ContentType
+from django.contrib.contenttypes.prefetch import GenericPrefetch
 from django.template.defaultfilters import pluralize
 from django.template.loader import render_to_string
 from django.views.decorators.clickjacking import xframe_options_sameorigin
@@ -101,7 +102,8 @@ from apps.gcd.models.publisher import BrandEmblemPublisherTable, \
                                       DailyChangesPublisherTable
 from apps.gcd.models.series import SeriesTable, CreatorSeriesTable, \
                                    CharacterSeriesTable, GroupSeriesTable, \
-                                   DailyChangesSeriesTable
+                                   DailyChangesSeriesTable, \
+                                   TypedSeriesPublisherTable
 from apps.gcd.models.story import CREDIT_TYPES, CORE_TYPES, AD_TYPES, \
                                   STORY_TYPES, StoryTable
 from apps.gcd.views import paginate_response, ORDER_CHRONO, \
@@ -2812,6 +2814,9 @@ class KeywordTable(tables.Table):
 def keyword(request, keyword, model_name=''):
     """
     Display the objects associated to a keyword.
+
+    Each table gets its rows together with the records that it shows of
+    them, so the queries of a page do not grow with its rows.
     """
     if 'content_type' in request.GET:
         table_types = ContentType.objects.get_for_models(
@@ -2826,34 +2831,57 @@ def keyword(request, keyword, model_name=''):
           keywords__name=keyword, deleted=False)
         filter = None
 
+    # the name of an issue shows its publisher code number
+    publisher_codes = PublisherCodeNumber.objects.filter(
+      number_type_id=1, deleted=False).only('issue_id', 'number')
     plural_suffix = 's'
     if model_name == 'story':
+        # the issues are read after the page: joined to the query of the
+        # page, their columns make its sorting of all the rows slower
+        objs = objs.select_related('type').prefetch_related(
+          'feature_name', 'issue__series__publisher__country',
+          'issue__variant_of', Prefetch(
+            'issue__code_number', queryset=publisher_codes,
+            to_attr='_story_search_publisher_codes'))
         table = StoryTable(objs,
                            template_name=TW_SORT_TABLE_TEMPLATE,
                            order_by=('issue'))
         object_type = 'sequence'
     elif model_name == 'issue':
+        # read after the page, as for the sequences
+        objs = objs.prefetch_related(
+          'series__publisher__country', 'variant_of', Prefetch(
+            'code_number', queryset=publisher_codes,
+            to_attr='_story_search_publisher_codes'))
         table = IssuePublisherTable(objs,
                                     template_name=TW_SORT_TABLE_TEMPLATE,
                                     order_by=('issue'))
         object_type = 'issue'
     elif model_name == 'series':
-        table = SeriesTable(objs,
-                            template_name=TW_SORT_TABLE_TEMPLATE,
-                            order_by=('name'))
+        objs = objs.select_related('publication_type').prefetch_related(
+          'first_issue', 'last_issue')
+        # this table counts the covers and indexed issues of all the rows
+        # of the page at once; the page has no publisher column
+        table = TypedSeriesPublisherTable(objs,
+                                          template_name=TW_SORT_TABLE_TEMPLATE,
+                                          order_by=('name'),
+                                          exclude=('publisher',))
         object_type = 'series'
         plural_suffix = ''
     elif model_name == 'character':
+        objs = objs.select_related('language')
         table = CharacterTable(objs,
                                template_name=TW_SORT_TABLE_TEMPLATE,
                                order_by=('name'))
         object_type = 'character'
     elif model_name == 'group':
+        objs = objs.select_related('language')
         table = CharacterTable(objs,
                                template_name=TW_SORT_TABLE_TEMPLATE,
                                order_by=('name'), group=True)
         object_type = 'group'
     elif model_name == 'feature':
+        objs = objs.select_related('language', 'feature_type')
         table = FeatureTable(objs,
                              template_name=TW_SORT_TABLE_TEMPLATE,
                              order_by=('name'))
@@ -2865,7 +2893,15 @@ def keyword(request, keyword, model_name=''):
         filter = KeywordUsedFilter(request.GET,
                                    queryset=objs,
                                    content_type=content_types)
-        objs = filter.qs
+        # one query for each kind of object, with what its name shows
+        objs = filter.qs.prefetch_related(GenericPrefetch(
+          'content_object', [
+            Issue.objects.select_related('series'),
+            Story.objects.select_related('type')
+                         .prefetch_related('feature_name'),
+            Character.objects.select_related('language', 'universe'),
+            Group.objects.select_related('language', 'universe'),
+            Feature.objects.select_related('language', 'feature_type')]))
         table = KeywordTable(objs,
                              attrs={'class': 'sortable_listing'},
                              template_name=TW_SORT_TABLE_TEMPLATE,
