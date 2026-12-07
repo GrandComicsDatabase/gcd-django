@@ -1,0 +1,74 @@
+"""The series list of a publisher page reads its counts in a few queries,
+the same number for a page of 2 or 20 series, whatever its sort."""
+import pytest
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
+
+from apps.gcd.models import Cover, Issue, Publisher, Series
+from apps.gcd.models.issue import INDEXED
+from apps.gcd.models.series import SeriesPublicationType
+from apps.stddata.models import Country, Language
+
+
+@pytest.fixture
+def publisher(db):
+    """A publisher with the country its series need."""
+    return Publisher.objects.create(
+        name='Query Count Publisher', year_began=1980,
+        country=Country.objects.get_or_create(
+            id=906, defaults={'code': 'q7', 'name': 'Testland Q'})[0])
+
+
+def add_series(publisher, number):
+    """
+    Save a series that uses every count of its row in the list: a
+    publication type, two issues, one indexed with a cover, one without
+    a cover, so its Covers cell links to the gallery and the scans
+    needed.
+    """
+    series = Series.objects.create(
+        name='Count Series %02d' % number,
+        sort_name='Count Series %02d' % number,
+        year_began=1980, publisher=publisher, country=publisher.country,
+        language=Language.objects.get_or_create(
+            id=906, defaults={'code': 'q8', 'name': 'Testish Q'})[0],
+        publication_type=SeriesPublicationType.objects.get_or_create(
+            name='Count Type')[0],
+        is_comics_publication=True, has_gallery=True)
+    first = Issue.objects.create(
+        series=series, number='1', sort_code=1, key_date='1980-01-00',
+        publication_date='January 1980', is_indexed=INDEXED['full'])
+    last = Issue.objects.create(
+        series=series, number='2', sort_code=2, key_date='1980-02-00',
+        publication_date='February 1980')
+    Cover.objects.create(issue=first)
+    series.first_issue, series.last_issue = first, last
+    series.issue_count = 2
+    series.save()
+    return series
+
+
+@pytest.mark.parametrize('sort', ['-covers', 'name'])
+def test_publisher_page_queries_do_not_grow_with_the_series(
+        publisher, client, sort):
+    """
+    The publisher page costs as many queries with 20 series in its list
+    as with 2, and each row shows its own counts.
+    """
+    counts = []
+    for size in (2, 20):
+        while Series.objects.filter(publisher=publisher).count() < size:
+            add_series(publisher, Series.objects.filter(
+              publisher=publisher).count())
+        with CaptureQueriesContext(connection) as queries:
+            response = client.get('/publisher/%d/' % publisher.id,
+                                  {'sort': sort})
+        assert response.status_code == 200
+        assert len(response.context['table'].paginated_rows) == size
+        page = response.content.decode()
+        assert page.count('>Have 1</a>') == size
+        assert page.count('>Need 1</a>') == size
+        assert page.count('2 issues (1 indexed)') == size
+        assert page.count('[C]') == size
+        counts.append(len(queries))
+    assert counts[0] == counts[1]
