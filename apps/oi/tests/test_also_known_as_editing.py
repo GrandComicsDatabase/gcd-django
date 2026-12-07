@@ -366,8 +366,14 @@ def _try_another_record(client, changeset, series):
 def test_issue_with_a_record_gets_no_second_one(client, indexer, catalog):
     """An issue already known in a second series gets no third name.
 
-    #1179: "One 'also known as' record per issue".
+    #1179: "One 'also known as' record per issue". The same pages offer
+    the form for an issue with no record, so the refusal comes from the
+    record that exists, not from a missing button.
     """
+    other = _published(indexer, catalog.base_series, number='2')
+    other_changeset = _reserve(client, other)
+    assert _record_form(_open_add_form(client, other_changeset,
+                                       catalog.third)) is not None
     Issue.objects.create(series=catalog.second, number='34', sort_code=20,
                          variant_of=catalog.base,
                          relation_type=ALSO_KNOWN_AS)
