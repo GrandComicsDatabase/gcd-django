@@ -5209,10 +5209,14 @@ class IssueRevision(Revision):
 
     def _field_list(self):
         if self.is_also_known_as:
-            # the record holds only its number and, while added, its place
+            # the record holds only its number, its volume where the
+            # series has volumes, and while added its place
+            fields = ['number']
+            if self.series.has_volume:
+                fields += ['volume', 'display_volume_with_number']
             if self.source is None:
-                return ['after', 'number']
-            return ['number']
+                return ['after'] + fields
+            return fields
         fields = get_issue_field_list()
         if self.changeset.change_type == CTYPES['issue_add'] or \
            self.changeset.change_type == CTYPES['variant_add'] and \

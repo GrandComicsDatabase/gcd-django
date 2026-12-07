@@ -484,17 +484,25 @@ def get_issue_revision_form(publisher, series=None, revision=None,
 class AlsoKnownAsRevisionForm(forms.ModelForm):
     """
     The "also known as" record of an issue in a second series: its place
-    among the issues of that series and the number printed for it there.
+    among the issues of that series and the number printed for it there,
+    with its volume where the series has volumes (wiki Issue Numbers:
+    "use the volume number in addition to the issue number field").
     Used by the add_also_known_as view; the record holds nothing else.
     """
+    VOLUME_FIELDS = ('volume', 'display_volume_with_number')
+
     class Meta:
         model = IssueRevision
-        fields = ['after', 'number']
+        fields = ['after', 'number', 'volume', 'display_volume_with_number']
         labels = {'after': 'Add this issue after'}
 
     def __init__(self, *args, series, **kwargs):
-        """Offer as places the issues of `series`, the second series."""
+        """Offer as places the issues of `series`, the second series, and
+        its volume fields only if it has volumes."""
         super().__init__(*args, **kwargs)
+        if not series.has_volume:
+            for field in self.VOLUME_FIELDS:
+                self.fields.pop(field, None)
         if 'after' in self.fields:
             # the label of each issue names its series: read them together
             self.fields['after'].queryset = series.active_issues() \
@@ -506,13 +514,14 @@ def get_also_known_as_revision_form(revision):
     """
     Return the edit form of the revision of an "also known as" record:
     place and number while the record is being added, then the number
-    only; an approved record changes place by Reorder Issues of its
-    series. Rendered with crispy inside the form of oi/edit/revision.html.
+    only, each with the volume where the series has volumes; an approved
+    record changes place by Reorder Issues of its series. Rendered with
+    crispy inside the form of oi/edit/revision.html.
     """
     class RuntimeAlsoKnownAsRevisionForm(AlsoKnownAsRevisionForm):
         class Meta(AlsoKnownAsRevisionForm.Meta):
             if revision.source is not None:
-                fields = ['number']
+                fields = ['number', 'volume', 'display_volume_with_number']
 
         comments = _get_comments_form_field()
 
