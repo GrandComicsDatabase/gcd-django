@@ -11,6 +11,7 @@ import re
 from datetime import datetime, timezone
 
 import pytest
+from django.test import Client
 
 from apps.gcd.models import Cover, Issue, Publisher, Series
 from apps.stddata.models import Country, Language
@@ -63,3 +64,28 @@ def test_go_form_keeps_every_value_of_a_filter(client):
         kept = re.findall(
             r'<input type="hidden" name="country" value="(\d+)"', form)
         assert sorted(kept) == sorted([str(first.id), str(second.id)])
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('name', ['lists', 'items'])
+def test_go_form_keeps_a_key_named_like_a_query_method(name):
+    """
+    A query key with the name of a method of the query data, such as
+    `lists` or `items`, is kept in the Go form like any other key and
+    does not break the page.
+    """
+    first = _covers('1', 30)
+    second = _covers('2', 30)
+    client = Client(raise_request_exception=False)
+    response = client.get(DAY, {'country': [first.id, second.id],
+                                name: 'x'})
+    assert response.status_code == 200
+    forms = _go_forms(response.content.decode())
+    assert forms, 'no Go form on a list of two pages'
+    for form in forms:
+        kept = re.findall(
+            r'<input type="hidden" name="country" value="(\d+)"', form)
+        assert sorted(kept) == sorted([str(first.id), str(second.id)])
+        assert re.findall(
+            r'<input type="hidden" name="%s" value="([^"]*)"' % name,
+            form) == ['x']
