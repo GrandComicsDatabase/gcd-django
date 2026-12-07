@@ -89,3 +89,21 @@ def test_go_form_keeps_a_key_named_like_a_query_method(name):
         assert re.findall(
             r'<input type="hidden" name="%s" value="([^"]*)"' % name,
             form) == ['x']
+
+
+@pytest.mark.django_db
+def test_go_form_leaves_out_page_and_submit(client):
+    """
+    The page number and the submit button of the request are not kept in
+    the Go form: the page typed there is the one the browser sends.
+    """
+    first = _covers('1', 30)
+    second = _covers('2', 30)
+    response = client.get(DAY, {'country': [first.id, second.id],
+                                'page': '1', 'submit': 'Go'})
+    assert response.status_code == 200
+    forms = _go_forms(response.content.decode())
+    assert forms, 'no Go form on a list of two pages'
+    for form in forms:
+        hidden = re.findall(r'<input type="hidden" name="([^"]*)"', form)
+        assert sorted(hidden) == ['country', 'country']
