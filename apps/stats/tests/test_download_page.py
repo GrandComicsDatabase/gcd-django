@@ -1,6 +1,9 @@
 # -*- coding: utf-8 -*-
 """Tests of what the download page says about the three dump files."""
 
+import calendar
+import os
+
 import pytest
 from django.contrib.auth.models import User
 from django.template.defaultfilters import filesizeformat
@@ -80,18 +83,21 @@ def test_license_links_name_the_license_in_force(client, member, media):
     assert 'Upgrade Data License to CC BY-SA 4.0' in page
 
 
-@pytest.mark.parametrize('button, setting', [
-    ('mysqldump', 'MYSQL_DUMP'),
-    ('name-value', 'NAME_VALUE_DUMP'),
-    ('sqlite', 'SQLITE_DUMP')])
-def test_each_button_sends_its_file_as_current_zip(client, member, dumps,
-                                                   button, setting):
-    """Each button sends its own file, saved under the name current.zip."""
+@pytest.mark.parametrize('button, setting, name', [
+    ('mysqldump', 'MYSQL_DUMP', 'gcd-mysql-2020-01-02.zip'),
+    ('name-value', 'NAME_VALUE_DUMP', 'gcd-name-value-2020-01-02.zip'),
+    ('sqlite', 'SQLITE_DUMP', 'gcd-sqlite-2020-01-02.zip')])
+def test_each_button_sends_its_file_named_by_format_and_date(
+        client, member, dumps, media, settings, button, setting, name):
+    """Each button sends its own file, saved under a name that gives the
+    format and the file's UTC date, the date the page shows for it."""
+    seconds = calendar.timegm((2020, 1, 2, 23, 30, 0))
+    os.utime(media / getattr(settings, setting), (seconds, seconds))
     client.force_login(member)
     response = client.post(reverse('stats:download'),
                            {'accept_license': 'on', button: 'Download'})
 
     assert response['Content-Disposition'] == \
-        'attachment; filename=current.zip'
+        'attachment; filename=%s' % name
     assert b''.join(response.streaming_content) == DUMPS[setting]
     response.close()
