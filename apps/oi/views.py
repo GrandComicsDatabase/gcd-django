@@ -48,7 +48,8 @@ from apps.gcd.models import (
     Feature, FeatureLogo, FeatureRelation,
     Printer, IndiciaPrinter,
     CreatorSignature, Character, CharacterRelation, Group,
-    GroupRelation, GroupMembership, Universe, CREDIT_TYPES, VCS_Codes)
+    GroupRelation, GroupMembership, Universe, CREDIT_TYPES, VCS_Codes,
+    IssueRelationType)
 from apps.gcd.views import paginate_response
 # need this for preview-call
 from apps.gcd.views.details import (  # noqa: F401
@@ -108,6 +109,7 @@ from apps.oi.forms import (get_brand_group_revision_form,  # noqa: F401
                            IssueRevisionFormSet,
                            ExternalLinkRevisionFormSet,
                            PublisherCodeNumberFormSet,
+                           AlsoKnownAsRevisionForm,
                            get_story_revision_form,
                            StoryRevisionFormSet,
                            StoryCharacterRevisionFormSet,
@@ -5952,6 +5954,33 @@ def _moved_issues(revision):
     return moved_issues
 
 
+def _series_with_id(request, series_id, refusal):
+    """
+    Return (series, None) for the series id of the url or, with 0 there,
+    of the series_id field of the form; or (None, error page) when there
+    is no such series or it is a singleton, which `refusal` explains.
+    Used by move_issue and add_also_known_as.
+    """
+    if series_id == 0:
+        if 'series_id' in request.GET:
+            try:
+                series_id = int(request.GET['series_id'])
+            except ValueError:
+                return None, render_error(
+                  request, 'Series id must be an integer number.',
+                  redirect=False)
+        else:
+            return None, render_error(request, 'No series id given.',
+                                      redirect=False)
+    series = Series.objects.filter(id=series_id, deleted=False).first()
+    if series is None:
+        return None, render_error(request, 'No series with id %s.'
+                                  % series_id, redirect=False)
+    if series.is_singleton:
+        return None, render_error(request, refusal, redirect=False)
+    return series, None
+
+
 @permission_required('indexer.can_reserve')
 def move_issue(request, issue_revision_id, series_id):
     """ move issue to series """
@@ -5961,26 +5990,12 @@ def move_issue(request, issue_revision_id, series_id):
         return render_error(
           request, 'Only the reservation holder may move issues.')
 
-    if series_id == 0:
-        if 'series_id' in request.GET:
-            try:
-                series_id = int(request.GET['series_id'])
-            except ValueError:
-                return render_error(request,
-                                    'Series id must be an integer number.',
-                                    redirect=False)
-        else:
-            return render_error(request,
-                                'No series id given.',
-                                redirect=False)
-    series = Series.objects.filter(id=series_id, deleted=False)
-    if not series:
-        return render_error(request, 'No series with id %s.'
-                            % series_id, redirect=False)
-    series = series[0]
-    if series.is_singleton:
-        return render_error(request, 'Issues cannot be moved into a '
-                            'singleton series.', redirect=False)
+    series, error = _series_with_id(
+      request, series_id,
+      'Issues cannot be moved into a singleton series.')
+    if error:
+        return error
+    series_id = series.id
 
     if request.method != 'POST':
         header_text = "Do you want to move %s to %s ?" % \
@@ -6033,6 +6048,66 @@ def move_issue(request, issue_revision_id, series_id):
             issue_revision.save()
         return HttpResponseRedirect(urlresolvers.reverse(
           'edit', kwargs={'id': issue_revision.changeset.id}))
+
+
+@permission_required('indexer.can_reserve')
+def add_also_known_as(request, issue_revision_id, series_id):
+    """
+    Add to the edit of an issue its "also known as" record in a second
+    series (#1179, ballot 179): the number printed for the issue there and
+    its place after an issue of that series. The record is an added
+    IssueRevision linked to the issue by variant_of with relation_type
+    ALSO_KNOWN_AS; it holds nothing else and is approved with the edit.
+    One record per issue: an issue with a record, or an edit that already
+    adds one or a variant, gets none.
+    """
+    issue_revision = get_object_or_404(IssueRevision, id=issue_revision_id,
+                                       deleted=False)
+    changeset = issue_revision.changeset
+    if request.user != changeset.indexer:
+        return render_error(
+          request, 'Only the reservation holder may add issue names.')
+    issue = issue_revision.issue
+    if not issue_revision.can_add_also_known_as():
+        return render_error(
+          request, 'This issue can get no other series name and number in '
+                   'this change.', redirect=False)
+    series, error = _series_with_id(
+      request, series_id,
+      'Issues cannot be added to a singleton series.')
+    if error:
+        return error
+    if series == issue_revision.series:
+        return render_error(
+          request, 'The other name of an issue is in another series.',
+          redirect=False)
+
+    edit_url = urlresolvers.reverse('edit', kwargs={'id': changeset.id})
+    if 'cancel' in request.POST:
+        return HttpResponseRedirect(edit_url)
+    form = AlsoKnownAsRevisionForm(request.POST or None, series=series)
+    if request.method == 'POST' and form.is_valid():
+        record = form.save(commit=False)
+        record.relation_type = IssueRelationType.ALSO_KNOWN_AS
+        record.save_added_revision(changeset=changeset, series=series,
+                                   variant_of=issue)
+        # the changesets of an issue with a new issue linked to it
+        changeset.change_type = CTYPES['variant_add']
+        changeset.save()
+        return HttpResponseRedirect(edit_url)
+
+    return oi_render(
+      request, 'oi/edit/add_frame.html',
+      {
+        'object_name': 'Also Known As Issue',
+        'object_url': urlresolvers.reverse(
+          'add_also_known_as',
+          kwargs={'issue_revision_id': issue_revision.id,
+                  'series_id': series.id}),
+        'extra_adding_info': 'of %s in %s' % (issue, series),
+        'action_label': 'Save New',
+        'form': form,
+      })
 
 
 def _story_move_creates_internal_reprint(story, new_issue):

@@ -17,7 +17,7 @@ from apps.stddata.models import Country, Language
 from .gcddata import GcdData
 from .publisher import Publisher, Brand, IndiciaPublisher
 from .story import Story, AD_TYPES
-from .issue import Issue, INDEXED
+from .issue import Issue, INDEXED, IssueRelationType
 from .cover import Cover
 from .seriesbond import SeriesRelativeBond
 from .award import ReceivedAward
@@ -177,8 +177,11 @@ class Series(GcdData):
 
     def active_base_issues_variant_count(self):
         issues = self.active_base_issues().order_by('sort_code')
+        # an "also known as" record is the same issue, not a variant of it
         issues = issues.annotate(
-          variant_count=Count(Case(When(variant_set__deleted=False, then=1))))
+          variant_count=Count(Case(When(
+            variant_set__deleted=False,
+            variant_set__relation_type=IssueRelationType.VARIANT, then=1))))
         return issues
 
     def active_non_base_variants(self):
@@ -233,7 +236,9 @@ class Series(GcdData):
             # are considered "base issues" with respect to this series.
             counts['issues'] = self.active_base_issues() \
                                    .filter(variant_of=None).count()
-            counts['variant issues'] = self.active_non_base_variants().count()
+            # "also known as" records are the same issues, not variants
+            counts['variant issues'] = self.active_non_base_variants() \
+                .filter(relation_type=IssueRelationType.VARIANT).count()
             counts['issue indexes'] = self.active_indexed_issues().count()
         else:
             # Non comics publications do not count for global stats, but

@@ -474,6 +474,26 @@ def get_issue_revision_form(publisher, series=None, revision=None,
     return RuntimeIssueRevisionForm
 
 
+class AlsoKnownAsRevisionForm(forms.ModelForm):
+    """
+    The "also known as" record of an issue in a second series: its place
+    among the issues of that series and the number printed for it there.
+    Used by the add_also_known_as view; the record holds nothing else.
+    """
+    class Meta:
+        model = IssueRevision
+        fields = ['after', 'number']
+        labels = {'after': 'Add this issue after'}
+
+    def __init__(self, *args, series, **kwargs):
+        """Offer as places the issues of `series`, the second series."""
+        super().__init__(*args, **kwargs)
+        # the label of each issue names its series: read it with the issues
+        self.fields['after'].queryset = series.active_issues() \
+                                              .select_related('series')
+        self.fields['after'].empty_label = '[add as first issue]'
+
+
 class IssueCreditRevisionForm(forms.ModelForm):
     class Meta:
         model = IssueCreditRevision

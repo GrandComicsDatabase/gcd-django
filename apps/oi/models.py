@@ -48,7 +48,7 @@ from apps.gcd.models import (
     Creator, CreatorArtInfluence, CreatorDegree, CreatorMembership,
     CreatorNameDetail, CreatorNonComicWork, CreatorSchool, CreatorRelation,
     CreatorSignature, NonComicWorkYear, Award, ReceivedAward, DataSource,
-    ExternalLink, STORY_TYPES, CREDIT_TYPES, VCS_Codes)
+    ExternalLink, STORY_TYPES, CREDIT_TYPES, VCS_Codes, IssueRelationType)
 
 from apps.gcd.models.gcddata import GcdData, GcdLink
 
@@ -4190,6 +4190,8 @@ class IssueRevision(Revision):
     variant_name = models.CharField(max_length=255, blank=True, default='')
     variant_cover_status = models.IntegerField(choices=VCS_Codes.choices,
                                                default=3, db_index=True)
+    relation_type = models.IntegerField(choices=IssueRelationType.choices,
+                                        default=IssueRelationType.VARIANT)
 
     publication_date = models.CharField(max_length=255, blank=True, default='')
     key_date = models.CharField(
@@ -4915,6 +4917,23 @@ class IssueRevision(Revision):
         if self.variant_of and self.ordered_story_revisions().count() > 0:
             return False
         return True
+
+    def can_add_also_known_as(self):
+        """
+        Whether this edit of an issue may add the "also known as" record of
+        the issue in a second series. One record per issue (ballot 179:
+        two pairs of series name and number), added to an open edit of the
+        issue alone, as Add Variant Issue is. Used by the issue changeset
+        page for its button and by the add_also_known_as view.
+        """
+        changeset = self.changeset
+        return (changeset.state == states.OPEN and
+                changeset.change_type == CTYPES['issue'] and
+                self.issue is not None and self.variant_of_id is None and
+                not self.deleted and
+                changeset.issuerevisions.count() == 1 and
+                not changeset.reprintrevisions.exists() and
+                self.issue.also_known_as() is None)
 
     # we need two checks if relevant reprint revisions exist:
     # 1) revisions which are active and link self.issue with a story/issue

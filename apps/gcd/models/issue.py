@@ -56,6 +56,18 @@ class VCS_Codes(models.IntegerChoices):
     ARTWORK_DIFFERENCE = 3
 
 
+class IssueRelationType(models.IntegerChoices):
+    """
+    The kind of the link of an issue to the issue in variant_of (#197).
+
+    VARIANT: a variant of the issue. ALSO_KNOWN_AS: a record that names
+    the issue in a second series (ballot 179); it holds only its series,
+    number and place, the rest is read from the issue it links to.
+    """
+    VARIANT = 1, 'variant'
+    ALSO_KNOWN_AS = 2, 'also known as'
+
+
 def issue_descriptor(issue):
     if issue.number == '[nn]' and issue.series.is_singleton:
         return ''
@@ -162,6 +174,8 @@ class Issue(GcdData):
     variant_name = models.CharField(max_length=255)
     variant_cover_status = models.IntegerField(choices=VCS_Codes.choices,
                                                default=3, db_index=True)
+    relation_type = models.IntegerField(choices=IssueRelationType.choices,
+                                        default=IssueRelationType.VARIANT)
     barcode = models.CharField(max_length=38, db_index=True)
     no_barcode = models.BooleanField(default=False)
     rating = models.CharField(max_length=255, default='', db_index=True)
@@ -434,7 +448,19 @@ class Issue(GcdData):
             variants = self.variant_of.active_variants().exclude(id=self.id)
         else:
             variants = self.active_variants()
-        return list(variants)
+        # an "also known as" record is the same issue, not a variant of it
+        return list(variants.filter(relation_type=IssueRelationType.VARIANT))
+
+    def also_known_as(self):
+        """
+        Return the record that names this issue in a second series, or None.
+
+        Used by the issue page for its "Also known as" header line and by
+        the editing page, which offers one such record per issue.
+        """
+        return self.variant_set.filter(
+            deleted=False, relation_type=IssueRelationType.ALSO_KNOWN_AS) \
+            .select_related('series__publisher').first()
 
     def _get_prev_next_issue(self):
         """
@@ -600,7 +626,9 @@ class Issue(GcdData):
 
         if self.series.is_comics_publication:
             if self.variant_of_id:
-                counts['variant issues'] = 1
+                # an "also known as" record is not one more variant
+                if self.relation_type == IssueRelationType.VARIANT:
+                    counts['variant issues'] = 1
             else:
                 counts['issues'] = 1
                 if self.is_indexed > INDEXED['some_data']:
@@ -630,7 +658,8 @@ class Issue(GcdData):
         code_number = self._publisher_code_suffix() if show_code else ''
         if self.variant_name:
             add_on = "[%s]" % (self.variant_name)
-        elif self.variant_of:
+        elif self.relation_type == IssueRelationType.VARIANT and \
+                self.variant_of:
             add_on = "[unnamed variant]"
         if add_on and code_number:
             code_number = " " + code_number
@@ -1224,6 +1253,9 @@ class SeriesDetailsIssueTable(PublisherIssueTable):
     key_date = tables.Column(verbose_name='Key Date')
     page_count = tables.Column(verbose_name='Pages')
     rating = tables.Column(verbose_name="Publisher's Age Guidelines")
+    also_known_as = tables.Column(accessor='variant_of',
+                                  verbose_name='Also Known As',
+                                  orderable=False)
 
     def __init__(self, *args, **kwargs):
         exclude_columns = kwargs.pop('exclude_columns')
@@ -1237,7 +1269,7 @@ class SeriesDetailsIssueTable(PublisherIssueTable):
         fields = ('key_date', 'publication_date', 'on_sale_date', 'volume',
                   'issue', 'title', 'indicia_publisher', 'brand_emblem',
                   'page_count', 'price', 'indicia_frequency', 'isbn',
-                  'barcode', 'rating')
+                  'barcode', 'rating', 'also_known_as')
 
     def order_key_date(self, query_set, is_descending):
         if is_descending:
@@ -1271,6 +1303,22 @@ class SeriesDetailsIssueTable(PublisherIssueTable):
     def render_page_count(self, record):
         from apps.gcd.templatetags.credits import show_page_count
         return show_page_count(record)
+
+    def render_also_known_as(self, record, value):
+        """
+        Link the row of an "also known as" record to the issue it names,
+        as series and number; other rows get the default of the tables.
+        """
+        if record.relation_type != IssueRelationType.ALSO_KNOWN_AS:
+            return self.default
+        return format_html('<a href="{}">{}</a>', value.get_absolute_url(),
+                           value.full_name(variant_name=False))
+
+    def value_also_known_as(self, record, value):
+        """The issue named by an "also known as" record, for the export."""
+        if record.relation_type != IssueRelationType.ALSO_KNOWN_AS:
+            return ''
+        return value.full_name(variant_name=False)
 
 
 def _aligned_page_count(page_count, uncertain=None):

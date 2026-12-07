@@ -14,7 +14,9 @@
   {% if issue_revision.issue and issue_revision.series != issue_revision.issue.series %}
       </a>
   {% endif %}
-  {% if issue_revision.variant_of %}
+  {% if issue_revision.relation_type == 2 %}
+    (other name of {{ issue_revision.variant_of }})
+  {% elif issue_revision.variant_of %}
     (variant of {{ issue_revision.variant_of }})
   {% endif %}
     </div>
@@ -25,11 +27,13 @@
       <button class="btn-blue-editing"><input type="submit" value="Migrate Editing" class="text-red-600"></button>
     </form>
   {% endif %}
+  {% if issue_revision.relation_type != 2 %}
     <form class="sm:inline-block" method="GET"
           action="{% url 'edit_revision' model_name='issue' id=issue_revision.id %}">
       <button class="btn-blue-editing"><input type="submit" id="edit_issue_{{ issue_revision.id }}"
            name="edit_issue_{{ issue_revision.id }}" value="Edit Issue Fields"></button>
     </form>
+  {% endif %}
   {% if changeset.change_type == CTYPES.variant_add %}
     {% if issue_revision.variant_of and not issue_revision.issue %}
     <form class="sm:inline-block" method="GET"
@@ -43,6 +47,10 @@
   {% endif %}
     </div>
   </div>
+  {% comment %}
+    An "also known as" record holds only its series, number and place.
+  {% endcomment %}
+  {% if issue_revision.relation_type != 2 %}
 
   {% if issue_revision.variant_of or issue_revision.issue.get_prev_next_issue.0 or issue_revision.after %}
   <div class="flex justify-between border border-gray-300">
@@ -158,6 +166,18 @@
     <span class="px-1">brand/indicia publisher values might reset</span>
     </div>
   </form>
+  {% if issue_revision.can_add_also_known_as %}
+  <form method="GET"
+        action="{% url 'add_also_known_as' issue_revision.id 0 %}">
+    <div class="my-1">
+      <button class="btn-blue-editing inline"><input type="submit"
+          value="Add Also Known As Issue In Series With ID"></button>
+      <input type="text" name="series_id" size="7"
+             title="The series id from its url: www.comics.org/series/#id">
+    </div>
+  </form>
+  {% endif %}
+  {% endif %}
 </div>
 {% endfor %}
 
@@ -174,12 +194,18 @@ Cover is moved from {{ cover.issue }}.
 </div>
     {% endfor %}
   {% endif %}
+  {% comment %}
+    The newest issue revision comes first; an "also known as" record
+    has no covers of its own.
+  {% endcomment %}
+  {% if changeset.issuerevisions.all.0.relation_type != 2 %}
   {% if changeset.issuerevisions.all.0.issue.cover_set.count or changeset.issuerevisions.all.1.issue.cover_set.count %}
 <div class="my-2 ">
   <form action="{% url 'move_cover' id=changeset.id %}" method="GET">
     <button class="btn-blue-editing inline"><input type="submit" value="Move Covers Between Both Issues"></button>
   </form>
 </div>
+  {% endif %}
   {% endif %}
 {% endif %} <!-- variant_add or two_issues -->
 

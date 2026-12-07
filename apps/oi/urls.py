@@ -183,6 +183,9 @@ urlpatterns = [
         name='reorder_stories'),
     path('issue/revision/<int:issue_revision_id>/move/<int:series_id>/',
         oi_views.move_issue, name='move_issue'),
+    path('issue/revision/<int:issue_revision_id>/also_known_as/'
+         '<int:series_id>/',
+         oi_views.add_also_known_as, name='add_also_known_as'),
     path('issue/revision/<int:issue_revision_id>/compare/<int:issue_id>/',
         oi_views.compare_issues_copy, name='compare_issues_copy'),
 
