@@ -1,6 +1,7 @@
 """The series list of a publisher page reads its counts in a few queries,
 the same number for a page of 2 or 20 series, whatever its sort."""
 import pytest
+from django.contrib.contenttypes.models import ContentType
 from django.db import connection
 from django.test import RequestFactory
 from django.test.utils import CaptureQueriesContext
@@ -63,6 +64,9 @@ def test_publisher_page_queries_do_not_grow_with_the_series(
         while Series.objects.filter(publisher=publisher).count() < size:
             add_series(publisher, Series.objects.filter(
               publisher=publisher).count())
+        # The first request of a process also reads a content type into
+        # Django's cache; both counts start without it.
+        ContentType.objects.clear_cache()
         with CaptureQueriesContext(connection) as queries:
             response = client.get('/publisher/%d/' % publisher.id,
                                   {'sort': sort})
