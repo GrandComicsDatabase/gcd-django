@@ -1,11 +1,10 @@
 """My Comics offers variants, not "also known as" records, as variants.
 
-Source: the decision "R-L mycomics, API v2, search" of round 2 on #1179
-(gcd-pr-testi/cover-indicia/pr-aka/decisione-giro2.md): the "variant
-issues" preselection of a series lists variants only; the issue choices
-of an item add the variants of its base, not its record ("an item moved
-onto the record would point at a redirect"). #1179: "These records are
-not variant issues".
+Source: #1179: "These records are not variant issues" and "the page
+of the record leads to the page of the indexed issue". The "variant
+issues" preselection of a series lists variants only; the issue
+choices of an item add the variants of its base, not its record: an
+item moved onto the record would point at a redirect.
 """
 
 import pytest

@@ -188,7 +188,7 @@ def test_third_line_moves_through_the_second_series(client, catalog):
     """The third header line has the navigation of the second series.
 
     #1179: "with the Previous Issue, issue menu and Next Issue of that
-    series"; the plan: "Previous Issue of line 3 leads to #13".
+    series".
     """
     page = _issue_page(client, catalog.base)
 
@@ -213,7 +213,8 @@ def test_record_page_leads_to_the_base_issue(client, catalog):
     """/issue/<record>/ redirects to the page of the indexed issue.
 
     #1179: "the page of the record leads to the page of the indexed
-    issue"; the plan: one page per issue, with its two names.
+    issue"; ballot 179: "the issue display would note that the issue
+    is known under two names".
     """
     response = client.get(reverse('show_issue',
                                   kwargs={'issue_id': catalog.record.id}))
@@ -358,9 +359,8 @@ def test_details_by_issue_names_the_base_issue(client, catalog):
 def test_statistics_do_not_count_the_record_as_a_variant(catalog):
     """The record is not one of the "variant issues" of the statistics.
 
-    #1179: "not counted among the variant issues"; the plan: "nelle
-    statistiche va escluso [...] dal conto delle 'variant issues'". An
-    ordinary variant still counts.
+    #1179: "not counted among the variant issues". An ordinary variant
+    still counts.
     """
     variant = Issue.objects.create(
         series=catalog.second, number='12', sort_code=16,

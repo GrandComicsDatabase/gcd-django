@@ -1,13 +1,13 @@
 """Editing and deleting an "also known as" record from its base issue.
 
-Sources: the decision on the open points of #1179
-(gcd-pr-testi/cover-indicia/pr-aka/decisione-correzioni.md), points 1
-and 2, and #1179 ("the page of the record leads to the page of the
+Sources: #1179: "the page of the record leads to the page of the
 indexed issue"; "The record holds only the second series, the number
-printed for it and its place in that series"). The wiki page Cannot
-Edit or Delete: "We currently only allow deleting something if no other
-objects depend on it. Otherwise, you must first delete the dependent
-objects before you can delete the thing they depend on".
+printed for it and its place in that series"; "the change goes
+through the editing queue like any issue change". The wiki page
+Cannot Edit or Delete: "We currently only allow deleting something
+if no other objects depend on it. Otherwise, you must first delete
+the dependent objects before you can delete the thing they depend
+on".
 
 The record's page redirects to the base issue, so the base issue page
 carries the record's status banner under "Editing Also Known As Issue":
@@ -150,10 +150,11 @@ def test_base_page_has_the_record_banner_for_indexers(client, indexer,
     """An indexer finds the record's Edit and Delete on the base page;
     a visitor does not.
 
-    Decision point 1: "on the base issue page [...] the existing status
-    banner of the record, under a heading", "Editing Also Known As
-    Issue", with "the existing Edit (reserve_revision issue <record>)
-    and Delete (delete_revision issue <record>) buttons".
+    #1179: "the change goes through the editing queue like any issue
+    change". On the base issue page the existing status banner of the
+    record stands under the heading "Editing Also Known As Issue", with
+    the existing Edit (reserve_revision issue <record>) and Delete
+    (delete_revision issue <record>) buttons.
     """
     response = _base_page(client, catalog)
 
@@ -176,10 +177,10 @@ def test_record_number_is_changed_through_the_queue(client, indexer,
     """Edit on the base page, then Edit Issue Fields, changes the
     number of an approved record and nothing else.
 
-    Decision point 1: "the rendered form has only `number`; POST it as
-    rendered with a new number, submit, approve: the record's number
-    changed, the second series lists it, no credit/link revision was
-    created". #1179: the record holds only series, number and place.
+    The rendered form has only `number`; posted as rendered with a new
+    number, submitted and approved, the record's number is changed, the
+    second series lists it, and no credit or link revision is created.
+    #1179: the record holds only series, number and place.
     """
     edit = _form_to(_base_page(client, catalog),
                     _reserve_url(catalog.record))
@@ -212,9 +213,9 @@ def test_added_record_form_asks_place_and_number(client, indexer, catalog):
     """While a record is not approved, Edit Issue Fields asks for its
     place and its number only.
 
-    Decision point 1: "added record (variant_add changeset): 'Edit Issue
-    Fields' opens a form with `after` and `number` only"; "`after` only
-    while revision.source is None".
+    For an added record (variant_add changeset), Edit Issue Fields
+    opens a form with `after` and `number` only; `after` only while
+    revision.source is None.
     """
     third = _series(catalog.base_series.publisher,
                     catalog.base_series.language, 'Third Series', 2001, 1)
@@ -237,9 +238,10 @@ def test_added_record_form_asks_place_and_number(client, indexer, catalog):
 def test_record_is_deleted_through_the_queue(client, indexer, catalog):
     """Delete on the base page removes the record once approved.
 
-    Decision point 1: "Delete of the record via the banner, approved:
-    base page has no third line; the record URL goes to its change
-    history".
+    #1179: "the change goes through the editing queue like any issue
+    change". Once the Delete of the record via the banner is approved,
+    the base page has no third line and the record URL goes to its
+    change history.
     """
     _delete_record(client, indexer, catalog)
 
@@ -260,11 +262,10 @@ def test_base_issue_is_deleted_only_after_its_record(client, indexer,
     """A base issue with a record cannot be deleted; once the record is
     deleted, it can.
 
-    Decision point 2: "the disabled 'Delete (?)' of the base banner
-    [...] and right below it (point 1) the record's banner with an
-    active Delete. After that deletion is approved, the base Delete is
-    active"; wiki Cannot Edit or Delete: "you must first delete the
-    dependent objects".
+    Wiki Cannot Edit or Delete: "you must first delete the dependent
+    objects". The base banner has a disabled "Delete (?)", and right
+    below it the record's banner has an active Delete. After that
+    deletion is approved, the base Delete is active.
     """
     assert not Issue.objects.get(id=catalog.base.id).deletable()
     response = _base_page(client, catalog)
@@ -286,8 +287,8 @@ def test_base_page_with_the_banner_keeps_its_queries(client, indexer,
     """The base page of an indexer, with the record's banner, runs as
     many queries with 5 more issues in the second series as with none.
 
-    Decision point 1: "one banner, a fixed number of queries for at
-    most one record per issue; constant". Speed: every request within
+    One banner, a fixed number of queries for at most one record per
+    issue. Speed: every request within
     1 s on production, queries few and constant in the items.
     """
     def counted():

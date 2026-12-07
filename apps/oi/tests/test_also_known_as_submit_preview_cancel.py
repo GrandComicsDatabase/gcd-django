@@ -1,13 +1,13 @@
-"""Guards of the change pages of an "also known as" record, round 3.
+"""Guards of the change pages of an "also known as" record.
 
-Source: the decisions of round 3 on #1179
-(gcd-pr-testi/cover-indicia/pr-aka/decisione-giro3.md), tests B1-B7 of
-R1, R2, R3, R5 and P1, and the second cases of A5 (R4) and A8 (E3),
-which pass before the round 3 changes and must still pass after them.
-#1179: the record holds "only the second series, the number printed for
-it and its place in that series"; "These records are not variant
-issues"; CLAUDE.md: "a new record type goes through the editing queue
-like the others".
+Sources: #1179: the record holds "only the second series, the number
+printed for it and its place in that series"; "These records are not
+variant issues"; "the change goes through the editing queue like any
+issue change". These pages already treat the record right and must
+stay so: the compare table of a record, Submit Changes For Approval,
+the base form and preview in a change that adds a record, the
+preview of a new issue, Cancel of the add form, the heading of a
+moved sequence and the pending variant adds of a cover compare.
 
 Every page is reached from a rendered page and every form is posted as
 the page renders it, as in test_also_known_as_change_pages.py, whose
@@ -70,7 +70,7 @@ def _record_add(client, catalog, series, after):
     return changeset
 
 
-# B1 (R3, mutant N10): the row names of the record's compare table
+# The row names of the record's compare table
 
 
 @pytest.mark.django_db
@@ -79,11 +79,11 @@ def _record_add(client, catalog, series, after):
 def test_compare_of_an_added_record_lists_its_fields(client, indexer,
                                                      catalog, volumes,
                                                      with_volumes):
-    """B1: the compare table of a pending added record has the rows
+    """The compare table of a pending added record has the rows
     "Add Issue After" and "Number", in a series with volumes also
     "Volume" and "Display Volume With Number", and no other field.
 
-    Decision round 3 R3 / N10; #1179 "The record holds only the second
+    #1179 "The record holds only the second
     series, the number printed for it and its place".
     """
     if with_volumes:
@@ -107,13 +107,9 @@ def test_compare_of_an_added_record_lists_its_fields(client, indexer,
 def test_compare_of_a_record_number_edit_lists_its_fields(client, indexer,
                                                           catalog, volumes,
                                                           with_volumes):
-    """B1: the compare table of an edit of a record's number has the row
+    """The compare table of an edit of a record's number has the row
     "Number", in a series with volumes also the two volume rows, and no
-    other field.
-
-    Decision round 3 R3 / N10; decision R-M2 point 2 ("['number'] for
-    an edit").
-    """
+    other field."""
     pair = volumes if with_volumes else catalog
     changeset = _edit_number(client, SimpleNamespace(
         base=pair.known, record=pair.record), '34A')
@@ -127,19 +123,18 @@ def test_compare_of_a_record_number_edit_lists_its_fields(client, indexer,
     assert _field_names(table) == expected
 
 
-# B2 (R1, mutant N19): Submit Changes For Approval
+# Submit Changes For Approval
 
 
 @pytest.mark.django_db
 @pytest.mark.parametrize('change', ('add', 'edit'))
 def test_record_change_is_submitted_through_the_page(client, indexer,
                                                      catalog, change):
-    """B2: Submit Changes For Approval, posted as rendered, sends an
+    """Submit Changes For Approval, posted as rendered, sends an
     added record and an edited record into the queue.
 
-    Decision round 3 R1 / N19; #1179 (the record goes through the
-    queue); CLAUDE.md "a new record type goes through the editing queue
-    like the others".
+    #1179: "the change goes through the editing queue like any issue
+    change".
     """
     if change == 'add':
         changeset = _page_reserve(client, catalog.plain)
@@ -155,7 +150,7 @@ def test_record_change_is_submitted_through_the_page(client, indexer,
     assert Changeset.objects.get(id=changeset.id).state == states.PENDING
 
 
-# B3 (R2, mutant N18): the base form in a change that adds a record
+# The base form in a change that adds a record
 
 
 def _issue_form(client, changeset, revision):
@@ -179,11 +174,11 @@ def _names(form):
 @pytest.mark.django_db
 def test_base_form_of_a_record_add_asks_no_variant_name(client, indexer,
                                                         catalog):
-    """B3: in a change that adds a record, the base's issue form has no
+    """In a change that adds a record, the base's issue form has no
     "Variant name"; once new notes of the base are saved, the compare
     has no "Variant Name" row.
 
-    Decision round 3 R2 / N18; #1179 "These records are not variant
+    #1179 "These records are not variant
     issues".
     """
     changeset = _page_reserve(client, catalog.plain)
@@ -209,11 +204,8 @@ def test_base_form_of_a_record_add_asks_no_variant_name(client, indexer,
 @pytest.mark.django_db
 def test_base_form_of_a_variant_add_asks_the_variant_name(client, indexer,
                                                           catalog):
-    """B3: in a change that adds a variant, the base's issue form has
-    "Variant name".
-
-    Decision round 3 R2 / N18 (the other side of the same rule).
-    """
+    """In a change that adds a variant, the base's issue form has
+    "Variant name": the other side of the same rule."""
     changeset = _page_reserve(client, catalog.plain)
     changeset = _add_variant(client, changeset, catalog.plain)
     revision = _base_revision(changeset, catalog.plain)
@@ -222,16 +214,16 @@ def test_base_form_of_a_variant_add_asks_the_variant_name(client, indexer,
                                                 revision))
 
 
-# B4 (R2, mutant N17): the preview of the base
+# The preview of the base
 
 
 @pytest.mark.django_db
 def test_base_preview_in_a_record_add_has_no_variant(client, indexer,
                                                      catalog):
-    """B4: in a change that adds a record, the Preview link of the base
+    """In a change that adds a record, the Preview link of the base
     on the changeset page shows no variant of it.
 
-    Decision round 3 R2 / N17; #1179 "These records are not variant
+    #1179 "These records are not variant
     issues" (no "This issue has 1 variant").
     """
     changeset = _page_reserve(client, catalog.plain)
@@ -253,17 +245,14 @@ def test_base_preview_in_a_record_add_has_no_variant(client, indexer,
     assert 'This issue has' not in text
 
 
-# B5 (R2, mutant N23): the preview of a newly added issue
+# The preview of a newly added issue
 
 
 @pytest.mark.django_db
 def test_preview_of_a_newly_added_issue(client, indexer, catalog):
-    """B5: an issue added with Add Issues, Add single, and its form
+    """An issue added with Add Issues, Add single, and its form
     posted as rendered: the Preview link of its compare page answers 200
-    and shows the typed number.
-
-    Decision round 3 R2 / N23 ("a newly added issue has no variants").
-    """
+    and shows the typed number; a newly added issue has no variants."""
     series_page = _read(client.get(catalog.base_series.get_absolute_url()))
     add_issues = reverse('add_issues',
                          kwargs={'series_id': catalog.base_series.id})
@@ -295,16 +284,14 @@ def test_preview_of_a_newly_added_issue(client, indexer, catalog):
     assert '4077' in _text(preview)
 
 
-# B6 (R5): Cancel of the add form
+# Cancel of the add form
 
 
 @pytest.mark.django_db
 def test_cancel_of_the_record_form_adds_nothing(client, indexer, catalog):
-    """B6: Cancel on the Add Also Known As form, pressed as rendered,
-    goes back to the changeset page and adds no record.
-
-    Decision round 3 R5 (templates/oi/edit/add_frame.html Cancel).
-    """
+    """Cancel on the Add Also Known As form, pressed as rendered,
+    goes back to the changeset page and adds no record (the Cancel of
+    templates/oi/edit/add_frame.html)."""
     changeset = _page_reserve(client, catalog.plain)
     form = _record_form(_open_add_form(client, changeset, catalog.second))
     assert form is not None, 'no form with "after" and "number"'
@@ -321,19 +308,16 @@ def test_cancel_of_the_record_form_adds_nothing(client, indexer, catalog):
         CTYPES['issue']
 
 
-# B7 (P1, guard of C1): a moved sequence keeps its heading
+# A moved sequence keeps its heading
 
 
 @pytest.mark.django_db
 def test_moved_cover_sequence_keeps_the_moved_heading(client, indexer,
                                                       catalog):
-    """B7: a variant added in the edit of its base, then the base's
+    """A variant added in the edit of its base, then the base's
     cover sequence moved to it with Move To Other Issue: the compare
-    says "The above sequence was moved from the following issue."
-
-    Decision round 3 P1, guard of C1 (the heading stays where a moved
-    sequence is above it).
-    """
+    says "The above sequence was moved from the following issue.": the
+    heading stays where a moved sequence is above it."""
     changeset = _page_reserve(client, catalog.base)
     story = changeset.storyrevisions.get()
     changeset = _add_variant(client, changeset, catalog.base)
@@ -351,16 +335,16 @@ def test_moved_cover_sequence_keeps_the_moved_heading(client, indexer,
     assert MOVED_HEADING in _text(_compare(client, changeset))
 
 
-# R4, second case of A5: a base with a variant keeps its variant name
+# A base with a variant keeps its variant name
 
 
 @pytest.mark.django_db
 def test_remove_new_variant_keeps_the_name_with_a_variant(client, indexer,
                                                           catalog):
-    """A5, second case: a base with an approved record and a variant
+    """A base with an approved record and a variant
     keeps the variant name typed on it after Remove New Variant.
 
-    Decision round 3 R4; beta's
+    As beta's
     test_base_variant_name_kept_with_other_variants.
     """
     Issue.objects.create(series=catalog.base_series, number='3',
@@ -379,18 +363,15 @@ def test_remove_new_variant_keeps_the_name_with_a_variant(client, indexer,
         TYPED
 
 
-# E3, second case of A8: a pending variant add is still named
+# A pending variant add is still named
 
 
 @pytest.mark.django_db
 def test_variant_cover_upload_page_names_a_pending_variant(client,
                                                            indexer,
                                                            catalog):
-    """A8, second case: the variant cover upload page of a base whose
-    variant add is pending names the "pending variant add".
-
-    Decision round 3 E3 (C7 keeps the variants).
-    """
+    """The variant cover upload page of a base whose variant add is
+    pending names the "pending variant add"."""
     changeset = _page_reserve(client, catalog.plain)
     changeset = _add_variant(client, changeset, catalog.plain)
     assert _submit(client, changeset).status_code == 302
@@ -402,7 +383,7 @@ def test_variant_cover_upload_page_names_a_pending_variant(client,
     assert 'pending variant add' in text
 
 
-# E3 / S-b, mutant C7a: the pending variant adds of the cover compare
+# The pending variant adds of the cover compare
 
 
 @pytest.mark.django_db
@@ -414,10 +395,8 @@ def test_cover_compare_names_only_pending_variant_adds(client, indexer,
     variant add of that issue under "pending variant add", and never a
     pending "also known as" record add.
 
-    Decision round 3 E3 (C7: "only variants in both lists") and S-b (a
-    record is never a variant); #1179 "These records are not variant
-    issues". The compare is reached by Zoom / Compare of the page shown
-    after the upload.
+    #1179 "These records are not variant issues". The compare is
+    reached by Zoom / Compare of the page shown after the upload.
     """
     cover = _upload_cover(client, catalog.plain)
     changeset = _page_reserve(client, catalog.plain)

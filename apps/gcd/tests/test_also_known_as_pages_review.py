@@ -1,13 +1,13 @@
-"""Public pages of a series that holds an "also known as" record: round 2.
+"""Public pages of a series that holds an "also known as" record.
 
-Sources: the decisions of round 2 on #1179
-(gcd-pr-testi/cover-indicia/pr-aka/decisione-giro2.md): P3 (no duplicate
-id on the base issue page; the line-3 menu still leads to its issue),
-P6 (Details by Issue: the record's empty cells are the table default and
-the record sorts by the key date of its indexed issue, "In the second
-series the record sits at its place: ... Details by Issue") and the
-surviving mutants M32, M3, M31 and M19 (each checked on a rendered page).
-#1179: "These records are not variant issues".
+Sources: #1179: "These records are not variant issues" and "In the
+second series the record sits at its place: issue menu, Index Status,
+Cover Scan Status, issue count, and Details by Issue". On the base
+issue page every id attribute is unique and the menu of the third
+line still leads to its issue. In Details by Issue the record's empty
+cells are the table default, and the record sorts by the key date of
+the issue it names. The guards at the end check, each on a rendered
+page, that a record is told from an ordinary variant.
 """
 
 from html.parser import HTMLParser
@@ -104,8 +104,8 @@ def test_base_issue_page_has_unique_ids(client, catalog):
     """Every id on the base issue page is unique, and the line-3 menu
     still leads to the issue chosen in it.
 
-    Decision P3: "every id attribute on the page is unique; the line-3
-    form (choose an issue, Go) still leads to that issue".
+    Every id attribute on the page is unique; the line-3 form (choose
+    an issue, Go) still leads to that issue.
     """
     response = _issue_page(client, catalog.base)
     page = _Ids()
@@ -140,9 +140,9 @@ def test_details_sorts_the_record_by_its_issues_date(client, catalog):
     """The record sits between the issues dated before and after its
     indexed issue, in both directions of the Key Date order.
 
-    Decision P6: "orders by Coalesce(key_date, the indexed issue's
-    key_date) [...] then sort_code"; #1179: "the record sits at its
-    place: [...] Details by Issue".
+    #1179: "the record sits at its place: [...] Details by Issue". The
+    rows are ordered by the key date, or for the record by the key date
+    of its indexed issue, then by sort code.
     """
     ascending = [row['Issue'] for row in _details(client, catalog.second)]
     descending = [row['Issue']
@@ -156,8 +156,9 @@ def test_details_record_cells_are_the_table_default(client, catalog):
     """The record's Indicia Publisher cell is the default of an empty
     cell, not "?".
 
-    Decision P6: "Indicia Publisher cell of the record is the table
-    default, not '?'".
+    #1179: "In the second series the record sits at its place: [...]
+    Details by Issue". The Indicia Publisher cell of the record is the
+    table default, not "?".
     """
     row = next(row for row in _details(client, catalog.second)
                if row['Issue'] == '34')
@@ -188,11 +189,11 @@ def test_details_queries_do_not_grow_with_the_records(client, catalog):
     assert three == one
 
 
-# The surviving mutants
+# Guards: a record told from an ordinary variant
 
 
 def test_only_a_record_gives_the_third_line(client, catalog):
-    """Mutant M32: an ordinary variant in another series gives no "Also
+    """An ordinary variant in another series gives no "Also
     known as" line; with a variant and a record the line names the
     record's series."""
     plain = catalog.following
@@ -222,8 +223,8 @@ def _base_menu_label(client, catalog):
 
 
 def test_menu_counts_variants_not_records(client, catalog):
-    """Mutant M3: the base series menu marks the base "*2" for one
-    variant, and nothing for a record alone."""
+    """The base series menu marks the base "*2" for one variant, and
+    nothing for a record alone."""
     assert '*' not in _base_menu_label(client, catalog)
     Issue.objects.create(series=catalog.base_series, number='1',
                          sort_code=3, variant_of=catalog.base,
@@ -235,7 +236,7 @@ def test_menu_counts_variants_not_records(client, catalog):
 
 
 def test_details_names_no_base_for_an_ordinary_variant(client, catalog):
-    """Mutant M31: in a series holding a record and an ordinary variant
+    """In a series holding a record and an ordinary variant
     of an issue of another series, only the record's Also Known As cell
     names an issue."""
     Issue.objects.create(series=catalog.second, number='2', sort_code=16,
@@ -251,7 +252,7 @@ def test_details_names_no_base_for_an_ordinary_variant(client, catalog):
 
 
 def test_index_status_leaves_the_records_own_values_empty(client, catalog):
-    """Mutant M19: in Indexing State by Issue with variants, the
+    """In Indexing State by Issue with variants, the
     record's cover sequence, cover scan and "?" credits are empty, while
     a variant with its own artwork shows its own values."""
     Issue.objects.create(series=catalog.second, number='12', sort_code=16,

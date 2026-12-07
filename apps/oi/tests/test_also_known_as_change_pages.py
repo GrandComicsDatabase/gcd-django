@@ -1,12 +1,10 @@
-"""The change pages of an "also known as" record, round 3 of #1179.
+"""The change pages of an "also known as" record.
 
-Source: the decisions of round 3 on #1179
-(gcd-pr-testi/cover-indicia/pr-aka/decisione-giro3.md), points P1, P2,
-P4 b, R4, E1, E2 and E3, with their tests A1-A9. #1179: "These records
-are not variant issues"; "The record holds only the second series, the
-number printed for it and its place in that series"; "cover, sequences
-and data stay with that issue". Decision R-M2 of round 2: the approver
-never reads the record as a moved issue or a new variant.
+Sources: #1179: "These records are not variant issues"; "The record
+holds only the second series, the number printed for it and its
+place in that series"; "cover, sequences and issue data are shown
+from the indexed issue". The approver never reads the record as a
+moved issue or a new variant.
 
 Every page is reached from a rendered page and every form is posted as
 the page renders it: Edit on the issue page, Add Also Known As Issue In
@@ -257,17 +255,17 @@ def _record_revision(changeset):
     return changeset.issuerevisions.get(relation_type=ALSO_KNOWN_AS)
 
 
-# P1: "The above sequence was moved from the following issue."
+# "The above sequence was moved from the following issue."
 
 
 @pytest.mark.django_db
 def test_compare_of_an_added_record_moves_no_sequence(client, indexer,
                                                       catalog):
-    """A1: the compare of an added record has no "The above sequence was
+    """The compare of an added record has no "The above sequence was
     moved from the following issue.": no sequence is above it.
 
-    Decision round 3 P1 (C1), #1179 "The record holds only the second
-    series, the number printed for it and its place".
+    #1179 "The record holds only the second series, the number printed
+    for it and its place".
     """
     changeset = _page_reserve(client, catalog.plain)
     changeset = _add_record(client, changeset, catalog.second,
@@ -284,12 +282,11 @@ def test_compare_of_an_added_record_moves_no_sequence(client, indexer,
 def test_compare_of_a_variant_without_sequences_moves_none(client,
                                                            indexer,
                                                            catalog):
-    """A2: a variant added with Add Variant Issue in the edit of its
+    """A variant added with Add Variant Issue in the edit of its
     base, with no sequence of its own: the compare does not say that a
     sequence was moved.
 
-    Decision round 3 P1 and S1 (C1): the heading needs a sequence above
-    it ("the above sequence").
+    The heading needs a sequence above it ("the above sequence").
     """
     changeset = _page_reserve(client, catalog.plain)
     changeset = _add_variant(client, changeset, catalog.plain)
@@ -302,19 +299,20 @@ def test_compare_of_a_variant_without_sequences_moves_none(client,
     assert MOVED not in text
 
 
-# P2: the place of an approved record
+# The place of an approved record
 
 
 @pytest.mark.django_db
 def test_approved_record_add_keeps_its_place_in_the_compare(client,
                                                             indexer,
                                                             catalog):
-    """A3: after approval the compare of the change that added a record
+    """After approval the compare of the change that added a record
     still shows where it was put: its rows are "Add Issue After" with
     issue 13 of the second series, then "Number".
 
-    Decision round 3 P2 (C2); decision R-M2 point 2 ("['after',
-    'number'] while added (variant_add)").
+    #1179: "The record holds only the second series, the number printed
+    for it and its place in that series"; while added, the compare
+    lists the place and the number.
     """
     changeset = _page_reserve(client, catalog.plain)
     changeset = _add_record(client, changeset, catalog.second,
@@ -330,17 +328,17 @@ def test_approved_record_add_keeps_its_place_in_the_compare(client,
     assert '#13' in ' '.join(text for _, text in after[1:])
 
 
-# P4 b: the changeset page
+# The changeset page
 
 
 @pytest.mark.django_db
 def test_changeset_page_lists_no_sequences_for_the_record(client, indexer,
                                                           catalog):
-    """A4: the changeset page names the record once, in its box, and
+    """The changeset page names the record once, in its box, and
     prints no sequence list for it; the base's sequence stays.
 
-    Decision round 3 P4 b (C3, mutant N27); #1179 "cover, sequences and
-    data stay with that issue"; decision R-M2 point 4.
+    #1179: "cover, sequences and issue data are shown from the indexed
+    issue".
     """
     changeset = _page_reserve(client, catalog.base)
     story = changeset.storyrevisions.get()
@@ -363,11 +361,11 @@ def test_changeset_page_lists_no_sequences_for_the_record(client, indexer,
 @pytest.mark.django_db
 def test_remove_new_variant_clears_the_base_variant_name(client, indexer,
                                                          catalog):
-    """A5: a base with an approved record and no variant: Add Variant
+    """A base with an approved record and no variant: Add Variant
     Issue, a variant name typed on the base, Remove New Variant; the
     base keeps no variant name.
 
-    Decision round 3 R4 (C4); beta's
+    As beta's
     test_base_variant_name_cleared_without_other_variants; #1179 "These
     records are not variant issues".
     """
@@ -416,18 +414,18 @@ def _remove_new_variant(client, changeset):
     assert client.post(url, _data(confirm, submit=button)).status_code == 302
 
 
-# E1: "Preview changes" of the record on the compare page
+# "Preview changes" of the record on the compare page
 
 
 @pytest.mark.django_db
 def test_compare_of_an_added_record_previews_only_the_base(client,
                                                            indexer,
                                                            catalog):
-    """A6: the compare of a pending added record links the preview of
+    """The compare of a pending added record links the preview of
     the base revision, not one of the record.
 
-    Decision round 3 E1 (C5); decision R-M2 point 4 ("its page is the
-    base page").
+    #1179: "the page of the record leads to the page of the indexed
+    issue".
     """
     changeset = _page_reserve(client, catalog.plain)
     changeset = _add_record(client, changeset, catalog.second,
@@ -444,11 +442,8 @@ def test_compare_of_an_added_record_previews_only_the_base(client,
 @pytest.mark.django_db
 def test_compare_of_a_record_number_edit_has_no_preview(client, indexer,
                                                         catalog):
-    """A6: the compare of a pending edit of a record's number has no
-    preview link at all.
-
-    Decision round 3 E1 (C5).
-    """
+    """The compare of a pending edit of a record's number has no
+    preview link at all."""
     changeset = _edit_number(client, SimpleNamespace(
         base=catalog.known, record=catalog.record), '34A')
     assert _submit(client, changeset).status_code == 302
@@ -461,7 +456,7 @@ def test_compare_of_a_record_number_edit_has_no_preview(client, indexer,
     assert 'Preview changes' not in _text(page)
 
 
-# E2: "Existing variants are"
+# "Existing variants are"
 
 
 @pytest.mark.django_db
@@ -469,10 +464,10 @@ def test_compare_of_a_record_number_edit_has_no_preview(client, indexer,
                          ids=('only_record', 'record_and_variant'))
 def test_new_variant_compare_lists_only_variants(client, indexer, catalog,
                                                  with_variant):
-    """A7: the compare of a new variant of a base with a record lists
+    """The compare of a new variant of a base with a record lists
     under "Existing variants are" the variants only, never the record.
 
-    Decision round 3 E2 (C6); #1179 "These records are not variant
+    #1179 "These records are not variant
     issues".
     """
     variant = None
@@ -496,16 +491,16 @@ def test_new_variant_compare_lists_only_variants(client, indexer, catalog,
         assert 'Existing variants are' not in text
 
 
-# E3: the cover pages
+# The cover pages
 
 
 @pytest.mark.django_db
 def test_variant_cover_upload_page_has_no_pending_record(client, indexer,
                                                          catalog):
-    """A8: the variant cover upload page of a base whose record add is
+    """The variant cover upload page of a base whose record add is
     pending names no "pending variant add".
 
-    Decision round 3 E3 (C7); #1179 "These records are not variant
+    #1179 "These records are not variant
     issues".
     """
     changeset = _page_reserve(client, catalog.plain)
@@ -547,10 +542,10 @@ def _upload_cover(client, issue):
 def test_cover_upload_compare_does_not_list_the_record(client, indexer,
                                                        catalog,
                                                        media_root):
-    """A9: the compare of a pending cover upload for a base with an
+    """The compare of a pending cover upload for a base with an
     approved record does not list the record among the variants.
 
-    Decision round 3 E3 (C7); #1179 "These records are not variant
+    #1179 "These records are not variant
     issues".
     """
     revision = _upload_cover(client, catalog.known)
@@ -564,7 +559,7 @@ def test_cover_upload_compare_does_not_list_the_record(client, indexer,
     assert 'Existing variant' not in _text(page)
 
 
-# S-b: the record takes no sequence
+# The record takes no sequence
 
 
 @pytest.mark.django_db
@@ -574,8 +569,8 @@ def test_changeset_page_offers_no_move_of_a_sequence_to_the_record(
     changeset page offers no "Move To Other Issue" for that sequence:
     the only other issue of the change is the record.
 
-    #1179 "cover, sequences and data stay with that issue"; decision
-    round 3 S-b (a record is never a variant).
+    #1179: "cover, sequences and issue data are shown from the indexed
+    issue"; a record is never a variant.
     """
     changeset = _page_reserve(client, catalog.base)
     story = changeset.storyrevisions.get()

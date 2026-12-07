@@ -1,13 +1,12 @@
 """A new variant is placed after the variants, never after the record.
 
-Source: the decision R-M1 of round 2 on #1179
-(gcd-pr-testi/cover-indicia/pr-aka/decisione-giro2.md): the places that
-take "the last variant" as the place of a new variant read only the
-variants (Add Variant Issue from the issue, Add Variant Issue in a
-change, the upload of a variant cover, the import of issues, and the
-variant fork of a cover). The record is in another series; an "after"
-of another series is dropped, and the variant would land before its
-base. #1179: "These records are not variant issues".
+Source: #1179: "These records are not variant issues". The places
+that take "the last variant" as the place of a new variant read only
+the variants (Add Variant Issue from the issue, Add Variant Issue in
+a change, the upload of a variant cover, the import of issues, and
+the variant fork of a cover). The record is in another series; an
+"after" of another series is dropped, and the variant would land
+before its base.
 
 The base has its record in Second Series with a sort code above its own,
 so "the last of variant_set" would be the record.

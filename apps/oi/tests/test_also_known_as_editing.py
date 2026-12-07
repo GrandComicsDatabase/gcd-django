@@ -5,10 +5,8 @@ Issue In Series With ID', next to 'Move To Series With ID'. The form
 asks for 'Add this issue after' (an issue of that series) and the
 number; the change goes through the editing queue like any issue
 change." and "One 'also known as' record per issue: the two pairs of
-ballot 179."), the approved plan (what the indexer does and what the
-editor approves; the place of the record after approval) and ballot
-179 ("The concept of also-known-as is [...] limited to the case of two
-pairs of series names and issue numbers").
+ballot 179.") and ballot 179 ("The concept of also-known-as is [...]
+limited to the case of two pairs of series names and issue numbers").
 
 The indexer reserves the indexed issue, uses the button of its edit page
 and posts the forms as the pages render them; the change is approved in
@@ -258,8 +256,8 @@ def test_edit_page_has_the_button_next_to_move(client, indexer, catalog):
     """The edit page of the indexed issue offers the new button.
 
     #1179: "'Add Also Known As Issue In Series With ID', next to 'Move
-    To Series With ID'"; the plan: the button stands next to 'Move To
-    Series With ID', which has the same form (a series id text field).
+    To Series With ID'"; the button has the same form as Move (a series
+    id text field).
     """
     changeset = _reserve(client, catalog.base)
     response = _edit_page(client, changeset)

@@ -1,12 +1,12 @@
 """The editing queue names a change that adds an "also known as" record.
 
-Sources: the decision on the open points of #1179
-(gcd-pr-testi/cover-indicia/pr-aka/decisione-correzioni.md), point 3:
-the bracket label of a variant_add changeset follows the relation type
-of its added revision, "[VARIANT + BASE]" unchanged for variants,
+Sources: #1179: "the change goes through the editing queue like any
+issue change" and "These records are not variant issues". The
+bracket label of a variant_add changeset follows the relation type
+of its added revision: "[VARIANT + BASE]" unchanged for variants and
 "[ALSO KNOWN AS + BASE]" for a record; the changeset name ends with
-"[Variant]" or "[Also Known As]"; "a queue row costs no more queries
-than today". #1179: "These records are not variant issues".
+"[Variant]" or "[Also Known As]". The queries of the queue do not
+grow with the number of such changes.
 """
 
 import pytest
@@ -108,9 +108,9 @@ def test_queue_queries_do_not_grow_with_record_changes(
     """The queue with 10 changes adding records runs as many queries as
     with 1: a row reads its name and label without queries of its own.
 
-    Decision point 3: "a queue row costs no more queries than today";
-    speed: every request within 1 s on production, the queries of a
-    request few and constant in the items. Nothing is deleted here, so
+    A queue row costs no more queries than today. Speed: every request
+    within 1 s on production, the queries of a request few and constant
+    in the items. Nothing is deleted here, so
     the test does not depend on the models other test files load.
     """
     _pending_change(pending_reader, series, 1, record=True)

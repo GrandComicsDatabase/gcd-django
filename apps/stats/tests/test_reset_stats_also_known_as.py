@@ -1,12 +1,10 @@
 """Global statistics count an "also known as" record as no variant.
 
-Sources: the decision on the open points of #1179
-(gcd-pr-testi/cover-indicia/pr-aka/decisione-correzioni.md), point 5:
+Source: #1179: "not counted among the variant issues", while in the
+second series the record sits at its place in the "issue count".
 init_stats counts as variant issues only relation_type 1, so a
 reset_stats run agrees with the incremental counts; the series issue
-count rebuild still counts the record in its series. #1179: "not
-counted among the variant issues"; the approved plan: "nelle statistiche
-va escluso con 3 righe dal conto delle 'variant issues'".
+count rebuild still counts the record in its series.
 """
 
 import pytest

@@ -1,10 +1,10 @@
 """Advanced search tells an "also known as" record from a variant.
 
-Source: the decision "R-L mycomics, API v2, search" of round 2 on #1179
-(gcd-pr-testi/cover-indicia/pr-aka/decisione-giro2.md): is_variant True
-finds variants only; False finds base issues and records; has_variants
-counts variants only. #1179: "These records are not variant issues";
-the plan accepts the issue listed twice, once per name.
+Source: #1179: "These records are not variant issues". is_variant
+True finds variants only; False finds base issues and records;
+has_variants counts variants only. Ballot 179, as #1179 quotes it:
+"The aim of also-known-as is to have the same issue index appear in
+two series", so the issue may be listed twice, once per name.
 """
 
 import pytest

@@ -1,15 +1,11 @@
 """The volume of an "also known as" record in a series with volumes.
 
-Source: the decision P8 of round 2 on #1179
-(gcd-pr-testi/cover-indicia/pr-aka/decisione-giro2.md): the record form
-adds `volume` and `display_volume_with_number` when the second series
-has volumes, for add and edit; empty by default, never computed or
-copied. Wiki Issue_Numbers: "use the volume number in addition to the
-issue number field and check the 'show volume with number' box to get
-numbers in the format 'v1#1'"; #1179: the record holds "the number
-printed for it" in the second series.
-
-This file holds only the volume decision, so it can be dropped alone.
+Sources: #1179: the record holds "the number printed for it" in the
+second series. Wiki Issue_Numbers: "use the volume number in addition
+to the issue number field and check the 'show volume with number'
+box to get numbers in the format 'v1#1'". So in a series with volumes
+the record form adds `volume` and `display_volume_with_number`, for
+add and edit; both are empty by default, never computed or copied.
 """
 
 from html.parser import HTMLParser
@@ -81,7 +77,7 @@ class _Names(HTMLParser):
 
 def _fields(response, form):
     """Return the field names of `form` on the page of `response`,
-    unticked boxes included: P8 leaves the flag empty by default."""
+    unticked boxes included: the flag is empty by default."""
     page = _Names()
     page.feed(response.content.decode(response.charset))
     return next(names for action, names in page.forms

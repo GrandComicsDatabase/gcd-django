@@ -209,7 +209,9 @@ def test_details_of_each_series_name_only_its_record(client, pair):
     not the record of its own indexed issue in the other series.
 
     #1179: "Details by Issue, which gets an 'Also Known As' column";
-    the plan's mockup: the row of the record names the indexed issue.
+    Details by Issue: the row of the record names the indexed issue, as
+    "19 | ... | Tim Holt (Magazine Enterprises, 1948 series) #3 [A-1
+    #19]".
     """
     first = _details(client, pair.first)
     second = _details(client, pair.second)

@@ -1,14 +1,14 @@
 """What the indexer and the approver read about an "also known as" record.
 
-Sources: the decisions of round 2 on #1179
-(gcd-pr-testi/cover-indicia/pr-aka/decisione-giro2.md): R-M2 / P1 (the
-approver never reads the record as a moved issue or a new variant; every
-OI view of it says "also known as" with its series and number), P2, P10
-(the refusal names the existing record), R-L (moving the base into its
-record's series is refused) and the surviving mutants M17, M25 and M27.
-#1179: "These records are not variant issues"; "The record holds only
-the second series, the number printed for it and its place in that
-series".
+Sources: #1179: "These records are not variant issues"; "The record
+holds only the second series, the number printed for it and its
+place in that series"; "One 'also known as' record per issue". The
+approver never reads the record as a moved issue or a new variant:
+every page of the editing queue that shows it says "also known as"
+with its series and number. A typed URL that would add a second
+record is refused with a text that names the existing record, and an
+issue cannot be moved into the series of its own record. The guards
+at the end check each refusal on a rendered page.
 
 Every page is reached by clicks on rendered pages and every form posted
 as rendered. A "typed URL" is the address of the Add Also Known As form
@@ -157,7 +157,7 @@ def _delete_record(client, catalog):
                                  issuerevisions__deleted=True)
 
 
-# R-M2 / P1 / P2: the compare page
+# The compare page
 
 
 @pytest.mark.django_db
@@ -166,9 +166,10 @@ def test_compare_of_an_added_record_reads_also_known_as(client, indexer,
     """The approver reads an added record as the other name of its
     issue, not as a moved issue or a new variant.
 
-    Decision R-M2 points 1-3: no "Issue moved from", no sort-order line,
-    no variant compare; "This record is the also known as name of
-    <base>"; the compare lists only what the record holds.
+    #1179: "These records are not variant issues". No "Issue moved
+    from", no sort-order line, no variant compare; "This record is the
+    also known as name of <base>"; the compare lists only what the
+    record holds.
     """
     changeset = _add_pending_record(client, indexer, catalog.plain,
                                     catalog.second, catalog.numbers['13'],
@@ -192,8 +193,8 @@ def test_compare_of_a_record_number_edit(client, indexer, catalog):
     """The compare of an edited record shows its number, old and new,
     and nothing of a variant.
 
-    Decision R-M2 point 2: "['number'] for an edit"; tests: "shows
-    Number old -> new; no 'variant of', no page-count note".
+    For an edit the compare lists the number only: Number old -> new,
+    no "variant of", no page-count note.
     """
     changeset = _edit_number(client, catalog, '34A')
     changeset.submit(notes='')
@@ -212,8 +213,8 @@ def test_compare_of_a_record_deletion(client, indexer, catalog):
     """The compare of a record deletion names it as also known as and
     links its issue.
 
-    Decision P2: "compare page of a record delete contains 'also known
-    as' and the base link".
+    The compare page of a record delete contains "also known as" and
+    the link of the base.
     """
     changeset = _delete_record(client, catalog)
 
@@ -223,7 +224,7 @@ def test_compare_of_a_record_deletion(client, indexer, catalog):
     assert catalog.base.get_absolute_url() in response.content.decode()
 
 
-# R-M2 point 4: the changeset page
+# The changeset page
 
 
 @pytest.mark.django_db
@@ -231,10 +232,10 @@ def test_changeset_page_of_an_added_record(client, indexer, catalog):
     """The changeset page names the added record as also known as and
     offers "Remove New Also Known As Issue", which takes it out.
 
-    Decision R-M2 point 4: "(also known as name of X)", the button
-    "Remove New Also Known As Issue" and its confirm text "the new also
-    known as issue"; no "Preview (Variant)"; no "No stories for this
-    issue/variant.".
+    The page reads "(also known as name of X)", has the button "Remove
+    New Also Known As Issue" with its confirm text "the new also known
+    as issue", and has no "Preview (Variant)" and no "No stories for
+    this issue/variant.".
     """
     changeset = _add_pending_record(client, indexer, catalog.plain,
                                     catalog.second, catalog.numbers['13'],
@@ -262,7 +263,7 @@ def test_changeset_page_of_an_added_record(client, indexer, catalog):
     assert changeset.change_type == CTYPES['issue']
 
 
-# R-M2 point 5 / P2: the queue rows
+# The queue rows
 
 
 @pytest.fixture
@@ -295,8 +296,6 @@ def test_queue_rows_of_a_record_read_also_known_as(client, pending_reader,
                                                    catalog):
     """An edit row of a record ends with "[ALSO KNOWN AS]", a deletion
     row with "[ALSO KNOWN AS] [DELETED]"; an issue's row has neither.
-
-    Decision R-M2 point 5 and P2.
     """
     other = _approved_record(pending_reader, catalog.eight, catalog.second,
                              '36', catalog.numbers['35'])
@@ -317,7 +316,7 @@ def test_queue_row_of_a_record_costs_an_issue_row(client, pending_reader,
                                                   catalog):
     """The queue with a record edit row runs as many queries as with a
     variant edit row, whose variant_of beta's queue reads in the same one
-    prefetch. Decision R-M2 point 5: "No extra query"."""
+    prefetch: no extra query."""
     variant = _published(pending_reader, catalog.base_series, number='2',
                          variant_of=catalog.plain, variant_name='Cover B')
     issue_change = _pending_edit(pending_reader, variant)
@@ -333,7 +332,7 @@ def test_queue_row_of_a_record_costs_an_issue_row(client, pending_reader,
     assert with_record == with_issue
 
 
-# R-M2 point 6: the base issue's own form and preview
+# The base issue's own form and preview
 
 
 def _issue_form_fields(client, changeset, revision):
@@ -356,8 +355,9 @@ def test_base_form_asks_a_variant_name_only_with_variants(
     """The base's issue form offers "Variant name" when it has a
     variant, not when it has only a record.
 
-    Decision R-M2 point 6: "edit form of a base with only a record: no
-    Variant name field; with a record and a variant: present".
+    #1179: "These records are not variant issues". The edit form of a
+    base with only a record has no Variant name field; with a record
+    and a variant it has one.
     """
     if variant:
         Issue.objects.create(series=catalog.base_series, number='1',
@@ -376,8 +376,7 @@ def test_preview_of_a_base_with_a_record_lists_no_variant(client, indexer,
                                                           catalog):
     """The preview of the base issue has no "This issue has 1 variant".
 
-    Decision R-M2 point 6: "Preview of a base with only a record: no
-    'This issue has 1 variant'".
+    #1179: "These records are not variant issues".
     """
     changeset = _reserve(client, catalog.base)
     revision = changeset.issuerevisions.get()
@@ -390,7 +389,7 @@ def test_preview_of_a_base_with_a_record_lists_no_variant(client, indexer,
     assert 'This issue has 1 variant' not in text
 
 
-# P10, R-L and the mutants M17, M25, M27: refusals
+# Refusals
 
 
 def _typed_url(client, issue, model_revision):
@@ -417,8 +416,8 @@ def test_typed_url_on_an_issue_with_a_record_names_it(client, indexer,
     """A second record by a typed URL is refused with the name of the
     record the issue already has.
 
-    Decision P10: "This issue is already also known as <record series>
-    <number>."
+    #1179: "One 'also known as' record per issue". The refusal reads
+    "This issue is already also known as <record series> <number>."
     """
     changeset = _reserve(client, catalog.base)
     revision = changeset.issuerevisions.get()
@@ -439,8 +438,8 @@ def test_base_cannot_move_into_its_records_series(client, indexer,
     """Moving the base into the series of its record is refused; a move
     to another series still works.
 
-    Decision R-L: "<issue> is also known as <record> in this series;
-    delete that record first."
+    The refusal reads "<issue> is also known as <record> in this
+    series; delete that record first."
     """
     changeset = _reserve(client, catalog.base)
     revision = changeset.issuerevisions.get()
@@ -471,8 +470,8 @@ def test_base_cannot_move_into_its_records_series(client, indexer,
 @pytest.mark.django_db
 def test_record_in_the_issues_own_series_is_refused(client, indexer,
                                                     catalog):
-    """A guard against mutant M17: the series id of the issue's own
-    series gives an error page and no record."""
+    """The series id of the issue's own series gives an error page
+    and no record."""
     changeset = _reserve(client, catalog.plain)
 
     response = _open_add_form(client, changeset, catalog.base_series)
@@ -483,8 +482,8 @@ def test_record_in_the_issues_own_series_is_refused(client, indexer,
 
 @pytest.mark.django_db
 def test_record_in_a_singleton_series_is_refused(client, indexer, catalog):
-    """A guard against mutant M25: the id of a singleton series gives an
-    error page and no record."""
+    """The id of a singleton series gives an error page and no
+    record."""
     singleton = Series.objects.create(
         name='Single Book', sort_name='Single Book', year_began=2010,
         publisher=catalog.base_series.publisher,
@@ -502,8 +501,8 @@ def test_record_in_a_singleton_series_is_refused(client, indexer, catalog):
 
 @pytest.mark.django_db
 def test_variant_gets_no_record(client, indexer, catalog):
-    """A guard against mutant M27: the edit page of a variant has no Add
-    Also Known As button, and its typed URL is refused."""
+    """The edit page of a variant has no Add Also Known As button,
+    and its typed URL is refused."""
     changeset = Changeset.objects.create(
         indexer=indexer, state=states.OPEN,
         change_type=CTYPES['variant_add'])
