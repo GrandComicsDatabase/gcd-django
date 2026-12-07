@@ -1341,3 +1341,46 @@ class SeriesIndexStatusTable(tables.Table):
 
     render_comic_pages = render_ad_pages = render_indexed_pages
     value_comic_pages = value_ad_pages = value_indexed_pages
+
+
+class SeriesReprintsTable(tables.Table):
+    """
+    The issues of a series that reprint other issues, with those issues
+    grouped by their series.
+    """
+    issue = tables.Column(accessor='number', order_by='sort_code',
+                          verbose_name='Issue')
+    reprints = tables.Column(verbose_name='Reprints From', empty_values=(),
+                             orderable=False)
+
+    render_issue = SeriesDetailsIssueTable.render_issue
+    value_issue = SeriesDetailsIssueTable.value_issue
+
+    def _origins(self, record):
+        """
+        Group the issues that the record reprints by their series, each
+        issue once, in the order of the prefetched reprint links.
+        """
+        origins = {}
+        for reprint in record.from_all_reprints.all():
+            issue = reprint.origin_issue
+            origins.setdefault(issue.series, {}).setdefault(issue.id, issue)
+        return [(series, [(issue, issue.display_number or issue.number)
+                          for issue in issues.values()])
+                for series, issues in origins.items()]
+
+    def render_reprints(self, record):
+        """Link each series and its issues, one series per line."""
+        from apps.gcd.templatetags.display import absolute_url
+        return mark_safe('<br>'.join(
+          '%s %s' % (absolute_url(series, descriptor=esc(series.full_name())),
+                     ', '.join(absolute_url(issue, descriptor=esc(number))
+                               for issue, number in issues))
+          for series, issues in self._origins(record)))
+
+    def value_reprints(self, record):
+        """The series and their issues as text, for the downloads."""
+        return '; '.join(
+          '%s %s' % (series.full_name(),
+                     ', '.join(number for _, number in issues))
+          for series, issues in self._origins(record))

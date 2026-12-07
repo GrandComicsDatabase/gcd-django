@@ -89,6 +89,7 @@ from apps.gcd.models.issue import IssueTable, BrandGroupIssueTable, \
                                   IssuePublisherTable, PublisherIssueTable, \
                                   SeriesDetailsIssueTable, \
                                   SeriesIndexStatusTable, VCS_Codes, \
+                                  SeriesReprintsTable, \
                                   IssueCoverTable, \
                                   IssueCoverPublisherTable, \
                                   PublisherIssueCoverTable, \
@@ -3078,6 +3079,34 @@ def series_index_status(request, series_id):
                                    order_by=('issue'))
     return generic_sortable_list(request, issues, table, template, context,
                                  500)
+
+
+def series_reprints(request, series_id):
+    """
+    Display the issues of a series that reprint other issues, with the
+    issues that each one reprints, grouped by their series.
+    """
+    series = get_gcd_object(Series, series_id)
+    reprints = Reprint.objects.filter(origin_issue__deleted=False)
+    origins = reprints.select_related('origin_issue__series__publisher')\
+                      .order_by('origin_issue__series__sort_name',
+                                'origin_issue__series__year_began',
+                                'origin_issue__series_id',
+                                'origin_issue__sort_code')
+    issues = series.active_issues().filter(
+      Exists(reprints.filter(target_issue=OuterRef('pk')))).prefetch_related(
+      Prefetch('from_all_reprints', queryset=origins))
+
+    context = {
+        'item_name': 'issue',
+        'plural_suffix': 's',
+        'heading': mark_safe('of %s that reprint other issues' %
+                             series.full_name_with_link(publisher=True)),
+    }
+    template = 'gcd/search/tw_list_sortable.html'
+    table = SeriesReprintsTable(issues, template_name=TW_SORT_TABLE_TEMPLATE,
+                                order_by=('issue'))
+    return generic_sortable_list(request, issues, table, template, context)
 
 
 def _get_scan_table(series, show_cover=True):
