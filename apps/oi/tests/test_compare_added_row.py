@@ -233,3 +233,20 @@ def test_name_of_an_added_character_has_one_value_cell(
     row_class, cells = _row(content, 'New Name')
     assert cells == ['Name', 'New Name']
     assert 'added' in row_class.split()
+
+
+@pytest.mark.django_db
+def test_name_kept_in_a_creator_edit_has_both_value_cells(
+        client, logged_in_indexer):
+    """
+    The row of a name that a creator edit keeps has its previous version:
+    the name under Previous and under Change, with no empty cell.
+    """
+    creator = _add_creator(logged_in_indexer)
+    changeset = _reserve(client, 'creator', creator)
+
+    content = _compare(client, changeset)
+
+    assert _header(content) == ['Field', 'Previous', 'Change']
+    assert _row(content, 'Alex Example')[1] == [
+      'Name', 'Alex Example', 'Alex Example']
