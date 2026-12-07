@@ -61,7 +61,7 @@ class Migration(migrations.Migration):
                     related_name='revisions', to='gcd.topic')),
                 ('topic_type', models.ForeignKey(
                     blank=True, null=True,
-                    on_delete=django.db.models.deletion.CASCADE,
+                    on_delete=django.db.models.deletion.SET_NULL,
                     to='gcd.topictype')),
             ],
             options={
@@ -91,7 +91,7 @@ class Migration(migrations.Migration):
                     related_name='topic_name_revisions', to='taggit.tag')),
                 ('language', models.ForeignKey(
                     blank=True, null=True,
-                    on_delete=django.db.models.deletion.CASCADE,
+                    on_delete=django.db.models.deletion.PROTECT,
                     to='stddata.language')),
                 ('previous_revision', models.OneToOneField(
                     null=True, on_delete=django.db.models.deletion.CASCADE,

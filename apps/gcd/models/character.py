@@ -792,7 +792,8 @@ class Topic(GcdData):
     # tells apart two topics with the same name: Krypton [planet]
     disambiguation = models.CharField(max_length=255, default='',
                                       blank=True, db_index=True)
-    topic_type = models.ForeignKey(TopicType, on_delete=models.CASCADE,
+    # optional: a deleted type leaves its topics with an empty type
+    topic_type = models.ForeignKey(TopicType, on_delete=models.SET_NULL,
                                    null=True, blank=True)
     # shown on the topic page: what the topic includes and what it does not
     notes = models.TextField(blank=True)
@@ -850,7 +851,8 @@ class TopicNameDetail(GcdData):
     language: English words, and names and loanwords used unchanged
     (London, samurai). A keyword that is a name in several languages has
     one name for each language. The topic page shows the names with their
-    languages. The keyword cannot be deleted while a name points to it.
+    languages. The keyword and the language cannot be deleted while a
+    name points to them.
     """
 
     class Meta:
@@ -866,7 +868,8 @@ class TopicNameDetail(GcdData):
                               related_name='topic_names')
     keyword = models.ForeignKey(Tag, on_delete=models.PROTECT,
                                 related_name='topic_names')
-    language = models.ForeignKey(Language, on_delete=models.CASCADE,
+    # empty means every language, so a language in use is not deleted
+    language = models.ForeignKey(Language, on_delete=models.PROTECT,
                                  null=True, blank=True)
     # the preferred name among the names of the topic
     is_official_name = models.BooleanField(default=False)

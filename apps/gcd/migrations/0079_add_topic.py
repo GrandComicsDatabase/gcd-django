@@ -65,7 +65,7 @@ class Migration(migrations.Migration):
                 ('notes', models.TextField(blank=True)),
                 ('topic_type', models.ForeignKey(
                     blank=True, null=True,
-                    on_delete=django.db.models.deletion.CASCADE,
+                    on_delete=django.db.models.deletion.SET_NULL,
                     to='gcd.topictype')),
             ],
             options={
@@ -90,7 +90,7 @@ class Migration(migrations.Migration):
                     related_name='topic_names', to='taggit.tag')),
                 ('language', models.ForeignKey(
                     blank=True, null=True,
-                    on_delete=django.db.models.deletion.CASCADE,
+                    on_delete=django.db.models.deletion.PROTECT,
                     to='stddata.language')),
                 ('topic', models.ForeignKey(
                     on_delete=django.db.models.deletion.CASCADE,

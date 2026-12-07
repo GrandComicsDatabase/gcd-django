@@ -9194,7 +9194,8 @@ class TopicRevision(Revision):
     name = models.CharField(max_length=255, db_index=True)
     disambiguation = models.CharField(max_length=255, default='',
                                       blank=True, db_index=True)
-    topic_type = models.ForeignKey(TopicType, on_delete=models.CASCADE,
+    # as on the topic: a deleted type leaves the revision in the history
+    topic_type = models.ForeignKey(TopicType, on_delete=models.SET_NULL,
                                    null=True, blank=True)
     notes = models.TextField(blank=True)
 
@@ -9389,7 +9390,8 @@ class TopicNameDetailRevision(Revision):
                               related_name='name_revisions')
     keyword = models.ForeignKey(Tag, on_delete=models.PROTECT,
                                 related_name='topic_name_revisions')
-    language = models.ForeignKey(Language, on_delete=models.CASCADE,
+    # as on the name: empty means every language, so it is protected
+    language = models.ForeignKey(Language, on_delete=models.PROTECT,
                                  null=True, blank=True)
     is_official_name = models.BooleanField(default=False)
 
