@@ -598,6 +598,7 @@ def go_form_fields(query):
     gcd/bits/tw_pagination_bar.html keeps as hidden fields: every value of
     each key but page and submit. Read here because in a template a query
     key such as `lists` takes the place of the method of the same name.
+    The bar rendered without a request gives None: nothing to keep.
     """
     if not query:
         return []
