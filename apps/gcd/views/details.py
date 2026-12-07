@@ -1427,8 +1427,8 @@ def show_publisher(request, publisher, preview=False):
     page_number = paginator.paginate(request).number
     # doing select_related above looks like a more costly query for
     # ResponsePaginator
-    publisher_series = publisher.active_series().select_related('first_issue',
-                                                                'last_issue')
+    publisher_series = publisher.active_series().select_related(
+      'first_issue', 'last_issue', 'publication_type')
     if 'sort' in request.GET:
         extra_string = 'sort=%s' % (request.GET['sort'])
         if request.GET['sort'] != 'name' and \

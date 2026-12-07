@@ -2,11 +2,14 @@
 the same number for a page of 2 or 20 series, whatever its sort."""
 import pytest
 from django.db import connection
+from django.test import RequestFactory
 from django.test.utils import CaptureQueriesContext
+from django_tables2 import RequestConfig
 
 from apps.gcd.models import Cover, Issue, Publisher, Series
 from apps.gcd.models.issue import INDEXED
 from apps.gcd.models.series import SeriesPublicationType
+from apps.gcd.models.series import SeriesTable
 from apps.stddata.models import Country, Language
 
 
@@ -72,3 +75,19 @@ def test_publisher_page_queries_do_not_grow_with_the_series(
         assert page.count('[C]') == size
         counts.append(len(queries))
     assert counts[0] == counts[1]
+
+
+def test_a_series_table_without_the_count_columns_reads_no_counts(
+        publisher):
+    """
+    A list of series without the Issues and Covers columns, as the
+    series of a character or a creator, reads none of their counts.
+    """
+    add_series(publisher, 0)
+    table = SeriesTable(Series.objects.filter(publisher=publisher),
+                        exclude=('covers', 'issue_count'))
+    RequestConfig(RequestFactory().get('/'),
+                  paginate={'per_page': 100}).configure(table)
+    with CaptureQueriesContext(connection) as queries:
+        table.before_render(RequestFactory().get('/'))
+    assert len(queries) == 0
