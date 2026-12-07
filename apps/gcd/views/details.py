@@ -1837,8 +1837,8 @@ def indicia_publisher(request, indicia_publisher_id):
 
 def show_indicia_publisher(request, indicia_publisher, preview=False):
     indicia_publisher_issues = indicia_publisher.active_issues()\
-                                                .prefetch_related('series',
-                                                                  'brand_emblem',)
+                                                .prefetch_related(
+                                                  'series', 'brand_emblem',)
     image_tag, selected_issue = _get_random_cover_image(request,
                                                         indicia_publisher,
                                                         'indicia_publisher',
@@ -3018,9 +3018,9 @@ def series_index_status(request, series_id):
     scans = Image.objects.filter(
       object_id=OuterRef('pk'), deleted=False,
       content_type__app_label='gcd', content_type__model='issue')\
-      .values('object_id')\
-      .annotate(types=GroupConcat('type__description', separator=', ',
-                                  ordering='asc'))
+        .values('object_id')\
+        .annotate(types=GroupConcat('type__description', separator=', ',
+                                    ordering='asc'))
     uncertain_credits = Coalesce(Subquery(StoryCredit.objects.filter(
       story__issue=OuterRef('pk'), story__deleted=False, deleted=False,
       uncertain=True).values('story__issue').annotate(count=Count('pk'))
@@ -3808,9 +3808,12 @@ def original_stories(country=None):
     country.
 
     Stories that are themselves a reprint are left out, so that a story and
-    its reprints in the same country are listed once.
+    its reprints are listed once. A reprint that is only linked to its source
+    issue stays in, as the link does not say which sequence it reprints.
+    For example the sequences of a collection of issues that are not indexed.
     """
-    is_a_reprint = Reprint.objects.filter(target=OuterRef('pk'))
+    is_a_reprint = Reprint.objects.filter(target=OuterRef('pk')).filter(
+      origin__isnull=False)
 
     stories = Story.objects.filter(
         deleted=False,
@@ -3841,17 +3844,14 @@ def reprinted_in(language, hops=1):
     """
     Condition for stories with a reprint in a series of the language.
 
-    This covers reprints of the story, and reprints of its whole issue that
-    are recorded between the issues only. With hops=1, a reprint of a
-    reprint counts as well, for example a US story reprinted in a US
-    collection, with the German edition linked to the collection.
+    Only reprint links from the story itself count. With hops=1, a reprint
+    of a reprint counts as well, for example a US story reprinted in a
+    US collection, with the German edition linked to the collection.
     """
     in_language = {'target_issue__deleted': False,
                    'target_issue__series__language__code': language}
 
-    condition = Q(Exists(Reprint.objects.filter(
-        origin__isnull=True, origin_issue=OuterRef('issue_id'),
-        **in_language)))
+    condition = Q()
     for hop in range(hops + 1):
         path = 'target__to_all_reprints__' * hop
         reprints = Reprint.objects.filter(
@@ -4020,7 +4020,7 @@ def _reprints_in_language_list(request, stories, scope, origin_language,
 
         if list_type == 'sequences':
             items = stories.filter(reprinted=reprinted)\
-                        .select_related('issue__series__publisher')
+                           .select_related('issue__series__publisher')
             if publisher:
                 filter, items = filter_sequences(request, items,
                                                  language_filter=False)
@@ -6231,7 +6231,7 @@ def issue_form(request):
 
 
 def _mark_empty_public_character_panels(request, cover_story, stories,
-                                       not_shown_types):
+                                        not_shown_types):
     """Mark published Name panels with text but no structured links."""
     candidates = [story for story in stories if story.characters]
     if cover_story and cover_story.characters:
