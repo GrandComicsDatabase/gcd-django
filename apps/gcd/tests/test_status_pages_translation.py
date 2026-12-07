@@ -213,7 +213,7 @@ PLURALS = (
      '%(minutes)d minutes.  Please check your download window.  If you '
      'need to start a new download, please wait at least %(minutes)d '
      'minutes in order to avoid consuming excess bandwidth.',
-     'minutes %(minutes)d'))
+     'minutes %(minutes)d'),)
 PLAIN = ('Covers To Replace', 'all marked covers',
          'marked for replacement',
          'for series starting with %(letter)s')
