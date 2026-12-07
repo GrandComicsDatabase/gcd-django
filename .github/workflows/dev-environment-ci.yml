@@ -217,6 +217,23 @@ jobs:
             ./bin/dev --runtime native test -q "$test_file"
           fi
 
+      - name: Run public Issue Story arc and universe regression tests when available
+        shell: bash
+        run: |
+          # Each module can disappear when its batching commit is reverted.
+          issue_story_tests=()
+          for test_file in \
+            apps/gcd/tests/test_public_issue_story_arcs.py \
+            apps/gcd/tests/test_public_issue_story_universes.py; do
+            if [[ -f "$test_file" ]]; then
+              issue_story_tests+=("$test_file")
+            fi
+          done
+
+          if (( ${#issue_story_tests[@]} )); then
+            ./bin/dev --runtime native test -q "${issue_story_tests[@]}"
+          fi
+
       - name: Run Advanced Search preview regression tests when available
         run: |
           # The hybrid suite imports fixtures from the preview suite.
