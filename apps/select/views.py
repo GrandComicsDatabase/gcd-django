@@ -1769,6 +1769,12 @@ def filter_issues(request, issues, story_type_filter=False,
 
 
 def filter_covers(request, covers):
+    """
+    The Country, Language and Publisher filter of a list of covers, by
+    the series of each cover, for the daily covers and the covers to
+    replace pages. Returns the filter, whose form the page shows, and
+    the filtered covers; with no cover left the form offers no choices.
+    """
     filter = CoverFilter(request.GET,
                          queryset=covers,
                          country='issue__series__country',
