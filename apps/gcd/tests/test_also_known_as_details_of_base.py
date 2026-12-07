@@ -217,3 +217,26 @@ def test_base_series_queries_do_not_grow_with_the_records(client,
                      for n in range(4)})
     assert {number: cells.get(number) for number in expected} == expected
     assert five == one
+
+
+def test_ordinary_variant_is_not_named_in_the_column(client, catalog):
+    """An ordinary variant elsewhere leaves its issue's cell empty.
+
+    #1179: "These records are not variant issues" and "not counted among
+    the variant issues". Test Series shows the column for #1, which has
+    a record; #2 has only an ordinary variant in Third Series, so its
+    cell names neither that series nor the variant's number.
+    """
+    third = _series(catalog.publisher, 'Third Series', 2001, 1)
+    Issue.objects.create(series=third, number='9', sort_code=1,
+                         variant_of=catalog.following,
+                         variant_name='Cover C', relation_type=VARIANT)
+    third.set_first_last_issues()
+
+    rows = _details_of(client, catalog.base_series)
+
+    by_number = {row['Issue'][0]: row for row in rows}
+    assert by_number['1'][COLUMN][0] == '%s #34' % SECOND_NAME
+    text, hrefs = by_number['2'][COLUMN]
+    assert 'Third Series' not in text and '#9' not in text
+    assert third.get_absolute_url() not in [_path(h) for h in hrefs]
