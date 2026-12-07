@@ -159,6 +159,21 @@ def test_filters_combine(client, covers, places):
     assert not _listed(page, covers['alpha_one'])
 
 
+def test_country_is_the_country_of_the_series(client, places):
+    """
+    The country filter takes the country of the cover's series, not the
+    country of the series' publisher.
+    """
+    abroad = _covers({'country': places['2']['country'],
+                      'language': places['1']['language'],
+                      'publisher': places['1']['publisher']},
+                     'Delta Abroad', True)[0]
+    page = _get(client, PAGE, {'country': places['2']['country'].id})[1]
+    assert _listed(page, abroad)
+    page = _get(client, PAGE, {'country': places['1']['country'].id})[1]
+    assert not _listed(page, abroad)
+
+
 def test_no_filter_lists_all_marked_covers(client, covers):
     """Without a filter the page lists every marked cover, as before."""
     page = _get(client, PAGE)[1]
