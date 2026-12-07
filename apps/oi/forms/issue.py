@@ -23,7 +23,7 @@ from .support import (GENERIC_ERROR_MESSAGE, ISSUE_HELP_LINKS,
                       _strip_list, _set_title_case_button,
                       HiddenInputWithHelp, PageCountInput)
 
-from apps.oi.models import CTYPES, IssueRevision, IssueCreditRevision, \
+from apps.oi.models import IssueRevision, IssueCreditRevision, \
                            PublisherCodeNumberRevision, get_issue_field_list
 from apps.gcd.models import Issue, Brand, IndiciaPublisher, CreditType, \
                             CreatorNameDetail, IndiciaPrinter, \
@@ -421,10 +421,11 @@ def get_issue_revision_form(publisher, series=None, revision=None,
             def __init__(self, *args, **kwargs):
                 super(RuntimeAddVariantIssueRevisionForm,
                       self).__init__(*args, **kwargs)
-                # can add after one of the variants
+                # can add after one of the variants, not after the also
+                # known as record, which is in another series
                 if 'after' in self.fields:
                     self.fields['after'].queryset = (
-                        variant_of.active_variants() |
+                        variant_of.active_variant_issues() |
                         Issue.objects.filter(id=variant_of.id))
                     self.fields['after'].empty_label = None
 
@@ -460,9 +461,11 @@ def get_issue_revision_form(publisher, series=None, revision=None,
 
         return RuntimeAddIssueRevisionForm
 
-    # the other issuerevision from 'variant_add' was taken care of above
-    if (revision.changeset.change_type == CTYPES['variant_add']) or \
-            revision.issue.active_variants().exists() or revision.variant_name:
+    # the other issuerevision from 'variant_add' was taken care of above;
+    # an also known as record gives the base no variant name
+    if revision.changeset.adds_a_variant() or \
+            revision.issue.active_variant_issues().exists() or \
+            revision.variant_name:
         class RuntimeBaseIssueRevisionForm(RuntimeIssueRevisionForm):
             class Meta(RuntimeIssueRevisionForm.Meta):
                 fields = RuntimeIssueRevisionForm.Meta.fields

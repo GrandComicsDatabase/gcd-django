@@ -60,7 +60,11 @@ The above sequence was moved from the following issue.
 <a class="new_window" href="{% url "preview_revision" model_name=model_name id=revision.id %}" target=_blank>Preview changes</a>
         {% endif %}
       {{ revision.compare_changes|default:'' }}
+      {% if changeset.adds_an_also_known_as and not revision.is_changed %}
+<p>There are <u>no</u> changes to this issue.</p>
+      {% else %}
       {% include 'oi/bits/compare_issue.html' %}
+      {% endif %}
     {% endwith %}
     {% endwith %}
     {% endwith %}

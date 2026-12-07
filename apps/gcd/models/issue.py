@@ -6,8 +6,8 @@ from decimal import Decimal
 from django.contrib.contenttypes.models import ContentType
 from django.contrib.contenttypes.fields import GenericRelation
 from django.db import models
-from django.db.models import Sum, Value
-from django.db.models.functions import NullIf
+from django.db.models import Case, Sum, Value, When
+from django.db.models.functions import Coalesce, NullIf
 from django.utils.safestring import mark_safe
 from django.utils.html import conditional_escape as esc
 from django.utils.html import escape, format_html
@@ -289,6 +289,19 @@ class Issue(GcdData):
 
     def active_variants(self):
         return self._active_variants()
+
+    def active_variant_issues(self):
+        """
+        The variants proper, without the also known as record; used where
+        a variant is shown, counted or placed.
+        """
+        return self.active_variants().filter(
+            relation_type=IssueRelationType.VARIANT)
+
+    @property
+    def is_also_known_as(self):
+        """Whether this issue is the also known as record of another."""
+        return self.relation_type == IssueRelationType.ALSO_KNOWN_AS
 
     def active_awards(self):
         return self.awards.exclude(deleted=True)
@@ -1272,13 +1285,20 @@ class SeriesDetailsIssueTable(PublisherIssueTable):
                   'barcode', 'rating', 'also_known_as')
 
     def order_key_date(self, query_set, is_descending):
+        """
+        Order by key date; an also known as record, which holds no date,
+        takes the key date of the issue it names (#1179: the record sits
+        at its place in Details by Issue). One join, no extra query.
+        """
+        key_date = Coalesce(
+            NullIf('key_date', Value('')),
+            Case(When(relation_type=IssueRelationType.ALSO_KNOWN_AS,
+                      then=NullIf('variant_of__key_date', Value('')))))
         if is_descending:
-            query_set = query_set.order_by(NullIf('key_date', Value(''))
-                                           .desc(nulls_last=True),
+            query_set = query_set.order_by(key_date.desc(nulls_last=True),
                                            'sort_code')
         else:
-            query_set = query_set.order_by(NullIf('key_date', Value(''))
-                                           .asc(nulls_last=True),
+            query_set = query_set.order_by(key_date.asc(nulls_last=True),
                                            'sort_code')
         return (query_set, True)
 
@@ -1304,19 +1324,26 @@ class SeriesDetailsIssueTable(PublisherIssueTable):
         from apps.gcd.templatetags.credits import show_page_count
         return show_page_count(record)
 
+    def render_indicia_publisher(self, record):
+        """An also known as record holds no indicia publisher: the
+        default of the table, as its other empty cells."""
+        if record.is_also_known_as:
+            return self.default
+        return super().render_indicia_publisher(record)
+
     def render_also_known_as(self, record, value):
         """
         Link the row of an "also known as" record to the issue it names,
         as series and number; other rows get the default of the tables.
         """
-        if record.relation_type != IssueRelationType.ALSO_KNOWN_AS:
+        if not record.is_also_known_as:
             return self.default
         return format_html('<a href="{}">{}</a>', value.get_absolute_url(),
                            value.full_name(variant_name=False))
 
     def value_also_known_as(self, record, value):
         """The issue named by an "also known as" record, for the export."""
-        if record.relation_type != IssueRelationType.ALSO_KNOWN_AS:
+        if not record.is_also_known_as:
             return ''
         return value.full_name(variant_name=False)
 

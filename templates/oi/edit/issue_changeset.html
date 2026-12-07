@@ -14,8 +14,8 @@
   {% if issue_revision.issue and issue_revision.series != issue_revision.issue.series %}
       </a>
   {% endif %}
-  {% if issue_revision.relation_type == 2 %}
-    (other name of {{ issue_revision.variant_of }})
+  {% if issue_revision.is_also_known_as %}
+    (also known as name of {{ issue_revision.variant_of }})
   {% elif issue_revision.variant_of %}
     (variant of {{ issue_revision.variant_of }})
   {% endif %}
@@ -39,7 +39,11 @@
       <button class="btn-blue-editing"><input type="submit"
            id="remove_variant_{{ issue_revision.id }}"
            name="remove_variant_{{ issue_revision.id }}"
+      {% if issue_revision.is_also_known_as %}
+           value="Remove New Also Known As Issue"></button>
+      {% else %}
            value="Remove New Variant"></button>
+      {% endif %}
     </form>
     {% endif %}
   {% endif %}
@@ -48,7 +52,7 @@
   {% comment %}
     An "also known as" record holds only its series, number and place.
   {% endcomment %}
-  {% if issue_revision.relation_type != 2 %}
+  {% if not issue_revision.is_also_known_as %}
 
   {% if issue_revision.variant_of or issue_revision.issue.get_prev_next_issue.0 or issue_revision.after %}
   <div class="flex justify-between border border-gray-300">
@@ -196,7 +200,7 @@ Cover is moved from {{ cover.issue }}.
     The newest issue revision comes first; an "also known as" record
     has no covers of its own.
   {% endcomment %}
-  {% if changeset.issuerevisions.all.0.relation_type != 2 %}
+  {% if not changeset.issuerevisions.all.0.is_also_known_as %}
   {% if changeset.issuerevisions.all.0.issue.cover_set.count or changeset.issuerevisions.all.1.issue.cover_set.count %}
 <div class="my-2 ">
   <form action="{% url 'move_cover' id=changeset.id %}" method="GET">
@@ -211,8 +215,10 @@ Cover is moved from {{ cover.issue }}.
   {% for issuerevision in changeset.issuerevisions.all %}
     {% if changeset.issuerevisions.count > 1 %}
       {{ issuerevision.full_name }}
-      {% if issuerevision.story_set.count == 0 %}
+      {% if not issuerevision.is_also_known_as %}
+        {% if issuerevision.story_set.count == 0 %}
 <p>No stories for this issue/variant.</p>
+        {% endif %}
       {% endif %}
     {% endif %}
 <table class="border border-gray-300 mt-2">
@@ -371,7 +377,12 @@ Cover is moved from {{ cover.issue }}.
 <p>
   <a href="{% url 'compare' id=changeset.id %}">Compare Changes</a>
 {% for issue_revision in changeset.issuerevisions.all %}
+  {% comment %}
+    The page of an also known as record is the page of its issue.
+  {% endcomment %}
+  {% if not issue_revision.is_also_known_as %}
   {% if not forloop.first %}&nbsp;{% endif %} | <a class="new_window" href="{% url "preview_revision" model_name='issue' id=issue_revision.id %}" target=_blank>Preview
   {% if issue_revision.variant_of %} (Variant) {% endif %}</a>
+  {% endif %}
 {% endfor %}
 </p>

@@ -377,7 +377,9 @@ def validate_changeset_revisions(changeset, request):
         if not revision.is_changed:
             continue
         elif type(revision) in [StoryRevision, IssueRevision]:
-            if revision.changed['page_count'] or revision.changed['page_count_uncertain']:
+            # an also known as record has no page count in its field list
+            if revision.changed.get('page_count') or \
+               revision.changed.get('page_count_uncertain'):
                 page_count_changed = True
         messages = validate_revision_for_transition(revision, request)
         if messages:
@@ -2617,9 +2619,10 @@ def init_added_variant(form_class, initial, issue, revision=False):
     initial['variant_name'] = ''
     if revision:
         issue = issue.issue
-    if issue.variant_set.filter(deleted=False).count():
-        initial['after'] = issue.variant_set.filter(deleted=False)\
-                                            .latest('sort_code').id
+    # the also known as record sits in another series: never a place
+    if issue.active_variant_issues().exists():
+        initial['after'] = issue.active_variant_issues() \
+                                .latest('sort_code').id
     form = form_class(initial=initial)
     return form
 
@@ -5996,6 +5999,14 @@ def move_issue(request, issue_revision_id, series_id):
     if error:
         return error
     series_id = series.id
+    # an issue and its also known as record are in two series
+    record = issue_revision.issue.also_known_as() \
+        if issue_revision.issue else None
+    if record and record.series_id == series_id:
+        return render_error(
+          request, '%s is also known as %s in this series; delete that '
+                   'record first.' % (issue_revision.issue, record),
+          redirect=False)
 
     if request.method != 'POST':
         header_text = "Do you want to move %s to %s ?" % \
@@ -6069,6 +6080,13 @@ def add_also_known_as(request, issue_revision_id, series_id):
           request, 'Only the reservation holder may add issue names.')
     issue = issue_revision.issue
     if not issue_revision.can_add_also_known_as():
+        # name the true cause: the record the issue already has
+        record = issue.also_known_as() if issue else None
+        if record:
+            return render_error(
+              request, 'This issue is already also known as %s %s.'
+                       % (record.series, record.display_number),
+              redirect=False)
         return render_error(
           request, 'This issue can get no other series name and number in '
                    'this change.', redirect=False)
@@ -6415,17 +6433,20 @@ def remove_variant_revision(request, id):
         if names:
             warning = 'These new sequences will be removed with it: %s' \
                       % '; '.join(names)
+        # the same view cancels a new also known as record
+        what = 'also known as issue' if revision.is_also_known_as \
+            else 'variant'
         return oi_render(
           request, 'oi/edit/confirm.html',
           {
             'type': 'Variant Removal',
-            'header_text': 'Do you want to remove the new variant %s ?'
-                           % revision.full_name(),
+            'header_text': 'Do you want to remove the new %s %s ?'
+                           % (what, revision.full_name()),
             'warning': warning,
             'url': urlresolvers.reverse('remove_variant_revision',
                                         kwargs={'id': id}),
             'cancel_button': 'Cancel',
-            'confirm_button': 'removal of variant %s' % revision,
+            'confirm_button': 'removal of %s %s' % (what, revision),
           })
 
     edit_url = urlresolvers.reverse('edit', kwargs={'id': changeset.id})

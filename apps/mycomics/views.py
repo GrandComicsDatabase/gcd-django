@@ -22,7 +22,7 @@ from djqscsv import render_to_csv_response
 import csv
 
 from apps.indexer.views import render_error, ErrorWithMessage
-from apps.gcd.models import Issue, Series, StoryArc
+from apps.gcd.models import Issue, IssueRelationType, Series, StoryArc
 from apps.gcd.models.issue import CollectionItemCoverTable, \
                                   ReadingOrderItemCoverTable
 from apps.gcd.views import ResponsePaginator, paginate_response
@@ -1150,7 +1150,10 @@ def add_series_issues_to_collection(request, series_id):
             elif request.GET['which_issues'] == 'all_issues':
                 issues = series.active_issues()
             elif request.GET['which_issues'] == 'variant_issues':
-                issues = series.active_issues().exclude(variant_of=None)
+                # an also known as record is not a variant (#1179)
+                issues = series.active_issues().exclude(
+                    variant_of=None).filter(
+                    relation_type=IssueRelationType.VARIANT)
         return_url = urlresolvers.reverse('show_series',
                                           kwargs={'series_id': series_id})
         if issues:

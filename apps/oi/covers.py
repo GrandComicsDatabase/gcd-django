@@ -17,7 +17,7 @@ from django.contrib.auth.decorators import login_required, permission_required
 from django.contrib.contenttypes.models import ContentType
 from apps.indexer.views import render_error
 
-from apps.gcd.models import Cover, Issue, Image
+from apps.gcd.models import Cover, Issue, Image, IssueRelationType
 from apps.gcd.views.covers import get_image_tag, get_image_tags_per_issue, \
                                   get_generic_image_tag
 
@@ -596,7 +596,9 @@ def handle_uploaded_cover(request, cover, issue, variant=False,
     # the variant issue and copy the values which would not change
     # TODO are these reasonable assumptions below ?
     if variant:
-        current_variants = issue.variant_set.all().order_by('-sort_code')
+        # the also known as record sits in another series: never a place
+        current_variants = issue.variant_set.filter(
+          relation_type=IssueRelationType.VARIANT).order_by('-sort_code')
         if current_variants:
             add_after = current_variants[0]
         else:
