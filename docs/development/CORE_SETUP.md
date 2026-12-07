@@ -107,7 +107,7 @@ The full catalog dump is optional. Download it manually from
 run:
 
 ```bash
-./bin/dev setup --dump ~/Downloads/current.zip
+./bin/dev setup --dump ~/Downloads/gcd-mysql-2026-11-15.zip
 ```
 
 The command handles everything else: it validates the archive, restores it to
@@ -121,7 +121,7 @@ If a local database already exists, `setup` asks once before replacing it. For
 non-interactive use, supply the explicit confirmation:
 
 ```bash
-./bin/dev setup --dump ~/Downloads/current.zip --replace --yes
+./bin/dev setup --dump ~/Downloads/gcd-mysql-2026-11-15.zip --replace --yes
 ```
 
 The full-dump workflow is currently supported by the default Docker runtime.
