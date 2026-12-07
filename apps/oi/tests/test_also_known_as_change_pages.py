@@ -562,3 +562,28 @@ def test_cover_upload_compare_does_not_list_the_record(client, indexer,
     assert reverse('show_issue',
                    kwargs={'issue_id': catalog.record.id}) not in content
     assert 'Existing variant' not in _text(page)
+
+
+# S-b: the record takes no sequence
+
+
+@pytest.mark.django_db
+def test_changeset_page_offers_no_move_of_a_sequence_to_the_record(
+        client, indexer, catalog):
+    """In a change that adds a record to a base with one sequence, the
+    changeset page offers no "Move To Other Issue" for that sequence:
+    the only other issue of the change is the record.
+
+    #1179 "cover, sequences and data stay with that issue"; decision
+    round 3 S-b (a record is never a variant).
+    """
+    changeset = _page_reserve(client, catalog.base)
+    story = changeset.storyrevisions.get()
+    changeset = _add_record(client, changeset, catalog.second,
+                            catalog.numbers['13'], '33')
+
+    response = _edit_page(client, changeset)
+
+    url = reverse('move_story_revision', kwargs={'id': story.id})
+    assert _form_to(response, url) is None
+    assert 'Move To Other Issue' not in _text(response)
