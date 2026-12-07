@@ -103,19 +103,25 @@ def test_changeset_name_ends_with_its_relation_type(pending_reader, series):
     assert str(variant).endswith(' [Variant]')
 
 
-def test_record_change_costs_the_queries_of_a_variant_change(
+def test_queue_queries_do_not_grow_with_record_changes(
         client, pending_reader, series):
-    """The queue with a variant change and a record change runs as many
-    queries as the queue with two variant changes."""
-    variants = [_pending_change(pending_reader, series, number,
-                                record=False) for number in (1, 2)]
+    """The queue with 10 changes adding records runs as many queries as
+    with 1: a row reads its name and label without queries of its own.
+
+    Decision point 3: "a queue row costs no more queries than today";
+    speed: every request within 1 s on production, the queries of a
+    request few and constant in the items. Nothing is deleted here, so
+    the test does not depend on the models other test files load.
+    """
+    _pending_change(pending_reader, series, 1, record=True)
     # the first page also fills the caches of the site
     _pending_queue(client, pending_reader)
-    _, two_variants = _pending_queue(client, pending_reader)
-    variants[1].delete()
-    _pending_change(pending_reader, series, 3, record=True)
+    html, one = _pending_queue(client, pending_reader)
+    assert html.count('[ALSO KNOWN AS + BASE]') == 1
+    for number in range(2, 11):
+        _pending_change(pending_reader, series, number, record=True)
 
-    html, with_record = _pending_queue(client, pending_reader)
+    html, ten = _pending_queue(client, pending_reader)
 
-    assert '[ALSO KNOWN AS + BASE]' in html
-    assert with_record == two_variants
+    assert html.count('[ALSO KNOWN AS + BASE]') == 10
+    assert ten == one
