@@ -1357,6 +1357,16 @@ class Revision(models.Model):
     def _get_source_name(self):
         raise NotImplementedError
 
+    @property
+    def has_own_preview(self):
+        """
+        Whether this revision has a preview page of its own. The compare
+        page and the issue changeset page link "Preview changes" to it
+        only then. A revision type whose object is shown on another
+        object's page overrides this.
+        """
+        return True
+
     @source.setter
     def source(self, value):
         """
@@ -4968,6 +4978,15 @@ class IssueRevision(Revision):
         """Whether this revision is of the also known as record of an
         issue in a second series."""
         return self.relation_type == IssueRelationType.ALSO_KNOWN_AS
+
+    @property
+    def has_own_preview(self):
+        """
+        An also known as record has no preview of its own: its page is the
+        page of its issue. Read by the compare page and the issue
+        changeset page for their "Preview changes" links.
+        """
+        return not self.is_also_known_as
 
     def queue_descriptor(self):
         """
