@@ -3,11 +3,11 @@
 Sources: issue #1179 ("Proposal"), ballot 179 ("There are situations
 where a comic can be identified by two pairs of series names and issue
 numbers. These can be in either the indicia or the cover.") and the
-user's word of 2026-12-07: some Italian series are entered under the
-commercial name rather than the indicia name, as US indexers do; "Potrebbe
-essere un ottimo modo per verificare anche il veceversa che deve
-funzionare". So an issue may be indexed in either series of its pair,
-and two series can hold records in both directions at once.
+A-1 notes in GCD: Tim Holt #1, "Indicia reads: A-1 No. 14 (TIM HOLT
+Western Adventures No. 1).", and Tim Holt #3, "Indicia reads: TIM HOLT
+Vol. 1, No. 3 (A-1 19).", name the two series in either order. So an
+issue may be indexed in either series of its pair, and two series can
+hold records in both directions at once.
 
 First Series holds X (#1, indexed), the record "2" of Y, then 3. Second
 Series holds 10, Y (#11, indexed), the record "12" of X, then 13. Each

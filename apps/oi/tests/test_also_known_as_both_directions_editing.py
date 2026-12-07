@@ -3,10 +3,10 @@
 Sources: issue #1179 ("Editing: [...] The form asks for 'Add this issue
 after' (an issue of that series) and the number; the change goes through
 the editing queue like any issue change."), ballot 179 ("These can be in
-either the indicia or the cover") and the user's word of 2026-12-07: an
-issue may be indexed under the indicia name, as US indexers do, or
-under the commercial name, as some Italian series are; "Potrebbe essere
-un ottimo modo per verificare anche il veceversa che deve funzionare".
+either the indicia or the cover") and the A-1 notes in GCD: Tim Holt
+#1, "Indicia reads: A-1 No. 14 (TIM HOLT Western Adventures No. 1).",
+and Tim Holt #3, "Indicia reads: TIM HOLT Vol. 1, No. 3 (A-1 19).",
+name the two series in either order.
 
 X is indexed in First Series and gets its record in Second Series; Y is
 indexed in Second Series and gets its record in First Series. Both

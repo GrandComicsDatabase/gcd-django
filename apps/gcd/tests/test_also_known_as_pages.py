@@ -330,8 +330,8 @@ def test_details_by_issue_names_the_base_issue(client, catalog):
     """Details by Issue gets an "Also Known As" column, hidden when empty.
 
     #1179: "Details by Issue, which gets an 'Also Known As' column,
-    hidden when empty"; the plan's mockup: "34 | ... | Bonelli Pocket
-    (Sergio Bonelli Editore, 2026 series) #[1] (34)". A series with
+    hidden when empty", as "19 | ... | Tim Holt (Magazine Enterprises,
+    1948 series) #3 [A-1 #19]". A series with
     only an ordinary variant of an issue of another series has no such
     column.
     """
