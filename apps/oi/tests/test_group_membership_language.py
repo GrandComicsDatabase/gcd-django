@@ -382,6 +382,7 @@ def test_form_with_boxes_set_is_valid(heroes, teams, membership_type):
     """A membership sent with both boxes set is valid as before."""
     form_class = get_group_membership_revision_form()
     form = form_class(data={
+      'language_code': 'it',
       'character_language': 'it', 'group_language': 'fi',
       'character': heroes[2].id, 'group': teams[2].id,
       'membership_type': membership_type.id, 'notes': '',
