@@ -1266,9 +1266,11 @@ class SeriesDetailsIssueTable(PublisherIssueTable):
     key_date = tables.Column(verbose_name='Key Date')
     page_count = tables.Column(verbose_name='Pages')
     rating = tables.Column(verbose_name="Publisher's Age Guidelines")
+    # empty_values=(): an indexed issue holds no variant_of, but its cell
+    # names its record, read by render_also_known_as
     also_known_as = tables.Column(accessor='variant_of',
                                   verbose_name='Also Known As',
-                                  orderable=False)
+                                  orderable=False, empty_values=())
 
     def __init__(self, *args, **kwargs):
         exclude_columns = kwargs.pop('exclude_columns')
@@ -1331,21 +1333,46 @@ class SeriesDetailsIssueTable(PublisherIssueTable):
             return self.default
         return super().render_indicia_publisher(record)
 
+    @staticmethod
+    def _known_as(record):
+        """
+        Return the "also known as" record of an indexed issue, or None.
+
+        Read from `also_known_as_records`, which series_details prefetches
+        for all the rows at once; a row without it has no record.
+        """
+        records = getattr(record, 'also_known_as_records', None)
+        return records[0] if records else None
+
     def render_also_known_as(self, record, value):
         """
         Link the row of an "also known as" record to the issue it names,
-        as series and number; other rows get the default of the tables.
+        as series and number. The row of an indexed issue names its record
+        as the issue page does: the series, linked, and the number. Other
+        rows get the default of the tables.
         """
-        if not record.is_also_known_as:
-            return self.default
-        return format_html('<a href="{}">{}</a>', value.get_absolute_url(),
-                           value.full_name(variant_name=False))
+        if record.is_also_known_as:
+            return format_html('<a href="{}">{}</a>',
+                               value.get_absolute_url(),
+                               value.full_name(variant_name=False))
+        known_as = self._known_as(record)
+        if known_as:
+            return format_html('{} {}',
+                               known_as.series.full_name_with_link(),
+                               known_as.display_number)
+        return self.default
 
     def value_also_known_as(self, record, value):
-        """The issue named by an "also known as" record, for the export."""
-        if not record.is_also_known_as:
-            return ''
-        return value.full_name(variant_name=False)
+        """
+        The issue named by an "also known as" record, or the record of an
+        indexed issue, as series and number for the export.
+        """
+        if record.is_also_known_as:
+            return value.full_name(variant_name=False)
+        known_as = self._known_as(record)
+        if known_as:
+            return known_as.full_name(variant_name=False)
+        return ''
 
 
 def _aligned_page_count(page_count, uncertain=None):

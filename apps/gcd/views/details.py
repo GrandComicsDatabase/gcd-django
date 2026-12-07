@@ -2524,12 +2524,25 @@ def series_details(request, series_id, by_date=False):
 
     if not by_date:
         exclude_columns = []
+        # the records in second series that name issues of this series
+        named_issues_present = Issue.objects.filter(
+          deleted=False, relation_type=IssueRelationType.ALSO_KNOWN_AS,
+          variant_of__series=series, variant_of__deleted=False).exists()
         if also_known_as_present:
             # the issues named by the records of the series, read at once
             issues = issues.prefetch_related(Prefetch(
               'variant_of',
               queryset=Issue.objects.select_related('series__publisher')))
-        else:
+        if named_issues_present:
+            # the records of the issues of the series, read at once
+            issues = issues.prefetch_related(Prefetch(
+              'variant_set',
+              queryset=Issue.objects.filter(
+                deleted=False, relation_type=IssueRelationType.ALSO_KNOWN_AS)
+              .select_related('series__publisher')
+              .order_by('series', 'sort_code', 'id'),
+              to_attr='also_known_as_records'))
+        if not (also_known_as_present or named_issues_present):
             exclude_columns.append('also_known_as')
         if not volume_present:
             exclude_columns.append('volume')
