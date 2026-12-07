@@ -20,7 +20,8 @@ def _upload_page(client, indexer, issue):
 
 
 @pytest.mark.django_db
-@override_settings(BETA=True)
+# Uncompressed, the page names the script whatever settings_local says.
+@override_settings(BETA=True, COMPRESS_ENABLED=False)
 def test_camera_button_next_to_the_scan(client, any_indexer,
                                         any_added_issue):
     """The button sits in the head of the cover image card, hidden until
