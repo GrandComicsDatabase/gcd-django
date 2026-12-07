@@ -28,14 +28,14 @@ from apps.oi.tests.test_also_known_as_change_pages import (
     TYPED, _add_record, _add_variant, _approved_record, _base_revision,
     _compare, _comparison_tables, _field_names, _page_reserve,
     _published, _remove_new_variant, _save_variant_name, _submit, _text,
-    catalog, indexer)
+    _upload_cover, catalog, indexer, media_root)
 from apps.oi.tests.test_also_known_as_editing import (
     _data, _edit_page, _forms, _open_add_form, _record_form, _series)
 from apps.oi.tests.test_also_known_as_review_pages import (
     _edit_number, _form_to)
 
 # the fixtures of the shared file, which pytest finds by these names
-__all__ = ['catalog', 'indexer']
+__all__ = ['catalog', 'indexer', 'media_root']
 
 ALSO_KNOWN_AS = 2
 MOVED_HEADING = 'The above sequence was moved from the following issue.'
@@ -400,3 +400,42 @@ def test_variant_cover_upload_page_names_a_pending_variant(client,
                                     kwargs={'issue_id': catalog.plain.id})))
 
     assert 'pending variant add' in text
+
+
+# E3 / S-b, mutant C7a: the pending variant adds of the cover compare
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('pending', ('record', 'variant'))
+def test_cover_compare_names_only_pending_variant_adds(client, indexer,
+                                                       catalog, media_root,
+                                                       pending):
+    """The compare of a pending cover upload of an issue lists a pending
+    variant add of that issue under "pending variant add", and never a
+    pending "also known as" record add.
+
+    Decision round 3 E3 (C7: "only variants in both lists") and S-b (a
+    record is never a variant); #1179 "These records are not variant
+    issues". The compare is reached by Zoom / Compare of the page shown
+    after the upload.
+    """
+    cover = _upload_cover(client, catalog.plain)
+    changeset = _page_reserve(client, catalog.plain)
+    if pending == 'record':
+        changeset = _add_record(client, changeset, catalog.second,
+                                catalog.numbers['13'], '33')
+    else:
+        changeset = _add_variant(client, changeset, catalog.plain)
+    assert _submit(client, changeset).status_code == 302
+    assert Changeset.objects.get(id=changeset.id).state == states.PENDING
+    compare_url = reverse('compare', kwargs={'id': cover.changeset.id})
+    complete = _read(client.get(reverse('upload_cover_complete',
+                                        kwargs={'revision_id': cover.id})))
+    assert compare_url in [href for href, _ in complete.links]
+
+    page = _read(client.get(compare_url))
+
+    listed = reverse('compare', kwargs={'id': changeset.id}) in \
+        [href for href, _ in page.links]
+    assert listed == (pending == 'variant')
+    assert ('pending variant add' in page.text) == (pending == 'variant')
