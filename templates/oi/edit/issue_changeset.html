@@ -213,12 +213,14 @@ Cover is moved from {{ cover.issue }}.
 
 {% if changeset.storyrevisions.count %}
   {% for issuerevision in changeset.issuerevisions.all %}
+    {% comment %}
+      An "also known as" record has no sequences and gets none.
+    {% endcomment %}
+    {% if not issuerevision.is_also_known_as %}
     {% if changeset.issuerevisions.count > 1 %}
       {{ issuerevision.full_name }}
-      {% if not issuerevision.is_also_known_as %}
-        {% if issuerevision.story_set.count == 0 %}
+      {% if issuerevision.story_set.count == 0 %}
 <p>No stories for this issue/variant.</p>
-        {% endif %}
       {% endif %}
     {% endif %}
 <table class="border border-gray-300 mt-2">
@@ -300,6 +302,7 @@ Cover is moved from {{ cover.issue }}.
     {% endfor %}
   </tbody>
 </table>
+    {% endif %}
   {% endfor %}
 
   {% if changeset.issuerevisions.count == 1 and not changeset.issuerevisions.get.variant_of %}

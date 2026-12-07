@@ -6472,7 +6472,7 @@ def remove_variant_revision(request, id):
     # Under variant_add the form of the base issue offers a variant name.
     # An issue without variants has none.
     base_revision = changeset.issuerevisions.get()
-    if not base_revision.issue.active_variants().exists():
+    if not base_revision.issue.active_variant_issues().exists():
         base_revision.variant_name = ''
         base_revision.save()
     return HttpResponseRedirect(edit_url)
@@ -7466,15 +7466,17 @@ def cover_compare(request, changeset, revision):
                 pending_covers.append([cover, get_preview_image_tag(cover,
                                        "pending cover", ZOOM_MEDIUM)])
             kwargs['pending_covers'] = pending_covers
+        # an "also known as" record is not a variant and has no cover
         kwargs['pending_variant_adds'] = Changeset.objects.filter(
           issuerevisions__variant_of=revision.issue,
+          issuerevisions__relation_type=IssueRelationType.VARIANT,
           state__in=[states.PENDING, states.REVIEWING],
           change_type__in=[CTYPES['issue_add'],
                            CTYPES['variant_add']])
         # TODO This doesn't include the case of a variant with a
         # deleted cover scan.
         kwargs['variants_without_covers'] = revision.issue.variant_set\
-                                                    .filter(cover=None)
+            .filter(cover=None, relation_type=IssueRelationType.VARIANT)
 
         if revision.deleted is False:
             kwargs['cover_width'] = get_cover_width(revision.base_dir() +

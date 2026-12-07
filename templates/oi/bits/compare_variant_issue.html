@@ -12,10 +12,10 @@
     {% endfor %}
 </ul>
 <p>The compare of the following issue record for the <span class="added_highlight">new variant</span> is against the <span class="comparison_highlight">current issue data of the base issue</span>.</p>
-    {% if revision.variant_of.active_variants %}
+    {% if revision.variant_of.active_variant_issues %}
    <p>Existing variants are</p>
       <ul>
-      {% for variant in revision.variant_of.active_variants  %}
+      {% for variant in revision.variant_of.active_variant_issues %}
         <li>{{ variant|absolute_url }}</li>
       {% endfor %}
       </ul>

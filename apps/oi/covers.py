@@ -752,6 +752,9 @@ def upload_variant(request, issue_id):
         form = UploadVariantScanForm(initial=vars)
         kwargs = {'pending_variant_adds': Changeset.objects
                   .filter(issuerevisions__variant_of=issue,
+                          # not an "also known as" record
+                          issuerevisions__relation_type=(
+                              IssueRelationType.VARIANT),
                           # state__in=states.ACTIVE,
                           state__in=[states.PENDING, states.REVIEWING],
                           change_type__in=[CTYPES['issue_add'],

@@ -5210,11 +5210,11 @@ class IssueRevision(Revision):
     def _field_list(self):
         if self.is_also_known_as:
             # the record holds only its number, its volume where the
-            # series has volumes, and while added its place
+            # series has volumes, and in the change adding it its place
             fields = ['number']
             if self.series.has_volume:
                 fields += ['volume', 'display_volume_with_number']
-            if self.source is None:
+            if self.changeset.change_type == CTYPES['variant_add']:
                 return ['after'] + fields
             return fields
         fields = get_issue_field_list()
@@ -7286,7 +7286,8 @@ class StoryRevision(Revision):
            from the base to the version issue.
 
         These conditions work for our current only case of a story move: i.e.
-        issue versions.
+        issue versions. An "also known as" record is not an issue version:
+        it takes no sequence, so nothing moves to it.
         """
         if self.changeset.change_type == CTYPES['variant_add'] or \
            self.changeset.change_type == CTYPES['two_issues']:
@@ -7298,8 +7299,10 @@ class StoryRevision(Revision):
             if self.deleted:
                 return False
 
-            if self.my_issue_revision.other_issue_revision.variant_of \
-               is not None:
+            other_issue_revision = self.my_issue_revision.other_issue_revision
+            if other_issue_revision.is_also_known_as:
+                return False
+            if other_issue_revision.variant_of is not None:
                 # variants can only have one sequence, and it needs to be cover
                 if self.changeset.storyrevisions \
                                  .exclude(issue=self.issue).count() \
