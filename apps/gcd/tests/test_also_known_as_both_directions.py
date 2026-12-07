@@ -205,21 +205,25 @@ def _details(client, series):
 
 
 def test_details_of_each_series_name_only_its_record(client, pair):
-    """Each series names the indexed issue of the record it holds, and
-    not the record of its own indexed issue in the other series.
+    """Each row names only its own second name: the row of a record
+    names its indexed issue, the row of an indexed issue names its
+    record, and a row with neither names nothing of the other series.
 
     #1179: "Details by Issue, which gets an 'Also Known As' column";
     Details by Issue: the row of the record names the indexed issue, as
     "19 | ... | Tim Holt (Magazine Enterprises, 1948 series) #3 [A-1
-    #19]".
+    #19]". Ballot 179: "the issue display would note that the issue is
+    known under two names".
     """
     first = _details(client, pair.first)
     second = _details(client, pair.second)
 
     assert first['2'] == '%s #11' % SECOND_NAME
-    assert SECOND_NAME not in first['1'] + first['3']
+    assert first['1'] == '%s #12' % SECOND_NAME
+    assert SECOND_NAME not in first['3']
     assert second['12'] == '%s #1' % FIRST_NAME
-    assert FIRST_NAME not in second['10'] + second['11'] + second['13']
+    assert second['11'] == '%s #2' % FIRST_NAME
+    assert FIRST_NAME not in second['10'] + second['13']
 
 
 def _add_pairs(pair, count):
