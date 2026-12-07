@@ -1,0 +1,137 @@
+import pytest
+
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
+from django.urls import reverse
+
+from apps.gcd.models import Issue, Publisher, Reprint, Series, Story
+from apps.gcd.models.story import STORY_TYPES
+from apps.stddata.models import Country, Language
+
+
+def _series(name, issue_count):
+    """A series of the given name with issues numbered from 1."""
+    country = Country.objects.get(code='us')
+    publisher = Publisher.objects.get_or_create(
+      name='Some Publisher', defaults={'country': country})[0]
+    series = Series.objects.create(
+      name=name, sort_name=name, publisher=publisher, country=country,
+      language=Language.objects.get(code='en'), year_began=2020)
+    Issue.objects.bulk_create(Issue(series=series, number=str(number),
+                                    sort_code=number)
+                              for number in range(1, issue_count + 1))
+    return series
+
+
+def _issue(series, number):
+    """The active issue of a series with the given number."""
+    return series.active_issues().get(number=str(number))
+
+
+def _story(issue, number):
+    """A comic story of an issue, a side of a reprint link."""
+    return Story.objects.create(issue=issue, sequence_number=number,
+                                type_id=STORY_TYPES['comic story'])
+
+
+def _reprints_url(series):
+    """The address of the reprints page of a series."""
+    return '/series/%d/reprints/' % series.id
+
+
+def _reprints_page(client, series):
+    """The reprints page of a series, as a visitor sees it."""
+    return client.get(_reprints_url(series))
+
+
+@pytest.mark.django_db
+def test_reprints_list_the_reprinted_issues_by_series(client):
+    """Each issue lists the issues it reprints from, by series (#34)."""
+    origin, other = _series('Origin Series', 4), _series('Other Series', 1)
+    target = _series('Target Series', 4)
+    first, second = _issue(target, 1), _issue(target, 2)
+    # three stories from two issues of the same series: one entry each
+    for number, origin_number in enumerate((2, 1, 1)):
+        Reprint.objects.create(
+          origin=_story(_issue(origin, origin_number), number),
+          target=_story(first, number))
+    # a link at the level of the issue counts as well
+    Reprint.objects.create(origin_issue=_issue(origin, 3),
+                           target_issue=second)
+    Reprint.objects.create(origin=_story(_issue(other, 1), 0),
+                           target=_story(second, 0))
+    # deleted issues are left out on both sides
+    Reprint.objects.create(origin_issue=_issue(origin, 4),
+                           target_issue=second)
+    Reprint.objects.create(origin_issue=_issue(origin, 4),
+                           target_issue=_issue(target, 3))
+    Reprint.objects.create(origin_issue=_issue(origin, 1),
+                           target_issue=_issue(target, 4))
+    Issue.objects.filter(series=origin, number='4').update(deleted=True)
+    Issue.objects.filter(series=target, number='4').update(deleted=True)
+
+    response = _reprints_page(client, target)
+
+    assert response.status_code == 200
+    assert list(response.context['table'].as_values()) == [
+      ['Issue', 'Reprints From'],
+      ['1', 'Origin Series (Some Publisher, 2020 series) #1, #2'],
+      ['2', 'Origin Series (Some Publisher, 2020 series) #3; '
+            'Other Series (Some Publisher, 2020 series) #1']]
+    content = response.content.decode()
+    assert '<a href="%s">#1</a>, <a href="%s">#2</a>' % (
+      _issue(origin, 1).get_absolute_url(),
+      _issue(origin, 2).get_absolute_url()) in content
+    assert ('<a href="%s">Origin Series (Some Publisher, 2020 series)</a> '
+            '<a href="%s">#3</a><br>'
+            '<a href="%s">Other Series (Some Publisher, 2020 series)</a> '
+            '<a href="%s">#1</a>') % (
+      origin.get_absolute_url(), _issue(origin, 3).get_absolute_url(),
+      other.get_absolute_url(), _issue(other, 1).get_absolute_url()) \
+        in content
+
+
+@pytest.mark.django_db
+def test_reprints_of_a_series_without_reprints(client):
+    """A series that reprints nothing shows an empty list."""
+    series = _series('Some Series', 2)
+
+    response = _reprints_page(client, series)
+
+    assert response.status_code == 200
+    assert 'No issues found.' in response.content.decode()
+
+
+@pytest.mark.django_db
+def test_series_page_links_to_the_reprints(client):
+    """The series page links to its reprints page."""
+    series = _series('Some Series', 1)
+
+    response = client.get(reverse('show_series',
+                                  kwargs={'series_id': series.id}))
+
+    assert "href='%s'>" % _reprints_url(series) \
+        in response.content.decode()
+
+
+@pytest.mark.django_db
+def test_reprints_need_no_query_per_issue(client):
+    """A series of 20 issues needs the queries of a series of 1."""
+    origin, other = _series('Origin Series', 20), _series('Other Series', 20)
+    small, large = _series('Small Series', 1), _series('Large Series', 20)
+    Reprint.objects.bulk_create(
+      Reprint(origin_issue=_issue(source, number),
+              target_issue=_issue(target, number))
+      for target in (small, large)
+      for source in (origin, other)
+      for number in range(1, target.active_issues().count() + 1))
+    _reprints_page(client, small)
+
+    with CaptureQueriesContext(connection) as small_queries:
+        _reprints_page(client, small)
+    with CaptureQueriesContext(connection) as large_queries:
+        response = _reprints_page(client, large)
+
+    assert response.status_code == 200
+    assert len(response.context['table'].page.object_list) == 20
+    assert len(large_queries) == len(small_queries)
