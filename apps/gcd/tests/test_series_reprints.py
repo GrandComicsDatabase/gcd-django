@@ -135,3 +135,18 @@ def test_reprints_need_no_query_per_issue(client):
     assert response.status_code == 200
     assert len(response.context['table'].page.object_list) == 20
     assert len(large_queries) == len(small_queries)
+
+
+@pytest.mark.django_db
+def test_reprints_escape_series_names_and_issue_numbers(client):
+    """A series name and an issue number with markup show as text."""
+    origin = _series('Tom & Jerry <b>', 0)
+    marked = Issue.objects.create(series=origin, number='1<i>', sort_code=1)
+    target = _series('Target Series', 1)
+    Reprint.objects.create(origin_issue=marked,
+                           target_issue=_issue(target, 1))
+    content = _reprints_page(client, target).content.decode()
+    assert 'Tom &amp; Jerry &lt;b&gt;' in content
+    assert '1&lt;i&gt;' in content
+    assert 'Jerry <b>' not in content
+    assert '1<i>' not in content
