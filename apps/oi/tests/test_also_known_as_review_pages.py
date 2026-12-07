@@ -315,9 +315,12 @@ def test_queue_rows_of_a_record_read_also_known_as(client, pending_reader,
 @pytest.mark.django_db
 def test_queue_row_of_a_record_costs_an_issue_row(client, pending_reader,
                                                   catalog):
-    """The queue with a record edit row runs as many queries as with an
-    issue edit row. Decision R-M2 point 5: "No extra query"."""
-    issue_change = _pending_edit(pending_reader, catalog.plain)
+    """The queue with a record edit row runs as many queries as with a
+    variant edit row, whose variant_of beta's queue reads in the same one
+    prefetch. Decision R-M2 point 5: "No extra query"."""
+    variant = _published(pending_reader, catalog.base_series, number='2',
+                         variant_of=catalog.plain, variant_name='Cover B')
+    issue_change = _pending_edit(pending_reader, variant)
     _queue(client)
     _, with_issue = _queue(client)
     Changeset.objects.filter(id=issue_change.id).update(

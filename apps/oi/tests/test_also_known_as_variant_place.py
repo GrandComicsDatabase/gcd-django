@@ -128,7 +128,8 @@ def test_add_variant_issue_places_it_after_the_variants(client, indexer,
     assert str(catalog.record.id) not in options
     assert form['selects']['after']['chosen'] == [
         str(_last_place(catalog).id)]
-    assert _post_variant(client, form).status_code == 302
+    # beta's add_issue answers a saved variant with the change page
+    assert _post_variant(client, form).status_code == 200
     _approve_new_variant(indexer)
 
     assert _order(catalog.base_series) == _expected_order(catalog)

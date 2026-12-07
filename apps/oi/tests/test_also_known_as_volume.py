@@ -12,6 +12,7 @@ printed for it" in the second series.
 This file holds only the volume decision, so it can be dropped alone.
 """
 
+from html.parser import HTMLParser
 from types import SimpleNamespace
 
 import pytest
@@ -62,8 +63,29 @@ def catalog(any_indexer, any_country, any_language):
                            fifty_one=volume_issues[1])
 
 
-def _fields(form):
-    return {name for name, _ in form['fields']} | set(form['selects'])
+class _Names(HTMLParser):
+    """Collect the field names of each form, ticked or not."""
+
+    def __init__(self):
+        super().__init__()
+        self.forms = []
+
+    def handle_starttag(self, tag, attrs):
+        attrs = dict(attrs)
+        if tag == 'form':
+            self.forms.append((attrs.get('action') or '', set()))
+        elif self.forms and tag in ('input', 'select', 'textarea') and \
+                attrs.get('name') and attrs.get('type') != 'submit':
+            self.forms[-1][1].add(attrs['name'])
+
+
+def _fields(response, form):
+    """Return the field names of `form` on the page of `response`,
+    unticked boxes included: P8 leaves the flag empty by default."""
+    page = _Names()
+    page.feed(response.content.decode(response.charset))
+    return next(names for action, names in page.forms
+                if action == form['action'])
 
 
 @pytest.mark.django_db
@@ -72,9 +94,10 @@ def test_record_in_a_series_with_volumes_carries_its_volume(
     """A record added as v2#52 after v2#51 reads "v2#52" in the
     series grid, in the issue menu and on the base's third line."""
     changeset = _reserve(client, catalog.base)
-    form = _record_form(_open_add_form(client, changeset, catalog.second))
+    page = _open_add_form(client, changeset, catalog.second)
+    form = _record_form(page)
     assert form is not None, 'no form with "after" and "number"'
-    assert {'volume', 'display_volume_with_number'} <= _fields(form)
+    assert {'volume', 'display_volume_with_number'} <= _fields(page, form)
     submit = next(s for s in form['submits']
                   if not (s[0] or '').startswith('cancel'))
     response = client.post(form['action'], _data(
@@ -103,7 +126,9 @@ def test_record_in_a_series_without_volumes_asks_no_volume(
     fields."""
     changeset = _reserve(client, catalog.base)
 
-    form = _record_form(_open_add_form(client, changeset, catalog.third))
+    page = _open_add_form(client, changeset, catalog.third)
+    form = _record_form(page)
 
     assert form is not None, 'no form with "after" and "number"'
-    assert not {'volume', 'display_volume_with_number'} & _fields(form)
+    assert not {'volume', 'display_volume_with_number'} & _fields(page,
+                                                                  form)
