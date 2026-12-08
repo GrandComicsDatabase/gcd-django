@@ -491,7 +491,17 @@ NEW_GENERIC_IMAGE_DIR = 'img/gcd/new_generic_images/'
 ICON_SET = "gnome"
 ICON_SET_SYMBOLIC = "adwaita"
 
+# Disposable email addresses, see apps/indexer/forms.py. Domains on
+# the list of the disposable-email-domains package are blocked anyway, add
+# others to BLOCKED_DOMAINS, and false positives to ALLOWED_EMAIL_DOMAINS.
+# Subdomains of a blocked domain are blocked as well.
 BLOCKED_DOMAINS = ('mailinator.com', 'mintemail.com', 'trash-mail.com')
+ALLOWED_EMAIL_DOMAINS = ()
+# Also ask UserCheck (https://www.usercheck.com) about domains not on the
+# lists, set the API key in settings_local.py. Only the domain is sent.
+USERCHECK_API_KEY = ''
+USERCHECK_TIMEOUT = 3                         # seconds
+USERCHECK_CACHE_SECONDS = 30 * 24 * 3600      # per domain
 
 ANON_USER_NAME = 'anon'
 
