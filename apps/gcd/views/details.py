@@ -3949,6 +3949,7 @@ def browser_languages(request):
 def _default_reprint_language(request, origin_language):
     """Use a user (if unique) or browser language (quality ranked) that is
     not the language of the series or feature."""
+    user_languages = Language.objects.none()
     if request.user.is_authenticated and hasattr(request.user, 'indexer'):
         user_languages = request.user.indexer.languages.exclude(
           code=origin_language.code)
