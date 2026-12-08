@@ -3960,6 +3960,8 @@ def _default_reprint_language(request, origin_language):
     for language in languages:
         if language != origin_language:
             return language
+    if len(languages) == 1:
+        return languages[0]
     if user_languages.count() == 1:
         return user_languages.first()
     raise Http404
