@@ -1134,9 +1134,10 @@ def _free_revision_lock(object):
 
 
 class _StoryRelationApprovalBatch:
-    """Reconcile Story arc and universe links in one approval transaction."""
+    """Reconcile selected Story links in one approval transaction."""
 
-    relations = ('story_arc', 'universe')
+    relations = ('feature_object', 'feature_name', 'feature_logo',
+                 'story_arc', 'universe')
 
     def __init__(self):
         self.pending = {}
