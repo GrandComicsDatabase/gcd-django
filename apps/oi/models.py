@@ -10,7 +10,7 @@ from datetime import timedelta
 
 from django import forms
 from django.conf import settings
-from django.db import models, transaction, IntegrityError
+from django.db import connection, models, transaction, IntegrityError
 from django.db.models import F, Manager
 from django.db.models.fields import Field, related
 from django.contrib.auth.models import User
@@ -884,7 +884,18 @@ class Changeset(models.Model):
             raise ErrorWithMessage(
                   "Only REVIEWING changes with an approver can be approved.")
 
+        story_arcs = None
+        if (self.change_type == CTYPES['issue'] and
+                self._state.db == connection.alias and
+                connection.vendor == 'mysql' and connection.in_atomic_block and
+                connection.isolation_level == 'read committed'):
+            story_arcs = _StoryArcApprovalBatch()
+
         for revision in self.revisions:
+            batch_story = story_arcs is not None and \
+                type(revision) is StoryRevision
+            if story_arcs is not None and not batch_story:
+                story_arcs.flush()
             # TODO rethink the depency handling during committing
             #
             # We might have saved other revision due to dependencies.
@@ -910,7 +921,13 @@ class Changeset(models.Model):
                 if source:
                     _free_revision_lock(source)
                 # first free the lock, commit_to_display might delete source
-                revision.commit_to_display()
+                if batch_story:
+                    revision.commit_to_display(_story_arcs=story_arcs)
+                else:
+                    revision.commit_to_display()
+
+        if story_arcs is not None:
+            story_arcs.flush()
 
         self.comments.create(commenter=self.approver,
                              text=notes,
@@ -1114,6 +1131,46 @@ def _free_revision_lock(object):
           object_id=object.id,
           content_type=ContentType.objects.get_for_model(object))
         revision_lock.delete()
+
+
+class _StoryArcApprovalBatch:
+    """Reconcile ordinary Story edits within one approval transaction."""
+
+    def __init__(self):
+        self.pending = {}
+
+    def before_story(self, story_id):
+        if story_id in self.pending or len(self.pending) >= 128:
+            self.flush()
+
+    @staticmethod
+    def _links(through, owner_field, owner_ids):
+        by_owner = {}
+        rows = (through.objects.filter(**{owner_field + '__in': owner_ids})
+                .order_by(owner_field, 'storyarc_id')
+                .select_for_update().values_list(owner_field, 'storyarc_id'))
+        for owner_id, arc_id in rows:
+            by_owner.setdefault(owner_id, set()).add(arc_id)
+        return by_owner
+
+    def flush(self):
+        if len(self.pending) == 1:
+            next(iter(self.pending.values()))._copy_revision_relation(
+                'story_arc')
+        elif self.pending:
+            # The normal Story and StoryRevision saves already locked the
+            # owners, so an InnoDB FK insert cannot add a link behind us.
+            # Lock current through rows against deletes. Do not rely on
+            # locking empty ranges at READ COMMITTED.
+            live = self._links(Story.story_arc.through, 'story_id',
+                               self.pending.keys())
+            proposed = self._links(
+                StoryRevision.story_arc.through, 'storyrevision_id',
+                [revision.pk for revision in self.pending.values()])
+            for story_id, revision in self.pending.items():
+                if live.get(story_id) != proposed.get(revision.pk):
+                    revision._copy_revision_relation('story_arc')
+        self.pending.clear()
 
 
 class RevisionLock(models.Model):
@@ -2138,7 +2195,12 @@ class Revision(models.Model):
             if (name not in c or reduce(getattr, c[name], self)):
                 setattr(target, name, getattr(self, name))
 
-    def commit_to_display(self, clear_reservation=True):
+    def _copy_revision_relation(self, name):
+        old_rp = relpath.RelPath(type(self), name)
+        new_rp = relpath.RelPath(type(self.source), name)
+        new_rp.set_value(self.source, old_rp.get_value(self))
+
+    def commit_to_display(self, clear_reservation=True, *, _story_arcs=None):
         """
         Writes the changes from the revision back to the display object.
 
@@ -2146,6 +2208,13 @@ class Revision(models.Model):
         """
         self._pre_commit_check()
         changes = self._get_major_changes()
+
+        if _story_arcs is not None:
+            if self._can_batch_story_arcs(changes):
+                _story_arcs.before_story(self.story_id)
+            else:
+                _story_arcs.flush()
+                _story_arcs = None
 
         self._handle_prerequisites(changes)
         old_stats = {} if self.added else self.source.stat_counts()
@@ -2196,9 +2265,10 @@ class Revision(models.Model):
                 save_keywords(self, self.source)
 
         for multi in self._get_multi_value_fields():
-            old_rp = relpath.RelPath(type(self), multi)
-            new_rp = relpath.RelPath(type(self.source), multi)
-            new_rp.set_value(self.source, old_rp.get_value(self))
+            if _story_arcs is not None and multi == 'story_arc':
+                _story_arcs.pending[self.story_id] = self
+            else:
+                self._copy_revision_relation(multi)
 
         self._post_save_object(changes)
         if self.deleted:
@@ -6444,6 +6514,18 @@ class StoryRevision(Revision):
             new_revision.characters = ''
             new_revision.save()
         return new_revision
+
+    def _can_batch_story_arcs(self, changes):
+        # Other types of revisions can create or move dependent records.
+        # Only defer arc links where the ordinary Story save path cannot
+        # affect another Story's membership before this batch is flushed.
+        issue = changes['old issue']
+        return (self.previous_revision_id is not None and not self.deleted and
+                self.story_id is not None and not self.source.deleted and
+                issue is not None and not issue.variant_of_id and
+                not changes['issue changed'] and
+                self.type_id == self.source.type_id and
+                self.type_id != STORY_TYPES['about comics'])
 
     def _get_major_changes(self, extra_field_tuples=frozenset()):
         # We need to look at issue for index status changes, but it does
