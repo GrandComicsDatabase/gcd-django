@@ -174,7 +174,7 @@ def test_concurrent_membership_edits_during_arc_batch(arc_setup):
     before_batch, proceed = threading.Event(), threading.Event()
     compared, finish = threading.Event(), threading.Event()
     errors = []
-    original_flush = models._StoryArcApprovalBatch.flush
+    original_flush = models._StoryRelationApprovalBatch.flush
 
     def pause_at_batch(batch):
         if len(batch.pending) >= 2 and not before_batch.is_set():
@@ -196,7 +196,8 @@ def test_concurrent_membership_edits_during_arc_batch(arc_setup):
         finally:
             connections.close_all()
 
-    with patch.object(models._StoryArcApprovalBatch, 'flush', pause_at_batch):
+    with patch.object(models._StoryRelationApprovalBatch, 'flush',
+                      pause_at_batch):
         worker = threading.Thread(target=run_approval)
         worker.start()
         try:

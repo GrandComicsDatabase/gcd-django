@@ -884,18 +884,18 @@ class Changeset(models.Model):
             raise ErrorWithMessage(
                   "Only REVIEWING changes with an approver can be approved.")
 
-        story_arcs = None
+        story_links = None
         if (self.change_type == CTYPES['issue'] and
                 self._state.db == connection.alias and
                 connection.vendor == 'mysql' and connection.in_atomic_block and
                 connection.isolation_level == 'read committed'):
-            story_arcs = _StoryArcApprovalBatch()
+            story_links = _StoryRelationApprovalBatch()
 
         for revision in self.revisions:
-            batch_story = story_arcs is not None and \
+            batch_story = story_links is not None and \
                 type(revision) is StoryRevision
-            if story_arcs is not None and not batch_story:
-                story_arcs.flush()
+            if story_links is not None and not batch_story:
+                story_links.flush()
             # TODO rethink the depency handling during committing
             #
             # We might have saved other revision due to dependencies.
@@ -922,12 +922,12 @@ class Changeset(models.Model):
                     _free_revision_lock(source)
                 # first free the lock, commit_to_display might delete source
                 if batch_story:
-                    revision.commit_to_display(_story_arcs=story_arcs)
+                    revision.commit_to_display(_story_links=story_links)
                 else:
                     revision.commit_to_display()
 
-        if story_arcs is not None:
-            story_arcs.flush()
+        if story_links is not None:
+            story_links.flush()
 
         self.comments.create(commenter=self.approver,
                              text=notes,
@@ -1133,8 +1133,10 @@ def _free_revision_lock(object):
         revision_lock.delete()
 
 
-class _StoryArcApprovalBatch:
-    """Reconcile ordinary Story edits within one approval transaction."""
+class _StoryRelationApprovalBatch:
+    """Reconcile Story arc and universe links in one approval transaction."""
+
+    relations = ('story_arc', 'universe')
 
     def __init__(self):
         self.pending = {}
@@ -1144,32 +1146,36 @@ class _StoryArcApprovalBatch:
             self.flush()
 
     @staticmethod
-    def _links(through, owner_field, owner_ids):
+    def _links(model, relation, owner_ids):
+        field = model._meta.get_field(relation)
+        through = field.remote_field.through
+        owner_field = field.m2m_field_name() + '_id'
+        target_field = field.m2m_reverse_field_name() + '_id'
         by_owner = {}
         rows = (through.objects.filter(**{owner_field + '__in': owner_ids})
-                .order_by(owner_field, 'storyarc_id')
-                .select_for_update().values_list(owner_field, 'storyarc_id'))
-        for owner_id, arc_id in rows:
-            by_owner.setdefault(owner_id, set()).add(arc_id)
+                .order_by(owner_field, target_field)
+                .select_for_update().values_list(owner_field, target_field))
+        for owner_id, target_id in rows:
+            by_owner.setdefault(owner_id, set()).add(target_id)
         return by_owner
 
     def flush(self):
         if len(self.pending) == 1:
-            next(iter(self.pending.values()))._copy_revision_relation(
-                'story_arc')
+            revision = next(iter(self.pending.values()))
+            for relation in self.relations:
+                revision._copy_revision_relation(relation)
         elif self.pending:
             # The normal Story and StoryRevision saves already locked the
             # owners, so an InnoDB FK insert cannot add a link behind us.
             # Lock current through rows against deletes. Do not rely on
             # locking empty ranges at READ COMMITTED.
-            live = self._links(Story.story_arc.through, 'story_id',
-                               self.pending.keys())
-            proposed = self._links(
-                StoryRevision.story_arc.through, 'storyrevision_id',
-                [revision.pk for revision in self.pending.values()])
-            for story_id, revision in self.pending.items():
-                if live.get(story_id) != proposed.get(revision.pk):
-                    revision._copy_revision_relation('story_arc')
+            revision_ids = [revision.pk for revision in self.pending.values()]
+            for relation in self.relations:
+                live = self._links(Story, relation, self.pending.keys())
+                proposed = self._links(StoryRevision, relation, revision_ids)
+                for story_id, revision in self.pending.items():
+                    if live.get(story_id) != proposed.get(revision.pk):
+                        revision._copy_revision_relation(relation)
         self.pending.clear()
 
 
@@ -2200,7 +2206,7 @@ class Revision(models.Model):
         new_rp = relpath.RelPath(type(self.source), name)
         new_rp.set_value(self.source, old_rp.get_value(self))
 
-    def commit_to_display(self, clear_reservation=True, *, _story_arcs=None):
+    def commit_to_display(self, clear_reservation=True, *, _story_links=None):
         """
         Writes the changes from the revision back to the display object.
 
@@ -2209,12 +2215,12 @@ class Revision(models.Model):
         self._pre_commit_check()
         changes = self._get_major_changes()
 
-        if _story_arcs is not None:
-            if self._can_batch_story_arcs(changes):
-                _story_arcs.before_story(self.story_id)
+        if _story_links is not None:
+            if self._can_batch_story_links(changes):
+                _story_links.before_story(self.story_id)
             else:
-                _story_arcs.flush()
-                _story_arcs = None
+                _story_links.flush()
+                _story_links = None
 
         self._handle_prerequisites(changes)
         old_stats = {} if self.added else self.source.stat_counts()
@@ -2265,10 +2271,10 @@ class Revision(models.Model):
                 save_keywords(self, self.source)
 
         for multi in self._get_multi_value_fields():
-            if _story_arcs is not None and multi == 'story_arc':
-                _story_arcs.pending[self.story_id] = self
-            else:
+            if _story_links is None or multi not in _story_links.relations:
                 self._copy_revision_relation(multi)
+        if _story_links is not None:
+            _story_links.pending[self.story_id] = self
 
         self._post_save_object(changes)
         if self.deleted:
@@ -6515,9 +6521,9 @@ class StoryRevision(Revision):
             new_revision.save()
         return new_revision
 
-    def _can_batch_story_arcs(self, changes):
+    def _can_batch_story_links(self, changes):
         # Other types of revisions can create or move dependent records.
-        # Only defer arc links where the ordinary Story save path cannot
+        # Only defer links where the ordinary Story save path cannot
         # affect another Story's membership before this batch is flushed.
         issue = changes['old issue']
         return (self.previous_revision_id is not None and not self.deleted and
