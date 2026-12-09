@@ -6,7 +6,7 @@ from urllib.parse import urljoin
 
 import pytest
 
-from django.contrib.auth.models import AnonymousUser, Permission
+from django.contrib.auth.models import AnonymousUser
 from django.test import RequestFactory
 from django.urls import reverse
 from django.utils.html import strip_tags
@@ -17,7 +17,6 @@ from apps.gcd.models.issue import IssuePublisherTable
 from apps.gcd.views.details import (
     TW_SORT_TABLE_TEMPLATE, generic_sortable_list)
 from apps.indexer.models import Error
-from apps.mycomics.models import Collector, ConditionGradeScale
 from apps.oi import bulk, states
 from apps.oi.forms.bulk import REVISION_FORMS, offered_fields
 from apps.oi.forms.issue import (
@@ -31,24 +30,6 @@ from apps.select.views import store_select_data
 SEARCH = {'target': 'issue', 'method': 'iexact', 'logic': 'False',
           'series': 'Series for Issues'}
 LINK = 'Use this search result for a'
-
-
-@pytest.fixture
-def indexer(any_indexer, any_language):
-    """An indexer with the collector that a confirmed account gets."""
-    Collector.objects.create_collector(
-      any_indexer,
-      grade_system=ConditionGradeScale.objects.create(name='Test scale'),
-      default_language=any_language)
-    return any_indexer
-
-
-@pytest.fixture
-def reserving_indexer(indexer):
-    """An indexer who may reserve changes."""
-    indexer.user_permissions.add(Permission.objects.get(
-      codename='can_reserve', content_type__app_label='indexer'))
-    return indexer
 
 
 @pytest.fixture
@@ -293,6 +274,7 @@ def test_selection_has_distinct_ids_without_deleted(settings,
                                                     reserving_indexer,
                                                     approved_issues):
     """Each object counts once, in id order; deleted ones are left out."""
+    settings.BULK_CHANGE_ENABLED = True
     approved_issues[0].deleted = True
     approved_issues[0].save()
     request = RequestFactory().get('/list/', {'_export': 'bulk'})
@@ -399,6 +381,30 @@ def test_selection_keeps_the_ids_that_were_counted(settings,
         [issue.id for issue in approved_issues[1:]]
 
 
+@pytest.mark.django_db
+def test_selection_within_the_limit_of_a_new_indexer_is_kept_whole(
+      settings, reserving_indexer, approved_issues):
+    """
+    A new indexer may start a bulk change of up to BULK_CHANGE_MAX_NEW
+    objects, also when that limit is above BULK_CHANGE_MAX: such a list
+    is kept whole.
+    """
+    settings.BULK_CHANGE_ENABLED = True
+    settings.BULK_CHANGE_MAX = 1
+    settings.BULK_CHANGE_MAX_NEW = 3
+    reserving_indexer.indexer.is_new = True
+    reserving_indexer.indexer.save()
+    request = RequestFactory().get('/list/', {'_export': 'bulk'})
+    request.user = reserving_indexer
+    request.session = import_module(settings.SESSION_ENGINE).SessionStore()
+
+    response = bulk.start_from_list(request, Issue.objects.all())
+
+    assert response.status_code == 302
+    assert request.session[bulk.SELECTION_KEY]['ids'] == \
+        [issue.id for issue in approved_issues]
+
+
 def _counts():
     """Count the changes, locks and errors."""
     return [model.objects.count()
@@ -411,10 +417,16 @@ def test_pages_write_nothing(client, settings, reserving_indexer,
                              approved_issues, open_changes):
     """
     The list, the page and the preview write no change, lock or error,
-    also for an indexer who holds all the open changes allowed.
+    also for an indexer who has reached the limit of open changes since
+    the start.
     """
     settings.BULK_CHANGE_ENABLED = True
     client.force_login(reserving_indexer)
+    counts = _counts()
+
+    start = client.get(reverse('process_advanced_search'),
+                       dict(SEARCH, _export='bulk'))
+    url, token = start['Location'].split('?token=')
     for count in range(open_changes):
         Changeset.objects.create(indexer=reserving_indexer,
                                  state=states.OPEN,
@@ -422,13 +434,9 @@ def test_pages_write_nothing(client, settings, reserving_indexer,
     if open_changes:
         reserving_indexer.indexer.max_reservations = open_changes
         reserving_indexer.indexer.save()
+        counts[0] += open_changes
     allowed = reserving_indexer.indexer.can_reserve_another()
     assert allowed is (not open_changes)
-    counts = _counts()
-
-    start = client.get(reverse('process_advanced_search'),
-                       dict(SEARCH, _export='bulk'))
-    url, token = start['Location'].split('?token=')
     page = client.get(url, {'token': token, 'field': 'price',
                             'shown': 'price', 'old_value': '=0.10 USD',
                             'operation': 'replace_exact',
@@ -911,15 +919,22 @@ def test_replace_leaves_other_values(started, approved_issues):
 
 
 @pytest.mark.django_db
-def test_preview_follows_the_limit(started, settings):
-    """The preview counts all changes and shows BULK_CHANGE_MAX of them."""
-    settings.BULK_CHANGE_MAX = 2
+def test_preview_shows_every_change(started, settings, reserving_indexer):
+    """
+    The preview shows every change that Apply would make, also beyond
+    BULK_CHANGE_MAX for a new indexer, whose limit is a setting of its
+    own.
+    """
+    settings.BULK_CHANGE_MAX = 1
+    settings.BULK_CHANGE_MAX_NEW = 3
+    reserving_indexer.indexer.is_new = True
+    reserving_indexer.indexer.save()
 
     preview = _preview(started, 'price', old_value='=0.10 USD',
                        operation='replace_exact', new_value='0.12 USD')
 
     assert preview['changed'] == 3
-    assert len(preview['rows']) == 2
+    assert len(preview['rows']) == 3
 
 
 @pytest.mark.django_db
