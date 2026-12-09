@@ -94,7 +94,8 @@ def test_story_arc_issues_schema_reuses_paginated_issue_contract(
         'not a curated',
         'variant',
         'deleted',
-        'reprint',
+        'explicitly tagged',
+        'reprint links are not followed',
         '50',
         '200',
     ]:

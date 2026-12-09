@@ -101,8 +101,9 @@ class StoryArcViewSet(GCDBaseViewSet):
         filters=False,
         responses=IssueListSerializer(many=True),
         description=(
-            'Return distinct issues containing active stories associated '
-            'with this Story Arc, including reprints. Deleted arcs, '
+            'Return distinct issues containing active stories explicitly '
+            'tagged with this Story Arc, including tagged reprints. '
+            'Reprint links are not followed. Deleted arcs, '
             'stories, issues, and parent series are excluded. Exact native '
             'issue and parent-series identities and variant_of references '
             'are retained; variants are not replaced with base issues. '

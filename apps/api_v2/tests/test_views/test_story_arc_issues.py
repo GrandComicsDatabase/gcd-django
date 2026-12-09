@@ -17,7 +17,7 @@ from apps.api_v2.throttling import (
     V2TokenUserRateThrottle,
 )
 from apps.api_v2.views.issues import IssueViewSet
-from apps.gcd.models import Issue, Series
+from apps.gcd.models import Issue, Reprint, Series
 
 
 def _issue(series, *, number='1', sort_code=1, **kwargs):
@@ -167,6 +167,39 @@ def test_arc_issues_preserves_cross_series_variants(
         '1/A',
     )
     assert row['variant_of'] == base.pk
+
+
+@pytest.mark.parametrize('indexed_target', [True, False])
+def test_arc_issues_requires_explicit_membership_for_reprints(
+    api_client,
+    series,
+    language,
+    indexed_target,
+):
+    """Tagged reprints are members; linked-only target issues are not."""
+    arc = _create_story_arc(language)
+    original, tagged, linked_only = [
+        _issue(series, number=str(i), sort_code=i) for i in (1, 2, 3)
+    ]
+    origin = _member(arc, original)
+    Reprint.objects.create(origin=origin, target=_member(arc, tagged))
+    target = (
+        _create_story(linked_only, title='Untagged reprint', sequence_number=1)
+        if indexed_target
+        else None
+    )
+    Reprint.objects.create(
+        origin=origin, target=target, target_issue=linked_only
+    )
+
+    response = api_client.get(_url(arc))
+
+    assert response.status_code == 200
+    assert response.data['count'] == 2
+    assert [row['id'] for row in response.data['results']] == [
+        original.pk,
+        tagged.pk,
+    ]
 
 
 @pytest.mark.parametrize('deleted_model', ['story', 'issue', 'series'])
