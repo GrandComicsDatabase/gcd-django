@@ -19,6 +19,7 @@ from apps.oi import states
 from apps.oi.models import (
     Changeset, IssueCreditRevision, RevisionLock, ACTION_MODIFY, CTYPES,
     CTYPES_INLINE)
+from apps.oi.templatetags.compare import field_value
 from apps.stddata.models import Script
 
 # What the queues call a change that is not edited inline, by its type;
@@ -130,16 +131,31 @@ def test_old_bulk_change_is_discarded_not_submitted(
            'submitted in time.').exists()
 
 
-@pytest.mark.django_db
-def test_issue_credits_stay_unchanged(bulk_change, approved_issues,
-                                      any_adding_changeset):
-    """A bulk change of issues keeps their credits, unchanged."""
-    issue = approved_issues[0]
-    name = CreatorNameDetail.objects.create(
-      name='Test Creator', creator=Creator.objects.create(
+def _kept(credit):
+    """The values of credit as stored, to compare after an approval."""
+    return type(credit).objects.filter(id=credit.id).values(
+      'creator', 'credit_type', 'deleted').get()
+
+
+def _test_creator():
+    """The official name of a creator, for credits."""
+    return CreatorNameDetail.objects.create(
+      name='Test Creator', is_official_name=True,
+      creator=Creator.objects.create(
         gcd_official_name='Test Creator', sort_name='Test Creator'),
       in_script=Script.objects.get_or_create(code='Tst', number=999,
                                              name='Test Script')[0])
+
+
+@pytest.mark.django_db
+def test_issue_credits_stay_unchanged(bulk_change, approved_issues,
+                                      any_adding_changeset, approve_change):
+    """
+    A bulk change of issues keeps their credits, unchanged: it clones
+    none, and its approval keeps the credit of the issue as it was.
+    """
+    issue = approved_issues[0]
+    name = _test_creator()
     editing = CreditType.objects.get_or_create(
       id=CREDIT_TYPES['editing'],
       defaults={'name': 'editing', 'sort_code': 6})[0]
@@ -149,12 +165,37 @@ def test_issue_credits_stay_unchanged(bulk_change, approved_issues,
       changeset=any_adding_changeset, issue_credit=credit, creator=name,
       credit_type=editing,
       issue_revision=issue.revisions.get(committed=True))
-    revision = bulk_change([issue], price='0.25 USD').issuerevisions.get()
+    kept = _kept(credit)
+    changeset = bulk_change([issue], price='0.25 USD')
+    revision = changeset.issuerevisions.get()
 
     revision.compare_changes()
 
     assert [field for field, changed in revision.changed.items()
             if changed] == ['price']
+    assert not changeset.issuecreditrevisions.exists()
+    approve_change(changeset)
+    assert list(issue.active_credits) == [credit]
+    assert _kept(credit) == kept
+
+
+@pytest.mark.django_db
+def test_compare_shows_the_kept_issue_credits(bulk_change, approved_issues):
+    """
+    The compare value of the editing field of a bulk change of issues
+    shows the credits the issue keeps, as for an issue bulk change.
+    """
+    issue = approved_issues[0]
+    editing = CreditType.objects.get_or_create(
+      id=CREDIT_TYPES['editing'],
+      defaults={'name': 'editing', 'sort_code': 6})[0]
+    IssueCredit.objects.create(issue=issue, creator=_test_creator(),
+                               credit_type=editing)
+    changeset = bulk_change([issue], price='0.25 USD')
+
+    shown = field_value(changeset.issuerevisions.get(), 'editing')
+
+    assert 'Test Creator' in shown
 
 
 @pytest.mark.django_db

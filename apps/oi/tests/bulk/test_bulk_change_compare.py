@@ -8,7 +8,7 @@ from django.urls import reverse
 from django.utils.html import escape
 
 from apps.oi import states
-from apps.oi.bulk import exact_diff
+from apps.oi.bulk import _shown_change, exact_diff
 from apps.oi.models import IssueRevision
 
 
@@ -49,6 +49,42 @@ def test_one_row_for_each_changed_field(client, bulk_change,
     assert 'no-store' in response['Cache-Control']
 
 
+@pytest.mark.parametrize('old, new, shown', [
+  ('X', 'A  B', "<span class='added'>A\xa0\xa0B</span>"),
+  ('X', 'A\tB', "<span class='added'>A\xa0B</span>"),
+  ('X', 'A B', "<span class='added'>A B</span>")])
+def test_changed_text_keeps_the_spaces_html_hides(old, new, shown):
+    """
+    A changed part shows as no-break spaces the spaces that HTML would
+    merge or hide, as the value lists of the entry page do; a single
+    space between words stays a space.
+    """
+    field = IssueRevision._meta.get_field('notes')
+
+    assert _shown_change(field, old, new, {})[1] == shown
+
+
+@pytest.mark.parametrize('old, new, shown', [
+  ('X', ' A', ("<span class='deleted'>X</span>",
+               "<span class='added'>\u00a0A</span>")),
+  ('X', 'A ', ("<span class='deleted'>X</span>",
+               "<span class='added'>A\u00a0</span>")),
+  (' X', 'A', ("<span class='deleted'>\u00a0X</span>",
+               "<span class='added'>A</span>")),
+  ('X A', ' A', ("<span class='deleted'>X</span> A", "\u00a0A")),
+  ('A X', 'A Y', ("A <span class='deleted'>X</span>",
+                  "A <span class='added'>Y</span>"))])
+def test_a_space_at_the_edge_of_a_value_is_shown(old, new, shown):
+    """
+    A space at the start or at the end of a value, which HTML hides at
+    the edge of a cell, is a no-break space, in a changed part or not; a
+    space between words stays a space.
+    """
+    field = IssueRevision._meta.get_field('notes')
+
+    assert _shown_change(field, old, new, {}) == shown
+
+
 @pytest.mark.django_db
 def test_related_objects_flags_and_page_counts(client, bulk_change,
                                                approved_issues,
@@ -82,10 +118,24 @@ def test_related_objects_flags_and_page_counts(client, bulk_change,
 
 
 @pytest.mark.django_db
+def test_page_follows_the_limit(client, settings, bulk_change,
+                                approved_issues):
+    """A page holds BULK_CHANGE_MAX objects, the most that a change has."""
+    settings.BULK_CHANGE_MAX = 2
+    changeset = bulk_change(approved_issues, price='0.25 USD')
+    client.force_login(changeset.indexer)
+
+    assert len(client.get(compare_url(changeset)).context['rows']) == 2
+
+
+@pytest.mark.django_db
 def test_second_page_after_100_objects(client, bulk_change,
                                        approved_issues,
                                        any_adding_changeset):
-    """The page holds 100 objects; the next ones are on page 2."""
+    """
+    The page holds the first 100 objects, in the order of the list; the
+    next ones are on page 2.
+    """
     issues = list(approved_issues)
     while len(issues) < 101:
         revision = IssueRevision(
@@ -102,10 +152,12 @@ def test_second_page_after_100_objects(client, bulk_change,
     second = client.get(compare_url(changeset), {'page': 2})
 
     assert first.context['heading'] == '101 issues'
-    assert len(first.context['rows']) == 100
     assert 'page=2' in first.content.decode()
-    assert [revision for revision, fields in second.context['rows']] == \
-        [changeset.issuerevisions.order_by('id').last()]
+    issue_ids = [issue.id for issue in issues]
+    for response, shown in ((first, issue_ids[:100]),
+                            (second, issue_ids[100:])):
+        assert [revision.issue_id for revision, fields
+                in response.context['rows']] == shown
 
 
 @pytest.mark.django_db
