@@ -922,6 +922,7 @@ class Changeset(models.Model):
                     _free_revision_lock(source)
                 # first free the lock, commit_to_display might delete source
                 if batch_story:
+                    revision._load_approval_issue()
                     revision.commit_to_display(_story_links=story_links)
                 else:
                     revision.commit_to_display()
@@ -6521,6 +6522,25 @@ class StoryRevision(Revision):
             new_revision.characters = ''
             new_revision.save()
         return new_revision
+
+    def _load_approval_issue(self):
+        """Load both sides of an ordinary Story edit's parent check once."""
+        if (self.previous_revision_id is None or self.deleted or
+                self.story_id is None or self.issue_id is None or
+                self.type_id == STORY_TYPES['about comics']):
+            return
+        story = self.story
+        if (story.deleted or story.issue_id != self.issue_id or
+                story.type_id != self.type_id):
+            return
+
+        # Keep this read after the revision refresh and inside the Story
+        # loop: an earlier Story can have changed the Issue's index status.
+        issue = (Issue.objects.using(self._state.db)
+                 .select_related('series__country', 'series__language')
+                 .get(pk=self.issue_id))
+        story.issue = issue
+        self.issue = issue
 
     def _can_batch_story_links(self, changes):
         # Other types of revisions can create or move dependent records.
