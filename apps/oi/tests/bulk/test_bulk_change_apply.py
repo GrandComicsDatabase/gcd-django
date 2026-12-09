@@ -165,7 +165,7 @@ def test_apply_makes_one_open_change(client, selection, reserving_indexer):
     assert (record['checked'], record['total']) == (3, 3)
     assert record['counts'] == {'changed': 3, 'unchanged': 0,
                                 'turned_off': 0, 'reserved': 0,
-                                'invalid': 0, 'blocked': 0}
+                                'invalid': 0, 'blocked': 0, 'removed': 0}
 
 
 @pytest.mark.django_db
@@ -665,17 +665,16 @@ def test_manual_edits_of_sequences_and_series_are_refused(
     """
     No route changes the sequences or the series of a bulk change by
     hand, nor copies sequences into it.  The test puts the revisions of
-    a sequence and of a series in the change, as no operation does.
+    a sequence and of a series in the change, as no operation does; only
+    the series is locked, as a bulk change locks only its objects.
     """
     changeset = bulk_change([any_added_story.issue])
-    revisions = []
-    for data_object, rev_class in ((any_added_story, StoryRevision),
-                                   (any_added_story.issue.series,
-                                    SeriesRevision)):
-        assert _get_revision_lock(data_object, changeset) is not None
-        revisions.append(rev_class.clone(data_object=data_object,
-                                         changeset=changeset))
-    story_revision, series_revision = revisions
+    series = any_added_story.issue.series
+    assert _get_revision_lock(series, changeset) is not None
+    series_revision = SeriesRevision.clone(data_object=series,
+                                           changeset=changeset)
+    story_revision = StoryRevision.clone(data_object=any_added_story,
+                                         changeset=changeset)
     routes = _manual_sequence_edits(story_revision) + [
       ('get', reverse('move_series', kwargs={
         'series_revision_id': series_revision.id, 'publisher_id': 1}))]
@@ -769,19 +768,19 @@ def test_operation_comment_reads_back(approved_issues):
     """The comment keeps exact values, counts, checkpoint and ids."""
     text = ' Two  "quoted" words' + chr(233) + ' '
     operation = bulk.Operation('notes', 'replace_exact', text, None)
-    counts = dict(zip(bulk.OUTCOMES, range(6)))
+    counts = dict(zip(bulk.OUTCOMES, range(7)))
     listed = {'reserved': [], 'invalid': [(approved_issues[0], 'Why.')],
               'blocked': [(approved_issues[1], '')] * 51}
     checkpoint = datetime(2026, 11, 7, 18, 30, 5, 999999,
                           tzinfo=timezone.utc)
 
-    comment = bulk.operation_text(Issue, operation, SOURCE, 20, counts,
+    comment = bulk.operation_text(Issue, operation, SOURCE, 25, counts,
                                   listed, checkpoint)
     record = bulk.parse_operation(comment)
 
     assert record['values'] == [text, None]
     assert record['counts'] == counts
-    assert (record['checked'], record['total']) == (15, 20)
+    assert (record['checked'], record['total']) == (21, 25)
     assert record['checkpoint'] == checkpoint.replace(microsecond=0)
     assert record['listed'] == {'reserved': [],
                                 'invalid': [approved_issues[0].id],
@@ -1261,7 +1260,8 @@ def test_flag_off_refuses_approval(client, selection, any_approver, params,
     page = unescape(response.content.decode())
     assert 'This bulk change cannot be approved.' in page
     assert 'is turned off in its series.' in page
-    assert 'Please send it back to its author.' in page
+    assert 'Please send it back to its author, so that they can take these ' \
+           'objects out.' in page
     changeset.refresh_from_db()
     assert changeset.state == states.REVIEWING
     assert list(Issue.objects.filter(id__in=[i.id for i in selection])
@@ -1289,7 +1289,7 @@ def _add_record(changeset, model, name, changed):
     counts = dict.fromkeys(bulk.OUTCOMES, 0)
     counts['changed'] = changed
     changeset.comments.create(
-      commenter=changeset.indexer, old_state=states.OPEN,
+      commenter=changeset.indexer, old_state=states.UNRESERVED,
       new_state=states.OPEN, text=bulk.operation_text(
         model, bulk.Operation(name, 'set', None, 'New'), SOURCE, changed,
         counts, {outcome: [] for outcome in bulk.LISTED_OUTCOMES},
