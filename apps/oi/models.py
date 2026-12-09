@@ -686,6 +686,7 @@ class Changeset(models.Model):
             # TODO check creators re inline
             self.inline() or
             self.change_type in [CTYPES['issue'],
+                                 CTYPES['bulk'],
                                  CTYPES['variant_add'],
                                  CTYPES['two_issues'],
                                  CTYPES['series_bond'],
@@ -974,7 +975,12 @@ class Changeset(models.Model):
                              new_state=new_state)
         self.approver = None
         self.state = new_state
-        self.save()
+        if self.change_type == CTYPES['bulk'] and new_state == states.OPEN:
+            # An open bulk change counts its reservation from its last
+            # work, which unassigning it is not.
+            self.save(update_fields=['approver'])
+        else:
+            self.save()
 
     def discuss(self, commenter, notes=''):
         if self.state not in [states.OPEN, states.REVIEWING] or \
