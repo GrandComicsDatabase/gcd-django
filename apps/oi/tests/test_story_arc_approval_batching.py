@@ -74,6 +74,12 @@ def _members(owner):
     return set(owner.story_arc.values_list('pk', flat=True))
 
 
+def _require_batch_isolation():
+    if (connection.vendor != 'mysql' or
+            connection.isolation_level != 'read committed'):
+        pytest.skip('Approval batching requires MySQL READ COMMITTED')
+
+
 def _verify(change, pairs, expected):
     change.refresh_from_db()
     assert change.state == states.APPROVED
@@ -120,8 +126,7 @@ def test_story_arc_approval_preserves_legacy_membership_changes(arc_setup):
 @pytest.mark.django_db
 def test_approval_batches_arc_reads_for_unchanged_populated_sets(arc_setup):
     """Through-table SELECTs stay bounded across a multi-Story approval."""
-    if connection.vendor != 'mysql':
-        pytest.skip('Only MySQL uses the locking batch')
+    _require_batch_isolation()
     change, pairs = _prepare(arc_setup, [((0, 1), (0, 1))] * 6)
     with CaptureQueriesContext(connection) as queries:
         _approve(change)
@@ -163,8 +168,7 @@ def test_failed_story_arc_set_rolls_back_approval(arc_setup):
 @pytest.mark.django_db(transaction=True)
 def test_concurrent_membership_edits_during_arc_batch(arc_setup):
     """Current through rows are reread, and FK inserts wait on owners."""
-    if connection.vendor != 'mysql':
-        pytest.skip('Requires InnoDB row locks')
+    _require_batch_isolation()
     a, b, c = arc_setup[-1]
     change, pairs = _prepare(arc_setup, [
         ((0,), (0,)), ((1,), (1,)), ((2,), (2,))])

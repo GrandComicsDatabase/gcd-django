@@ -12,7 +12,7 @@ from apps.gcd.models import Story, Universe
 from apps.oi import models, states
 from apps.oi.models import StoryRevision
 from apps.oi.tests.test_story_arc_approval_batching import (
-    _approve, _prepare, _verify, arc_setup,
+    _approve, _prepare, _require_batch_isolation, _verify, arc_setup,
 )
 
 
@@ -83,8 +83,7 @@ def test_universe_approval_preserves_legacy_membership_changes(universe_setup):
 @pytest.mark.django_db
 def test_approval_batches_universe_reads_for_unchanged_sets(universe_setup):
     """Two through-table reads suffice for six populated, unchanged sets."""
-    if connection.vendor != 'mysql':
-        pytest.skip('Only MySQL uses the locking batch')
+    _require_batch_isolation()
     change, pairs = _prepare_universes(universe_setup, [((0, 1), (0, 1))] * 6)
     with CaptureQueriesContext(connection) as queries:
         _approve(change)
@@ -107,6 +106,7 @@ def test_approval_batches_universe_reads_for_unchanged_sets(universe_setup):
 @pytest.mark.django_db
 def test_failed_universe_set_rolls_back_approval(universe_setup):
     """A rejected Universe write rolls back the enclosing approval."""
+    _require_batch_isolation()
     universe = universe_setup[1][0]
     change, pairs = _prepare_universes(universe_setup, [
         ((0,), (0,)), ((0,), ()),
@@ -145,8 +145,7 @@ def test_failed_universe_set_rolls_back_approval(universe_setup):
 @pytest.mark.django_db(transaction=True)
 def test_concurrent_edits_during_universe_batch(universe_setup):
     """The batch sees committed edits and prevents a stale comparison."""
-    if connection.vendor != 'mysql':
-        pytest.skip('Requires InnoDB row locks')
+    _require_batch_isolation()
     a, b, c = universe_setup[1]
     change, pairs = _prepare_universes(universe_setup, [
         ((0,), (0,)), ((1,), (1,)), ((2,), (2,)),
