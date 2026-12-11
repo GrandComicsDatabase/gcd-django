@@ -84,9 +84,7 @@ PAGES = (
                  'We ask for personal information',
                  'When a visitor requests or reads a page',
                  'Please <a href="mailto:contact@comics.org">',
-                 'Cookies and Web Beacons', 'We do use',
-                 'This website uses ad networks',
-                 'The ad networks may also transfer')),
+                 'Cookies', 'We do use')),
     ('gcd_history_award', ('Comics History Award',)))
 
 
