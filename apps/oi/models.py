@@ -3740,6 +3740,21 @@ class SeriesRevision(Revision):
             return '%s (%s series)' % (self.name, self.year_began)
         return str(self.series)
 
+    def _queue_name(self):
+        """
+        The name of the series in the rows of the editing, pending and
+        reviews queues (templates/oi/bits/standard_queues.html), with the
+        tag of this revision's publication type after it, "Name [m] (2026
+        series)": series of one name and year differ in their kind. Without
+        a type it is str(self).
+        """
+        from apps.gcd.templatetags.display import short_pub_type
+        tag = short_pub_type(self.publication_type)
+        if not tag:
+            return str(self)
+        name, year_open, year = str(self).rpartition(' (')
+        return '%s %s%s%s' % (name, tag, year_open, year)
+
     def _sort_name(self):
         """The sort name that this revision gives its series."""
         if self.leading_article:
