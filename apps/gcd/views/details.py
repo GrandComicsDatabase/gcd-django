@@ -89,7 +89,8 @@ from apps.gcd.models.issue import IssueTable, BrandGroupIssueTable, \
                                   IssuePublisherTable, PublisherIssueTable, \
                                   SeriesDetailsIssueTable, \
                                   SeriesIndexStatusTable, VCS_Codes, \
-                                  IssueRelationType, IssueCoverTable, \
+                                  IssueRelationType, place_key_date, \
+                                  IssueCoverTable, \
                                   IssueCoverPublisherTable, \
                                   PublisherIssueCoverTable, \
                                   DailyChangesIssueTable, PublisherCodeNumber
@@ -2456,13 +2457,14 @@ def series_details(request, series_id, by_date=False):
     issues_left_over = []
     bad_key_dates = []
     if by_date:
-        no_key_date_q = Q(key_date__isnull=True) | Q(key_date='')
-        with_key_dates = issues.exclude(no_key_date_q)
+        # an also known as record takes the key date of its issue
+        dated = issues.annotate(place_date=place_key_date())
+        with_key_dates = dated.filter(place_date__isnull=False)
 
         prev_year = None
         prev_month = None
-        for issue in with_key_dates.order_by('key_date', 'sort_code'):
-            m = re.search(KEY_DATE_REGEXP, issue.key_date)
+        for issue in with_key_dates.order_by('place_date', 'sort_code'):
+            m = re.search(KEY_DATE_REGEXP, issue.place_date)
             if m is None:
                 bad_key_dates.append(issue.id)
                 continue
@@ -2495,8 +2497,8 @@ def series_details(request, series_id, by_date=False):
             prev_year = grid_date.year
             prev_month = grid_date.month
 
-        issues_left_over = issues.filter(
-          no_key_date_q | Q(id__in=bad_key_dates))
+        issues_left_over = dated.filter(
+          Q(place_date__isnull=True) | Q(id__in=bad_key_dates))
 
     volume_present = (series.has_volume and
                       series.active_issues().filter(no_volume=False)

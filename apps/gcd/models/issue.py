@@ -68,6 +68,20 @@ class IssueRelationType(models.IntegerChoices):
     ALSO_KNOWN_AS = 2, 'also known as'
 
 
+def place_key_date():
+    """
+    Return the key date that places an issue in its series, as a query
+    expression: its own, or for an also known as record, which holds
+    none, the key date of the issue it names (#1179: the record sits at
+    its place). An empty key date is NULL. Used by Details by Issue and
+    its monthly timeline; one join, no extra query.
+    """
+    return Coalesce(
+        NullIf('key_date', Value('')),
+        Case(When(relation_type=IssueRelationType.ALSO_KNOWN_AS,
+                  then=NullIf('variant_of__key_date', Value('')))))
+
+
 def issue_descriptor(issue):
     if issue.number == '[nn]' and issue.series.is_singleton:
         return ''
@@ -1292,10 +1306,7 @@ class SeriesDetailsIssueTable(PublisherIssueTable):
         takes the key date of the issue it names (#1179: the record sits
         at its place in Details by Issue). One join, no extra query.
         """
-        key_date = Coalesce(
-            NullIf('key_date', Value('')),
-            Case(When(relation_type=IssueRelationType.ALSO_KNOWN_AS,
-                      then=NullIf('variant_of__key_date', Value('')))))
+        key_date = place_key_date()
         if is_descending:
             query_set = query_set.order_by(key_date.desc(nulls_last=True),
                                            'sort_code')
