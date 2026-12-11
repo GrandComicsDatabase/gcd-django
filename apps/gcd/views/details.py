@@ -2519,15 +2519,16 @@ def series_details(request, series_id, by_date=False):
     rating_present = (series.has_rating and
                       series.active_issues().filter(no_rating=False)
                                             .exclude(rating='').exists())
-    also_known_as_present = series.active_issues().filter(
-      relation_type=IssueRelationType.ALSO_KNOWN_AS).exists()
 
     if not by_date:
         exclude_columns = []
+        # the records of this series, each naming its indexed issue
+        also_known_as_present = series.active_issues().filter(
+          relation_type=IssueRelationType.ALSO_KNOWN_AS).exists()
         # the records in second series that name issues of this series
         named_issues_present = Issue.objects.filter(
           deleted=False, relation_type=IssueRelationType.ALSO_KNOWN_AS,
-          variant_of__series=series, variant_of__deleted=False).exists()
+          variant_of__series=series).exists()
         if also_known_as_present:
             # the issues named by the records of the series, read at once
             issues = issues.prefetch_related(Prefetch(

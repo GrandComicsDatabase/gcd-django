@@ -197,10 +197,9 @@ Cover is moved from {{ cover.issue }}.
     {% endfor %}
   {% endif %}
   {% comment %}
-    The newest issue revision comes first; an "also known as" record
-    has no covers of its own.
+    An "also known as" record has no covers of its own.
   {% endcomment %}
-  {% if not changeset.issuerevisions.all.0.is_also_known_as %}
+  {% if not changeset.adds_an_also_known_as %}
   {% if changeset.issuerevisions.all.0.issue.cover_set.count or changeset.issuerevisions.all.1.issue.cover_set.count %}
 <div class="my-2 ">
   <form action="{% url 'move_cover' id=changeset.id %}" method="GET">
