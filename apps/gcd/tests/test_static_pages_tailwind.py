@@ -59,16 +59,15 @@ def test_page_is_on_the_tailwind_base(client, url):
 
 @pytest.mark.django_db
 def test_privacy_page_keeps_its_texts_and_links(client):
-    """The privacy policy keeps its headings and its three links."""
+    """The privacy policy keeps its headings and its two links."""
     page = _page(client, reverse('privacy'))
     assert '<title>GCD Privacy Policy</title>' in page
     assert '<h1>Privacy Policy</h1>' in page
-    assert '<h3>Cookies and Web Beacons</h3>' in page
+    assert '<h3>Cookies</h3>' in page
     assert ('<a href="%s">profile page</a>' % reverse('default_profile')
             in page)
     assert '<a href="mailto:contact@comics.org">email us</a>' in page
-    assert ('<a href="http://www.networkadvertising.org/choices">'
-            'Network Advertising Initiative</a>' in page)
+    assert 'networkadvertising' not in page
 
 
 @pytest.mark.django_db
