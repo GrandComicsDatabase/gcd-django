@@ -1,10 +1,9 @@
 """The publication type after the series name in the change queues.
 
 Sources:
-- request on the gcd-tech list, 2026-12-11: the editing queue shows
-  three rows "Figgy Furthermore - The Spirit Guide Dog (2026 series)"
-  and no way to tell the magazine from the others; asked for the [m],
-  [a] or [b] of the search results;
+- issue #1243: the editing queue shows identical rows for series of
+  one name and year, and no way to tell the magazine from the others;
+  the [m], [a] or [b] of the search results tell them apart;
 - wiki Publication_Type: the types are book, magazine and album, shown
   in some places as "[b]", "[m]" or "[a]"; the field is optional;
 - maintainer on #801: series named as search_result_name names them
@@ -249,3 +248,34 @@ def test_editing_queue_queries_do_not_grow_with_series_rows(
     assert _text(html).count('(2026 series)') == 3
     assert len(three_rows) == len(one_row), (
         [q['sql'] for q in three_rows.captured_queries])
+
+
+def test_bracket_in_series_name_keeps_the_type_after_the_whole_name(
+        client, queue_reader, series_values):
+    """Decisions: the tag follows the series name, where
+    search_result_name puts it ("Batman [m] (DC) ..."); a name that holds
+    a bracket of its own stays whole before the tag."""
+    name = 'Same Name (Special Edition) Series'
+    added = SeriesRevision.objects.create(
+        changeset=_changeset(queue_reader),
+        **series_values('magazine', name=name))
+    added.commit_to_display()
+    added.changeset.state = states.APPROVED
+    added.changeset.save()
+    edited = _edit(Series.objects.get(pk=added.series_id), queue_reader)
+
+    html, _ = _queue(client, queue_reader)
+
+    assert _row(html, edited.changeset) == f'{name} [m] (2026 series)'
+
+
+def test_queue_name_without_type_is_todays_name_exactly(
+        queue_reader, make_series, add_series):
+    """Wiki Publication_Type: the field is optional. Decisions: without a
+    type the name in the queue is today's text to the character; the
+    page folds runs of spaces, so this reads the name itself."""
+    edited = _edit(make_series(None), queue_reader)
+    added = add_series(None)
+
+    assert edited.queue_name() == f'{NAME} (2026 series)'
+    assert added.queue_name() == f'{NEW_NAME} (2026 series)'
