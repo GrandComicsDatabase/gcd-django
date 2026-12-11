@@ -27,6 +27,7 @@ from django.template.loader import render_to_string
 from django.views.decorators.clickjacking import xframe_options_sameorigin
 from django.utils.html import format_html
 from django.utils.safestring import mark_safe
+from django.utils.translation import gettext as _
 from django.utils.translation.trans_real import parse_accept_lang_header
 
 from django_tables2 import RequestConfig
@@ -3128,10 +3129,11 @@ def covers_to_replace(request, starts_with=None):
     """
 
     covers = Cover.objects.filter(marked=True)
-    heading = 'marked for replacement'
+    heading = _('marked for replacement')
     if starts_with:
         covers = covers.filter(issue__series__name__startswith=starts_with)
-        heading += ' for series starting with %s' % starts_with
+        heading += ' ' + _('for series starting with %(letter)s') % {
+            'letter': starts_with}
     covers = covers.order_by("issue__series__name",
                              "issue__series__year_began",
                              "issue__key_date")
@@ -3142,9 +3144,10 @@ def covers_to_replace(request, starts_with=None):
         'plural_suffix': 's',
         'heading': heading,
         'starts_with': starts_with,
-        'result_disclaimer': 'A click on the cover leads to the large cover '
-                             'view, a click on the issue name to the issue '
-                             'data, or one can replace the cover directly.',
+        'result_disclaimer': _('A click on the cover leads to the large '
+                               'cover view, a click on the issue name to '
+                               'the issue data, or one can replace the '
+                               'cover directly.'),
         'RANDOM_IMAGE': 2,
     }
     table = CoverToReplaceTable(covers, template_name=TW_SORT_GRID_TEMPLATE)

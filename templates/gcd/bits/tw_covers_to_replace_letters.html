@@ -1,15 +1,17 @@
 {% comment %}
 The bar of the covers to replace that lists the series by first letter.
 {% endcomment %}
+{% load i18n %}
 <nav class="flex items-center justify-between flex-wrap bg-blue-100
             px-1 lg:px-3">
   <div class="flex-1 font-bold"></div>
   <ul class="flex flex-wrap items-center">
 {% if starts_with %}
     <li>
+      {% url 'covers_to_replace' as all_url %}
       <a class="flex items-center justify-center h-8 navigation-bar-box-link
                 rounded-s-lg"
-         href="{% url 'covers_to_replace' %}">all marked covers</a>
+         href="{{ all_url }}">{% trans "all marked covers" %}</a>
     </li>
 {% endif %}
 {% for letter in "ABCDEFGHIJKLMNOPQRSTUVWXYZ"|make_list %}
