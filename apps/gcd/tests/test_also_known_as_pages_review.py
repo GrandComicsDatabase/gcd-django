@@ -189,6 +189,57 @@ def test_details_queries_do_not_grow_with_the_records(client, catalog):
     assert three == one
 
 
+def _timeline_numbers(page):
+    """Return the numbers of the timeline's table of dated issues, in
+    order, leaving out the rows of months with no issue."""
+    for table in page.tables:
+        rows = [row for row in table if row]
+        if rows and 'Key Date' in rows[0] and 'Number' in rows[0]:
+            return [cells['Number'] for cells in
+                    (dict(zip(rows[0], row)) for row in rows[1:])
+                    if cells.get('Number')]
+    raise AssertionError('the timeline has no table of dated issues')
+
+
+def test_timeline_places_the_record_at_its_issues_date(client, catalog):
+    """The monthly timeline puts the record in the month of the key date
+    of its indexed issue, as Details by Issue does, and not among the
+    issues that cannot be placed.
+
+    #1179: "Its other fields stay empty: cover, sequences and issue data
+    are shown from the indexed issue" and "the record sits at its
+    place". The record's issue, Test Series #1, is dated February 1995:
+    between 12 (January) and 13 (March).
+    """
+    page = _read(client.get(reverse('series_timeline',
+                                    kwargs={'series_id': catalog.second.id})))
+
+    assert _timeline_numbers(page) == ['12', '34', '13', '35']
+    assert 'cannot be placed in a timeline' not in page.text
+
+
+def test_timeline_queries_do_not_grow_with_the_records(client, catalog):
+    """The monthly timeline runs as many queries with 3 records, each
+    dated through its indexed issue, as with 1."""
+    url = reverse('series_timeline', kwargs={'series_id': catalog.second.id})
+    _counted(client, url)
+    one, page = _counted(client, url)
+    for number in range(2):
+        base = Issue.objects.create(series=catalog.base_series,
+                                    number=str(3 + number),
+                                    sort_code=3 + number,
+                                    key_date='1995-0%d-00' % (5 + number))
+        Issue.objects.create(series=catalog.second, number=str(40 + number),
+                             sort_code=20 + number, variant_of=base,
+                             relation_type=ALSO_KNOWN_AS)
+
+    three, page = _counted(client, url)
+
+    # the last record is on the page, in whichever table holds it
+    assert any('41' in row for table in page.tables for row in table)
+    assert three == one
+
+
 # Guards: a record told from an ordinary variant
 
 
