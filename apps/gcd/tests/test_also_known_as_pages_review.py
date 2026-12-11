@@ -240,6 +240,46 @@ def test_timeline_queries_do_not_grow_with_the_records(client, catalog):
     assert three == one
 
 
+def test_record_of_an_undated_issue_sorts_with_the_undated(client, catalog):
+    """A record whose indexed issue has no key date has no date to sit
+    at: Details by Issue puts it after the dated issues, in both
+    directions of the Key Date order, as an issue without key date.
+
+    #1179: "issue data are shown from the indexed issue"; beta's Key
+    Date order puts the issues without key date last.
+    """
+    undated = Issue.objects.create(series=catalog.base_series, number='3',
+                                   sort_code=3, key_date='')
+    Issue.objects.create(series=catalog.second, number='36', sort_code=16,
+                         variant_of=undated, relation_type=ALSO_KNOWN_AS)
+
+    ascending = [row['Issue'] for row in _details(client, catalog.second)]
+    descending = [row['Issue']
+                  for row in _details(client, catalog.second, '-key_date')]
+
+    assert ascending == ['12', '34', '13', '35', '36']
+    assert descending == ['35', '13', '34', '12', '36']
+
+
+def test_timeline_leaves_an_undated_variant_unplaced(client, catalog):
+    """An ordinary variant without key date does not take the date of
+    its base issue: the timeline lists it among the issues that cannot
+    be placed, as on beta.
+
+    #1179: "These records are not variant issues"; only a record takes
+    the key date of the issue it names.
+    """
+    Issue.objects.create(series=catalog.second, number='12', sort_code=20,
+                         variant_of=catalog.twelve, variant_name='Variant',
+                         relation_type=VARIANT, key_date='')
+
+    page = _read(client.get(reverse('series_timeline',
+                                    kwargs={'series_id': catalog.second.id})))
+
+    assert _timeline_numbers(page) == ['12', '34', '13', '35']
+    assert 'cannot be placed in a timeline' in page.text
+
+
 # Guards: a record told from an ordinary variant
 
 
