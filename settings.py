@@ -274,8 +274,8 @@ DATETIME_FORMAT = 'Y-m-d H:i:s'
 # dates using the format of the current locale.
 # USE_L10N = False
 
-# for series reorders with many issues
-DATA_UPLOAD_MAX_NUMBER_FIELDS = 5120
+# for series reorders with many issues or many characters
+DATA_UPLOAD_MAX_NUMBER_FIELDS = 6120
 
 # type of implicitly generated primary key
 DEFAULT_AUTO_FIELD = 'django.db.models.AutoField'
@@ -491,7 +491,17 @@ NEW_GENERIC_IMAGE_DIR = 'img/gcd/new_generic_images/'
 ICON_SET = "gnome"
 ICON_SET_SYMBOLIC = "adwaita"
 
+# Disposable email addresses, see apps/indexer/forms.py. Domains on
+# the list of the disposable-email-domains package are blocked anyway, add
+# others to BLOCKED_DOMAINS, and false positives to ALLOWED_EMAIL_DOMAINS.
+# Subdomains of a blocked domain are blocked as well.
 BLOCKED_DOMAINS = ('mailinator.com', 'mintemail.com', 'trash-mail.com')
+ALLOWED_EMAIL_DOMAINS = ()
+# Also ask UserCheck (https://www.usercheck.com) about domains not on the
+# lists, set the API key in settings_local.py. Only the domain is sent.
+USERCHECK_API_KEY = ''
+USERCHECK_TIMEOUT = 3                         # seconds
+USERCHECK_CACHE_SECONDS = 30 * 24 * 3600      # per domain
 
 ANON_USER_NAME = 'anon'
 
