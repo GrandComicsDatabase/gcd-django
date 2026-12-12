@@ -21,15 +21,17 @@ from django.contrib.auth.decorators import permission_required
 from django.shortcuts import get_object_or_404
 
 from apps.indexer.views import render_error
+from apps.gcd.templatetags.credits import show_creator_credit
 from apps.gcd.models import (
     Issue, Series, VARIANT_COVER_STATUS, VCS_Codes)
 from apps.oi.models import (
-    Changeset, StoryRevision, IssueRevision, CTYPES, IssueCreditRevision,
-    StoryCreditRevision)
+    Changeset, StoryRevision, IssueRevision, PreviewIssue, get_keywords,
+    on_sale_date_as_string, CTYPES, IssueCreditRevision, StoryCreditRevision)
 from apps.oi import states
 from apps.oi.interchange import (
     CREDIT_FIELDS, DEFAULT_VARIANT_COVER_STATUS, ISSUE_CREDIT_FIELDS,
-    ISSUE_FIELDS, LEGACY_ISSUE_VALUES, RECORD, STORY_FIELDS, NotationError,
+    ISSUE_FIELDS, LEGACY_ISSUE_FIELDS, LEGACY_ISSUE_VALUES,
+    LEGACY_STORY_FIELDS, RECORD, STORY_FIELDS, NotationError,
     RecordDecoder, RecordImporter, create_credits, create_revisions, flat_rows,
     is_legacy, is_legacy_rows, issue_record, legacy_values,
     read_flat_records, set_multi, unused_fields)
@@ -441,41 +443,17 @@ def _export_object(issue_id, revision):
     return get_object_or_404(Issue, id=issue_id)
 
 
-def _attachment(issue, content, content_type, extension, name_end=''):
+def _attachment(issue, content, content_type, extension):
     """
-    A response which downloads the content as a file named after the
-    issue, with name_end before the extension.
+    A response which downloads the content as a file of format 2.0, named
+    after the issue with '_2.0' before the extension, unlike the file of
+    format 1.0 of the same issue.
     """
     response = HttpResponse(content,
                             content_type=content_type + '; charset=utf-8')
-    response['Content-Disposition'] = 'attachment; filename="%s%s.%s"' % (
-      str(issue).replace(' ', '_'), name_end, extension)
+    response['Content-Disposition'] = 'attachment; filename="%s_2.0.%s"' % (
+      str(issue).replace(' ', '_'), extension)
     return response
-
-
-def _record_file(issue_id, file_format, revision, name_end):
-    """
-    The response of export_issue_record, the file named with name_end.
-    """
-    issue = _export_object(issue_id, revision)
-    data = issue_record(issue, revision=revision)
-    if file_format == 'json':
-        return _attachment(issue, json.dumps(data, ensure_ascii=False,
-                                             indent=2),
-                           'application/json', 'json', name_end)
-    if file_format == 'yaml':
-        return _attachment(
-          issue, yaml.safe_dump(data, allow_unicode=True, sort_keys=False),
-          'application/yaml', 'yaml', name_end)
-    rows = flat_rows(data)
-    if file_format == 'csv':
-        text = io.StringIO()
-        csv.writer(text).writerows(rows)
-        return _attachment(issue, text.getvalue(), 'text/csv', 'csv',
-                           name_end)
-    return _attachment(issue, ''.join('\t'.join(row) + '\r\n'
-                                      for row in rows),
-                       'text/tab-separated-values', 'tsv', name_end)
 
 
 @permission_required('indexer.can_reserve')
@@ -485,14 +463,202 @@ def export_issue_record(request, issue_id, file_format, revision=False):
     file_format, csv, tsv, json or yaml; the links of the Download control
     of the issue page and of its preview.
     """
-    return _record_file(issue_id, file_format, revision, '_2.0')
+    issue = _export_object(issue_id, revision)
+    data = issue_record(issue, revision=revision)
+    if file_format == 'json':
+        return _attachment(issue, json.dumps(data, ensure_ascii=False,
+                                             indent=2),
+                           'application/json', 'json')
+    if file_format == 'yaml':
+        return _attachment(
+          issue, yaml.safe_dump(data, allow_unicode=True, sort_keys=False),
+          'application/yaml', 'yaml')
+    rows = flat_rows(data)
+    if file_format == 'csv':
+        text = io.StringIO()
+        csv.writer(text).writerows(rows)
+        return _attachment(issue, text.getvalue(), 'text/csv', 'csv')
+    return _attachment(issue, ''.join('\t'.join(row) + '\r\n'
+                                      for row in rows),
+                       'text/tab-separated-values', 'tsv')
+
+
+def _with_uncertainty(value, uncertain):
+    # a question mark after the value is what the import reads as uncertain
+    if uncertain and value not in (None, ''):
+        return '%s?' % value
+    return str(value)
+
+
+def generate_reprint_link(reprints, direction):
+    reprint_note = ''
+    for reprint in reprints:
+        if direction == 'from':
+            if hasattr(reprint, 'origin_issue') and \
+              reprint.origin_issue:
+                issue = reprint.origin_issue
+            else:
+                issue = reprint.origin.issue
+        else:
+            if hasattr(reprint, 'target_issue') and \
+              reprint.target_issue:
+                issue = reprint.target_issue
+            else:
+                issue = reprint.target.issue
+        reprint_note += '%s %s' % (direction, issue.full_name())
+        if reprint.notes:
+            reprint_note = '%s [%s]' % (reprint_note, reprint.notes)
+        if issue.publication_date:
+            reprint_note += " (" + issue.publication_date + ")"
+        reprint_note += '; '
+    return reprint_note
 
 
 @permission_required('indexer.can_reserve')
 def export_issue_to_file(request, issue_id, use_csv=False, revision=False):
     """
-    The issue, or the issue revision, as a TSV file, or CSV with use_csv,
-    for the (CSV) and (TSV) links; the file of export_issue_record, under
-    the name of the issue without '_2.0'.
+    The issue, or the issue revision, as the flat file of format 1.0
+    described in Indexing Offline, TSV or CSV with use_csv; the (CSV)
+    and (TSV) links of the Download control of the issue page and of
+    its preview.
     """
-    return _record_file(issue_id, 'csv' if use_csv else 'tsv', revision, '')
+    if revision:
+        issue_revision = get_object_or_404(IssueRevision, id=issue_id)
+        issue = PreviewIssue.init(issue_revision)
+        issue.series = issue_revision.series
+        issue.on_sale_date = on_sale_date_as_string(issue_revision)
+    else:
+        issue = get_object_or_404(Issue, id=issue_id)
+    series = issue.series
+    filename = str(issue).replace(' ', '_')
+    if use_csv:
+        response = HttpResponse(content_type='text/csv')
+        response['Content-Disposition'] = 'attachment; filename="%s.csv"' % \
+                                          filename
+        writer = csv.writer(response)
+    export_data = []
+    for field_name in LEGACY_ISSUE_FIELDS[:17]:
+        if field_name == 'brand_emblem':
+            if issue.no_brand:
+                export_data.append('None')
+            else:
+                brands = issue.brand_emblem.all()
+                brand_names = ''
+                for brand in brands:
+                    brand_names += brand.name + '; '
+                brand_names = brand_names[:-2]
+                export_data.append(brand_names)
+        elif (field_name == 'indicia_publisher' and not
+              issue.indicia_publisher and not issue.indicia_pub_not_printed):
+            export_data.append('')
+        elif field_name == 'editing':
+            credit = show_creator_credit(issue, field_name, url=False)
+            if credit:
+                export_data.append(credit)
+            else:
+                export_data.append('None')
+        elif (field_name in ['indicia_frequency', 'isbn', 'barcode', 'rating',
+                             'indicia_printer']
+              and not getattr(series, 'has_%s' % field_name)):
+            export_data.append('')
+        elif field_name == 'title' and not getattr(series, 'has_issue_title'):
+            export_data.append('')
+        elif field_name in ['indicia_frequency', 'isbn', 'barcode', 'title',
+                            'rating'] and getattr(issue, 'no_%s' % field_name):
+            export_data.append('None')
+        elif field_name == 'indicia_printer':
+            export_data.append(issue.show_printer(url=False))
+        elif field_name == 'page_count':
+            export_data.append(_with_uncertainty(issue.page_count,
+                                                 issue.page_count_uncertain))
+        elif field_name == 'on_sale_date':
+            export_data.append(_with_uncertainty(
+              issue.on_sale_date, issue.on_sale_date_uncertain))
+        else:
+            export_data.append(str(getattr(issue, field_name)))
+
+    # reprint_links and keywords need extra handling and come last
+    reprint = ''
+    from_reprints = list(issue.from_reprints.select_related().all())
+    from_reprints.extend(list(issue.from_issue_reprints.select_related()
+                                                       .all()))
+    from_reprints = sorted(from_reprints, key=lambda a: a.origin_sort)
+    reprint += generate_reprint_link(from_reprints, 'from')
+
+    to_reprints = list(issue.to_reprints.select_related().all())
+    to_reprints.extend(list(issue.to_issue_reprints.select_related().all()))
+    to_reprints = sorted(to_reprints, key=lambda a: a.target_sort)
+    reprint += generate_reprint_link(to_reprints, 'in')
+    if reprint != '':
+        reprint = reprint[:-2]
+    export_data.append(str(reprint))
+    if revision:
+        export_data.append(issue.keywords)
+    else:
+        export_data.append(get_keywords(issue))
+
+    if use_csv:
+        writer.writerow(export_data)
+    else:
+        export = '\t'.join(export_data) + '\r\n'
+    for sequence in issue.active_stories():
+        export_data = []
+        for field_name in LEGACY_STORY_FIELDS:
+            if field_name in ['script', 'pencils', 'inks', 'colors',
+                              'letters', 'editing']:
+                credit = show_creator_credit(sequence, field_name, url=False)
+                if credit:
+                    export_data.append(credit)
+                else:
+                    export_data.append('None')
+            elif field_name == 'title' and sequence.title_inferred:
+                export_data.append('[%s]' % sequence.title)
+            elif field_name == 'feature':
+                export_data.append('%s' % sequence.show_feature_as_text())
+            elif field_name == 'characters':
+                export_data.append('%s' % sequence.show_characters_as_text())
+            elif field_name == 'reprint_notes':
+                reprint = ''
+                from_reprints = list(sequence.from_reprints.select_related()
+                                                           .all())
+                from_reprints.extend(list(sequence.from_issue_reprints
+                                                  .select_related().all()))
+                from_reprints = sorted(from_reprints, key=lambda a:
+                                       a.origin_sort)
+                reprint += generate_reprint_link(from_reprints, 'from')
+
+                to_reprints = list(sequence.to_reprints.select_related().all())
+                to_reprints.extend(list(sequence.to_issue_reprints
+                                                .select_related().all()))
+                to_reprints = sorted(to_reprints, key=lambda a: a.target_sort)
+                reprint += generate_reprint_link(to_reprints, 'in')
+
+                if reprint != '':
+                    if sequence.reprint_notes:
+                        reprint += sequence.reprint_notes
+                    else:
+                        reprint = reprint[:-2]
+                else:
+                    reprint = sequence.reprint_notes
+                export_data.append(str(reprint))
+            elif field_name == 'keywords':
+                # TODO check after refactor if this can be changed
+                if revision:
+                    export_data.append(sequence.keywords)
+                else:
+                    export_data.append(get_keywords(sequence))
+            elif field_name == 'page_count':
+                export_data.append(_with_uncertainty(
+                  sequence.page_count, sequence.page_count_uncertain))
+            else:
+                export_data.append(str(getattr(sequence, field_name)))
+        if use_csv:
+            writer.writerow(export_data)
+        else:
+            export += '\t'.join(export_data) + '\r\n'
+    if not use_csv:
+        response = HttpResponse(export.encode(encoding='UTF-8'),
+                                content_type='text/tab-separated-values')
+        response['Content-Disposition'] = 'attachment; filename="%s.tsv"' % \
+                                          filename
+    return response

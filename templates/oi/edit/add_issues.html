@@ -102,9 +102,10 @@ you must wait until those issues are approved.<br>
 <div>
   <p>
 Using the file import option below, you can add a number of issues at once,
-as CSV, TSV, JSON or YAML file in the format of the issue export. Only the
-issues are added, their sequences can be imported later from the editing
-page of each issue.
+as CSV, TSV, JSON or YAML file of format 2.0, as the issue page downloads it
+with (CSV 2.0), (TSV 2.0), (JSON 2.0) or (YAML 2.0). Only the issues are
+added, their sequences can be imported later from the editing page of each
+issue.
   </p>
   <p>
 All four formats carry the same fields with the same values. CSV and TSV
@@ -129,7 +130,10 @@ status ARTWORK_DIFFERENCE can optionally be followed by its cover sequence.
   <p>
 Files of the earlier format 1.0 are still read as before: CSV and TSV files
 without header row, JSON and YAML issues without <i>record</i>. Their credits,
-feature and characters are imported as text.
+feature and characters are imported as text. In format 1.0 a variant line
+needs to have 21 fields (which can be empty), where the last two fields are
+the variant name and variant cover status, which must be either "artwork
+difference", "only scan difference", or "no difference".
   </p>
 </div>
 <table class="border border-gray-300 mt-2">

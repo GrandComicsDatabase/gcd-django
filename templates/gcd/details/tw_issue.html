@@ -374,38 +374,59 @@ This issue is a variant of <a href="{{ issue.variant_of.get_absolute_url }}">{{ 
   {% endif %} <!-- logged in -->
   <btn class="btn btn-blue-editing hover:bg-stone-200">
     <div class="flex flex-wrap justify-center">
-      Download:
-    {% if user.is_authenticated and preview %}
+    Download:
+  {% if user.is_authenticated %}
+      <a
+    {% if preview %}
+            class="hover:bg-stone-400" href="{% url 'export_issue_revision_csv' issue.revision.id %}"
+    {% else %}
+            class="hover:bg-stone-400" href="{% url 'export_issue_csv' issue.id %}"
+    {% endif %}
+      ><span class="px-1">(CSV)</span></a>
+
+      <a
+    {% if preview %}
+            class="hover:bg-stone-400" href="{% url 'export_issue_revision' issue.revision.id %}"
+    {% else %}
+            class="hover:bg-stone-400" href="{% url 'export_issue' issue.id %}"
+    {% endif %}
+      ><span class="px-1">(TSV)</span></a>
+
       <a class="hover:bg-stone-400"
-         href="{% url 'export_issue_revision_csv' issue.revision.id %}">
-        <span class="px-1">(CSV)</span></a>
+    {% if preview %}
+         href="{% url 'export_issue_revision_record_csv' issue.revision.id %}"
+    {% else %}
+         href="{% url 'export_issue_record_csv' issue.id %}"
+    {% endif %}
+      ><span class="px-1">(CSV 2.0)</span></a>
+
       <a class="hover:bg-stone-400"
-         href="{% url 'export_issue_revision' issue.revision.id %}">
-        <span class="px-1">(TSV)</span></a>
+    {% if preview %}
+         href="{% url 'export_issue_revision_record_tsv' issue.revision.id %}"
+    {% else %}
+         href="{% url 'export_issue_record_tsv' issue.id %}"
+    {% endif %}
+      ><span class="px-1">(TSV 2.0)</span></a>
+
       <a class="hover:bg-stone-400"
+    {% if preview %}
          href="{% url 'export_issue_revision_record_json' issue.revision.id %}"
-        ><span class="px-1">(JSON)</span></a>
+    {% else %}
+         href="{% url 'export_issue_record_json' issue.id %}"
+    {% endif %}
+      ><span class="px-1">(JSON 2.0)</span></a>
+
       <a class="hover:bg-stone-400"
+    {% if preview %}
          href="{% url 'export_issue_revision_record_yaml' issue.revision.id %}"
-        ><span class="px-1">(YAML)</span></a>
-    {% elif user.is_authenticated %}
-      <a class="hover:bg-stone-400"
-         href="{% url 'export_issue_csv' issue.id %}">
-        <span class="px-1">(CSV)</span></a>
-      <a class="hover:bg-stone-400" href="{% url 'export_issue' issue.id %}">
-        <span class="px-1">(TSV)</span></a>
-      <a class="hover:bg-stone-400"
-         href="{% url 'export_issue_record_json' issue.id %}">
-        <span class="px-1">(JSON)</span></a>
-      <a class="hover:bg-stone-400"
-         href="{% url 'export_issue_record_yaml' issue.id %}">
-        <span class="px-1">(YAML)</span></a>
+    {% else %}
+         href="{% url 'export_issue_record_yaml' issue.id %}"
     {% endif %}
-    {% if not preview %}
-      <a class="hover:bg-stone-400"
-         href="/api{% url 'show_issue' issue.id %}?format=json">
-        <span class="px-1">(API JSON)</span></a>
-    {% endif %}
+      ><span class="px-1">(YAML 2.0)</span></a>
+  {% endif %}
+  {% if not preview %}
+      <a class="hover:bg-stone-400" href="/api{% url 'show_issue' issue.id %}?format=json"><span class="px-1">(JSON)</span></a>
+  {% endif %}
     </div>
   </btn>
   {% with tracker="https://errors.comics.org/enter_bug.cgi?product=GCD" %}
