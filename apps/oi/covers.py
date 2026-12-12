@@ -288,6 +288,8 @@ def _show_cover_first(request, issue):
     if not first.isdecimal():
         raise Http404
     cover = get_object_or_404(Cover, id=first, issue=issue, deleted=False)
+    # which cover comes first is part of the issue
+    issue.save(update_fields=['modified'])
     lowest = issue.cover_set.aggregate(lowest=Min('position'))['lowest']
     # update() leaves the modified time of the cover as it is
     Cover.objects.filter(id=cover.id).update(position=lowest - 1)

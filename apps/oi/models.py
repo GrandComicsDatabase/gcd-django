@@ -3416,6 +3416,8 @@ class CoverRevision(Revision):
                 raise NotImplementedError
             cover.save()
         elif self.deleted:
+            # a change of its covers is a change of the issue
+            cover.issue.save(update_fields=['modified'])
             cover.delete()
             cover.save()
             update_count('covers', -1,
@@ -3434,6 +3436,9 @@ class CoverRevision(Revision):
                 old_issue = cover.issue
                 issue_rev = self.changeset.issuerevisions\
                                           .exclude(issue=old_issue).get()
+                # the cover leaves the one issue for the other
+                old_issue.save(update_fields=['modified'])
+                issue_rev.issue.save(update_fields=['modified'])
                 cover.issue = issue_rev.issue
                 # a cover shown first in the old issue comes as uploaded
                 # among the covers of the new one
@@ -3463,6 +3468,8 @@ class CoverRevision(Revision):
                 raise NotImplementedError
         else:
             from apps.oi.covers import copy_approved_cover
+            # a change of its covers is a change of the issue
+            cover.issue.save(update_fields=['modified'])
             if self.cover is None:
                 self.cover = cover
                 self.save()

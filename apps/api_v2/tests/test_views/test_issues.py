@@ -4,7 +4,9 @@
 """Tests for the issue v2 endpoints."""
 
 import json
+from datetime import UTC, datetime
 from decimal import Decimal
+from unittest import mock
 
 from django.urls import reverse
 from rest_framework.request import Request
@@ -20,6 +22,9 @@ from apps.gcd.models import (
     Story,
     StoryType,
 )
+from apps.oi import states
+from apps.oi.models import CTYPES, Changeset, CoverRevision
+from apps.stats.models import CountStats
 
 
 def _create_issue(
@@ -504,3 +509,58 @@ def test_issue_detail_returns_304_for_if_none_match(
 
     assert cached_response.status_code == 304
     assert cached_response.content == b''
+
+
+def test_approved_cover_invalidates_cached_issue_responses(
+    authenticated_client,
+    authenticated_user,
+    issue,
+):
+    """Approving the first cover invalidates cached issue responses."""
+    Issue.objects.filter(pk=issue.pk).update(
+        modified=datetime(2000, 1, 1, tzinfo=UTC),
+    )
+    url = reverse('api-v2-issue-detail', kwargs={'pk': issue.pk})
+    response = authenticated_client.get(url)
+
+    def revalidate():
+        by_etag = authenticated_client.get(
+            url,
+            HTTP_IF_NONE_MATCH=response['ETag'],
+        )
+        by_date = authenticated_client.get(
+            url,
+            HTTP_IF_MODIFIED_SINCE=response['Last-Modified'],
+        )
+        synced = authenticated_client.get(
+            reverse('api-v2-issue-list'),
+            {'modified__gte': '2000-01-02T00:00:00Z'},
+        )
+        return (
+            by_etag.status_code,
+            by_date.status_code,
+            [row['id'] for row in synced.data['results']],
+        )
+
+    assert revalidate() == (304, 304, [])
+
+    changeset = Changeset.objects.create(
+        indexer=authenticated_user,
+        state=states.OPEN,
+        change_type=CTYPES['cover'],
+    )
+    changeset.comments.create(
+        commenter=authenticated_user,
+        text='',
+        old_state=states.OPEN,
+        new_state=states.OPEN,
+    )
+    revision = CoverRevision.objects.create(changeset=changeset, issue=issue)
+    # commit_to_display() calls update_count(), which needs CountStats rows
+    CountStats.objects.init_stats()
+    with mock.patch('apps.oi.covers.copy_approved_cover'):
+        revision.commit_to_display()
+
+    assert revalidate() == (200, 200, [issue.pk])
+    assert response.data['cover_url'] == ''
+    assert authenticated_client.get(url).data['cover_url'] != ''
