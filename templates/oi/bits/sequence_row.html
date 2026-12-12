@@ -19,7 +19,28 @@
 
   <td class="w-full min-w-0 p-1 lg:w-auto">
     <span class="block text-xs font-normal leading-5 text-normal-gcd lg:hidden">Title</span>
-    <input type="text" data-field="title" aria-label="Sequence title" maxlength="255" value="{{ story.title }}" class="w-full min-w-0 rounded-md border-gray-300 focus:border-blue-500 focus:ring-blue-500" {% if story.deleted %}disabled{% endif %}>
+    <div class="flex items-center gap-1">
+      <input type="text" data-field="title" aria-label="Sequence title"
+        maxlength="255" value="{{ story.title }}"
+        {% if story.first_line %}
+        placeholder="&quot;{{ story.first_line }}&quot; (first line)"
+        {% else %}placeholder="no title"{% endif %}
+        class="w-full min-w-0 rounded-md border-gray-300
+               focus:border-blue-500 focus:ring-blue-500"
+        {% if story.deleted %}disabled{% endif %}>
+      {# Unofficial title (title_inferred): on only with a title. #}
+      <button type="button" data-title-inferred
+        aria-pressed="{{ story.title_inferred|yesno:'true,false' }}"
+        aria-label="Unofficial title" title="Unofficial title"
+        class="btn-blue-editing shrink-0 whitespace-nowrap focus:ring-2
+               focus:ring-blue-500{% if story.title_inferred %}
+               bg-blue-100 hover:bg-blue-100 font-semibold
+               text-blue-800{% else %} hover:bg-stone-200{% endif %}
+               {% if story.deleted or not story.title.strip %}
+               opacity-50{% endif %}"
+        {% if story.deleted or not story.title.strip %}disabled{% endif %}
+        >[ ]</button>
+    </div>
   </td>
   <td class="w-3/5 min-w-0 p-1 lg:w-auto">
     <span class="block text-xs font-normal leading-5 text-normal-gcd lg:hidden">Feature</span>
