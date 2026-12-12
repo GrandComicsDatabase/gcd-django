@@ -10,7 +10,7 @@ from datetime import timedelta
 
 from django import forms
 from django.conf import settings
-from django.db import models, transaction, IntegrityError
+from django.db import connection, models, transaction, IntegrityError
 from django.db.models import F, Manager
 from django.db.models.fields import Field, related
 from django.contrib.auth.models import User
@@ -884,7 +884,18 @@ class Changeset(models.Model):
             raise ErrorWithMessage(
                   "Only REVIEWING changes with an approver can be approved.")
 
+        story_links = None
+        if (self.change_type == CTYPES['issue'] and
+                self._state.db == connection.alias and
+                connection.vendor == 'mysql' and connection.in_atomic_block and
+                connection.isolation_level == 'read committed'):
+            story_links = _StoryRelationApprovalBatch()
+
         for revision in self.revisions:
+            batch_story = story_links is not None and \
+                type(revision) is StoryRevision
+            if story_links is not None and not batch_story:
+                story_links.flush()
             # TODO rethink the depency handling during committing
             #
             # We might have saved other revision due to dependencies.
@@ -910,7 +921,14 @@ class Changeset(models.Model):
                 if source:
                     _free_revision_lock(source)
                 # first free the lock, commit_to_display might delete source
-                revision.commit_to_display()
+                if batch_story:
+                    revision._load_approval_issue()
+                    revision.commit_to_display(_story_links=story_links)
+                else:
+                    revision.commit_to_display()
+
+        if story_links is not None:
+            story_links.flush()
 
         self.comments.create(commenter=self.approver,
                              text=notes,
@@ -1114,6 +1132,53 @@ def _free_revision_lock(object):
           object_id=object.id,
           content_type=ContentType.objects.get_for_model(object))
         revision_lock.delete()
+
+
+class _StoryRelationApprovalBatch:
+    """Reconcile selected Story links in one approval transaction."""
+
+    relations = ('feature_object', 'feature_name', 'feature_logo',
+                 'story_arc', 'universe')
+
+    def __init__(self):
+        self.pending = {}
+
+    def before_story(self, story_id):
+        if story_id in self.pending or len(self.pending) >= 128:
+            self.flush()
+
+    @staticmethod
+    def _links(model, relation, owner_ids):
+        field = model._meta.get_field(relation)
+        through = field.remote_field.through
+        owner_field = field.m2m_field_name() + '_id'
+        target_field = field.m2m_reverse_field_name() + '_id'
+        by_owner = {}
+        rows = (through.objects.filter(**{owner_field + '__in': owner_ids})
+                .order_by(owner_field, target_field)
+                .select_for_update().values_list(owner_field, target_field))
+        for owner_id, target_id in rows:
+            by_owner.setdefault(owner_id, set()).add(target_id)
+        return by_owner
+
+    def flush(self):
+        if len(self.pending) == 1:
+            revision = next(iter(self.pending.values()))
+            for relation in self.relations:
+                revision._copy_revision_relation(relation)
+        elif self.pending:
+            # The normal Story and StoryRevision saves already locked the
+            # owners, so an InnoDB FK insert cannot add a link behind us.
+            # Lock current through rows against deletes. Do not rely on
+            # locking empty ranges at READ COMMITTED.
+            revision_ids = [revision.pk for revision in self.pending.values()]
+            for relation in self.relations:
+                live = self._links(Story, relation, self.pending.keys())
+                proposed = self._links(StoryRevision, relation, revision_ids)
+                for story_id, revision in self.pending.items():
+                    if live.get(story_id) != proposed.get(revision.pk):
+                        revision._copy_revision_relation(relation)
+        self.pending.clear()
 
 
 class RevisionLock(models.Model):
@@ -2138,7 +2203,12 @@ class Revision(models.Model):
             if (name not in c or reduce(getattr, c[name], self)):
                 setattr(target, name, getattr(self, name))
 
-    def commit_to_display(self, clear_reservation=True):
+    def _copy_revision_relation(self, name):
+        old_rp = relpath.RelPath(type(self), name)
+        new_rp = relpath.RelPath(type(self.source), name)
+        new_rp.set_value(self.source, old_rp.get_value(self))
+
+    def commit_to_display(self, clear_reservation=True, *, _story_links=None):
         """
         Writes the changes from the revision back to the display object.
 
@@ -2146,6 +2216,13 @@ class Revision(models.Model):
         """
         self._pre_commit_check()
         changes = self._get_major_changes()
+
+        if _story_links is not None:
+            if self._can_batch_story_links(changes):
+                _story_links.before_story(self.story_id)
+            else:
+                _story_links.flush()
+                _story_links = None
 
         self._handle_prerequisites(changes)
         old_stats = {} if self.added else self.source.stat_counts()
@@ -2196,9 +2273,10 @@ class Revision(models.Model):
                 save_keywords(self, self.source)
 
         for multi in self._get_multi_value_fields():
-            old_rp = relpath.RelPath(type(self), multi)
-            new_rp = relpath.RelPath(type(self.source), multi)
-            new_rp.set_value(self.source, old_rp.get_value(self))
+            if _story_links is None or multi not in _story_links.relations:
+                self._copy_revision_relation(multi)
+        if _story_links is not None:
+            _story_links.pending[self.story_id] = self
 
         self._post_save_object(changes)
         if self.deleted:
@@ -6459,6 +6537,37 @@ class StoryRevision(Revision):
             new_revision.characters = ''
             new_revision.save()
         return new_revision
+
+    def _load_approval_issue(self):
+        """Load both sides of an ordinary Story edit's parent check once."""
+        if (self.previous_revision_id is None or self.deleted or
+                self.story_id is None or self.issue_id is None or
+                self.type_id == STORY_TYPES['about comics']):
+            return
+        story = self.story
+        if (story.deleted or story.issue_id != self.issue_id or
+                story.type_id != self.type_id):
+            return
+
+        # Keep this read after the revision refresh and inside the Story
+        # loop: an earlier Story can have changed the Issue's index status.
+        issue = (Issue.objects.using(self._state.db)
+                 .select_related('series__country', 'series__language')
+                 .get(pk=self.issue_id))
+        story.issue = issue
+        self.issue = issue
+
+    def _can_batch_story_links(self, changes):
+        # Other types of revisions can create or move dependent records.
+        # Only defer links where the ordinary Story save path cannot
+        # affect another Story's membership before this batch is flushed.
+        issue = changes['old issue']
+        return (self.previous_revision_id is not None and not self.deleted and
+                self.story_id is not None and not self.source.deleted and
+                issue is not None and not issue.variant_of_id and
+                not changes['issue changed'] and
+                self.type_id == self.source.type_id and
+                self.type_id != STORY_TYPES['about comics'])
 
     def _get_major_changes(self, extra_field_tuples=frozenset()):
         # We need to look at issue for index status changes, but it does
