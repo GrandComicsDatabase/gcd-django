@@ -14,6 +14,7 @@ from django.db import models, transaction, IntegrityError
 from django.db.models import F, Manager
 from django.db.models.fields import Field, related
 from django.contrib.auth.models import User
+from django.urls import reverse
 from django.contrib.contenttypes.models import ContentType
 from django.contrib.contenttypes.fields import GenericForeignKey, \
                                                GenericRelation
@@ -2362,15 +2363,6 @@ class Revision(models.Model):
                                                   StoryRevision]:
             self.is_changed = self.has_reprint_revisions()
 
-    def possible_duplicates(self):
-        """
-        What the compare page of an added object lists as its possible
-        duplicates: a heading, the existing objects and the revisions in
-        the queue that add the same. Derived classes override it; by
-        default there is nothing to list.
-        """
-        return '', [], []
-
     def _start_imp_sum(self):
         """
         Hook for subclasses to initialize state for an IMP calculation.
@@ -2508,11 +2500,20 @@ class Revision(models.Model):
     def objects_to_compare(self):
         """
         Objects that the compare page lists next to this revision, so that
-        the approver can check the change against them: a heading and rows
-        of (object, name, image, note). Derived classes override it; by
-        default there is nothing to list.
+        the approver can check the change against them, such as the
+        possible duplicates of an added object: a heading and rows of
+        (url, name, image, note). Derived classes override it; by default
+        there is nothing to list.
         """
         return '', []
+
+    def queued_compare_row(self):
+        """
+        The row of this revision in the queue for objects_to_compare: a
+        link to its compare page, named with the state of its changeset.
+        """
+        return (reverse('compare', kwargs={'id': self.changeset_id}),
+                '%s, %s' % (self, self.changeset.display_state()), None, '')
 
 
 class OngoingReservation(models.Model):
@@ -3761,21 +3762,25 @@ class SeriesRevision(Revision):
             return remove_leading_article(self.name)
         return self.name
 
-    def possible_duplicates(self):
+    def objects_to_compare(self):
         """
-        The series of the publisher with the sort name of this series, and
-        the new series in the queue with that sort name.
+        For a new series in the queue, its possible duplicates: the series
+        of the publisher with the sort name of this series, and the new
+        series in the queue with that sort name.
         """
+        if not self.added or self.changeset.state not in states.ACTIVE:
+            return '', []
         name = self._sort_name()
         queued = (self.publisher.series_revisions
                   .filter(previous_revision=None,
                           changeset__state__in=states.ACTIVE)
                   .exclude(changeset=self.changeset_id)
                   .select_related('changeset'))
-        return ('Series with the same name at this publisher',
-                self.publisher.active_series().filter(sort_name=name),
-                [series for series in queued
-                 if series._sort_name().casefold() == name.casefold()])
+        return 'Series with the same name at this publisher', [
+          (series.get_absolute_url(), str(series), None, '')
+          for series in self.publisher.active_series().filter(sort_name=name)
+        ] + [series.queued_compare_row() for series in queued
+             if series._sort_name().casefold() == name.casefold()]
 
     ######################################
     # TODO old methods, t.b.c
@@ -4885,22 +4890,26 @@ class IssueRevision(Revision):
             return "/issue/revision/%i/preview" % self.id
         return self.issue.get_absolute_url()
 
-    def possible_duplicates(self):
+    def objects_to_compare(self):
         """
-        The base issues of the series with a number that the changeset
-        adds, [nn] left out, and such new base issues in the queue.
+        For new issues in the queue, their possible duplicates: the base
+        issues of the series with a number that the changeset adds, [nn]
+        left out, and such new base issues in the queue.
         """
+        if not self.added or self.changeset.state not in states.ACTIVE:
+            return '', []
         numbers = list(self.changeset.issuerevisions.exclude(number='[nn]')
                        .values_list('number', flat=True))
-        return ('Issues of this series with the same number',
-                self.series.active_issues().filter(
-                  variant_of=None, number__in=numbers)
-                .select_related('series'),
-                self.series.issue_revisions.filter(
-                  previous_revision=None, variant_of=None,
-                  number__in=numbers, changeset__state__in=states.ACTIVE)
-                .exclude(changeset=self.changeset_id)
-                .select_related('changeset', 'series'))
+        return 'Issues of this series with the same number', [
+          (issue.get_absolute_url(), str(issue), None, '')
+          for issue in self.series.active_issues().filter(
+            variant_of=None, number__in=numbers).select_related('series')
+        ] + [issue.queued_compare_row()
+             for issue in self.series.issue_revisions.filter(
+               previous_revision=None, variant_of=None,
+               number__in=numbers, changeset__state__in=states.ACTIVE)
+             .exclude(changeset=self.changeset_id)
+             .select_related('changeset', 'series')]
 
     ######################################
     # TODO old methods, t.b.c
@@ -10552,7 +10561,8 @@ class CreatorSignatureRevision(Revision):
               object_id__in=[signature.id for signature in signatures],
               type__name='CreatorSignature', deleted=False)}
         return 'Other signatures of this creator', [
-          (signature, signature.name, images.get(signature.id),
+          (signature.get_absolute_url(), signature.name,
+           images.get(signature.id),
            'generic' if signature.generic else '')
           for signature in signatures]
 
