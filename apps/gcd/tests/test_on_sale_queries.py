@@ -19,7 +19,8 @@ from apps.gcd.models import (CreditType, Issue, Publisher, Series, Story,
                              StoryCredit, StoryType)
 from apps.gcd.models.cover import Cover
 from apps.gcd.models.creator import (Creator, CreatorNameDetail,
-                                     CreatorSignature, NameType, NAME_TYPES)
+                                     CreatorRelation, CreatorSignature,
+                                     NameType, NAME_TYPES, RelationType)
 from apps.gcd.models.feature import Feature, FeatureNameDetail, FeatureType
 from apps.gcd.models.image import Image
 from apps.gcd.models.issue import CodeNumberType, PublisherCodeNumber
@@ -249,6 +250,96 @@ def test_house_name_noted_once_in_each_row(client, catalog, name, kwargs):
     for row in rows:
         assert row.count('Some Writer') > 0
         assert row.count('(house name)') == row.count('Some Writer')
+
+
+def _name_of_kind(catalog, kind, related):
+    """
+    Make the alias of the artist a name of the kind, linked by a relation
+    to the creator of Some Writer if related, and return the relation.
+    """
+    alias = catalog['alias']
+    CreatorNameDetail.objects.filter(id=alias.id).update(
+        type_id=NAME_TYPES[kind])
+    if related:
+        relation = CreatorRelation.objects.create(
+            to_creator=catalog['name'].creator, from_creator=alias.creator,
+            notes='', relation_type=RelationType.objects.create(
+              type='Test Relation', reverse_type='Test Relation'))
+        relation.creator_name.add(alias)
+        return relation
+    return None
+
+
+def _alias_credit(catalog, kind, related):
+    """Return how a credit under the alias of that kind shows."""
+    artist = catalog['alias'].get_absolute_url()
+    writer = catalog['name'].get_absolute_url()
+    return {
+      ('ghost', False): '(ghosted for <a href="%s">Other Alias</a>)'
+                        % artist,
+      ('ghost', True): '(ghosted for <a href="%s">Some Writer</a> as '
+                       'Other Alias)' % writer,
+      ('house', False): '<a href="%s">Other Alias</a> (house name)'
+                        % artist,
+      ('house', True): '(under house name <a href="%s">Some Writer</a>)'
+                       % writer,
+      ('joint', False): '(under joint name <a href="%s">Other Alias</a>)'
+                        % artist,
+      ('joint', True): '(under joint name <a href="%s">Some Writer</a>)'
+                       % writer,
+      ('studio', False): '<a href="%s">Other Artist</a> (<a href="%s">'
+                         'Other Alias</a>)' % (artist, artist),
+      ('studio', True): '<a href="%s">Other Artist</a> of <a href="%s">'
+                        'Some Writer</a> (<a href="%s">Other Alias</a>)'
+                        % (artist, writer, artist)}[kind, related]
+
+
+@pytest.mark.parametrize('related', [False, True])
+@pytest.mark.parametrize('kind', ['ghost', 'house', 'joint', 'studio'])
+@pytest.mark.parametrize('name, kwargs', PAGES)
+def test_names_of_other_creators_add_no_queries(client, catalog, name,
+                                                 kwargs, kind, related):
+    """
+    Credits under a ghost, house, joint or studio name, linked by a
+    relation to the creator it stands for or not, add no queries per row:
+    a page of 12 rows runs as many queries as a page of 6 rows. Each
+    shown sequence shows the credit as it does elsewhere.
+    """
+    _name_of_kind(catalog, kind, related)
+    _add_issues(catalog, 2)
+    _get(client, name, kwargs)
+    response, few = _get(client, name, kwargs)
+    _add_issues(catalog, 2)
+    response, many = _get(client, name, kwargs)
+
+    assert many == few
+    signed = '(signed as <a href="%s">Other Signature</a>)' \
+             % catalog['signature'].get_absolute_url()
+    expected = _alias_credit(catalog, kind, related)
+    rows = _rows(response)
+    assert len(rows) == 12
+    for row in rows:
+        assert row.count(signed) > 0
+        assert row.count(expected) == row.count(signed)
+    # elsewhere the credit reads its name and relation from the database
+    credit = StoryCredit.objects.filter(creator=catalog['alias']).first()
+    assert expected in credit.creator.display_credit(credit)
+
+
+def test_ghost_name_with_deleted_relation(client, catalog):
+    """
+    A ghost name whose relation to another creator was deleted shows as a
+    ghost name without a relation.
+    """
+    relation = _name_of_kind(catalog, 'ghost', True)
+    CreatorRelation.objects.filter(id=relation.id).update(deleted=True)
+    _add_issues(catalog, 1)
+    response, _ = _get(client, *PAGES[0])
+
+    expected = _alias_credit(catalog, 'ghost', False)
+    rows = _rows(response)
+    assert len(rows) == 3
+    assert all(expected in row for row in rows)
 
 
 @pytest.mark.parametrize('name, kwargs', PAGES)
