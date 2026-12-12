@@ -2,7 +2,7 @@ import django.urls as urlresolvers
 from django.db import models
 from django.db.models import F
 from django.utils.safestring import mark_safe
-from django.utils.html import conditional_escape as esc
+from django.utils.html import conditional_escape as esc, format_html
 
 from taggit.managers import TaggableManager
 
@@ -1041,3 +1041,44 @@ class SeriesCharacterTable(UniverseCharacterTable):
                         'character_id': record.id})
         return mark_safe('<a href="%s">%s</a>' % (url,
                                                   record.issue_count))
+
+
+class SeriesTextCharacterTable(tables.Table):
+    """
+    The names in the characters text of the sequences of a series, one row
+    per name. The rows are the dictionaries of _text_character_rows in
+    apps/gcd/views/details.py.
+    """
+    name = tables.Column(verbose_name='Name', order_by=('key',))
+    issue_count = tables.Column(verbose_name='Issues',
+                                initial_sort_descending=True,
+                                order_by=('issue_count', 'sequence_count'),
+                                attrs={'td': {'class':
+                                              TW_COLUMN_ALIGN_RIGHT +
+                                              'shadow-md p-2'}})
+    sequence_count = tables.Column(verbose_name='Sequences',
+                                   initial_sort_descending=True,
+                                   order_by=('sequence_count',
+                                             'issue_count'),
+                                   attrs={'td': {'class':
+                                                 TW_COLUMN_ALIGN_RIGHT +
+                                                 'shadow-md p-2'}})
+    first_appearance = tables.Column(verbose_name='First Appearance',
+                                     accessor='first_number',
+                                     order_by=('first_sort',))
+
+    def render_first_appearance(self, record, value):
+        """The first issue of the series with the name, as a link, and its
+        publication date."""
+        url = urlresolvers.reverse(
+                'show_issue', kwargs={'issue_id': record['first_issue_id']})
+        if record['first_date']:
+            return format_html('<a href="{}">{}</a> ({})', url, value,
+                               record['first_date'])
+        return format_html('<a href="{}">{}</a>', url, value)
+
+    def value_first_appearance(self, record, value):
+        """The first issue and its publication date, for the download."""
+        if record['first_date']:
+            return '%s (%s)' % (value, record['first_date'])
+        return value
