@@ -773,3 +773,33 @@ def test_menu_button_title_names_the_menu(workbench):
     title = toggle.attrs.get('title')
     assert title == 'Credits to migrate \u2014 open the menu'
     assert 'Actions' not in title
+
+
+def test_menu_button_of_a_plain_row_has_no_title(workbench):
+    """A row without credits to migrate gets no hint on its menu button.
+
+    The base template, sequence_row.html line 12, gives the title
+    "Credits to migrate ..." only to a row with credits to migrate; any
+    other row has no title and the name "Sequence actions".
+    """
+    changeset, issue, story, user = workbench
+    for field in ('script', 'pencils', 'inks', 'colors', 'letters',
+                  'editing'):
+        setattr(story, field, '')
+    story.save()
+    tree, cell = _first_cell(_page(changeset, user), story)
+    toggle = _menu_toggle(cell)
+
+    assert 'title' not in toggle.attrs
+    assert toggle.attrs.get('aria-label') == 'Sequence actions'
+
+
+@pytest.mark.skipif(NODE is None, reason='the script runs in Node.js')
+def test_second_row_without_a_cover_can_go_up():
+    """Without a cover the second row can take the place of the first.
+
+    canStep's docstring: only with a cover "the row after it cannot go
+    up"; wiki Sequence_Number: the first sequence is "usually the
+    cover", so an issue may start with another sequence, which moves.
+    """
+    assert _call('canStep', 1, 3, -1, False) is True
