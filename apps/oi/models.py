@@ -7339,13 +7339,34 @@ class StoryRevision(Revision):
 
                 # Just putting in a question mark isn't worth an IMP.
                 # Note that the input data is already whitespace-stripped.
-                # Changed StoryCredits give also positive is_changed and
-                # therefore corresponding IMP here.
+                # Changed StoryCredits of this type give also positive
+                # is_changed and therefore corresponding IMP here.
                 if field_name == name and getattr(self, field_name) == '?':
-                    if self.story_credit_revisions.exists() == 0:
+                    if not self._credits_changed(name):
                         return 0
                 return 1
         return 0
+
+    def _credits_changed(self, credit_type):
+        """Return whether a StoryCredit of the credit type changed.
+
+        A credit that had the type in its previous revision counts too,
+        so one given another type is a change of the type it had. The
+        credits and their previous revisions come in one query, whatever
+        their number.
+        """
+        type_id = CREDIT_TYPES[credit_type]
+        credits = self.story_credit_revisions.filter(
+          models.Q(credit_type_id=type_id) |
+          models.Q(previous_revision__credit_type_id=type_id)
+        ).select_related(
+          'creator', 'credit_type', 'signature', 'previous_revision__creator',
+          'previous_revision__credit_type', 'previous_revision__signature')
+        for credit in credits:
+            credit.compare_changes(credit.previous_revision)
+            if credit.is_changed:
+                return True
+        return False
 
     # we need two checks if relevant reprint revisions exist:
     # 1) revisions which are active and link self.story with a story/issue
