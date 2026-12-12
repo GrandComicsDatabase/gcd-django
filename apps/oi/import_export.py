@@ -34,6 +34,48 @@ from apps.oi.interchange import (
     is_legacy, is_legacy_rows, issue_record, legacy_values,
     read_flat_records, set_multi, unused_fields)
 
+# positions of the columns in the flat file of format 1.0 that the wiki
+# page Indexing Offline describes, an issue line and a sequence line
+NUMBER = 0
+VOLUME = 1
+INDICIA_PUBLISHER = 2
+BRAND = 3
+PUBLICATION_DATE = 4
+KEY_DATE = 5
+INDICIA_FREQUENCY = 6
+PRICE = 7
+ISSUE_PAGE_COUNT = 8
+ISSUE_EDITING = 9
+ISBN = 10
+ISSUE_NOTES = 11
+BARCODE = 12
+ON_SALE_DATE = 13
+ISSUE_TITLE = 14
+INDICIA_PRINTER = 15
+AGE_GUIDELINES = 16
+ISSUE_KEYWORDS = 18
+VARIANT_NAME = 19
+VARIANT_STATUS = 20
+
+TITLE = 0
+TYPE = 1
+FEATURE = 2
+STORY_PAGE_COUNT = 3
+SCRIPT = 4
+PENCILS = 5
+INKS = 6
+COLORS = 7
+LETTERS = 8
+STORY_EDITING = 9
+GENRE = 10
+CHARACTERS = 11
+JOB_NUMBER = 12
+REPRINT_NOTES = 13
+SYNOPSIS = 14
+STORY_NOTES = 15
+STORY_KEYWORDS = 16
+FIRST_LINE = 17
+
 
 class ImportFailure(Exception):
     """
@@ -399,45 +441,58 @@ def _export_object(issue_id, revision):
     return get_object_or_404(Issue, id=issue_id)
 
 
-def _attachment(issue, content, content_type, extension):
+def _attachment(issue, content, content_type, extension, name_end=''):
     """
     A response which downloads the content as a file named after the
-    issue.
+    issue, with name_end before the extension.
     """
     response = HttpResponse(content,
                             content_type=content_type + '; charset=utf-8')
-    response['Content-Disposition'] = 'attachment; filename="%s.%s"' % (
-      str(issue).replace(' ', '_'), extension)
+    response['Content-Disposition'] = 'attachment; filename="%s%s.%s"' % (
+      str(issue).replace(' ', '_'), name_end, extension)
     return response
+
+
+def _record_file(issue_id, file_format, revision, name_end):
+    """
+    The response of export_issue_record, the file named with name_end.
+    """
+    issue = _export_object(issue_id, revision)
+    data = issue_record(issue, revision=revision)
+    if file_format == 'json':
+        return _attachment(issue, json.dumps(data, ensure_ascii=False,
+                                             indent=2),
+                           'application/json', 'json', name_end)
+    if file_format == 'yaml':
+        return _attachment(
+          issue, yaml.safe_dump(data, allow_unicode=True, sort_keys=False),
+          'application/yaml', 'yaml', name_end)
+    rows = flat_rows(data)
+    if file_format == 'csv':
+        text = io.StringIO()
+        csv.writer(text).writerows(rows)
+        return _attachment(issue, text.getvalue(), 'text/csv', 'csv',
+                           name_end)
+    return _attachment(issue, ''.join('\t'.join(row) + '\r\n'
+                                      for row in rows),
+                       'text/tab-separated-values', 'tsv', name_end)
+
+
+@permission_required('indexer.can_reserve')
+def export_issue_record(request, issue_id, file_format, revision=False):
+    """
+    The issue, or the issue revision, as a file of format 2.0 in
+    file_format, csv, tsv, json or yaml; the links of the Download control
+    of the issue page and of its preview.
+    """
+    return _record_file(issue_id, file_format, revision, '_2.0')
 
 
 @permission_required('indexer.can_reserve')
 def export_issue_to_file(request, issue_id, use_csv=False, revision=False):
     """
-    The issue, or the issue revision, as a TSV file, or CSV with use_csv.
+    The issue, or the issue revision, as a TSV file, or CSV with use_csv,
+    for the (CSV) and (TSV) links; the file of export_issue_record, under
+    the name of the issue without '_2.0'.
     """
-    issue = _export_object(issue_id, revision)
-    rows = flat_rows(issue_record(issue, revision=revision))
-    if use_csv:
-        text = io.StringIO()
-        csv.writer(text).writerows(rows)
-        return _attachment(issue, text.getvalue(), 'text/csv', 'csv')
-    return _attachment(issue, ''.join('\t'.join(row) + '\r\n' for row in rows),
-                       'text/tab-separated-values', 'tsv')
-
-
-@permission_required('indexer.can_reserve')
-def export_issue_to_structured_file(request, issue_id, use_yaml=False,
-                                    revision=False):
-    """
-    The issue, or the issue revision, as a JSON file, or YAML with
-    use_yaml.
-    """
-    issue = _export_object(issue_id, revision)
-    data = issue_record(issue, revision=revision)
-    if use_yaml:
-        return _attachment(
-          issue, yaml.safe_dump(data, allow_unicode=True, sort_keys=False),
-          'application/yaml', 'yaml')
-    return _attachment(issue, json.dumps(data, ensure_ascii=False, indent=2),
-                       'application/json', 'json')
+    return _record_file(issue_id, 'csv' if use_csv else 'tsv', revision, '')

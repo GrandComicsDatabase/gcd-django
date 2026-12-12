@@ -113,13 +113,8 @@ def namesakes(story_with_characters, any_language):
 
 def _export(user, issue_id, file_format, revision=False):
     """The file of the issue, or of the revision, in the format."""
-    if file_format in ('csv', 'tsv'):
-        return import_export.export_issue_to_file(
-          _request(user), issue_id, use_csv=file_format == 'csv',
-          revision=revision).content
-    return import_export.export_issue_to_structured_file(
-      _request(user), issue_id, use_yaml=file_format == 'yaml',
-      revision=revision).content
+    return import_export.export_issue_record(
+      _request(user), issue_id, file_format, revision=revision).content
 
 
 def _load(content, file_format):
@@ -370,7 +365,8 @@ def test_issue_page_downloads_are_one_control(importer,
     if logged_in:
         client.force_login(importer)
         links = _file_links(['export_issue_csv', 'export_issue',
-                             'export_issue_json', 'export_issue_yaml'],
+                             'export_issue_record_json',
+                             'export_issue_record_yaml'],
                             issue.id) + links
 
     assert _download_links(client, issue.get_absolute_url()) == links
@@ -393,8 +389,43 @@ def test_preview_downloads_are_one_control(importer, story_with_characters,
     assert _download_links(client, reverse('preview_revision', kwargs={
       'model_name': 'issue', 'id': issue_revision.id})) == _file_links(
         ['export_issue_revision_csv', 'export_issue_revision',
-         'export_issue_revision_json', 'export_issue_revision_yaml'],
+         'export_issue_revision_record_json',
+         'export_issue_revision_record_yaml'],
         issue_revision.id)
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('file_format', FORMATS)
+@pytest.mark.parametrize('revision', [False, True])
+def test_the_format_2_0_downloads_start_with_the_record_column(
+      importer, story_with_characters, client, file_format, revision):
+    """
+    Each address of format 2.0 gives a file of format 2.0, the column or
+    key record first and the issue as a record, named with '_2.0' before
+    the extension, so that it is told apart from the file of today.
+    """
+    issue = story_with_characters.issue
+    view_name, object_id = 'export_issue_record_', issue.id
+    if revision:
+        changeset = Changeset.objects.create(
+          indexer=importer, state=states.OPEN, change_type=CTYPES['issue'])
+        view_name = 'export_issue_revision_record_'
+        object_id = IssueRevision.clone(issue, changeset).id
+    client.force_login(importer)
+
+    response = client.get(reverse(view_name + file_format,
+                                  args=[object_id]))
+
+    assert response.status_code == 200
+    assert response['Content-Disposition'].endswith(
+      '_2.0.%s"' % file_format)
+    data = _load(response.content, file_format)
+    if file_format in ('csv', 'tsv'):
+        assert data[0][0] == 'record'
+        assert data[1][0] == 'issue'
+    else:
+        assert list(data)[0] == 'record'
+        assert data['record'] == 'issue'
 
 
 class _ImportButtonParser(HTMLParser):
