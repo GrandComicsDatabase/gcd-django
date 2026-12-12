@@ -21,10 +21,12 @@ from django.conf import settings
 from django.template.loader import render_to_string
 
 from apps.gcd.models import StoryType
+from apps.oi.forms.story import get_story_revision_form
 from apps.oi.models import CTYPES
 from apps.oi.sequence_workbench import sequence_snapshot, workbench_context
 from apps.oi.tests import test_sequence_workbench as sequence_tests
 from apps.oi.tests.test_sequence_workbench import add_rows, payload, post
+from apps.oi.tests.test_trailing_semicolons import _post_data
 
 # The fixtures of the workbench tests, used here as they are.
 reference_types = sequence_tests.reference_types
@@ -363,3 +365,226 @@ def test_script_counts_the_toggle_as_an_unsaved_edit(workbench):
     assert saved == copy
     assert saved != unofficial
     assert saved != retitled
+
+
+# Guards of the unofficial title rule in the full and the inline editor.
+
+
+@pytest.mark.parametrize('inferred, valid', [(True, False), (False, True)])
+def test_full_form_refuses_an_unofficial_empty_title(workbench, inferred,
+                                                     valid):
+    """The full sequence form keeps refusing an empty unofficial title
+    after its rule moved into validate_unofficial_title, shared with the
+    inline save; the same form without the mark is accepted.
+    """
+    changeset, issue, story, user = workbench
+    story.title = 'Some Title'
+    story.title_inferred = False
+    story.save()
+    form_class = get_story_revision_form(revision=story, user=user)
+    data = _post_data(form_class(instance=story))
+    data['story_credit_revisions-TOTAL_FORMS'] = '0'
+    data['title'] = ''
+    data.pop('title_inferred', None)
+    if inferred:
+        data['title_inferred'] = 'on'
+    form = form_class(data, instance=story)
+    assert form.is_valid() is valid, form.errors
+    assert (EMPTY_TITLE_ERROR in form.non_field_errors()) is not valid
+
+
+def test_save_without_the_mark_keeps_the_stored_one(workbench):
+    """A row sent without 'title_inferred', as a draft kept in the
+    browser before the toggle existed, keeps the stored mark while its
+    other edits are saved.
+    """
+    changeset, issue, story, user = workbench
+    story.title = 'Some Title'
+    story.title_inferred = True
+    story.save()
+    data = payload(changeset)
+    row = data['issues'][0]['rows'][0]
+    row.pop('title_inferred', None)
+    row['title'] = 'Edited Title'
+    response = post(changeset, user, data)
+    assert response.status_code == 200, response.content
+    story.refresh_from_db()
+    assert (story.title, story.title_inferred) == ('Edited Title', True)
+
+
+def test_save_refuses_a_mark_that_is_not_true_or_false(workbench):
+    """A mark that is not true or false is refused and nothing is
+    written, not even the title edit of the same row.
+    """
+    changeset, issue, story, user = workbench
+    story.title = 'Some Title'
+    story.title_inferred = False
+    story.save()
+    data = payload(changeset)
+    row = data['issues'][0]['rows'][0]
+    row.update(title='Edited Title', title_inferred='yes')
+    response = post(changeset, user, data)
+    assert response.status_code == 400, response.content
+    story.refresh_from_db()
+    assert (story.title, story.title_inferred) == ('Some Title', False)
+
+
+def test_toggle_of_a_deleted_sequence_is_disabled(workbench):
+    """A sequence marked to delete cannot change its mark: its "[ ]"
+    toggle is disabled like its other fields, even with a title.
+    """
+    changeset, issue, story, user = workbench
+    story.title = 'Some Title'
+    story.title_inferred = False
+    story.deleted = True
+    story.save()
+    toggle = unofficial_toggle(title_cell(render_row(workbench, story)))
+    assert toggle is not None, 'no "[ ]" toggle next to the title'
+    assert 'disabled' in toggle
+
+
+# Guards of the unofficial title mark of the inline save and toggle.
+
+OUTPUT_CSS = Path(settings.STATICFILES_DIRS[0], 'css', 'output.css')
+# The classes of the toggle when on and when off.
+TOGGLE_ON = ['bg-blue-100', 'hover:bg-blue-100', 'font-semibold',
+             'text-blue-800']
+TOGGLE_OFF = ['hover:bg-stone-200']
+
+
+@pytest.mark.parametrize('empty_title', ['', '   '])
+def test_save_refuses_the_mark_on_a_stored_empty_title(workbench,
+                                                       empty_title):
+    """Turning the mark on for a title that stays empty is refused, as
+    the full form refuses it ("Empty titles cannot be unofficial."):
+    the rule is checked when the mark changes, not only when the title
+    changes. Nothing is stored.
+    """
+    changeset, issue, story, user = workbench
+    story.title = empty_title
+    story.title_inferred = False
+    story.save()
+    data = payload(changeset)
+    row = data['issues'][0]['rows'][0]
+    row.update(title=empty_title, title_inferred=True)
+    response = post(changeset, user, data)
+    assert response.status_code == 400, response.content
+    assert EMPTY_TITLE_ERROR in response.content.decode()
+    story.refresh_from_db()
+    assert (story.title, story.title_inferred) == (empty_title, False)
+
+
+def test_unedited_legacy_row_does_not_block_a_save(workbench):
+    """A stored row with an empty title and the mark on, left as it is,
+    does not block the save of an edit of another row: the rule is
+    checked only on rows whose title or mark changes.
+    """
+    changeset, issue, story, user = workbench
+    story.title = 'Some Title'
+    story.title_inferred = False
+    story.save()
+    legacy, = add_rows(story, changeset, issue, 1)
+    legacy.title = ''
+    legacy.title_inferred = True
+    legacy.save()
+    data = payload(changeset)
+    rows = {row['id']: row for row in data['issues'][0]['rows']}
+    rows[story.pk].update(title='Edited Title')
+    response = post(changeset, user, data)
+    assert response.status_code == 200, response.content
+    story.refresh_from_db()
+    legacy.refresh_from_db()
+    assert (story.title, story.title_inferred) == ('Edited Title', False)
+    assert (legacy.title, legacy.title_inferred) == ('', True)
+
+
+@pytest.mark.parametrize('mark', ['True', 1])
+def test_save_refuses_a_mark_the_model_would_turn_into_true(workbench,
+                                                            mark):
+    """The mark must be the JSON true or false the page sends: the string
+    'True' or the number 1, which the model field would store as True,
+    is refused and nothing is written.
+    """
+    changeset, issue, story, user = workbench
+    story.title = 'Some Title'
+    story.title_inferred = False
+    story.save()
+    data = payload(changeset)
+    row = data['issues'][0]['rows'][0]
+    row.update(title='Edited Title', title_inferred=mark)
+    response = post(changeset, user, data)
+    assert response.status_code == 400, response.content
+    story.refresh_from_db()
+    assert (story.title, story.title_inferred) == ('Some Title', False)
+
+
+@pytest.mark.parametrize('inferred', [True, False])
+def test_toggle_classes_when_on_and_off(workbench, inferred):
+    """The toggle has these classes: when on light blue,
+    bold and blue text, with a hover of the same blue so that a tap on a
+    touch screen does not show the darker hover of btn-blue-editing; when
+    off only the light gray hover. Every class is in output.css.
+    """
+    changeset, issue, story, user = workbench
+    story.title = 'Some Title'
+    story.title_inferred = inferred
+    story.save()
+    toggle = unofficial_toggle(title_cell(render_row(workbench, story)))
+    assert toggle is not None, 'no "[ ]" toggle next to the title'
+    classes = set(toggle.get('class', '').split())
+    present, absent = ((TOGGLE_ON, TOGGLE_OFF) if inferred
+                       else (TOGGLE_OFF, TOGGLE_ON))
+    assert set(present) <= classes, sorted(classes)
+    assert not set(absent) & classes, sorted(classes)
+    css = OUTPUT_CSS.read_text(encoding='utf-8')
+    for name in TOGGLE_ON + TOGGLE_OFF:
+        assert '.' + name.replace(':', '\\:') in css, name
+
+
+# Guards of a title emptied while its stored mark stays on.
+
+
+@pytest.mark.parametrize('empty_title', ['', '   '])
+def test_full_form_refuses_emptying_a_title_that_stays_unofficial(
+        workbench, empty_title):
+    """The full sequence form refuses to empty the title of a sequence
+    whose stored mark is on while the mark stays on ("Empty titles
+    cannot be unofficial.", StoryRevisionForm in apps/oi/forms/story.py);
+    nothing is stored.
+    """
+    changeset, issue, story, user = workbench
+    story.title = 'Some Title'
+    story.title_inferred = True
+    story.save()
+    form_class = get_story_revision_form(revision=story, user=user)
+    data = _post_data(form_class(instance=story))
+    data['story_credit_revisions-TOTAL_FORMS'] = '0'
+    data['title'] = empty_title
+    data['title_inferred'] = 'on'
+    form = form_class(data, instance=story)
+    assert not form.is_valid()
+    assert EMPTY_TITLE_ERROR in form.non_field_errors()
+    story.refresh_from_db()
+    assert (story.title, story.title_inferred) == ('Some Title', True)
+
+
+@pytest.mark.parametrize('empty_title', ['', '   '])
+def test_save_refuses_emptying_a_title_that_stays_unofficial(workbench,
+                                                             empty_title):
+    """The inline save applies the same rule as the full form: emptying
+    the title of a sequence whose stored mark is on, with the mark left
+    on, is refused with the full form's message; the rule is checked when
+    the title changes, not only when the mark changes. Nothing is stored.
+    """
+    changeset, issue, story, user = workbench
+    story.title = 'Some Title'
+    story.title_inferred = True
+    story.save()
+    data = payload(changeset)
+    row = data['issues'][0]['rows'][0]
+    row.update(title=empty_title, title_inferred=True)
+    response = post(changeset, user, data)
+    assert response.status_code == 400, response.content
+    assert EMPTY_TITLE_ERROR in response.content.decode()
+    story.refresh_from_db()
+    assert (story.title, story.title_inferred) == ('Some Title', True)
