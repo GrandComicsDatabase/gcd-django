@@ -22,15 +22,15 @@ from django.shortcuts import get_object_or_404
 
 from apps.indexer.views import render_error
 from apps.gcd.models import (
-    Issue, Series, STORY_TYPES, VARIANT_COVER_STATUS, VCS_Codes)
+    Issue, Series, VARIANT_COVER_STATUS, VCS_Codes)
 from apps.oi.models import (
     Changeset, StoryRevision, IssueRevision, CTYPES, IssueCreditRevision,
     StoryCreditRevision)
 from apps.oi import states
 from apps.oi.interchange import (
-    CREDIT_FIELDS, ISSUE_CREDIT_FIELDS, ISSUE_FIELDS, LEGACY_ISSUE_VALUES,
-    RECORD, STORY_FIELDS, NotationError, RecordDecoder, RecordImporter,
-    create_credits, create_revisions, flat_rows,
+    CREDIT_FIELDS, DEFAULT_VARIANT_COVER_STATUS, ISSUE_CREDIT_FIELDS,
+    ISSUE_FIELDS, LEGACY_ISSUE_VALUES, RECORD, STORY_FIELDS, NotationError,
+    RecordDecoder, RecordImporter, create_credits, create_revisions, flat_rows,
     is_legacy, is_legacy_rows, issue_record, legacy_values,
     read_flat_records, set_multi, unused_fields)
 
@@ -238,23 +238,26 @@ def _set_issue_values(issue_revision, values, multi, credits, legacy=False):
                    issue_revision=issue_revision)
 
 
-def _check_variant_cover(issue_revision, stories):
+def _check_variant_cover(base, issue, stories):
     """
-    An ImportFailure unless the variant comes with at most one sequence,
-    of type cover and only for the cover status of an artwork difference.
+    An ImportFailure unless the decoded variant of the base issue comes
+    with at most one sequence, of type cover and only for the cover status
+    of an artwork difference. Checked before any name is resolved, so a
+    cover without type or of an unknown type gets this message; a status
+    which does not exist is left to the error of the importer.
     """
+    variant = '%s [%s]' % (base, issue['variant_name'])
     if len(stories) > 1:
-        raise ImportFailure('Variant %s has more than one story.' %
-                            issue_revision)
-    if stories and (issue_revision.variant_cover_status !=
-                    VCS_Codes['ARTWORK_DIFFERENCE']):
+        raise ImportFailure('Variant %s has more than one story.' % variant)
+    status = issue['variant_cover_status'] or DEFAULT_VARIANT_COVER_STATUS
+    if stories and status in VCS_Codes.__members__ and \
+       VCS_Codes[status] != VCS_Codes['ARTWORK_DIFFERENCE']:
         raise ImportFailure(
           'Variant is of cover status %s, but a sequence exists for variant '
-          '%s.' % (VARIANT_COVER_STATUS[issue_revision.variant_cover_status],
-                   issue_revision))
-    if stories and stories[0][0]['type'].id != STORY_TYPES['cover']:
+          '%s.' % (VARIANT_COVER_STATUS[VCS_Codes[status]], variant))
+    if stories and stories[0]['type'].label.strip().lower() != 'cover':
         raise ImportFailure('Sequence for variant %s is not of type cover.' %
-                            issue_revision)
+                            variant)
 
 
 def _base_issue(series, values):
@@ -293,6 +296,9 @@ def import_issues_to_series(request, series_id):
                    for issue, stories, legacy in records]
         bases = [_base_issue(series, issue) if issue['variant_of'] else None
                  for issue, stories, legacy in records]
+        for base, (issue, stories, legacy) in zip(bases, records):
+            if base:
+                _check_variant_cover(base, issue, stories)
         resolved = _resolve(RecordImporter(series), records)
         with transaction.atomic():
             for base, (issue, stories, legacy) in zip(bases, resolved):
@@ -310,7 +316,6 @@ def import_issues_to_series(request, series_id):
                                                variant_of=base)
                 _set_issue_values(issue_revision, values, multi, credits)
                 if base:
-                    _check_variant_cover(issue_revision, stories)
                     # the cover of a variant added with it has no issue
                     _create_stories(changeset, None, stories, 0)
     except ImportFailure as error:
