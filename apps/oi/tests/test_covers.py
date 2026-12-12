@@ -203,3 +203,30 @@ def test_move_cover_refuses_no_difference_variant(
     assert not CoverRevision.objects.filter(changeset=changeset).exists()
     assert 'cover status &quot;No Difference&quot;' in (
       response.content.decode())
+
+
+@pytest.mark.django_db
+def test_upload_accepts_lossless_png(client, any_indexer, any_added_issue,
+                                     media_root):
+    """A cover trimmed with Quality Lossless (the default of the decision
+    of 2026-12-12) is a PNG with alpha, as a canvas encodes it: the upload
+    takes it, keeps it as PNG and makes the JPEG thumbnails from it."""
+    scan = io.BytesIO()
+    pyImage.new('RGBA', (600, 900), (200, 30, 40, 255)).save(scan, 'PNG')
+    client.force_login(any_indexer)
+
+    response = client.post(
+      reverse('upload_cover', kwargs={'issue_id': any_added_issue.id}),
+      {'scan': SimpleUploadedFile('cover.png', scan.getvalue(),
+                                  content_type='image/png'),
+       'source': 'scanned myself', 'comments': ''})
+
+    revision = CoverRevision.objects.get(issue=any_added_issue)
+    assert response.status_code == 302
+    assert response['Location'] == reverse(
+      'upload_cover_complete', kwargs={'revision_id': revision.id})
+    base = revision.base_dir()
+    assert os.path.isfile('%s%d.png' % (base, revision.id))
+    with pyImage.open('%sw400/%d.jpg' % (base, revision.id)) as thumbnail:
+        assert thumbnail.format == 'JPEG'
+        assert thumbnail.size == (400, 600)

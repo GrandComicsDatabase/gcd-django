@@ -260,22 +260,19 @@ test('detect: a thumb and a narrow gap at the frame', async () => {
   assert.ok(await detected(picture, quad) < 0.005 * Math.hypot(1024, 1280));
 });
 
-// Proves Auto Trim leaves the background out: on a dark table each found
-// side lies a little inside the cover's edge, by about EDGE of its longer
-// side, and no further.
+// Proves the corners lie on the cover's edge: no fixed inset, since the
+// user's Trim Edges (default 0 px) cuts the edges at render.
 test('detect: the corners lie just inside the cover', async () => {
   const quad = [[180, 200], [830, 230], [800, 1110], [150, 1080]];
   const picture = scene(1024, 1280, quad, () => [35, 35, 40]);
   const result = await T.detect(picture);
   assert.ok(result.found, 'found');
-  const longer = Math.hypot(830 - 180, 230 - 200);
   // distance of each found corner from the two cover sides through it
   const depths = result.corners.flatMap((p, i) => [i, (i + 3) % 4].map(
     (k, j, sides, a = quad[k], b = quad[(k + 1) % 4]) =>
       ((b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0])) /
       Math.hypot(b[0] - a[0], b[1] - a[1])));
-  assert.ok(Math.min(...depths) > 0.5, depths.join(' '));
-  assert.ok(Math.max(...depths) < 0.003 * longer + 1, depths.join(' '));
+  assert.ok(Math.max(...depths.map(Math.abs)) < 1, depths.join(' '));
 });
 
 /** A cropped cover turned by degrees on white, touching all four sides. */
@@ -452,4 +449,157 @@ test('detect: an image that is all cover art is not found', async () => {
   assert.strictEqual(result.found, false);
   assert.deepStrictEqual(result.corners,
                          [[0, 0], [800, 0], [800, 1000], [0, 1000]]);
+});
+
+// The output settings chosen by the user (decision of 2026-12-12):
+// Quality, default Lossless (PNG), and Trim Edges, default 0 px.
+
+/** The pixels of image less t on every side. */
+function crop(picture, t) {
+  const {width, height, data} = picture;
+  return image(width - 2 * t, height - 2 * t, (x, y) => {
+    const i = ((Math.floor(y) + t) * width + Math.floor(x) + t) * 4;
+    return [data[i], data[i + 1], data[i + 2]];
+  });
+}
+
+/**
+ * A document whose canvases draw from picture as the browser would:
+ * drawImage then getImageData give the pixels of the box; toBlob records
+ * its type and quality and the output canvas's pixels. The browser, not
+ * the function under test.
+ */
+function browser(picture) {
+  const encoded = [];
+  const document = {createElement: function () {
+    const canvas = {width: 0, height: 0, pixels: null};
+    let box = null;
+    const context = {
+      fillRect() {},
+      drawImage(source, ...args) {
+        box = args.slice(0, 4);
+      },
+      getImageData(x, y, w, h) {
+        const data = new Uint8ClampedArray(w * h * 4);
+        for (let v = 0; v < h; v++) {
+          const from = ((box[1] + v) * picture.width + box[0]) * 4;
+          data.set(picture.data.subarray(from, from + w * 4), v * w * 4);
+        }
+        return {width: w, height: h, data};
+      },
+      createImageData: (w, h) =>
+        ({width: w, height: h, data: new Uint8ClampedArray(w * h * 4)}),
+      putImageData(part, x, y) {
+        if (!canvas.pixels) {
+          canvas.pixels = image(canvas.width, canvas.height, () => [0, 0, 0]);
+        }
+        for (let v = 0; v < part.height; v++) {
+          const to = ((y + v) * canvas.width + x) * 4;
+          canvas.pixels.data.set(
+            part.data.subarray(v * part.width * 4, (v + 1) * part.width * 4),
+            to);
+        }
+      },
+    };
+    canvas.getContext = () => context;
+    canvas.toBlob = function (done, type, quality) {
+      encoded.push({type, quality, pixels: canvas.pixels});
+      done(new Blob(['encoded'], {type}));
+    };
+    return canvas;
+  }};
+  return {document, encoded};
+}
+
+/** Runs render on picture with the browser of browser(picture). */
+async function rendered(picture, corners, turns, options) {
+  const saved = global.document, fake = browser(picture);
+  global.document = fake.document;
+  try {
+    const loaded = {width: picture.width, height: picture.height,
+                    source: picture};
+    await T.render(loaded, corners, turns, options);
+  } finally {
+    global.document = saved;
+  }
+  return fake.encoded;
+}
+
+// Proves the encoder gets what Quality says: PNG with no quality when
+// nothing is chosen (Lossless), JPEG at 80% when that is chosen.
+test('render: PNG by default, the quality chosen otherwise', async () => {
+  const plain = await rendered(noisy, whole, 0);
+  assert.deepStrictEqual(plain.map((e) => [e.type, e.quality]),
+                         [['image/png', undefined]]);
+  const jpeg = await rendered(noisy, whole, 0,
+                              {type: 'image/jpeg', quality: 0.8});
+  assert.deepStrictEqual(jpeg.map((e) => [e.type, e.quality]),
+                         [['image/jpeg', 0.8]]);
+});
+
+// Proves Trim Edges takes t output pixels off each side, pixel for
+// pixel the output of trim 0 cropped, quarter turns included.
+test('plan: trim t is the output of trim 0 less t on each side', () => {
+  for (const turns of [0, 1]) {
+    const full = T.plan(whole, turns, 37, 23, 1, 0);
+    const untrimmed = warpAll(noisy, whole, turns);
+    for (const t of [0, 1, 3]) {
+      const job = T.plan(whole, turns, 37, 23, 1, t);
+      assert.deepStrictEqual(job.size,
+                             {width: full.size.width - 2 * t,
+                              height: full.size.height - 2 * t},
+                             `turns ${turns} trim ${t}`);
+      const {width, height} = job.size;
+      const out = {width, height,
+                   data: new Uint8ClampedArray(width * height * 4)};
+      T.warp(noisy, job, [0, 0, width, height], out);
+      assert.deepStrictEqual(out.data, crop(untrimmed, t).data,
+                             `turns ${turns} trim ${t}`);
+    }
+  }
+});
+
+// Proves render keeps every pixel at trim 0 (no hidden edge lost), cuts
+// the trim from the encoded image, and refuses a trim the cover cannot
+// hold.
+test('render: trim 0 keeps the original, trim t cuts it', async () => {
+  const [kept] = await rendered(noisy, whole, 0);
+  assert.deepStrictEqual([kept.pixels.width, kept.pixels.height], [37, 23]);
+  assert.deepStrictEqual(kept.pixels.data, noisy.data);
+
+  const [cut] = await rendered(noisy, whole, 0, {trim: 3});
+  assert.deepStrictEqual([cut.pixels.width, cut.pixels.height], [31, 17]);
+  assert.deepStrictEqual(cut.pixels.data, crop(noisy, 3).data);
+
+  // 2 x 12 is not less than the 23 px height
+  await assert.rejects(rendered(noisy, whole, 0, {trim: 12}));
+});
+
+// Proves the Result pane shows the cut: the preview has the proportion
+// of the output less 2 x trim on each axis, quarter turns included.
+test('preview: proportion of the trimmed output', () => {
+  const saved = global.ImageData;
+  global.ImageData = function (width, height) {
+    Object.assign(this, {width, height,
+                         data: new Uint8ClampedArray(width * height * 4)});
+  };
+  try {
+    const copy = Object.assign(image(300, 400, art(2)), {scale: 4});
+    const work = Object.assign(image(600, 800, art(2)), {scale: 2});
+    const loaded = {width: 1200, height: 1600, copy, work};
+    const corners = [[80, 120], [1100, 60], [1150, 1500], [40, 1560]];
+    const trim = 150;
+    for (const turns of [0, 1]) {
+      const {size} = T.plan(corners, turns, 1200, 1600);
+      const ratio = (size.width - 2 * trim) / (size.height - 2 * trim);
+      const out = T.preview(loaded, corners, turns,
+                            {width: 160, height: 160}, trim);
+      const shown = out.width / out.height;
+      assert.ok(Math.abs(shown / ratio - 1) <
+                2 / Math.min(out.width, out.height),
+                `${turns} ${out.width} x ${out.height}, ${ratio}`);
+    }
+  } finally {
+    global.ImageData = saved;
+  }
 });
