@@ -67,7 +67,8 @@ from dataclasses import dataclass, field
 from decimal import Decimal, InvalidOperation
 from functools import reduce
 
-from django.db.models import Q
+from django.db.models import (IntegerField, Prefetch, Q, Value,
+                              prefetch_related_objects)
 
 from apps.gcd.models import (Brand, CharacterNameDetail, CharacterRelation,
                              CharacterRole, CreatorNameDetail,
@@ -840,6 +841,27 @@ def membership_scope(group_name):
     return {'character__memberships__group': group_name.group}
 
 
+def _keyed_values(lookups):
+    """
+    For each (queryset, field name) of lookups, the values of the field in
+    the rows of the queryset as a set, in the order of lookups, read in
+    one query: the querysets, of any models, joined by UNION ALL, each row
+    marked with the number of its lookup, so that each queryset matches
+    its rows as it does alone.
+    """
+    marked = [queryset.order_by().annotate(
+                lookup_number=Value(number, output_field=IntegerField()))
+              .values_list(name, 'lookup_number')
+              for number, (queryset, name) in enumerate(lookups)]
+    values = [set() for lookup in lookups]
+    if marked:
+        rows = marked[0].union(*marked[1:], all=True) if len(marked) > 1 \
+               else marked[0]
+        for value, number in rows:
+            values[number].add(value)
+    return values
+
+
 class Resolver:
     """
     Resolves references, given by name and disambiguation, to database
@@ -848,6 +870,10 @@ class Resolver:
     down, in order: scopes, filters such as the brands of the publisher,
     the language of the series, the name which is the official name of its
     owner, the names used in the series. Lookups are cached.
+
+    In rounds, as the RecordWriter uses it, a lookup which is not cached
+    is noted instead of read, and gives what no object gives; read_pending
+    then reads the lookups of the round, each kind in one query.
     """
     def __init__(self, language=None, series=None):
         """
@@ -861,6 +887,67 @@ class Resolver:
         self._roles = None
         self._universes = None
         self._scopes = {}
+        # the lookups noted in a round by kind and key, None out of rounds
+        self._pending = None
+
+    def start_rounds(self):
+        """
+        From now on a lookup which is not cached is noted for read_pending,
+        not read.
+        """
+        self._pending = defaultdict(dict)
+
+    def _wait(self, kind, key, request):
+        """
+        In rounds, notes the request of the lookup of the kind and key for
+        read_pending and returns True, the caller gives what no object
+        gives; out of rounds returns False, the caller reads it.
+        """
+        if self._pending is None:
+            return False
+        self._pending[kind][key] = request
+        return True
+
+    def read_pending(self):
+        """
+        Reads the lookups which the last round noted, each kind in one
+        query (the candidates one more for each model), and returns True;
+        with none noted, the round read everything from the cache: ends
+        the rounds and returns False.
+        """
+        pending, self._pending = self._pending, defaultdict(dict)
+        if not any(pending.values()):
+            self._pending = None
+            return False
+        self._read_candidates(pending['candidates'])
+        self._read_scopes(pending['scopes'])
+        self._read_links(pending['links'])
+        self._read_related(pending['related'])
+        self._read_identities(pending['identities'])
+        return True
+
+    def _read_candidates(self, requests):
+        """
+        Caches the objects of each (model, label) of the requests, as
+        _candidates reads them: the ids in one query, then the objects of
+        each model.
+        """
+        if not requests:
+            return
+        requests = list(requests.values())
+        numbers = defaultdict(lambda: defaultdict(list))
+        for number, ids in enumerate(_keyed_values(
+              [(self._queryset(model).filter(name=label), 'id')
+               for model, label in requests])):
+            for object_id in ids:
+                numbers[requests[number][0]][object_id].append(number)
+        found = [[] for request in requests]
+        for model, by_id in numbers.items():
+            for related in self._queryset(model).filter(id__in=list(by_id)):
+                for number in by_id[related.id]:
+                    found[number].append(related)
+        for (model, label), related in zip(requests, found):
+            self._by_label[model][label] = related
 
     def _queryset(self, model):
         """
@@ -912,6 +999,8 @@ class Resolver:
         if model is Universe:
             return self._universe_index().get(label, [])
         if label not in self._by_label[model]:
+            if self._wait('candidates', (model, label), (model, label)):
+                return []
             # the database comparison ignores case and accents
             self._by_label[model][label] = list(
               self._queryset(model).filter(name=label))
@@ -931,11 +1020,23 @@ class Resolver:
                tuple(sorted((name, tuple(value) if isinstance(value, list)
                              else value) for name, value in scope.items())))
         if key not in self._scopes:
-            self._scopes[key] = set(self._queryset(model).filter(
-              id__in=[related.id for related in found], **scope)
-              .values_list('id', flat=True))
+            request = (model, [related.id for related in found], scope)
+            if self._wait('scopes', key, request):
+                return []
+            self._read_scopes({key: request})
         return [related for related in found if related.id in
                 self._scopes[key]]
+
+    def _read_scopes(self, requests):
+        """
+        Caches the ids of each (model, ids, scope) of the requests which
+        match the filters of scope, in one query.
+        """
+        keys = list(requests)
+        for key, ids in zip(keys, _keyed_values(
+              [(self._queryset(model).filter(id__in=ids, **scope), 'id')
+               for model, ids, scope in requests.values()])):
+            self._scopes[key] = ids
 
     def _linked(self, model, found, link, name, filters):
         """
@@ -944,11 +1045,24 @@ class Resolver:
         """
         key = (model, tuple(related.id for related in found), link, name)
         if key not in self._scopes:
-            self._scopes[key] = set(link.objects.filter(
-              **{name + '__in': [related.id for related in found]},
-              **filters).order_by().values_list(name, flat=True))
+            request = (link, name, [related.id for related in found],
+                       filters)
+            if self._wait('links', key, request):
+                return []
+            self._read_links({key: request})
         return [related for related in found if related.id in
                 self._scopes[key]]
+
+    def _read_links(self, requests):
+        """
+        Caches the ids of each (link, name, ids, filters) of the requests
+        which have a link with the filters, in one query.
+        """
+        keys = list(requests)
+        for key, ids in zip(keys, _keyed_values(
+              [(link.objects.filter(**{name + '__in': ids}, **filters), name)
+               for link, name, ids, filters in requests.values()])):
+            self._scopes[key] = ids
 
     def roles(self):
         """
@@ -1096,32 +1210,66 @@ class Resolver:
         """
         key = ('related', tuple(sorted(labels)))
         if key not in self._scopes:
-            named = set(self._queryset(CharacterNameDetail).filter(
-              name__in=labels).values_list('character_id', flat=True))
+            if self._wait('related', key, key[1]):
+                return {'character__in': []}
+            self._read_related({key: key[1]})
+        return self._scopes[key]
+
+    def _read_related(self, requests):
+        """
+        Caches the scope of each set of names of the requests, in two
+        queries: the characters of the names, then their identities.
+        """
+        if not requests:
+            return
+        keys = list(requests)
+        named = _keyed_values(
+          [(self._queryset(CharacterNameDetail).filter(name__in=labels),
+            'character_id') for labels in requests.values()])
+        everyone = set().union(*named)
+        pairs = list(CharacterRelation.objects.filter(
+          Q(from_character__in=everyone) | Q(to_character__in=everyone),
+          relation_type_id=IDENTITY_RELATION)
+          .values_list('from_character_id', 'to_character_id'))
+        for key, characters in zip(keys, named):
             related = set()
-            for first, second in CharacterRelation.objects.filter(
-                  Q(from_character__in=named) | Q(to_character__in=named),
-                  relation_type_id=IDENTITY_RELATION) \
-                    .values_list('from_character_id', 'to_character_id'):
+            for first, second in pairs:
                 # both, if both are named, as D-Man [Demolition-Man; Dennis
                 # Dunphy], two names of D-Man and his identity
-                if first in named:
+                if first in characters:
                     related.add(second)
-                if second in named:
+                if second in characters:
                     related.add(first)
             self._scopes[key] = {'character__in': sorted(related)}
-        return self._scopes[key]
 
     def identities(self, ids):
         """
         The pairs of a character and its civilian identity among the
         characters of the ids, which GCD shows in square brackets, such as
-        Batman [Bruce Wayne].
+        Batman [Bruce Wayne]; cached.
         """
-        return set(CharacterRelation.objects.filter(
-          relation_type_id=IDENTITY_RELATION, from_character__in=ids,
-          to_character__in=ids).values_list('from_character_id',
-                                            'to_character_id'))
+        key = ('identities', frozenset(ids))
+        if key not in self._scopes:
+            if self._wait('identities', key, key[1]):
+                return set()
+            self._read_identities({key: key[1]})
+        return self._scopes[key]
+
+    def _read_identities(self, requests):
+        """
+        Caches the pairs of each set of ids of the requests, in one query
+        for all of them.
+        """
+        if not requests:
+            return
+        everyone = set().union(*requests.values())
+        pairs = list(CharacterRelation.objects.filter(
+          relation_type_id=IDENTITY_RELATION, from_character__in=everyone,
+          to_character__in=everyone).values_list('from_character_id',
+                                                 'to_character_id'))
+        for key, ids in requests.items():
+            self._scopes[key] = {(first, second) for first, second in pairs
+                                 if first in ids and second in ids}
 
     def resolve_appearance(self, entry):
         """
@@ -1379,24 +1527,28 @@ class AppearanceRow:
     notes: str
 
 
-def story_rows(story):
+def story_rows(story, groups=None, appearances=None):
     """
     The groups and appearances of a sequence or of its revision, in the
-    order of their creation.
+    order of their creation; groups and appearances, if given, its active
+    ones already read with what this reads of them.
     """
+    if groups is None:
+        groups = story.active_groups.select_related('group_name__group',
+                                                    'universe')
+    if appearances is None:
+        appearances = story.active_characters.select_related(
+          'character__character', 'universe', 'group_universe', 'role') \
+          .prefetch_related('group', 'group_name__group')
     groups = [GroupRow(group.group_name, group.universe, group.notes)
-              for group in _sorted(story.active_groups.select_related(
-                'group_name__group', 'universe'))]
+              for group in _sorted(groups)]
     appearances = [
       AppearanceRow(appearance.character, appearance.universe,
                     _sorted(appearance.group.all()),
                     _sorted(appearance.group_name.all()),
                     appearance.group_universe, appearance.role,
                     _flags(appearance), appearance.notes)
-      for appearance in _sorted(
-        story.active_characters.select_related(
-          'character__character', 'universe', 'group_universe', 'role')
-        .prefetch_related('group', 'group_name__group'))]
+      for appearance in _sorted(appearances)]
     return groups, appearances
 
 
@@ -1843,6 +1995,9 @@ class RecordWriter:
         self.resolver = Resolver(series.language, series)
         self.models = _ref_models()
         self._credit_types = None
+        # read by _read for the record of an issue
+        self._characters = {}
+        self._keywords = {}
 
     def credit_types(self):
         """
@@ -1892,7 +2047,7 @@ class RecordWriter:
         The record of an issue or a sequence, or of its revision: the
         values of the fields, the unused fields and empty values left out.
         """
-        from apps.oi.models import get_keywords, on_sale_date_as_string
+        from apps.oi.models import on_sale_date_as_string
         record = {}
         for name in fields:
             if name in unused:
@@ -1905,10 +2060,12 @@ class RecordWriter:
                    self._credit(credit, credit_fields))
                   for credit in credits))
             elif name == 'characters':
-                value = characters_text(data_object, self.resolver)
+                value = render_characters(self.resolver,
+                                          *self._characters[data_object],
+                                          data_object.characters)
             elif name == 'keywords':
                 value = data_object.keywords if revision \
-                        else get_keywords(data_object)
+                        else self._keywords[data_object]
             elif name == 'on_sale_date':
                 value = on_sale_date_as_string(data_object) if revision \
                         else data_object.on_sale_date
@@ -1935,33 +2092,108 @@ class RecordWriter:
             record[name] = value
         return _sparse(record)
 
-    def issue(self, issue, revision=False):
+    def _keywords_of(self, stories):
         """
-        The record of the issue with its sequences.
+        The keywords of each sequence as get_keywords gives them, by name
+        in the order of the database, read in two queries for all of them:
+        taggit takes no prefetch with an order.
         """
+        prefetch_related_objects(stories, 'keywords')
+        tags = {tag.id: tag for story in stories
+                for tag in story.keywords.all()}
+        order = {}
+        if tags:
+            order = {tag_id: number for number, tag_id in enumerate(
+              type(next(iter(tags.values()))).objects.filter(
+                id__in=list(tags)).order_by('name')
+              .values_list('id', flat=True))}
+        return {story: '; '.join(str(tag) for tag in sorted(
+                  story.keywords.all(), key=lambda tag: order[tag.id]))
+                for story in stories}
+
+    def _read(self, issue, revision):
+        """
+        The credits of the issue, and its sequences each with its credits,
+        read once for all the sequences with what the record reads of them:
+        the characters of each sequence go to self._characters, the
+        keywords of the issue and of each sequence to self._keywords.
+        """
+        from apps.gcd.models import StoryCharacter, StoryCredit, StoryGroup
+        from apps.oi.models import (StoryCharacterRevision, StoryRevision,
+                                    StoryGroupRevision)
+        prefetch_related_objects([issue], 'brand_emblem', 'indicia_printer')
         if revision:
             credits = issue.issue_credit_revisions.filter(deleted=False)
-            stories = [(story, story.story_credit_revisions.filter(
-                         deleted=False)) for story in issue.active_stories()]
+            # the credits come with the prefetch of active_stories
+            names = ('story_credit_revisions', 'story_group_revisions',
+                     'story_character_revisions')
+            models = (StoryGroupRevision, StoryCharacterRevision)
+            stories = issue.active_stories().prefetch_related(
+              'feature_object',
+              *StoryRevision.many_to_many_prefetches(previous=False))
         else:
             credits = issue.active_credits
-            stories = [(story, story.active_credits.select_related(
-                         'credit_type')) for story in
-                       issue.active_stories().select_related('type')
-                       .prefetch_related('feature_object', 'feature_name',
-                                         'feature_logo', 'story_arc',
-                                         'universe')
-                       .order_by('sequence_number')]
-        # the record tells this format from format 1.0 in JSON and YAML
-        record = {RECORD: 'issue', **self._record(
-          issue, ISSUE_FIELDS, credits, ISSUE_CREDIT_FIELDS, revision,
-          issue_scopes(self.series), unused_fields(self.series))}
-        record['story_set'] = [
-          self._record(story, STORY_FIELDS, story_credits, CREDIT_FIELDS,
-                       revision, story_scopes(story.type,
-                                              story.feature_name.all()))
-          for story, story_credits in stories]
-        return record
+            names = ('credits', 'appearing_groups', 'appearing_characters')
+            models = (StoryGroup, StoryCharacter)
+            stories = issue.active_stories().select_related('type') \
+                .prefetch_related(
+                  Prefetch('credits', queryset=StoryCredit.objects
+                           .select_related('creator__creator', 'credit_type',
+                                           'signature')),
+                  'feature_object', 'feature_logo', 'story_arc', 'universe',
+                  Prefetch('feature_name', queryset=FeatureNameDetail
+                           .objects.select_related('feature'))) \
+                .order_by('sequence_number')
+        stories = list(stories.prefetch_related(
+          Prefetch(names[1], queryset=models[0].objects.select_related(
+            'group_name__group', 'universe')),
+          Prefetch(names[2], queryset=models[1].objects.select_related(
+            'character__character', 'universe', 'group_universe', 'role')
+            .prefetch_related('group', 'group_name__group'))))
+
+        def active(story, name):
+            """The rows of the relation name which are not deleted."""
+            return [row for row in getattr(story, name).all()
+                    if not row.deleted]
+
+        self._characters = {story: story_rows(story, active(story, names[1]),
+                                              active(story, names[2]))
+                            for story in stories}
+        if not revision:
+            from apps.oi.models import get_keywords
+            self._keywords = self._keywords_of(stories)
+            self._keywords[issue] = get_keywords(issue)
+        credits = list(credits.select_related('creator__creator',
+                                              'credit_type'))
+        return credits, [(story, active(story, names[0]))
+                         for story in stories]
+
+    def issue(self, issue, revision=False):
+        """
+        The record of the issue with its sequences. The rows are read first
+        for all the sequences together, then the record is written in
+        rounds of the resolver: the first round which misses no lookup is
+        the record. Each round reads what it missed in a few queries and
+        caches at least one lookup, so the rounds end; their number depends
+        on how many lookups follow one another, not on the number of
+        sequences or names.
+        """
+        credits, stories = self._read(issue, revision)
+        scopes, unused = issue_scopes(self.series), unused_fields(self.series)
+        self.resolver.start_rounds()
+        while True:
+            # the record tells this format from format 1.0 in JSON and YAML
+            record = {RECORD: 'issue', **self._record(
+              issue, ISSUE_FIELDS, credits, ISSUE_CREDIT_FIELDS, revision,
+              scopes, unused)}
+            record['story_set'] = [
+              self._record(story, STORY_FIELDS, story_credits,
+                           CREDIT_FIELDS, revision,
+                           story_scopes(story.type,
+                                        story.feature_name.all()))
+              for story, story_credits in stories]
+            if not self.resolver.read_pending():
+                return record
 
 
 def issue_record(issue, revision=False):
