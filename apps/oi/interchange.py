@@ -2203,7 +2203,8 @@ class RecordDecoder:
     def _value(self, name, value, credit_fields, path):
         """
         The decoded value of the field name: a boolean, credit entries,
-        characters, references, a decimal or a text.
+        characters, references, a decimal or a text; a key date which is
+        not empty is checked to be YYYY-MM-DD, as on the issue page.
         """
         if name in self.booleans:
             return self._boolean(value, path)
@@ -2226,7 +2227,14 @@ class RecordDecoder:
                                       reserved=REF_RESERVED), path)
         if name == 'page_count':
             return _decimal(value, path)
-        return self._string(value, path)
+        text = self._string(value, path)
+        if name == 'key_date' and text:
+            from apps.gcd.views.details import KEY_DATE_REGEXP
+            if not KEY_DATE_REGEXP.search(text):
+                # worded as the import of format 1.0 did
+                raise NotationError(
+                  'invalid', "key_date '%s' is invalid" % text, path)
+        return text
 
 
 def _decimal(value, path):
