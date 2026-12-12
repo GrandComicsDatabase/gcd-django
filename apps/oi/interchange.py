@@ -104,7 +104,9 @@ class NotationError(Exception):
     """
     An error in a notation or in its resolution: its kind ('syntax',
     'invalid', 'ambiguous' or 'not_found'), the message, where it is, the
-    token and the candidates of an ambiguous or unknown name.
+    token and the candidates of an ambiguous or unknown name. The message
+    of a name not found quotes the name itself, worded as the import of
+    format 1.0 did: 'story type "comic" does not exist'.
     """
     def __init__(self, kind, message, position=None, token='',
                  candidates=()):
@@ -121,10 +123,11 @@ class NotationError(Exception):
     def __str__(self):
         """
         The message with the token, the position (counted from one, or a
-        path such as a field name) and the candidates.
+        path such as a field name) and the candidates, as one sentence
+        ending with a period.
         """
         text = self.message
-        if self.token:
+        if self.token and self.kind != 'not_found':
             text += ' "%s"' % self.token
         if self.position is not None:
             if isinstance(self.position, int):
@@ -133,6 +136,9 @@ class NotationError(Exception):
                 text = 'at %s: %s' % (self.position, text)
         if self.candidates:
             text += ', candidates: %s' % ' | '.join(self.candidates)
+        # the errors which _raise_all joins end with their own period
+        if not text.endswith('.'):
+            text += '.'
         return text
 
 
@@ -734,7 +740,8 @@ def _describe(model, candidate):
 
 def _raise_all(errors):
     """
-    Raises the errors as one, each message once, of the kind of the first.
+    Raises the errors as one, each message once, of the kind of the first:
+    their sentences one after the other.
     """
     unique = []
     for error in errors:
@@ -742,7 +749,7 @@ def _raise_all(errors):
             unique.append(error)
     if len(unique) == 1:
         raise unique[0]
-    raise NotationError(unique[0].kind, '; '.join(
+    raise NotationError(unique[0].kind, ' '.join(
       str(error) for error in unique))
 
 
@@ -1032,7 +1039,8 @@ class Resolver:
               ref.position, ref.label,
               [_describe(model, related) for related in found])
         raise NotationError(
-          'not_found', 'unknown %s' % model._meta.verbose_name, ref.position,
+          'not_found', '%s "%s" does not exist' % (
+            model._meta.verbose_name, ref.label), ref.position,
           ref.label, [_describe(model, related) for related in candidates])
 
     def reference(self, model, related, scope=(), reserved=RESERVED):
@@ -2568,10 +2576,11 @@ class RecordImporter:
                             scopes, legacy)
         status = values.pop('variant_cover_status') or \
             DEFAULT_VARIANT_COVER_STATUS
+        # both errors are worded as the import of format 1.0 did
         if status not in VCS_Codes.__members__:
             self.errors.append(NotationError(
-              'invalid', 'unknown variant cover status',
-              'variant_cover_status', status, VCS_Codes.__members__))
+              'invalid', "variant_cover_status '%s' is invalid" % status,
+              'variant_cover_status', candidates=VCS_Codes.__members__))
         else:
             values['variant_cover_status'] = VCS_Codes[status]
         on_sale_date = values.pop('on_sale_date')
@@ -2580,8 +2589,8 @@ class RecordImporter:
               values['day_on_sale'] = on_sale_date_fields(on_sale_date)
         except ValueError:
             self.errors.append(NotationError(
-              'invalid', 'invalid on-sale date', 'on_sale_date',
-              on_sale_date))
+              'invalid', "on-sale_date '%s' is invalid" % on_sale_date,
+              'on_sale_date'))
         return values, multi, credits
 
     def story(self, values, legacy=False):

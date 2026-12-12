@@ -539,7 +539,8 @@ def _flat_with(user, story, column, value):
 @pytest.mark.django_db
 @pytest.mark.parametrize('column, value, message', [
     ('characters', 'Nobody', 'line 3, column characters, position 1: '
-                             'unknown character name detail'),
+                             'character name detail &quot;Nobody&quot; '
+                             'does not exist.'),
     ('characters', 'Ben Parker (Flashback; Cameo)',
      'line 3, column characters, position 22: unescaped reserved character'),
     ('characters', '#1 Fan {other}', 'candidates: #1 Fan {#hash} (XZZ, #'),
@@ -548,8 +549,9 @@ def _flat_with(user, story, column, value):
     ('credits', 'Jane Doe (inks)', 'missing credit type'),
     ('credits', 'Jane Doe {(writer)} (script)',
      'line 3, column credits, position 11: unescaped reserved character'),
-    ('credits', 'John Doe (script)', 'unknown creator name detail'),
-    ('type', 'comic', 'unknown story type'),
+    ('credits', 'John Doe (script)',
+     'creator name detail &quot;John Doe&quot; does not exist.'),
+    ('type', 'comic', 'story type &quot;comic&quot; does not exist.'),
     ('notes', 'dangling ^', 'line 3, column notes'),
     ('title_inferred', 'maybe', 'expected &quot;yes&quot;')])
 def test_import_is_all_or_nothing(importer, credited_story, column, value,
