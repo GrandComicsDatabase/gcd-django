@@ -589,3 +589,18 @@ def group_for_universe(group, universe):
                                         disambiguation=False)))
     else:
         return ''
+
+
+@register.filter
+def go_form_fields(query):
+    """
+    The (name, value) pairs of the query data `query` that the Go form of
+    gcd/bits/tw_pagination_bar.html keeps as hidden fields: every value of
+    each key but page and submit. Read here because in a template a query
+    key such as `lists` takes the place of the method of the same name.
+    The bar rendered without a request gives None: nothing to keep.
+    """
+    if not query:
+        return []
+    return [(key, value) for key, values in query.lists()
+            for value in values if key not in ('page', 'submit')]
