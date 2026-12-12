@@ -171,6 +171,21 @@ class Publisher(BasePublisher):
             'show_publisher',
             kwargs={'publisher_id': self.id})
 
+    def meta_description(self):
+        """
+        Return one sentence on the publisher for link previews and search
+        engines: country and years of publishing. It does not say comics,
+        as a publisher has no comics flag, only its series have one.
+        """
+        text = 'Publisher (%s)' % self.country
+        if self.year_began:
+            text += ' from %s' % _display_year(self.year_began,
+                                               self.year_began_uncertain)
+        if self.year_ended:
+            text += ' until %s' % _display_year(self.year_ended,
+                                                self.year_ended_uncertain)
+        return text + '.'
+
     ############################
     # TODO related to OI functionality, to be re-factored
 
