@@ -818,7 +818,7 @@ class StoryRevisionForm(KeywordBaseForm):
                                                characters_start]])
         field_list.append(Formset('characters_formset'))
         field_list.append(Field(fields[characters_start],
-                                template='oi/bits/uni_field.html'))
+                                template='oi/bits/characters_field.html'))
         field_list.append(Formset('groups_formset'))
         character_order_html = '<th></th><td>'
         if has_appearance_order:
