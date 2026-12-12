@@ -1,0 +1,119 @@
+{% comment %}
+  Editor of the chosen cover scan: its four corners trim and straighten it,
+  the rotate buttons turn the result. Used with
+  static/js/oi/image_editor.js, which the card's preview button opens when
+  the card has data-editor-title, and static/js/oi/cover_trim.js, which
+  does the image work in the browser. The stage and the loupe are SVG in
+  image pixels, sized by the script. The scripts are compressed like the
+  page's own, so that their URL changes with their content and no browser
+  runs a copy it kept from an older version.
+  Icons: Heroicons v2 (https://heroicons.com), Copyright (c) Tailwind Labs,
+  Inc., MIT License
+{% endcomment %}
+{% load static compress %}
+{% if BETA %}
+<dialog id="image_editor" aria-labelledby="image_editor_title"
+        class="hidden h-screen w-full flex-col rounded-xl border
+               border-gray-300 bg-white shadow-md"
+        data-shown="flex">
+  <div class="flex-none border-b border-gray-200 px-4 py-3">
+    <h2 id="image_editor_title" class="text-gray-900">Trim the cover</h2>
+    <p data-editor="status" class="text-gray-600" aria-live="polite"></p>
+  </div>
+  <div class="flex flex-1 flex-col gap-1 overflow-hidden sm:flex-row">
+    <div class="flex min-w-0 flex-1 flex-col overflow-hidden">
+      <div class="flex h-10 flex-none items-center bg-gray-50 px-3">
+        <p class="font-medium text-gray-900">Corners</p>
+      </div>
+      <div data-editor="stage"
+           class="relative min-w-0 flex-1 overflow-hidden bg-black">
+        <svg data-editor="view" class="absolute left-0" width="100%"
+             height="100%" xmlns="http://www.w3.org/2000/svg">
+          <g data-editor="cage">
+            <g id="image_editor_view">
+              <image data-editor="image" preserveAspectRatio="none"/>
+              <path data-editor="mask" fill-rule="evenodd" fill="#000"
+                    fill-opacity=".5"/>
+              <polygon data-editor="quad" fill="none" stroke="#000"
+                       stroke-opacity=".6" stroke-width="4"
+                       vector-effect="non-scaling-stroke"/>
+              <polygon data-editor="quad" fill="none" stroke="#3b82f6"
+                       stroke-width="2" vector-effect="non-scaling-stroke"/>
+            </g>
+            <g class="cursor-move" fill="#fff" stroke="#3b82f6"
+               stroke-width="2">
+              <circle data-editor="handle" tabindex="0" role="button"
+                      aria-label="Top left corner"
+                      vector-effect="non-scaling-stroke"/>
+              <circle data-editor="handle" tabindex="0" role="button"
+                      aria-label="Top right corner"
+                      vector-effect="non-scaling-stroke"/>
+              <circle data-editor="handle" tabindex="0" role="button"
+                      aria-label="Bottom right corner"
+                      vector-effect="non-scaling-stroke"/>
+              <circle data-editor="handle" tabindex="0" role="button"
+                      aria-label="Bottom left corner"
+                      vector-effect="non-scaling-stroke"/>
+            </g>
+          </g>
+        </svg>
+        <svg data-editor="loupe" aria-hidden="true"
+             class="pointer-events-none absolute hidden border-2
+                    border-gray-200 bg-black shadow-md"
+             width="128" height="128" xmlns="http://www.w3.org/2000/svg">
+          <use href="#image_editor_view"/>
+          <g stroke="#fff" stroke-width="1">
+            <line data-editor="cross" vector-effect="non-scaling-stroke"/>
+            <line data-editor="cross" vector-effect="non-scaling-stroke"/>
+          </g>
+        </svg>
+      </div>
+    </div>
+    <div class="flex min-w-0 flex-1 flex-col overflow-hidden">
+      <div role="group" aria-labelledby="image_editor_result"
+           class="flex h-10 flex-none items-center gap-2 bg-gray-50 px-3">
+        <p id="image_editor_result" class="font-medium text-gray-900">
+          Result
+        </p>
+        <button type="button" data-editor="left" aria-label="Rotate left"
+                title="Rotate left"
+                class="btn-blue-editing flex w-28 items-center
+                       justify-center gap-1">
+          <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24"
+               stroke-width="1.5" stroke="currentColor" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round"
+                  d="M9 15 3 9m0 0 6-6M3 9h12a6 6 0 0 1 0 12h-3"/>
+          </svg>
+          Left
+        </button>
+        <button type="button" data-editor="right" aria-label="Rotate right"
+                title="Rotate right"
+                class="btn-blue-editing flex w-28 items-center
+                       justify-center gap-1">
+          <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24"
+               stroke-width="1.5" stroke="currentColor" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round"
+                  d="m15 15 6-6m0 0-6-6m6 6H9a6 6 0 0 0 0 12h3"/>
+          </svg>
+          Right
+        </button>
+      </div>
+      <div class="flex min-w-0 flex-1 items-center justify-center
+                  overflow-hidden bg-black">
+        <canvas data-editor="result" role="img" aria-label="Trimmed cover"
+                class="max-w-full"></canvas>
+      </div>
+    </div>
+  </div>
+  <div class="flex flex-none justify-end border-t border-gray-200 px-4 py-2">
+    <button type="button" data-editor="exit"
+            class="btn-blue-editing w-28">Exit</button>
+    <button type="button" data-editor="apply" autofocus
+            class="btn-blue-editing w-28">Trim</button>
+  </div>
+</dialog>
+{% compress js %}
+  <script src="{% static 'js/oi/cover_trim.js' %}"></script>
+  <script src="{% static 'js/oi/image_editor.js' %}"></script>
+{% endcompress %}
+{% endif %}
