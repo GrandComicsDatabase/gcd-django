@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 import csv
+import html
 import io
 import json
 from collections import Counter
@@ -1273,3 +1274,195 @@ def test_import_for_an_issue_not_in_the_change(importer, any_added_issue,
 
     with pytest.raises(Http404):
         view(request, any_added_issue.id, changeset.id)
+
+
+def _page_text(response):
+    """The text of the error page as the indexer reads it, unescaped."""
+    return html.unescape(_error_text(response))
+
+
+@pytest.mark.django_db
+def test_two_errors_of_one_upload_are_one_sentence_each(importer,
+                                                        credited_story):
+    """
+    Two wrong values of one upload are two sentences on the error page, in
+    the order of the file, one space between them, never '.;' or '.,'.
+    """
+    # the form of the sentence is the one of beta, 'does not exist.'
+    rows = _load(_export(importer, credited_story.issue.id, 'tsv'), 'tsv')
+    header, issue_row, sequence = rows[0], rows[1], rows[2]
+    other = list(sequence)
+    sequence[header.index('type')] = 'no such type'
+    other[header.index('type')] = 'no other type'
+    issue_row[header.index('notes')] = 'changed by the import'
+    content = '\r\n'.join('\t'.join(row) for row in
+                          [header, issue_row, sequence, other]) + '\r\n'
+
+    response, issue_revision = _import_into_new_changeset(
+      importer, credited_story.issue, content.encode('utf-8'), 'tsv')
+
+    text = _page_text(response)
+    first = 'story type "no such type" does not exist.'
+    second = 'story type "no other type" does not exist.'
+    assert first in text and second in text
+    end = text.index(first) + len(first)
+    assert end < text.index(second)
+    assert text[end] == ' ' and text[end + 1] != ' '
+    assert '.;' not in text and '.,' not in text
+    assert not issue_revision.changeset.storyrevisions.exists()
+    issue_revision.refresh_from_db()
+    assert issue_revision.notes != 'changed by the import'
+
+
+# the fields of an issue and of a sequence of format 1.0, as GCD read
+# them from JSON and YAML files before format 2.0
+ISSUE_KEYS_1_0 = ['number', 'volume', 'indicia_publisher', 'brand_emblem',
+                  'publication_date', 'key_date', 'indicia_frequency',
+                  'price', 'page_count', 'editing', 'isbn', 'notes',
+                  'barcode', 'on_sale_date', 'title', 'indicia_printer',
+                  'rating', 'reprint_notes', 'keywords']
+SEQUENCE_KEYS_1_0 = ['title', 'type', 'feature', 'page_count', 'script',
+                     'pencils', 'inks', 'colors', 'letters', 'editing',
+                     'genre', 'characters', 'job_number', 'reprint_notes',
+                     'synopsis', 'notes', 'keywords', 'first_line']
+
+
+@pytest.mark.django_db
+def test_a_variant_with_two_sequences_is_refused(importer, credited_story):
+    """
+    A variant of a YAML file of format 1.0 with two cover sequences is
+    refused, as GCD said before, and no issue is added.
+    """
+    issue = credited_story.issue
+    variant = dict(zip(ISSUE_KEYS_1_0, [issue.number] + LEGACY_ISSUE[1:]))
+    variant.update({'variant_name': 'Sketch Cover',
+                    'variant_cover_status': 'artwork difference'})
+    cover = dict(zip(SEQUENCE_KEYS_1_0, LEGACY_STORIES[1] + [''] * 8))
+    variant['story_set'] = [cover, dict(cover)]
+    content = yaml.safe_dump({'issue_set': [variant]}).encode()
+
+    response = import_export.import_issues_to_series(
+      _request(importer, 'post', {
+        'file': SimpleUploadedFile('issues.yaml', content), 'yaml': '1'}),
+      issue.series.id)
+
+    assert 'error' in response['Location']
+    assert 'has more than one story.' in _page_text(response)
+    assert not Changeset.objects.filter(
+      change_type=CTYPES['issue_add'], indexer=importer).exists()
+
+
+@pytest.mark.django_db
+def test_an_invalid_variant_cover_status_is_quoted_as_today(importer,
+                                                            credited_story):
+    """
+    A variant row of 21 cells with a cover status which does not exist is
+    quoted as GCD did before, the status in capitals with underscores; no
+    issue is added.
+    """
+    issue = credited_story.issue
+    variant = [issue.number] + LEGACY_ISSUE[1:] + ['Sketch Cover',
+                                                   'sometimes different']
+    assert len(variant) == 21
+
+    response = _import_rows_to_series(importer, issue.series, [variant])
+
+    assert 'error' in response['Location']
+    # the wording of beta; the end of the sentence, '.' or the
+    # candidates, is recorded as contested
+    assert "variant_cover_status 'SOMETIMES_DIFFERENT' is invalid" in \
+        _page_text(response)
+    assert not Changeset.objects.filter(
+      change_type=CTYPES['issue_add'], indexer=importer).exists()
+
+
+@pytest.mark.django_db
+def test_a_variant_cover_typed_with_capitals_is_read_as_today(
+      importer, credited_story):
+    """
+    The cover row after a variant is read whatever the case of its type,
+    as GCD did before: 'Cover' is the cover of the variant.
+    """
+    issue = credited_story.issue
+    variant = [issue.number] + LEGACY_ISSUE[1:] + ['Sketch Cover',
+                                                   'artwork difference']
+    cover = list(LEGACY_STORIES[1])
+    cover[1] = 'Cover'
+
+    response = _import_rows_to_series(importer, issue.series,
+                                      [variant, cover])
+
+    assert 'error' not in response['Location'], _page_text(response)
+    sketch = Changeset.objects.get(change_type=CTYPES['issue_add'],
+                                   indexer=importer).issuerevisions.get()
+    assert sketch.variant_name == 'Sketch Cover'
+    story_revision, = sketch.changeset.storyrevisions.all()
+    assert story_revision.type.name == 'cover'
+
+
+@pytest.mark.django_db
+def test_the_download_of_today_has_the_fields_of_indexing_offline(
+      importer, story_with_characters, client):
+    """
+    The (TSV) download of today has the 19 fields of an issue line of
+    Indexing Offline, the age guidelines the 17th, and the 18 fields of a
+    sequence line, the first line the last.
+    """
+    issue = story_with_characters.issue
+    assert issue.series.has_rating
+    Issue.objects.filter(id=issue.id).update(rating='All Ages',
+                                             no_rating=False)
+    Story.objects.filter(id=story_with_characters.id).update(
+      first_line='It was a dark night.')
+    client.force_login(importer)
+
+    response = client.get(reverse('export_issue', args=[issue.id]))
+
+    assert response.status_code == 200
+    lines = response.content.decode('utf-8').split('\r\n')
+    issue_line = lines[0].split('\t')
+    sequence_line = lines[1].split('\t')
+    assert len(issue_line) == 19
+    assert issue_line[16] == 'All Ages'
+    assert len(sequence_line) == 18
+    assert sequence_line[17] == 'It was a dark night.'
+
+
+# the media types of the four formats: RFC 4180, the IANA registration of
+# text/tab-separated-values, RFC 8259 and RFC 9512
+MEDIA_TYPES = {'csv': 'text/csv', 'tsv': 'text/tab-separated-values',
+               'json': 'application/json', 'yaml': 'application/yaml'}
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('file_format', FORMATS)
+@pytest.mark.parametrize('revision', [False, True])
+def test_the_format_2_0_files_keep_accents_and_their_type(
+      importer, credited_story, client, file_format, revision):
+    """
+    The files of format 2.0, of the issue and of its preview, keep an
+    accented title as written, in UTF-8 and without escapes, and are sent
+    with the media type of their format and the charset utf-8.
+    """
+    title = "Citt\u00e0 d'estate, n\u00b0 1 \u00e8 l\u00ec"
+    issue = credited_story.issue
+    assert issue.series.has_issue_title
+    Issue.objects.filter(id=issue.id).update(title=title, no_title=False)
+    issue = Issue.objects.get(id=issue.id)
+    view_name, object_id = 'export_issue_record_', issue.id
+    if revision:
+        changeset = Changeset.objects.create(
+          indexer=importer, state=states.OPEN, change_type=CTYPES['issue'])
+        view_name = 'export_issue_revision_record_'
+        object_id = IssueRevision.clone(issue, changeset).id
+    client.force_login(importer)
+
+    response = client.get(reverse(view_name + file_format,
+                                  args=[object_id]))
+
+    assert response.status_code == 200
+    assert response['Content-Type'].replace(' ', '').lower() == \
+        MEDIA_TYPES[file_format] + ';charset=utf-8'
+    text = response.content.decode('utf-8')
+    assert title in text
+    assert '\\u' not in text and '\\x' not in text
