@@ -598,3 +598,97 @@ def test_number_field_opens_the_decimal_keypad(workbench):
 
     assert field.attrs.get('type') == 'text'
     assert field.attrs.get('inputmode') == 'decimal'
+
+
+def _place(element, order):
+    """The place of element in order, a list of elements of the page.
+
+    Compared by identity: two elements with the same tag and attributes
+    are different places.
+    """
+    places = [place for place, found in enumerate(order)
+              if found is element]
+    assert len(places) == 1
+    return places[0]
+
+
+def _only(found, name):
+    """The one element of found; fails, naming it, if there are more."""
+    assert len(found) == 1, 'not exactly one %s' % name
+    return found[0]
+
+
+def test_number_comes_before_the_up_and_down_buttons(workbench):
+    """In the row: handle, number, up, down, then Edit.
+
+    The drawing, mockup-changeset.html lines 187-190: the handle, the
+    sequence number field, Move up, Move down, in this order in the
+    first cell; lines 192-193: Edit in the cell after. User's prompt,
+    point 2: "Accanto al numero aggiungi due pulsanti su/giu'"; point
+    6: Edit and the menu "restano all'inizio della riga". Only the
+    order among them is checked.
+    """
+    changeset, issue, story, user = workbench
+    tree, cell = _first_cell(_page(changeset, user), story)
+    order = cell.find_all(lambda e: True)
+
+    handle = _only(cell.find_all(lambda e: 'data-handle' in e.attrs),
+                   'handle')
+    number = _only(cell.find_all(
+        lambda e: e.tag == 'input' and 'data-sequence' in e.attrs),
+        'number field')
+    up = _only(cell.find_all(
+        lambda e: e.tag == 'button' and e.attrs.get('data-step') == '-1'),
+        'up button')
+    down = _only(cell.find_all(
+        lambda e: e.tag == 'button' and e.attrs.get('data-step') == '1'),
+        'down button')
+
+    places = [_place(element, order)
+              for element in [handle, number, up, down]]
+    assert places == sorted(places), \
+        'handle, number, up and down are not in this order'
+
+    # Edit stays after the buttons, in the whole row
+    row = _only(tree.root.find_all(
+        lambda e: e.tag == 'tr'
+        and e.attrs.get('data-row') == str(story.id)), 'row')
+    row_order = row.find_all(lambda e: True)
+    edit_url = reverse('edit_revision', kwargs={'model_name': 'story',
+                                                'id': story.id})
+    edits = row.find_all(
+        lambda e: e.tag == 'a' and e.attrs.get('href') == edit_url)
+    assert edits, 'no Edit link in the row'
+    assert _place(edits[0], row_order) > _place(down, row_order)
+
+
+def test_reorder_button_sits_between_copy_and_reprint_links(workbench):
+    """Copy, Reorder, the reprint links, Add Reprint, in this order.
+
+    User's prompt, point 8: "Copy Sequences, Reorder Issue Sequences,
+    Edit Issue & Sequence Reprint Links, Add Reprint"; the drawing,
+    mockup-changeset.html lines 130-133; the classic page on beta,
+    templates/oi/edit/issue_changeset.html: Copy, then Reorder, then
+    the reprint links. Only the order among them is checked, not
+    whether the buttons are above or below the table.
+    """
+    changeset, issue, story, user = workbench
+    StoryRevision.clone_revision(story, changeset, issue)
+    assert issue.can_add_reprints()
+    page = _page(changeset, user)
+
+    marks = [
+        ('Copy Sequences', 'name="copy"'),
+        ('Reorder Issue Sequences', reverse('reorder_stories', kwargs={
+            'issue_id': issue.source.id, 'changeset_id': changeset.id})),
+        ('Edit Issue & Sequence Reprint Links',
+         reverse('list_issue_reprints', kwargs={'id': issue.id})),
+        ('Add Reprint', reverse('add_issue_reprint', kwargs={
+            'issue_id': issue.id, 'changeset_id': changeset.id})),
+    ]
+    for name, mark in marks:
+        assert page.count(mark) == 1, 'not exactly one %s' % name
+
+    places = [page.index(mark) for name, mark in marks]
+    assert places == sorted(places), \
+        'Copy, Reorder, reprint links and Add Reprint not in this order'
