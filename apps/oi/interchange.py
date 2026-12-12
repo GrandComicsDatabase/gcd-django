@@ -2219,7 +2219,9 @@ class RecordDecoder:
             return [_located(ref, path) for ref in self._refs(value)]
         if name in SINGLE_REFS:
             if not value:
-                return None
+                # the type of a sequence is required: an empty name, which
+                # is not found and reported at its place
+                return Ref('', position=path) if name == 'type' else None
             return _located(parse_ref(tokens_of(value), 0,
                                       reserved=REF_RESERVED), path)
         if name == 'page_count':
@@ -2601,12 +2603,8 @@ class RecordImporter:
         """
         values = dict(values)
         credits = self._credits(values.pop('credits'))
-        if values['type'] is None:
-            self.errors.append(NotationError('invalid', 'missing type',
-                                             'type'))
-        else:
-            values['type'] = self._resolve('type', values['type'],
-                                           legacy=legacy)
+        values['type'] = self._resolve('type', values['type'],
+                                       legacy=legacy)
         multi = self._multi(values, ['feature_object', 'feature_name',
                                      'story_arc', 'universe'],
                             story_scopes(values['type']))
