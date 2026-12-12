@@ -1,0 +1,426 @@
+# -*- coding: utf-8 -*-
+"""Tests of the page of a numbering across Series Bonds.
+
+Series.numbering_issues follows the Series Bonds whose numbering
+continues (types 1 to 5) from the first issue of a series; the page
+series/<id>/numbering/ lists those issues and is linked from the
+Tracking box of the series page.
+"""
+
+import csv
+
+import pytest
+from django.contrib.auth.models import User
+from django.db import connection, reset_queries
+from django.test.utils import CaptureQueriesContext
+from django.urls import reverse
+
+from apps.gcd.models import Issue, Publisher, Series, SeriesBond, \
+                            SeriesBondType
+from apps.gcd.templatetags.display import show_series_tracking
+from apps.stddata.models import Country, Language
+
+MINOR, MAJOR, PUBLISHER, SUBNUMBERING, MERGE_NUMBERING = 1, 2, 3, 4, 5
+MERGE, REBOOT = 6, 7
+
+
+@pytest.fixture
+def make_series(db):
+    """Return a function that adds a series with the given issues."""
+    # the fixture of the bond types stops at merge
+    SeriesBondType.objects.get_or_create(
+        id=REBOOT, defaults={'name': 'reboot', 'description': 'Reboot'})
+    country = Country.objects.get_or_create(
+        id=913, defaults={'code': 'r3', 'name': 'Testland N'})[0]
+    language = Language.objects.get_or_create(
+        id=913, defaults={'code': 'r3', 'name': 'Testish N'})[0]
+    publisher = Publisher.objects.create(name='Numbering Publisher',
+                                         country=country, year_began=1990)
+
+    def make(name, numbers):
+        series = Series.objects.create(
+            name=name, sort_name=name, year_began=1990, country=country,
+            language=language, publisher=publisher,
+            is_comics_publication=True, has_gallery=False,
+            publication_dates='1990')
+        for sort_code, number in enumerate(numbers):
+            Issue.objects.create(number=number, series=series,
+                                 sort_code=sort_code,
+                                 key_date='1990-%02d-00' % (sort_code + 1),
+                                 publication_date='1990')
+        series.set_first_last_issues()
+        return series
+    return make
+
+
+def _issue(series, number):
+    """Return the issue of the series with that number."""
+    return series.issue_set.get(number=number)
+
+
+def _bond(origin, target, bond_type, origin_issue=None, target_issue=None,
+          notes=''):
+    """Add a Series Bond of the type, with the issues named by number."""
+    return SeriesBond.objects.create(
+        origin=origin, target=target, bond_type_id=bond_type, notes=notes,
+        origin_issue=origin_issue and _issue(origin, origin_issue),
+        target_issue=target_issue and _issue(target, target_issue))
+
+
+def _rows(series):
+    """Return the numbering of the series as 'series name number' rows."""
+    return ['%s %s' % (issue.series.name, issue.number)
+            for issue in series.numbering_issues()]
+
+
+def test_types_one_to_five_are_followed(make_series):
+    """Each numbering type leads to the next series, from its end."""
+    names = ['A', 'B', 'C', 'D', 'E', 'F']
+    chain = [make_series(name, ['%s1' % name, '%s2' % name])
+             for name in names]
+    for origin, target, bond_type in zip(
+      chain, chain[1:],
+      (MINOR, MAJOR, PUBLISHER, MERGE_NUMBERING, SUBNUMBERING)):
+        _bond(origin, target, bond_type)
+
+    assert _rows(chain[0]) == ['%s %s%d' % (name, name, number)
+                               for name in names for number in (1, 2)]
+    # from a series in the middle the numbering goes on, not back
+    assert _rows(chain[3]) == ['%s %s%d' % (name, name, number)
+                               for name in names[3:] for number in (1, 2)]
+
+
+@pytest.mark.parametrize('bond_type', (MERGE, REBOOT))
+def test_merge_and_reboot_are_not_followed(make_series, bond_type):
+    """A merge or a reboot does not continue the numbering."""
+    first = make_series('A', ['1', '2'])
+    second = make_series('B', ['1'])
+    _bond(first, second, bond_type)
+
+    assert _rows(first) == ['A 1', 'A 2']
+
+
+def test_bond_from_an_issue_in_the_middle(make_series):
+    """The stretch ends with the issue the bond leaves from."""
+    first = make_series('A', ['1', '2', '3', '4'])
+    second = make_series('B', ['3', '4'])
+    _bond(first, second, MINOR, origin_issue='2')
+
+    assert _rows(first) == ['A 1', 'A 2', 'B 3', 'B 4']
+
+
+def test_bond_to_an_issue_in_the_middle(make_series):
+    """A numbering bond to a later issue starts the stretch there."""
+    first = make_series('A', ['1', '2'])
+    second = make_series('B', ['1', '2', '3', '4'])
+    _bond(first, second, PUBLISHER, target_issue='3')
+
+    assert _rows(first) == ['A 1', 'A 2', 'B 3', 'B 4']
+
+
+def test_page_series_does_not_stop_at_an_arrival(make_series):
+    """T1: a bond arriving in the page series does not end it."""
+    series = make_series('S', ['1', '2', '3', '4', '5'])
+    other = make_series('X', ['1'])
+    _bond(other, series, PUBLISHER, target_issue='3')
+
+    assert _rows(series) == ['S 1', 'S 2', 'S 3', 'S 4', 'S 5']
+
+
+def test_numbering_bond_ends_the_stretch(make_series):
+    """T2: the stretch ends with the issue a numbering bond leaves."""
+    series = make_series('S', ['1', '2', '3', '4', '5'])
+    target = make_series('T', ['1', '2', '3', '4', '5'])
+    bond = _bond(series, target, MINOR, origin_issue='3', target_issue='4')
+
+    issues = series.numbering_issues()
+
+    assert _rows(series) == ['S 1', 'S 2', 'S 3', 'T 4', 'T 5']
+    assert issues[3].numbering_bond == bond
+    # S 4 and S 5 come only with a bond back to S 4
+    _bond(target, series, MINOR, target_issue='4')
+    assert _rows(series) == ['S 1', 'S 2', 'S 3', 'T 4', 'T 5', 'S 4',
+                             'S 5']
+
+
+def test_reached_stretch_does_not_stop_at_an_arrival(make_series):
+    """T3: a stretch reached by a numbering bond runs to the end."""
+    first = make_series('A', ['1'])
+    target = make_series('T', ['5', '6', '7', '8', '9'])
+    other = make_series('X', ['1'])
+    _bond(first, target, PUBLISHER, target_issue='6')
+    _bond(other, target, SUBNUMBERING, target_issue='8')
+
+    assert _rows(first) == ['A 1', 'T 6', 'T 7', 'T 8', 'T 9']
+
+
+@pytest.mark.parametrize('reached', (False, True))
+def test_subnumbering_bonds_leaving_follow_the_stretch(make_series,
+                                                       reached):
+    """
+    T4: subnumbering bonds leaving a stretch do not end it; they are
+    followed after it, also when a numbering bond reached the stretch.
+    """
+    before = make_series('R', ['1'])
+    series = make_series('S', ['1', '2', '3', '4', '5'])
+    first_branch = make_series('U', ['3', '4'])
+    second_branch = make_series('V', ['1'])
+    _bond(before, series, PUBLISHER)
+    to_u = _bond(series, first_branch, SUBNUMBERING, origin_issue='2',
+                 target_issue='3')
+    to_v = _bond(series, second_branch, SUBNUMBERING, origin_issue='4')
+
+    issues = (before if reached else series).numbering_issues()
+
+    rows = ['S 1', 'S 2', 'S 3', 'S 4', 'S 5', 'U 3', 'U 4', 'V 1']
+    if reached:
+        rows.insert(0, 'R 1')
+    assert ['%s %s' % (issue.series.name, issue.number)
+            for issue in issues] == rows
+    assert issues[-3].numbering_bond == to_u
+    assert issues[-1].numbering_bond == to_v
+
+
+def test_subnumbering_at_the_first_issue_ends_at_a_bond(make_series):
+    """T5: subnumbering from the first issue ends where a bond leaves."""
+    first = make_series('A', ['1'])
+    reached = make_series('U', ['1', '2', '3'])
+    after = make_series('W', ['1'])
+    _bond(first, reached, SUBNUMBERING)
+    _bond(reached, after, SUBNUMBERING, origin_issue='2')
+
+    assert _rows(first) == ['A 1', 'U 1', 'U 2', 'W 1']
+
+
+def test_subnumbering_at_the_first_issue_ends_at_an_arrival(make_series):
+    """T6: subnumbering from the first issue ends before an arrival."""
+    first = make_series('A', ['1'])
+    reached = make_series('U', ['1', '2', '3'])
+    other = make_series('X', ['1'])
+    after = make_series('Y', ['1'])
+    _bond(first, reached, SUBNUMBERING)
+    _bond(other, reached, PUBLISHER, target_issue='2')
+    # not reached: it leaves from the last issue of U
+    _bond(reached, after, MINOR)
+
+    assert _rows(first) == ['A 1', 'U 1']
+
+
+def test_subnumbering_in_the_middle_gives_one_issue(make_series):
+    """
+    T7: a subnumbering bond to a later issue gives that issue only, then
+    the bonds leaving from it.
+    """
+    first = make_series('A', ['1'])
+    container = make_series('C', ['1', '2', '3', '4', '5'])
+    after = make_series('D', ['1'])
+    later = make_series('E', ['1'])
+    _bond(first, container, SUBNUMBERING, target_issue='3')
+    _bond(container, after, PUBLISHER, origin_issue='3')
+    _bond(container, later, SUBNUMBERING, origin_issue='5')
+
+    assert _rows(first) == ['A 1', 'C 3', 'D 1']
+
+
+@pytest.mark.parametrize('named', ('other series', 'variant'))
+def test_issue_not_of_the_series_counts_as_not_named(make_series, named):
+    """T8: a bond naming an issue not of its series leaves from the end."""
+    first = make_series('A', ['1', '2', '3'])
+    second = make_series('B', ['1'])
+    if named == 'variant':
+        origin_issue = Issue.objects.create(
+            number='1', series=first, sort_code=10,
+            variant_of=_issue(first, '1'), variant_name='Variant')
+    else:
+        origin_issue = _issue(second, '1')
+    SeriesBond.objects.create(origin=first, target=second,
+                              bond_type_id=MINOR, origin_issue=origin_issue)
+
+    assert _rows(first) == ['A 1', 'A 2', 'A 3', 'B 1']
+
+
+def test_subnumbering_to_the_first_issue_continues(make_series):
+    """A subnumbering bond to the first issue gives its whole series."""
+    first = make_series('A', ['1'])
+    second = make_series('B', ['1 (2)', '2 (3)'])
+    _bond(first, second, SUBNUMBERING, target_issue='1 (2)')
+
+    assert _rows(first) == ['A 1', 'B 1 (2)', 'B 2 (3)']
+
+
+def test_every_bond_leaving_the_same_issue_is_followed(make_series):
+    """T9: bonds leaving the same issue are followed by id."""
+    first = make_series('A', ['1'])
+    second = make_series('B', ['2'])
+    third = make_series('C', ['2'])
+    _bond(first, second, SUBNUMBERING)
+    _bond(first, third, SUBNUMBERING)
+
+    assert _rows(first) == ['A 1', 'B 2', 'C 2']
+
+
+def test_loop_lists_each_issue_once(make_series):
+    """T10: bonds that lead back to a series already listed end there."""
+    first = make_series('A', ['1', '2'])
+    second = make_series('B', ['3'])
+    _bond(first, second, MINOR)
+    _bond(second, first, MINOR)
+
+    assert _rows(first) == ['A 1', 'A 2', 'B 3']
+    assert _rows(second) == ['B 3', 'A 1', 'A 2']
+
+
+def test_series_without_issues_leads_on(make_series):
+    """A series without base issues gives none; its bonds are followed."""
+    first = make_series('A', ['1'])
+    empty = make_series('E', [])
+    second = make_series('B', ['1', '2'])
+    _bond(first, empty, MINOR)
+    reached = _bond(empty, second, MINOR, target_issue='2')
+
+    rows = empty.numbering_issues()
+
+    assert _rows(empty) == ['B 2']
+    assert rows[0].numbering_bond == reached
+    assert _rows(first) == ['A 1', 'B 2']
+
+
+def test_variants_and_deleted_issues_are_not_listed(make_series):
+    """Only base issues are listed."""
+    first = make_series('A', ['1'])
+    second = make_series('B', ['1', '2', '3'])
+    _bond(first, second, PUBLISHER, target_issue='2')
+    base = _issue(second, '2')
+    Issue.objects.create(number='2', series=second, sort_code=10,
+                         variant_of=base, variant_name='Variant')
+    Issue.objects.filter(series=second, number='3').update(deleted=True)
+
+    rows = first.numbering_issues()
+
+    assert [issue.id for issue in rows] == [_issue(first, '1').id, base.id]
+
+
+def test_tracking_box_is_unchanged(make_series):
+    """The Tracking box keeps its lines for each kind of bond."""
+    series = make_series('S', ['1', '2', '3'])
+    before = make_series('X', ['1'])
+    after = make_series('Y', ['1'])
+    merged = make_series('Z', ['1'])
+    rebooted = make_series('W', ['1', '2'])
+    _bond(before, series, MINOR, notes='First & <b>')
+    _bond(series, after, SUBNUMBERING, origin_issue='2', target_issue='1')
+    _bond(series, merged, MERGE)
+    _bond(series, rebooted, REBOOT)
+    blank = '<dl></dl>'
+
+    assert show_series_tracking(series) == ''.join([
+      '<li> numbering continues from %s' % before.full_name_with_link(),
+      '<dl class="bond_notes"><dt>Note:</dt>'
+      '<dd>First &amp; &lt;b&gt;</dd></dl>',
+      '<li> subnumbering continues after #2 with %s'
+      % _issue(after, '1').full_name_with_link(), blank,
+      '<li> merges into %s' % merged.full_name_with_link(), blank,
+      '<li> reboots in %s' % rebooted.full_name_with_link(), blank])
+
+
+def test_page_lists_the_numbering(client, make_series):
+    """The page shows each issue as written, after the bond to it."""
+    first = make_series('Albo', ['1', '2'])
+    second = make_series('Nuova Serie', ['1 (3)', '2 (4)'])
+    _bond(first, second, SUBNUMBERING, target_issue='1 (3)',
+          notes='Collana n. 3')
+
+    response = client.get(reverse('series_numbering',
+                                  kwargs={'series_id': first.id}))
+
+    assert response.status_code == 200
+    page = response.content.decode()
+    assert 'Issues along the Series Bonds from Albo' in page
+    left, arrived = _issue(first, '2'), _issue(second, '1 (3)')
+    line = ('subnumbering continues with %s<dl class="bond_notes">'
+            '<dt>Note:</dt><dd>Collana n. 3</dd></dl>'
+            % arrived.full_name_with_link())
+    links = ['<a href="%s">%s</a>' % (issue.get_absolute_url(), issue.number)
+             for issue in (left, arrived)]
+    # the line of the bond stands between the issues it joins
+    assert page.find(links[0]) < page.find(line) < page.find(links[1])
+    assert page.count('subnumbering continues') == 1
+
+
+def test_page_of_a_missing_series(db, client):
+    """A series that does not exist gives a 404."""
+    response = client.get(reverse('series_numbering',
+                                  kwargs={'series_id': 999999999}))
+
+    assert response.status_code == 404
+
+
+def test_export_of_the_page(client, make_series):
+    """The shown rows export; the raw export is refused, not an error."""
+    first = make_series('A', ['1'])
+    second = make_series('B', ['2'])
+    _bond(first, second, MINOR)
+    url = reverse('series_numbering', kwargs={'series_id': first.id})
+    client.force_login(User.objects.create_user('numbering_exporter'))
+
+    shown = client.get(url, {'_export': 'csv'})
+    raw = client.get(url, {'_export': 'db_csv'})
+
+    assert shown.status_code == 200
+    # a header and the two issues, each number as entered
+    exported = list(csv.reader(shown.content.decode().splitlines()))
+    issue = exported[0].index('Issue')
+    assert [row[issue] for row in exported[1:]] == ['1', '2']
+    assert raw.status_code == 200
+    assert 'There is no raw export for these objects.' in \
+        raw.content.decode()
+
+
+def test_tracking_links_to_the_page(client, make_series):
+    """Only a series whose numbering continues links to the page."""
+    first = make_series('A', ['1'])
+    second = make_series('B', ['2'])
+    third = make_series('C', ['1'])
+    _bond(first, second, MINOR)
+    _bond(second, third, REBOOT)
+    url = reverse('series_numbering', kwargs={'series_id': first.id})
+
+    page = client.get(first.get_absolute_url()).content.decode()
+
+    assert 'href="%s"' % url in page
+    assert client.get(url).status_code == 200
+    # the target of the bond, with a reboot only, has no link
+    page = client.get(second.get_absolute_url()).content.decode()
+    assert 'Tracking' in page
+    assert 'numbering/' not in page
+
+
+def _page_queries(client, series):
+    """Return the number of queries of the page of the numbering."""
+    url = reverse('series_numbering', kwargs={'series_id': series.id})
+    # the log holds a limited number of queries: start it empty
+    reset_queries()
+    with CaptureQueriesContext(connection) as context:
+        response = client.get(url)
+    assert response.status_code == 200
+    return len(context.captured_queries)
+
+
+def test_queries_do_not_grow_with_the_chain(client, make_series):
+    """A chain of 6 series and 30 issues runs the queries of 2 and 2."""
+    short = [make_series('S%d' % index, ['1']) for index in range(2)]
+    _bond(short[0], short[1], MINOR)
+    long = [make_series('L%d' % index, [str(n) for n in range(5)])
+            for index in range(6)]
+    for origin, target, bond_type in zip(
+      long, long[1:],
+      (MINOR, MAJOR, PUBLISHER, SUBNUMBERING, MERGE_NUMBERING)):
+        _bond(origin, target, bond_type)
+    # the first page also fills the caches of the site
+    _page_queries(client, short[0])
+
+    short_queries = _page_queries(client, short[0])
+    long_queries = _page_queries(client, long[0])
+
+    assert len(long[0].numbering_issues()) == 30
+    assert long_queries == short_queries

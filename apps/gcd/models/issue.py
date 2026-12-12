@@ -1341,3 +1341,39 @@ class SeriesIndexStatusTable(tables.Table):
 
     render_comic_pages = render_ad_pages = render_indexed_pages
     value_comic_pages = value_ad_pages = value_indexed_pages
+
+
+class SeriesNumberingIssueTable(tables.Table):
+    """
+    The issues of a numbering across Series Bonds, on the page of the
+    numbering (series_numbering), in the order Series.numbering_issues
+    gives: the rows cannot be sorted.
+    """
+    series = tables.Column(verbose_name='Series')
+    issue = tables.Column(accessor='number', verbose_name='Issue')
+    title = tables.Column(verbose_name='Title')
+    publication_date = tables.Column(verbose_name='Publication Date')
+
+    class Meta:
+        model = Issue
+        fields = ('series', 'issue', 'title', 'publication_date')
+        orderable = False
+
+    def render_series(self, record):
+        return record.series.full_name_with_link()
+
+    def value_series(self, record):
+        return record.series.full_name()
+
+    def render_issue(self, record):
+        from apps.gcd.templatetags.display import absolute_url
+        return absolute_url(record, descriptor=esc(self.value_issue(record)))
+
+    def value_issue(self, record):
+        """The issue number as entered, for the export of the table."""
+        return record.number
+
+    def render_title(self, record, value, column):
+        if record.series.has_issue_title:
+            return value
+        return column.default
