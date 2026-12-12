@@ -453,12 +453,14 @@ def _call(name, *args):
     (2, 6, -1, False, True),
     (2, 6, 1, False, True),
     # six rows, the first is the cover: it stays first, so the cover
-    # cannot go up and the row after it cannot take its place
+    # cannot go up nor down and the row after it cannot take its place
     (0, 6, -1, True, False),
     (1, 6, -1, True, False),
     (2, 6, -1, True, True),
-    (0, 6, 1, True, True),
+    (0, 6, 1, True, False),
     (5, 6, 1, True, False),
+    # the cover alone: it can go nowhere
+    (0, 1, 1, True, False),
     # one row: it can go nowhere
     (0, 1, -1, False, False),
     (0, 1, 1, False, False),
@@ -692,3 +694,63 @@ def test_reorder_button_sits_between_copy_and_reprint_links(workbench):
     places = [page.index(mark) for name, mark in marks]
     assert places == sorted(places), \
         'Copy, Reorder, reprint links and Add Reprint not in this order'
+
+
+def _menu_toggle(cell):
+    """The button of the first cell that opens the menu of the row."""
+    return _only(cell.find_all(
+        lambda e: e.tag == 'button' and 'data-menu-toggle' in e.attrs),
+        'menu button')
+
+
+def _shown_text(toggle):
+    """The text of the menu button without its "M" mark, no spaces."""
+    def text(element):
+        if 'data-migration-needed' in element.attrs:
+            return ''
+        return ''.join(child if isinstance(child, str) else text(child)
+                       for child in element.children)
+    return re.sub(r'\s', '', html.unescape(text(toggle)))
+
+
+def test_menu_button_shows_the_mark_and_keeps_its_name(workbench):
+    """The menu button shows U+22EF, its name for screen readers stays.
+
+    User's prompt, point 6: "il menu e' un pulsante" U+22EF "che si apre
+    al click o al tap"; the drawing, line 194. The review of the
+    buttons, point 1(a): the mark lets the first cell fit on one line,
+    and the label "Sequence actions" stays for screen readers.
+    """
+    changeset, issue, story, user = workbench
+    for field in ('script', 'pencils', 'inks', 'colors', 'letters',
+                  'editing'):
+        setattr(story, field, '')
+    story.save()
+    tree, cell = _first_cell(_page(changeset, user), story)
+    toggle = _menu_toggle(cell)
+
+    assert _shown_text(toggle) == '\u22ef'
+    assert toggle.attrs.get('aria-label') == 'Sequence actions'
+    assert not toggle.find_all(
+        lambda e: 'data-migration-needed' in e.attrs)
+
+
+def test_menu_button_keeps_the_mark_of_credits_to_migrate(workbench):
+    """A row with credits to migrate keeps its "M" on the menu button.
+
+    The "M" says that the row has credits in text to migrate, and the
+    name for screen readers says it too; the mark U+22EF of point 6 of
+    the user's prompt only takes the place of the word "Actions".
+    """
+    changeset, issue, story, user = workbench
+    story.script = 'Some Writer'
+    story.save()
+    tree, cell = _first_cell(_page(changeset, user), story)
+    toggle = _menu_toggle(cell)
+
+    marks = toggle.find_all(lambda e: 'data-migration-needed' in e.attrs)
+    assert len(marks) == 1
+    assert marks[0].text().strip() == 'M'
+    assert _shown_text(toggle) == '\u22ef'
+    assert toggle.attrs.get('aria-label') == \
+        'Sequence actions: credits to migrate'
