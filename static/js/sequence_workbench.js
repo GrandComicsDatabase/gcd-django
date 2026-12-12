@@ -96,9 +96,14 @@
     if (!unknown && Number.isInteger(sum) && sum % 2 !== 0) anomalies.push('Odd total page count');
     if (!unknown && !Number.isInteger(sum)) anomalies.push('Fractional total page count');
     if (declared !== null && !unknown) anomalies.push(sum < Number(declared) ? 'Total < issue' : sum > Number(declared) ? 'Total > issue' : 'Total = issue');
+    // As on Submit, a total may differ from an uncertain page count.
+    const uncertain = !matches && !unknown && declared !== null
+      && (issue.uncertain || active.some(row => row.uncertain));
+    if (uncertain) anomalies.push('Page count uncertain');
     check.textContent += anomalies.length ? ' · ' + anomalies.join(' · ') : '';
     check.classList.toggle('text-green-700', matches && !!cover && !anomalies.some(x => x.startsWith('Odd')));
-    check.classList.toggle('text-amber-700', !matches || !cover || anomalies.some(x => x.startsWith('Odd')));
+    check.classList.toggle('text-amber-700', (!matches && !uncertain)
+      || !cover || anomalies.some(x => x.startsWith('Odd')));
   }
   // The rows of each issue, and the fields the server saves: a draft applies
   // only to the same rows, and a draft equal to the saved data is not restored.

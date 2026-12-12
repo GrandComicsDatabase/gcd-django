@@ -300,6 +300,28 @@ def test_issue_page_count_uses_revision_including_unknown(workbench):
     assert Decimal(sequence_snapshot(changeset)[0]['declared']) == 120
 
 
+def test_snapshot_and_version_carry_page_count_uncertain(workbench):
+    """
+    The page gets the uncertain flags of the page counts, with which a
+    total may differ from the issue as on Submit, and a new flag of the
+    issue makes a draft of the page stale.
+    """
+    changeset, issue, story, user = workbench
+    story.page_count_uncertain = True
+    story.save()
+    issue.page_count_uncertain = False
+    issue.save()
+    version = sequence_version(changeset)
+    entry = next(entry for entry in sequence_snapshot(changeset)
+                 if entry['id'] == issue.pk)
+    row = next(row for row in entry['rows'] if row['id'] == story.pk)
+    assert entry['uncertain'] is False
+    assert row['uncertain'] is True
+    issue.page_count_uncertain = True
+    issue.save()
+    assert sequence_version(changeset) != version
+
+
 def test_duplicate_preserves_all_scalar_fields(workbench):
     changeset, issue, story, user = workbench
     response = add_request(changeset, issue, user, duplicate=story.pk)
