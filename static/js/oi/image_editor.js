@@ -1,8 +1,10 @@
 // Image editor (templates/oi/bits/image_editor.html): finds the cover in the
 // chosen scan or photo, lets the user move its four corners and turn it, and
-// puts the trimmed JPEG in the upload card's file input. The image work is
-// window.CoverTrim of static/js/oi/cover_trim.js. Corners are kept in pixels
-// of the oriented original, clockwise from its top left.
+// puts the trimmed image in the upload card's file input, in the format and
+// with the Trim Edges of the card's Image Output group (uploadSettings of
+// static/js/oi/image_upload.js). The image work is window.CoverTrim of
+// static/js/oi/cover_trim.js. Corners are kept in pixels of the oriented
+// original, clockwise from its top left.
 /**
  * Wires the editor dialog to the upload card that asks for it.
  * @param {HTMLDialogElement} dialog the element with id image_editor
@@ -12,7 +14,8 @@ function setupImageEditor(dialog) {
 
   // Without these the page stays as it is: the preview opens in a new tab.
   const engine = window.CoverTrim;
-  if (!dialog.showModal || !engine || !window.PointerEvent) {
+  if (!dialog.showModal || !engine || !window.PointerEvent ||
+      typeof uploadSettings !== 'function') {
     return;
   }
   // Some browsers have DataTransfer but cannot build one.
@@ -24,9 +27,12 @@ function setupImageEditor(dialog) {
   const button = document.querySelector('[data-editor-title]');
   const card = button && button.closest('[data-image-upload]');
   const scanInput = card && card.querySelector('input[type=file]');
-  if (!scanInput) {
+  const settings = card && card.querySelector('[data-upload=settings]');
+  if (!scanInput || !settings) {
     return;
   }
+  // Quality and Trim Edges act only through the editor: shown once wired.
+  settings.classList.remove('hidden');
 
   // The formats the engine decodes; the others upload as they are.
   const TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/bmp'];
@@ -35,6 +41,7 @@ function setupImageEditor(dialog) {
   const ZOOM = 6;
   const HINT = 'Drag the corners onto the cover\'s corners; Trim uploads ' +
                'the result.';
+  const TOO_MUCH = 'Trim Edges is larger than the cover; lower it.';
 
   /** Returns the dialog's elements with the data-editor value. */
   function parts(name) {
@@ -186,9 +193,11 @@ function setupImageEditor(dialog) {
    * pane: never larger than the cover on the stage beside it, nor than
    * the result itself where a canvas pixel takes more than one pixel of
    * the screen (devicePixelRatio, e.g. 1.25 with the system's scaling).
+   * A Trim Edges the cover cannot hold is said, and Trim is disabled.
    */
   function showResult() {
     const pane = result.parentElement;
+    const trim = uploadSettings(card).trim;
     // The cover on the stage: its longer top or bottom side across, its
     // longer left or right side down; a quarter turn swaps them.
     const c = state.corners;
@@ -199,13 +208,24 @@ function setupImageEditor(dialog) {
     const stage = [Math.max(side(0), side(2)), Math.max(side(1), side(3))];
     const odd = state.turns % 2;
     const ratio = window.devicePixelRatio;
-    const size = engine.plan(c, state.turns, state.width, state.height).size;
+    const whole = engine.plan(c, state.turns, state.width, state.height);
+    const fits = 2 * trim < Math.min(whole.size.width, whole.size.height);
+    result.classList.toggle('hidden', !fits);
+    if (!state.rendering) {
+      applyButton.disabled = !fits;
+      status.textContent = fits ? HINT : TOO_MUCH;
+    }
+    if (!fits) {
+      return;
+    }
+    const size = {width: whole.size.width - 2 * trim,
+                  height: whole.size.height - 2 * trim};
     const box = {width: Math.min(pane.clientWidth, stage[odd],
                                  size.width / ratio),
                  height: Math.min(pane.clientHeight, stage[1 - odd],
                                   size.height / ratio)};
     const preview = engine.preview(state.loaded, state.corners, state.turns,
-                                   box);
+                                   box, trim);
     result.width = preview.width;
     result.height = preview.height;
     result.getContext('2d').putImageData(preview, 0, 0);
@@ -360,11 +380,15 @@ function setupImageEditor(dialog) {
     dialog.close();
   }
 
-  /** Trims and turns the image, then puts the JPEG in the input. */
+  /**
+   * Trims and turns the image, then puts it in the input, encoded as the
+   * card's Quality says.
+   */
   async function apply() {
     const current = state;
+    const output = uploadSettings(card);
     // Nothing to trim or turn: the original, not re-encoded.
-    if (current.turns === 0 && distanceFromFrame() < 1) {
+    if (current.turns === 0 && distanceFromFrame() < 1 && !output.trim) {
       keepOriginal();
       return;
     }
@@ -385,6 +409,9 @@ function setupImageEditor(dialog) {
     try {
       blob = await engine.render(current.loaded, current.corners,
                                  current.turns, {
+        type: output.type,
+        quality: output.quality,
+        trim: output.trim,
         onProgress: function (fraction) {
           if (wanted()) {
             status.textContent =
@@ -403,7 +430,8 @@ function setupImageEditor(dialog) {
       return;
     }
     const stem = current.original.name.replace(/\.[^.]*$/, '');
-    const edited = new File([blob], stem + '.jpg', {type: 'image/jpeg'});
+    const edited = new File([blob], stem + output.extension,
+                            {type: output.type});
     try {
       setFile(edited);
     } catch (error) {

@@ -7,7 +7,8 @@
               the hint in the drop zone and the warning
     editor    optional, under BETA the preview button opens the image editor
               of templates/oi/bits/image_editor.html instead of a new tab,
-              and a line under the image says so
+              and a line under the image says so; the Image Output group
+              (Quality, Trim Edges) sets what the editor uploads
   The closest ancestor with data-dragging gets those classes while a file is
   dragged over it.
   Icons: Heroicons v2 (https://heroicons.com), Copyright (c) Tailwind Labs,
@@ -48,4 +49,44 @@
       </div>
     </div>
   </div>
+  {% if editor and BETA %}
+  <div data-upload="settings" class="mt-4 hidden border-t border-gray-200
+       pt-4">
+    <fieldset>
+      <legend class="font-medium text-gray-900">Image Output</legend>
+      <p class="mt-1 text-gray-600">For a trimmed image or a camera photo; a
+        file you choose and do not trim uploads unchanged. Defaults:
+        Lossless, 0 px.</p>
+      <div class="mt-3 flex flex-wrap gap-4">
+        <div>
+          <label for="cover_output_quality"
+                 class="block font-medium text-gray-900">Quality</label>
+          <select id="cover_output_quality" data-upload="quality"
+                  class="mt-1 block rounded-md border border-gray-300
+                         bg-white py-1 shadow-sm">
+            <option value="lossless" selected>Lossless (PNG)</option>
+            <option value="95">JPEG 95%</option>
+            <option value="90">JPEG 90%</option>
+            <option value="80">JPEG 80%</option>
+            <option value="70">JPEG 70%</option>
+          </select>
+        </div>
+        <div>
+          <label for="cover_output_trim"
+                 class="block font-medium text-gray-900">Trim Edges</label>
+          <div class="mt-1 flex items-center gap-2">
+            <input id="cover_output_trim" data-upload="trim" type="number"
+                   min="0" max="100" step="1" value="0" inputmode="numeric"
+                   aria-describedby="cover_output_trim_help"
+                   class="w-20 rounded-md border border-gray-300 px-2 py-1
+                          shadow-sm">
+            <span class="text-gray-600">px</span>
+          </div>
+          <p id="cover_output_trim_help" class="mt-1 text-gray-600">Pixels
+            cut from each side of the trimmed cover.</p>
+        </div>
+      </div>
+    </fieldset>
+  </div>
+  {% endif %}
 </div>

@@ -7,11 +7,8 @@
   const SMALL = 512; // long side of the copy that is flooded
   const NOISE = 4; // a jump above NOISE x the frame noise stops the flood
   const FILL = 0.08; // the region may differ this much from its quad
-  const EDGE = 0.0015; // found sides move in this share of the longest side
   const NORMALS = 60; // normals per side in refineSide
   const LONGEST = 3000; // long side of the output
-  // The output's JPEG quality: "approximately 70%" (wiki, Covers FAQ).
-  const QUALITY = 0.7;
   const STRIP = 128; // most output rows rendered at once
   const BOX = 4 * 1024 * 1024; // most source pixels read at once
   const CONTACT = 0.06; // a region touches a side along this share of it
@@ -238,8 +235,8 @@
   }
 
   /**
-   * {found, corners} of the cover, clockwise from the top left, just
-   * inside its edge.
+   * {found, corners} of the cover, clockwise from the top left, on its
+   * edge; the user's Trim Edges cuts into it at render.
    */
   async function detect(image) {
     const {width, height} = image;
@@ -262,10 +259,10 @@
     if (corners.some((p) => !p)) return none;
     const sums = corners.map((p) => p[0] + p[1]);
     const first = sums.indexOf(Math.min(...sums)); // the top left corner
-    const found = corners.slice(first).concat(corners.slice(0, first))
-      .map((p) => [Math.min(Math.max(p[0], 0), width),
-                   Math.min(Math.max(p[1], 0), height)]);
-    return {found: true, corners: inset(found, EDGE)};
+    return {found: true,
+            corners: corners.slice(first).concat(corners.slice(0, first))
+              .map((p) => [Math.min(Math.max(p[0], 0), width),
+                           Math.min(Math.max(p[1], 0), height)])};
   }
 
   /** Where line q, {x, y, dx, dy}, meets line p; null if parallel. */
@@ -273,24 +270,6 @@
     const det = p.dx * q.dy - p.dy * q.dx;
     const s = ((q.x - p.x) * q.dy - (q.y - p.y) * q.dx) / det;
     return Math.abs(det) < 1e-9 ? null : [p.x + s * p.dx, p.y + s * p.dy];
-  }
-
-  /**
-   * Moves each side of the quad, clockwise from the top left, in by share
-   * of its longer side: the corners that detect proposes leave out the
-   * cover's blurred edge and the shadow or the background beside it.
-   */
-  function inset(quad, share) {
-    const sides = quad.map((p, i) => [p, quad[(i + 1) % 4]]);
-    const d = share * Math.max(...sides.map(([p, q]) =>
-      Math.hypot(q[0] - p[0], q[1] - p[1])));
-    // clockwise with y down: (-dy, dx) points into the quad
-    const lines = sides.map(function ([p, q]) {
-      const length = Math.hypot(q[0] - p[0], q[1] - p[1]);
-      const dx = (q[0] - p[0]) / length, dy = (q[1] - p[1]) / length;
-      return {x: p[0] - dy * d, y: p[1] + dx * d, dx, dy};
-    });
-    return lines.map((q, i) => meet(lines[(i + 3) % 4], q));
   }
 
   /** Heckbert 1989: x = (a u + b v + c) / (g u + h v + 1), y alike. */
@@ -346,11 +325,37 @@
   }
 
   /**
-   * {map, size, k}: the largest output with no direction magnified. The
-   * proportion is that of the width x height original; map and size are
-   * for a copy with factor original pixels per pixel (preview), default 1.
+   * {map, size, k}: the largest output with no direction magnified, less
+   * trim of its pixels on each side (Trim Edges; it throws when the cover
+   * cannot hold them). The proportion is that of the width x height
+   * original; map and size are for a copy with factor original pixels per
+   * pixel (preview), default 1.
    */
-  function plan(corners, turns, width, height, factor = 1) {
+  function plan(corners, turns, width, height, factor = 1, trim = 0) {
+    const job = untrimmed(corners, turns, width, height, factor);
+    if (!trim) return job;
+    const whole = factor === 1 ? job.size :
+      untrimmed(corners, turns, width, height, 1).size;
+    if (2 * trim >= Math.min(whole.width, whole.height)) {
+      throw new Error('cover_trim: Trim Edges is larger than the cover');
+    }
+    // the kept share of each axis, from x0 and y0 of the unit square
+    const x0 = trim / whole.width, y0 = trim / whole.height;
+    const kx = 1 - 2 * x0, ky = 1 - 2 * y0;
+    const [a, b, c, d, e, f, g, h] = job.map;
+    const w = g * x0 + h * y0 + 1; // the map of the kept part, as squareToQuad
+    job.map = [a * kx / w, b * ky / w, (a * x0 + b * y0 + c) / w,
+               d * kx / w, e * ky / w, (d * x0 + e * y0 + f) / w,
+               g * kx / w, h * ky / w];
+    job.size = factor === 1 ?
+      {width: whole.width - 2 * trim, height: whole.height - 2 * trim} :
+      {width: Math.max(1, Math.round(job.size.width * kx)),
+       height: Math.max(1, Math.round(job.size.height * ky))};
+    return job;
+  }
+
+  /** The output of plan before Trim Edges; same arguments. */
+  function untrimmed(corners, turns, width, height, factor) {
     const quad = corners.map((p, i) => corners[(i + 4 - turns % 4) % 4]);
     const ratio = aspect(quad, width, height);
     const map = squareToQuad(quad.map((p) => p.map((n) => n / factor)));
@@ -464,10 +469,15 @@
     }
   }
 
-  /** Renders part by part, yielding between them; JPEG, no EXIF. */
-  async function render(loaded, corners, turns, options) {
-    const progress = (options && options.onProgress) || function () {};
-    const job = plan(corners, turns, loaded.width, loaded.height);
+  /**
+   * Renders part by part, yielding between them; no EXIF. options: type
+   * and quality of canvas.toBlob, PNG by default; trim, the pixels Trim
+   * Edges cuts from each side, 0 by default; onProgress(fraction).
+   */
+  async function render(loaded, corners, turns, options = {}) {
+    const {type = 'image/png', quality, trim = 0} = options;
+    const progress = options.onProgress || function () {};
+    const job = plan(corners, turns, loaded.width, loaded.height, 1, trim);
     const canvas = Object.assign(document.createElement('canvas'), job.size);
     const context = canvas.getContext('2d');
     const reader = document.createElement('canvas');
@@ -480,8 +490,8 @@
     }
     reader.width = reader.height = 0; // frees its pixels at once
     const blob = await new Promise((resolve) =>
-      canvas.toBlob(resolve, 'image/jpeg', QUALITY));
-    if (!blob) throw new Error('cover_trim: JPEG encoding failed');
+      canvas.toBlob(resolve, type, quality));
+    if (!blob) throw new Error('cover_trim: encoding as ' + type + ' failed');
     return blob;
   }
 
@@ -490,10 +500,11 @@
    * fitted in box {width, height}, never enlarged; an ImageData. From
    * the small copy, or from the working copy (at most 3 x larger) when
    * the small one fills less than 2/3 of box: it then shrinks < 2 x.
+   * trim: the pixels of the output that Trim Edges cuts, as in plan.
    */
-  function preview(loaded, corners, turns, box) {
+  function preview(loaded, corners, turns, box, trim = 0) {
     const on = (from) =>
-      plan(corners, turns, loaded.width, loaded.height, from.scale);
+      plan(corners, turns, loaded.width, loaded.height, from.scale, trim);
     const fits = (size) => Math.min(box.width / size.width,
                                     box.height / size.height);
     let copy = loaded.copy, job = on(copy);
