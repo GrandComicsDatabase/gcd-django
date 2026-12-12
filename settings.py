@@ -486,6 +486,13 @@ NEW_COVERS_DIR = 'img/gcd/new_covers/'
 GENERIC_IMAGE_DIR = 'img/gcd/generic_images/'
 NEW_GENERIC_IMAGE_DIR = 'img/gcd/new_generic_images/'
 
+# With URL_SIGN_SECRET_KEY set in settings_local.py, the API v2 cover
+# URLs carry a token signed with the start of a window of this many
+# seconds, so a cover keeps the same URL for the whole window. The token
+# lifetime of the Cloudflare rule must be longer than the window. A
+# whole number, 1 or more; 1 signs with the current second.
+URL_SIGN_WINDOW = 1
+
 # Name of the directory in the gcd/icons tree under the media root
 # to use for icons within the app.
 ICON_SET = "gnome"
