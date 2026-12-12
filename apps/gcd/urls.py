@@ -650,6 +650,18 @@ urlpatterns = [
     re_path(r'^group/(?P<group_id>\d+)/group_origin_universe/(?P<universe_id>-?\d+)/story_universe/(?P<story_universe_id>-?\d+)/$',
       gcd_views.details.group_issues, name='group_origin_universe_story_issues_per_universe'),
 
+    # Topics
+    path('topic/<int:topic_id>/',
+         gcd_views.details.topic, name='show_topic'),
+    path('topic/<int:topic_id>/tagged_characters/',
+         gcd_views.details.topic_tagged_characters,
+         name='topic_tagged_characters'),
+    path('topic/<int:topic_id>/tagged_groups/',
+         gcd_views.details.topic_tagged_characters, {'group': True},
+         name='topic_tagged_groups'),
+    path('topic/<int:topic_id>/sequences/',
+         gcd_views.details.topic_sequences, name='topic_sequences'),
+
     # Keywords
     path('keyword/name/<str:keyword>/',
       gcd_views.details.keywords, name='keyword_by_name'),

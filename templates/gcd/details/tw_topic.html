@@ -1,0 +1,83 @@
+{% extends "gcd/tw_object_base.html" %}
+{% load credits %}
+
+{% block title %}
+GCD :: Topic :: {{ topic.name }}
+{% endblock %}
+
+{% block header %}
+  {% with object=topic %}
+    {{ block.super }}
+  {% endwith %}
+{% endblock %}
+
+{% block content_left %}
+<table>
+  <tr>
+    <td class="align-top">
+      <div class="flex ps-1">
+        <div>
+          <table class="[&_:is(th,td):where(:nth-child(1),)]:align-top
+            [&_:is(th,td):where(:nth-child(1),)]:text-right
+            [&_:is(th,td):where(:nth-child(1),)]:font-bold">
+{% if topic.disambiguation %}
+            <tr>
+              <td>Disambiguation:</td>
+              <td>{{ topic.disambiguation }}</td>
+            </tr>
+{% endif %}
+{% if topic.topic_type %}
+            <tr>
+              <td>Type:</td>
+              <td>{{ topic.topic_type }}</td>
+            </tr>
+{% endif %}
+{% if topic_names %}
+            <tr>
+              <td>Names:</td>
+              <td>{{ topic_names }}</td>
+            </tr>
+{% endif %}
+{% if not preview %}
+            <tr>
+              <td class="sm:w-64">Number of Stories:</td>
+              <td><a href="{{ stories_url }}">{{ story_count }}</a></td>
+            </tr>
+{% if tagged_character_count %}
+{% url 'topic_tagged_characters' topic_id=topic.id as url %}
+            <tr>
+              <td>Number of Tagged Characters:</td>
+              <td><a href="{{ url }}">{{ tagged_character_count }}</a></td>
+            </tr>
+{% endif %}
+{% if tagged_group_count %}
+{% url 'topic_tagged_groups' topic_id=topic.id as url %}
+            <tr>
+              <td>Number of Tagged Groups:</td>
+              <td><a href="{{ url }}">{{ tagged_group_count }}</a></td>
+            </tr>
+{% endif %}
+{% endif %}
+          </table>
+        </div>
+      </div>
+    </td>
+  </tr>
+</table>
+{% if topic.notes %}
+<h3 class="mt-2">Notes:</h3>
+{{ topic.notes|render_markdown }}
+{% endif %}
+{% endblock %}
+
+{% block editing %}
+  {% with object=topic object_class='topic' object_name='topic' %}
+    {% include "gcd/bits/tw_status_banner.html" %}
+  {% endwith %}
+{% endblock %}
+
+{% block change_history %}
+  {% with model_name='topic' object=topic %}
+    {{ block.super }}
+  {% endwith %}
+{% endblock change_history %}

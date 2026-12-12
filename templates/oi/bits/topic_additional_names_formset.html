@@ -1,0 +1,60 @@
+{% load static %}
+{% comment %}
+The second block of the names of a topic in its edit: the rows after the
+first one, then the script of formset.html for all the rows of the
+formset, so that Add Another follows the last row and copies it. Each row
+starts with a line that separates it from the name above.
+
+On a page that opens, with an unbound formset, the last row is the empty
+one, which Add Another copies with its Remove Above: it stays hidden
+(hideLastAddForm of jquery.formset.js), so the block shows only Add
+Another until a name is added. The hidden row is posted empty and is no
+name. A page that comes back with an error shows the rows sent with a
+keyword; a new row sent empty stays hidden, by the hidden attribute with
+the class [&[hidden]]:hidden, since the display of the rows of an editing
+table outranks the class hidden. Add Another removes the attribute from
+the row it copies.
+{% endcomment %}
+{% for form in formset.forms|slice:"1:" %}
+<tr class="{% cycle 'row2' 'row1' %} formset_row-{{ formset.prefix }}
+           {% if form.no_delete %}no_delete{% endif %} [&[hidden]]:hidden"
+    {% if formset.is_bound and not form.instance.pk %}
+      {% if not form.has_changed %}hidden{% endif %}
+    {% endif %}>
+  <td colspan="2">
+    <hr>
+    <table class="editing w-full">
+  {{ form.non_field_errors }}
+  {% for field in form.visible_fields %}
+    {# include the hidden fields in the form #}
+    {% if forloop.first %}
+      {% for hidden in form.hidden_fields %}
+      {{ hidden }}
+      {% endfor %}
+    {% endif %}
+    {% include "oi/bits/uni_field.html" %}
+  {% endfor %}
+    </table>
+  </td>
+</tr>
+{% endfor %}
+
+<script src="{% static 'js/jquery.formset.js' %}"></script>
+
+<script type="text/javascript">
+  $('.formset_row-{{ formset.prefix }}').formset({
+    addText: 'Add Another',
+    deleteText: 'Remove Above',
+    prefix: '{{ formset.prefix }}',
+    addCssClass: 'btn-blue-editing inline-block',
+    deleteCssClass: 'btn-blue-editing inline',
+    {% if not formset.is_bound and formset.forms|length > 1 %}
+    hideLastAddForm: true,
+    {% endif %}
+    added: function (row) {
+      row.removeAttr('hidden');
+      row.find('input[type=checkbox]').change();
+      htmx.process(document.body);
+    },
+  });
+</script>

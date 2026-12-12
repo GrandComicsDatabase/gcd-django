@@ -13,6 +13,7 @@ Adding {{ object_name }}
 {% block view_body %}
 {% include "oi/bits/jquery.html" %}
 {{ credits_formset.media }}
+{{ topic_names_formset.media }}
 {{ form.media }}
 <h1>Adding {{ object_name }} {{ extra_adding_info }}</h1>
 
@@ -21,6 +22,8 @@ Adding {{ object_name }}
   {% csrf_token %}
   <table class="editing">
   {% if object_name in 'Character Creator Feature Group Issue Issues Story' or object_name == 'Variant Issue' %}
+    {% crispy form %}
+  {% elif object_name == 'Topic' %}
     {% crispy form %}
   {% else %}
     {{ form.as_table }}

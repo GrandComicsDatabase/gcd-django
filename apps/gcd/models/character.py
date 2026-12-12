@@ -5,6 +5,7 @@ from django.utils.safestring import mark_safe
 from django.utils.html import conditional_escape as esc
 
 from taggit.managers import TaggableManager
+from taggit.models import Tag
 
 import django_tables2 as tables
 
@@ -721,6 +722,163 @@ class GroupMembership(GcdLink):
         return '%s is %s member of %s' % (str(self.character),
                                           str(self.membership_type),
                                           str(self.group))
+
+
+class TopicQuestion(models.IntegerChoices):
+    """
+    The question that all topics of a type answer.
+
+    Shown with the type in the admin list of types. Each question says
+    whom it asks about: the story for the subject, the place and the
+    time, the comic for the audience and the form.
+    """
+    SUBJECT = 1, 'What is the story about?'
+    PLACE = 2, 'Where is the story set?'
+    TIME = 3, 'When is the story set?'
+    AUDIENCE = 4, 'Who is the comic for?'
+    FORM = 5, 'What kind of comic is it?'
+
+
+class TopicType(models.Model):
+    """
+    The type of a topic, such as Locations or Peoples and species.
+
+    The types are a fixed list that comes with the migration. An editor
+    chooses the type of a topic in the queue, and the topic page shows it.
+    """
+
+    class Meta:
+        """
+        Table and ordering of the topic types.
+        """
+        app_label = 'gcd'
+        db_table = 'gcd_topic_type'
+        ordering = ('id',)
+
+    name = models.CharField(max_length=255, db_index=True)
+    # the question that all topics of this type answer
+    question = models.IntegerField(choices=TopicQuestion.choices)
+
+    def __str__(self):
+        """
+        Returns the name of the type, for the topic page and the queue.
+        """
+        return self.name
+
+
+class Topic(GcdData):
+    """
+    A topic: one thing that several keywords name, such as Kryptonians.
+
+    The keywords stay as the indexers wrote them on the records; each
+    name of the topic points to one of them, with the language of the
+    comics in which the keyword is used. The topic page lists the
+    characters, groups and stories tagged with any of its names. A topic
+    is added and changed with the changes in the queue.
+    """
+
+    class Meta:
+        """
+        Table, ordering and plural name of the topics.
+        """
+        app_label = 'gcd'
+        db_table = 'gcd_topic'
+        ordering = ('name', 'disambiguation', 'id')
+        verbose_name_plural = 'Topics'
+
+    # the name in the header of the topic page and in the links to it,
+    # usually the keyword of the official name
+    name = models.CharField(max_length=255, db_index=True)
+    # tells apart two topics with the same name: Krypton [planet]
+    disambiguation = models.CharField(max_length=255, default='',
+                                      blank=True, db_index=True)
+    # optional: a deleted type leaves its topics with an empty type
+    topic_type = models.ForeignKey(TopicType, on_delete=models.SET_NULL,
+                                   null=True, blank=True)
+    # shown on the topic page: what the topic includes and what it does not
+    notes = models.TextField(blank=True)
+
+    def active_names(self):
+        """
+        Returns the names that are not deleted, as for a character.
+
+        The topic page and the queue show these names, and their keywords
+        give the records listed on the topic page.
+        """
+        return self.topic_names.exclude(deleted=True)
+
+    @property
+    def disambiguated(self):
+        """
+        Returns the name followed by the disambiguation, if there is one,
+        for the links in the notes and for the queue.
+        """
+        if self.disambiguation:
+            return '%s [%s]' % (self.name, self.disambiguation)
+        else:
+            return self.name
+
+    def object_page_name(self):
+        """
+        Returns the name for the header of the topic page.
+
+        The page shows the disambiguation in a row of its own, as the page
+        of a character.
+        """
+        return self.name
+
+    def get_absolute_url(self):
+        """
+        Returns the url of the topic page.
+        """
+        return urlresolvers.reverse(
+                'show_topic',
+                kwargs={'topic_id': self.id})
+
+    def __str__(self):
+        """
+        Returns the name with the disambiguation.
+        """
+        return self.disambiguated
+
+
+class TopicNameDetail(GcdData):
+    """
+    A name of a topic: a keyword, with the language of the comics in which
+    the keyword is a name of the topic.
+
+    The language is empty when the keyword is a name of the topic in every
+    language: English words, and names and loanwords used unchanged
+    (London, samurai). A keyword that is a name in several languages has
+    one name for each language. The topic page shows the names with their
+    languages. The keyword and the language cannot be deleted while a
+    name points to them.
+    """
+
+    class Meta:
+        """
+        Table, ordering and plural name of the topic names.
+        """
+        app_label = 'gcd'
+        db_table = 'gcd_topic_name_detail'
+        ordering = ('keyword__name', 'id')
+        verbose_name_plural = 'Topic Name Details'
+
+    topic = models.ForeignKey(Topic, on_delete=models.CASCADE,
+                              related_name='topic_names')
+    keyword = models.ForeignKey(Tag, on_delete=models.PROTECT,
+                                related_name='topic_names')
+    # empty means every language, so a language in use is not deleted
+    language = models.ForeignKey(Language, on_delete=models.PROTECT,
+                                 null=True, blank=True)
+    # the preferred name among the names of the topic
+    is_official_name = models.BooleanField(default=False)
+
+    def __str__(self):
+        """
+        Returns the topic followed by the keyword of the name.
+        """
+        return '%s - %s' % (str(self.topic), self.keyword.name)
 
 
 class CharacterTable(tables.Table):

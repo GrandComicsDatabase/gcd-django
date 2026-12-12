@@ -48,7 +48,8 @@ from apps.gcd.models import (
     Feature, FeatureLogo, FeatureRelation,
     Printer, IndiciaPrinter,
     CreatorSignature, Character, CharacterRelation, Group,
-    GroupRelation, GroupMembership, Universe, CREDIT_TYPES, VCS_Codes)
+    GroupRelation, GroupMembership, Universe, Topic, CREDIT_TYPES,
+    VCS_Codes)
 from apps.gcd.views import paginate_response
 # need this for preview-call
 from apps.gcd.views.details import (  # noqa: F401
@@ -57,7 +58,7 @@ from apps.gcd.views.details import (  # noqa: F401
     show_creator_membership, show_received_award, show_creator_art_influence,
     show_creator_non_comic_work, show_creator_school, show_creator_degree,
     show_award, show_printer, show_indicia_printer, show_character,
-    show_universe)
+    show_universe, show_topic)
 
 from apps.gcd.views.covers import get_image_tag, get_image_tags_per_issue
 from apps.gcd.views.search import do_advanced_search, used_search
@@ -92,7 +93,7 @@ from apps.oi.models import (
     PreviewCreatorSchool, _get_creator_sourced_fields, on_sale_date_as_string,
     FeatureRelationRevision, process_data_source, PrinterRevision,
     IndiciaPrinterRevision, CreatorSignatureRevision, ChangesetComment,
-    validated_isbn)
+    validated_isbn, TopicRevision, PreviewTopic)
 
 from apps.oi.forms import (get_brand_group_revision_form,  # noqa: F401
                            get_brand_revision_form,
@@ -124,6 +125,7 @@ from apps.oi.forms import (get_brand_group_revision_form,  # noqa: F401
                            GroupMembershipRevisionForm,
                            CharacterRevisionFormSet,
                            GroupRevisionFormSet,
+                           AddTopicRevisionFormSet,
                            FeatureRevisionFormSet,
                            ReceivedAwardRevisionForm,
                            CreatorNonComicWorkRevisionForm,
@@ -167,6 +169,7 @@ REVISION_CLASSES = {
     'group': GroupRevision,
     'group_relation': GroupRelationRevision,
     'group_membership': GroupMembershipRevision,
+    'topic': TopicRevision,
     'cover': CoverRevision,
     'reprint': ReprintRevision,
     'image': ImageRevision,
@@ -208,6 +211,7 @@ DISPLAY_CLASSES = {
     'group': Group,
     'group_relation': GroupRelation,
     'group_membership': GroupMembership,
+    'topic': Topic,
     'cover': Cover,
     'reprint': Reprint,
     'image': Image,
@@ -3712,6 +3716,48 @@ def add_group(request):
 
 
 @permission_required('indexer.can_reserve')
+def add_topic(request):
+    """
+    Adds a topic with its names from the Add page, as add_character.
+
+    The form opens with one name on top, checked as the official name,
+    whose keyword the indexer chooses from the menu, and an empty name
+    for Add Another. Cancel goes back to the Add page.
+    """
+    if not request.user.indexer.can_reserve_another():
+        return render_error(request, REACHED_CHANGE_LIMIT)
+
+    if request.method == 'POST' and 'cancel' in request.POST:
+        return HttpResponseRedirect(urlresolvers.reverse('add'))
+
+    form = get_revision_form(model_name='topic',
+                             user=request.user)(request.POST or None)
+    if request.method == 'POST':
+        topic_names_formset = AddTopicRevisionFormSet(request.POST)
+    else:
+        topic_names_formset = AddTopicRevisionFormSet(
+          initial=[{'is_official_name': True}])
+
+    if not form.is_valid() or not topic_names_formset.is_valid():
+        return oi_render(
+          request, 'oi/edit/add_frame.html',
+          {
+            'object_name': 'Topic',
+            'object_url': urlresolvers.reverse('add_topic'),
+            'action_label': 'Submit new',
+            'form': form,
+            'topic_names_formset': topic_names_formset,
+          })
+    changeset = Changeset(indexer=request.user, state=states.OPEN,
+                          change_type=CTYPES['topic'])
+    changeset.save()
+    revision = form.save(commit=False)
+    revision.save_added_revision(changeset=changeset)
+    revision.process_extra_forms({'topic_names_formset': topic_names_formset})
+    return submit(request, changeset.id)
+
+
+@permission_required('indexer.can_reserve')
 def add_group_relation(request, group_id):
     group = get_object_or_404(Group, id=group_id, deleted=False)
 
@@ -6927,6 +6973,7 @@ def show_queue(request, queue_name):
           section('Universes', 'universe'),
           section('Characters', 'character'),
           section('Groups', 'group'),
+          section('Topics', 'topic'),
           section('Issue Skeletons', 'issue_add', object_type='issue',
                   country_path=issue_country,
                   prefetch=('issuerevisions__issue', 'issuerevisions__series')),
@@ -7237,6 +7284,13 @@ def compare(request, id):
         feature_name_revisions = changeset.featurenamedetailrevisions.all()
         for feature_name_revision in feature_name_revisions:
             revisions_before.append(feature_name_revision)
+    elif changeset.change_type == CTYPES['topic']:
+        # the official name first; the names come with the values that the
+        # page compares, so the queries do not grow with the names
+        revisions_before = list(changeset.topicnamedetailrevisions.order_by(
+          '-is_official_name', 'keyword__name', 'id').select_related(
+            'keyword', 'language', 'previous_revision__keyword',
+            'previous_revision__language'))
     for revision_before in revisions_before:
         revision_before.compare_changes()
     for revision_after in revisions_after:
@@ -7465,7 +7519,7 @@ def preview(request, id, model_name):
     if model_name in ['publisher', 'indicia_publisher', 'brand_group',
                       'brand', 'printer', 'indicia_printer', 'series',
                       'issue', 'award', 'creator', 'character',
-                      'universe',
+                      'universe', 'topic',
                       'received_award', 'creator_art_influence',
                       'creator_degree', 'creator_membership',
                       'creator_non_comic_work', 'creator_school']:
@@ -7500,6 +7554,9 @@ def preview(request, id, model_name):
             request.GET['issue_detail'] = 2
         elif model_name == 'character':
             model_object = PreviewCharacter()
+            model_object.revision = revision
+        elif model_name == 'topic':
+            model_object = PreviewTopic()
             model_object.revision = revision
         elif model_name == 'creator':
             model_object = PreviewCreator()
@@ -7539,7 +7596,7 @@ def preview(request, id, model_name):
         if model_name not in ['award', 'creator', 'received_award',
                               'creator_art_influence', 'creator_degree',
                               'creator_membership', 'creator_non_comic_work',
-                              'creator_school', 'universe']:
+                              'creator_school', 'universe', 'topic']:
             model_object.keywords = revision.keywords
             if revision.keywords:
                 model_object.has_keywords = True

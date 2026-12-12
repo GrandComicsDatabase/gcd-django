@@ -256,6 +256,9 @@ urlpatterns = [
     path('group/<int:group_id>/relation/add/',
       oi_views.add_group_relation, name='add_group_relation'),
 
+    # Topic URLs
+    path('topic/add/', oi_views.add_topic, name='add_topic'),
+
     # Image URLs
     re_path(r'^(?P<model_name>\w+)/(?P<id>\d+)/upload_image/(?P<image_type>\w+)/$',
         oi_covers.upload_image,

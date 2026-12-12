@@ -393,6 +393,9 @@ def field_value(revision, field):
             return absolute_url(revision.source, descriptor=value)
     elif field == 'variant_cover_status':
         return VARIANT_COVER_STATUS[value]
+    elif field in ('language', 'topic_type') and value is None:
+        # a topic name in every language, a topic without type
+        return ''
     elif field == 'genre' and revision.source_name == 'story':
         return _compare_string_genre(revision)
     return value
