@@ -1353,6 +1353,32 @@ def test_a_variant_with_two_sequences_is_refused(importer, credited_story):
 
 
 @pytest.mark.django_db
+def test_an_invalid_on_sale_date_is_quoted_as_today(importer,
+                                                    credited_story):
+    """
+    An on-sale date which does not exist, field 14 of an issue line of
+    Indexing Offline, is quoted as GCD did before; the issue is unchanged.
+    """
+    issue_line = list(LEGACY_ISSUE)
+    issue_line[13] = '2020-13-45'
+    content = ''.join('\t'.join(row) + '\r\n'
+                      for row in [issue_line] + LEGACY_STORIES)
+
+    response, issue_revision = _import_into_new_changeset(
+      importer, credited_story.issue, content.encode('utf-8'), 'tsv')
+
+    assert 'error' in response['Location']
+    assert "on-sale_date '2020-13-45' is invalid." in _page_text(response)
+    assert not issue_revision.changeset.storyrevisions.exists()
+    issue_revision.refresh_from_db()
+    issue = credited_story.issue
+    assert (issue_revision.number, issue_revision.notes) == (issue.number,
+                                                             issue.notes)
+    assert (issue_revision.month_on_sale,
+            issue_revision.day_on_sale) != (13, 45)
+
+
+@pytest.mark.django_db
 def test_an_invalid_variant_cover_status_is_quoted_as_today(importer,
                                                             credited_story):
     """
