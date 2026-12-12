@@ -4,6 +4,14 @@
     <div class="flex flex-wrap items-center gap-1">
       <span data-handle draggable="{% if story.deleted %}false{% else %}true{% endif %}" tabindex="0" role="button" aria-label="Drag to reorder sequence {{ story.sequence_number }}" title="Drag to reorder, or Alt + Up / Down" class="inline-flex shrink-0 cursor-grab items-center gap-1 rounded border border-dashed border-gray-300 px-2 py-2 text-xs text-gray-600 hover:bg-gray-100 focus:ring-2 focus:ring-blue-500 active:cursor-grabbing">
         <span aria-hidden="true">&#8942;&#8942;</span></span>
+      <input data-sequence type="text" inputmode="decimal"
+             enterkeyhint="done" autocomplete="off"
+             value="{{ story.sequence_number }}"
+             aria-label="Sequence number"
+             title="Type a number to move the sequence, 1.5 between 1 and 2"
+             class="w-10 rounded border border-gray-300 px-1 text-center
+                    font-semibold tabular-nums"
+             {% if story.deleted %}disabled{% endif %}>
       <button type="button" data-step="-1" aria-label="Move sequence up"
               title="Move sequence up"
               class="rounded border border-gray-300 px-2 py-2
@@ -14,14 +22,6 @@
               class="rounded border border-gray-300 px-2 py-2
                      hover:bg-gray-100 focus:ring-2 focus:ring-blue-500"
               {% if story.deleted %}disabled{% endif %}>&#9660;</button>
-      <input data-sequence type="text" inputmode="decimal"
-             enterkeyhint="done" autocomplete="off"
-             value="{{ story.sequence_number }}"
-             aria-label="Sequence number"
-             title="Type a number to move the sequence, 1.5 between 1 and 2"
-             class="w-10 rounded border border-gray-300 px-1 text-center
-                    font-semibold tabular-nums"
-             {% if story.deleted %}disabled{% endif %}>
       {% if not story.deleted %}
       <a class="btn-blue-editing visited:text-black" href="{% url 'edit_revision' model_name='story' id=story.id %}">Edit</a>
       {% endif %}

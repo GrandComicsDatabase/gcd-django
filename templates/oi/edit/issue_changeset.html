@@ -57,16 +57,16 @@
       </form>
         {% endif %}
       {% endif %}
-      {% if issue_revision.source and changeset.change_type == CTYPES.issue %}
-      <a class="btn-blue-editing" href="{% url 'list_issue_reprints' id=issue_revision.id %}">Edit Issue &amp; Sequence Reprint Links</a>
-        {% if issue_revision.can_add_reprints %}<a class="btn-blue-editing" href="{% url 'add_issue_reprint' issue_id=issue_revision.id changeset_id=changeset.id %}">Add Reprint</a>{% endif %}
-      {% endif %}
       {% if issue_revision.source and issue_revision.story_set.count > 1 %}
         {% with source_id=issue_revision.source.id %}
       <a class="btn-blue-editing"
          href="{% url 'reorder_stories' source_id changeset.id %}"
          >Reorder Issue Sequences</a>
         {% endwith %}
+      {% endif %}
+      {% if issue_revision.source and changeset.change_type == CTYPES.issue %}
+      <a class="btn-blue-editing" href="{% url 'list_issue_reprints' id=issue_revision.id %}">Edit Issue &amp; Sequence Reprint Links</a>
+        {% if issue_revision.can_add_reprints %}<a class="btn-blue-editing" href="{% url 'add_issue_reprint' issue_id=issue_revision.id changeset_id=changeset.id %}">Add Reprint</a>{% endif %}
       {% endif %}
       <form data-migrate-credits method="POST" action="{% url 'migrate_all_sequence_credits' id=changeset.id %}">
         {% csrf_token %}
