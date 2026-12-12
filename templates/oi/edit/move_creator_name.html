@@ -1,0 +1,45 @@
+{% load static %}
+{# A modal on the creator page, as gcd/bits/tw_issue_modal.html. #}
+<script src="https://unpkg.com/hyperscript.org"></script>
+<link rel="stylesheet" type="text/css"
+      href="{% static 'css/gcd/default/modal.css' %}"/>
+
+<div id="modal"
+     _="on closeModal add .closing then wait for animationend then remove me">
+  <div class="modal-underlay" _="on click trigger closeModal"></div>
+  <div class="modal-content">
+    {# An answer to the form replaces this part: the modal stays open. #}
+    <div id="move-creator-name">
+      <h2>
+        Give the name "{{ name.name }}" of {{ name.creator }} to another
+        creator
+      </h2>
+{% if refusal %}
+      <p>{{ refusal }}</p>
+      <button class="btn-blue-editing w-60" type="button"
+              _="on click trigger closeModal">Cancel</button>
+{% else %}
+      <p>
+        {{ credit_count }} credit{{ credit_count|pluralize }} using this name
+        will follow it. The change goes to the approval queue, and nothing
+        moves until it is approved.
+      </p>
+      <form hx-post="{% url 'move_creator_name' creator_name_id=name.id %}"
+            hx-target="#move-creator-name" hx-select="#move-creator-name"
+            hx-swap="outerHTML">
+        {% csrf_token %}
+        <table class="editing">
+          {{ form.as_table }}
+        </table>
+        <div class="flex flex-wrap">
+          <button class="btn-blue-editing w-60" type="submit">
+            Submit Move For Approval
+          </button>
+          <button class="btn-blue-editing w-60" type="button"
+                  _="on click trigger closeModal">Cancel</button>
+        </div>
+      </form>
+{% endif %}
+    </div>
+  </div>
+</div>
