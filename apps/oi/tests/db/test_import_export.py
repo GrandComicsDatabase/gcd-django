@@ -13,21 +13,23 @@ import yaml
 from django.contrib.auth.models import Permission
 from django.contrib.messages.storage.fallback import FallbackStorage
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.db import connection
 from django.http import Http404
 from django.test import RequestFactory
+from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
 from apps.gcd.models import (
     Brand, Character, CharacterNameDetail, CreditType, Creator,
     CreatorNameDetail, CreatorSignature, Group, GroupNameDetail, Issue,
-    Series, Story, StoryCharacter, StoryCredit)
+    IssueCredit, Series, Story, StoryCharacter, StoryCredit)
 from apps.indexer.models import Error
 from apps.stddata.models import Language, Script
 from apps.oi import import_export, states
 from apps.oi.interchange import (
     FLAGS, AppearanceRow, GroupRow, Ref, Resolver, characters_text,
     issue_record, read_characters, render_characters)
-from apps.oi.models import Changeset, IssueRevision, CTYPES
+from apps.oi.models import Changeset, IssueRevision, StoryRevision, CTYPES
 
 FORMATS = ['csv', 'tsv', 'json', 'yaml']
 # the name of the button of each format on the import forms
@@ -1492,3 +1494,178 @@ def test_the_format_2_0_files_keep_accents_and_their_type(
     text = response.content.decode('utf-8')
     assert title in text
     assert '\\u' not in text and '\\x' not in text
+
+
+def _names_of_sequence(number, language, other_language):
+    """
+    The names of sequence <number>, each with a namesake, so that no name
+    of another sequence or from a cache stands for them: Creator <n> with
+    a signature, Feature <n> with a logo, a story arc, Group <n> with its
+    member Character <n>, whose civilian identity is Civilian <n>.
+    """
+    from apps.gcd.models import (
+        CharacterRelation, CharacterRelationType, Feature, FeatureLogo,
+        FeatureNameDetail, FeatureType, GroupMembership,
+        GroupMembershipType, StoryArc)
+    script = Script.objects.get_or_create(
+      id=Script.LATIN_PK,
+      defaults={'code': 'Latn', 'number': Script.LATIN_PK, 'name': 'Latin'})[0]
+    # Creator <n> and a namesake with another disambiguation
+    creators = [Creator.objects.create(
+                  gcd_official_name='Creator %d' % number,
+                  sort_name='Creator %d' % number, bio='',
+                  disambiguation='%s %d' % (role, number))
+                for role in ('writer', 'artist')]
+    creator_names = [CreatorNameDetail.objects.create(
+                       name='Creator %d' % number, creator=creator,
+                       in_script=script) for creator in creators]
+    # Feature <n> and a namesake in another language
+    feature_type = FeatureType.objects.get_or_create(name='Test Type')[0]
+    features = [Feature.objects.create(
+                  name='Feature %d' % number,
+                  sort_name='Feature %d' % number, genre='',
+                  language=feature_language, feature_type=feature_type,
+                  description='', notes='')
+                for feature_language in (language, other_language)]
+    for feature in features:
+        FeatureNameDetail.objects.create(
+          name=feature.name, sort_name=feature.name, feature=feature,
+          is_official_name=True)
+    logo = FeatureLogo.objects.create(name='Logo %d' % number,
+                                      sort_name='Logo %d' % number,
+                                      notes='')
+    logo.feature.set([features[0]])
+
+    def character(name, disambiguation=''):
+        """The official name of a new character of the language."""
+        return CharacterNameDetail.objects.create(
+          name=name, sort_name=name, is_official_name=True,
+          character=Character.objects.create(
+            name=name, sort_name=name, disambiguation=disambiguation,
+            language=language, description='', notes=''))
+
+    group = Group.objects.create(
+      name='Group %d' % number, sort_name='Group %d' % number,
+      language=language, description='', notes='')
+    member, civilian = (character('Character %d' % number),
+                        character('Civilian %d' % number))
+    character('Character %d' % number, 'namesake %d' % number)
+    CharacterRelation.objects.create(
+      from_character=member.character, to_character=civilian.character,
+      notes='', relation_type=CharacterRelationType.objects.get_or_create(
+        id=2, defaults={'type': 'alias of',
+                        'reverse_type': 'secret identity of'})[0])
+    GroupMembership.objects.create(
+      character=member.character, group=group, notes='',
+      membership_type=GroupMembershipType.objects.get_or_create(
+        type='member', defaults={'reverse_type': 'has member'})[0])
+    return {
+      'creator': creator_names[0],
+      'signature': CreatorSignature.objects.create(
+        name='C. %d' % number, creator=creators[0], notes=''),
+      'credit_type': CreditType.objects.get_or_create(
+        name='script', defaults={'sort_code': 1})[0],
+      'feature': features[0], 'logo': logo,
+      'story_arc': StoryArc.objects.create(
+        name='Arc %d' % number, sort_name='Arc %d' % number,
+        language=language, description='', notes=''),
+      'group_name': GroupNameDetail.objects.create(
+        name=group.name, group=group, is_official_name=True),
+      'member': member, 'civilian': civilian}
+
+
+def _add_sequence(issue, changeset, number, language, other_language):
+    """
+    Sequence <number> of the issue with its names, or, with a changeset,
+    the same sequence added in the change as revisions; its keywords
+    'beta <n>' and 'Alpha <n>', in the revision as GCD keeps them.
+    """
+    from apps.gcd.models import StoryGroup, StoryType
+    from apps.oi.models import (StoryCharacterRevision, StoryCreditRevision,
+                                StoryGroupRevision)
+    names = _names_of_sequence(number, language, other_language)
+    values = {'issue': issue, 'sequence_number': number,
+              'type': StoryType.objects.get(name='comic story'),
+              'title': 'Story %d' % number, 'page_count': Decimal(8)}
+    if changeset:
+        story = StoryRevision.objects.create(
+          changeset=changeset, keywords='Alpha %d; beta %d' % (number, number),
+          **values)
+        link = {'story_revision': story, 'changeset': changeset}
+        credit, group, appearance = (StoryCreditRevision, StoryGroupRevision,
+                                     StoryCharacterRevision)
+    else:
+        story = Story.objects.create(**values)
+        story.keywords.add('beta %d' % number, 'Alpha %d' % number)
+        link = {'story': story}
+        credit, group, appearance = StoryCredit, StoryGroup, StoryCharacter
+    story.feature_object.set([names['feature']])
+    story.feature_logo.set([names['logo']])
+    story.story_arc.set([names['story_arc']])
+    credit.objects.create(creator=names['creator'], is_signed=True,
+                          signature=names['signature'],
+                          credit_type=names['credit_type'], **link)
+    group.objects.create(group_name=names['group_name'], notes='', **link)
+    for name in (names['member'], names['civilian']):
+        character = appearance.objects.create(character=name, notes='',
+                                              **link)
+        if name == names['member']:
+            character.group_name.set([names['group_name']])
+
+
+def _download(client, view_name, object_id):
+    """The text of the file of the view, and the queries it ran."""
+    with CaptureQueriesContext(connection) as queries:
+        response = client.get(reverse(view_name, args=[object_id]))
+    assert response.status_code == 200
+    return response.content.decode('utf-8'), len(queries)
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('file_format', ['tsv', 'json'])
+@pytest.mark.parametrize('revision', [False, True])
+def test_the_format_2_0_download_reads_as_much_for_20_sequences_as_for_1(
+      importer, any_added_issue, any_language, client, file_format,
+      revision):
+    """
+    The file of format 2.0 of an issue, or of its preview, with 20
+    sequences runs as many queries as with 1, each sequence with names of
+    its own, and still names the creator with the disambiguation which
+    the namesake asks for and lists the keywords in the order GCD shows.
+    """
+    other_language = Language.objects.get_or_create(
+      code='XZY', name='Other Language')[0]
+    issue = Issue.objects.get(id=any_added_issue.id)
+    IssueCredit.objects.create(
+      issue=issue, creator=CreatorNameDetail.objects.create(
+        name='Some Editor', in_script=Script.objects.get_or_create(
+          id=Script.LATIN_PK, defaults={'code': 'Latn',
+                                        'number': Script.LATIN_PK,
+                                        'name': 'Latin'})[0],
+        creator=Creator.objects.create(gcd_official_name='Some Editor',
+                                       sort_name='Editor, Some', bio='')),
+      credit_type=CreditType.objects.get_or_create(
+        name='editing', defaults={'sort_code': 100})[0],
+      credited_as='', credit_name='', sourced_by='')
+    view_name, object_id = 'export_issue_record_' + file_format, issue.id
+    changeset = None
+    if revision:
+        changeset = Changeset.objects.create(
+          indexer=importer, state=states.OPEN, change_type=CTYPES['issue'])
+        view_name = 'export_issue_revision_record_' + file_format
+        object_id = IssueRevision.clone(issue, changeset).id
+    _add_sequence(issue, changeset, 1, any_language, other_language)
+    client.force_login(importer)
+    # the first request fills the caches of the process
+    _download(client, view_name, object_id)
+    text, few = _download(client, view_name, object_id)
+    assert 'Creator 1 {writer 1}' in text
+
+    for number in range(2, 21):
+        _add_sequence(issue, changeset, number, any_language,
+                      other_language)
+    text, many = _download(client, view_name, object_id)
+
+    assert 'Creator 20 {writer 20}' in text
+    assert 'Alpha 20; beta 20' in text
+    assert many == few
