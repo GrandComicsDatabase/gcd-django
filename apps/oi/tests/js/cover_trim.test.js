@@ -1,0 +1,455 @@
+// Tests of static/js/oi/cover_trim.js on synthetic images:
+// node --test apps/oi/tests/js/cover_trim.test.js
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert');
+const T = require('../../../../static/js/oi/cover_trim.js');
+
+/** A seeded pseudo-random generator in [0, 1). */
+function random(seed) {
+  let s = seed >>> 0;
+  return () => (s = (s * 1664525 + 1013904223) >>> 0) / 2 ** 32;
+}
+/** Image of width x height with colour(x, y) -> [r, g, b] per pixel. */
+function image(width, height, colour) {
+  const data = new Uint8ClampedArray(width * height * 4);
+  for (let y = 0, o = 0; y < height; y++) {
+    for (let x = 0; x < width; x++, o += 4) {
+      data.set([...colour(x + 0.5, y + 0.5), 255], o);
+    }
+  }
+  return {width, height, data};
+}
+/** Whether point (x, y) is inside the clockwise quad. */
+function inside(quad, x, y) {
+  return quad.every((a, i, q, b = q[(i + 1) % 4]) =>
+    (b[0] - a[0]) * (y - a[1]) - (b[1] - a[1]) * (x - a[0]) >= 0);
+}
+/** Cover art: colour waves that change at every pixel, fixed by seed. */
+function art(seed) {
+  const [a, b, c] = [5, 7, 11].map((n) => n + seed);
+  return (x, y) => [128 + 100 * Math.sin(x / a) * Math.cos(y / b),
+                    128 + 100 * Math.sin((x + y) / c),
+                    128 + 100 * Math.cos(x / b - y / a)];
+}
+/** A scene: background, the cover quad with its art, extra paint. */
+function scene(width, height, quad, back, extra) {
+  const noise = random(7), cover = art(3);
+  return image(width, height, (x, y) => {
+    const n = (noise() - 0.5) * 4;
+    const base = (extra && extra(x, y)) ||
+      (inside(quad, x, y) ? cover(x, y) : back(x, y));
+    return base.map((v) => v + n);
+  });
+}
+/** Largest corner distance between two quads, any starting corner. */
+function cornerError(found, truth) {
+  let best = Infinity;
+  for (let k = 0; k < 4; k++) {
+    best = Math.min(best, Math.max(...truth.map((p, i) => Math.hypot(
+      p[0] - found[(i + k) % 4][0], p[1] - found[(i + k) % 4][1]))));
+  }
+  return best;
+}
+/** A rectangle w x h tilted by angles about x and y, seen by a camera. */
+function project(w, h, tiltX, tiltY, focal, size) {
+  const [cx, sx, cy, sy] = [Math.cos(tiltX), Math.sin(tiltX),
+                            Math.cos(tiltY), Math.sin(tiltY)];
+  return [[-w, -h], [w, -h], [w, h], [-w, h]].map(([x, y]) => {
+    const y1 = y * cx, z1 = y * sx;
+    const x2 = x * cy + z1 * sy, z2 = -x * sy + z1 * cy + 3 * size;
+    return [size / 2 + focal * x2 / z2, size / 2 + focal * y1 / z2];
+  });
+}
+
+// Proves Heckbert's closed form sends the square's corners to the quad's.
+test('squareToQuad maps the unit square exactly', () => {
+  const r = random(1);
+  for (let n = 0; n < 50; n++) {
+    const quad = [[0, 0], [1, 0], [1, 1], [0, 1]].map(([u, v]) =>
+      [u * 600 + r() * 400, v * 600 + r() * 400]);
+    const [a, b, c, d, e, f, g, h] = T.squareToQuad(quad);
+    [[0, 0], [1, 0], [1, 1], [0, 1]].forEach(([u, v], i) => {
+      const w = g * u + h * v + 1;
+      assert.ok(Math.abs((a * u + b * v + c) / w - quad[i][0]) < 1e-9);
+      assert.ok(Math.abs((d * u + e * v + f) / w - quad[i][1]) < 1e-9);
+    });
+  }
+});
+/** Width / height from the mean of the quad's opposite sides. */
+function meanOfSides(quad) {
+  const side = (i, j) => Math.hypot(quad[j][0] - quad[i][0],
+                                    quad[j][1] - quad[i][1]);
+  return (side(0, 1) + side(3, 2)) / (side(0, 3) + side(1, 2));
+}
+
+// Proves Zhang and He recover the true ratio where side lengths cannot.
+test('aspect within 0.2% up to 35 degrees; mean of sides fails', () => {
+  for (const degrees of [0, 5, 15, 25, 35]) {
+    for (const [ax, ay] of [[0.8, 0.6], [0.6, 0.8], [0.7, 0.7]]) {
+      const t = degrees * Math.PI / 180;
+      const quad = project(375, 500, ax * t, ay * t, 4000, 4000);
+      const ratio = T.aspect(quad, 4000, 4000);
+      assert.ok(Math.abs(ratio / 0.75 - 1) < 0.002, `${degrees} ${ratio}`);
+    }
+  }
+  const mean = meanOfSides(project(375, 500, Math.PI / 6, 0, 4000, 4000));
+  assert.ok(Math.abs(mean / 0.75 - 1) > 0.05, `${mean}`);
+});
+
+// Proves the fallback: a tilted quad whose focal is 5 x the long side.
+test('aspect falls back to the mean of sides for a far focal', () => {
+  const quad = project(375, 500, 0.3, 0.2, 20000, 4000);
+  assert.ok(Math.abs(T.aspect(quad, 4000, 4000) - meanOfSides(quad)) < 1e-12);
+});
+
+// Proves the output size: no direction magnified, long side <= 3000.
+test('plan never magnifies; long side <= 3000', () => {
+  const r = random(2);
+  for (let n = 0; n < 200; n++) {
+    const s = 500 + r() * 6000;
+    const quad = [[0, 0], [1, 0], [1, 1], [0, 1]].map(([u, v]) =>
+      [u * s + (1 - 2 * u) * r() * s / 3, v * s + (1 - 2 * v) * r() * s / 3]);
+    const {map, size} = T.plan(quad, 0, s, s);
+    assert.ok(T.spread(map, size.width, size.height).low >= 1 - 1e-9);
+    assert.ok(Math.max(size.width, size.height) <= 3000);
+  }
+});
+
+// Proves the same with finite differences, without spread: one output
+// pixel step in any direction covers at least one source pixel.
+test('finite differences agree: no output direction is magnified', () => {
+  const quad = project(375, 500, 0.6, 0.4, 3000, 1300);
+  const {map, size} = T.plan(quad, 0, 1300, 1300);
+  const [a, b, c, d, e, f, g, h] = map;
+  const at = (u, v) => {
+    const s = u / size.width, t = v / size.height, w = g * s + h * t + 1;
+    return [(a * s + b * t + c) / w, (d * s + e * t + f) / w];
+  };
+  let low = Infinity;
+  for (let i = 0; i <= 40; i++) {
+    for (let j = 0; j <= 40; j++) {
+      const u = i * size.width / 40, v = j * size.height / 40, step = 1e-3;
+      const du = at(u + step, v).map((x, n) => (x - at(u, v)[n]) / step);
+      const dv = at(u, v + step).map((x, n) => (x - at(u, v)[n]) / step);
+      for (let k = 0; k < 360; k++) { // the shortest image of a unit step
+        const r = k * Math.PI / 180, cs = Math.cos(r), sn = Math.sin(r);
+        low = Math.min(low, Math.hypot(du[0] * cs + dv[0] * sn,
+                                       du[1] * cs + dv[1] * sn));
+      }
+    }
+  }
+  assert.ok(low >= 1 - 1e-3, `${low}`);
+});
+
+// Proves the reads stay small on a 50 MP photo and cover the output once.
+test('tiles: every source box <= 4 MP, the output covered exactly', () => {
+  for (const degrees of [0, 20, 45]) {
+    const t = degrees * Math.PI / 180, [cs, sn] = [Math.cos(t), Math.sin(t)];
+    const quad = [[-1500, -2000], [1500, -2000], [1500, 2000], [-1500, 2000]]
+      .map(([x, y]) => [4080 + x * cs - y * sn, 3060 + x * sn + y * cs]);
+    const job = T.plan(quad, 0, 8160, 6120);
+    const {width, height} = job.size;
+    const seen = new Uint8Array(width * height);
+    for (const {rect, box} of T.tiles(job, 8160, 6120)) {
+      assert.ok(box[2] * box[3] <= 4 * 1024 * 1024, `${degrees} ${box}`);
+      assert.ok(rect[3] <= 128);
+      for (let v = rect[1]; v < rect[1] + rect[3]; v++) {
+        for (let u = rect[0]; u < rect[0] + rect[2]; u++) {
+          seen[v * width + u]++;
+        }
+      }
+    }
+    assert.ok(seen.every((n) => n === 1), `${degrees}`);
+  }
+});
+/** Renders corners and turns of source with the pure core of render. */
+function warpAll(source, corners, turns) {
+  const job = T.plan(corners, turns, source.width, source.height);
+  const {width, height} = job.size;
+  const out = {width, height, data: new Uint8ClampedArray(width * height * 4)};
+  T.warp(source, job, [0, 0, width, height], out);
+  return out;
+}
+const r3 = random(3);
+const noisy = image(37, 23, () => [r3() * 255, r3() * 255, r3() * 255]);
+const whole = [[0, 0], [37, 0], [37, 23], [0, 23]];
+// Proves an untouched image is resampled to the very same bytes.
+test('corners on the whole image give the same pixels', () => {
+  const out = warpAll(noisy, whole, 0);
+  assert.deepStrictEqual([out.width, out.height], [37, 23]);
+  assert.deepStrictEqual(out.data, noisy.data);
+});
+
+// Proves a quarter turn only moves pixels, clockwise, with no blur.
+test('turns 1 to 3 move the pixels exactly, clockwise', () => {
+  for (let turns = 1; turns < 4; turns++) {
+    const out = warpAll(noisy, whole, turns);
+    let expected = noisy;
+    for (let t = 0; t < turns; t++) {
+      const {width, height, data} = expected;
+      expected = image(height, width, (x, y) => {
+        const i = ((height - 1 - Math.floor(x)) * width + Math.floor(y)) * 4;
+        return [data[i], data[i + 1], data[i + 2]];
+      });
+    }
+    assert.deepStrictEqual(out.data, expected.data, `turns ${turns}`);
+  }
+});
+
+// Proves the k x k area samples average fine detail instead of aliasing.
+test('a 1 px checkerboard reduced to 0.4 has no moire', () => {
+  const board = image(200, 200, (x, y) =>
+    Array(3).fill((Math.floor(x) + Math.floor(y)) % 2 ? 255 : 0));
+  const map = T.squareToQuad([[0, 0], [200, 0], [200, 200], [0, 200]]);
+  const k = Math.min(4, Math.ceil(T.spread(map, 80, 80).high));
+  const out = {width: 80, height: 80, data: new Uint8ClampedArray(25600)};
+  T.warp(board, {map, size: out, k}, [0, 0, 80, 80], out);
+  const greys = out.data.filter((v, i) => i % 4 === 0);
+  assert.ok(Math.min(...greys) > 100 && Math.max(...greys) < 155,
+            `${Math.min(...greys)} ${Math.max(...greys)}`);
+});
+/** detect on image, then the corner error against truth in pixels. */
+async function detected(picture, truth) {
+  const result = await T.detect(picture);
+  assert.ok(result.found, 'found');
+  return cornerError(result.corners, truth);
+}
+
+// Proves the cover edge wins over the white page edge beside it.
+test('detect: a turned scan with a white strip beside the cover', async () => {
+  const t = 8 * Math.PI / 180, [c, s] = [Math.cos(t), Math.sin(t)];
+  const turn = (x, y) => [512 + x * c - y * s, 640 + x * s + y * c];
+  const quad = [[-300, -400], [300, -400], [300, 400], [-300, 400]]
+    .map(([x, y]) => turn(x, y));
+  const strip = [[300, -400], [308, -400], [308, 400], [300, 400]]
+    .map(([x, y]) => turn(x, y));
+  const picture = scene(1024, 1280, quad, () => [180, 182, 178],
+                        (x, y) => inside(strip, x, y) && [250, 250, 250]);
+  assert.ok(await detected(picture, quad) < 0.005 * Math.hypot(1024, 1280));
+});
+
+// Proves a thin shadow does not pull the corners off the cover.
+test('detect: a light cover with a 1 px shadow', async () => {
+  const quad = [[150, 120], [850, 140], [840, 1100], [140, 1080]];
+  const shadow = [[850, 141], [852, 141], [842, 1102], [840, 1102]];
+  const picture = scene(1024, 1280, quad, () => [236, 236, 236],
+                        (x, y) => inside(shadow, x, y) && [150, 150, 150]);
+  assert.ok(await detected(picture, quad) < 0.005 * Math.hypot(1024, 1280));
+});
+
+// Proves a dark object on two sides of the frame is not taken for it.
+test('detect: a photo in perspective with a keyboard near it', async () => {
+  const quad = project(300, 400, 0.5, 0.2, 3600, 1300)
+    .map(([x, y]) => [x - 140, y + 60]);
+  const keys = [[0, 0], [700, 0], [700, 160], [0, 160]];
+  const picture = scene(1024, 1280, quad, (x, y) => [220 - y / 40, 218, 210],
+                        (x, y) => inside(keys, x, y) && [30, 30, 35]);
+  assert.ok(await detected(picture, quad) < 0.015 * Math.hypot(1024, 1280));
+});
+
+// Proves short stretches of the frame do not break the flood: a thumb on
+// the frame, and table seen in a narrow gap between two dark objects.
+test('detect: a thumb and a narrow gap at the frame', async () => {
+  const quad = [[200, 250], [800, 260], [790, 1150], [210, 1140]];
+  const dark = [[[0, 0], [300, 0], [300, 100], [0, 100]],
+                [[320, 0], [1024, 0], [1024, 100], [320, 100]],
+                [[480, 1220], [540, 1220], [540, 1280], [480, 1280]]];
+  const picture = scene(1024, 1280, quad, () => [220, 218, 210], (x, y) =>
+    dark.some((box) => inside(box, x, y)) && [40, 35, 30]);
+  assert.ok(await detected(picture, quad) < 0.005 * Math.hypot(1024, 1280));
+});
+
+// Proves Auto Trim leaves the background out: on a dark table each found
+// side lies a little inside the cover's edge, by about EDGE of its longer
+// side, and no further.
+test('detect: the corners lie just inside the cover', async () => {
+  const quad = [[180, 200], [830, 230], [800, 1110], [150, 1080]];
+  const picture = scene(1024, 1280, quad, () => [35, 35, 40]);
+  const result = await T.detect(picture);
+  assert.ok(result.found, 'found');
+  const longer = Math.hypot(830 - 180, 230 - 200);
+  // distance of each found corner from the two cover sides through it
+  const depths = result.corners.flatMap((p, i) => [i, (i + 3) % 4].map(
+    (k, j, sides, a = quad[k], b = quad[(k + 1) % 4]) =>
+      ((b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0])) /
+      Math.hypot(b[0] - a[0], b[1] - a[1])));
+  assert.ok(Math.min(...depths) > 0.5, depths.join(' '));
+  assert.ok(Math.max(...depths) < 0.003 * longer + 1, depths.join(' '));
+});
+
+/** A cropped cover turned by degrees on white, touching all four sides. */
+function turned(degrees) {
+  const t = degrees * Math.PI / 180, [c, s] = [Math.cos(t), Math.sin(t)];
+  const [w, h] = [300, 400], width = 2 * (w * c + h * s);
+  const height = 2 * (w * s + h * c);
+  const quad = [[-w, -h], [w, -h], [w, h], [-w, h]].map(([x, y]) =>
+    [width / 2 + x * c - y * s, height / 2 + x * s + y * c]);
+  const picture = scene(Math.round(width), Math.round(height), quad,
+                        () => [250, 250, 250]);
+  return {picture, quad, diagonal: Math.hypot(width, height)};
+}
+
+// Proves a corner touching a side is no contact: a cropped scan turned.
+// The limit: a corner touches a side along about 1 / tan(angle) pixels,
+// so below about 3 degrees it counts as an edge and nothing is proposed.
+test('detect: a turned cover touching each side with a corner', async () => {
+  const six = turned(6);
+  assert.ok(await detected(six.picture, six.quad) < 0.005 * six.diagonal);
+  assert.strictEqual((await T.detect(turned(2).picture)).found, false);
+});
+
+// Proves the working copy is read in bands <= 4 MP, each row once, and is
+// the mean of every factor x factor block, odd sizes included.
+test('shrink reads row bands <= 4 MP and averages blocks', async () => {
+  const [width, height, factor] = [8161, 6121, 3], boxes = [];
+  const colour = (x, y) => [(x + 3 * y) % 256, (7 * x + y) % 253,
+                            (x ^ y) & 255, 255];
+  /** The rows of box, from the gradients of colour. */
+  const read = function (box) {
+    boxes.push(box);
+    const data = new Uint8ClampedArray(box[2] * box[3] * 4);
+    for (let y = 0, o = 0; y < box[3]; y++) {
+      for (let x = 0; x < box[2]; x++, o += 4) {
+        data.set(colour(x, box[1] + y), o);
+      }
+    }
+    return {data};
+  };
+  const work = await T.shrink(read, width, height, factor);
+  assert.deepStrictEqual([work.width, work.height], [2720, 2040]);
+  assert.ok(boxes.every((box) => box[2] * box[3] <= 4 * 1024 * 1024));
+  assert.strictEqual(boxes.reduce((rows, box) =>
+    rows === box[1] ? rows + box[3] : NaN, 0), 2040 * factor);
+  let wrong = 0;
+  for (let y = 0, o = 0; y < 2040; y++) {
+    for (let x = 0; x < 2720; x++, o += 4) {
+      const sum = [0, 0, 0, 0];
+      for (let n = 0; n < factor * factor; n++) {
+        colour(x * factor + n % 3, y * factor + Math.floor(n / 3))
+          .forEach((v, c) => sum[c] += v);
+      }
+      wrong += sum.some((v, c) => work.data[o + c] !== Math.round(v / 9));
+    }
+  }
+  assert.strictEqual(wrong, 0);
+});
+
+// Proves load gives the whole image, not the working copy's frame, when
+// nothing is found, on a size the factor does not divide; one canvas.
+test('load: nothing found gives the whole odd-sized image', async () => {
+  const canvases = [], saved = [global.document, global.createImageBitmap];
+  global.document = {createElement: function () {
+    const canvas = {getContext: () => ({
+      fillRect() {}, drawImage() {},
+      getImageData: (x, y, w, h) =>
+        ({data: new Uint8ClampedArray(w * h * 4).fill(128)})})};
+    canvases.push(canvas);
+    return canvas;
+  }};
+  global.createImageBitmap = async () => ({width: 6145, height: 7001});
+  try {
+    const loaded = await T.load(new Blob([]));
+    assert.strictEqual(loaded.found, false);
+    assert.deepStrictEqual(loaded.corners,
+                           [[0, 0], [6145, 0], [6145, 7001], [0, 7001]]);
+    assert.deepStrictEqual(canvases.map((c) => [c.width, c.height]),
+                           [[0, 0]]);
+    const {width, height, scale} = loaded.copy; // work 2048 x 2333, then / 2
+    assert.deepStrictEqual([width, height, scale], [1024, 1166, 6]);
+    const {work} = loaded;
+    assert.deepStrictEqual([work.width, work.height, work.scale],
+                           [2048, 2333, 3]);
+    T.release(loaded);
+  } finally {
+    [global.document, global.createImageBitmap] = saved;
+  }
+});
+
+// Proves the preview is the output of plan, smaller: same proportion,
+// inside the box, never above the copy it reads; the small copy when it
+// fills 2/3 of the box, else the working copy; turns 1 and 3 swap sides.
+test('preview: proportion of plan, fits the box, never enlarged', () => {
+  const saved = global.ImageData;
+  global.ImageData = function (width, height) {
+    Object.assign(this, {width, height,
+                         data: new Uint8ClampedArray(width * height * 4)});
+  };
+  try {
+    const copy = Object.assign(image(300, 400, art(2)), {scale: 4});
+    const work = Object.assign(image(600, 800, art(2)), {scale: 2});
+    const loaded = {width: 1200, height: 1600, copy, work};
+    const corners = [[80, 120], [1100, 60], [1150, 1500], [40, 1560]];
+    const sizes = [], tight = {width: 120, height: 90};
+    const loose = {width: 5000, height: 5000};
+    for (let turns = 0; turns < 4; turns++) {
+      for (const box of [tight, loose]) {
+        const from = box === tight ? copy : work;
+        const {size} = T.plan(corners.map((p) => p.map((n) =>
+          n / from.scale)), turns, from.width, from.height);
+        const out = T.preview(loaded, corners, turns, box);
+        assert.ok(out instanceof global.ImageData);
+        assert.ok(out.width <= box.width && out.height <= box.height);
+        assert.ok(out.width <= size.width && out.height <= size.height);
+        const ratio = (out.width / out.height) / (size.width / size.height);
+        assert.ok(Math.abs(ratio - 1) < 2 / Math.min(out.width, out.height),
+                  `${turns} ${out.width} ${out.height}`);
+        if (box === loose) {
+          assert.deepStrictEqual([out.width, out.height],
+                                 [size.width, size.height]);
+          sizes.push([out.width, out.height]);
+        }
+      }
+    }
+    assert.deepStrictEqual(sizes[1], [sizes[0][1], sizes[0][0]]);
+    assert.deepStrictEqual(sizes[2], sizes[0]);
+    assert.deepStrictEqual(sizes[3], sizes[1]);
+    // Around 2/3: the small copy stays at 1.4 x its size, not at 1.6 x.
+    const {size} = T.plan(corners.map((p) => p.map((n) => n / 4)), 0,
+                          300, 400);
+    const near = (f) => ({width: Math.ceil(size.width * f),
+                          height: Math.ceil(size.height * f)});
+    const small = T.preview(loaded, corners, 0, near(1.4));
+    assert.deepStrictEqual([small.width, small.height],
+                           [size.width, size.height]);
+    const large = T.preview(loaded, corners, 0, near(1.6));
+    assert.ok(large.width > size.width && large.height > size.height);
+  } finally {
+    global.ImageData = saved;
+  }
+});
+
+// Proves the preview has the proportion of the output that render makes
+// from the original, also when the copy's rounded size puts the focal of
+// a photo on the other side of the 0.3 x long side limit of aspect.
+test('preview: proportion of the original plan near the focal limit', () => {
+  const saved = global.ImageData;
+  global.ImageData = function (width, height) {
+    Object.assign(this, {width, height,
+                         data: new Uint8ClampedArray(width * height * 4)});
+  };
+  try {
+    // load of a 5002 x 4002 photo: a 2501 x 2001 working copy and a
+    // 1250 x 1000 small copy, which a box of 120 x 160 reads
+    const blank = (width, height, scale) => ({width, height, scale,
+      data: new Uint8ClampedArray(width * height * 4)});
+    const loaded = {width: 5002, height: 4002,
+                    copy: blank(1250, 1000, 4), work: blank(2501, 2001, 2)};
+    const corners = [[2039, 1539], [2835, 1420], [2919, 2419], [2303, 2358]];
+    const {size} = T.plan(corners, 0, 5002, 4002);
+    const out = T.preview(loaded, corners, 0, {width: 120, height: 160});
+    const ratio = (out.width / out.height) / (size.width / size.height);
+    assert.ok(Math.abs(ratio - 1) < 2 / Math.min(out.width, out.height),
+              `${out.width} ${out.height} ${size.width} ${size.height}`);
+  } finally {
+    global.ImageData = saved;
+  }
+});
+
+// Proves nothing is proposed for a cropped cover (a blank image: above).
+test('detect: an image that is all cover art is not found', async () => {
+  const result = await T.detect(image(800, 1000, art(5)));
+  assert.strictEqual(result.found, false);
+  assert.deepStrictEqual(result.corners,
+                         [[0, 0], [800, 0], [800, 1000], [0, 1000]]);
+});

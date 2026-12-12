@@ -1,0 +1,68 @@
+{% comment %}
+  Photo of the cover with the device's camera, under BETA. The button is
+  shown by static/js/oi/cover_camera.js where the browser can use a camera;
+  it opens the modal of the template, with the site's modal look
+  (css/gcd/default/modal.css), and the photo taken goes into the file field
+  as a file the user chose. The script shows the elements whose data-when
+  names the current step and hides the others.
+    field  the file field the photo goes into
+{% endcomment %}
+{% load i18n static compress %}
+{% if BETA %}
+<button type="button" data-camera-for="{{ field.id_for_label }}"
+        class="hidden rounded-md border border-gray-300 bg-white px-3 py-1.5
+               font-medium text-gray-900 shadow-sm hover:bg-gray-50">
+  {% trans "Use Camera" %}
+</button>
+<template id="cover_camera">
+  <div id="modal" class="overflow-y-auto" role="dialog"
+       aria-labelledby="cover_camera_title">
+    <div class="modal-underlay" data-camera="cancel"></div>
+    <div class="modal-content">
+      <h2 id="cover_camera_title" class="text-gray-900">
+        {% trans "Photo of the cover" %}
+      </h2>
+      <div class="text-gray-600" aria-live="polite">
+        <p data-when="starting">{% trans "Starting the camera..." %}</p>
+        <p data-when="denied" class="hidden text-red-700">
+          {% blocktrans trimmed %}
+            The camera is not allowed: allow it in the settings of the
+            browser, then try again.
+          {% endblocktrans %}
+        </p>
+        <p data-when="failed" class="hidden text-red-700">
+          {% blocktrans trimmed %}
+            The camera could not start: close the other programs that use
+            it, then try again.
+          {% endblocktrans %}
+        </p>
+      </div>
+      <video data-camera="video" class="mt-2 block w-full bg-black"
+             autoplay muted playsinline></video>
+      <div class="mt-2 flex flex-wrap justify-end">
+        <button type="button" data-camera="take" data-when="live"
+                class="btn-blue-editing hidden w-28">
+          {% trans "Take Photo" %}
+        </button>
+        <button type="button" data-camera="use" data-when="taken"
+                class="btn-blue-editing hidden w-28">
+          {% trans "Use Photo" %}
+        </button>
+        <button type="button" data-camera="retake" data-when="taken"
+                class="btn-blue-editing hidden w-28">
+          {% trans "Retake" %}
+        </button>
+        <button type="button" data-camera="cancel"
+                class="btn-blue-editing w-28">
+          {% trans "Cancel" %}
+        </button>
+      </div>
+    </div>
+  </div>
+</template>
+<link rel="stylesheet" type="text/css"
+      href="{% static 'css/gcd/default/modal.css' %}"/>
+{% compress js %}
+  <script src="{% static 'js/oi/cover_camera.js' %}"></script>
+{% endcompress %}
+{% endif %}
