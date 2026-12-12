@@ -342,11 +342,17 @@ def _download_links(client, address):
             for link in parser.controls[0]['links']]
 
 
-def _file_links(view_names, object_id):
-    """The links to the issue files of each format, in their order."""
-    return [('(%s)' % label, reverse(view_name, args=[object_id]))
-            for label, view_name in zip(['CSV', 'TSV', 'JSON', 'YAML'],
-                                        view_names)]
+# the labels of the links to the flat file of today, described in Indexing
+# Offline, and to the four files of format 2.0
+TODAY_LABELS = ['(CSV)', '(TSV)']
+RECORD_LABELS = ['(CSV 2.0)', '(TSV 2.0)', '(JSON 2.0)', '(YAML 2.0)']
+
+
+def _file_links(labels, view_names, object_id):
+    """The link of each label to the issue file of its view, in order."""
+    assert len(labels) == len(view_names)
+    return [(label, reverse(view_name, args=[object_id]))
+            for label, view_name in zip(labels, view_names)]
 
 
 @pytest.mark.django_db
@@ -355,19 +361,21 @@ def test_issue_page_downloads_are_one_control(importer,
                                               story_with_characters,
                                               client, logged_in):
     """
-    The files of each format and, for everyone, the JSON of the API that
-    the page offered before are the links of one Download control.
+    The files of today, (CSV) and (TSV), then the four files of format
+    2.0 and, for everyone, the JSON of the API that the page offered before
+    are the links of one Download control.
     """
     issue = story_with_characters.issue
-    api_link = ('(API JSON)', '/api%s?format=json' % reverse(
+    api_link = ('(JSON)', '/api%s?format=json' % reverse(
       'show_issue', kwargs={'issue_id': issue.id}))
     links = [api_link]
     if logged_in:
         client.force_login(importer)
-        links = _file_links(['export_issue_csv', 'export_issue',
-                             'export_issue_record_json',
-                             'export_issue_record_yaml'],
-                            issue.id) + links
+        links = _file_links(
+          TODAY_LABELS + RECORD_LABELS,
+          ['export_issue_csv', 'export_issue'] +
+          ['export_issue_record_' + file_format for file_format in FORMATS],
+          issue.id) + links
 
     assert _download_links(client, issue.get_absolute_url()) == links
     assert b'"api_url"' in client.get(api_link[1]).content
@@ -378,7 +386,8 @@ def test_preview_downloads_are_one_control(importer, story_with_characters,
                                            client):
     """
     The API has only approved data: the Download control of a preview
-    holds the files of the revision only.
+    holds the files of the revision only, those of today and those of
+    format 2.0.
     """
     changeset = Changeset.objects.create(indexer=importer, state=states.OPEN,
                                          change_type=CTYPES['issue'])
@@ -388,9 +397,10 @@ def test_preview_downloads_are_one_control(importer, story_with_characters,
 
     assert _download_links(client, reverse('preview_revision', kwargs={
       'model_name': 'issue', 'id': issue_revision.id})) == _file_links(
-        ['export_issue_revision_csv', 'export_issue_revision',
-         'export_issue_revision_record_json',
-         'export_issue_revision_record_yaml'],
+        TODAY_LABELS + RECORD_LABELS,
+        ['export_issue_revision_csv', 'export_issue_revision'] +
+        ['export_issue_revision_record_' + file_format
+         for file_format in FORMATS],
         issue_revision.id)
 
 
@@ -666,8 +676,136 @@ def test_rows_without_header_are_format_1_0(importer, credited_story):
     response, issue_revision = _import_into_new_changeset(
       importer, credited_story.issue, content.encode('utf-8'), 'tsv')
 
-    assert 'at line 1: a row of issue of format 1.0, a file without header ' \
-        'row, has 10 to 19 cells' in _error_text(response)
+    error_text = _error_text(response)
+    assert 'at line 1: issue line [' in error_text
+    assert 'fields, it must have at least 10 and not more than 19.' in \
+        error_text
+
+
+@pytest.mark.django_db
+def test_a_short_sequence_row_of_format_1_0_is_quoted(importer,
+                                                      credited_story):
+    """
+    A sequence row of format 1.0 with too few cells is quoted with the
+    numbers of cells a sequence row has, as GCD said before.
+    """
+    rows = [LEGACY_ISSUE[:10], LEGACY_STORIES[1][:5]]
+    content = ''.join('\t'.join(row) + '\r\n' for row in rows)
+
+    response, issue_revision = _import_into_new_changeset(
+      importer, credited_story.issue, content.encode('utf-8'), 'tsv')
+
+    error_text = _error_text(response)
+    assert 'at line 2: sequence line [' in error_text
+    assert 'has 5 fields, it must have at least 10 and not more than 18.' \
+        in error_text
+    assert not issue_revision.changeset.storyrevisions.exists()
+
+
+def _import_rows_to_series(user, series, rows):
+    """Imports the rows as CSV file into the series, returns the response."""
+    text = io.StringIO()
+    csv.writer(text).writerows(rows)
+    return import_export.import_issues_to_series(
+      _request(user, 'post', {
+        'file': SimpleUploadedFile('issues.csv', text.getvalue().encode()),
+        'csv': '1'}),
+      series.id)
+
+
+def _variant_row(issue):
+    """A variant row of format 1.0 of the issue, with an own cover."""
+    return [issue.number] + LEGACY_ISSUE[1:] + ['Sketch Cover',
+                                               'artwork difference']
+
+
+@pytest.mark.django_db
+def test_a_series_row_of_20_cells_asks_for_a_variant(importer,
+                                                     credited_story):
+    """
+    A row of 20 cells in a series import is told that a variant row has
+    21 cells, as GCD said before.
+    """
+    issue = credited_story.issue
+    response = _import_rows_to_series(importer, issue.series,
+                                      [LEGACY_ISSUE + ['Sketch Cover']])
+
+    error_text = _error_text(response)
+    assert 'issue line [' in error_text
+    assert 'has 20 fields, but for variants it must have 21 fields.' in \
+        error_text
+    assert not Changeset.objects.filter(
+      change_type=CTYPES['issue_add'], indexer=importer).exists()
+
+
+@pytest.mark.django_db
+def test_a_short_cover_row_in_a_series_is_quoted_as_an_issue_line(
+      importer, credited_story):
+    """
+    In a series import every row is counted as an issue row, the cover of
+    a variant too, as GCD did before.
+    """
+    issue = credited_story.issue
+    response = _import_rows_to_series(importer, issue.series,
+                                      [_variant_row(issue),
+                                       LEGACY_STORIES[1][:5]])
+
+    error_text = _error_text(response)
+    assert 'at line 2: issue line [' in error_text
+    assert 'has 5 fields, it must have at least 10 and not more than 19.' \
+        in error_text
+    assert not Changeset.objects.filter(
+      change_type=CTYPES['issue_add'], indexer=importer).exists()
+
+
+@pytest.mark.django_db
+def test_a_cover_row_of_19_cells_in_a_series_is_read_as_today(
+      importer, credited_story):
+    """
+    A cover row of 19 cells after a variant is read as before: the cover
+    of the variant, the cells after the 18 of a sequence are not read.
+    """
+    issue = credited_story.issue
+    cover = LEGACY_STORIES[1] + [''] * 8 + ['not read']
+    assert len(cover) == 19
+
+    response = _import_rows_to_series(importer, issue.series,
+                                      [_variant_row(issue), cover])
+
+    assert 'error' not in response['Location'], _error_text(response)
+    sketch = Changeset.objects.get(change_type=CTYPES['issue_add'],
+                                   indexer=importer).issuerevisions.get()
+    assert (sketch.variant_of, sketch.variant_name) == (issue, 'Sketch Cover')
+    story_revision = sketch.changeset.storyrevisions.get()
+    assert (story_revision.type.name, story_revision.pencils) == (
+      'cover', 'John Doe')
+
+
+@pytest.mark.django_db
+def test_the_download_of_today_is_read_as_format_1_0(importer,
+                                                     story_with_characters,
+                                                     client):
+    """
+    The (TSV) download of today, the flat file of Indexing Offline, is read
+    back as format 1.0: its characters are text, none of them linked.
+    """
+    # GCD does not find names with a trailing space, as the brand of the
+    # fixture
+    issue = story_with_characters.issue
+    for brand in issue.brand_emblem.all():
+        Brand.objects.filter(id=brand.id).update(name=brand.name.strip())
+    issue = Issue.objects.get(id=issue.id)
+    client.force_login(importer)
+    response = client.get(reverse('export_issue', args=[issue.id]))
+    assert response.status_code == 200
+
+    response, issue_revision = _import_into_new_changeset(
+      importer, issue, response.content, 'tsv')
+
+    assert 'error' not in response['Location'], _error_text(response)
+    story_revision = issue_revision.changeset.storyrevisions.get()
+    assert story_revision.characters
+    assert not story_revision.story_character_revisions.exists()
 
 
 @pytest.mark.django_db
