@@ -2409,6 +2409,33 @@ def legacy_values(raw, kind, flat):
     return {name: value for name, value in values.items() if value}
 
 
+def _check_legacy_cells(row, number, sequences_only, series, after_issue):
+    """
+    Raises the error of format 1.0 for a row of a flat file without header
+    row whose number of cells is not that of its kind, worded as GCD said
+    it before and quoting the row; legacy_rows checks each row with it,
+    number is its line. In a series every row is counted as an issue row,
+    the cover of a variant too, and a variant row has LEGACY_VARIANT_CELLS.
+    """
+    size = len(row)
+    if sequences_only or (after_issue and not series):
+        kind, cells = 'sequence', LEGACY_CELLS['sequence']
+    else:
+        kind, cells = 'issue', LEGACY_CELLS['issue']
+        if series and size in LEGACY_VARIANT_CELLS:
+            return
+        if series and cells[-1] < size < LEGACY_VARIANT_CELLS[0]:
+            raise _syntax_error(
+              'issue line %s has %d fields, but for variants it must have '
+              '%d fields' % (row, size, LEGACY_VARIANT_CELLS[0]),
+              'line %d' % number)
+    if size not in cells:
+        raise _syntax_error(
+          '%s line %s has %d fields, it must have at least %d and not more '
+          'than %d' % (kind, row, size, cells[0], cells[-1]),
+          'line %d' % number)
+
+
 def legacy_rows(rows, sequences_only=False, series=False):
     """
     The rows of a flat file of format 1.0 as rows of this record, a header
@@ -2422,6 +2449,8 @@ def legacy_rows(rows, sequences_only=False, series=False):
         if not any(row):
             records.append(None)
             continue
+        _check_legacy_cells(row, number, sequences_only, series,
+                            any(records))
         if sequences_only:
             kind = 'sequence'
         elif series:
@@ -2429,16 +2458,6 @@ def legacy_rows(rows, sequences_only=False, series=False):
                 row[1].strip().lower() == 'cover' else 'issue'
         else:
             kind = 'sequence' if any(records) else 'issue'
-        cells = LEGACY_CELLS[kind] + (LEGACY_VARIANT_CELLS if series and
-                                      kind == 'issue' else ())
-        if len(row) not in cells:
-            raise _syntax_error(
-              'a row of %s of format 1.0, a file without header row, has %d '
-              'to %d cells%s, not %d' % (
-                kind, cells[0], LEGACY_CELLS[kind][-1],
-                ' or %d for a variant' % LEGACY_VARIANT_CELLS[0]
-                if len(cells) > len(LEGACY_CELLS[kind]) else '', len(row)),
-              'line %d' % number)
         raw = dict(zip(LEGACY_ISSUE_FIELDS if kind == 'issue'
                        else LEGACY_STORY_FIELDS, row))
         records.append((kind, legacy_values(raw, kind, flat=True)))
