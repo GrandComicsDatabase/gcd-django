@@ -754,3 +754,22 @@ def test_menu_button_keeps_the_mark_of_credits_to_migrate(workbench):
     assert _shown_text(toggle) == '\u22ef'
     assert toggle.attrs.get('aria-label') == \
         'Sequence actions: credits to migrate'
+
+
+def test_menu_button_title_names_the_menu(workbench):
+    """The hint of the menu button names the menu, not "Actions".
+
+    The review of the buttons, section 4 point 2: in the title "open
+    Actions" becomes "open the menu", because the button no longer
+    shows the word "Actions". The part "Credits to migrate \u2014 " is
+    the one of the base template, sequence_row.html line 12.
+    """
+    changeset, issue, story, user = workbench
+    story.script = 'Some Writer'
+    story.save()
+    tree, cell = _first_cell(_page(changeset, user), story)
+    toggle = _menu_toggle(cell)
+
+    title = toggle.attrs.get('title')
+    assert title == 'Credits to migrate \u2014 open the menu'
+    assert 'Actions' not in title
