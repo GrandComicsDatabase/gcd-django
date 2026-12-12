@@ -134,26 +134,12 @@ def character_notes(character, html=False):
     return mark_safe(note) if html else note
 
 
-def _get_civilian_identity(character, appearing_characters):
-    appearing_characters = appearing_characters.filter(
-      universe=character.universe)
-    civilian_identity = set(
-        character.character.character.to_related_character
-                 .filter(relation_type__id=2).values_list('to_character',
-                                                          flat=True))\
-                 .intersection(appearing_characters.values_list(
-                               'character__character', flat=True))
-    return civilian_identity
-
-
-def get_civilian_identity(character, appearing_characters, url=True,
-                          compare=False):
-    civilian_identity = _get_civilian_identity(character, appearing_characters)
-
+def get_civilian_identity(civilian_identity, url=True, compare=False):
+    """
+    The text of the civilian identities of a character, civilian_identity
+    being their appearances in the sequence, from the identity cache.
+    """
     if civilian_identity:
-        civilian_identity = appearing_characters.filter(
-              universe=character.universe,
-              character__character__id__in=civilian_identity)
         characters = ' ['
         several = False
         compare_characters = ''
@@ -188,6 +174,13 @@ def _get_reference_universe(story):
         reference_universe_id = universes[0].id
     elif len(universes) == 2:
         reference_universe_id = -1
+    elif isinstance(story.active_characters, list):
+        # the appearances that came with the list of a page
+        verses = {character.universe.verse
+                  for character in story.active_characters
+                  if character.universe and character.universe.verse}
+        if len(verses) == 1:
+            reference_universe_id = verses.pop().mainstream_id
     else:
         if len(set(story.appearing_characters.exclude(universe__verse=None)
                    .values_list('universe__verse', flat=True))) == 1:
@@ -200,18 +193,36 @@ def _get_reference_universe(story):
 
 
 def _build_character_identity_cache(appearing_characters):
-    """Load alias and civilian identities for all appearances in one pass."""
-    appearances = list(appearing_characters.select_related(
-        'character__character', 'universe'))
+    """
+    Load alias and civilian identities for all appearances in one pass.
+    A list of appearances is used as it is, and the relations that came
+    with the list of a page are not read again.
+    """
+    if isinstance(appearing_characters, list):
+        appearances = appearing_characters
+    else:
+        appearances = list(appearing_characters.select_related(
+            'character__character', 'universe'))
     character_ids = {
         appearance.character.character_id for appearance in appearances
     }
-    relation_rows = CharacterRelation.objects.filter(
-        relation_type_id=2,
-    ).filter(
-        Q(from_character_id__in=character_ids)
-        | Q(to_character_id__in=character_ids)
-    ).values_list('from_character_id', 'to_character_id')
+    characters = [appearance.character.character
+                  for appearance in appearances]
+    if all(hasattr(character, 'civilian_relations')
+           for character in characters):
+        relations = [relation for character in characters
+                     for relation in character.civilian_relations +
+                     character.alias_relations]
+        relation_rows = {(relation.from_character_id,
+                          relation.to_character_id)
+                         for relation in relations}
+    else:
+        relation_rows = CharacterRelation.objects.filter(
+            relation_type_id=2,
+        ).filter(
+            Q(from_character_id__in=character_ids)
+            | Q(to_character_id__in=character_ids)
+        ).values_list('from_character_id', 'to_character_id')
     civilian_ids = {}
     alias_ids = {}
     for from_id, to_id in relation_rows:
@@ -242,9 +253,33 @@ def _build_character_identity_cache(appearing_characters):
     return civilian_appearances, has_alias
 
 
-def _process_single_character(character, appearing_characters,
-                              reference_universe_id,
-                              civilian_identity_cache=None):
+def _listed_appearances(story):
+    """
+    The characters and the groups that appear in story, without the
+    deleted ones, as lists, the characters with their names and group
+    names: read once for the sequence, not at all when they came with the
+    list of a page.
+    """
+    characters = list(story.active_characters)
+    models.prefetch_related_objects(characters, 'character__character',
+                                    'group_name')
+    return characters, list(story.active_groups)
+
+
+def _members(appearing_characters, group):
+    """The characters of the list that appear in the group as members."""
+    return [character for character in appearing_characters
+            if character.group_universe_id == group.universe_id and
+            group.group_name_id in {name.id for name in
+                                    character.group_name.all()}]
+
+
+def _process_single_character(character, reference_universe_id,
+                              civilian_identity_cache):
+    """
+    The appearance character, its civilian identities from the identity
+    cache, and its universe when it differs from the reference universe.
+    """
     universe = None
     if reference_universe_id:
         if character.universe:
@@ -252,15 +287,7 @@ def _process_single_character(character, appearing_characters,
                 universe = character.universe
         else:
             universe = Universe(name='without a universe')
-    if civilian_identity_cache is None:
-        civilian_identity = _get_civilian_identity(character,
-                                                   appearing_characters)
-        if civilian_identity:
-            civilian_identity = appearing_characters.filter(
-                  universe=character.universe,
-                  character__character__id__in=civilian_identity)
-    else:
-        civilian_identity = civilian_identity_cache.get(character.id, [])
+    civilian_identity = civilian_identity_cache.get(character.id, [])
     return (character, civilian_identity, universe)
 
 
@@ -269,9 +296,7 @@ def process_appearing_characters(story):
     Return a properly formatted list of characters appearing in the story.
     Ordering is by groups first, then by character sort name.
     """
-    all_appearing_characters = story.active_characters
-    in_group = all_appearing_characters.exclude(group_name=None)
-    groups = story.active_groups
+    all_appearing_characters, groups = _listed_appearances(story)
 
     reference_universe_id = _get_reference_universe(story)
     civilian_identity_cache, has_alias = _build_character_identity_cache(
@@ -285,22 +310,22 @@ def process_appearing_characters(story):
             if group.universe_id != reference_universe_id:
                 group_universe = group.universe
         character_list = []
-        for member in in_group.filter(group_name=group.group_name_id,
-                                      group_universe=group.universe_id):
+        for member in _members(all_appearing_characters, group):
             character_list.append(_process_single_character(
-              member, all_appearing_characters, reference_universe_id,
+              member, reference_universe_id,
               civilian_identity_cache))
             processed_appearances_ids.append(member.id)
         group_list.append((group, group_universe, character_list))
-    appearing_characters = all_appearing_characters.exclude(
-      id__in=processed_appearances_ids)
+    appearing_characters = [character
+                            for character in all_appearing_characters
+                            if character.id not in processed_appearances_ids]
 
     character_list = []
     for character in appearing_characters:
         if has_alias.get(character.id, False):
             continue
         character_list.append(_process_single_character(
-          character, all_appearing_characters, reference_universe_id,
+          character, reference_universe_id,
           civilian_identity_cache))
     return (group_list, character_list)
 
@@ -312,8 +337,7 @@ def process_ordered_appearing_characters(character_order):
     appearing characters not included in the order, ordered by sort name.
     """
     story = character_order.story
-    all_appearing_characters = story.active_characters
-    in_group = all_appearing_characters.exclude(group_name=None)
+    all_appearing_characters, groups = _listed_appearances(story)
     if hasattr(character_order, 'character_revisions'):
         field = 'character_revisions'
     else:
@@ -331,7 +355,6 @@ def process_ordered_appearing_characters(character_order):
         order_codes = dict(through_rows.values_list(
             'story_character_id', 'order_code'))
     in_character_order_ids = set(order_codes)
-    groups = story.active_groups
 
     reference_universe_id = _get_reference_universe(story)
     civilian_identity_cache, has_alias = _build_character_identity_cache(
@@ -346,26 +369,26 @@ def process_ordered_appearing_characters(character_order):
                 group_universe = group.universe
         character_list = []
         ordered_character_list = []
-        for member in in_group.filter(group_name=group.group_name_id,
-                                      group_universe=group.universe_id):
+        for member in _members(all_appearing_characters, group):
             if member.id in in_character_order_ids:
                 ordered_character_list.append((
                     order_codes[member.id], member))
             else:
                 character_list.append(_process_single_character(
-                  member, all_appearing_characters, reference_universe_id,
+                  member, reference_universe_id,
                   civilian_identity_cache))
             processed_appearances_ids.append(member.id)
         ordered_character_list.sort(key=lambda x: x[0])
         cnt = 0
         for _, member in ordered_character_list:
             character_list.insert(cnt, _process_single_character(
-              member, all_appearing_characters, reference_universe_id,
+              member, reference_universe_id,
               civilian_identity_cache))
             cnt += 1
         group_list.append((group, group_universe, character_list))
-    appearing_characters = all_appearing_characters.exclude(
-      id__in=processed_appearances_ids)
+    appearing_characters = [character
+                            for character in all_appearing_characters
+                            if character.id not in processed_appearances_ids]
 
     character_list = []
     ordered_character_list = []
@@ -377,13 +400,13 @@ def process_ordered_appearing_characters(character_order):
                 order_codes[character.id], character))
         else:
             character_list.append(_process_single_character(
-              character, all_appearing_characters, reference_universe_id,
+              character, reference_universe_id,
               civilian_identity_cache))
     ordered_character_list.sort(key=lambda x: x[0])
     cnt = 0
     for _, character in ordered_character_list:
         character_list.insert(cnt, _process_single_character(
-          character, all_appearing_characters, reference_universe_id,
+          character, reference_universe_id,
           civilian_identity_cache))
         cnt += 1
     return (group_list, character_list)
@@ -399,9 +422,9 @@ def show_characters(story, url=True, css_style=True, compare=False,
     characters = ''
     disambiguation = ''
 
-    all_appearing_characters = story.active_characters
-    in_group = all_appearing_characters.exclude(group_name=None)
-    groups = story.active_groups
+    all_appearing_characters, groups = _listed_appearances(story)
+    civilian_identity_cache, has_alias = _build_character_identity_cache(
+        all_appearing_characters)
 
     reference_universe_id = _get_reference_universe(story)
     for group in groups:
@@ -426,8 +449,7 @@ def show_characters(story, url=True, css_style=True, compare=False,
                                         group_universe_name else '',
                                         ' (%s)' %
                                         group.notes if group.notes else '')
-        for member in in_group.filter(group_name=group.group_name_id,
-                                      group_universe=group.universe_id):
+        for member in _members(all_appearing_characters, group):
             if first_member:
                 first_member = False
                 if url:
@@ -455,12 +477,11 @@ def show_characters(story, url=True, css_style=True, compare=False,
                 if compare:
                     disambiguation += '&nbsp;&nbsp; %s' % \
                                       member.character.character.disambiguated
-            characters += get_civilian_identity(member,
-                                                all_appearing_characters,
-                                                url=url)
+            civilian_identity = civilian_identity_cache.get(member.id, [])
+            characters += get_civilian_identity(civilian_identity, url=url)
             if compare:
                 disambiguation += get_civilian_identity(
-                  member, all_appearing_characters, url=url, compare=compare)
+                  civilian_identity, url=url, compare=compare)
                 if member.universe:
                     disambiguation += ' - %s' % member.universe
             if reference_universe_id and member.universe:
@@ -494,25 +515,18 @@ def show_characters(story, url=True, css_style=True, compare=False,
     if groups and first_member is True:
         characters = characters[:-2]
 
-    appearing_characters_ids = list(all_appearing_characters.exclude(
-      character__id__in=in_group.values_list('character'),
-      group_name__isnull=False).values_list('character', flat=True))
-    # We do not give the QuerySet to the filter, but the IDs.
-    # In get_civilian_identity we need to filter the appearing_characters
-    # once more, which otherwise would still use the above exclude,
-    # which for StoryCharacterRevision is somehow expensive.
-    appearing_characters = all_appearing_characters.filter(
-      character_id__in=appearing_characters_ids)
+    # the appearances of the names that appear without a group, with their
+    # appearances in a group, as the query of their ids gave them
+    appearing_characters_ids = {character.character_id
+                                for character in all_appearing_characters
+                                if not character.group_name.all()}
+    appearing_characters = [character
+                            for character in all_appearing_characters
+                            if character.character_id in
+                            appearing_characters_ids]
 
     for character in appearing_characters:
-        alias_identity = set(
-          character.character.character.from_related_character
-                   .filter(relation_type__id=2).values_list('from_character',
-                                                            flat=True))\
-                   .intersection(all_appearing_characters.filter(
-                      universe=character.universe).values_list(
-                      'character__character', flat=True))
-        if alias_identity:
+        if has_alias.get(character.id, False):
             continue
         if first:
             first = False
@@ -530,12 +544,14 @@ def show_characters(story, url=True, css_style=True, compare=False,
             disambiguation += \
               '%s' % character.character.character.disambiguated
 
-        characters += get_civilian_identity(character,
-                                            appearing_characters,
-                                            url=url)
+        # the civilian identities among these appearances only
+        civilian_identity = [
+          identity for identity in
+          civilian_identity_cache.get(character.id, [])
+          if identity.character_id in appearing_characters_ids]
+        characters += get_civilian_identity(civilian_identity, url=url)
         if compare:
-            disambiguation += get_civilian_identity(character,
-                                                    appearing_characters,
+            disambiguation += get_civilian_identity(civilian_identity,
                                                     url=url,
                                                     compare=compare)
             if character.universe:
@@ -564,16 +580,16 @@ def show_characters(story, url=True, css_style=True, compare=False,
             characters = text_characters
 
     if compare and disambiguation:
-        universes = story.appearing_characters.exclude(universe=None)\
-                         .order_by('universe')\
-                         .values_list('universe', flat=True).distinct()
+        # by their ids, as the query of the ids ordered them
+        universes = sorted(
+          {character.universe for character in all_appearing_characters
+           if character.universe}, key=lambda universe: universe.id)
         if story.issue:
             key_date = story.issue.key_date
         else:
             key_date = None
-        if universes.exists() and key_date:
-            for universe_id in universes:
-                universe = Universe.objects.get(id=universe_id)
+        if universes and key_date:
+            for universe in universes:
                 if universe.year_first_published and \
                    int(key_date[:4]) < universe.year_first_published:
                     disambiguation += '<br><br>Note: Universe "%s" used ' \
