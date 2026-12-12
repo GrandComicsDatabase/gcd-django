@@ -35,9 +35,10 @@ function stepSequence(rows, row, step) {
 /* Whether the up (step -1) or down (step 1) button of a row works, used
    by calculate() to turn the buttons off. index is the place of the row
    among the count rows not marked to delete; with cover the first of
-   them is the cover, which stays first, so the row after it cannot go
-   up. */
+   them is the cover, which stays first: the cover cannot move up nor
+   down, and the row after it cannot go up. */
 function canStep(index, count, step, cover) {
+  if (cover && index === 0) return false;
   return step < 0 ? index > (cover ? 1 : 0) : index < count - 1;
 }
 
@@ -102,8 +103,9 @@ function withDeletedInPlace(rows, placed) {
       if (row !== cover && Number(row.type) === coverType && reprintType) row.type = reprintType;
       row.sequence = row === cover ? 0 : sequence++;
       element.querySelector('[data-sequence]').value = row.sequence;
-      // Up on the first row (or the one after the cover) and down on the
-      // last one are off; row.sequence is the place among active rows.
+      // Up on the first row (or the one after the cover), both on the
+      // cover and down on the last one are off; row.sequence is the
+      // place among active rows.
       element.querySelectorAll('[data-step]').forEach(button => {
         button.disabled = !canStep(row.sequence, active.length,
           Number(button.dataset.step), !!cover);
