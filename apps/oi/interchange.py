@@ -64,6 +64,7 @@ free text escapes only ^ and the control characters.
 import re
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
+from datetime import date
 from decimal import Decimal, InvalidOperation
 from functools import reduce
 
@@ -2846,8 +2847,13 @@ class RecordImporter:
             values['variant_cover_status'] = VCS_Codes[status]
         on_sale_date = values.pop('on_sale_date')
         try:
-            values['year_on_sale'], values['month_on_sale'], \
-              values['day_on_sale'] = on_sale_date_fields(on_sale_date)
+            year, month, day = on_sale_date_fields(on_sale_date)
+            # a date which does not exist, such as month 13, is invalid as
+            # for the import of format 1.0; an unknown part, '?', is not
+            # checked, an unknown year counts as a leap year
+            date(year or 2000, month or 1, day or 1)
+            (values['year_on_sale'], values['month_on_sale'],
+             values['day_on_sale']) = year, month, day
         except ValueError:
             self.errors.append(NotationError(
               'invalid', "on-sale_date '%s' is invalid" % on_sale_date,
