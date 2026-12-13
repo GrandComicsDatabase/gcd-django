@@ -66,7 +66,7 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from datetime import date
 from decimal import Decimal, InvalidOperation
-from functools import reduce
+from functools import partial, reduce
 
 from django.db.models import (IntegerField, Prefetch, Q, Value,
                               prefetch_related_objects)
@@ -906,9 +906,10 @@ class Resolver:
         # the (kind, key) of every lookup read_pending has read, so that
         # _wait tells a lookup read but not cached
         self._read_keys = set()
-        # how many lookups _wait has noted, so that reference tells a text
-        # worked out from cached lookups alone
-        self._noted = 0
+        # how many lookups _wait has noted, and texts of the round reference
+        # has given, so that reference and RecordWriter.issue tell a text or
+        # a record worked out from cached lookups alone
+        self.noted = 0
         # the texts of reference by object, scope and reserved characters:
         # final ones, worked out from cached lookups alone, and those of the
         # round, worked out while a lookup was noted, which read_pending
@@ -938,7 +939,7 @@ class Resolver:
             raise RuntimeError('the lookup %s %r was read but not cached'
                                % (kind, key))
         self._pending[kind][key] = request
-        self._noted += 1
+        self.noted += 1
         return True
 
     def read_pending(self):
@@ -1205,16 +1206,19 @@ class Resolver:
         RecordWriter asks it for every credit and appearance, 12412 credits
         of 323 creators in the largest issue. The cached lookups do not
         change, so a text worked out from them alone is final; one worked
-        out while a lookup was noted holds until read_pending reads it.
+        out while a lookup was noted holds until read_pending reads it, and
+        counts as a noted lookup wherever it is used: a record with such a
+        text is not final either.
         """
         key = (model, related.id, _scope_key(scope), reserved)
         if key in self._texts:
             return self._texts[key]
         if key in self._round_texts:
+            self.noted += 1
             return self._round_texts[key]
-        noted = self._noted
+        noted = self.noted
         text = self._reference(model, related, scope, reserved)
-        if self._noted == noted:
+        if self.noted == noted:
             self._texts[key] = text
         else:
             self._round_texts[key] = text
@@ -2241,24 +2245,39 @@ class RecordWriter:
         lookup is read once (Resolver._wait raises on one read but not
         cached), so the rounds end; their number depends on how many
         lookups follow one another, not on the number of sequences or
-        names.
+        names. The record of the issue or of a sequence written without a
+        noted lookup is final, the cached lookups do not change, and is not
+        written again in the next rounds: the work grows with the
+        sequences, not with the sequences times the rounds.
         """
         credits, stories = self._read(issue, revision)
         scopes, unused = issue_scopes(self.series), unused_fields(self.series)
-        self.resolver.start_rounds()
-        while True:
-            # the record tells this format from format 1.0 in JSON and YAML
-            record = {RECORD: 'issue', **self._record(
-              issue, ISSUE_FIELDS, credits, ISSUE_CREDIT_FIELDS, revision,
-              scopes, unused)}
-            record['story_set'] = [
-              self._record(story, STORY_FIELDS, story_credits,
+        writes = [partial(self._record, issue, ISSUE_FIELDS, credits,
+                          ISSUE_CREDIT_FIELDS, revision, scopes, unused)]
+        writes += [partial(self._record, story, STORY_FIELDS, story_credits,
                            CREDIT_FIELDS, revision,
                            story_scopes(story.type,
                                         story.feature_name.all()))
-              for story, story_credits in stories]
+                   for story, story_credits in stories]
+        # the final records by position, 0 the issue, n sequence n
+        final = {}
+        self.resolver.start_rounds()
+        while True:
+            records = []
+            for position, write in enumerate(writes):
+                if position in final:
+                    records.append(final[position])
+                    continue
+                noted = self.resolver.noted
+                records.append(write())
+                if self.resolver.noted == noted:
+                    final[position] = records[-1]
             if not self.resolver.read_pending():
-                return record
+                break
+        # the record tells this format from format 1.0 in JSON and YAML
+        record = {RECORD: 'issue', **records[0]}
+        record['story_set'] = records[1:]
+        return record
 
 
 def issue_record(issue, revision=False):
