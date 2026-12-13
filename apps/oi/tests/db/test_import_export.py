@@ -1952,3 +1952,68 @@ def test_a_name_of_many_sequences_is_worked_out_as_often_as_for_one(
         assert 'Solo Creator (script)' in row
         assert not any('Solo Creator {solo}' in cell for cell in row)
     assert many == few
+
+
+@pytest.mark.django_db
+def test_a_sequence_is_not_written_again_for_the_lookups_of_another(
+      importer, any_added_issue, any_language, monkeypatch):
+    """
+    The sequences whose names are all read are not written again while a
+    sequence with a civilian identity, whose names take more rounds of
+    lookups, is still written: the work of a download grows with the
+    sequences, not with the sequences times the rounds (CLAUDE.md,
+    Speed). The identity is still written as the issue page shows it,
+    'Hero [Civilian]' (text of #784, "Files").
+    """
+    from apps.gcd.models import (CharacterRelation, CharacterRelationType,
+                                 StoryType)
+    from apps.oi.interchange import RecordWriter
+    issue = Issue.objects.get(id=any_added_issue.id)
+    story_type = StoryType.objects.get(name='comic story')
+
+    def character(name, disambiguation=''):
+        """The official name of a new character of the language."""
+        return CharacterNameDetail.objects.create(
+          name=name, sort_name=name, is_official_name=True,
+          character=Character.objects.create(
+            name=name, sort_name=name, disambiguation=disambiguation,
+            language=any_language, description='', notes=''))
+
+    for number in range(1, 21):
+        Story.objects.create(issue=issue, sequence_number=number,
+                             title='Plain %d' % number, type=story_type,
+                             page_count=Decimal(8))
+    calls = []
+    record = RecordWriter._record
+
+    def counted(self, data_object, *args, **kwargs):
+        """RecordWriter._record, each record of a plain sequence counted."""
+        if getattr(data_object, 'title', '').startswith('Plain'):
+            calls.append(data_object.title)
+        return record(self, data_object, *args, **kwargs)
+
+    monkeypatch.setattr(RecordWriter, '_record', counted)
+    _export(importer, issue.id, 'tsv')
+    plain = len(calls)
+
+    hero, civilian = character('Hero'), character('Civilian')
+    character('Civilian', 'other')
+    CharacterRelation.objects.create(
+      from_character=hero.character, to_character=civilian.character,
+      notes='', relation_type=CharacterRelationType.objects.get_or_create(
+        id=2, defaults={'type': 'alias of',
+                        'reverse_type': 'secret identity of'})[0])
+    story = Story.objects.create(issue=issue, sequence_number=21,
+                                 title='Story 21', type=story_type,
+                                 page_count=Decimal(8))
+    for name in (hero, civilian):
+        StoryCharacter.objects.create(story=story, character=name, notes='')
+    calls.clear()
+    content = _export(importer, issue.id, 'tsv')
+
+    rows = _load(content, 'tsv')
+    column = rows[0].index('characters')
+    assert [row[column] for row in rows
+            if row[0] == 'sequence' and 'Story 21' in row] == [
+      'Hero [Civilian]']
+    assert len(calls) == plain
