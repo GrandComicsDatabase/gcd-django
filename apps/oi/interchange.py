@@ -1726,21 +1726,30 @@ def _identities(appearance_rows, assigned, resolver):
     brackets after it: the appearances, in its universe, of the characters
     it is an alias of. Each appearance is written once: a member stays in
     its group, an identity of several appearances goes to the first, and an
-    appearance with identities is not one itself.
+    appearance with identities is not one itself. The appearances which
+    may be identities of one are looked up by their characters, in the
+    order of the appearances, so that the work grows as the appearances
+    and not as their square (1056 appearances in issue 2779173).
     """
-    pairs = resolver.identities(
-      {row.character.character_id for row in appearance_rows})
+    characters = [row.character.character_id for row in appearance_rows]
+    civilians_of = defaultdict(set)
+    for character, civilian in resolver.identities(set(characters)):
+        civilians_of[character].add(civilian)
+    numbers_of = defaultdict(list)
+    for number, character in enumerate(characters):
+        numbers_of[character].append(number)
     identities, nested = {}, set()
     for number, row in enumerate(appearance_rows):
         if number in nested:
             continue
+        candidates = sorted(
+          other for civilian in civilians_of.get(characters[number], ())
+          for other in numbers_of.get(civilian, ()))
         civilians = [
-          other for other, civilian in enumerate(appearance_rows)
+          other for other in candidates
           if other != number and other not in assigned and
           other not in nested and other not in identities and
-          _same(civilian.universe, row.universe) and
-          (row.character.character_id, civilian.character.character_id) in
-          pairs]
+          _same(appearance_rows[other].universe, row.universe)]
         if civilians:
             identities[number] = civilians
             nested.update(civilians)
