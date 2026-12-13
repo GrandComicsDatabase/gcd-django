@@ -222,3 +222,56 @@ def test_a_lookup_read_but_not_cached_is_an_error(monkeypatch):
 
     with pytest.raises(RuntimeError):
         resolver.identities({1, 2})
+
+
+def test_civilian_identities_are_found_in_reads_linear_in_the_appearances():
+    """
+    The civilian identities of the appearances of a sequence are looked up
+    by the character of each appearance, so that the reads of the rows
+    grow as the appearances, not as their square (CLAUDE.md, Speed: the
+    work of a request constant in the items, never proportional to them;
+    1.88 million reads of the rows, 0.46 s, for the 1056 appearances of
+    issue 2779173). Each hero keeps its own civilian identity, written as
+    on the issue page, 'Hero [Civilian]'.
+    """
+    from types import SimpleNamespace
+    from apps.oi.interchange import _identities
+    universe = SimpleNamespace(id=1)
+
+    class Row:
+        """An appearance whose character and universe count their reads."""
+        reads = 0
+
+        def __init__(self, character_id):
+            self._character = SimpleNamespace(character_id=character_id)
+
+        @property
+        def character(self):
+            """The name of the character, a read counted."""
+            Row.reads += 1
+            return self._character
+
+        @property
+        def universe(self):
+            """The universe of the appearance, a read counted."""
+            Row.reads += 1
+            return universe
+
+    class Resolver:
+        """The civilian identity of each hero 2k is the character 2k + 1."""
+
+        def identities(self, ids):
+            """The pairs of a hero and its civilian identity among ids."""
+            return {(id, id + 1) for id in ids
+                    if id % 2 == 0 and id + 1 in ids}
+
+    def reads(heroes):
+        """The reads of the rows of the heroes and their identities."""
+        Row.reads = 0
+        rows = [Row(number) for number in range(2 * heroes)]
+        assert _identities(rows, set(), Resolver()) == {
+          number: [number + 1] for number in range(0, 2 * heroes, 2)}
+        return Row.reads
+
+    few = reads(20)
+    assert reads(40) <= 2 * few
