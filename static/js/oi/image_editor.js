@@ -519,9 +519,13 @@ function setupImageEditor(dialog) {
         }
       });
     });
+    // showModal may focus a handle before a new file's corners are found
+    // (Trim left disabled): the detection draws them when it arrives.
     handle.addEventListener('focus', function () {
       state.active = k;
-      draw();
+      if (state.corners) {
+        draw();
+      }
     });
     handle.addEventListener('blur', function () {
       loupe.classList.add('hidden');
