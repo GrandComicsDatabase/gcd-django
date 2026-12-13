@@ -275,3 +275,37 @@ def test_civilian_identities_are_found_in_reads_linear_in_the_appearances():
 
     few = reads(20)
     assert reads(40) <= 2 * few
+
+
+def test_civilian_identities_of_a_hero_are_in_its_universe_and_in_order():
+    """
+    The civilian identities of a hero are its aliases which appear in its
+    universe, in the order of the appearances, as the issue page shows
+    them (apps/gcd/models/story.py, _build_character_identity_cache); a
+    civilian identity which is a member of a group stays in its group.
+    Here the hero, character 10, has the civilian identities 7, 5, 3 and
+    9: 7 and 3 appear in its universe in that order, though 3 is the
+    lower id; 5 appears in another universe and 9 is a member.
+    """
+    from types import SimpleNamespace
+    from apps.oi.interchange import _identities
+    universe, other_universe = SimpleNamespace(id=1), SimpleNamespace(id=2)
+
+    def row(character_id, row_universe):
+        """An appearance of the character in the universe."""
+        return SimpleNamespace(
+          character=SimpleNamespace(character_id=character_id),
+          universe=row_universe)
+
+    class Resolver:
+        """Characters 7, 5, 3 and 9 are civilian identities of 10."""
+
+        def identities(self, ids):
+            """The pairs of a hero and its civilian identity among ids."""
+            return {(10, civilian) for civilian in (7, 5, 3, 9)
+                    if 10 in ids and civilian in ids}
+
+    rows = [row(10, universe), row(7, universe), row(5, other_universe),
+            row(3, universe), row(9, universe)]
+
+    assert _identities(rows, {4}, Resolver()) == {0: [1, 3]}
