@@ -1502,8 +1502,9 @@ def _names_of_sequence(number, language, other_language):
     """
     The names of sequence <number>, each with a namesake, so that no name
     of another sequence or from a cache stands for them: Creator <n> with
-    a signature, Feature <n> with a logo, a story arc, Group <n> with its
-    member Character <n>, whose civilian identity is Civilian <n>.
+    a signature, Feature <n> with its official name and a logo, a story
+    arc, Group <n> with its member Character <n>, whose civilian identity
+    is Civilian <n>.
     """
     from apps.gcd.models import (
         CharacterRelation, CharacterRelationType, Feature, FeatureLogo,
@@ -1529,10 +1530,10 @@ def _names_of_sequence(number, language, other_language):
                   language=feature_language, feature_type=feature_type,
                   description='', notes='')
                 for feature_language in (language, other_language)]
-    for feature in features:
-        FeatureNameDetail.objects.create(
-          name=feature.name, sort_name=feature.name, feature=feature,
-          is_official_name=True)
+    feature_names = [FeatureNameDetail.objects.create(
+                       name=feature.name, sort_name=feature.name,
+                       feature=feature, is_official_name=True)
+                     for feature in features]
     logo = FeatureLogo.objects.create(name='Logo %d' % number,
                                       sort_name='Logo %d' % number,
                                       notes='')
@@ -1567,7 +1568,8 @@ def _names_of_sequence(number, language, other_language):
         name='C. %d' % number, creator=creators[0], notes=''),
       'credit_type': CreditType.objects.get_or_create(
         name='script', defaults={'sort_code': 1})[0],
-      'feature': features[0], 'logo': logo,
+      'feature': features[0], 'feature_name': feature_names[0],
+      'logo': logo,
       'story_arc': StoryArc.objects.create(
         name='Arc %d' % number, sort_name='Arc %d' % number,
         language=language, description='', notes=''),
@@ -1580,7 +1582,9 @@ def _add_sequence(issue, changeset, number, language, other_language):
     """
     Sequence <number> of the issue with its names, or, with a changeset,
     the same sequence added in the change as revisions; its keywords
-    'beta <n>' and 'Alpha <n>', in the revision as GCD keeps them.
+    'beta <n>' and 'Alpha <n>', in the revision as GCD keeps them; the
+    official name of its feature as its feature name, a field the file of
+    format 2.0 writes.
     """
     from apps.gcd.models import StoryGroup, StoryType
     from apps.oi.models import (StoryCharacterRevision, StoryCreditRevision,
@@ -1602,6 +1606,7 @@ def _add_sequence(issue, changeset, number, language, other_language):
         link = {'story': story}
         credit, group, appearance = StoryCredit, StoryGroup, StoryCharacter
     story.feature_object.set([names['feature']])
+    story.feature_name.set([names['feature_name']])
     story.feature_logo.set([names['logo']])
     story.story_arc.set([names['story_arc']])
     credit.objects.create(creator=names['creator'], is_signed=True,
