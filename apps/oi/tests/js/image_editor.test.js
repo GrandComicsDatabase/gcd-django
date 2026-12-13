@@ -433,3 +433,53 @@ test('editor: a Trim Edges larger than the cover disables Trim',
                           true);
        assert.deepStrictEqual(pageErrors, []);
      });
+
+/**
+ * The upload card as the page wires it on load, by setupImageUpload:
+ * its file input, preview parts and Image Output group. stored: the
+ * items of the localStorage when the page loads.
+ */
+function uploadCard(stored) {
+  pageErrors.length = 0;
+  // The browser's DataTransfer, which the card needs to take a file.
+  window.DataTransfer = DataTransfer;
+  window.localStorage = storage(stored);
+  const quality = element({value: 'lossless'});
+  const trim = element({value: '0'});
+  const settings = element({
+    querySelector: (s) => ({'[data-upload=quality]': quality,
+                            '[data-upload=trim]': trim})[s],
+  });
+  const parts = {
+    'input[type=file]': element({files: []}),
+    '[data-upload=choose]': element(),
+    '[data-upload=selected]': element(),
+    '[data-upload=open]': element(),
+    '[data-upload=preview]': element(),
+    '[data-upload=name]': element(),
+    '[data-upload=info]': element(),
+    '[data-upload=change]': element(),
+    '[data-upload=settings]': settings,
+  };
+  const card = element({
+    closest: () => null,
+    querySelector: (s) => parts[s] || null,
+  });
+  setupImageUpload(card);
+  return {card, quality, trim};
+}
+
+// Proves the page's own wiring of the card fills Quality and Trim Edges
+// from the storage and keeps a new choice: setupImageUpload sets up the
+// Image Output group of the card it wires.
+test('card: wiring the upload card fills and keeps the output settings',
+     () => {
+       const page = uploadCard({'gcd.cover.quality': '80',
+                                'gcd.cover.trim': '3'});
+       assert.deepStrictEqual([page.quality.value, String(page.trim.value)],
+                              ['80', '3']);
+       setField(page.quality, '95');
+       assert.strictEqual(window.localStorage.map.get('gcd.cover.quality'),
+                          '95');
+       assert.deepStrictEqual(pageErrors, []);
+     });
