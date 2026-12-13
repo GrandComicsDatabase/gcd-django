@@ -12,10 +12,16 @@
   {% else %}
   <button type="button" disabled title="No legacy credits to migrate" class="w-full rounded px-3 py-2 text-left text-gray-500">Migrate Credits</button>
   {% endif %}
-  {% if not story.story and not story.has_reprint_revisions %}
-  <a class="block rounded px-3 py-2 text-normal-gcd visited:text-normal-gcd bg-index-status-edit hover:bg-red-400" href="{% url 'remove_story_revision' id=story.id %}">Delete Sequence</a>
-  {% elif story.issue and story.deletable %}
-  <form method="POST" action="{% url 'toggle_delete_story_revision' id=story.id %}">{% csrf_token %}<button class="w-full rounded px-3 py-2 text-left text-normal-gcd visited:text-normal-gcd bg-index-status-edit hover:bg-red-400">Mark To Delete</button></form>
+  {% if not story.story_id and story.id not in reprint_checks.has_revisions %}
+  <a class="block rounded px-3 py-2 text-normal-gcd visited:text-normal-gcd
+    bg-index-status-edit hover:bg-red-400"
+    href="{% url 'remove_story_revision' id=story.id %}">Delete Sequence</a>
+  {% elif story.issue_id and story.id in reprint_checks.deletable %}
+  <form method="POST"
+    action="{% url 'toggle_delete_story_revision' id=story.id %}">
+    {% csrf_token %}<button class="w-full rounded px-3 py-2 text-left
+      text-normal-gcd visited:text-normal-gcd bg-index-status-edit
+      hover:bg-red-400">Mark To Delete</button></form>
   {% endif %}
   {% else %}
   <form method="POST" action="{% url 'toggle_delete_story_revision' id=story.id %}">{% csrf_token %}<button class="w-full rounded px-3 py-2 text-left hover:bg-gray-100">Restore</button></form>
