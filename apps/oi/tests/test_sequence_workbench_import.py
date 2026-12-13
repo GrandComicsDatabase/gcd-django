@@ -243,3 +243,50 @@ def test_sequence_import_keeps_its_line_so_the_row_wraps(workbench):
     assert 'flex-1' in classes
     assert 'min-w-0' not in classes
     assert 'w-full' not in classes
+
+
+def test_import_forms_carry_the_csrf_token(workbench):
+    """Guard: each import form posts with its CSRF token, as before.
+
+    Source: prompt-changeset.md line 28 ("URL, nomi dei campi dei form e
+    viste esistenti non cambiano"): the import views stay behind Django's
+    CSRF check, so a form without the token would be refused on upload.
+    The token is rendered from the context, as a request would give it.
+    """
+    changeset, issue, story, user = workbench
+    story.delete()
+    root = _Tree(render_to_string('oi/edit/issue_changeset.html', {
+        'changeset': changeset, 'user': user, 'CTYPES': CTYPES,
+        'csrf_token': 'token-for-the-import-forms',
+        **workbench_context(changeset)})).root
+    stories_url, issue_url, move_url = _import_urls(changeset, issue)
+    for url in (stories_url, issue_url):
+        tokens = _form(root, url).find_all(
+            lambda e: e.tag == 'input'
+            and e.attrs.get('name') == 'csrfmiddlewaretoken')
+        assert len(tokens) == 1, url
+        assert tokens[0].attrs.get('value') == 'token-for-the-import-forms'
+
+
+def test_variant_shows_no_import_only_move_to_series(workbench,
+                                                     any_added_issue):
+    """Guard: a variant has no import zones and no guide link, as before.
+
+    Source: prompt-changeset.md line 28 (forms and views unchanged): the
+    imports were shown only for an issue that is not a variant, and a
+    variant still offers Move to Series ID.
+    """
+    changeset, issue, story, user = workbench
+    story.delete()
+    issue.variant_of = any_added_issue
+    issue.save()
+    root = _tree(changeset, user)
+    stories_url, issue_url, move_url = _import_urls(changeset, issue)
+    for url in (stories_url, issue_url):
+        assert not root.find_all(
+            lambda e, url=url: e.tag == 'form'
+            and e.attrs.get('action') == url)
+    assert not root.find_all(lambda e: 'data-import' in e.attrs)
+    assert not root.find_all(
+        lambda e: e.tag == 'a' and e.attrs.get('href') == GUIDE)
+    _form(root, move_url)
