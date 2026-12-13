@@ -12,9 +12,12 @@ empty, and "Mark to delete" in its Range column says why.
 
 import pytest
 
-from apps.gcd.models import StoryType
 from apps.oi.models import CTYPES, StoryRevision
-from apps.oi.tests.test_sequence_workbench_reorder import _Tree, _page
+# reference_types is autouse: imported here, it puts the sequence types
+# in the test DB before any fixture that needs them (any_edit_story_rev
+# reads 'comic story'), also after a transactional test emptied the DB
+from apps.oi.tests.test_sequence_workbench_reorder import (  # noqa: F401
+    _Tree, _page, reference_types)
 
 
 @pytest.fixture
@@ -24,11 +27,6 @@ def two_rows_with_number_4(db, any_edit_story_rev, any_indexer):
     Returns the changeset, the active sequence, the sequence marked to
     delete and the indexer who sees the page.
     """
-    for pk, name in [(19, 'comic story'), (6, 'cover'),
-                     (7, 'cover reprint (on interior page)'),
-                     (8, 'credits')]:
-        StoryType.objects.get_or_create(
-            pk=pk, defaults={'name': name, 'sort_code': pk})
     active = any_edit_story_rev
     changeset = active.changeset
     changeset.change_type = CTYPES['issue']
