@@ -803,3 +803,130 @@ def test_second_row_without_a_cover_can_go_up():
     cover", so an issue may start with another sequence, which moves.
     """
     assert _call('canStep', 1, 3, -1, False) is True
+
+
+def test_menu_button_of_a_row_to_delete_has_no_mark(workbench):
+    """A row marked to delete gets the plain menu button, credits or not.
+
+    The base template, sequence_row.html lines 12-13, gives the name
+    "...: credits to migrate", the title and the "M" mark only under
+    "not story.deleted and story.old_credits": a row marked to delete
+    that has old credits keeps the name "Sequence actions", no title
+    and no "M".
+    """
+    changeset, issue, story, user = workbench
+    story.script = 'Some Writer'
+    story.deleted = True
+    story.save()
+    assert story.old_credits()
+    tree, cell = _first_cell(_page(changeset, user), story)
+    toggle = _menu_toggle(cell)
+
+    assert toggle.attrs.get('aria-label') == 'Sequence actions'
+    assert 'title' not in toggle.attrs
+    assert not toggle.find_all(
+        lambda e: 'data-migration-needed' in e.attrs)
+
+
+def test_menu_button_names_the_menu_of_its_row(workbench):
+    """The menu button controls the menu of its own row, shown closed.
+
+    The base template, sequence_row.html line 12, gives the button
+    aria-expanded="false" and aria-controls="sequence-menu-<id>", the
+    id of the menu of sequence_menu.html in the same row; the script
+    turns aria-expanded to "true" when it opens the menu.
+    """
+    changeset, issue, story, user = workbench
+    tree, cell = _first_cell(_page(changeset, user), story)
+    toggle = _menu_toggle(cell)
+    menu = _only(cell.find_all(lambda e: 'data-menu' in e.attrs), 'menu')
+
+    assert menu.attrs.get('id')
+    assert toggle.attrs.get('aria-controls') == menu.attrs['id']
+    assert toggle.attrs.get('aria-expanded') == 'false'
+
+
+# loads the script on a stub page that has one issue with the rows read
+# from stdin, so that its main block runs calculate() on them, and
+# prints, row by row in the order of the table, the id and whether its
+# up and its down button are off
+RUN_CALCULATE = """
+const fs = require('fs');
+const state = JSON.parse(fs.readFileSync(0, 'utf8'));
+const any = () => ({
+  dataset: {}, children: [],
+  classList: {toggle() {}, add() {}, remove() {}, contains: () => false},
+  addEventListener() {}, replaceChildren() {}, append() {},
+  setAttribute() {}, querySelector: () => any(), querySelectorAll: () => []});
+const body = any();
+Object.defineProperty(body, 'firstElementChild',
+  {get: () => body.children[0] || null});
+body.insertBefore = (element, before) => {
+  body.children.splice(body.children.indexOf(element), 1);
+  const at = body.children.indexOf(before);
+  body.children.splice(at < 0 ? body.children.length : at, 0, element);
+};
+const rows = new Map(state.issues[0].rows.map(row => {
+  const element = any();
+  element.id = row.id;
+  element.steps = ['-1', '1'].map(
+    step => Object.assign(any(), {dataset: {step}, disabled: false}));
+  element.querySelectorAll = found =>
+    found === '[data-step]' ? element.steps : [];
+  Object.defineProperty(element, 'nextElementSibling', {get: () =>
+    body.children[body.children.indexOf(element) + 1] || null});
+  body.children.push(element);
+  return [String(row.id), element];
+}));
+const section = any();
+section.querySelector = found => found === 'tbody' ? body : any();
+const root = any();
+root.dataset = {saveUrl: '/save/'};
+root.querySelector = found => {
+  const row = /^\\[data-row="(\\d+)"\\]$/.exec(found);
+  if (row) return rows.get(row[1]);
+  return found.startsWith('[data-issue=') ? section : any();
+};
+globalThis.document = {
+  getElementById: id => id === 'sequence-workbench' ? root
+    : id === 'sequence-workbench-data'
+      ? {textContent: JSON.stringify(state)} : null,
+  querySelector: () => null, addEventListener() {}, activeElement: null};
+globalThis.window = {addEventListener() {}};
+globalThis.localStorage = {getItem: () => null, length: 0};
+require('vm').runInThisContext(fs.readFileSync(process.argv[1], 'utf8'));
+console.log(JSON.stringify(body.children.map(
+  element => [element.id, element.steps.map(step => step.disabled)])));
+"""
+
+
+@pytest.mark.skipif(NODE is None, reason='the script runs in Node.js')
+def test_page_turns_off_the_buttons_that_would_move_the_cover():
+    """On the page the cover and the row after it cannot swap places.
+
+    Runs the script's own calculate() on an issue of a cover and two
+    stories. The cover stays first: wiki Sequence_Number, "The first
+    sequence, which is usually the cover, is assigned a Sequence of
+    "0"", and the list of #782 puts the cover first. So both buttons
+    of the cover are off, up is off on the row after it, and down on
+    the last row; the others work.
+    """
+    def row(row_id, sequence_type):
+        return {'id': row_id, 'sequence': row_id - 10,
+                'type': sequence_type, 'deleted': False, 'pages': '1',
+                'title': '', 'feature': '', 'feature_text': '',
+                'selected_features': []}
+    state = {'version': 1, 'coverType': 6, 'noFeatureTypes': [],
+             'issues': [{'id': 1, 'declared': None,
+                         'rows': [row(10, 6), row(11, 19), row(12, 19)]}]}
+    result = subprocess.run(
+        [NODE, '-e', RUN_CALCULATE, str(SEQUENCE_WORKBENCH_JS)],
+        input=json.dumps(state), capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
+
+    # each row: id, [up off, down off]
+    assert json.loads(result.stdout) == [
+        [10, [True, True]],
+        [11, [True, False]],
+        [12, [False, True]],
+    ]
