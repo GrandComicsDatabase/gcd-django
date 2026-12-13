@@ -781,6 +781,7 @@ def save_from_the_page(changeset, titles):
     return sent[0]
 
 
+@pytest.mark.skipif(NODE is None, reason='the script runs in Node.js')
 def test_page_keeps_the_mark_of_an_untouched_empty_title(workbench):
     """A stored sequence with an empty title and the unofficial mark,
     left as it is while the title of another row is edited and the
@@ -806,6 +807,7 @@ def test_page_keeps_the_mark_of_an_untouched_empty_title(workbench):
     assert (legacy.title, legacy.title_inferred) == ('', True)
 
 
+@pytest.mark.skipif(NODE is None, reason='the script runs in Node.js')
 @pytest.mark.parametrize('empty_title', ['', '   '])
 def test_page_takes_the_mark_off_an_emptied_title(workbench, empty_title):
     """A sequence whose title the editor empties loses its unofficial
