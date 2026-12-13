@@ -72,16 +72,23 @@
         {% if rev.issue or variant %}
           {% if not variant or rev.variant_cover_status == 3 %}
             {% if not variant or not rev.ordered_story_revisions.count %}
-        <form id="add-sequence-{{ rev.id }}" class="flex flex-wrap gap-3"
-              method="GET"
+        <form id="add-sequence-{{ rev.id }}"
+              class="flex flex-wrap items-center gap-3" method="GET"
               action="{% url 'add_story' rev.id changeset.id %}">
-          <input type="hidden" name="added_sequence_number"
-                 data-next-sequence value="{{ rev.next_sequence_number }}">
           <button type="button" data-add-sequence
                   class="btn-blue-editing">+ Quick Add Sequence</button>
           <button type="submit" class="btn-blue-editing"><input
             type="submit" id="add_story" name="add"
             value="Add Sequence &amp; Edit"></button>
+          <label class="flex items-center gap-2">At Number
+            <input type="text" name="added_sequence_number"
+                   data-next-sequence inputmode="decimal"
+                   autocomplete="off" value="{{ rev.next_sequence_number }}"
+                   class="w-16 rounded border border-gray-300 px-1
+                          text-center">
+          </label>
+          <span class="text-gray-600"
+                >(1.5 will go between 1 &amp; 2; -1 will go before 0)</span>
         </form>
               {% if not variant %}
         <button type="submit" name="copy" form="add-sequence-{{ rev.id }}"

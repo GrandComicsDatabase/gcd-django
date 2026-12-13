@@ -143,7 +143,11 @@ function withDeletedInPlace(rows, placed) {
       }
       element.querySelector('[data-range]').textContent = range;
     }
-    const next = section.querySelector('[data-next-sequence]'); if (next) next.value = active.length ? sequence : 0;
+    // At Number shows the next number until the user types one there.
+    const next = section.querySelector('[data-next-sequence]');
+    if (next && !next.dataset.typed) {
+      next.value = active.length ? sequence : 0;
+    }
     const sum = total / 1000;
     section.querySelector('[data-total]').textContent = `${active.length} sequences · ${Number(sum.toFixed(3))} pages${unknown ? ' + unknown' : ''}`;
     const declared = issue.declared === null ? null : Number(Number(issue.declared).toFixed(3));
@@ -360,6 +364,12 @@ function withDeletedInPlace(rows, placed) {
       state.issues = result.issues;
       state.version = result.version;
       state.issues.forEach(calculate);
+      // + Quick Add Sequence puts the new row at the number of At Number.
+      const at = section.querySelector('[data-next-sequence]');
+      if (at && button.hasAttribute('data-add-sequence')) {
+        reorder(rowFor({id: result.row_id}).querySelector('[data-sequence]'),
+          (rows, row) => placeSequence(rows, row, at.value));
+      }
       root.inert = false;
       rowFor({id: result.row_id}).querySelector('[data-field="title"]').focus();
     } catch (err) {
@@ -521,6 +531,11 @@ function withDeletedInPlace(rows, placed) {
     issue.rows = withDeletedInPlace(issue.rows, placed);
     arrange(issue, row, before);
   }
+  // A number typed in At Number is kept: calculate() leaves it.
+  root.addEventListener('input', event => {
+    const field = event.target.closest('[data-next-sequence]');
+    if (field) field.dataset.typed = 'true';
+  });
   root.addEventListener('change', event => {
     const field = event.target.closest('[data-sequence]');
     if (field) {
