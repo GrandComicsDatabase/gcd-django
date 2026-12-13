@@ -3,6 +3,7 @@ import csv
 import html
 import io
 import json
+import re
 from collections import Counter
 from decimal import Decimal
 from html.parser import HTMLParser
@@ -1670,3 +1671,216 @@ def test_the_format_2_0_download_reads_as_much_for_20_sequences_as_for_1(
     assert 'Creator 20 {writer 20}' in text
     assert 'Alpha 20; beta 20' in text
     assert many == few
+
+
+@pytest.mark.django_db
+def test_an_invalid_variant_cover_status_of_format_2_0_lists_the_names(
+      importer, credited_story):
+    """
+    A file of format 2.0 with a cover status which does not exist is
+    refused with the three names GCD has (apps/gcd/models/issue.py,
+    VCS_Codes), unlike a row of format 1.0, whose sentence ends at
+    'is invalid.' as on beta; the issue is unchanged.
+    """
+    data = _load(_export(importer, credited_story.issue.id, 'json'),
+                 'json')
+    data['variant_cover_status'] = 'SOMETIMES_DIFFERENT'
+    data['notes'] = 'changed by the import'
+
+    response, issue_revision = _import_into_new_changeset(
+      importer, credited_story.issue, json.dumps(data).encode('utf-8'),
+      'json')
+
+    text = _page_text(response)
+    assert "variant_cover_status 'SOMETIMES_DIFFERENT' is invalid" in text
+    assert 'candidates: NO_DIFFERENCE | ONLY_SCAN_DIFFERENCE | ' \
+        'ARTWORK_DIFFERENCE.' in text
+    issue_revision.refresh_from_db()
+    assert issue_revision.notes != 'changed by the import'
+
+
+def _file_of(user, issue, file_format, revision):
+    """
+    The file of format 2.0 of the issue, or of a preview of it in a new
+    change of the user, as text.
+    """
+    object_id = issue.id
+    if revision:
+        changeset = Changeset.objects.create(
+          indexer=user, state=states.OPEN, change_type=CTYPES['issue'])
+        object_id = IssueRevision.clone(issue, changeset).id
+    return _export(user, object_id, file_format,
+                   revision=revision).decode('utf-8')
+
+
+@pytest.mark.django_db
+def test_the_keywords_of_a_sequence_are_in_the_order_gcd_shows(
+      importer, credited_story):
+    """
+    The keywords of a sequence are in the order of get_keywords of beta
+    (apps/oi/models.py, order_by('name') in the database, which ignores
+    case): 'beta' before 'Zeta', though 'Z' comes before 'b' as a
+    character code.
+    """
+    credited_story.keywords.set(['beta', 'Zeta'])
+
+    text = _file_of(importer, credited_story.issue, 'json', False)
+
+    assert '"keywords": "beta; Zeta"' in text
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('revision', [False, True])
+def test_the_keywords_of_the_issue_are_in_the_file(importer, credited_story,
+                                                   revision):
+    """
+    The keywords of the issue, field 19 of an issue line of Indexing
+    Offline, are in the file of format 2.0 of the issue and of its
+    preview, in the order GCD shows them.
+    """
+    issue = credited_story.issue
+    issue.keywords.set(['beta word', 'Zeta word'])
+
+    text = _file_of(importer, issue, 'json', revision)
+
+    assert '"keywords": "beta word; Zeta word"' in text
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('revision', [False, True])
+def test_deleted_rows_stay_out_of_the_format_2_0_file(
+      importer, any_added_issue, any_language, revision):
+    """
+    A credit, a group and an appearance marked deleted are not in the file
+    of format 2.0 of the issue or of its preview, as the issue page leaves
+    them out; the appearance which is not deleted is still there.
+    """
+    other_language = Language.objects.get_or_create(
+      code='XZY', name='Other Language')[0]
+    issue = Issue.objects.get(id=any_added_issue.id)
+    changeset = None
+    if revision:
+        changeset = Changeset.objects.create(
+          indexer=importer, state=states.OPEN, change_type=CTYPES['issue'])
+        IssueRevision.clone(issue, changeset)
+    _add_sequence(issue, changeset, 1, any_language, other_language)
+    if revision:
+        story = changeset.storyrevisions.get()
+        rows = [story.story_credit_revisions.all(),
+                story.story_group_revisions.all(),
+                story.story_character_revisions.filter(
+                  character__name='Civilian 1')]
+    else:
+        story = issue.active_stories().get()
+        rows = [story.credits.all(), story.appearing_groups.all(),
+                story.appearing_characters.filter(
+                  character__name='Civilian 1')]
+    for queryset in rows:
+        assert queryset.update(deleted=True) == 1
+
+    object_id = changeset.issuerevisions.get().id if revision else issue.id
+
+    text = _export(importer, object_id, 'tsv',
+                   revision=revision).decode('utf-8')
+
+    sequence = [line for line in text.split('\r\n')
+                if 'Story 1' in line]
+    assert len(sequence) == 1
+    assert 'Character 1' in sequence[0]
+    assert 'Creator 1' not in sequence[0]
+    assert 'Civilian 1' not in sequence[0]
+    # '&&Group 1' after Character 1 is the group of the appearance, which
+    # is not deleted; '&Group 1' on its own is the deleted group row
+    assert not re.search('(?<!&)&Group 1', sequence[0])
+
+
+@pytest.mark.django_db
+def test_an_on_sale_date_without_year_comes_back(importer, credited_story):
+    """
+    An on-sale date of which only month and day are known, as the wiki
+    page On-sale_date allows, is written '????-02-29' as beta writes it
+    and imports back as the same date: a day which exists in some year.
+    """
+    issue = credited_story.issue
+    # the issue keeps the date as text, the year unknown as '????'
+    Issue.objects.filter(id=issue.id).update(on_sale_date='????-02-29')
+    issue = Issue.objects.get(id=issue.id)
+
+    content = _export(importer, issue.id, 'tsv')
+    assert '????-02-29' in content.decode('utf-8')
+    response, issue_revision = _import_into_new_changeset(
+      importer, issue, content, 'tsv')
+
+    assert 'error' not in response['Location']
+    issue_revision.refresh_from_db()
+    assert (issue_revision.year_on_sale, issue_revision.month_on_sale,
+            issue_revision.day_on_sale) == (None, 2, 29)
+
+
+@pytest.mark.django_db
+def test_civilian_identities_tell_namesakes_apart_in_one_file(
+      importer, any_added_issue, any_language):
+    """
+    Two heroes whose civilian identities have the same name are written
+    with the short name of each identity, as the issue page shows
+    'Batman [Bruce Wayne]'; the identity alone in a sequence keeps its
+    disambiguation, as the name alone is not unique; the file imports
+    back to the same characters.
+    """
+    from apps.gcd.models import (CharacterRelation, CharacterRelationType,
+                                 StoryType)
+    from apps.oi.models import StoryCharacterRevision
+    issue = Issue.objects.get(id=any_added_issue.id)
+
+    def character(name, disambiguation=''):
+        """The official name of a new character of the language."""
+        return CharacterNameDetail.objects.create(
+          name=name, sort_name=name, is_official_name=True,
+          character=Character.objects.create(
+            name=name, sort_name=name, disambiguation=disambiguation,
+            language=any_language, description='', notes=''))
+
+    heroes = [character('Hero A'), character('Hero B')]
+    civilians = [character('Civilian', 'first'),
+                 character('Civilian', 'second')]
+    relation_type = CharacterRelationType.objects.get_or_create(
+      id=2, defaults={'type': 'alias of',
+                      'reverse_type': 'secret identity of'})[0]
+    for hero, civilian in zip(heroes, civilians):
+        CharacterRelation.objects.create(
+          from_character=hero.character, to_character=civilian.character,
+          notes='', relation_type=relation_type)
+    appearances = [[heroes[0], civilians[0]], [heroes[1], civilians[1]],
+                   [civilians[0]]]
+    for number, names in enumerate(appearances, start=1):
+        story = Story.objects.create(
+          issue=issue, sequence_number=number, title='Story %d' % number,
+          type=StoryType.objects.get(name='comic story'),
+          page_count=Decimal(8))
+        for name in names:
+            StoryCharacter.objects.create(story=story, character=name,
+                                          notes='')
+
+    content = _export(importer, issue.id, 'tsv')
+
+    rows = _load(content, 'tsv')
+    column = rows[0].index('characters')
+    sequences = [row for row in rows[1:]
+                 if len(row) > column and row[0] == 'sequence']
+    assert [row[column] for row in sequences] == [
+      'Hero A [Civilian]', 'Hero B [Civilian]', 'Civilian {first}']
+    changeset = Changeset.objects.create(indexer=importer, state=states.OPEN,
+                                         change_type=CTYPES['issue'])
+    IssueRevision.clone(issue, changeset)
+    response = import_export.import_sequences_from_file(
+      _request(importer, 'post', {
+        'flatfile': SimpleUploadedFile('issue.tsv', content), 'tab': '1'}),
+      issue.id, changeset.id)
+    assert 'error' not in response['Location']
+    imported = [set(StoryCharacterRevision.objects.filter(
+                      story_revision=story).values_list('character_id',
+                                                        flat=True))
+                for story in changeset.storyrevisions.order_by(
+                  'sequence_number')]
+    assert imported == [{name.id for name in names}
+                        for names in appearances]
