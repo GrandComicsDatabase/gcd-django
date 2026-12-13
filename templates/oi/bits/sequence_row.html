@@ -6,7 +6,9 @@
         <span aria-hidden="true">&#8942;&#8942;</span></span>
       <input data-sequence type="text" inputmode="decimal"
              enterkeyhint="done" autocomplete="off"
+             {% if not story.deleted %}
              value="{{ story.sequence_number }}"
+             {% endif %}
              aria-label="Sequence number"
              title="Type a number to move the sequence, 1.5 between 1 and 2"
              class="w-10 rounded border border-gray-300 px-1 text-center
