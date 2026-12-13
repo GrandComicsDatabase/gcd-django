@@ -68,6 +68,7 @@ from datetime import date
 from decimal import Decimal, InvalidOperation
 from functools import partial, reduce
 
+from django.contrib.contenttypes.models import ContentType
 from django.db.models import (IntegerField, Prefetch, Q, Value,
                               prefetch_related_objects)
 
@@ -2262,22 +2263,24 @@ class RecordWriter:
     def _keywords_of(self, stories):
         """
         The keywords of each sequence as get_keywords gives them, by name
-        in the order of the database, read in two queries for all of them:
-        taggit takes no prefetch with an order. The id after the name makes
-        the order unique: 'Bar' and 'bar' are equal for the collation.
+        in the order of the database, for the keywords field of each
+        sequence of the file. They are read as names in one query of the
+        tagged items of all the sequences, without a taggit manager and a
+        tag object for each sequence, which cost 0.165 s for the 1262
+        sequences of issue 2215941. The id after the name makes the order
+        unique: 'Bar' and 'bar' are equal for the collation.
         """
-        prefetch_related_objects(stories, 'keywords')
-        tags = {tag.id: tag for story in stories
-                for tag in story.keywords.all()}
-        order = {}
-        if tags:
-            order = {tag_id: number for number, tag_id in enumerate(
-              type(next(iter(tags.values()))).objects.filter(
-                id__in=list(tags)).order_by('name', 'id')
-              .values_list('id', flat=True))}
-        return {story: '; '.join(str(tag) for tag in sorted(
-                  story.keywords.all(), key=lambda tag: order[tag.id]))
-                for story in stories}
+        from apps.gcd.models import Story
+        names = defaultdict(list)
+        if stories:
+            tagged_items = Story._meta.get_field('keywords').through
+            for story_id, name in tagged_items.objects.filter(
+                  content_type=ContentType.objects.get_for_model(Story),
+                  object_id__in=[story.id for story in stories]) \
+                    .order_by('tag__name', 'tag__id') \
+                    .values_list('object_id', 'tag__name'):
+                names[story_id].append(name)
+        return {story: '; '.join(names[story.id]) for story in stories}
 
     @staticmethod
     def _set_credit_objects(credits):
