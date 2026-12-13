@@ -2110,7 +2110,8 @@ class RecordWriter:
         """
         The keywords of each sequence as get_keywords gives them, by name
         in the order of the database, read in two queries for all of them:
-        taggit takes no prefetch with an order.
+        taggit takes no prefetch with an order. The id after the name makes
+        the order unique: 'Bar' and 'bar' are equal for the collation.
         """
         prefetch_related_objects(stories, 'keywords')
         tags = {tag.id: tag for story in stories
@@ -2119,7 +2120,7 @@ class RecordWriter:
         if tags:
             order = {tag_id: number for number, tag_id in enumerate(
               type(next(iter(tags.values()))).objects.filter(
-                id__in=list(tags)).order_by('name')
+                id__in=list(tags)).order_by('name', 'id')
               .values_list('id', flat=True))}
         return {story: '; '.join(str(tag) for tag in sorted(
                   story.keywords.all(), key=lambda tag: order[tag.id]))
