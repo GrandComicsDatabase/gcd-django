@@ -1889,3 +1889,66 @@ def test_civilian_identities_tell_namesakes_apart_in_one_file(
                   'sequence_number')]
     assert imported == [{name.id for name in names}
                         for names in appearances]
+
+
+@pytest.mark.django_db
+def test_a_name_of_many_sequences_is_worked_out_as_often_as_for_one(
+      importer, any_added_issue, monkeypatch):
+    """
+    The name of a creator credited in 20 sequences is worked out as often
+    as when credited in 1: the work of a download does not grow with the
+    sequences for one name (CLAUDE.md, Speed). The creator has a
+    disambiguation and no namesake, so every sequence names it without
+    the braces, which only a namesake asks for (text of #784, "Files").
+    """
+    from apps.gcd.models import StoryType
+    issue = Issue.objects.get(id=any_added_issue.id)
+    creator = CreatorNameDetail.objects.create(
+      name='Solo Creator', in_script=Script.objects.get_or_create(
+        id=Script.LATIN_PK, defaults={'code': 'Latn',
+                                      'number': Script.LATIN_PK,
+                                      'name': 'Latin'})[0],
+      creator=Creator.objects.create(gcd_official_name='Solo Creator',
+                                     sort_name='Creator, Solo', bio='',
+                                     disambiguation='solo'))
+    credit_type = CreditType.objects.get_or_create(
+      name='script', defaults={'sort_code': 1})[0]
+
+    def add_sequence(number):
+        """Sequence <number>, credited to Solo Creator for the script."""
+        story = Story.objects.create(
+          issue=issue, sequence_number=number, title='Story %d' % number,
+          type=StoryType.objects.get(name='comic story'),
+          page_count=Decimal(8))
+        StoryCredit.objects.create(
+          story=story, creator=creator, credit_type=credit_type,
+          credited_as='', signed_as='', sourced_by='', credit_name='')
+
+    calls = []
+    resolve_ref = Resolver.resolve_ref
+
+    def counted(self, *args, **kwargs):
+        """Resolver.resolve_ref, each call counted."""
+        calls.append(args)
+        return resolve_ref(self, *args, **kwargs)
+
+    monkeypatch.setattr(Resolver, 'resolve_ref', counted)
+    add_sequence(1)
+    # the first request fills the caches of the process
+    _export(importer, issue.id, 'tsv')
+    calls.clear()
+    _export(importer, issue.id, 'tsv')
+    few = len(calls)
+    for number in range(2, 21):
+        add_sequence(number)
+    calls.clear()
+    content = _export(importer, issue.id, 'tsv')
+    many = len(calls)
+
+    rows = _load(content, 'tsv')
+    sequences = [row for row in rows if row[0] == 'sequence']
+    assert len(sequences) == 20
+    for row in sequences:
+        assert 'Solo Creator (script)' in row
+        assert not any('Solo Creator {solo}' in cell for cell in row)
+    assert many == few
