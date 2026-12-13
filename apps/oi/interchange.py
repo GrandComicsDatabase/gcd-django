@@ -890,6 +890,9 @@ class Resolver:
         self._scopes = {}
         # the lookups noted in a round by kind and key, None out of rounds
         self._pending = None
+        # the (kind, key) of every lookup read_pending has read, so that
+        # _wait tells a lookup read but not cached
+        self._read_keys = set()
 
     def start_rounds(self):
         """
@@ -902,10 +905,16 @@ class Resolver:
         """
         In rounds, notes the request of the lookup of the kind and key for
         read_pending and returns True, the caller gives what no object
-        gives; out of rounds returns False, the caller reads it.
+        gives; out of rounds returns False, the caller reads it. Callers
+        ask only for a lookup which is not cached: one which read_pending
+        has already read raises RuntimeError, as noting it again would
+        repeat the rounds of RecordWriter.issue without end.
         """
         if self._pending is None:
             return False
+        if (kind, key) in self._read_keys:
+            raise RuntimeError('the lookup %s %r was read but not cached'
+                               % (kind, key))
         self._pending[kind][key] = request
         return True
 
@@ -914,12 +923,16 @@ class Resolver:
         Reads the lookups which the last round noted, each kind in one
         query (the candidates one more for each model), and returns True;
         with none noted, the round read everything from the cache: ends
-        the rounds and returns False.
+        the rounds and returns False. Each lookup is read once: _wait
+        refuses one read before, so every round notes only new lookups,
+        the lookups of a record are finite and the rounds end.
         """
         pending, self._pending = self._pending, defaultdict(dict)
         if not any(pending.values()):
             self._pending = None
             return False
+        self._read_keys.update((kind, key) for kind, keys in pending.items()
+                               for key in keys)
         self._read_candidates(pending['candidates'])
         self._read_scopes(pending['scopes'])
         self._read_links(pending['links'])
@@ -2174,10 +2187,11 @@ class RecordWriter:
         The record of the issue with its sequences. The rows are read first
         for all the sequences together, then the record is written in
         rounds of the resolver: the first round which misses no lookup is
-        the record. Each round reads what it missed in a few queries and
-        caches at least one lookup, so the rounds end; their number depends
-        on how many lookups follow one another, not on the number of
-        sequences or names.
+        the record. Each round reads what it missed in a few queries; a
+        lookup is read once (Resolver._wait raises on one read but not
+        cached), so the rounds end; their number depends on how many
+        lookups follow one another, not on the number of sequences or
+        names.
         """
         credits, stories = self._read(issue, revision)
         scopes, unused = issue_scopes(self.series), unused_fields(self.series)
