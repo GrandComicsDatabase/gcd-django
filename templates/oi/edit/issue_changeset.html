@@ -80,7 +80,13 @@
         </tbody>
       </table>
     </div>
-    <div class="flex flex-wrap items-center justify-between gap-2 bg-gray-50 p-4 text-sm"><span data-total class="font-semibold" aria-live="polite"></span><span data-page-check></span></div>
+    <div class="flex flex-wrap items-center justify-between gap-2
+                bg-gray-50 p-4">
+      <span data-total class="font-semibold" aria-live="polite"></span>
+      <span data-incomplete-credits class="text-amber-700"
+            aria-live="polite"></span>
+      <span data-page-check></span>
+    </div>
 
     <div class="space-y-3 border-t border-gray-200 p-4">
       {% if issue_revision.issue and not issue_revision.variant_of %}

@@ -87,6 +87,10 @@
     const next = section.querySelector('[data-next-sequence]'); if (next) next.value = active.length ? sequence : 0;
     const sum = total / 1000;
     section.querySelector('[data-total]').textContent = `${active.length} sequences · ${Number(sum.toFixed(3))} pages${unknown ? ' + unknown' : ''}`;
+    section.querySelector('[data-incomplete-credits]').textContent =
+      incompleteCreditsText(issue.rows.map(row => ({deleted: row.deleted,
+        incomplete: !!rowFor(row).querySelector(
+          '[data-credit-status] .text-red-500')})));
     const declared = issue.declared === null ? null : Number(Number(issue.declared).toFixed(3));
     const check = section.querySelector('[data-page-check]');
     const matches = !unknown && declared !== null && Math.round(Number(declared) * 1000) === total;
@@ -499,3 +503,12 @@
     });
   });
 })();
+
+/* The warning of the totals row of the sequence list, set by calculate()
+   above: how many sequences not marked to delete have incomplete credits
+   (the red bracket of the Creators column, show_credit_status); empty
+   when there are none. rows: objects {deleted, incomplete}. */
+function incompleteCreditsText(rows) {
+  const count = rows.filter(row => !row.deleted && row.incomplete).length;
+  return count ? `\u26a0 ${count} with incomplete credits` : '';
+}
