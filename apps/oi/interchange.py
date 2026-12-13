@@ -3102,9 +3102,9 @@ class RecordImporter:
         Returns field values, many-to-many values and credits of an issue.
         An issue of format 1.0 leaves out the fields which the series does
         not use, GCD read them unseen, and its names are found in any case;
-        it reads the indicia publisher and brands among those of the
-        publisher alone, as GCD did, a file of format 2.0 first among those
-        of the revision it is uploaded into.
+        it reads the indicia publisher and brands first among those of the
+        publisher, as GCD did, then any other by its name; a file of format
+        2.0 first among those of the revision it is uploaded into.
         """
         from apps.gcd.models import VCS_Codes
         from apps.oi.models import on_sale_date_fields
