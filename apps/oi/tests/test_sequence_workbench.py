@@ -256,6 +256,15 @@ def test_retyped_cover_reordered_without_cover_starts_at_zero(
 
 
 def test_cover_zero_reprints_and_reorder(workbench):
+    """The list is saved in the order sent, numbered from 0, types kept.
+
+    The page sends a cover reprint, then the cover, then a story. The
+    user's request for the sequence list, as on the classic Reorder
+    page: "(1.5 will go between 1 & 2; -1 will go before 0)"; that page
+    numbers the sequences from 0 in the order given and keeps their
+    types. So the cover reprint stays 0 and keeps its type, the cover
+    becomes 1 and stays a cover, and the story 2.
+    """
     changeset, issue, story, user = workbench
     cover = StoryRevision.clone_revision(story, changeset, issue)
     cover.type_id = 6
@@ -270,8 +279,10 @@ def test_cover_zero_reprints_and_reorder(workbench):
     cover.refresh_from_db()
     second.refresh_from_db()
     story.refresh_from_db()
-    assert cover.sequence_number == 0
-    assert second.sequence_number == 1
+    assert second.sequence_number == 0
+    assert second.type_id == 7
+    assert cover.sequence_number == 1
+    assert cover.type_id == 6
     assert story.sequence_number == 2
 
 
