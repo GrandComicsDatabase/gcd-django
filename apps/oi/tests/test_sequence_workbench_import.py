@@ -222,3 +222,24 @@ def test_import_forms_keep_addresses_fields_and_file_types(workbench):
     assert move.attrs.get('method', '').upper() == 'GET'
     assert move.find_all(lambda e: e.tag == 'input'
                          and e.attrs.get('name') == 'series_id')
+
+
+def test_sequence_import_keeps_its_line_so_the_row_wraps(workbench):
+    """The sequence zone is never squeezed: the row wraps instead.
+
+    Source: prompt-changeset.md point 13 ("una riga sola (...) affiancata
+    a 'Move to Series ID' quando c'e' spazio") and the plan's outcome
+    ("sul telefono va a capo"). In the wrapping row the zone grows into
+    the room left beside Move to Series, but it may not shrink below its
+    own line of text: min-w-0 lets a flex-1 item shrink to nothing, so
+    the row never wraps and the line breaks into two to four lines
+    beside the guide link (seen at 820 and 390 px). w-full would put the
+    zone always on a line of its own, never beside Move to Series.
+    """
+    changeset, issue, story, user = workbench
+    root = _tree(changeset, user)
+    stories_url, issue_url, move_url = _import_urls(changeset, issue)
+    classes = _form(root, stories_url).classes()
+    assert 'flex-1' in classes
+    assert 'min-w-0' not in classes
+    assert 'w-full' not in classes
