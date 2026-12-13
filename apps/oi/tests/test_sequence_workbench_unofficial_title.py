@@ -18,6 +18,7 @@ from pathlib import Path
 
 import pytest
 from django.conf import settings
+from django.core.serializers.json import DjangoJSONEncoder
 from django.template.loader import render_to_string
 
 from apps.gcd.models import StoryType
@@ -646,3 +647,181 @@ def test_toggle_comes_before_the_title_field(workbench, title, inferred):
     field_at = next(index for index, element in enumerate(elements)
                     if element is field)
     assert toggle_at < field_at, 'the "[ ]" toggle is after the title'
+
+
+# The page script on a page: the mark it sends with Save.
+#
+# Sources: the decision of 2026-12-13 on the unofficial mark of a stored
+# sequence with an empty title (section 0 and photo F6: such a sequence,
+# left as it is while another row is edited and the issue is saved,
+# keeps its mark; until then the page took it off as soon as it opened),
+# and the rule of the full editor that an emptied title cannot stay
+# unofficial ("Empty titles cannot be unofficial.").
+
+# A page for sequence_workbench.js in Node: the workbench element, one
+# section per issue with one row per sequence and its Title field, a Save
+# button, localStorage, and a fetch that keeps what Save sends. The JSON
+# on stdin holds the state the template puts in sequence-workbench-data
+# and the titles to type, by row id; the script types each title in its
+# field, as an input event does, clicks Save and prints the body sent.
+PAGE_WITH_WORKBENCH = r"""
+const fs = require('fs');
+const given = JSON.parse(fs.readFileSync(0, 'utf8'));
+function element(extra = {}) {
+  const classes = new Set(), found = {}, listeners = {};
+  const node = {
+    dataset: {}, attributes: {}, textContent: '', value: '',
+    disabled: false, listeners, found,
+    classList: {
+      toggle(name, on = !classes.has(name)) {
+        if (on) classes.add(name); else classes.delete(name);
+        return on;
+      },
+      add: name => classes.add(name),
+      remove: name => classes.delete(name),
+      contains: name => classes.has(name)},
+    setAttribute(name, value) { node.attributes[name] = String(value); },
+    getAttribute: name => node.attributes[name] ?? null,
+    hasAttribute: name => name in node.attributes,
+    querySelector: selector => (found[selector] ??= element()),
+    querySelectorAll: () => [],
+    addEventListener(type, listener) {
+      (listeners[type] ??= []).push(listener);
+    },
+    replaceChildren() {}, checkValidity: () => true,
+    closest: () => null, focus() {}};
+  return Object.assign(node, extra);
+}
+const root = element({dataset: {saveUrl: '/save/'}});
+const fields = {};
+for (const issue of given.state.issues) {
+  const section = element({dataset: {issue: String(issue.id)}});
+  const rows = [];
+  const body = element({insertBefore(row, before) {
+    if (rows.includes(row)) rows.splice(rows.indexOf(row), 1);
+    const at = before ? rows.indexOf(before) : -1;
+    rows.splice(at < 0 ? rows.length : at, 0, row);
+  }});
+  Object.defineProperty(body, 'firstElementChild', {
+    get: () => rows[0] ?? null});
+  section.found.tbody = body;
+  root.found[`[data-issue="${issue.id}"]`] = section;
+  for (const row of issue.rows) {
+    const line = element({dataset: {row: String(row.id)}});
+    Object.defineProperty(line, 'nextElementSibling', {
+      get: () => rows[rows.indexOf(line) + 1] ?? null});
+    rows.push(line);
+    const title = element({dataset: {field: 'title'}});
+    const parents = {'[data-field]': title, '[data-row]': line,
+      '[data-issue]': section};
+    title.closest = selector => parents[selector] ?? null;
+    line.closest = selector => parents[selector] ?? null;
+    line.found['[data-field="title"]'] = title;
+    root.found[`[data-row="${row.id}"]`] = line;
+    fields[row.id] = title;
+  }
+}
+const saveButton = element();
+const data = element({textContent: JSON.stringify(given.state)});
+const token = element({value: 'token'});
+globalThis.document = element({
+  activeElement: null,
+  getElementById: id => ({'sequence-workbench': root,
+    'sequence-workbench-data': data})[id] ?? null,
+  querySelector: selector => ({'[data-save-sequences]': saveButton,
+    '[name="csrfmiddlewaretoken"]': token})[selector] ?? null,
+  createElement: () => element()});
+globalThis.window = element();
+const stored = new Map();
+globalThis.localStorage = {
+  getItem: key => stored.get(key) ?? null,
+  setItem: (key, value) => stored.set(key, String(value)),
+  removeItem: key => stored.delete(key),
+  key: index => Array.from(stored.keys())[index] ?? null,
+  get length() { return stored.size; }};
+const sent = [];
+globalThis.fetch = async (url, options) => {
+  sent.push(JSON.parse(options.body));
+  return {ok: true, json: async () => ({version: given.state.version})};
+};
+require('vm').runInThisContext(fs.readFileSync(process.argv[1], 'utf8'));
+for (const [id, value] of Object.entries(given.titles)) {
+  fields[id].value = value;
+  for (const listener of root.listeners.input || []) {
+    listener({target: fields[id]});
+  }
+}
+(async () => {
+  for (const listener of saveButton.listeners.click || []) {
+    await listener({target: saveButton});
+  }
+  console.log(JSON.stringify(sent));
+})();
+"""
+
+
+def save_from_the_page(changeset, titles):
+    """Open the issue's sequences in the page script, type ``titles``
+    ({row id: title}) in their Title fields and click Save; return the
+    one body Save sends to the server.
+
+    Used by the tests of the unofficial mark that the page itself sends;
+    the page gets the state the template puts in sequence-workbench-data.
+    """
+    assert NODE, 'Node.js is needed to run sequence_workbench.js'
+    state = workbench_context(changeset)['sequence_workbench']
+    given = json.dumps({'state': state, 'titles': titles},
+                       cls=DjangoJSONEncoder)
+    result = subprocess.run(
+        [NODE, '-e', PAGE_WITH_WORKBENCH, str(WORKBENCH_JS)],
+        input=given, capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
+    sent = json.loads(result.stdout)
+    assert len(sent) == 1, sent
+    return sent[0]
+
+
+def test_page_keeps_the_mark_of_an_untouched_empty_title(workbench):
+    """A stored sequence with an empty title and the unofficial mark,
+    left as it is while the title of another row is edited and the
+    issue is saved, keeps its mark in what the page sends, and so in
+    the database.
+    """
+    changeset, issue, story, user = workbench
+    story.title = 'Some Title'
+    story.title_inferred = False
+    story.save()
+    legacy, = add_rows(story, changeset, issue, 1)
+    legacy.title = ''
+    legacy.title_inferred = True
+    legacy.save()
+    sent = save_from_the_page(changeset, {story.pk: 'Edited Title'})
+    rows = {row['id']: row for row in sent['issues'][0]['rows']}
+    assert rows[story.pk]['title'] == 'Edited Title'
+    assert rows[legacy.pk]['title'] == ''
+    assert rows[legacy.pk]['title_inferred'] is True
+    response = post(changeset, user, sent)
+    assert response.status_code == 200, response.content
+    legacy.refresh_from_db()
+    assert (legacy.title, legacy.title_inferred) == ('', True)
+
+
+@pytest.mark.parametrize('empty_title', ['', '   '])
+def test_page_takes_the_mark_off_an_emptied_title(workbench, empty_title):
+    """A sequence whose title the editor empties loses its unofficial
+    mark in what the page sends, and the save stores it without the
+    mark.
+    """
+    changeset, issue, story, user = workbench
+    story.title = 'Some Title'
+    story.title_inferred = True
+    story.save()
+    sent = save_from_the_page(changeset, {story.pk: empty_title})
+    row, = [row for row in sent['issues'][0]['rows']
+            if row['id'] == story.pk]
+    assert row['title'] == empty_title
+    assert row['title_inferred'] is False
+    response = post(changeset, user, sent)
+    assert response.status_code == 200, response.content
+    story.refresh_from_db()
+    assert story.title_inferred is False
