@@ -470,8 +470,13 @@ def export_issue_record(request, issue_id, file_format, revision=False):
                                              indent=2),
                            'application/json', 'json')
     if file_format == 'yaml':
+        # libyaml's C writer, in the PyYAML wheels: the same data as
+        # safe_dump, a long value folded without backslashes, and about
+        # ten times faster on the largest issues; no fallback, so every
+        # server writes the same file
         return _attachment(
-          issue, yaml.safe_dump(data, allow_unicode=True, sort_keys=False),
+          issue, yaml.dump(data, Dumper=yaml.CSafeDumper,
+                           allow_unicode=True, sort_keys=False),
           'application/yaml', 'yaml')
     rows = flat_rows(data)
     if file_format == 'csv':

@@ -2350,7 +2350,7 @@ def test_a_long_note_of_the_yaml_file_folds_without_backslashes(
     note_lines = lines[start:end + 1]
     assert len(note_lines) > 1
     assert not [line for line in note_lines if line.endswith('\\')]
-    sequence = [row for row in yaml.safe_load(text)['sequences']
+    sequence = [row for row in yaml.safe_load(text)['story_set']
                 if row.get('notes', '').startswith('Published')]
     assert [row['notes'] for row in sequence] == [note]
     response, issue_revision = _import_into_new_changeset(
