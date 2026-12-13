@@ -588,3 +588,34 @@ def test_save_refuses_emptying_a_title_that_stays_unofficial(workbench,
     assert EMPTY_TITLE_ERROR in response.content.decode()
     story.refresh_from_db()
     assert (story.title, story.title_inferred) == ('Some Title', True)
+
+
+# Guard of the look of an unavailable toggle.
+
+
+@pytest.mark.parametrize('title, deleted, dimmed', [
+    ('', False, True), ('   ', False, True), ('Some Title', True, True),
+    ('Some Title', False, False)])
+def test_toggle_is_dimmed_only_when_disabled(workbench, title, deleted,
+                                             dimmed):
+    """Unavailable, the toggle looks unavailable: dimmed with opacity-50
+    as the Save button of the page when disabled; available, it is not
+    dimmed.
+
+    Sources: the design (mockup-changeset.html, ".btn:disabled
+    { opacity:.5 }"); the page's own mechanism for a disabled button,
+    the Save button of templates/oi/edit/changeset.html with opacity-50
+    and showStatus() in static/js/sequence_workbench.js, which toggles
+    opacity-50 with disabled.
+    """
+    changeset, issue, story, user = workbench
+    story.title = title
+    story.title_inferred = False
+    story.deleted = deleted
+    story.save()
+    toggle = unofficial_toggle(title_cell(render_row(workbench, story)))
+    assert toggle is not None, 'no "[ ]" toggle next to the title'
+    classes = set(toggle.get('class', '').split())
+    assert ('disabled' in toggle) is dimmed
+    assert ('opacity-50' in classes) is dimmed, sorted(classes)
+    assert '.opacity-50' in OUTPUT_CSS.read_text(encoding='utf-8')
