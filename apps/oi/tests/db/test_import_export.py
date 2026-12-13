@@ -1798,6 +1798,35 @@ def test_the_keywords_of_the_sequences_are_read_without_a_manager_each(
     assert len(managers) == few, managers
 
 
+@pytest.mark.django_db
+def test_a_sequence_has_only_its_own_keywords(importer, any_added_issue):
+    """
+    The keywords field of a sequence holds only the keywords of that
+    sequence, not those of an issue, a series or another tagged record
+    whose id is the id of the sequence: the tagged items of all the
+    records share one table, told apart by their type (on GCD the ids of
+    the issues and of the sequences overlap). The issue keeps its own
+    keywords in its own field.
+    """
+    from apps.gcd.models import StoryType
+    issue = Issue.objects.get(id=any_added_issue.id)
+    # a sequence with the id of its issue
+    story = Story.objects.create(
+      id=issue.id, issue=issue, sequence_number=1, title='Story 1',
+      type=StoryType.objects.get(name='comic story'),
+      page_count=Decimal(8))
+    story.keywords.set(['Story word'])
+    issue.keywords.set(['Issue word'])
+
+    rows = _load(_export(importer, issue.id, 'tsv'), 'tsv')
+
+    column = rows[0].index('keywords')
+    assert [row[column] for row in rows if row[0] == 'sequence'] == [
+      'Story word']
+    assert [row[column] for row in rows if row[0] == 'issue'] == [
+      'Issue word']
+
+
 # the relations whose rows a download of format 2.0 reads with the
 # sequences: the groups and appearances of a sequence or of its revision,
 # and the groups and group names of an appearance
