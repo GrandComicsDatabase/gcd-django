@@ -27,7 +27,8 @@ from django.template.loader import render_to_string
 from django.urls import reverse
 
 from apps.gcd.models import StoryType
-from apps.oi.models import CTYPES, StoryRevision
+from apps.oi import states
+from apps.oi.models import CTYPES, Changeset, IssueRevision, StoryRevision
 from apps.oi.sequence_workbench import workbench_context
 
 VARIANT_NOTICE = 'A cover sequence can be added'
@@ -376,3 +377,95 @@ def test_variant_notice_comes_right_before_the_band(
         'the band does not follow the notice'
     assert following.contains(copy), 'Copy Cover Sequence not in the band'
     assert ' '.join(copy.text().split()) == 'Copy Cover Sequence'
+
+
+def test_copy_cover_sends_the_number_of_the_add_story_form(
+        reference_types, any_added_variant_rev, any_indexer):
+    """Copy Cover Sequence belongs to the form of add_story, as Copy.
+
+    Final decision on the order of the buttons, 4.1: Copy sends the
+    number (same form); on beta both Copy Sequences and Copy Cover
+    Sequence are buttons of the form with added_sequence_number.
+    """
+    variant = any_added_variant_rev
+    variant.variant_cover_status = 3
+    variant.save()
+    changeset = variant.changeset
+    tree = _Tree(_page(changeset, any_indexer))
+    form = _add_story_form(tree, changeset, variant)
+    copy = _only(tree.root.find_all(
+        lambda e: e.attrs.get('name') == 'copy_cover'),
+        'Copy Cover Sequence')
+
+    assert _is_submit(copy)
+    assert _of_form(copy, form), \
+        'Copy Cover Sequence is not a button of the add form'
+
+
+def test_no_variant_notice_for_a_plain_issue(workbench):
+    """The notice about cover sequences is shown for a variant only.
+
+    Final decision on the order of the buttons, point 1: the notice
+    goes down with the band; on beta it is inside {% if
+    issue_revision.variant_of %}, so a plain issue never shows it.
+    """
+    changeset, issue, user = workbench
+    assert not issue.variant_of
+
+    assert VARIANT_NOTICE not in _page(changeset, user)
+
+
+def test_no_add_reprint_for_a_variant_with_sequences(
+        reference_types, any_added_variant, any_added_story_rev,
+        any_indexer):
+    """A variant that has sequences gets no Add Reprint, keeps the list.
+
+    IssueRevision.can_add_reprints in apps/oi/models.py: False for a
+    variant with sequence revisions; the band shows Add Reprint only
+    when it holds, while Edit Issue & Sequence Reprint Links depends on
+    the source and the change type only, as on beta.
+    """
+    changeset = Changeset(state=states.OPEN, indexer=any_indexer,
+                          change_type=CTYPES['issue'])
+    changeset.save()
+    variant = IssueRevision.clone(data_object=any_added_variant,
+                                  changeset=changeset)
+    StoryRevision.clone_revision(any_added_story_rev, changeset, variant)
+    assert variant.source and not variant.can_add_reprints()
+    tree = _Tree(_page(changeset, any_indexer))
+    add_reprint = reverse('add_issue_reprint', kwargs={
+        'issue_id': variant.id, 'changeset_id': changeset.id})
+    reprint_list = reverse('list_issue_reprints', kwargs={'id': variant.id})
+
+    assert not tree.root.find_all(
+        lambda e: e.tag == 'a' and e.attrs.get('href') == add_reprint)
+    _only(tree.root.find_all(
+        lambda e: e.tag == 'a' and e.attrs.get('href') == reprint_list),
+        'Edit Issue & Sequence Reprint Links')
+
+
+def test_no_reprint_links_outside_a_change_of_an_issue(
+        reference_types, any_added_variant_rev, any_added_issue,
+        any_indexer):
+    """The reprint links are shown in a change of an issue only.
+
+    On beta the band shows Edit Issue & Sequence Reprint Links and Add
+    Reprint when the issue has a source and the change type is issue;
+    add_variant_to_issue_revision in apps/oi/views.py turns the change
+    of an issue into a change of type variant_add, which holds the base
+    issue, with its source, and the new variant.
+    """
+    changeset = any_added_variant_rev.changeset
+    assert changeset.change_type == CTYPES['variant_add']
+    base = IssueRevision.clone(data_object=any_added_issue,
+                               changeset=changeset)
+    assert base.source
+    tree = _Tree(_page(changeset, any_indexer))
+    add_reprint = reverse('add_issue_reprint', kwargs={
+        'issue_id': base.id, 'changeset_id': changeset.id})
+    reprint_list = reverse('list_issue_reprints', kwargs={'id': base.id})
+
+    for url in (add_reprint, reprint_list):
+        assert not tree.root.find_all(
+            lambda e, url=url: e.tag == 'a'
+            and e.attrs.get('href') == url), '%s is shown' % url
