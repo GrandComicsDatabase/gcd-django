@@ -294,6 +294,54 @@ def test_menu_offers_the_same_delete_entries_as_before(workbench, client):
     assert {name: shown[row.pk] for name, row in rows.items()} == expected
 
 
+def test_menu_of_a_new_sequence_reprinted_in_the_change(workbench, client):
+    """
+    A new sequence that is the target of a reprint added in the change
+    (the link has target_revision set) gets neither delete entry, exactly
+    as the menu before this piece: has_reprint_revisions() and deletable()
+    of StoryRevision look at the links of the change on both sides. No
+    link of this change starts from a new sequence, so the check on the
+    targets of the links is the only one that keeps the row from Mark To
+    Delete. Plan item: a new sequence with a reprint in the change.
+    """
+    changeset, issue, story, user = workbench
+    client.force_login(user)
+    links = Links(changeset, issue, user)
+    added = links.new_row(story)
+    links.pending_reprint(origin=links.story(),
+                          origin_issue=links.other_issue,
+                          target_revision=added, target_issue=added.issue)
+    expected = {row.pk: todays_entry(row.pk)
+                for row in changeset.storyrevisions.all()}
+    assert expected[added.pk] == ''
+    assert expected[story.pk] == 'Mark To Delete'
+    html, _ = edit_page(client, changeset)
+    assert menu_entries(html) == expected
+
+
+def test_menu_of_a_comics_form_ad_reprinted_in_an_ad(workbench, client):
+    """
+    A saved comics-form ad reprinted in an ad keeps the reprint, like a
+    preview, while a comic story reprinted only in an ad does not: the
+    menu offers the same entries as the menu before this piece. Source:
+    Story.has_reprints in apps/gcd/models/story.py, which ignores the ad
+    targets except for a preview or a comics-form ad.
+    """
+    changeset, issue, story, user = workbench
+    client.force_login(user)
+    links = Links(changeset, issue, user)
+    rows = {}
+    for type_name in ('comic story', 'comics-form ad'):
+        origin, rows[type_name] = links.existing_row(type_name)
+        links.reprint(origin, links.story(type_name='ad'))
+    expected = {name: todays_entry(row.pk) for name, row in rows.items()}
+    assert expected == {'comic story': 'Mark To Delete',
+                        'comics-form ad': ''}
+    html, _ = edit_page(client, changeset)
+    shown = menu_entries(html)
+    assert {name: shown[row.pk] for name, row in rows.items()} == expected
+
+
 def fresh(user):
     """
     The user as a new request loads it, without the permissions an
