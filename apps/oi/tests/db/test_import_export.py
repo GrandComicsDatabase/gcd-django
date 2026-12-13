@@ -2317,3 +2317,44 @@ def test_the_credits_of_a_sequence_build_no_object_each(
       '; '.join('Busy Creator (script) (as: Pen %02d)' % number
                 for number in range(1, 21))]
     assert many == few
+
+
+@pytest.mark.django_db
+def test_a_long_note_of_the_yaml_file_folds_without_backslashes(
+      importer, credited_story):
+    """
+    A sequence note longer than a line, with Windows line breaks, two
+    spaces before a break and an accented word, is written in the YAML
+    file of format 2.0 over several lines that an indexer can edit by
+    hand: no line of the note ends with a backslash. The file loads back
+    to the same note and imports back into a change unchanged; the file
+    is for editing by hand and uploading again (text of #784, "Files").
+    """
+    note = ('Published in two volumes in 2002 and in 2004, then reprinted '
+            'in one volume with a new cover.  \r\n\r\nCitt\u00e0 edition '
+            'with the original cover art and the first printing of the '
+            'back cover.')
+    Story.objects.filter(id=credited_story.id).update(notes=note)
+    issue = credited_story.issue
+
+    text = _file_of(importer, issue, 'yaml', False)
+
+    lines = text.splitlines()
+    start = [index for index, line in enumerate(lines)
+             if 'notes: "Published' in line][0]
+    indent = len(lines[start]) - len(lines[start].lstrip())
+    end = start
+    while end + 1 < len(lines) and (
+          len(lines[end + 1]) - len(lines[end + 1].lstrip()) > indent):
+        end += 1
+    note_lines = lines[start:end + 1]
+    assert len(note_lines) > 1
+    assert not [line for line in note_lines if line.endswith('\\')]
+    sequence = [row for row in yaml.safe_load(text)['sequences']
+                if row.get('notes', '').startswith('Published')]
+    assert [row['notes'] for row in sequence] == [note]
+    response, issue_revision = _import_into_new_changeset(
+      importer, issue, text.encode('utf-8'), 'yaml')
+    assert 'error' not in response['Location']
+    assert [story.notes for story
+            in issue_revision.changeset.storyrevisions.all()] == [note]
