@@ -2179,35 +2179,66 @@ class RecordWriter:
                   story.keywords.all(), key=lambda tag: order[tag.id]))
                 for story in stories}
 
+    @staticmethod
+    def _set_credit_objects(credits):
+        """
+        Sets on each credit its creator name with its creator, its credit
+        type and its signature, for _credit, each read once for the ids of
+        all the credits: a creator credited 1000 times is one object, not
+        1000 as with select_related, and the credits of the largest issue
+        (12412 of 323 creators) take three queries of a few hundred rows.
+        """
+        from apps.gcd.models import CreditType
+        for name, queryset in (
+              ('creator', CreatorNameDetail.objects.select_related('creator')),
+              ('credit_type', CreditType.objects.all()),
+              ('signature', CreatorSignature.objects.all())):
+            # a credit of an issue has no signature
+            ids = {getattr(credit, name + '_id', None) for credit in credits}
+            ids.discard(None)
+            if not ids:
+                continue
+            objects = queryset.in_bulk(ids)
+            for credit in credits:
+                object_id = getattr(credit, name + '_id', None)
+                if object_id is not None:
+                    setattr(credit, name, objects[object_id])
+
     def _read(self, issue, revision):
         """
         The credits of the issue, and its sequences each with its credits,
         read once for all the sequences with what the record reads of them:
         the characters of each sequence go to self._characters, the
-        keywords of the issue and of each sequence to self._keywords.
+        keywords of the issue and of each sequence to self._keywords. The
+        credits are read without their creators, which _set_credit_objects
+        reads once for all of them.
         """
         from apps.gcd.models import StoryCharacter, StoryCredit, StoryGroup
-        from apps.oi.models import (StoryCharacterRevision, StoryRevision,
+        from apps.oi.models import (StoryCharacterRevision,
+                                    StoryCreditRevision, StoryRevision,
                                     StoryGroupRevision)
         prefetch_related_objects([issue], 'brand_emblem', 'indicia_printer')
         if revision:
             credits = issue.issue_credit_revisions.filter(deleted=False)
-            # the credits come with the prefetch of active_stories
             names = ('story_credit_revisions', 'story_group_revisions',
                      'story_character_revisions')
             models = (StoryGroupRevision, StoryCharacterRevision)
-            stories = issue.active_stories().prefetch_related(
-              'feature_object',
-              *StoryRevision.many_to_many_prefetches(previous=False))
+            # without the prefetches of active_stories, the credits with
+            # their creators and previous revisions, which the file does
+            # not need
+            stories = issue.active_stories().prefetch_related(None) \
+                .prefetch_related(
+                  Prefetch('story_credit_revisions',
+                           queryset=StoryCreditRevision.objects.all()),
+                  'feature_object',
+                  *StoryRevision.many_to_many_prefetches(previous=False))
         else:
             credits = issue.active_credits
             names = ('credits', 'appearing_groups', 'appearing_characters')
             models = (StoryGroup, StoryCharacter)
             stories = issue.active_stories().select_related('type') \
                 .prefetch_related(
-                  Prefetch('credits', queryset=StoryCredit.objects
-                           .select_related('creator__creator', 'credit_type',
-                                           'signature')),
+                  Prefetch('credits', queryset=StoryCredit.objects.all()),
                   'feature_object', 'feature_logo', 'story_arc', 'universe',
                   Prefetch('feature_name', queryset=FeatureNameDetail
                            .objects.select_related('feature'))) \
@@ -2231,10 +2262,12 @@ class RecordWriter:
             from apps.oi.models import get_keywords
             self._keywords = self._keywords_of(stories)
             self._keywords[issue] = get_keywords(issue)
-        credits = list(credits.select_related('creator__creator',
-                                              'credit_type'))
-        return credits, [(story, active(story, names[0]))
-                         for story in stories]
+        credits = list(credits)
+        stories = [(story, active(story, names[0])) for story in stories]
+        self._set_credit_objects(credits + [
+          credit for story, story_credits in stories
+          for credit in story_credits])
+        return credits, stories
 
     def issue(self, issue, revision=False):
         """
