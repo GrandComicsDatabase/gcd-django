@@ -2663,6 +2663,110 @@ def test_the_credits_of_a_sequence_build_no_object_each(
 
 
 @pytest.mark.django_db
+def test_each_name_is_cached_only_for_the_labels_equal_to_it(any_language):
+    """
+    The objects read for the labels of a model are cached only under the
+    labels equal to their names, as the docstring of
+    Resolver._read_candidates says ("each object given to the labels
+    equal to its name in lower case"), never under every label of the
+    query: the work of the cache grows with the names, not with their
+    square.
+    """
+    for name in ('Alpha', 'Beta', 'Gamma'):
+        CharacterNameDetail.objects.create(
+          name=name, sort_name=name, is_official_name=True,
+          character=Character.objects.create(
+            name=name, sort_name=name, language=any_language,
+            description='', notes=''))
+    resolver = Resolver()
+    resolver.start_rounds()
+    for name in ('Alpha', 'Beta', 'Gamma'):
+        resolver._candidates(CharacterNameDetail, name)
+    assert resolver.read_pending()
+    cached = resolver._by_label[CharacterNameDetail]
+    assert {label: [related.name for related in found]
+            for label, found in cached.items()} == {
+      'Alpha': ['Alpha'], 'Beta': ['Beta'], 'Gamma': ['Gamma']}
+
+
+@pytest.mark.django_db
+def test_a_text_worked_out_from_cached_lookups_is_not_worked_out_again(
+      importer, any_added_issue, any_language, monkeypatch):
+    """
+    A creator credited in two sequences is worked out once, as the
+    docstring of Resolver.reference says ("worked out once for each
+    object, scope and reserved characters"; "a text worked out from them
+    alone is final"): the second sequence, which also has a character
+    and its alias, is written in two rounds, and the text of its creator,
+    worked out from cached lookups in the first round, is not worked out
+    again in the second. The download names the creator in each sequence.
+    """
+    from apps.gcd.models import (
+        CharacterRelation, CharacterRelationType, StoryType)
+    from apps.oi.interchange import RecordWriter
+    issue = Issue.objects.get(id=any_added_issue.id)
+    story_type = StoryType.objects.get(name='comic story')
+
+    def character(name):
+        """A character of the name, with its official name."""
+        return CharacterNameDetail.objects.create(
+          name=name, sort_name=name, is_official_name=True,
+          character=Character.objects.create(
+            name=name, sort_name=name, language=any_language,
+            description='', notes=''))
+
+    hero, civilian = character('Hero'), character('Civilian')
+    CharacterRelation.objects.create(
+      from_character=hero.character, to_character=civilian.character,
+      notes='', relation_type=CharacterRelationType.objects.get_or_create(
+        id=2, defaults={'type': 'alias of',
+                        'reverse_type': 'secret identity of'})[0])
+    stories = [Story.objects.create(issue=issue, sequence_number=number,
+                                    title='Story %d' % number,
+                                    type=story_type, page_count=Decimal(8))
+               for number in (1, 2)]
+    writer = CreatorNameDetail.objects.create(
+      name='Solo Writer', in_script=Script.objects.get_or_create(
+        id=Script.LATIN_PK, defaults={'code': 'Latn',
+                                      'number': Script.LATIN_PK,
+                                      'name': 'Latin'})[0],
+      creator=Creator.objects.create(gcd_official_name='Solo Writer',
+                                     sort_name='Writer, Solo', bio=''))
+    for story in stories:
+        StoryCredit.objects.create(
+          story=story, credit_type=CreditType.objects.get_or_create(
+            name='script', defaults={'sort_code': 1})[0], creator=writer,
+          credited_as='', signed_as='', sourced_by='', credit_name='')
+    for name in (hero, civilian):
+        StoryCharacter.objects.create(story=stories[1], character=name,
+                                      notes='')
+    calls = Counter()
+    records = Counter()
+    reference = Resolver._reference
+    record = RecordWriter._record
+
+    def counted(self, model, related, scope, reserved):
+        """Resolver._reference, counted for each object."""
+        calls[model.__name__, related.id] += 1
+        return reference(self, model, related, scope, reserved)
+
+    def counted_record(self, data_object, *args, **kwargs):
+        """RecordWriter._record, counted for each object."""
+        records[type(data_object).__name__, data_object.id] += 1
+        return record(self, data_object, *args, **kwargs)
+
+    monkeypatch.setattr(Resolver, '_reference', counted)
+    monkeypatch.setattr(RecordWriter, '_record', counted_record)
+    rows = _load(_export(importer, issue.id, 'tsv'), 'tsv')
+    column = rows[0].index('credits')
+    assert [row[column] for row in rows if row[0] == 'sequence'] == [
+      'Solo Writer (script)', 'Solo Writer (script)']
+    # the second sequence is written twice, the first and the issue once
+    assert records[('Story', stories[1].id)] == 2, records
+    assert calls[('CreatorNameDetail', writer.id)] == 1, calls
+
+
+@pytest.mark.django_db
 def test_a_long_note_of_the_yaml_file_folds_without_backslashes(
       importer, credited_story):
     """
