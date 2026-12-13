@@ -2048,6 +2048,32 @@ def _sparse(data):
     return data
 
 
+class CreditRow:
+    """
+    A credit of an issue or of a sequence as RecordWriter._credit reads
+    it: the values of its fields by name, with its creator name, credit
+    type and signature set by RecordWriter._set_credit_objects. Read as
+    values, which cost less than a model object each for the 12412 credits
+    of the largest issue.
+    """
+    def __init__(self, **values):
+        """The credit with the values of its fields by name."""
+        self.__dict__.update(values)
+
+
+def _credit_rows(credits, fields, *more):
+    """
+    The credits of the queryset as CreditRow, with the values of the fields
+    of the format, the ids for the creator, the credit type and the
+    signature, and the more fields named, in one query in the order of
+    their ids.
+    """
+    names = [name + '_id' if name in ('creator', 'credit_type', 'signature')
+             else name for name in fields] + list(more)
+    return [CreditRow(**dict(zip(names, values)))
+            for values in credits.order_by('id').values_list(*names)]
+
+
 class RecordWriter:
     """
     Writes the records of the issues of a series, values as in a JSON or
@@ -2182,7 +2208,7 @@ class RecordWriter:
     @staticmethod
     def _set_credit_objects(credits):
         """
-        Sets on each credit its creator name with its creator, its credit
+        Sets on each CreditRow its creator name with its creator, its credit
         type and its signature, for _credit, each read once for the ids of
         all the credits: a creator credited 1000 times is one object, not
         1000 as with select_related, and the credits of the largest issue
@@ -2210,8 +2236,9 @@ class RecordWriter:
         read once for all the sequences with what the record reads of them:
         the characters of each sequence go to self._characters, the
         keywords of the issue and of each sequence to self._keywords. The
-        credits are read without their creators, which _set_credit_objects
-        reads once for all of them.
+        credits are read as CreditRow in one query for all the sequences,
+        without their creators, which _set_credit_objects reads once for
+        all of them.
         """
         from apps.gcd.models import StoryCharacter, StoryCredit, StoryGroup
         from apps.oi.models import (StoryCharacterRevision,
@@ -2220,33 +2247,31 @@ class RecordWriter:
         prefetch_related_objects([issue], 'brand_emblem', 'indicia_printer')
         if revision:
             credits = issue.issue_credit_revisions.filter(deleted=False)
-            names = ('story_credit_revisions', 'story_group_revisions',
-                     'story_character_revisions')
+            names = ('story_group_revisions', 'story_character_revisions')
             models = (StoryGroupRevision, StoryCharacterRevision)
+            story_credits, link = StoryCreditRevision, 'story_revision'
             # without the prefetches of active_stories, the credits with
             # their creators and previous revisions, which the file does
             # not need
             stories = issue.active_stories().prefetch_related(None) \
                 .prefetch_related(
-                  Prefetch('story_credit_revisions',
-                           queryset=StoryCreditRevision.objects.all()),
                   'feature_object',
                   *StoryRevision.many_to_many_prefetches(previous=False))
         else:
             credits = issue.active_credits
-            names = ('credits', 'appearing_groups', 'appearing_characters')
+            names = ('appearing_groups', 'appearing_characters')
             models = (StoryGroup, StoryCharacter)
+            story_credits, link = StoryCredit, 'story'
             stories = issue.active_stories().select_related('type') \
                 .prefetch_related(
-                  Prefetch('credits', queryset=StoryCredit.objects.all()),
                   'feature_object', 'feature_logo', 'story_arc', 'universe',
                   Prefetch('feature_name', queryset=FeatureNameDetail
                            .objects.select_related('feature'))) \
                 .order_by('sequence_number')
         stories = list(stories.prefetch_related(
-          Prefetch(names[1], queryset=models[0].objects.select_related(
+          Prefetch(names[0], queryset=models[0].objects.select_related(
             'group_name__group', 'universe')),
-          Prefetch(names[2], queryset=models[1].objects.select_related(
+          Prefetch(names[1], queryset=models[1].objects.select_related(
             'character__character', 'universe', 'group_universe', 'role')
             .prefetch_related('group', 'group_name__group'))))
 
@@ -2255,19 +2280,23 @@ class RecordWriter:
             return [row for row in getattr(story, name).all()
                     if not row.deleted]
 
-        self._characters = {story: story_rows(story, active(story, names[1]),
-                                              active(story, names[2]))
+        self._characters = {story: story_rows(story, active(story, names[0]),
+                                              active(story, names[1]))
                             for story in stories}
         if not revision:
             from apps.oi.models import get_keywords
             self._keywords = self._keywords_of(stories)
             self._keywords[issue] = get_keywords(issue)
-        credits = list(credits)
-        stories = [(story, active(story, names[0])) for story in stories]
-        self._set_credit_objects(credits + [
-          credit for story, story_credits in stories
-          for credit in story_credits])
-        return credits, stories
+        credits = _credit_rows(credits, ISSUE_CREDIT_FIELDS)
+        by_story = defaultdict(list)
+        rows = _credit_rows(story_credits.objects.filter(
+                              deleted=False, **{link + '__in': [
+                                story.id for story in stories]}),
+                            CREDIT_FIELDS, link + '_id')
+        for row in rows:
+            by_story[getattr(row, link + '_id')].append(row)
+        self._set_credit_objects(credits + rows)
+        return credits, [(story, by_story[story.id]) for story in stories]
 
     def issue(self, issue, revision=False):
         """
