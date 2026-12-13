@@ -942,6 +942,27 @@ class Resolver:
         self.noted += 1
         return True
 
+    def read_ahead(self, objects, character_ids):
+        """
+        In rounds, before the first one, reads the lookups which
+        RecordWriter.issue takes from the rows alone, in the queries of one
+        round: the candidates of the name of each (model, object) of
+        objects, and the civilian identities among each set of character
+        ids of character_ids, those of a sequence. Unread, the first round
+        notes them and writes final only the records without names; read
+        ahead, it writes final every record whose names need no further
+        lookup and notes only the lookups which depend on them, such as
+        the identities of a civilian identity: every record is written one
+        round less, the 1263 records of the largest issue once, not twice.
+        A lookup already cached is not read again.
+        """
+        for model, related in objects:
+            self._candidates(model, label_of(model, related))
+        for ids in character_ids:
+            self.identities(ids)
+        if any(self._pending.values()):
+            self.read_pending()
+
     def read_pending(self):
         """
         Reads the lookups which the last round noted, each kind in one
@@ -2185,6 +2206,39 @@ class RecordWriter:
             record[name] = value
         return _sparse(record)
 
+    def _referenced(self, data_object, fields, credits, unused=()):
+        """
+        The (model, object) of each reference which _record writes in the
+        record of data_object: the objects of its reference fields, the
+        creators of its credits, and the group names, characters, groups
+        and group names of the groups and appearances of a sequence. For
+        Resolver.read_ahead, which reads their names before the first
+        round of issue.
+        """
+        for name in fields:
+            if name in unused:
+                continue
+            if name in MULTI_REFS:
+                for related in getattr(data_object, name).all():
+                    yield self.models[name], related
+            elif name in SINGLE_REFS:
+                related = getattr(data_object, name)
+                if related:
+                    yield self.models[name], related
+            elif name == 'credits':
+                for credit in credits:
+                    yield self.models['creator'], credit.creator
+            elif name == 'characters':
+                group_rows, appearance_rows = self._characters[data_object]
+                for row in group_rows:
+                    yield GroupNameDetail, row.group_name
+                for row in appearance_rows:
+                    yield CharacterNameDetail, row.character
+                    for related in row.groups:
+                        yield Group, related
+                    for related in row.group_names:
+                        yield GroupNameDetail, related
+
     def _keywords_of(self, stories):
         """
         The keywords of each sequence as get_keywords gives them, by name
@@ -2301,11 +2355,13 @@ class RecordWriter:
     def issue(self, issue, revision=False):
         """
         The record of the issue with its sequences. The rows are read first
-        for all the sequences together, then the record is written in
-        rounds of the resolver: the first round which misses no lookup is
-        the record. Each round reads what it missed in a few queries; a
-        lookup is read once (Resolver._wait raises on one read but not
-        cached), so the rounds end; their number depends on how many
+        for all the sequences together, and with them the names and the
+        civilian identities which they give (Resolver.read_ahead); then the
+        record is written in rounds of the resolver: the first round which
+        misses no lookup is the record. Each round reads what it missed in
+        a few queries; a lookup is read once (Resolver._wait raises on one
+        read but not cached), so the rounds end; their number depends on
+        how many
         lookups follow one another, not on the number of sequences or
         names. The record of the issue or of a sequence written without a
         noted lookup is final, the cached lookups do not change, and is not
@@ -2324,6 +2380,15 @@ class RecordWriter:
         # the final records by position, 0 the issue, n sequence n
         final = {}
         self.resolver.start_rounds()
+        referenced = list(self._referenced(issue, ISSUE_FIELDS, credits,
+                                           unused))
+        for story, story_credits in stories:
+            referenced += self._referenced(story, STORY_FIELDS,
+                                           story_credits)
+        self.resolver.read_ahead(
+          referenced, [{row.character.character_id
+                        for row in self._characters[story][1]}
+                       for story, story_credits in stories])
         while True:
             records = []
             for position, write in enumerate(writes):
