@@ -202,3 +202,23 @@ def test_empty_disambiguation_before_the_second_anchor():
     assert text == 'X {} {^@A}'
     item, = parse_items(text)
     assert (item.name.disambiguation, item.name.owner) == ('', '@A')
+
+
+def test_a_lookup_read_but_not_cached_is_an_error(monkeypatch):
+    """
+    A lookup which read_pending has read and which is still not cached is
+    an error at once, so that the rounds of a download always end: a
+    reader which forgets to cache would note the same lookup in every
+    round until the request fails at its time limit.
+    """
+    from apps.oi.interchange import Resolver
+    resolver = Resolver()
+    resolver.start_rounds()
+    assert resolver.identities({1, 2}) == set()
+    # a reader which reads nothing and caches nothing
+    monkeypatch.setattr(Resolver, '_read_identities',
+                        lambda self, requests: None)
+    assert resolver.read_pending()
+
+    with pytest.raises(RuntimeError):
+        resolver.identities({1, 2})
