@@ -139,6 +139,28 @@ def test_title_save_keeps_rows_before_the_cover(workbench):
     assert [row.modified for row in rows[:3]] == before
 
 
+def test_rows_after_a_deleted_row_numbered_without_a_gap(workbench):
+    """A row marked to delete takes no number; the rows after it close up.
+
+    The user's request: "poi tutto viene rinumerato da 0"; the classic
+    page (_reorder_children in apps/oi/views.py) numbers from 0 with no
+    gaps. Cover 0, A 1 marked to delete, B 2: a save gives B the number
+    1, the types unchanged.
+    """
+    changeset, issue, story, user = workbench
+    cover, deleted, last = make_rows(workbench, [(COVER, 0), (STORY, 1),
+                                                 (STORY, 2)])
+    deleted.deleted = True
+    deleted.save()
+    data = payload(changeset)
+    data['issues'][0]['rows'][2]['title'] = 'A new title'
+
+    response = post(changeset, user, data)
+
+    assert response.status_code == 200, response.content
+    assert saved([cover, last]) == [(0, COVER), (1, STORY)]
+
+
 def test_title_save_keeps_a_second_cover(workbench):
     """A second cover stays a cover when a title is saved.
 
@@ -208,6 +230,9 @@ def test_rows_numbered_from_zero_in_the_order_sent(workbench):
 # table, the id, the value of the number field, the value of the type
 # field and whether the up and the down button are off. The type field
 # lists "cover reprint (on interior page)" with its catalog id 7.
+# With "drop", drags the handle of the first row given and drops it on
+# the lower (after) or upper half of the second; with "key", presses
+# Alt and the arrow key on the handle of that row.
 RUN_PAGE = """
 const fs = require('fs');
 const input = JSON.parse(fs.readFileSync(0, 'utf8'));
@@ -251,6 +276,14 @@ const rows = new Map(state.issues[0].rows.map(row => {
     found === '[data-step]' ? element.steps : [];
   Object.defineProperty(element, 'nextElementSibling', {get: () =>
     body.children[body.children.indexOf(element) + 1] || null});
+  Object.defineProperty(element, 'previousElementSibling', {get: () =>
+    body.children[body.children.indexOf(element) - 1] || null});
+  element.offsetHeight = 10;
+  element.getBoundingClientRect = () => ({top: 0});
+  element.handle = Object.assign(any(), {getAttribute: () => 'true',
+    matches: found => found === '[data-handle]', focus() {}});
+  element.handle.closest = found => found === '[data-handle]'
+    ? element.handle : element.closest(found);
   body.children.push(element);
   return [String(row.id), element];
 }));
@@ -285,6 +318,19 @@ if (input.change) {
   field.value = input.change.value;
   (handlers.change || []).forEach(handler => handler({target: field}));
 }
+const fire = (type, event) =>
+  (handlers[type] || []).forEach(handler => handler(event));
+if (input.drop) {
+  const [from, to, after] = input.drop;
+  fire('dragstart', {target: rows.get(String(from)).handle,
+                     dataTransfer: {setData() {}}});
+  fire('drop', {target: rows.get(String(to)), preventDefault() {},
+                clientY: after ? 9 : 1});
+}
+if (input.key) {
+  fire('keydown', {target: rows.get(String(input.key[0])).handle,
+                   key: input.key[1], altKey: true, preventDefault() {}});
+}
 console.log(JSON.stringify(body.children.map(element => [
   element.id, element.querySelector('[data-sequence]').value,
   Number(element.querySelector('[data-field="type"]').value),
@@ -300,13 +346,15 @@ def page_row(row_id, number, type_id):
             'selected_features': []}
 
 
-def run_page(layout, change=None):
+def run_page(layout, change=None, drop=None, key=None):
     """Run sequence_workbench.js in Node on the rows of layout.
 
     layout: (id, type id) of each row, numbered from 0 in that order.
     change: (row id, text) typed in the number field of that row, or
-    None. Returns, in the order of the table, [id, number, type id,
-    [up off, down off]] of each row.
+    None. drop: (dragged row id, row id dropped on, True for its lower
+    half), or None. key: (row id, 'ArrowUp' or 'ArrowDown') pressed with
+    Alt on the handle of that row, or None. Returns, in the order of the
+    table, [id, number, type id, [up off, down off]] of each row.
     """
     state = {'version': 1, 'coverType': COVER,
              'noFeatureTypes': [8, 22, 24, 25],
@@ -317,6 +365,10 @@ def run_page(layout, change=None):
     data = {'state': state}
     if change:
         data['change'] = {'row': change[0], 'value': change[1]}
+    if drop:
+        data['drop'] = list(drop)
+    if key:
+        data['key'] = list(key)
     result = subprocess.run(
         [NODE, '-e', RUN_PAGE, str(SEQUENCE_WORKBENCH_JS)],
         input=json.dumps(data), capture_output=True, text=True)
@@ -403,3 +455,29 @@ def test_cover_buttons_move_like_any_row(layout, buttons):
     result = run_page(layout)
 
     assert [[row[0], row[3]] for row in result] == buttons
+
+
+@pytest.mark.skipif(NODE is None, reason='the script runs in Node.js')
+@pytest.mark.parametrize('drop, key, ids', [
+    # C dropped on the upper half of the cover: before it
+    ((13, 10, False), None, [13, 10, 11, 12]),
+    # the cover dropped on the lower half of B: after it
+    ((10, 12, True), None, [11, 12, 10, 13]),
+    # Alt and the up arrow on the handle of A: before the cover
+    (None, (11, 'ArrowUp'), [11, 10, 12, 13]),
+])
+def test_dragged_row_numbered_from_zero_around_the_cover(drop, key, ids):
+    """A row dragged or moved with Alt and an arrow is numbered again.
+
+    Cover 0, A 1, B 2, C 3. The user's request: "-1 va prima di 0",
+    then "tutto viene rinumerato da 0"; the classic page numbers from 0
+    in the new order and never changes a type, so the cover stays a
+    cover wherever it goes.
+    """
+    types = {10: COVER, 11: STORY, 12: STORY, 13: STORY}
+
+    result = run_page([(10, COVER), (11, STORY), (12, STORY), (13, STORY)],
+                      drop=drop, key=key)
+
+    assert order(result) == [[row, number, types[row]]
+                             for number, row in enumerate(ids)]
