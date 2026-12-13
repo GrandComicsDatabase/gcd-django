@@ -30,7 +30,8 @@ from apps.oi import import_export, states
 from apps.oi.interchange import (
     FLAGS, AppearanceRow, GroupRow, Ref, Resolver, characters_text,
     issue_record, read_characters, render_characters)
-from apps.oi.models import Changeset, IssueRevision, StoryRevision, CTYPES
+from apps.oi.models import (
+    Changeset, IssueCreditRevision, IssueRevision, StoryRevision, CTYPES)
 
 FORMATS = ['csv', 'tsv', 'json', 'yaml']
 # the name of the button of each format on the import forms
@@ -1797,6 +1798,110 @@ def test_deleted_rows_stay_out_of_the_format_2_0_file(
     # '&&Group 1' after Character 1 is the group of the appearance, which
     # is not deleted; '&Group 1' on its own is the deleted group row
     assert not re.search('(?<!&)&Group 1', sequence[0])
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('revision', [False, True])
+def test_a_deleted_credit_of_the_issue_stays_out_of_the_format_2_0_file(
+      importer, any_added_issue, revision):
+    """
+    A credit of the issue itself marked deleted, on the issue or as a
+    credit removed in the change of the preview, is not in the file of
+    format 2.0, as the issue page leaves it out (Issue.active_credits);
+    the credit which is not deleted is still there.
+    """
+    issue = Issue.objects.get(id=any_added_issue.id)
+    script = Script.objects.get_or_create(
+      id=Script.LATIN_PK,
+      defaults={'code': 'Latn', 'number': Script.LATIN_PK, 'name': 'Latin'})[0]
+    editing = CreditType.objects.get_or_create(
+      name='editing', defaults={'sort_code': 100})[0]
+    for name in ('Kept Editor', 'Gone Editor'):
+        IssueCredit.objects.create(
+          issue=issue, credit_type=editing, credited_as='', credit_name='',
+          sourced_by='', creator=CreatorNameDetail.objects.create(
+            name=name, in_script=script, creator=Creator.objects.create(
+              gcd_official_name=name, sort_name=name, bio='')))
+    object_id = issue.id
+    if revision:
+        changeset = Changeset.objects.create(
+          indexer=importer, state=states.OPEN, change_type=CTYPES['issue'])
+        issue_revision = IssueRevision.clone(issue, changeset)
+        object_id = issue_revision.id
+        # the credits of the issue in the change, as the edit of the issue
+        # clones them (IssueRevision._do_create_dependent_revisions)
+        for credit in issue.active_credits:
+            IssueCreditRevision.objects.create(
+              changeset=changeset, issue_revision=issue_revision,
+              issue_credit=credit, creator=credit.creator,
+              credit_type=credit.credit_type, credited_as='', credit_name='',
+              sourced_by='')
+        credits = issue_revision.issue_credit_revisions
+    else:
+        credits = issue.credits
+    assert credits.filter(creator__name='Gone Editor').update(
+      deleted=True) == 1
+
+    text = _export(importer, object_id, 'tsv',
+                   revision=revision).decode('utf-8')
+
+    assert 'Kept Editor' in text
+    assert 'Gone Editor' not in text
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('revision', [False, True])
+def test_the_format_2_0_file_reads_only_the_credits_of_its_sequences(
+      importer, any_added_issue, any_language, monkeypatch, revision):
+    """
+    The file of format 2.0 of an issue, or of its preview, reads the
+    credits of its own sequences only, not those of a sequence of another
+    issue: the catalog has tens of millions of credits, and a request
+    reads few rows for few items (CLAUDE.md Speed; RecordWriter._read
+    reads the credits of all the sequences of the issue in one query).
+    The file alone cannot show it, since each credit goes to its own
+    sequence, so the credits given to RecordWriter._set_credit_objects,
+    which sets their creators, are recorded on their way to it.
+    """
+    from apps.oi.interchange import RecordWriter
+    other_language = Language.objects.get_or_create(
+      code='XZY', name='Other Language')[0]
+    issue = Issue.objects.get(id=any_added_issue.id)
+    # another issue of the series, a copy of the fields of this one
+    other_issue = Issue.objects.get(id=issue.id)
+    other_issue.pk = other_issue.id = None
+    other_issue.number = '43'
+    other_issue.sort_code = issue.sort_code + 1
+    other_issue.save()
+    object_id, changeset, other_changeset = issue.id, None, None
+    if revision:
+        changeset, other_changeset = [Changeset.objects.create(
+          indexer=importer, state=states.OPEN, change_type=CTYPES['issue'])
+          for change in range(2)]
+        object_id = IssueRevision.clone(issue, changeset).id
+    _add_sequence(issue, changeset, 1, any_language, other_language)
+    _add_sequence(other_issue, other_changeset, 2, any_language,
+                  other_language)
+    link = 'story_revision_id' if revision else 'story_id'
+    own = set((changeset.storyrevisions if revision
+               else issue.active_stories()).values_list('id', flat=True))
+    given = []
+    set_credit_objects = RecordWriter._set_credit_objects
+
+    def record(credits):
+        """Records the credits given, then sets their objects."""
+        given.extend(credits)
+        return set_credit_objects(credits)
+
+    monkeypatch.setattr(RecordWriter, '_set_credit_objects',
+                        staticmethod(record))
+
+    text = _export(importer, object_id, 'tsv',
+                   revision=revision).decode('utf-8')
+
+    assert 'Creator 1' in text
+    assert {getattr(credit, link) for credit in given
+            if hasattr(credit, link)} == own
 
 
 @pytest.mark.django_db
