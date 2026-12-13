@@ -2125,6 +2125,80 @@ def test_a_sequence_is_not_written_again_for_the_lookups_of_another(
 
 
 @pytest.mark.django_db
+def test_each_record_is_written_at_most_twice(importer, any_added_issue,
+                                              any_language, monkeypatch):
+    """
+    The names and the civilian identities which the rows of an issue
+    give are read before the first round of lookups, so that a record is
+    written at most twice: once while it notes the lookups which depend
+    on them, such as the identities of a civilian identity, and once
+    final; a record whose names need no further lookup is written once
+    (CLAUDE.md, Speed: every record written again is work of the whole
+    download, 1263 records in the largest issue). The file is
+    unchanged: the identity is written as the issue page shows it,
+    'Hero [Civilian]' (text of #784, "Files"), the credit by the name of
+    its creator.
+    """
+    from apps.gcd.models import (CharacterRelation, CharacterRelationType,
+                                 StoryType)
+    from apps.oi.interchange import RecordWriter
+    issue = Issue.objects.get(id=any_added_issue.id)
+    story_type = StoryType.objects.get(name='comic story')
+
+    def character(name):
+        """The official name of a new character of the language."""
+        return CharacterNameDetail.objects.create(
+          name=name, sort_name=name, is_official_name=True,
+          character=Character.objects.create(
+            name=name, sort_name=name, language=any_language,
+            description='', notes=''))
+
+    hero, civilian = character('Hero'), character('Civilian')
+    CharacterRelation.objects.create(
+      from_character=hero.character, to_character=civilian.character,
+      notes='', relation_type=CharacterRelationType.objects.get_or_create(
+        id=2, defaults={'type': 'alias of',
+                        'reverse_type': 'secret identity of'})[0])
+    credited, with_identity = [
+      Story.objects.create(issue=issue, sequence_number=number,
+                           title='Story %d' % number, type=story_type,
+                           page_count=Decimal(8)) for number in (1, 2)]
+    StoryCredit.objects.create(
+      story=credited, credit_type=CreditType.objects.get_or_create(
+        name='script', defaults={'sort_code': 1})[0],
+      creator=CreatorNameDetail.objects.create(
+        name='Solo Writer', in_script=Script.objects.get_or_create(
+          id=Script.LATIN_PK, defaults={'code': 'Latn',
+                                        'number': Script.LATIN_PK,
+                                        'name': 'Latin'})[0],
+        creator=Creator.objects.create(gcd_official_name='Solo Writer',
+                                       sort_name='Writer, Solo', bio='')),
+      credited_as='', signed_as='', sourced_by='', credit_name='')
+    for name in (hero, civilian):
+        StoryCharacter.objects.create(story=with_identity, character=name,
+                                      notes='')
+    calls = Counter()
+    record = RecordWriter._record
+
+    def counted(self, data_object, *args, **kwargs):
+        """RecordWriter._record, each call counted for its record."""
+        calls[type(data_object).__name__, data_object.id] += 1
+        return record(self, data_object, *args, **kwargs)
+
+    monkeypatch.setattr(RecordWriter, '_record', counted)
+    rows = _load(_export(importer, issue.id, 'tsv'), 'tsv')
+
+    sequences = [row for row in rows if row[0] == 'sequence']
+    assert [row[rows[0].index('characters')] for row in sequences] == [
+      '', 'Hero [Civilian]']
+    assert [row[rows[0].index('credits')] for row in sequences] == [
+      'Solo Writer (script)', '']
+    assert max(calls.values()) <= 2, calls
+    assert calls == {('Issue', issue.id): 1, ('Story', credited.id): 1,
+                     ('Story', with_identity.id): 2}
+
+
+@pytest.mark.django_db
 def test_a_name_worked_out_in_a_later_round_reaches_every_sequence(
       importer, any_added_issue):
     """
