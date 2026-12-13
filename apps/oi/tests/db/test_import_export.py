@@ -24,6 +24,7 @@ from apps.gcd.models import (
     Brand, Character, CharacterNameDetail, CreditType, Creator,
     CreatorNameDetail, CreatorSignature, Group, GroupNameDetail, Issue,
     IssueCredit, Series, Story, StoryCharacter, StoryCredit)
+from apps.gcd.models import BrandUse, IndiciaPublisher, Publisher
 from apps.indexer.models import Error
 from apps.stddata.models import Language, Script
 from apps.oi import import_export, states
@@ -2805,3 +2806,212 @@ def test_a_long_note_of_the_yaml_file_folds_without_backslashes(
     assert 'error' not in response['Location']
     assert [story.notes for story
             in issue_revision.changeset.storyrevisions.all()] == [note]
+
+
+def _other_publisher(issue):
+    """
+    A publisher other than the publisher of the series of the issue, for
+    the brands and indicia publishers of another publisher of decision B1
+    of #784 (S734).
+    """
+    return Publisher.objects.create(
+      name='Other Publisher', country=issue.series.publisher.country,
+      year_began=1940)
+
+
+def _brands_of_two_publishers(issue, name):
+    """
+    Two brands of the name, the first used only by another publisher, the
+    second by the publisher of the series of the issue: brands 2526 and
+    273 "Marvel Comics UK" of the catalog, the case of decision B1 of #784
+    (S734).
+    """
+    brands = []
+    for publisher in (_other_publisher(issue), issue.series.publisher):
+        brand = Brand.objects.create(name=name)
+        BrandUse.objects.create(publisher=publisher, emblem=brand)
+        brands.append(brand)
+    return brands
+
+
+def _legacy_file_with_brand(file_format, brand_name):
+    """
+    The file of format 1.0 of LEGACY_ISSUE with the brand name, for the
+    guard of decision B1 of #784 (S734) that a file of format 1.0 reads a
+    brand name as GCD did before the record of format 2.0.
+    """
+    from apps.oi.interchange import LEGACY_ISSUE_FIELDS
+    loaded = _load(_legacy_file(file_format), file_format)
+    if file_format in ('json', 'yaml'):
+        loaded['brand_emblem'] = brand_name
+        if file_format == 'yaml':
+            return yaml.safe_dump(loaded).encode()
+        return json.dumps(loaded).encode()
+    # the TSV file ends with a line break
+    rows = [row for row in loaded if row != ['']]
+    rows[0][LEGACY_ISSUE_FIELDS.index('brand_emblem')] = brand_name
+    if file_format == 'csv':
+        text = io.StringIO()
+        csv.writer(text).writerows(rows)
+        return text.getvalue().encode()
+    return ''.join('\t'.join(row) + '\r\n' for row in rows).encode()
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('file_format', FORMATS)
+def test_round_trip_keeps_a_brand_the_publisher_does_not_use(
+      importer, any_added_issue, file_format):
+    """
+    A file of format 2.0 uploaded into an issue keeps the brand the issue
+    has, though the publisher of the series does not use it and uses a
+    namesake: the issue's own record comes first (decision B1 of #784,
+    S734; issues 259401 and 259411 carry brand 2526).
+    """
+    issue = any_added_issue
+    own, namesake = _brands_of_two_publishers(issue, 'Marvel Comics UK')
+    issue.brand_emblem.set([own])
+    exported = _export(importer, issue.id, file_format)
+
+    response, issue_revision = _import_into_new_changeset(
+      importer, issue, exported, file_format)
+
+    assert 'error' not in response['Location'], _error_text(response)
+    assert [brand.id for brand in issue_revision.brand_emblem.all()] == [
+      own.id], 'own %d, namesake %d' % (own.id, namesake.id)
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('file_format', FORMATS)
+def test_round_trip_keeps_an_indicia_publisher_of_another_publisher(
+      importer, any_added_issue, file_format):
+    """
+    A file of format 2.0 uploaded into an issue keeps the indicia
+    publisher the issue has, though its parent is another publisher and
+    the publisher of the series has a namesake: the issue's own record
+    comes first, as the issue form keeps it in its list (decision B1 of
+    #784, S734; issues 43715 and 43945 carry indicia publisher 491).
+    """
+    issue = any_added_issue
+    own = IndiciaPublisher.objects.create(
+      name='Eternity Comics Inc.', parent=_other_publisher(issue),
+      country=issue.series.publisher.country, year_began=1940)
+    namesake = IndiciaPublisher.objects.create(
+      name='Eternity Comics Inc.', parent=issue.series.publisher,
+      country=issue.series.publisher.country, year_began=1940)
+    Issue.objects.filter(id=issue.id).update(indicia_publisher=own)
+    issue = Issue.objects.get(id=issue.id)
+    exported = _export(importer, issue.id, file_format)
+
+    response, issue_revision = _import_into_new_changeset(
+      importer, issue, exported, file_format)
+
+    assert 'error' not in response['Location'], _error_text(response)
+    # the clone holds the indicia publisher it was made with (F2)
+    issue_revision.refresh_from_db()
+    assert issue_revision.indicia_publisher_id == own.id, \
+        'own %d, namesake %d' % (own.id, namesake.id)
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('file_format', FORMATS)
+def test_round_trip_keeps_one_of_two_brands_the_publisher_uses(
+      importer, any_added_issue, file_format):
+    """
+    A file of format 2.0 uploaded into an issue keeps the brand the issue
+    has, though the publisher of the series uses two brands of its name
+    and both are in the series: the issue's own record comes first, no
+    stop on the name (decision B1 of #784, S734; issue 968434 carries
+    brand 45 "Marvel Comics", publisher 78 also uses 10457).
+    """
+    issue = any_added_issue
+    own, other = [Brand.objects.create(name='Marvel Comics')
+                  for _ in range(2)]
+    for brand in (own, other):
+        BrandUse.objects.create(publisher=issue.series.publisher,
+                                emblem=brand)
+    issue.brand_emblem.set([own])
+    second = Issue.objects.create(series=issue.series, number='43',
+                                  sort_code=issue.sort_code + 1,
+                                  key_date='1947-02-00')
+    second.brand_emblem.set([other])
+    exported = _export(importer, issue.id, file_format)
+
+    response, issue_revision = _import_into_new_changeset(
+      importer, issue, exported, file_format)
+
+    assert 'error' not in response['Location'], _error_text(response)
+    assert list(issue_revision.brand_emblem.all()) == [own]
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('file_format', FORMATS)
+def test_format_1_0_reads_a_shared_brand_name_by_the_publisher(
+      importer, any_added_issue, file_format):
+    """
+    A file of format 1.0 uploaded into an issue reads a brand name as GCD
+    did, among the brands the publisher of the series uses, even when the
+    issue has a namesake of another publisher: the issue's own record
+    comes first only for format 2.0 (guard of decision B1 of #784, S734).
+    """
+    issue = any_added_issue
+    own, namesake = _brands_of_two_publishers(issue, 'Marvel Comics UK')
+    issue.brand_emblem.set([own])
+
+    response, issue_revision = _import_into_new_changeset(
+      importer, issue, _legacy_file_with_brand(file_format,
+                                               'Marvel Comics UK'),
+      file_format)
+
+    assert 'error' not in response['Location'], _error_text(response)
+    assert list(issue_revision.brand_emblem.all()) == [namesake]
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('file_format', FORMATS)
+def test_series_import_reads_a_shared_brand_name_by_the_publisher(
+      importer, any_added_issue, file_format):
+    """
+    A file imported into a series as a new issue reads a brand name among
+    the brands the publisher of the series uses: a new issue has no
+    record of its own to come first (guard of decision B1 of #784, S734).
+    """
+    issue = any_added_issue
+    own, namesake = _brands_of_two_publishers(issue, 'Marvel Comics UK')
+    issue.brand_emblem.set([own])
+
+    response = import_export.import_issues_to_series(
+      _request(importer, 'post', {
+        'file': SimpleUploadedFile('issue.' + file_format,
+                                   _export(importer, issue.id, file_format)),
+        BUTTONS[file_format]: '1'}),
+      issue.series.id)
+
+    assert 'error' not in response['Location'], _error_text(response)
+    issue_revision = Changeset.objects.filter(
+      change_type=CTYPES['issue_add'], indexer=importer).get() \
+        .issuerevisions.get()
+    assert list(issue_revision.brand_emblem.all()) == [namesake]
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('file_format', FORMATS)
+def test_upload_reads_a_brand_the_issue_lacks_by_the_publisher(
+      importer, any_added_issue, file_format):
+    """
+    A file of format 2.0 uploaded into an issue names a brand the issue
+    does not have, of which another publisher and the publisher of the
+    series each use one: it is read as the brand of the publisher of the
+    series, without a stop (guard of decision B1 of #784, S734).
+    """
+    issue = any_added_issue
+    own, namesake = _brands_of_two_publishers(issue, 'Marvel Comics UK')
+    issue.brand_emblem.set([Brand.objects.create(name='Third Emblem')])
+    exported = _export(importer, issue.id, file_format)
+    assert exported.count(b'Third Emblem') == 1
+
+    response, issue_revision = _import_into_new_changeset(
+      importer, issue, exported.replace(b'Third Emblem', b'Marvel Comics UK'),
+      file_format)
+
+    assert 'error' not in response['Location'], _error_text(response)
+    assert list(issue_revision.brand_emblem.all()) == [namesake]
