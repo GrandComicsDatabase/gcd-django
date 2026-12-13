@@ -76,8 +76,6 @@ function savedFields(row) {
       if (noFeature) { row.feature = ''; row.feature_text = ''; row.selected_features = []; }
       feature.placeholder = noFeature ? 'No feature' : 'Type to search';
       renderFeatures(row, element);
-      // Empty titles cannot be unofficial, as in the full editor.
-      if (!hasTitle(row.title)) row.title_inferred = false;
       renderInferred(row, element);
       for (const field of ['title', 'type', 'pages']) {
         const input = element.querySelector(`[data-field="${field}"]`);
@@ -404,6 +402,12 @@ function savedFields(row) {
     if (input.dataset.field === 'feature') {
       if (!row.selected_features?.length) { row.feature_text = input.value; row.feature = input.value; }
     } else row[input.dataset.field] = input.dataset.field === 'type' ? Number(input.value) : input.value;
+    // Emptying a title takes its unofficial mark off, as the full
+    // editor refuses an empty unofficial title; a stored row with
+    // both, left as it is, keeps them until it is edited.
+    if (input.dataset.field === 'title' && !hasTitle(row.title)) {
+      row.title_inferred = false;
+    }
     calculate(issue);
     persist();
     if (input.dataset.field !== 'feature') { hideFeatures(); return; }
