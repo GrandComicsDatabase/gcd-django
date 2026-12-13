@@ -79,3 +79,23 @@ def test_number_field_of_row_to_delete_stays_off(two_rows_with_number_4):
 
     assert 'disabled' in _number_field(tree, deleted).attrs
     assert 'disabled' not in _number_field(tree, active).attrs
+
+
+def test_active_row_without_old_credits_shows_its_number(
+        two_rows_with_number_4):
+    """An active row with no credits to migrate shows its own number.
+
+    Wiki Sequence_Number, line 14: "An integer, unique to every
+    story/item in the issue"; the request of the editor, point 1: the
+    number stays visible on every row. Only a row marked to delete has an empty
+    field, whatever its credits: "Lettere", with no old credits, shows
+    2 in the page as sent, before the script numbers the rows again.
+    """
+    changeset, active, deleted, user = two_rows_with_number_4
+    plain = StoryRevision.objects.create(
+        changeset=changeset, issue=active.issue, type=active.type,
+        sequence_number=2, page_count=1, title='Lettere', deleted=False)
+    assert not plain.old_credits()
+    tree = _Tree(_page(changeset, user))
+
+    assert _number_field(tree, plain).attrs.get('value') == '2'
