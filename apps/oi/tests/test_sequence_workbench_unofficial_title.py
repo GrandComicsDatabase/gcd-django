@@ -619,3 +619,30 @@ def test_toggle_is_dimmed_only_when_disabled(workbench, title, deleted,
     assert ('disabled' in toggle) is dimmed
     assert ('opacity-50' in classes) is dimmed, sorted(classes)
     assert '.opacity-50' in OUTPUT_CSS.read_text(encoding='utf-8')
+
+
+@pytest.mark.parametrize('title, inferred', [
+    ('Some Title', True), ('Some Title', False), ('', False)])
+def test_toggle_comes_before_the_title_field(workbench, title, inferred):
+    """The "[ ]" toggle comes before the Title field in its cell, on,
+    off and without a title.
+
+    Sources: the design (mockup-changeset.html, cell c-title: first the
+    button with data-inferred, then the input with data-f="title"); the
+    request, point 9 ("Accanto al campo Title", next to the Title
+    field); the maintainer's rule of a control next to the field it acts
+    on (#870).
+    """
+    changeset, issue, story, user = workbench
+    story.title = title
+    story.title_inferred = inferred
+    story.save()
+    elements = title_cell(render_row(workbench, story))
+    toggle = unofficial_toggle(elements)
+    assert toggle is not None, 'no "[ ]" toggle next to the title'
+    field = title_field(elements)
+    toggle_at = next(index for index, element in enumerate(elements)
+                     if element is toggle)
+    field_at = next(index for index, element in enumerate(elements)
+                    if element is field)
+    assert toggle_at < field_at, 'the "[ ]" toggle is after the title'
