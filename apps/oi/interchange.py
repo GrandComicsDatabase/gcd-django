@@ -797,15 +797,28 @@ def feature_types(story_type):
     return [1]
 
 
-# The preferences of the fields, the same for reading and writing.
+# The preferences of the fields, the same for reading and writing; the
+# reader of a file uploaded into an issue also prefers the indicia
+# publisher and brands that issue already has.
 
-def issue_scopes(series):
+def issue_scopes(series, revision=None):
     """
-    The indicia publishers and brands of the publisher of the series.
+    The indicia publishers and brands of the publisher of the series, used
+    by RecordImporter.issue to read and by the writer of the records. With
+    the revision of an issue a file of format 2.0 is uploaded into, the
+    records of that revision come first, so that a name the issue's record
+    shares with a record of the publisher reads back as the issue's, as
+    the issue form keeps the issue's own indicia publisher in its list;
+    the writer passes none.
     """
     publisher = series.publisher
-    return {'indicia_publisher': {'parent': publisher},
-            'brand_emblem': {'in_use__publisher': publisher}}
+    if revision is None:
+        return {'indicia_publisher': {'parent': publisher},
+                'brand_emblem': {'in_use__publisher': publisher}}
+    return {'indicia_publisher': [{'issue_revisions': revision},
+                                  {'parent': publisher}],
+            'brand_emblem': [{'issue_revisions': revision},
+                             {'in_use__publisher': publisher}]}
 
 
 def story_scopes(story_type, feature_names=()):
@@ -3024,12 +3037,15 @@ class RecordImporter:
     Resolves the decoded records of a series and creates the revisions,
     all references are resolved by name and disambiguation.
     """
-    def __init__(self, series):
+    def __init__(self, series, revision=None):
         """
         Resolves with a resolver of the language and the series, the errors
-        are collected.
+        are collected. revision is the issue revision a file is uploaded
+        into, None for new issues and sequences: issue_scopes then prefers
+        its indicia publisher and brands for a file of format 2.0.
         """
         self.series = series
+        self.revision = revision
         self.resolver = Resolver(series.language, series)
         self.models = _ref_models()
         self.errors = []
@@ -3085,7 +3101,10 @@ class RecordImporter:
         """
         Returns field values, many-to-many values and credits of an issue.
         An issue of format 1.0 leaves out the fields which the series does
-        not use, GCD read them unseen, and its names are found in any case.
+        not use, GCD read them unseen, and its names are found in any case;
+        it reads the indicia publisher and brands among those of the
+        publisher alone, as GCD did, a file of format 2.0 first among those
+        of the revision it is uploaded into.
         """
         from apps.gcd.models import VCS_Codes
         from apps.oi.models import on_sale_date_fields
@@ -3098,7 +3117,8 @@ class RecordImporter:
             else:
                 self.errors.append(NotationError(
                   'invalid', 'the series does not use this field', name))
-        scopes = issue_scopes(self.series)
+        scopes = issue_scopes(self.series,
+                              None if legacy else self.revision)
         values.pop('variant_of')
         credits = self._credits(values.pop('credits'))
         values['indicia_publisher'] = self._resolve(

@@ -371,7 +371,9 @@ def import_issues_to_series(request, series_id):
 def import_issue_from_file(request, issue_id, changeset_id, use_csv=False):
     """
     Sets the values of the issue of the change and adds its sequences from
-    the uploaded file, if the change has no sequences yet.
+    the uploaded file, if the change has no sequences yet. The names of
+    a file of format 2.0 are read first among the indicia publisher and
+    brands of the issue revision of the change.
     """
     changeset = get_object_or_404(Changeset, id=changeset_id)
     if request.user != changeset.indexer:
@@ -396,7 +398,7 @@ def import_issue_from_file(request, issue_id, changeset_id, use_csv=False):
         if len(records) != 1:
             raise ImportFailure('The file must contain exactly one issue.')
         (issue, stories, legacy), = _resolve(
-          RecordImporter(issue_revision.series), records)
+          RecordImporter(issue_revision.series, issue_revision), records)
         with transaction.atomic():
             _set_issue_values(issue_revision, *issue, legacy=legacy)
             _create_stories(changeset, issue_revision.issue, stories, 0)
