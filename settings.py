@@ -412,6 +412,9 @@ REST_FRAMEWORK = {
         'anon': '30/hour',
         'user': '4000/day'
     },
+    # One proxy (Cloudflare) sits in front of the site: throttles key on the
+    # address it saw, the last X-Forwarded-For entry, not on the whole header.
+    'NUM_PROXIES': 1,
     'DEFAULT_SCHEMA_CLASS': 'drf_spectacular.openapi.AutoSchema',
 }
 
