@@ -262,7 +262,7 @@ test('detect: a thumb and a narrow gap at the frame', async () => {
 
 // Proves the corners lie on the cover's edge: no fixed inset, since the
 // user's Trim Edges (default 0 px) cuts the edges at render.
-test('detect: the corners lie just inside the cover', async () => {
+test('detect: the corners lie on the cover\'s edge', async () => {
   const quad = [[180, 200], [830, 230], [800, 1110], [150, 1080]];
   const picture = scene(1024, 1280, quad, () => [35, 35, 40]);
   const result = await T.detect(picture);
@@ -559,6 +559,27 @@ test('plan: trim t is the output of trim 0 less t on each side', () => {
   }
 });
 
+// Proves the trimmed map keeps the perspective: on a tilted cover (a
+// quad no parallelogram) the output of trim t is, pixel for pixel, the
+// output of trim 0 less t on each side, quarter turns included.
+test('plan: trim t of a tilted cover is the untrimmed output cut', () => {
+  const r = random(11);
+  const photo = image(120, 160, () => [r() * 255, r() * 255, r() * 255]);
+  const tilted = [[12, 8], [108, 20], [100, 152], [4, 136]];
+  for (const turns of [0, 1, 2]) {
+    const untrimmed = warpAll(photo, tilted, turns);
+    for (const t of [1, 5, 20]) {
+      const job = T.plan(tilted, turns, 120, 160, 1, t);
+      const {width, height} = job.size;
+      const out = {width, height,
+                   data: new Uint8ClampedArray(width * height * 4)};
+      T.warp(photo, job, [0, 0, width, height], out);
+      assert.deepStrictEqual(out.data, crop(untrimmed, t).data,
+                             `turns ${turns} trim ${t}`);
+    }
+  }
+});
+
 // Proves render keeps every pixel at trim 0 (no hidden edge lost), cuts
 // the trim from the encoded image, and refuses a trim the cover cannot
 // hold.
@@ -571,8 +592,13 @@ test('render: trim 0 keeps the original, trim t cuts it', async () => {
   assert.deepStrictEqual([cut.pixels.width, cut.pixels.height], [31, 17]);
   assert.deepStrictEqual(cut.pixels.data, crop(noisy, 3).data);
 
-  // 2 x 12 is not less than the 23 px height
-  await assert.rejects(rendered(noisy, whole, 0, {trim: 12}));
+  // 2 x 12 is not less than the 23 px height; 2 x 11 equals the 22 px
+  // height of a picture one row shorter: no pixel would be left
+  const refused = {message: /Trim Edges is larger than the cover/};
+  await assert.rejects(rendered(noisy, whole, 0, {trim: 12}), refused);
+  const short = image(37, 22, () => [128, 128, 128]);
+  await assert.rejects(rendered(short, [[0, 0], [37, 0], [37, 22], [0, 22]],
+                                0, {trim: 11}), refused);
 });
 
 // Proves the Result pane shows the cut: the preview has the proportion

@@ -132,3 +132,40 @@ test('saveSettings: defaults remove the keys, others are stored', () => {
   assert.strictEqual(store.getItem(QUALITY), '70');
   assert.strictEqual(store.getItem(TRIM), '5');
 });
+
+// Proves the stored Trim Edges keeps the bound of the field: 100 is
+// read, 101 is removed with a warning and gives the default.
+test('readSettings: a stored trim above 100 is removed', () => {
+  const readSettings = exported('readSettings');
+  assert.deepStrictEqual(readSettings(storage({[TRIM]: '100'})),
+                         {quality: 'lossless', trim: 100});
+  const store = storage({[TRIM]: '101'});
+  let settings;
+  const seen = warnings(() => {
+    settings = readSettings(store);
+  });
+  assert.deepStrictEqual(settings, {quality: 'lossless', trim: 0});
+  assert.strictEqual(store.map.has(TRIM), false);
+  assert.ok(seen.length >= 1, 'console.warn');
+});
+
+/** A card whose Image Output fields hold quality and trim. */
+function card(quality, trim) {
+  const fields = {'[data-upload=quality]': {value: quality},
+                  '[data-upload=trim]': {value: trim}};
+  return {querySelector: (selector) => fields[selector]};
+}
+
+// Proves what the editor is given is what the card's fields say now:
+// Quality as coverOutput reads it, Trim Edges as trimPixels reads it.
+test('uploadSettings: the fields of the card, as the encoder reads them',
+     () => {
+       const uploadSettings = exported('uploadSettings');
+       assert.deepStrictEqual(uploadSettings(card('lossless', '0')),
+                              {type: 'image/png', quality: undefined,
+                               extension: '.png', trim: 0});
+       assert.deepStrictEqual(uploadSettings(card('90', '3.6')),
+                              {type: 'image/jpeg', quality: 0.9,
+                               extension: '.jpg', trim: 4});
+       assert.deepStrictEqual(uploadSettings(card('70', '250')).trim, 100);
+     });

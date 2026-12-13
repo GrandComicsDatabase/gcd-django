@@ -164,9 +164,9 @@ for (const name of ['cover_trim.js', 'image_upload.js', 'image_editor.js']) {
                       {filename: name});
 }
 
-/** A localStorage of the browser, kept in a Map. */
-function storage() {
-  const map = new Map();
+/** A localStorage of the browser, kept in a Map, with the given items. */
+function storage(items) {
+  const map = new Map(Object.entries(items || {}));
   return {
     map,
     getItem: (key) => (map.has(key) ? map.get(key) : null),
@@ -180,13 +180,14 @@ function storage() {
  * editor dialog, wired by the page's scripts. The dialog does the
  * browser's focusing steps: showModal focuses Trim (autofocus) if it can
  * take focus, else the first element that can, in the template's order;
- * close puts the focus back where it was.
+ * close puts the focus back where it was. stored: the items of the
+ * localStorage when the page loads.
  */
-function coverPage() {
+function coverPage(stored) {
   pageErrors.length = 0;
   encoded.length = 0;
   document.activeElement = null;
-  window.localStorage = storage();
+  window.localStorage = storage(stored);
   const quality = element({value: 'lossless'});
   const trim = element({value: '0'});
   const settings = element({
@@ -329,4 +330,106 @@ test('editor: a second file after Trim opens with no page error',
        choose(page, file('second.png', image(48, 60, art)));
        await openEditor(page);
        assert.deepStrictEqual(pageErrors.map(String), []);
+     });
+
+// The Image Output group (decision of 2026-12-12): what Quality and Trim
+// Edges make of the file Trim puts in the card (S743 F1).
+
+/** The file now in the card's input: name, type and the same object. */
+function chosenFile(page) {
+  const [now] = page.scanInput.files;
+  return {name: now.name, type: now.type, file: now};
+}
+
+// Proves the group is shown once the editor is wired, with the
+// remembered choice in its fields, and that a new choice is kept, Trim
+// Edges as it is read.
+test('settings: shown, filled from storage, every change kept', () => {
+  const page = coverPage({'gcd.cover.quality': '80', 'gcd.cover.trim': '3'});
+  assert.strictEqual(page.settings.classList.contains('hidden'), false);
+  assert.deepStrictEqual([page.quality.value, String(page.trim.value)],
+                         ['80', '3']);
+  const kept = window.localStorage.map;
+  setField(page.quality, '95');
+  assert.strictEqual(kept.get('gcd.cover.quality'), '95');
+  setField(page.trim, '250');
+  assert.strictEqual(String(page.trim.value), '100');
+  assert.strictEqual(kept.get('gcd.cover.trim'), '100');
+  assert.deepStrictEqual(pageErrors, []);
+});
+
+// Proves Trim keeps the chosen file, not encoded again, when there is
+// nothing to do: the whole frame, no turn, Trim Edges 0.
+test('editor: the whole frame with Trim Edges 0 keeps the file', async () => {
+  const page = coverPage();
+  const scan = file('cover.png', image(64, 80, art));
+  choose(page, scan);
+  await openEditor(page);
+  await clickTrim(page);
+  assert.strictEqual(chosenFile(page).file, scan);
+  assert.deepStrictEqual(encoded, []);
+  assert.deepStrictEqual(pageErrors, []);
+});
+
+// Proves Trim Edges alone is something to do: the whole frame with 5 px
+// gives a PNG (Lossless) 5 px smaller on each side, named .png.
+test('editor: Trim Edges alone gives a Lossless PNG less 5 px a side',
+     async () => {
+       const page = coverPage();
+       setField(page.trim, '5');
+       choose(page, file('cover.jpeg', image(64, 80, art)));
+       await openEditor(page);
+       await clickTrim(page);
+       assert.deepStrictEqual(encoded, [{type: 'image/png',
+                                         quality: undefined,
+                                         width: 54, height: 70}]);
+       const {name, type} = chosenFile(page);
+       assert.deepStrictEqual([name, type], ['cover.png', 'image/png']);
+       assert.deepStrictEqual(pageErrors, []);
+     });
+
+// Proves JPEG 80% reaches the encoder as image/jpeg at 0.8, with Trim
+// Edges 3, and the file is named .jpg with the JPEG type.
+test('editor: JPEG 80% and Trim Edges 3 give a .jpg at 0.8', async () => {
+  const page = coverPage();
+  setField(page.quality, '80');
+  setField(page.trim, '3');
+  choose(page, file('cover.png', image(64, 80, art)));
+  await openEditor(page);
+  await clickTrim(page);
+  assert.deepStrictEqual(encoded, [{type: 'image/jpeg', quality: 0.8,
+                                    width: 58, height: 74}]);
+  const {name, type} = chosenFile(page);
+  assert.deepStrictEqual([name, type], ['cover.jpg', 'image/jpeg']);
+  assert.deepStrictEqual(pageErrors, []);
+});
+
+// Proves the Result pane shows the trimmed cover: 64 x 80 less 20 px a
+// side is 24 x 40, drawn at half size where a canvas pixel takes two
+// screen pixels (devicePixelRatio 2).
+test('editor: the Result pane has the trimmed size', async () => {
+  const page = coverPage();
+  setField(page.trim, '20');
+  choose(page, file('cover.png', image(64, 80, art)));
+  await openEditor(page);
+  const result = page.part('result');
+  assert.deepStrictEqual([result.width, result.height], [12, 20]);
+  assert.strictEqual(result.classList.contains('hidden'), false);
+  assert.deepStrictEqual(pageErrors, []);
+});
+
+// Proves a Trim Edges the cover cannot hold is said, Trim is disabled
+// and the Result pane hidden: 2 x 32 is the 64 px width.
+test('editor: a Trim Edges larger than the cover disables Trim',
+     async () => {
+       const page = coverPage();
+       setField(page.trim, '32');
+       choose(page, file('cover.png', image(64, 80, art)));
+       await openEditor(page);
+       assert.strictEqual(page.part('status').textContent,
+                          'Trim Edges is larger than the cover; lower it.');
+       assert.strictEqual(page.part('apply').disabled, true);
+       assert.strictEqual(page.part('result').classList.contains('hidden'),
+                          true);
+       assert.deepStrictEqual(pageErrors, []);
      });

@@ -269,6 +269,29 @@ def test_cover_pages_have_output_settings_under_beta(
 
 @pytest.mark.django_db
 @pytest.mark.parametrize('page', [0, 1, 2])
+def test_cover_pages_trim_help_is_on_the_page(client, any_indexer,
+                                              any_added_issue, page):
+    """Under BETA the help of Trim Edges, named by its aria-describedby,
+    is an element of the rendered cover page, so a screen reader reads
+    it with the field."""
+    url = _cover_urls(any_added_issue)[page]
+    client.force_login(any_indexer)
+
+    with override_settings(BETA=True):
+        response = client.get(url)
+
+    assert response.status_code == 200
+    page_html = _parsed(response.content.decode())
+    trims = page_html.find('trim')
+    assert len(trims) == 1
+    help_id = trims[0][1].get('aria-describedby')
+    assert help_id
+    ids = [attrs.get('id') for tag, attrs in page_html.elements]
+    assert ids.count(help_id) == 1
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('page', [0, 1, 2])
 def test_cover_pages_lack_output_settings_without_beta(
   client, any_indexer, any_added_issue, page):
     """Without BETA the cover pages have no Image Output group."""
