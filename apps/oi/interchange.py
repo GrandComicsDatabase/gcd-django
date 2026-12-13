@@ -842,6 +842,19 @@ def membership_scope(group_name):
     return {'character__memberships__group': group_name.group}
 
 
+def _scope_key(scope):
+    """
+    The filters of a scope as a key of the caches of the Resolver, of
+    _in_scope for one dict and of reference for a dict or a list of
+    dicts: the items of each dict sorted by name, lists of values as
+    tuples, so that equal filters give equal keys.
+    """
+    if isinstance(scope, dict):
+        return tuple(sorted((name, tuple(value) if isinstance(value, list)
+                             else value) for name, value in scope.items()))
+    return tuple(_scope_key(filters) for filters in scope)
+
+
 def _keyed_values(lookups):
     """
     For each (queryset, field name) of lookups, the values of the field in
@@ -893,6 +906,15 @@ class Resolver:
         # the (kind, key) of every lookup read_pending has read, so that
         # _wait tells a lookup read but not cached
         self._read_keys = set()
+        # how many lookups _wait has noted, so that reference tells a text
+        # worked out from cached lookups alone
+        self._noted = 0
+        # the texts of reference by object, scope and reserved characters:
+        # final ones, worked out from cached lookups alone, and those of the
+        # round, worked out while a lookup was noted, which read_pending
+        # drops
+        self._texts = {}
+        self._round_texts = {}
 
     def start_rounds(self):
         """
@@ -916,18 +938,22 @@ class Resolver:
             raise RuntimeError('the lookup %s %r was read but not cached'
                                % (kind, key))
         self._pending[kind][key] = request
+        self._noted += 1
         return True
 
     def read_pending(self):
         """
         Reads the lookups which the last round noted, each kind in one
-        query (the candidates one more for each model), and returns True;
+        query (the candidates one for each model), and returns True;
         with none noted, the round read everything from the cache: ends
         the rounds and returns False. Each lookup is read once: _wait
         refuses one read before, so every round notes only new lookups,
         the lookups of a record are finite and the rounds end.
         """
         pending, self._pending = self._pending, defaultdict(dict)
+        # a text worked out while a lookup was noted may change once it is
+        # read
+        self._round_texts = {}
         if not any(pending.values()):
             self._pending = None
             return False
@@ -942,26 +968,28 @@ class Resolver:
 
     def _read_candidates(self, requests):
         """
-        Caches the objects of each (model, label) of the requests, as
-        _candidates reads them: the ids in one query, then the objects of
-        each model.
+        Caches the objects of each (model, label) of the requests, in one
+        query for each model: the objects of all its labels, each object
+        given to the labels equal to its name in lower case. The database
+        comparison ignores case and accents, so the query returns every
+        object which _candidates takes for a label, of the name as written
+        or, with ignore_case, in another case; one which differs only in
+        accents _candidates never takes, and no label gets it. One query of
+        a few names for each model, not a UNION of a branch for each name,
+        whose time grew faster than the names (0.9 s for 3200 names).
         """
-        if not requests:
-            return
-        requests = list(requests.values())
-        numbers = defaultdict(lambda: defaultdict(list))
-        for number, ids in enumerate(_keyed_values(
-              [(self._queryset(model).filter(name=label), 'id')
-               for model, label in requests])):
-            for object_id in ids:
-                numbers[requests[number][0]][object_id].append(number)
-        found = [[] for request in requests]
-        for model, by_id in numbers.items():
-            for related in self._queryset(model).filter(id__in=list(by_id)):
-                for number in by_id[related.id]:
-                    found[number].append(related)
-        for (model, label), related in zip(requests, found):
-            self._by_label[model][label] = related
+        labels = defaultdict(set)
+        for model, label in requests.values():
+            labels[model].add(label)
+        for model, names in labels.items():
+            by_lower = defaultdict(list)
+            for label in names:
+                by_lower[label.lower()].append(label)
+                self._by_label[model][label] = []
+            for related in self._queryset(model).filter(
+                  name__in=list(names)):
+                for label in by_lower[related.name.lower()]:
+                    self._by_label[model][label].append(related)
 
     def _queryset(self, model):
         """
@@ -1031,8 +1059,7 @@ class Resolver:
         cached.
         """
         key = (model, tuple(related.id for related in found),
-               tuple(sorted((name, tuple(value) if isinstance(value, list)
-                             else value) for name, value in scope.items())))
+               _scope_key(scope))
         if key not in self._scopes:
             request = (model, [related.id for related in found], scope)
             if self._wait('scopes', key, request):
@@ -1173,11 +1200,33 @@ class Resolver:
 
     def reference(self, model, related, scope=(), reserved=RESERVED):
         """
-        The shortest reference which resolves back to the object: its name
-        alone, as GCD shows it, if no other object of the name is in the
-        scope and the language of the series, else with its disambiguation,
-        else also with the official name of its owner. A duplicate which no
-        name tells apart gets the first.
+        The shortest reference which resolves back to the object, worked
+        out once for each object, scope and reserved characters: the
+        RecordWriter asks it for every credit and appearance, 12412 credits
+        of 323 creators in the largest issue. The cached lookups do not
+        change, so a text worked out from them alone is final; one worked
+        out while a lookup was noted holds until read_pending reads it.
+        """
+        key = (model, related.id, _scope_key(scope), reserved)
+        if key in self._texts:
+            return self._texts[key]
+        if key in self._round_texts:
+            return self._round_texts[key]
+        noted = self._noted
+        text = self._reference(model, related, scope, reserved)
+        if self._noted == noted:
+            self._texts[key] = text
+        else:
+            self._round_texts[key] = text
+        return text
+
+    def _reference(self, model, related, scope, reserved):
+        """
+        For reference, the shortest reference which resolves back to the
+        object: its name alone, as GCD shows it, if no other object of the
+        name is in the scope and the language of the series, else with its
+        disambiguation, else also with the official name of its owner. A
+        duplicate which no name tells apart gets the first.
         """
         label = label_of(model, related)
         disambiguation = disambiguation_of(model, related)
