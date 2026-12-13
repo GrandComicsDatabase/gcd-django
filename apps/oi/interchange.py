@@ -2838,11 +2838,14 @@ class RecordImporter:
                             scopes, legacy)
         status = values.pop('variant_cover_status') or \
             DEFAULT_VARIANT_COVER_STATUS
-        # both errors are worded as the import of format 1.0 did
+        # both errors are worded as the import of format 1.0 did; a file
+        # of format 2.0 also lists the names it may use, a row of format
+        # 1.0 ends at 'is invalid.' as on beta
         if status not in VCS_Codes.__members__:
             self.errors.append(NotationError(
               'invalid', "variant_cover_status '%s' is invalid" % status,
-              'variant_cover_status', candidates=VCS_Codes.__members__))
+              'variant_cover_status',
+              candidates=() if legacy else VCS_Codes.__members__))
         else:
             values['variant_cover_status'] = VCS_Codes[status]
         on_sale_date = values.pop('on_sale_date')
