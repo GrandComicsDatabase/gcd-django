@@ -2199,6 +2199,94 @@ def test_each_record_is_written_at_most_twice(importer, any_added_issue,
 
 
 @pytest.mark.django_db
+def test_the_scopes_of_a_round_are_read_in_one_branch_for_each_scope(
+      importer, any_added_issue, any_language, monkeypatch):
+    """
+    The scopes which the file of format 2.0 asks of the names of a round
+    are read in one branch of the query for each model and scope, with
+    the names of every sequence, so that the branches stay as many for 20
+    sequences as for 1 (CLAUDE.md, Speed: the queries of a request
+    constant in the items; 800 branches for the 2 scopes of an issue of
+    400 sequences). Each sequence has a feature with a namesake of
+    another language, which the scope of the features of a comic story
+    (feature_types) leaves to the language to tell apart; the file still
+    names each feature alone.
+    """
+    other_language = Language.objects.get_or_create(
+      code='XZY', name='Other Language')[0]
+    issue = Issue.objects.get(id=any_added_issue.id)
+    branches = []
+    read_scopes = Resolver._read_scopes
+
+    def counted(self, requests):
+        """Resolver._read_scopes, the branches of its queries counted."""
+        with CaptureQueriesContext(connection) as queries:
+            read_scopes(self, requests)
+        branches.append(sum(query['sql'].count('UNION ALL') + 1
+                            for query in queries))
+
+    monkeypatch.setattr(Resolver, '_read_scopes', counted)
+    _add_sequence(issue, None, 1, any_language, other_language)
+    rows = _load(_export(importer, issue.id, 'tsv'), 'tsv')
+    few = sum(branches)
+    assert [row[rows[0].index('feature_object')] for row in rows
+            if row[0] == 'sequence'] == ['Feature 1']
+
+    for number in range(2, 21):
+        _add_sequence(issue, None, number, any_language, other_language)
+    branches.clear()
+    rows = _load(_export(importer, issue.id, 'tsv'), 'tsv')
+
+    assert [row[rows[0].index('feature_object')] for row in rows
+            if row[0] == 'sequence'] == ['Feature %d' % number
+                                         for number in range(1, 21)]
+    assert few > 0
+    assert sum(branches) == few, branches
+
+
+@pytest.mark.django_db
+def test_features_apart_only_in_accent_or_case_keep_their_names(
+      importer, any_added_issue, any_language):
+    """
+    Features whose names differ only in accent or case, 'Zoe', 'Zoe' with
+    an accent and 'ZOE', which the database comparison takes for one name,
+    each with a namesake of the type of a letters page, in three sequences
+    of one issue: their scope, the features of a comic story
+    (feature_types), is read for all of them at once, and each sequence
+    still names its own feature alone and reads back to it.
+    """
+    from apps.gcd.models import Feature, FeatureType, StoryType
+    issue = Issue.objects.get(id=any_added_issue.id)
+    story_type = StoryType.objects.get(name='comic story')
+    types = [FeatureType.objects.get_or_create(
+               id=number, defaults={'name': name})[0]
+             for number, name in ((1, 'Comic Story'), (2, 'Letters Page'))]
+    names = ['Zoe', 'Zoé', 'ZOE']
+    features = {}
+    for name in names:
+        for feature_type in types:
+            features[name, feature_type.id] = Feature.objects.create(
+              name=name, sort_name=name, genre='', language=any_language,
+              feature_type=feature_type, description='', notes='')
+    for number, name in enumerate(names, start=1):
+        Story.objects.create(
+          issue=issue, sequence_number=number, title='Story %d' % number,
+          type=story_type, page_count=Decimal(8)).feature_object.set(
+            [features[name, 1]])
+    exported = _export(importer, issue.id, 'tsv')
+    rows = _load(exported, 'tsv')
+
+    assert [row[rows[0].index('feature_object')] for row in rows
+            if row[0] == 'sequence'] == names
+    response, issue_revision = _import_into_new_changeset(
+      importer, issue, exported, 'tsv')
+    assert 'error' not in response['Location']
+    assert [list(story.feature_object.all()) for story in
+            issue_revision.changeset.storyrevisions.order_by(
+              'sequence_number')] == [[features[name, 1]] for name in names]
+
+
+@pytest.mark.django_db
 def test_a_name_worked_out_in_a_later_round_reaches_every_sequence(
       importer, any_added_issue):
     """
