@@ -1396,10 +1396,11 @@ def test_an_invalid_variant_cover_status_is_quoted_as_today(importer,
     response = _import_rows_to_series(importer, issue.series, [variant])
 
     assert 'error' in response['Location']
-    # the wording of beta; the end of the sentence, '.' or the
-    # candidates, is recorded as contested
-    assert "variant_cover_status 'SOMETIMES_DIFFERENT' is invalid" in \
+    # the wording of beta, upstream/beta apps/oi/import_export.py 527-531:
+    # the sentence ends at 'is invalid.', no candidates are listed
+    assert "variant_cover_status 'SOMETIMES_DIFFERENT' is invalid." in \
         _page_text(response)
+    assert 'candidates' not in _page_text(response)
     assert not Changeset.objects.filter(
       change_type=CTYPES['issue_add'], indexer=importer).exists()
 
