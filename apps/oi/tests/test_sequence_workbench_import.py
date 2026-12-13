@@ -1,0 +1,224 @@
+# -*- coding: utf-8 -*-
+"""The import zones of the issue change page read on one line.
+
+Under the sequences of an issue the zone that imports sequences from a
+file is one line: "Import sequences: drop file here or click to browse
+(CSV / TSV / JSON / YAML)" with the link to the file format guide (the
+wiki page Indexing_Offline), next to "Move to Series ID" when there is
+room. An issue with no sequences also shows "Import issue: ..." on one
+line, in a zone of its own. Addresses, field names and the file types
+accepted stay as they are.
+"""
+
+from html.parser import HTMLParser
+
+import pytest
+
+from django.template.loader import render_to_string
+from django.urls import reverse
+
+from apps.gcd.models import StoryType
+from apps.oi.models import CTYPES
+from apps.oi.sequence_workbench import workbench_context
+
+# the phrases of the request (prompt-changeset.md point 13) and of the
+# architect's decision 13(b), each read as one line of text
+SEQUENCES_LINE = ('Import sequences: drop file here or click to browse '
+                  '(CSV / TSV / JSON / YAML)')
+ISSUE_LINE = ('Import issue: drop file here or click to browse '
+              '(CSV / TSV / JSON / YAML)')
+GUIDE = 'https://docs.comics.org/wiki/Indexing_Offline'
+ACCEPT = '.csv,.tsv,.json,.yaml,.yml'
+VOID = {'input', 'br', 'img', 'meta', 'link', 'hr', 'source', 'wbr'}
+
+
+class _Element:
+    """One element of the rendered page, with its parent and children."""
+
+    def __init__(self, tag, attrs, parent):
+        self.tag = tag
+        self.attrs = dict(attrs)
+        self.parent = parent
+        self.children = []
+
+    def classes(self):
+        """The class names of the element, as a set."""
+        return set((self.attrs.get('class') or '').split())
+
+    def text(self):
+        """The text of the element, its spaces made single."""
+        parts = []
+        for child in self.children:
+            parts.append(child if isinstance(child, str) else child.text())
+        return ' '.join(' '.join(parts).split())
+
+    def find_all(self, match):
+        """Every element under this one for which match is true."""
+        found = []
+        for child in self.children:
+            if isinstance(child, _Element):
+                if match(child):
+                    found.append(child)
+                found.extend(child.find_all(match))
+        return found
+
+    def ancestors(self):
+        """The elements that hold this one, nearest first."""
+        node, chain = self.parent, []
+        while node is not None:
+            chain.append(node)
+            node = node.parent
+        return chain
+
+
+class _Tree(HTMLParser):
+    """The rendered page as a tree of _Element, for the tests below."""
+
+    def __init__(self, page):
+        super().__init__()
+        self.root = _Element('root', [], None)
+        self.current = self.root
+        self.feed(page)
+
+    def handle_starttag(self, tag, attrs):
+        element = _Element(tag, attrs, self.current)
+        self.current.children.append(element)
+        if tag not in VOID:
+            self.current = element
+
+    def handle_startendtag(self, tag, attrs):
+        self.current.children.append(_Element(tag, attrs, self.current))
+
+    def handle_endtag(self, tag):
+        node = self.current
+        while node is not self.root and node.tag != tag:
+            node = node.parent
+        if node is not self.root:
+            self.current = node.parent
+
+    def handle_data(self, data):
+        self.current.children.append(data)
+
+
+@pytest.fixture
+def reference_types(db):
+    """The sequence types the page and its rules look up by id."""
+    for pk, name in [(19, 'comic story'), (6, 'cover'),
+                     (7, 'cover reprint (on interior page)'),
+                     (8, 'credits')]:
+        StoryType.objects.get_or_create(
+            pk=pk, defaults={'name': name, 'sort_code': pk})
+
+
+@pytest.fixture
+def workbench(reference_types, any_edit_story_rev, any_indexer):
+    """An issue change with one sequence, as on the issue change page."""
+    story = any_edit_story_rev
+    changeset = story.changeset
+    changeset.change_type = CTYPES['issue']
+    changeset.save()
+    issue = changeset.issuerevisions.get(issue=story.issue)
+    return changeset, issue, story, any_indexer
+
+
+def _tree(changeset, user):
+    """The sequence part of the issue change page, rendered and parsed."""
+    return _Tree(render_to_string('oi/edit/issue_changeset.html', {
+        'changeset': changeset, 'user': user, 'CTYPES': CTYPES,
+        **workbench_context(changeset)})).root
+
+
+def _form(root, action):
+    """The one form of the page that posts or sends to action."""
+    forms = root.find_all(
+        lambda e: e.tag == 'form' and e.attrs.get('action') == action)
+    assert len(forms) == 1, action
+    return forms[0]
+
+
+def _import_urls(changeset, issue):
+    """The addresses of the two imports and of Move to Series."""
+    ids = {'issue_id': issue.issue.id, 'changeset_id': changeset.id}
+    return (reverse('import_stories', kwargs=ids),
+            reverse('import_issue', kwargs=ids),
+            reverse('move_issue', kwargs={'issue_revision_id': issue.id,
+                                          'series_id': 0}))
+
+
+def _zone(form):
+    """The label of an import form: the zone tapped or dropped on."""
+    labels = form.find_all(lambda e: e.tag == 'label')
+    assert len(labels) == 1
+    return labels[0]
+
+
+def test_sequence_import_is_one_line_next_to_move_to_series(workbench):
+    """The sequence import zone reads as one line, beside Move to Series.
+
+    Source: prompt-changeset.md point 13 ("La zona di import diventa una
+    riga sola ('Import sequences: drop file here or click to browse (CSV
+    / TSV / JSON / YAML)' con il link alla guida), affiancata a 'Move to
+    Series ID' quando c'e' spazio"); mockup-changeset.html lines 136-139,
+    where the zone (with the guide link) and Move to Series share one
+    bar. The guide is the wiki page Indexing_Offline.
+    """
+    changeset, issue, story, user = workbench
+    root = _tree(changeset, user)
+    stories_url, issue_url, move_url = _import_urls(changeset, issue)
+    zone = _zone(_form(root, stories_url))
+    assert zone.text().startswith(SEQUENCES_LINE)
+    move = _form(root, move_url)
+    shared = next(e for e in zone.ancestors() if e in move.ancestors())
+    # one row that wraps on a narrow screen, not a stack of blocks
+    assert {'flex', 'flex-wrap'} <= shared.classes()
+    guides = root.find_all(
+        lambda e: e.tag == 'a' and e.attrs.get('href') == GUIDE)
+    assert len(guides) == 1
+    assert shared in guides[0].ancestors()
+
+
+def test_issue_import_is_one_line_without_sequences(workbench):
+    """With no sequences, the issue import zone also reads as one line.
+
+    Source: decisione-architetto.md 13(b) ("Il riquadro 'Import issue'
+    (solo quando non ci sono sequenze) resta un riquadro a parte, anche
+    lui su una riga"), with the wording of prompt-changeset.md point 13.
+    """
+    changeset, issue, story, user = workbench
+    story.delete()
+    root = _tree(changeset, user)
+    stories_url, issue_url, move_url = _import_urls(changeset, issue)
+    issue_zone = _zone(_form(root, issue_url))
+    assert issue_zone.text().startswith(ISSUE_LINE)
+    # a zone of its own, apart from the sequence import
+    assert _zone(_form(root, stories_url)) is not issue_zone
+
+
+def test_import_forms_keep_addresses_fields_and_file_types(workbench):
+    """Guard: the imports and Move to Series send what they sent before.
+
+    Source: prompt-changeset.md line 28 ("URL, nomi dei campi dei form e
+    viste esistenti non cambiano"). The zone stays a label around the
+    file field, so a tap opens the file chooser and sequence_workbench.js
+    still finds the form (data-import) and the drop zone (data-dropzone).
+    """
+    changeset, issue, story, user = workbench
+    story.delete()
+    root = _tree(changeset, user)
+    stories_url, issue_url, move_url = _import_urls(changeset, issue)
+    for url in (stories_url, issue_url):
+        form = _form(root, url)
+        assert form.attrs.get('method', '').upper() == 'POST'
+        assert form.attrs.get('enctype') == 'multipart/form-data'
+        assert 'data-import' in form.attrs
+        zone = _zone(form)
+        assert 'data-dropzone' in zone.attrs
+        files = zone.find_all(lambda e: e.tag == 'input'
+                              and e.attrs.get('type') == 'file')
+        assert len(files) == 1
+        assert files[0].attrs.get('name') == 'flatfile'
+        assert files[0].attrs.get('accept') == ACCEPT
+    move = _form(root, move_url)
+    assert move.attrs.get('method', '').upper() == 'GET'
+    assert move.find_all(lambda e: e.tag == 'input'
+                         and e.attrs.get('name') == 'series_id')
