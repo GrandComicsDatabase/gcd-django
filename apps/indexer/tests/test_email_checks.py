@@ -8,7 +8,7 @@ import requests
 from django.core.cache import cache
 from django.core.exceptions import ValidationError
 
-from apps.indexer import email_checks
+from apps.indexer import forms
 from apps.indexer.forms import is_disposable, validate_not_disposable
 from apps.indexer.forms import AccountForm
 
@@ -32,7 +32,7 @@ def api(local_settings):
     """The UserCheck API, with a key set. Answers 'not disposable' unless
     a test sets another response."""
     local_settings.USERCHECK_API_KEY = 'test-key'
-    with mock.patch.object(email_checks.requests, 'get') as get:
+    with mock.patch.object(forms.requests, 'get') as get:
         get.return_value = _response(200, {'disposable': False})
         yield get
 
@@ -68,7 +68,7 @@ def test_allowed_domains_win(local_settings):
 
 
 def test_without_an_api_key_usercheck_is_not_asked():
-    with mock.patch.object(email_checks.requests, 'get') as get:
+    with mock.patch.object(forms.requests, 'get') as get:
         assert not is_disposable('someone@new-throwaway.example')
 
     get.assert_not_called()
