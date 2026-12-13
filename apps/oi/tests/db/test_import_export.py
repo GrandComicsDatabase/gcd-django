@@ -1798,6 +1798,87 @@ def test_the_keywords_of_the_sequences_are_read_without_a_manager_each(
     assert len(managers) == few, managers
 
 
+# the relations whose rows a download of format 2.0 reads with the
+# sequences: the groups and appearances of a sequence or of its revision,
+# and the groups and group names of an appearance
+SEQUENCE_RELATIONS = {
+  ('Story', 'appearing_groups'), ('Story', 'appearing_characters'),
+  ('StoryRevision', 'story_group_revisions'),
+  ('StoryRevision', 'story_character_revisions'),
+  ('StoryCharacter', 'group'), ('StoryCharacter', 'group_name'),
+  ('StoryCharacterRevision', 'group'),
+  ('StoryCharacterRevision', 'group_name')}
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('revision', [False, True])
+def test_the_groups_and_appearances_are_read_without_a_manager_each(
+      importer, any_added_issue, any_language, monkeypatch, revision):
+    """
+    The groups and appearances of the sequences in the file of format 2.0
+    of an issue, or of its preview, and the groups and group names of
+    each appearance, are read as lists with the sequences, without a
+    related manager for each sequence or appearance, so that these
+    managers stay as many for 20 sequences as for 1 (CLAUDE.md, Speed:
+    the work of a request constant in the items; 13698 managers for the
+    445 sequences and 2978 appearances of issue 2386191). Each sequence
+    keeps its group, its member linked to the group by its name, and the
+    civilian identity of the member.
+    """
+    from django.db.models.fields.related_descriptors import (
+        ReverseManyToOneDescriptor)
+    other_language = Language.objects.get_or_create(
+      code='XZY', name='Other Language')[0]
+    issue = Issue.objects.get(id=any_added_issue.id)
+    object_id, changeset = issue.id, None
+    if revision:
+        changeset = Changeset.objects.create(
+          indexer=importer, state=states.OPEN, change_type=CTYPES['issue'])
+        object_id = IssueRevision.clone(issue, changeset).id
+    managers = []
+    get = ReverseManyToOneDescriptor.__get__
+
+    def counted(self, instance, cls=None):
+        """
+        ReverseManyToOneDescriptor.__get__ (also of the many-to-many
+        relations), each manager of SEQUENCE_RELATIONS counted.
+        """
+        if instance is not None:
+            name = self.field.name if getattr(self, 'reverse', True) is \
+                False else self.rel.get_accessor_name()
+            if (type(instance).__name__, name) in SEQUENCE_RELATIONS:
+                managers.append((type(instance).__name__, name))
+        return get(self, instance, cls)
+
+    monkeypatch.setattr(ReverseManyToOneDescriptor, '__get__', counted)
+    _add_sequence(issue, changeset, 1, any_language, other_language)
+    # the first request fills the caches of the process
+    _export(importer, object_id, 'tsv', revision=revision)
+    managers.clear()
+    _export(importer, object_id, 'tsv', revision=revision)
+    few = list(managers)
+
+    for number in range(2, 21):
+        _add_sequence(issue, changeset, number, any_language,
+                      other_language)
+    managers.clear()
+    rows = _load(_export(importer, object_id, 'tsv', revision=revision),
+                 'tsv')
+    many = list(managers)
+
+    column = rows[0].index('characters')
+    assert [row[column] for row in rows if row[0] == 'sequence'] == [
+      '&Group %d [Character %d [Civilian %d]]' % (number, number, number)
+      for number in range(1, 21)]
+    # the count sees a manager of these relations when one is made
+    appearance = (StoryCharacter if not revision else
+                  StoryCharacter._meta.apps.get_model(
+                    'oi', 'StoryCharacterRevision')).objects.first()
+    appearance.group_name.all()
+    assert managers[-1][1] == 'group_name'
+    assert len(many) == len(few), Counter(many)
+
+
 @pytest.mark.django_db
 @pytest.mark.parametrize('revision', [False, True])
 def test_deleted_rows_stay_out_of_the_format_2_0_file(
