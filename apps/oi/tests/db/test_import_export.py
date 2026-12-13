@@ -2017,3 +2017,44 @@ def test_a_sequence_is_not_written_again_for_the_lookups_of_another(
             if row[0] == 'sequence' and 'Story 21' in row] == [
       'Hero [Civilian]']
     assert len(calls) == plain
+
+
+@pytest.mark.django_db
+def test_a_name_worked_out_in_a_later_round_reaches_every_sequence(
+      importer, any_added_issue):
+    """
+    Two creators have the name Twin and no disambiguation; only the one
+    credited in the issue is used in the series, so the name alone tells
+    it apart (text of #784, "Files": the shortest name which reads back).
+    The series is read in a later round of lookups than the name: every
+    sequence credited to that creator has the name alone, not a longer
+    name worked out before the series was read.
+    """
+    from apps.gcd.models import StoryType
+    issue = Issue.objects.get(id=any_added_issue.id)
+    script = Script.objects.get_or_create(
+      id=Script.LATIN_PK, defaults={'code': 'Latn',
+                                    'number': Script.LATIN_PK,
+                                    'name': 'Latin'})[0]
+    credited, unused = [CreatorNameDetail.objects.create(
+                          name='Twin', in_script=script,
+                          creator=Creator.objects.create(
+                            gcd_official_name=official, sort_name=official,
+                            bio=''))
+                        for official in ('Alpha Twin', 'Beta Twin')]
+    credit_type = CreditType.objects.get_or_create(
+      name='script', defaults={'sort_code': 1})[0]
+    for number in range(1, 4):
+        story = Story.objects.create(
+          issue=issue, sequence_number=number, title='Story %d' % number,
+          type=StoryType.objects.get(name='comic story'),
+          page_count=Decimal(8))
+        StoryCredit.objects.create(
+          story=story, creator=credited, credit_type=credit_type,
+          credited_as='', signed_as='', sourced_by='', credit_name='')
+
+    rows = _load(_export(importer, issue.id, 'tsv'), 'tsv')
+
+    column = rows[0].index('credits')
+    assert [row[column] for row in rows if row[0] == 'sequence'] == [
+      'Twin (script)'] * 3
