@@ -1627,11 +1627,36 @@ class AppearanceRow:
     notes: str
 
 
+# the attributes in which the groups and the group names of an appearance
+# are read as lists (appearance_prefetches), and those in which RecordWriter
+# reads the groups and the appearances of a sequence or of its revision
+APPEARANCE_GROUPS = 'groups_of_the_file'
+APPEARANCE_GROUP_NAMES = 'group_names_of_the_file'
+STORY_GROUPS = 'sequence_groups_of_the_file'
+STORY_APPEARANCES = 'appearances_of_the_file'
+
+
+def appearance_prefetches():
+    """
+    The prefetches of the groups and the group names of appearances, of a
+    sequence or of its revision, each read as a list in its attribute
+    APPEARANCE_GROUPS or APPEARANCE_GROUP_NAMES for all the appearances
+    together: story_rows reads the lists without a related manager and a
+    queryset for each appearance, 2 for each of the 2978 appearances of
+    issue 2386191 in a download of format 2.0.
+    """
+    return (Prefetch('group', to_attr=APPEARANCE_GROUPS),
+            Prefetch('group_name',
+                     queryset=GroupNameDetail.objects.select_related('group'),
+                     to_attr=APPEARANCE_GROUP_NAMES))
+
+
 def story_rows(story, groups=None, appearances=None):
     """
     The groups and appearances of a sequence or of its revision, in the
     order of their creation; groups and appearances, if given, its active
-    ones already read with what this reads of them.
+    ones already read with what this reads of them, the groups and group
+    names of each appearance with appearance_prefetches.
     """
     if groups is None:
         groups = story.active_groups.select_related('group_name__group',
@@ -1639,13 +1664,13 @@ def story_rows(story, groups=None, appearances=None):
     if appearances is None:
         appearances = story.active_characters.select_related(
           'character__character', 'universe', 'group_universe', 'role') \
-          .prefetch_related('group', 'group_name__group')
+          .prefetch_related(*appearance_prefetches())
     groups = [GroupRow(group.group_name, group.universe, group.notes)
               for group in _sorted(groups)]
     appearances = [
       AppearanceRow(appearance.character, appearance.universe,
-                    _sorted(appearance.group.all()),
-                    _sorted(appearance.group_name.all()),
+                    _sorted(getattr(appearance, APPEARANCE_GROUPS)),
+                    _sorted(getattr(appearance, APPEARANCE_GROUP_NAMES)),
                     appearance.group_universe, appearance.role,
                     _flags(appearance), appearance.notes)
       for appearance in _sorted(appearances)]
@@ -2345,20 +2370,32 @@ class RecordWriter:
                   Prefetch('feature_name', queryset=FeatureNameDetail
                            .objects.select_related('feature'))) \
                 .order_by('sequence_number')
+        # the groups and appearances as lists, without a related manager
+        # for each sequence
         stories = list(stories.prefetch_related(
           Prefetch(names[0], queryset=models[0].objects.select_related(
-            'group_name__group', 'universe')),
+            'group_name__group', 'universe'), to_attr=STORY_GROUPS),
           Prefetch(names[1], queryset=models[1].objects.select_related(
-            'character__character', 'universe', 'group_universe', 'role')
-            .prefetch_related('group', 'group_name__group'))))
+            'character__character', 'universe', 'group_universe', 'role'),
+            to_attr=STORY_APPEARANCES)))
 
-        def active(story, name):
-            """The rows of the relation name which are not deleted."""
-            return [row for row in getattr(story, name).all()
+        def active(story, attribute):
+            """The rows read in the attribute which are not deleted."""
+            return [row for row in getattr(story, attribute)
                     if not row.deleted]
 
-        self._characters = {story: story_rows(story, active(story, names[0]),
-                                              active(story, names[1]))
+        groups = {story: active(story, STORY_GROUPS) for story in stories}
+        appearances = {story: active(story, STORY_APPEARANCES)
+                       for story in stories}
+        # read for the appearances of all the sequences at once, not in the
+        # queryset of their Prefetch: Django evaluates that queryset with
+        # its own prefetches, then follows them again from the sequences,
+        # through a related manager for each appearance
+        prefetch_related_objects(
+          [row for rows in appearances.values() for row in rows],
+          *appearance_prefetches())
+        self._characters = {story: story_rows(story, groups[story],
+                                              appearances[story])
                             for story in stories}
         if not revision:
             from apps.oi.models import get_keywords
