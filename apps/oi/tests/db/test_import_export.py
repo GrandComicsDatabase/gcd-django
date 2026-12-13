@@ -2138,3 +2138,77 @@ def test_the_creator_of_many_credits_is_read_as_often_as_of_one(
     assert [row[column] for row in rows if row[0] == 'sequence'] == [
       'Shared Creator (script)'] * 20
     assert many == few
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('revision', [False, True])
+def test_the_credits_of_a_sequence_build_no_object_each(
+      importer, any_added_issue, monkeypatch, revision):
+    """
+    A sequence with 20 credits of one creator builds as many database
+    objects in a download of its issue, or of its preview, as with 1: a
+    credit is read as values, not as an object of its own, for the 12412
+    credits of the largest issue of GCD (CLAUDE.md, Speed). Every credit
+    is still in the file with its own value.
+    """
+    from django.db.models import Model
+    from apps.gcd.models import StoryType
+    from apps.oi.models import StoryCreditRevision
+    issue = Issue.objects.get(id=any_added_issue.id)
+    object_id, changeset = issue.id, None
+    values = {'issue': issue, 'sequence_number': 1, 'title': 'Story 1',
+              'type': StoryType.objects.get(name='comic story'),
+              'page_count': Decimal(8)}
+    if revision:
+        changeset = Changeset.objects.create(
+          indexer=importer, state=states.OPEN, change_type=CTYPES['issue'])
+        object_id = IssueRevision.clone(issue, changeset).id
+        link = {'story_revision': StoryRevision.objects.create(
+                  changeset=changeset, **values), 'changeset': changeset}
+        model = StoryCreditRevision
+    else:
+        link = {'story': Story.objects.create(**values)}
+        model = StoryCredit
+    creator = CreatorNameDetail.objects.create(
+      name='Busy Creator', in_script=Script.objects.get_or_create(
+        id=Script.LATIN_PK, defaults={'code': 'Latn',
+                                      'number': Script.LATIN_PK,
+                                      'name': 'Latin'})[0],
+      creator=Creator.objects.create(gcd_official_name='Busy Creator',
+                                     sort_name='Creator, Busy', bio=''))
+    credit_type = CreditType.objects.get_or_create(
+      name='script', defaults={'sort_code': 1})[0]
+
+    def add_credit(number):
+        """A script credit of Busy Creator, credited as Pen <number>."""
+        model.objects.create(creator=creator, credit_type=credit_type,
+                             credited_as='Pen %02d' % number, signed_as='',
+                             sourced_by='', credit_name='', **link)
+
+    built = Counter()
+    from_db = Model.from_db.__func__
+
+    def counted(cls, *args, **kwargs):
+        """Model.from_db, each object built counted by its model."""
+        built[cls.__name__] += 1
+        return from_db(cls, *args, **kwargs)
+
+    monkeypatch.setattr(Model, 'from_db', classmethod(counted))
+    add_credit(1)
+    # the first request fills the caches of the process
+    _export(importer, object_id, 'tsv', revision=revision)
+    built.clear()
+    _export(importer, object_id, 'tsv', revision=revision)
+    few = dict(built)
+    for number in range(2, 21):
+        add_credit(number)
+    built.clear()
+    content = _export(importer, object_id, 'tsv', revision=revision)
+    many = dict(built)
+
+    rows = _load(content, 'tsv')
+    column = rows[0].index('credits')
+    assert [row[column] for row in rows if row[0] == 'sequence'] == [
+      '; '.join('Busy Creator (script) (as: Pen %02d)' % number
+                for number in range(1, 21))]
+    assert many == few
