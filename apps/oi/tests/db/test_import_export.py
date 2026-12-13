@@ -1753,6 +1753,52 @@ def test_the_keywords_of_the_issue_are_in_the_file(importer, credited_story,
 
 
 @pytest.mark.django_db
+def test_the_keywords_of_the_sequences_are_read_without_a_manager_each(
+      importer, any_added_issue, any_language, monkeypatch):
+    """
+    The keywords of the sequences of the file of format 2.0 are read for
+    all the sequences together, without a taggit manager for each
+    sequence, so that the managers stay as many for 20 sequences as for 1
+    (CLAUDE.md, Speed: the work of a request constant in the items; 0.165
+    s of 1.35 s for the keywords of the 1262 sequences of issue 2215941).
+    Each sequence keeps its keywords in the order GCD shows them, 'Alpha
+    <n>' before 'beta <n>', and a sequence without keywords has none.
+    """
+    from taggit.managers import _TaggableManager
+    other_language = Language.objects.get_or_create(
+      code='XZY', name='Other Language')[0]
+    issue = Issue.objects.get(id=any_added_issue.id)
+    managers = []
+    create = _TaggableManager.__init__
+
+    def counted(self, *args, **kwargs):
+        """_TaggableManager.__init__, each manager created counted."""
+        managers.append(kwargs.get('instance'))
+        create(self, *args, **kwargs)
+
+    monkeypatch.setattr(_TaggableManager, '__init__', counted)
+    _add_sequence(issue, None, 1, any_language, other_language)
+    managers.clear()
+    rows = _load(_export(importer, issue.id, 'tsv'), 'tsv')
+    few = len(managers)
+    assert [row[rows[0].index('keywords')] for row in rows
+            if row[0] == 'sequence'] == ['Alpha 1; beta 1']
+
+    for number in range(2, 21):
+        _add_sequence(issue, None, number, any_language, other_language)
+    Story.objects.get(issue=issue, sequence_number=2).keywords.clear()
+    managers.clear()
+    rows = _load(_export(importer, issue.id, 'tsv'), 'tsv')
+
+    assert [row[rows[0].index('keywords')] for row in rows
+            if row[0] == 'sequence'] == [
+              '' if number == 2 else 'Alpha %d; beta %d' % (number, number)
+              for number in range(1, 21)]
+    assert few > 0
+    assert len(managers) == few, managers
+
+
+@pytest.mark.django_db
 @pytest.mark.parametrize('revision', [False, True])
 def test_deleted_rows_stay_out_of_the_format_2_0_file(
       importer, any_added_issue, any_language, revision):
