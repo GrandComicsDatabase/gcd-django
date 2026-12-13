@@ -105,7 +105,7 @@
             {% endif %}
         <form data-import method="POST" enctype="multipart/form-data"
               action="{% url 'import_stories' issue_id changeset.id %}"
-              class="flex-1 min-w-0">
+              class="flex-1 min-w-fit">
           {% csrf_token %}
           <label data-dropzone class="block cursor-pointer rounded-lg
                  border-2 border-dashed border-gray-300 bg-gray-50 px-4
