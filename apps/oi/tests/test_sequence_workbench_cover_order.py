@@ -1,13 +1,12 @@
 # -*- coding: utf-8 -*-
 """The change page keeps the sequences before the cover and extra covers.
 
-The user's request for the sequence list: "Devono valere i decimali e i
-negativi come nella pagina classica: 1.5 va tra 1 e 2, -1 va prima di
-0", then "tutto viene rinumerato da 0"; for both reorder buttons "(1.5
-will go between 1 & 2; -1 will go before 0)". The classic Reorder page
-(_process_reorder_form and _reorder_children in apps/oi/views.py) sorts
-the sequences by the number typed and numbers them again from 0 in that
-order, and never changes their type. Wiki Sequence_Number: "The first
+The user's request for the number field of each row: "Devono valere i
+decimali e i negativi come nella pagina classica: 1.5 va tra 1 e 2, -1
+va prima di 0", then "tutto viene rinumerato da 0". The classic Reorder
+page (_process_reorder_form and _reorder_children in apps/oi/views.py)
+sorts the sequences by the number typed and numbers them again from 0 in
+that order, and never changes their type. Wiki Sequence_Number: "The first
 sequence, which is usually the cover, is assigned a Sequence of "0""
 and "Negative and decimal numbers can be used."
 
@@ -230,8 +229,7 @@ def test_rows_numbered_from_zero_in_the_order_sent(workbench):
 # page's change event; then prints, row by row in the order of the
 # table, the id, the value of the number field, the value of the type
 # field, whether the up and the down button are off and the text of the
-# Range column. The type field
-# lists "cover reprint (on interior page)" with its catalog id 7.
+# Range column; the drafts the page stores in localStorage are counted.
 # With "drop", drags the handle of the first row given and drops it on
 # the lower (after) or upper half of the second; with "key", presses
 # Alt and the arrow key on the handle of that row.
@@ -300,10 +298,6 @@ root.querySelector = found => {
     -2));
   return found.startsWith('[data-issue=') ? section : any();
 };
-root.querySelectorAll = found => found === '[data-field="type"] option'
-  ? [{textContent: 'cover', value: '6'},
-     {textContent: 'cover reprint (on interior page)', value: '7'}]
-  : [];
 globalThis.document = {
   getElementById: id => id === 'sequence-workbench' ? root
     : id === 'sequence-workbench-data'
@@ -311,8 +305,10 @@ globalThis.document = {
   querySelector: () => null, addEventListener() {}, activeElement: null,
   createElement: () => any()};
 globalThis.window = {addEventListener() {}};
-globalThis.localStorage = {getItem: () => null, setItem() {},
-  removeItem() {}, key: () => null, length: 0};
+let stored = 0;
+globalThis.localStorage = {getItem: () => null,
+  setItem() { stored += 1; }, removeItem() {}, key: () => null,
+  length: 0};
 require('vm').runInThisContext(fs.readFileSync(process.argv[1], 'utf8'));
 if (input.change) {
   const field = rows.get(String(input.change.row))
@@ -333,11 +329,11 @@ if (input.key) {
   fire('keydown', {target: rows.get(String(input.key[0])).handle,
                    key: input.key[1], altKey: true, preventDefault() {}});
 }
-console.log(JSON.stringify(body.children.map(element => [
+console.log(JSON.stringify({stored, rows: body.children.map(element => [
   element.id, element.querySelector('[data-sequence]').value,
   Number(element.querySelector('[data-field="type"]').value),
   element.steps.map(step => step.disabled),
-  element.querySelector('[data-range]').textContent])));
+  element.querySelector('[data-range]').textContent])}));
 """
 
 
@@ -354,6 +350,11 @@ def page_row(row_id, number, type_id, pages='1', deleted=False):
 
 
 def run_page(layout, change=None, drop=None, key=None):
+    """The rows of run_page_output, in the order of the table."""
+    return run_page_output(layout, change, drop, key)['rows']
+
+
+def run_page_output(layout, change=None, drop=None, key=None):
     """Run sequence_workbench.js in Node on the rows of layout.
 
     layout: (id, type id) of each row, numbered from 0 in that order;
@@ -362,9 +363,10 @@ def run_page(layout, change=None, drop=None, key=None):
     change: (row id, text) typed in the number field of that row, or
     None. drop: (dragged row id, row id dropped on, True for its lower
     half), or None. key: (row id, 'ArrowUp' or 'ArrowDown') pressed with
-    Alt on the handle of that row, or None. Returns, in the order of the
-    table, [id, number, type id, [up off, down off], Range text] of each
-    row.
+    Alt on the handle of that row, or None. Returns 'rows', in the order
+    of the table, [id, number, type id, [up off, down off], Range text] of
+    each row, and 'stored', how many times the draft went to
+    localStorage.
     """
     state = {'version': 1, 'coverType': COVER,
              'noFeatureTypes': [8, 22, 24, 25],
@@ -433,9 +435,10 @@ def test_page_keeps_a_second_cover_a_cover():
 def test_number_typed_places_the_row_around_the_cover(row_id, typed, ids):
     """A number typed places a row before or after the cover.
 
-    Cover 0, A 1, B 2, C 3. The user's request: "1.5 va tra 1 e 2, -1 va
-    prima di 0", for both buttons "(1.5 will go between 1 & 2; -1 will
-    go before 0)", then "tutto viene rinumerato da 0"; wiki
+    Cover 0, A 1, B 2, C 3. The user's request for the number field of
+    each row: "Devono valere i decimali e i negativi come nella pagina
+    classica: 1.5 va tra 1 e 2, -1 va prima di 0", then "tutto viene
+    rinumerato da 0"; wiki
     Sequence_Number: "Negative and decimal numbers can be used." The
     cover keeps the type cover wherever it goes.
     """
@@ -458,9 +461,11 @@ def test_number_typed_places_the_row_around_the_cover(row_id, typed, ids):
 def test_cover_buttons_move_like_any_row(layout, buttons):
     """The up and down buttons of the cover work as on any other row.
 
-    The user's request: "-1 va prima di 0" as on the classic page, for
-    both buttons; 870 issues of the catalog have the dust jacket before
-    the cover. Only up on the first row and down on the last are off.
+    The user's request for the number field of each row: "Devono valere
+    i decimali e i negativi come nella pagina classica: 1.5 va tra 1 e
+    2, -1 va prima di 0", and the classic page puts a row before the
+    cover; 870 issues of the catalog have the dust jacket before the
+    cover. Only up on the first row and down on the last are off.
     """
     result = run_page(layout)
 
@@ -544,3 +549,35 @@ def test_cover_wraps_when_only_a_row_to_delete_is_before_it(layout):
     ranges = {row[0]: row[4] for row in result}
     assert 'wraparound' in ranges[11]
     assert page_numbers(ranges[12]) == (2, 4)
+
+
+@pytest.mark.skipif(NODE is None, reason='the script runs in Node.js')
+def test_number_that_keeps_the_row_in_place_makes_no_unsaved_edit():
+    """A number that leaves the row where it is changes nothing.
+
+    Cover 0, A 1, B 2; "0.5" typed in the number field of A puts it
+    between the cover and B, where it already is. The order stays the
+    same and no draft is stored, so the page has no unsaved edit to
+    warn about.
+    """
+    output = run_page_output([(10, COVER), (11, STORY), (12, STORY)],
+                             (11, '0.5'))
+
+    assert order(output['rows']) == [[10, 0, COVER], [11, 1, STORY],
+                                     [12, 2, STORY]]
+    assert output['stored'] == 0
+
+
+@pytest.mark.skipif(NODE is None, reason='the script runs in Node.js')
+def test_range_of_a_row_to_delete_reads_mark_to_delete():
+    """A row marked to delete reads "Mark to delete" in its Range.
+
+    Its number field stays empty (wiki Sequence_Number: "An integer,
+    unique to every story/item in the issue"), and the Range column says
+    why. Cover 2 pages, A 1 page marked to delete, B 3 pages.
+    """
+    result = run_page([(10, COVER, '2'), (11, STORY, '1', True),
+                       (12, STORY, '3')])
+
+    ranges = {row[0]: row[4] for row in result}
+    assert ranges[11] == 'Mark to delete'

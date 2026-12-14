@@ -470,9 +470,10 @@ def test_up_and_down_off_where_the_row_cannot_move(index, count, step,
     """canStep says whether the up (-1) or down (1) button of a row works.
 
     Architect, point 2(d): "frecce spente sulla prima e ultima riga".
-    A cover moves like any other row: the user's request for both
-    buttons, "(1.5 will go between 1 & 2; -1 will go before 0)", as on
-    the classic Reorder page, which puts a row before the cover. index
+    A cover moves like any other row: the user's request for the
+    number field of each row, "Devono valere i decimali e i negativi
+    come nella pagina classica: 1.5 va tra 1 e 2, -1 va prima di 0", as
+    on the classic Reorder page, which puts a row before the cover. index
     is the place of the row among the count rows not marked to delete;
     cover, whether the first of them is a cover, changes nothing.
     """
@@ -908,8 +909,9 @@ def test_page_turns_off_up_on_the_first_row_and_down_on_the_last():
 
     Runs the script's own calculate() on an issue of a cover and two
     stories. A cover moves like any other row: the user's request for
-    both buttons, "(1.5 will go between 1 & 2; -1 will go before 0)",
-    as on the classic Reorder page, which puts a row before the cover.
+    the number field of each row, "Devono valere i decimali e i negativi
+    come nella pagina classica: 1.5 va tra 1 e 2, -1 va prima di 0", as
+    on the classic Reorder page, which puts a row before the cover.
     So up is off on the cover, the first row, and down on the last row;
     the others work.
     """
