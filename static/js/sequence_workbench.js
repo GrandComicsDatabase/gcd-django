@@ -87,7 +87,10 @@ function withDeletedInPlace(rows, placed) {
     const active = issue.rows.filter(row => !row.deleted);
     const cover = active.find(row => Number(row.type) === coverType);
     let sequence = 0, total = 0, physical = 1, unknown = false;
-    const wrap = cover && Number(cover.pages) >= 2;
+    // A cover of two or more pages wraps around the issue ([1, last])
+    // only when it is the first row not marked to delete; otherwise it
+    // takes its pages in the order shown, like any other row.
+    const wrap = cover && active[0] === cover && Number(cover.pages) >= 2;
     const body = section.querySelector('tbody');
     let previousElement = null;
     for (const row of issue.rows) {
