@@ -18,6 +18,7 @@ change page must not move those sequences nor change their type.
 """
 
 import json
+import re
 import shutil
 import subprocess
 from copy import deepcopy
@@ -228,7 +229,8 @@ def test_rows_numbered_from_zero_in_the_order_sent(workbench):
 # "change", puts the text in the number field of that row and sends the
 # page's change event; then prints, row by row in the order of the
 # table, the id, the value of the number field, the value of the type
-# field and whether the up and the down button are off. The type field
+# field, whether the up and the down button are off and the text of the
+# Range column. The type field
 # lists "cover reprint (on interior page)" with its catalog id 7.
 # With "drop", drags the handle of the first row given and drops it on
 # the lower (after) or upper half of the second; with "key", presses
@@ -334,14 +336,19 @@ if (input.key) {
 console.log(JSON.stringify(body.children.map(element => [
   element.id, element.querySelector('[data-sequence]').value,
   Number(element.querySelector('[data-field="type"]').value),
-  element.steps.map(step => step.disabled)])));
+  element.steps.map(step => step.disabled),
+  element.querySelector('[data-range]').textContent])));
 """
 
 
-def page_row(row_id, number, type_id):
-    """A row of the page's data, as sequence_snapshot gives it."""
+def page_row(row_id, number, type_id, pages='1', deleted=False):
+    """A row of the page's data, as sequence_snapshot gives it.
+
+    pages: the page count shown in the row; deleted: the row is marked
+    to delete.
+    """
     return {'id': row_id, 'sequence': number, 'type': type_id,
-            'deleted': False, 'pages': '1', 'uncertain': False,
+            'deleted': deleted, 'pages': pages, 'uncertain': False,
             'title': '', 'feature': '', 'feature_text': '',
             'selected_features': []}
 
@@ -349,18 +356,21 @@ def page_row(row_id, number, type_id):
 def run_page(layout, change=None, drop=None, key=None):
     """Run sequence_workbench.js in Node on the rows of layout.
 
-    layout: (id, type id) of each row, numbered from 0 in that order.
+    layout: (id, type id) of each row, numbered from 0 in that order;
+    a third item gives its page count (text, '1' when left out), a
+    fourth True marks it to delete.
     change: (row id, text) typed in the number field of that row, or
     None. drop: (dragged row id, row id dropped on, True for its lower
     half), or None. key: (row id, 'ArrowUp' or 'ArrowDown') pressed with
     Alt on the handle of that row, or None. Returns, in the order of the
-    table, [id, number, type id, [up off, down off]] of each row.
+    table, [id, number, type id, [up off, down off], Range text] of each
+    row.
     """
     state = {'version': 1, 'coverType': COVER,
              'noFeatureTypes': [8, 22, 24, 25],
              'issues': [{'id': 1, 'declared': None, 'uncertain': False,
-                         'rows': [page_row(row_id, number, type_id)
-                                  for number, (row_id, type_id)
+                         'rows': [page_row(row[0], number, *row[1:])
+                                  for number, row
                                   in enumerate(layout)]}]}
     data = {'state': state}
     if change:
@@ -481,3 +491,56 @@ def test_dragged_row_numbered_from_zero_around_the_cover(drop, key, ids):
 
     assert order(result) == [[row, number, types[row]]
                              for number, row in enumerate(ids)]
+
+
+def page_numbers(range_text):
+    """(first, last) page of a Range text: its first and last integer.
+
+    A single integer gives first = last. Reading only the integers holds
+    for "[4..6]" and for any other way of writing the same pages.
+    """
+    numbers = [int(n) for n in re.findall(r'\d+', range_text)]
+    assert numbers, 'no page number in %r' % range_text
+    return numbers[0], numbers[-1]
+
+
+@pytest.mark.skipif(NODE is None, reason='the script runs in Node.js')
+def test_range_counts_pages_of_rows_before_the_cover():
+    """The Range counts the pages of the rows in the order shown.
+
+    The first rows of issue 568689 (Ninja High School Textbook #1) keep
+    the dust jacket before the cover, as the user's request "-1 va prima
+    di 0" allows. Dust jacket 1 page, cover 2, comic story 3: the cover
+    is not the first row, so it does not wrap around the issue and every
+    row takes its own pages, 1, 2-3 and 4-6, with no overlap and no page
+    skipped.
+    """
+    result = run_page([(10, DUST_JACKET, '1'), (11, COVER, '2'),
+                       (12, STORY, '3')])
+
+    ranges = [row[4] for row in result]
+    assert [page_numbers(text) for text in ranges] == [
+        (1, 1), (2, 3), (4, 6)]
+    assert 'wraparound' not in ranges[1]
+
+
+@pytest.mark.skipif(NODE is None, reason='the script runs in Node.js')
+@pytest.mark.parametrize('layout', [
+    # a row marked to delete before the cover does not count
+    [(10, STORY, '1', True), (11, COVER, '2'), (12, STORY, '3')],
+    # the cover first
+    [(11, COVER, '2'), (12, STORY, '3')],
+])
+def test_cover_wraps_when_only_a_row_to_delete_is_before_it(layout):
+    """A cover of two pages that is the first active row wraps around.
+
+    The cover of two pages is the outside of the issue: its Range is
+    [1, last] with "wraparound", and the story after it starts on page 2
+    (2-4). A row marked to delete is not a page of the issue, so a cover
+    after it is still the first row.
+    """
+    result = run_page(layout)
+
+    ranges = {row[0]: row[4] for row in result}
+    assert 'wraparound' in ranges[11]
+    assert page_numbers(ranges[12]) == (2, 4)
