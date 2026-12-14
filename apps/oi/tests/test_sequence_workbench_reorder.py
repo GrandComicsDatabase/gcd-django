@@ -452,12 +452,12 @@ def _call(name, *args):
     (5, 6, -1, False, True),
     (2, 6, -1, False, True),
     (2, 6, 1, False, True),
-    # six rows, the first is the cover: it stays first, so the cover
-    # cannot go up nor down and the row after it cannot take its place
+    # six rows, the first is the cover: it moves like any other row, so
+    # the answer is the same with or without a cover
     (0, 6, -1, True, False),
-    (1, 6, -1, True, False),
+    (1, 6, -1, True, True),
     (2, 6, -1, True, True),
-    (0, 6, 1, True, False),
+    (0, 6, 1, True, True),
     (5, 6, 1, True, False),
     # the cover alone: it can go nowhere
     (0, 1, 1, True, False),
@@ -469,10 +469,12 @@ def test_up_and_down_off_where_the_row_cannot_move(index, count, step,
                                                    cover, allowed):
     """canStep says whether the up (-1) or down (1) button of a row works.
 
-    Architect, point 2(d): "frecce spente sulla prima e ultima riga";
-    point 1(c): "nella tabella la copertina resta sempre prima", so up
-    is off on the row after the cover too. index is the place of the
-    row among the count rows not marked to delete.
+    Architect, point 2(d): "frecce spente sulla prima e ultima riga".
+    A cover moves like any other row: the user's request for both
+    buttons, "(1.5 will go between 1 & 2; -1 will go before 0)", as on
+    the classic Reorder page, which puts a row before the cover. index
+    is the place of the row among the count rows not marked to delete;
+    cover, whether the first of them is a cover, changes nothing.
     """
     assert _call('canStep', index, count, step, cover) is allowed
 
@@ -798,8 +800,8 @@ def test_menu_button_of_a_plain_row_has_no_title(workbench):
 def test_second_row_without_a_cover_can_go_up():
     """Without a cover the second row can take the place of the first.
 
-    canStep's docstring: only with a cover "the row after it cannot go
-    up"; wiki Sequence_Number: the first sequence is "usually the
+    canStep's docstring: "the first row cannot go up and the last cannot
+    go down"; wiki Sequence_Number: the first sequence is "usually the
     cover", so an issue may start with another sequence, which moves.
     """
     assert _call('canStep', 1, 3, -1, False) is True
@@ -901,15 +903,15 @@ console.log(JSON.stringify(body.children.map(
 
 
 @pytest.mark.skipif(NODE is None, reason='the script runs in Node.js')
-def test_page_turns_off_the_buttons_that_would_move_the_cover():
-    """On the page the cover and the row after it cannot swap places.
+def test_page_turns_off_up_on_the_first_row_and_down_on_the_last():
+    """On the page only up on the first row and down on the last are off.
 
     Runs the script's own calculate() on an issue of a cover and two
-    stories. The cover stays first: wiki Sequence_Number, "The first
-    sequence, which is usually the cover, is assigned a Sequence of
-    "0"", and the list of #782 puts the cover first. So both buttons
-    of the cover are off, up is off on the row after it, and down on
-    the last row; the others work.
+    stories. A cover moves like any other row: the user's request for
+    both buttons, "(1.5 will go between 1 & 2; -1 will go before 0)",
+    as on the classic Reorder page, which puts a row before the cover.
+    So up is off on the cover, the first row, and down on the last row;
+    the others work.
     """
     def row(row_id, sequence_type):
         return {'id': row_id, 'sequence': row_id - 10,
@@ -926,7 +928,7 @@ def test_page_turns_off_the_buttons_that_would_move_the_cover():
 
     # each row: id, [up off, down off]
     assert json.loads(result.stdout) == [
-        [10, [True, True]],
-        [11, [True, False]],
+        [10, [True, False]],
+        [11, [False, False]],
         [12, [False, True]],
     ]

@@ -287,12 +287,7 @@ def sequence_changes(issue, rows, types):
     if len(rows) != len(stories) or \
        {row.get('id') for row in rows} != set(stories):
         raise ValueError('The sequence list has changed.')
-    reprint_type = next((pk for pk, name in types.items()
-                         if name == COVER_REPRINT), None)
-    cover_seen = False
-    sequence = int(any(not row['deleted'] and
-                       int(row['type']) == STORY_TYPES['cover']
-                       for row in rows))
+    sequence = 0
     changes = []
     for row in rows:
         if not isinstance(row.get('title'), str) or \
@@ -306,15 +301,10 @@ def sequence_changes(issue, rows, types):
         type_id = int(row['type'])
         if type_id not in types:
             raise ValueError('Unknown sequence type.')
-        if type_id == STORY_TYPES['cover']:
-            if cover_seen:
-                if reprint_type is None:
-                    raise ValueError('Cover reprint type is unavailable.')
-                type_id = reprint_type
-            cover_seen = True
-        number = 0 if type_id == STORY_TYPES['cover'] else sequence
-        if type_id != STORY_TYPES['cover']:
-            sequence += 1
+        # Numbers from 0 in the order the page sends, as the classic
+        # Reorder page gives them; a cover keeps its place and its type.
+        number = sequence
+        sequence += 1
         title = StoryRevision._meta.get_field('title').clean(row['title'],
                                                              story)
         pages = story.page_count
