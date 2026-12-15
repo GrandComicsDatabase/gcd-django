@@ -185,3 +185,48 @@ def test_question_mark_check_queries_do_not_grow_with_credits(
     ten = _queries_of_imps(rev, 'script', '?')
     assert ten == one, '%d queries with ten credits, %d with one' % (
         ten, one)
+
+
+CREDIT_FIELDS = ('script', 'pencils', 'inks', 'colors', 'letters',
+                 'editing')
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('field', CREDIT_FIELDS[:-1])
+def test_name_in_new_sequence_without_credit_scores(any_added_story_rev,
+                                                    field):
+    """A name in a credit field of a new sequence is one logical field.
+
+    The wiki page IMPs, item 2: 1 point for any logical field changed;
+    "if you fill out one of those fields you get a point". The sequence
+    has no structured credit, so only the name gives the point. Editing
+    is left out: a new sequence starts with "no editing" set, so an
+    unset box already changes that logical field; the edit test below
+    covers it.
+    """
+    rev = any_added_story_rev
+    setattr(rev, 'no_%s' % field, False)
+
+    assert _imps_with(rev, field, 'Some Name') == \
+        _imps_with(rev, field, '') + 1
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('field', CREDIT_FIELDS)
+def test_name_in_empty_credit_field_on_edit_scores(any_edit_story_rev,
+                                                   field):
+    """A name typed in a credit field that was empty is worth 1 IMP.
+
+    The wiki page IMPs, item 2: 1 point for any logical field changed.
+    The edited sequence has no structured credit and its previous
+    revision left the field empty, so the name is the only change.
+    """
+    rev = any_edit_story_rev
+    previous = rev.previous()
+    setattr(previous, field, '')
+    setattr(previous, 'no_%s' % field, False)
+    previous.save()
+    setattr(rev, 'no_%s' % field, False)
+
+    assert _imps_with(rev, field, 'Some Name') == \
+        _imps_with(rev, field, '') + 1
