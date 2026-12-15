@@ -2,9 +2,9 @@
 
 A new exporter should produce a **standalone, read-only catalog** that an
 existing client can open without changes. Compare the extracted SQLite
-database, not the ZIP bytes. The offline converter below is independent of
-the download site. Neither it nor the checks connect to MySQL or publish
-files.
+database, not the ZIP bytes. The offline converter and packager below
+are independent of the download site. Neither connects to a database
+server, downloads a source, or publishes files to the site.
 
 Use the **same source snapshot** for the reference and the new export.
 A nearby date, a database that has since been migrated, or a fresh export
@@ -125,6 +125,62 @@ the comparison below. The October input and November SQLite download have
 matching schemas, not matching data. Neither a cross-date comparison nor
 a successful quick check proves export parity.
 
+## Rehearse a packaged export
+
+Use a private local staging directory outside the checkout and the site's
+media tree. Create it first. Allow space for a temporary copy of the MySQL
+ZIP, the database and its temporary files, and the compressed output.
+The input must contain exactly one root-level `YYYY-MM-DD.sql` file.
+
+```sh
+python -m scripts.sqlite_package /path/to/public.zip /path/to/staging
+```
+
+For the December 1 snapshot, this runs the converter and produces:
+
+- `2026-12-01/current_sqlite.zip`: one root-level `2026-12-01.db` member,
+  compressed with DEFLATE using ZIP64 for large databases.
+- `2026-12-01/manifest.json`: the snapshot date and SHA-256 hashes of the
+  MySQL ZIP, SQLite database and SQLite ZIP. Keep this outside the archive.
+
+The date comes from the SQL member, not the run date or file timestamp.
+The ZIP uses the default SQLite storage name. The site's download view
+uses `current.zip` as the browser filename for all formats. Do not replace
+the MySQL ZIP or point staging at the site's dump directory.
+
+The job reads the compressed member back to verify its CRC and SHA-256,
+rechecks the source and then renames the completed directory into place.
+A repeat verifies the existing package without reconverting. A conflicting
+source for the same date, a corrupt or incomplete release, or a concurrent
+run fails without replacing the previous output. The manifest checks
+consistency, not source authenticity or parity with an official release.
+
+### Preparing a weekly job
+
+This command runs **once**. No scheduler, credentials, download or
+publication step is included. A weekly run needs a fresh, completed,
+publicly filtered MySQL ZIP from an approved upstream process. Running
+the converter more often cannot create fresher data.
+
+For example, a future weekly job could run from the checkout after the
+upstream export succeeds, accepting only the last seven UTC dates:
+
+```sh
+python -m scripts.sqlite_package /path/to/current.zip /path/to/staging \
+  --max-age-days 6
+```
+
+Omit the age limit for historical rehearsals. Future snapshots are always
+rejected. Log the exit status and the `Built` or `Verified existing` result.
+Investigate nonzero exits before retrying. If a killed process leaves
+`.sqlite-package.lock` in staging, first confirm no job is active. Only
+then remove the empty lock directory. Keep older releases until a retention
+and rollback policy is agreed.
+
+Before scheduling or publishing, confirm upstream timing, storage and
+alert ownership, and who will approve releases. Extract the staged member
+into an empty directory and run the same-snapshot parity checks below.
+
 ## Run the checks locally
 
 Use Python 3.13 from the repository root. The tests use the standard library
@@ -132,7 +188,8 @@ and do not require Django setup. Start with small temporary fixtures:
 
 ```sh
 python -m unittest -v apps.stats.tests.test_sqlite_export \
-  apps.stats.tests.test_sqlite_values apps.stats.tests.test_sqlite_converter
+  apps.stats.tests.test_sqlite_values apps.stats.tests.test_sqlite_converter \
+  apps.stats.tests.test_sqlite_package
 ```
 
 Keep downloads outside the repository. Use only closed, static files, not

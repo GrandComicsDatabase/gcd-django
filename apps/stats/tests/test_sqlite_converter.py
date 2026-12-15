@@ -48,7 +48,7 @@ UNLOCK TABLES;
 """
 
 
-class ConverterTests(unittest.TestCase):
+class DumpTestCase(unittest.TestCase):
     """Use a private two-table test schema, never the live database."""
 
     def setUp(self):
@@ -63,10 +63,14 @@ class ConverterTests(unittest.TestCase):
             'd6b3b2dc133522bc177d34ec2025d0a1bcdb8e092851164e8fedbd554634a03e',
         }))
 
-    def write_dump(self, sql):
+    def write_dump(self, sql, member='2026-10-16.sql'):
         """Repackage the synthetic archive for each case."""
         with ZipFile(self.source, 'w') as archive:
-            archive.writestr('2026-10-16.sql', sql)
+            archive.writestr(member, sql)
+
+
+class ConverterTests(DumpTestCase):
+    """Exercise the standalone database builder."""
 
     def test_conversion(self):
         """Preserve source rows, keys, indexes and even existing orphans."""
