@@ -7,6 +7,7 @@ import sqlite3
 from contextlib import closing
 from datetime import datetime
 from decimal import Decimal
+from itertools import batched
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -38,35 +39,77 @@ def declarations():
     return ddl
 
 
-def _parameter(field, value):
-    if value is None and field.nullable:
-        return None
-    kind = field.mysql_type
-    if kind.startswith(('int', 'tinyint', 'smallint')):
-        if type(value) is int:
-            return value
-    elif kind.startswith(('varchar', 'longtext')):
-        if isinstance(value, str):
-            # These are actual characters, never SQL escape sequences.
-            return value.replace('\r\n', '\n').replace('\x1a', r'\Z')
-    elif kind == 'decimal(10,3)':
-        if isinstance(value, Decimal) and value.is_finite():
-            # Match the dump reader: let SQLite apply numeric affinity.
-            return format(value, 'f')
-    elif isinstance(value, datetime) and value.tzinfo is None:
-        if kind == 'datetime(6)':
-            return value.isoformat(' ', timespec='microseconds')
-        if kind == 'datetime' and not value.microsecond:
-            return value.isoformat(' ', timespec='seconds')
-    raise ValueError(f'Unexpected native value for {field.name} ({kind})')
+def _column_groups(columns):
+    """Classify the projection once, not on every value in every batch."""
+    integers, texts, dates, decimals = [], [], [], []
+    for index, field in enumerate(columns):
+        kind = field.mysql_type
+        if kind.startswith(('int', 'tinyint', 'smallint')):
+            integers.append((index, field))
+        elif kind.startswith(('varchar', 'longtext')):
+            texts.append((index, field))
+        elif kind in ('datetime', 'datetime(6)'):
+            precision = 'seconds' if kind == 'datetime' else 'microseconds'
+            dates.append((index, field, precision))
+        elif kind == 'decimal(10,3)':
+            decimals.append((index, field))
+        else:
+            raise ValueError(f'Unsupported type for {field.name}: {kind}')
+    return integers, texts, dates, decimals
 
 
-def _parameters(columns, rows):
+def _invalid(field):
+    raise ValueError(
+        f'Unexpected native value for {field.name} ({field.mysql_type})'
+    )
+
+
+def _parameters(rows, width, groups):
+    """Bind a bounded block, retaining native ints and unmodified text."""
+    integers, texts, dates, decimals = groups
+    params = []
     for row in rows:
-        yield tuple(
-            _parameter(field, value)
-            for field, value in zip(columns, row, strict=True)
-        )
+        if len(row) != width:
+            raise ValueError('Unexpected catalog row width')
+        offset = len(params)
+        params.extend(row)
+        for i, field in integers:
+            value = row[i]
+            if type(value) is not int and not (
+                value is None and field.nullable
+            ):
+                _invalid(field)
+        for i, field in texts:
+            value = row[i]
+            if value is None and field.nullable:
+                continue
+            if not isinstance(value, str):
+                _invalid(field)
+            # These are actual characters, never SQL escape sequences.
+            if '\r' in value or '\x1a' in value:
+                params[offset + i] = value.replace('\r\n', '\n').replace(
+                    '\x1a', r'\Z'
+                )
+        for i, field, precision in dates:
+            value = row[i]
+            if value is None and field.nullable:
+                continue
+            if (
+                not isinstance(value, datetime)
+                or value.tzinfo is not None
+                or (precision == 'seconds' and value.microsecond)
+            ):
+                _invalid(field)
+            params[offset + i] = value.isoformat(' ', timespec=precision)
+        for i, field in decimals:
+            value = row[i]
+            if value is None and field.nullable:
+                continue
+            if not isinstance(value, Decimal) or not value.is_finite():
+                _invalid(field)
+            # Match the dump reader: let SQLite apply numeric affinity.
+            params[offset + i] = format(value, 'f')
+    return params
 
 
 def _write(db, ddl, read):
@@ -75,17 +118,23 @@ def _write(db, ddl, read):
     db.execute('PRAGMA foreign_keys = OFF')
     db.execute('BEGIN')
     indexes = _create_tables(db, ddl)
-    columns = {table.name: table.columns for table in TABLES}
-    counts = dict.fromkeys(columns, 0)
+    plans = {
+        t.name: (len(t.columns), _column_groups(t.columns)) for t in TABLES
+    }
+    counts = dict.fromkeys(plans, 0)
+    limit = db.getlimit(sqlite3.SQLITE_LIMIT_VARIABLE_NUMBER)
 
     def send(name, rows):
-        fields = columns[name]
-        params = ','.join('?' * len(fields))
-        result = db.executemany(
-            f'INSERT INTO "{name}" VALUES ({params})',
-            _parameters(fields, rows),
-        )
-        counts[name] += result.rowcount
+        width, groups = plans[name]
+        row_sql = '(' + ','.join('?' * width) + ')'
+        # Limit statement size independently of the MySQL fetch size.
+        for block in batched(rows, min(25, limit // width)):
+            values = ','.join([row_sql] * len(block))
+            result = db.execute(
+                f'INSERT INTO "{name}" VALUES {values}',
+                _parameters(block, width, groups),
+            )
+            counts[name] += result.rowcount
 
     # read() owns and releases the source snapshot before returning.
     if read(send) != counts:
