@@ -230,3 +230,91 @@ def test_name_in_empty_credit_field_on_edit_scores(any_edit_story_rev,
 
     assert _imps_with(rev, field, 'Some Name') == \
         _imps_with(rev, field, '') + 1
+
+
+def _uncheck_no_box(story_revision, field):
+    """Uncheck the "No <field>" box of the revision and of its previous.
+
+    The sequence form refuses a "?" in a credit field whose "No" box is
+    checked (StoryRevisionForm.clean), and the test story starts with
+    "No Colors" and "No Editing" checked.
+    """
+    setattr(story_revision, 'no_%s' % field, False)
+    previous = story_revision.previous()
+    if previous:
+        setattr(previous, 'no_%s' % field, False)
+        previous.save()
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('field, credit_type', [('colors', 'script'),
+                                                ('editing', 'pencils')])
+def test_colors_or_editing_question_mark_next_to_other_type_no_score(
+        any_added_story_rev, field, credit_type):
+    """A "?" in Colors or Editing earns nothing next to another type.
+
+    The wiki page IMPs, item 2: a field whose only data says that the
+    value is not known gives no point, while a name gives 1.
+    """
+    rev = any_added_story_rev
+    _uncheck_no_box(rev, field)
+    _add_credit(rev, credit_type)
+
+    assert _imps_with(rev, field, '?') == \
+        _imps_with(rev, field, 'Some Name') - 1
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('field', ['colors', 'editing'])
+def test_colors_or_editing_question_mark_next_to_same_type_scores(
+        any_added_story_rev, field):
+    """A "?" in Colors or Editing next to a credit of its type scores."""
+    rev = any_added_story_rev
+    _uncheck_no_box(rev, field)
+    _add_credit(rev, field)
+
+    assert _imps_with(rev, field, '?') == _imps_with(rev, field, 'Some Name')
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('credit_changed', [False, True])
+@pytest.mark.parametrize('field', ['colors', 'editing'])
+def test_colors_or_editing_question_mark_on_edit_adds_nothing(
+        any_edit_story_rev, field, credit_changed):
+    """On an edit only a changed credit of its type gives a "?" an IMP."""
+    rev = any_edit_story_rev
+    _uncheck_no_box(rev, field)
+    credit_revision = _keep_credit(rev, field)
+    if credit_changed:
+        credit_revision.uncertain = True
+        credit_revision.save()
+
+    assert _imps_with(rev, field, '?') == _imps_with(rev, field, '')
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('field', ['colors', 'editing'])
+def test_colors_or_editing_question_mark_next_to_retyped_credit_scores(
+        any_edit_story_rev, field):
+    """A credit of Colors or Editing given another type is a change."""
+    rev = any_edit_story_rev
+    _uncheck_no_box(rev, field)
+    credit_revision = _keep_credit(rev, field)
+    credit_revision.credit_type = _credit_type(CREDIT_TYPES['script'],
+                                               'script')
+    credit_revision.save()
+
+    assert _imps_with(rev, field, '?') == _imps_with(rev, field, 'Some Name')
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('credit_type_id', [9, 13])
+def test_colors_question_mark_next_to_combined_credit_type_scores(
+        any_added_story_rev, credit_type_id):
+    """A combined type that includes colors gives a "?" in Colors an IMP."""
+    rev = any_added_story_rev
+    _uncheck_no_box(rev, 'colors')
+    _save_credit_form(rev, credit_type_id)
+
+    assert _imps_with(rev, 'colors', '?') == \
+        _imps_with(rev, 'colors', 'Some Artist')
