@@ -106,7 +106,7 @@ def _label(tree):
         'label At Number')
 
 
-def test_number_field_is_shown_with_the_next_number(workbench):
+def test_number_field_is_shown_with_the_next_number(workbench):  # noqa: F811
     """The number of the new sequence is a visible field, prefilled.
 
     Prompt, point 8: "precompilato con next_sequence_number ... oggi e'
@@ -123,7 +123,7 @@ def test_number_field_is_shown_with_the_next_number(workbench):
     assert field.attrs.get('value') == str(issue.next_sequence_number())
 
 
-def test_number_field_opens_the_decimal_keypad(workbench):
+def test_number_field_opens_the_decimal_keypad(workbench):  # noqa: F811
     """The field takes decimals on phones and has the width w-16.
 
     Final decision 4.1: inputmode="decimal", class w-16; the wiki page
@@ -137,7 +137,7 @@ def test_number_field_opens_the_decimal_keypad(workbench):
     assert 'w-16' in _classes(field)
 
 
-def test_number_field_has_the_label_at_number(workbench):
+def test_number_field_has_the_label_at_number(workbench):  # noqa: F811
     """A label "At Number", in title case, names the field.
 
     Prompt, point 8: the field "at number"; final decision 4.1: label
@@ -155,7 +155,8 @@ def test_number_field_has_the_label_at_number(workbench):
         'the label At Number is not tied to the field'
 
 
-def test_sentence_of_the_field_in_gray_without_text_size(workbench):
+def test_sentence_of_the_field_in_gray_without_text_size(
+        workbench):  # noqa: F811
     """The sentence of the prompt, word for word, in text-gray-600.
 
     Prompt, point 8: the text "(1.5 will go between 1 & 2; -1 will go
@@ -171,7 +172,8 @@ def test_sentence_of_the_field_in_gray_without_text_size(workbench):
                 if TEXT_SIZE.match(name)]
 
 
-def test_field_follows_the_add_buttons_and_comes_before_copy(workbench):
+def test_field_follows_the_add_buttons_and_comes_before_copy(
+        workbench):  # noqa: F811
     """Quick Add, Add Sequence & Edit, At Number, field, sentence, Copy.
 
     Prompt, point 8: "Sotto la tabella, in quest'ordine: + Quick Add
@@ -197,7 +199,7 @@ def test_field_follows_the_add_buttons_and_comes_before_copy(workbench):
 
 
 @pytest.fixture
-def four_sequences(workbench):
+def four_sequences(workbench):  # noqa: F811
     """An issue change with four comic stories numbered 0 to 3.
 
     No cover, so that the script keeps no row first by its type. The
