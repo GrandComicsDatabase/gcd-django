@@ -268,7 +268,11 @@ def test_colors_or_editing_question_mark_next_to_other_type_no_score(
 @pytest.mark.parametrize('field', ['colors', 'editing'])
 def test_colors_or_editing_question_mark_next_to_same_type_scores(
         any_added_story_rev, field):
-    """A "?" in Colors or Editing next to a credit of its type scores."""
+    """A "?" in Colors or Editing next to a credit of its type scores.
+
+    The wiki page IMPs, item 2: 1 point for any logical field changed;
+    the new creator credit of the type changes the field's logical field.
+    """
     rev = any_added_story_rev
     _uncheck_no_box(rev, field)
     _add_credit(rev, field)
@@ -281,7 +285,12 @@ def test_colors_or_editing_question_mark_next_to_same_type_scores(
 @pytest.mark.parametrize('field', ['colors', 'editing'])
 def test_colors_or_editing_question_mark_on_edit_adds_nothing(
         any_edit_story_rev, field, credit_changed):
-    """On an edit only a changed credit of its type gives a "?" an IMP."""
+    """On an edit only a changed credit of its type gives a "?" an IMP.
+
+    The wiki page IMPs, item 2: a field whose only data says that the
+    value is not known gives no point; a changed creator credit of the
+    type changes the logical field.
+    """
     rev = any_edit_story_rev
     _uncheck_no_box(rev, field)
     credit_revision = _keep_credit(rev, field)
@@ -296,7 +305,11 @@ def test_colors_or_editing_question_mark_on_edit_adds_nothing(
 @pytest.mark.parametrize('field', ['colors', 'editing'])
 def test_colors_or_editing_question_mark_next_to_retyped_credit_scores(
         any_edit_story_rev, field):
-    """A credit of Colors or Editing given another type is a change."""
+    """A credit of Colors or Editing given another type is a change.
+
+    The wiki page IMPs, item 2: 1 point for any logical field changed;
+    the credit leaving the type changes the field's logical field.
+    """
     rev = any_edit_story_rev
     _uncheck_no_box(rev, field)
     credit_revision = _keep_credit(rev, field)
@@ -311,7 +324,12 @@ def test_colors_or_editing_question_mark_next_to_retyped_credit_scores(
 @pytest.mark.parametrize('credit_type_id', [9, 13])
 def test_colors_question_mark_next_to_combined_credit_type_scores(
         any_added_story_rev, credit_type_id):
-    """A combined type that includes colors gives a "?" in Colors an IMP."""
+    """A combined type that includes colors gives a "?" in Colors an IMP.
+
+    The wiki page IMPs, item 2: 1 point for any logical field changed;
+    the combined credit is saved with a colors credit, which changes
+    the Colors logical field.
+    """
     rev = any_added_story_rev
     _uncheck_no_box(rev, 'colors')
     _save_credit_form(rev, credit_type_id)
