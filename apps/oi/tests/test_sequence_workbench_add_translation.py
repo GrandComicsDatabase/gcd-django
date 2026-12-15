@@ -29,7 +29,9 @@ variant with other cover artwork and no sequences.
 """
 
 import json
+from collections import Counter
 from types import SimpleNamespace
+from unittest import mock
 from urllib.parse import urlencode, urlparse
 
 import pytest
@@ -39,7 +41,8 @@ from django.db import transaction
 from django.test import RequestFactory
 from django.urls import resolve, reverse
 
-from apps.gcd.models import Story
+from apps.gcd.models import Issue, Story
+from apps.oi import states
 from apps.oi.models import CTYPES, IssueRevision, StoryRevision
 from apps.oi.sequence_workbench import (add_sequence, save_sequences,
                                         sequence_version)
@@ -673,3 +676,151 @@ def test_save_without_changes_writes_nothing(issue_change):
     assert response.status_code == 200
     assert list(StoryRevision.objects.filter(id__in=ids).order_by('id')
                 .values_list('id', 'modified')) == modified
+
+
+@needs_node
+@pytest.mark.parametrize('layout', [D, M], ids=['D', 'M'])
+def test_add_form_counts_only_the_rows_not_marked_to_delete(
+        issue_change, layout):
+    """A typed number is a place among the rows not marked to delete.
+
+    Final plan, sections 1, 3 (R3, R5) and 4: the place p is that of a
+    new row among the active rows of the issue, sent as p - 0.5;
+    maintainer rule D3 (deleted rows filtered out). On D and on M four
+    rows are active, shown at 0 to 3: "3" 2.5; "2.5" 2.5; "1.5" 1.5;
+    "9" 3.5 (after the last active row), for both buttons. On M, Add
+    Sequence & Edit with "2.5" puts the new row between the rows shown
+    at 2 and 3, at place 3 of the active rows.
+    """
+    _lay_out(issue_change, layout)
+    page = _rendered_page(issue_change.changeset, issue_change.user)
+    expected = {'3': 2.5, '2.5': 2.5, '1.5': 1.5, '9': 3.5}
+
+    sent = {(button, typed): _sent(_leave(page, issue_change.changeset,
+                                          button, typed))
+            for button in BUTTONS for typed in expected}
+    placed = (_undone(_add_and_edit_place, issue_change, page, '2.5')
+              if layout is M else 3)
+
+    assert sent == {(button, typed): [value] for button in BUTTONS
+                    for typed, value in expected.items()}
+    assert placed == 3
+
+
+@pytest.fixture
+def two_issues(issue_change):
+    """A change of two issues, each with its own add form.
+
+    The first issue, that of issue_change, is laid out as G (four
+    rows, saved 0, 1, 2 and 5); the second, another issue of the same
+    series, has two rows saved at 0 and 1. Returns issue_change and
+    the revision of the second issue.
+    """
+    change = issue_change
+    _lay_out(change, G)
+    first = Issue.objects.get(id=change.issue.issue_id)
+    other = Issue.objects.get(id=first.id)
+    other.pk = None
+    other.number = '%s2' % other.number
+    other.sort_code += 1
+    other.save()
+    # the approved revision a change of the issue starts from
+    approved = IssueRevision.objects.filter(
+        issue=first, changeset__state=states.APPROVED).order_by('id').last()
+    approved.pk = None
+    approved.issue = other
+    approved.save()
+    second = IssueRevision.clone(data_object=other,
+                                 changeset=change.changeset)
+    second.save()
+    for number in range(2):
+        row = StoryRevision.clone_revision(change.story, change.changeset,
+                                           second)
+        row.sequence_number = number
+        row.save()
+    change.changeset.change_type = CTYPES['two_issues']
+    change.changeset.save()
+    return change, second
+
+
+@needs_node
+def test_add_form_reads_the_rows_of_its_own_issue(two_issues):
+    """Each add form counts the rows of its own issue, not another's.
+
+    Final plan, section 4: p is the place of a new row appended to the
+    active rows of the form's issue. In a change of two issues the
+    default of each form: 3.5 on the first (four rows), 1.5 on the
+    second (two rows); "9" the same, after the last row of each.
+    """
+    change, second = two_issues
+    page = _rendered_page(change.changeset, change.user)
+    forms = {change.issue.id: 3.5, second.id: 1.5}
+
+    sent = {}
+    for issue_id in forms:
+        form = 'add-sequence-%d' % issue_id
+        buttons = {ADD_AND_EDIT: '#%s %s' % (form, ADD_AND_EDIT),
+                   COPY: '%s[form="%s"]' % (COPY, form)}
+        for name, button in buttons.items():
+            for typed in (None, '9'):
+                steps = [] if typed is None else [
+                    {'type': 'type', 'value': typed,
+                     'selector': '#%s %s' % (form, NUMBER_FIELD)}]
+                steps.append({'type': 'submit', 'selector': button})
+                save = (200, {'version': sequence_version(change.changeset),
+                              'allowed': {}})
+                result = _run_page(page, steps, replies={
+                    _save_url(change.changeset): save})
+                sent[(issue_id, name, typed)] = _sent(result)
+
+    assert sent == {(issue_id, name, typed): [value]
+                    for issue_id, value in forms.items()
+                    for name in BUTTONS for typed in (None, '9')}
+
+
+@needs_node
+@pytest.mark.parametrize('typed, texts', [
+    ('abc', {ADD_AND_EDIT: NOT_A_NUMBER, COPY: NOT_A_NUMBER}),
+    # add_story asks for a number only on its own route; the copy route
+    # reads the empty text as a number
+    ('', {ADD_AND_EDIT: NO_NUMBER, COPY: NOT_A_NUMBER})],
+    ids=['abc', 'empty'])
+def test_add_form_sends_text_as_typed(issue_change, typed, texts):
+    """Text or nothing in At Number goes to add_story as typed.
+
+    Final plan, section 4: text that is not a number, or none, goes as
+    typed, so that add_story answers with its own message for that
+    value (texts copied from apps/oi/views.py, add_story and
+    _get_initial_add_story_data), for both buttons.
+    """
+    _lay_out(issue_change, G)
+    page = _rendered_page(issue_change.changeset, issue_change.user)
+
+    found = {}
+    for button in BUTTONS:
+        result = _leave(page, issue_change.changeset, button, typed)
+        response = _undone(_open, issue_change, result)
+        found[button] = (_sent(result),
+                         texts[button] in _words(response.content.decode()))
+
+    assert found == {button: ([typed], True) for button in BUTTONS}
+
+
+def test_page_reads_the_next_number_once_per_add_form(two_issues):
+    """The page asks each issue for its next number once.
+
+    Final plan, section 4: next_sequence_number is read once around
+    the add form (each call costs about two queries), so the queries
+    of the page stay few and constant; speed rule D7 (every request
+    within 1 s on production). In a change of two issues, one call for
+    each issue.
+    """
+    change, second = two_issues
+    real = IssueRevision.next_sequence_number
+
+    with mock.patch.object(IssueRevision, 'next_sequence_number',
+                           autospec=True, side_effect=real) as spy:
+        _rendered_page(change.changeset, change.user)
+
+    assert Counter(call.args[0].id for call in spy.call_args_list) == \
+        Counter([change.issue.id, second.id])
