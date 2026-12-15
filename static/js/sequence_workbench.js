@@ -6,6 +6,14 @@ function numbered(rows) {
   return rows.map((row, index) => Object.assign(row, {sequence: index}));
 }
 
+/* The number of a typed text, a comma counting as the point, or null
+   for text that is not a number ("3.0" is 3). Used by placeSequence,
+   addedSequenceNumber and + Quick Add Sequence. */
+function readNumber(typed) {
+  const text = String(typed).trim().replace(',', '.');
+  return /^-?(\d+\.?\d*|\.\d+)$/.test(text) ? Number(text) : null;
+}
+
 /* The rows of an issue after the number typed in the field of one row.
    A whole number N puts the row at number N; a decimal or a negative
    puts it among the other rows by their numbers, as on the classic
@@ -14,9 +22,8 @@ function numbered(rows) {
    their order, each with its sequence number, and go back numbered from
    0. */
 function placeSequence(rows, row, typed) {
-  const text = String(typed).trim().replace(',', '.');
-  if (!/^-?(\d+\.?\d*|\.\d+)$/.test(text)) return numbered(rows);
-  const number = Number(text);
+  const number = readNumber(typed);
+  if (number === null) return numbered(rows);
   const others = rows.filter(other => other !== row);
   const after = others.findIndex(other => other.sequence > number);
   const at = Number.isInteger(number)
@@ -24,6 +31,27 @@ function placeSequence(rows, row, typed) {
     : after < 0 ? others.length : after;
   others.splice(at, 0, row);
   return numbered(others);
+}
+
+/* The value the add form sends to add_story as added_sequence_number
+   for the text typed in At Number. add_story reads a whole number as
+   itself (refused if a row holds it) and a decimal x as int(x + 1) for
+   x > 0, int(x) otherwise. The form leaves only after a save, which
+   numbers the rows from 0 in the order shown, so the place p that
+   placeSequence gives a new row appended to rows goes as p - 0.5 (read
+   as p); place 0 as -1, before the first row, a cover too; with no
+   rows -0.5 (read as 0, the cover's number). rows: the rows of the
+   form's issue not marked to delete, in their order. Text that is not
+   a number, or none, goes as typed, for the server's message. */
+function addedSequenceNumber(rows, typed) {
+  if (readNumber(typed) === null) return String(typed);
+  if (!rows.length) return -0.5;
+  // Copies, so that the rows of the page keep their numbers.
+  const added = {};
+  const placed = rows.map(row => ({sequence: row.sequence}));
+  const place = placeSequence(placed.concat(added), added, typed)
+    .indexOf(added);
+  return place === 0 ? -1 : place - 0.5;
 }
 
 // The rows after the up (step -1) or down (step 1) button of one row:
@@ -263,10 +291,11 @@ function withDeletedInPlace(rows, placed) {
     });
   }
   // The only way edits reach the server: one request with all rows, of which
-  // the server writes those that changed.
-  async function flush({keepalive = false} = {}) {
+  // the server writes those that changed. force: save also with no edit
+  // pending, as the add form does before it leaves.
+  async function flush({keepalive = false, force = false} = {}) {
     if (saving) await saving.catch(() => {});
-    if (!dirty) return;
+    if (!dirty && !force) return;
     saving = (async () => {
       for (const input of root.querySelectorAll('[data-field]')) {
         if (!input.checkValidity()) { input.reportValidity(); throw new Error('Correct the highlighted field before continuing.'); }
@@ -306,14 +335,36 @@ function withDeletedInPlace(rows, placed) {
   });
   // Back from a cancelled discard (page restored from the back/forward cache).
   window.addEventListener('pageshow', () => { discarding = false; });
-  // Server forms (delete, move, submit) see the saved sequences.
+  /* The add form of an issue (Add Sequence & Edit, Copy Sequences,
+     Copy Cover Sequence, Enter in At Number) gets in its hidden field
+     the value for add_story of the text in At Number, which has no
+     name; called on the pass that leaves, after the save. */
+  function setAddedNumber(form) {
+    const id = Number(form.getAttribute('id').slice('add-sequence-'.length));
+    const issue = state.issues.find(i => i.id === id);
+    const rows = issue ? issue.rows.filter(row => !row.deleted) : [];
+    form.querySelector('[name="added_sequence_number"]').value =
+      addedSequenceNumber(rows,
+        form.querySelector('[data-next-sequence]').value);
+  }
+  // Server forms (delete, move, submit) see the saved sequences. The add
+  // form saves also with nothing pending, so the numbers of add_story
+  // are the places shown, also with gaps in the saved numbers.
   let resubmitting = false;
   document.addEventListener('submit', async event => {
-    if (resubmitting || !(dirty || saving) || event.target.closest('[data-migrate-credits]')) return;
+    if (event.target.closest('[data-migrate-credits]')) return;
+    const addForm = (event.target.getAttribute('id') || '')
+      .startsWith('add-sequence-');
+    if (resubmitting) { if (addForm) setAddedNumber(event.target); return; }
+    if (!addForm && !(dirty || saving)) return;
     // Discarding needs no save; if it is cancelled, the draft is still here.
     if (event.submitter?.name === 'discard') { discarding = true; return; }
     event.preventDefault();
-    try { await flush(); resubmitting = true; event.target.requestSubmit(event.submitter); }
+    try {
+      await flush({force: addForm});
+      resubmitting = true;
+      event.target.requestSubmit(event.submitter);
+    }
     catch (_) { /* The error is shown; stay on the page. */ } finally { resubmitting = false; }
   }, true);
   // Links of this site leave only after the pending edits are saved, so the
@@ -342,12 +393,21 @@ function withDeletedInPlace(rows, placed) {
     const button = event.target.closest('[data-add-sequence], [data-duplicate-sequence]');
     if (!button || adding) return;
     closeMenus();
+    const section = button.closest('[data-issue]');
+    const at = section.querySelector('[data-next-sequence]');
+    const quick = !!at && button.hasAttribute('data-add-sequence');
+    // + Quick Add Sequence refuses what add_story refuses, in its words.
+    if (quick && readNumber(at.value) === null) {
+      message(at.value.trim()
+        ? 'Sequence number must be a number.'
+        : 'You must supply a sequence number for the new story.');
+      return;
+    }
     adding = true;
     try {
       await flush();
       message('');
       root.inert = true;
-      const section = button.closest('[data-issue]');
       const response = await postJSON(root.dataset.addUrl, {
         issue: Number(section.dataset.issue), version: state.version,
         duplicate: button.hasAttribute('data-duplicate-sequence')
@@ -364,8 +424,7 @@ function withDeletedInPlace(rows, placed) {
       state.version = result.version;
       state.issues.forEach(calculate);
       // + Quick Add Sequence puts the new row at the number of At Number.
-      const at = section.querySelector('[data-next-sequence]');
-      if (at && button.hasAttribute('data-add-sequence')) {
+      if (quick) {
         reorder(rowFor({id: result.row_id}).querySelector('[data-sequence]'),
           (rows, row) => placeSequence(rows, row, at.value));
       }
