@@ -34,12 +34,10 @@ function stepSequence(rows, row, step) {
 
 /* Whether the up (step -1) or down (step 1) button of a row works, used
    by calculate() to turn the buttons off. index is the place of the row
-   among the count rows not marked to delete; with cover the first of
-   them is the cover, which stays first: the cover cannot move up nor
-   down, and the row after it cannot go up. */
-function canStep(index, count, step, cover) {
-  if (cover && index === 0) return false;
-  return step < 0 ? index > (cover ? 1 : 0) : index < count - 1;
+   among the count rows not marked to delete: the first row cannot go up
+   and the last cannot go down; a cover moves like any other row. */
+function canStep(index, count, step) {
+  return step < 0 ? index > 0 : index < count - 1;
 }
 
 /* All rows of an issue after the rows not marked to delete took their
@@ -84,14 +82,15 @@ function withDeletedInPlace(rows, placed) {
   const rowFor = row => root.querySelector(`[data-row="${row.id}"]`);
 
   const coverType = state.coverType;
-  const reprintType = Number(Array.from(root.querySelectorAll('[data-field="type"] option')).find(o => o.textContent === 'cover reprint (on interior page)')?.value);
   function calculate(issue) {
     const section = sectionFor(issue);
     const active = issue.rows.filter(row => !row.deleted);
     const cover = active.find(row => Number(row.type) === coverType);
-    if (cover) issue.rows = [cover, ...issue.rows.filter(row => row !== cover)];
-    let sequence = cover ? 1 : 0, total = 0, physical = 1, unknown = false;
-    const wrap = cover && Number(cover.pages) >= 2;
+    let sequence = 0, total = 0, physical = 1, unknown = false;
+    // A cover of two or more pages wraps around the issue ([1, last])
+    // only when it is the first row not marked to delete; otherwise it
+    // takes its pages in the order shown, like any other row.
+    const wrap = cover && active[0] === cover && Number(cover.pages) >= 2;
     const body = section.querySelector('tbody');
     let previousElement = null;
     for (const row of issue.rows) {
@@ -100,15 +99,15 @@ function withDeletedInPlace(rows, placed) {
       if (expected !== element) body.insertBefore(element, expected);
       previousElement = element;
       if (row.deleted) { element.querySelector('[data-range]').textContent = 'Mark to delete'; continue; }
-      if (row !== cover && Number(row.type) === coverType && reprintType) row.type = reprintType;
-      row.sequence = row === cover ? 0 : sequence++;
+      // Numbers from 0 in the order shown, as the classic Reorder page
+      // gives them; a cover keeps its place and its type.
+      row.sequence = sequence++;
       element.querySelector('[data-sequence]').value = row.sequence;
-      // Up on the first row (or the one after the cover), both on the
-      // cover and down on the last one are off; row.sequence is the
-      // place among active rows.
+      // Up on the first row and down on the last one are off;
+      // row.sequence is the place among active rows.
       element.querySelectorAll('[data-step]').forEach(button => {
         button.disabled = !canStep(row.sequence, active.length,
-          Number(button.dataset.step), !!cover);
+          Number(button.dataset.step));
         button.classList.toggle('opacity-50', button.disabled);
       });
       const noFeature = state.noFeatureTypes.includes(Number(row.type));
@@ -506,17 +505,14 @@ function withDeletedInPlace(rows, placed) {
     if (row === destination || row.deleted || destination.deleted) return;
     issue.rows = issue.rows.filter(r => r !== row);
     issue.rows.splice(issue.rows.indexOf(destination) + (after ? 1 : 0), 0, row);
-    arrange(issue, row);
+    arrange(issue);
   }
-  // After a row of the issue moved: a cover that is no longer first
-  // becomes a cover reprint; numbers, ranges and the draft follow.
+  // After a row of the issue moved: numbers, ranges and the draft
+  // follow; every row, a cover too, keeps its type.
   // before: the rows before the move, when it may leave them as they
-  // were (the cover stays first); then no unsaved edit is made.
-  function arrange(issue, row, before) {
-    if (reprintType && Number(row.type) === coverType
-        && issue.rows.find(r => !r.deleted) !== row) {
-      row.type = reprintType;
-    }
+  // were (a number that keeps the row in its place); then no unsaved
+  // edit is made.
+  function arrange(issue, before) {
     calculate(issue);
     if (!before || issue.rows.some((r, i) => r !== before[i])) persist();
   }
@@ -529,7 +525,7 @@ function withDeletedInPlace(rows, placed) {
     const placed = row.deleted ? active : order(active, row);
     const before = issue.rows.slice();
     issue.rows = withDeletedInPlace(issue.rows, placed);
-    arrange(issue, row, before);
+    arrange(issue, before);
   }
   // A number typed in At Number is kept: calculate() leaves it.
   root.addEventListener('input', event => {
