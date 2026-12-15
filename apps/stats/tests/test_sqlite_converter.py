@@ -58,10 +58,10 @@ class ConverterTests(unittest.TestCase):
         self.source = Path(directory.name) / 'public.zip'
         self.target = Path(directory.name) / 'candidate.db'
         self.write_dump(DUMP)
-        self.enterContext(patch.object(
-            sqlite_export, 'SCHEMA_SHA256',
-            'd1b9c573a3169f507d4b728f00d3da710009c8d523b789616654cc53cc05f8c4'
-        ))
+        self.enterContext(patch.object(sqlite_export, 'SUPPORTED_SCHEMAS', {
+            'd1b9c573a3169f507d4b728f00d3da710009c8d523b789616654cc53cc05f8c4',
+            'd6b3b2dc133522bc177d34ec2025d0a1bcdb8e092851164e8fedbd554634a03e',
+        }))
 
     def write_dump(self, sql):
         """Repackage the synthetic archive for each case."""
@@ -91,6 +91,36 @@ class ConverterTests(unittest.TestCase):
         with closing(sqlite3.connect(self.target)) as db:
             with self.assertRaises(sqlite3.IntegrityError):
                 db.execute("INSERT INTO gcd_story(title) VALUES ('Astérix')")
+
+    def test_download_text(self):
+        """Store both download conventions together in the same field."""
+        self.write_dump(DUMP.replace('Astérix', r'Astérix\r\n\Z\rFin\r\n'))
+        sqlite_export.convert(self.source, self.target)
+        with open_dump(self.target) as db:
+            self.assertEqual(db.execute(
+                'SELECT title FROM gcd_story WHERE id = 1'
+            ).fetchone(), ('Astérix\n\\Z\rFin\n',))
+
+    def test_second_schema(self):
+        """Keep timestamp precision and composite key order in a new schema."""
+        timestamp = '2026-12-01 00:00:01.123456'
+        sql = DUMP.replace(
+            '  PRIMARY KEY (`id`),',
+            '  `modified` datetime(6) NOT NULL,\n'
+            '  PRIMARY KEY (`id`),\n'
+            '  KEY `updated` (`deleted`,`modified`,`id`),'
+        )
+        for ending in ('7.700,0)', 'NULL,0)', '1.000,1)'):
+            sql = sql.replace(ending, f"{ending[:-1]},'{timestamp}')")
+        self.write_dump(sql)
+        sqlite_export.convert(self.source, self.target)
+        with open_dump(self.target) as db:
+            self.assertEqual(db.execute(
+                'SELECT modified FROM gcd_story WHERE id = 1'
+            ).fetchone(), (timestamp,))
+            keys = db.execute('PRAGMA index_info(idx_gcd_story_updated)')
+            self.assertEqual([key[2] for key in keys],
+                             ['deleted', 'modified', 'id'])
 
     def test_fail_closed(self):
         """A bad input must never leave a partial result."""

@@ -13,11 +13,14 @@ from zipfile import BadZipFile, ZipFile
 
 from scripts.sqlite_values import rows
 
-# Public 2026-10-16 MySQL schema. Pin every table, ordered column declaration,
-# key and constraint before translating any DDL. Exclude data and counters.
-SCHEMA_SHA256 = (
-    '8ce2bffbcb6a964ac7072178314b4ae6f1186bb5f207dd6f140bd072d073c96b'
-)
+# Pin the public table set, ordered columns, keys and constraints before
+# translating any DDL. Exclude data and auto-increment counters.
+SUPPORTED_SCHEMAS = {
+    # 2026-10-16
+    '8ce2bffbcb6a964ac7072178314b4ae6f1186bb5f207dd6f140bd072d073c96b',
+    # 2026-12-01: Series Bond timestamps and new catalog indexes.
+    'fc423d797a0cbb64ba508262ea965621c4c8517984c20a81d7242681f36dee89',
+}
 LINE_LIMIT = 4 * 1024 * 1024
 CREATE = re.compile(rb'CREATE TABLE `(\w+)` \(')
 INSERT = re.compile(rb'INSERT INTO `(\w+)` VALUES ')
@@ -97,7 +100,8 @@ def _inspect(lines):
     if not complete or table:
         raise ValueError('Incomplete dump')
     normalized = json.dumps(tables, sort_keys=True, separators=(',', ':'))
-    if hashlib.sha256(normalized.encode()).hexdigest() != SCHEMA_SHA256:
+    digest = hashlib.sha256(normalized.encode()).hexdigest()
+    if digest not in SUPPORTED_SCHEMAS:
         raise ValueError('Unrecognized public schema; review before exporting')
     return tables
 

@@ -7,8 +7,9 @@ from functools import cache
 _STRING = r"'(?:[^'\\\r\n\0]++|\\.)*+'"
 _FIELD = r"(NULL|-?[0-9]++(?:\.[0-9]++)?|" + _STRING + ")"
 _ESCAPE = re.compile(r'\\(.)')
+# The SQLite download keeps MySQL's \Z escape as text, not ASCII SUB.
 _ESCAPES = {
-    "'": "'", '"': '"', '\\': '\\', '0': '\0', 'Z': '\x1a',
+    "'": "'", '"': '"', '\\': '\\', '0': '\0', 'Z': r'\Z',
     'b': '\b', 'n': '\n', 'r': '\r', 't': '\t',
 }
 
@@ -36,7 +37,10 @@ def _decode(field):
     if field[0] != "'":
         return field
     text = field[1:-1]
-    return _ESCAPE.sub(_unescape, text) if '\\' in text else text
+    if '\\' not in text:
+        return text
+    # Fold CRLF after decoding so literal backslashes stay literal.
+    return _ESCAPE.sub(_unescape, text).replace('\r\n', '\n')
 
 
 def rows(values: str, width: int):

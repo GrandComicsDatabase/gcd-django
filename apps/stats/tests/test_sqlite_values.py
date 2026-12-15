@@ -29,7 +29,28 @@ class ValuesTests(unittest.TestCase):
         """Decode escapes once, including an escaped literal backslash."""
         values = r"""(1,'\"\'\\','\n\r\Z\0\b\t','\\n\\0\\');"""
         self.assertEqual(list(rows(values, 4)), [
-            ('1', '"\'\\', '\n\r\x1a\0\b\t', '\\n\\0\\'),
+            ('1', '"\'\\', '\n\r\\Z\0\b\t', '\\n\\0\\'),
+        ])
+
+    def test_line_endings(self):
+        """Fold CRLF pairs only, not lone CR or literal escape sequences."""
+        values = (
+            r"(1,'a\r\n\r\nb\rc\nd'),(2,'\\r\\n'),(3,'\\r\n\r\\n'),"
+            r"(4,'\r\r\n'),(5,'\\\r\n');"
+        )
+        self.assertEqual(list(rows(values, 2)), [
+            ('1', 'a\n\nb\rc\nd'),
+            ('2', r'\r\n'),
+            ('3', '\\r\n\r\\n'),
+            ('4', '\r\n'),
+            ('5', '\\\n'),
+        ])
+
+    def test_backslash_z(self):
+        """Match the download without interpreting an escaped slash twice."""
+        values = r"(1,'\Z'),(2,'\\Z'),(3,'\\\Z');"
+        self.assertEqual(list(rows(values, 2)), [
+            ('1', r'\Z'), ('2', r'\Z'), ('3', r'\\Z'),
         ])
 
     def test_streaming(self):

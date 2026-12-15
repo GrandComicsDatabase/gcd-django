@@ -101,10 +101,10 @@ the database, temporary indexes and SQLite journal.
 python -m scripts.sqlite_export /path/to/public.zip /path/to/candidate.db
 ```
 
-The prototype supports the **October 16, 2026 public MySQL schema**. It
-expects a ZIP with one `.sql` member, MySQL 8 extended INSERTs, UTF-8,
-backslash escapes and lines no larger than 4 MiB. It is not a general SQL
-parser. It reads the ZIP twice without extracting it:
+The converter supports the October 16 and December 1, 2026 public MySQL
+schemas. It expects a ZIP with one `.sql` member, MySQL 8 extended INSERTs,
+UTF-8, backslash escapes and lines no larger than 4 MiB. It is not a general
+SQL parser. It reads the ZIP twice without extracting it:
 
 1. Check table boundaries and the SHA-256 of the reviewed table definitions.
    A schema change stops conversion. Review the changed declarations,
@@ -115,9 +115,15 @@ parser. It reads the ZIP twice without extracting it:
    `quick_check`, close it and link it into place without overwriting an
    existing file. A failed conversion leaves no partial file at that path.
 
-The October input and November SQLite download have matching schema, not
-matching data snapshots. Use October for a conversion check only. Neither
-that run nor a successful quick check proves export parity.
+To match the official SQLite download, the converter folds CRLF line
+endings to LF but preserves lone carriage returns. It stores the MySQL
+`\Z` escape as a literal backslash and Z, not the ASCII SUB character.
+The parity checks compare the stored text exactly, without normalization.
+
+Use the December 1 MySQL ZIP and December 1 SQLite download together for
+the comparison below. The October input and November SQLite download have
+matching schemas, not matching data. Neither a cross-date comparison nor
+a successful quick check proves export parity.
 
 ## Run the checks locally
 
