@@ -2,8 +2,9 @@
 
 A new exporter should produce a **standalone, read-only catalog** that an
 existing client can open without changes. Compare the extracted SQLite
-database, not the ZIP bytes. This is a test contract only. It does not run
-an exporter, connect to MySQL, or change downloads or publication.
+database, not the ZIP bytes. The offline converter below is independent of
+the download site. Neither it nor the checks connect to MySQL or publish
+files.
 
 Use the **same source snapshot** for the reference and the new export.
 A nearby date, a database that has since been migrated, or a fresh export
@@ -84,13 +85,48 @@ row-by-row equality must preserve **which** links are present, not just
 that total. Do not silently drop or repair rows to make a check pass.
 Any cleanup is a separate data decision.
 
-## Run locally
+## Build a local candidate
+
+Use **only a trusted, already filtered public MySQL download**. Never use
+a production backup or an arbitrary SQL file. The converter checks schema
+compatibility, not the provenance or completeness of the selected rows.
+It performs no redaction or second filtering pass. In particular, a global
+`deleted = 0` filter would drop creator signatures in the reference files.
+
+Run from the repository root with Python 3.13. Use a new path outside the
+repository on a local filesystem that supports hard links. Allow room for
+the database, temporary indexes and SQLite journal.
+
+```sh
+python -m scripts.sqlite_export /path/to/public.zip /path/to/candidate.db
+```
+
+The prototype supports the **October 16, 2026 public MySQL schema**. It
+expects a ZIP with one `.sql` member, MySQL 8 extended INSERTs, UTF-8,
+backslash escapes and lines no larger than 4 MiB. It is not a general SQL
+parser. It reads the ZIP twice without extracting it:
+
+1. Check table boundaries and the SHA-256 of the reviewed table definitions.
+   A schema change stops conversion. Review the changed declarations,
+   indexes, public selection and tests before accepting another schema.
+   Do not update the hash just to get past the check.
+2. Translate the approved schema, bind the row values as SQLite parameters
+   and create secondary indexes after loading. Check the new file with
+   `quick_check`, close it and link it into place without overwriting an
+   existing file. A failed conversion leaves no partial file at that path.
+
+The October input and November SQLite download have matching schema, not
+matching data snapshots. Use October for a conversion check only. Neither
+that run nor a successful quick check proves export parity.
+
+## Run the checks locally
 
 Use Python 3.13 from the repository root. The tests use the standard library
 and do not require Django setup. Start with small temporary fixtures:
 
 ```sh
-python -m unittest -v apps.stats.tests.test_sqlite_export
+python -m unittest -v apps.stats.tests.test_sqlite_export \
+  apps.stats.tests.test_sqlite_values apps.stats.tests.test_sqlite_converter
 ```
 
 Keep downloads outside the repository. Use only closed, static files, not
