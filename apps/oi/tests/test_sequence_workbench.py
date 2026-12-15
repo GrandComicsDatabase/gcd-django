@@ -13,7 +13,7 @@ from django.template.loader import render_to_string
 
 from apps.gcd.models import StoryType, CreditType
 from apps.oi import states
-from apps.oi.models import CTYPES, StoryRevision
+from apps.oi.models import CTYPES, IssueRevision, StoryRevision
 from apps.oi.sequence_workbench import (
     migrate_all_credits, save_sequences, sequence_snapshot, sequence_version,
     workbench_context,
@@ -746,3 +746,149 @@ def test_unedited_legacy_row_does_not_block_other_rows(workbench):
     assert response.status_code == 200, response.content
     story.refresh_from_db()
     assert story.title == 'Still saved'
+
+
+DUPLICATE = '>Duplicate Sequence</button>'
+
+
+def issue_counts(queries, changeset):
+    """The queries that count the issue revisions of the change."""
+    pattern = re.compile(
+        r'SELECT COUNT\(\*\).* FROM `%s` WHERE `%s`.`changeset_id` = %d$'
+        % ((IssueRevision._meta.db_table,) * 2 + (changeset.pk,)))
+    return [query['sql'] for query in queries.captured_queries
+            if pattern.match(query['sql'])]
+
+
+def edit_page(client, changeset):
+    """The edit page of the change and the queries that built it."""
+    from django.urls import reverse
+    with CaptureQueriesContext(connection) as queries:
+        response = client.get(reverse('edit', kwargs={'id': changeset.pk}))
+    assert response.status_code == 200
+    return response.content.decode(), queries
+
+
+def add_variant(issue):
+    """
+    Add a new variant of the issue to the change, a second issue, as
+    add_variant_to_issue_revision does: the change becomes a variant_add.
+    """
+    base = issue.issue
+    changeset = issue.changeset
+    changeset.change_type = CTYPES['variant_add']
+    changeset.save()
+    return IssueRevision.objects.create(
+        changeset=changeset, series=base.series, variant_of=base,
+        variant_name='Shiny', number=base.number,
+        indicia_publisher=base.indicia_publisher, no_title=True,
+        no_volume=True, no_isbn=True, no_rating=True, no_brand=True,
+        no_indicia_frequency=True, publication_date='February 1947',
+        key_date='1947-02-00', page_count=32)
+
+
+def test_edit_page_counts_the_issues_once_for_all_rows(workbench, client):
+    """
+    The Actions menu of each row offers Duplicate Sequence only in a change
+    of one issue. The page counts the issues of the change a fixed number
+    of times, the same with 2 and with 6 sequences, not once per row.
+    """
+    changeset, issue, story, user = workbench
+    client.force_login(user)
+    add_rows(story, changeset, issue, 1)
+    html, queries = edit_page(client, changeset)
+    assert html.count(DUPLICATE) == 2
+    two_rows = issue_counts(queries, changeset)
+    add_rows(story, changeset, issue, 4)
+    html, queries = edit_page(client, changeset)
+    assert html.count(DUPLICATE) == 6
+    assert issue_counts(queries, changeset) == two_rows
+
+
+def test_inline_migration_counts_the_issues_once_for_all_rows(workbench):
+    """
+    Migrating all credits from the table returns every row again, with
+    its Actions menu; the issues of the change are counted a fixed number
+    of times, the same with 2 and with 6 sequences.
+    """
+    changeset, issue, story, user = workbench
+
+    def migrate_rows():
+        request = json_post('/migrate/',
+                            {'version': sequence_version(changeset)})
+        request.user = user
+        with patch.object(StoryRevision, 'migrate_credits', autospec=True), \
+                patch.object(StoryRevision, 'migrate_feature',
+                             autospec=True), \
+                CaptureQueriesContext(connection) as queries:
+            response = migrate_all_credits(request, changeset.pk)
+        assert response.status_code == 200, response.content
+        rows = json.loads(response.content)['rows']
+        return rows, issue_counts(queries, changeset)
+
+    add_rows(story, changeset, issue, 1)
+    rows, two_rows = migrate_rows()
+    assert [DUPLICATE in row['html'] for row in rows] == [True] * 2
+    add_rows(story, changeset, issue, 4)
+    rows, six_rows = migrate_rows()
+    assert [DUPLICATE in row['html'] for row in rows] == [True] * 6
+    assert six_rows == two_rows
+
+
+def test_added_row_offers_duplicate_only_with_one_issue(workbench, client):
+    """
+    The row returned by Quick Add and by Duplicate Sequence has the same
+    Actions menu as the page: Duplicate Sequence in a change of one issue,
+    not once the change has a second issue (here a new variant).
+    """
+    changeset, issue, story, user = workbench
+    client.force_login(user)
+    for response in (add_request(changeset, issue, user),
+                     add_request(changeset, issue, user,
+                                 duplicate=story.pk)):
+        assert response.status_code == 200, response.content
+        assert DUPLICATE in json.loads(response.content)['row_html']
+    add_variant(issue)
+    html, _ = edit_page(client, changeset)
+    assert 'data-row="%d"' % story.pk in html
+    assert DUPLICATE not in html
+    for response in (add_request(changeset, issue, user),
+                     add_request(changeset, issue, user,
+                                 duplicate=story.pk)):
+        assert response.status_code == 200, response.content
+        assert DUPLICATE not in json.loads(response.content)['row_html']
+
+
+def type_options(html):
+    """The option names of each Type select of the sequence rows in html."""
+    return [re.findall(r'<option [^>]*>([^<]*)</option>', select)
+            for select in re.findall(r'<select data-field="type".*?</select>',
+                                     html, re.S)]
+
+
+def test_every_row_builder_lists_every_sequence_type(workbench, client):
+    """
+    Guard of row_context, which gives the rows their Type choices: on the
+    edit page, in the rows returned by a credit migration and in a Quick
+    Add row, the Type select of each row offers one option per StoryType.
+    """
+    changeset, issue, story, user = workbench
+    client.force_login(user)
+    add_rows(story, changeset, issue, 1)
+    html, _ = edit_page(client, changeset)
+    page = type_options(html)
+    request = json_post('/migrate/', {'version': sequence_version(changeset)})
+    request.user = user
+    with patch.object(StoryRevision, 'migrate_credits', autospec=True), \
+            patch.object(StoryRevision, 'migrate_feature', autospec=True):
+        response = migrate_all_credits(request, changeset.pk)
+    assert response.status_code == 200, response.content
+    migrated = [options for row in json.loads(response.content)['rows']
+                for options in type_options(row['html'])]
+    response = add_request(changeset, issue, user)
+    assert response.status_code == 200, response.content
+    added = type_options(json.loads(response.content)['row_html'])
+    assert (len(page), len(migrated), len(added)) == (2, 2, 1)
+    for options in page + migrated + added:
+        assert len(options) == StoryType.objects.count()
+        assert {'cover', 'comic story'} <= set(options)
