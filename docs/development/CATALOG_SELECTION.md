@@ -1,24 +1,44 @@
-# Catalog extraction: selection rehearsal
+# Catalog extraction: MySQL to SQLite rehearsal
 
-The independent [reader](../../scripts/catalog_export/reader.py) selects
-rows from one caller-owned snapshot and sends bounded batches to a
-private writer. It has no command-line database access, credentials,
-scheduler, network client or publication path. Do not connect it to the
-site. The existing [offline converter](SQLITE_EXPORT.md) and
-[delta experiment](SQLITE_DELTA.md) remain separate.
+The independent [extractor](../../scripts/catalog_export/__init__.py)
+streams a read-only snapshot of a **synthetic local MySQL database** into
+a private SQLite file. There is no intermediate SQL dump, site connection,
+scheduled job, ZIP publication or API route. The [offline converter](SQLITE_EXPORT.md)
+and [delta experiment](SQLITE_DELTA.md) remain separate.
 
 ## Run the local checks
 
-From the repository root with Python 3.13:
+From the repository root with Python 3.13, no services required:
 
 ```sh
-python -m unittest -v apps.stats.tests.test_catalog_reader
+python -m unittest -v apps.stats.tests.test_catalog_reader apps.stats.tests.test_catalog_sqlite
 ```
 
-These tests run the selection queries against synthetic in-memory SQLite
-tables with simulated MySQL metadata. They exercise mixed private and
-public data, including overlapping numeric IDs, not MySQL execution
-plans, native type conversion or live snapshot isolation.
+These tests cover selection with simulated metadata, native value
+conversion, schema validation and staging failures. For the **opt-in**
+integration suite, use a local Unix-socket Docker context with
+`mysql:8.0` already cached and Python with `mysqlclient` installed:
+
+```sh
+python -m unittest -v apps.stats.tests.catalog_mysql
+```
+
+The [lab](../../apps/stats/tests/catalog_mysql_lab.py) starts one new
+container with a temporary in-memory data directory, a random loopback
+port and disposable credentials. It never uses Compose, host data
+mounts, a settings file or an existing server. The fixture administrator
+creates the tables and synthetic rows. A separate account has only
+`SELECT` on the 79 mapped tables. The suite removes its own container
+and test outputs when it exits. No test database is left running.
+
+The [tests](../../apps/stats/tests/catalog_mysql.py) call
+`extract_sqlite(destination, **reader_options)` with a new private
+destination and the lab's restricted connection details. They check
+every expected row and storage type, including non-public exclusions.
+A second connection commits a Story edit after the first batch. Only
+the next export sees it. Other tests reject unrelated reads, writes,
+non-loopback hosts, a new source column and a private-only keyword.
+Interrupting either the source or the sink must leave no candidate.
 
 ## Selection contract
 
@@ -49,22 +69,36 @@ terms have unknown provenance. Review these and any source redactions
 before authorizing real data. Do not assume historical publication is
 proof of eligibility.
 
-## Reader boundary
+## Snapshot and output
 
-- The future adapter must supply a dedicated, restricted, read-only
-  consistent snapshot and an **unbuffered tuple cursor**. Calling
-  `fetchmany` on a buffered driver does not bound its memory. No
-  reconnects, per-table transactions or concurrent DDL. Check visibility
-  of the full mapped schema before relying on metadata.
-- Call `read_catalog(cursor, write_batch, batch_size=1000)`. Each call to
-  `write_batch(table_name, rows)` receives native values in projection
-  order, sorted by primary key. No dump-string unescaping. The returned
-  counts include empty tables. Abort the complete candidate on any error.
-- Validate native decimal, datetime, partial-date, escape and Unicode
-  handling separately. Close the source transaction before index creation,
-  compression, integrity checks and delta generation. The writer, snapshot
-  adapter and release gating are not implemented by these tests.
-- To change the projection, review the source DDL, support-script filters,
-  approved public fields and independent matched output first. Compare
-  every ordered field, type, key and rule. Update the CSV and its test pin
-  together. Never accept new columns by refreshing the checksum alone.
+1. The [adapter](../../scripts/catalog_export/mysql.py) requires
+   `127.0.0.1` and an explicit port. It uses one dedicated read-only
+   InnoDB transaction with a consistent snapshot at repeatable read.
+   Zero-row reads hold shared metadata locks before schema preflight;
+   ordinary edits may continue. Coordinate DDL separately. Do not run
+   migrations or change grants during extraction.
+2. The [reader](../../scripts/catalog_export/reader.py) uses an unbuffered
+   tuple cursor. Each batch contains at most 1,000 rows by default, in
+   primary-key order. The limit is rows, not bytes. Counts include empty
+   tables. Never resume or reconnect halfway through a snapshot.
+3. The [writer](../../scripts/catalog_export/sqlite.py) binds native
+   values. Keep numeric affinity by binding decimal text; retain six
+   fractional digits on `datetime(6)` and none on `datetime`. Leave
+   partial dates as text. Fold actual CRLF to LF and map U+001A to
+   literal `\Z`. Never interpret literal backslashes as SQL escapes.
+4. Close MySQL before building secondary indexes. Require matching
+   per-table counts and SQLite integrity. Preserve known orphan links
+   for review. Link the finished file without replacement in the same
+   private directory; reject existing files and SQLite sidecars.
+
+[schema.json](../../scripts/catalog_export/schema.json) contains only
+ordered table declarations from the reviewed December public MySQL
+archive, not table data. Its normalized SHA-256 must match the December
+schema pinned by the offline converter. Never execute source-provided
+DDL. To change either mapping, review the new public definitions, support
+script and independent expected output first. Compare every field, rule,
+key and index. Never accept new columns by refreshing a checksum alone.
+
+These checks do not authorize real source access or demonstrate
+production performance. A public dump has already lost excluded rows;
+it cannot stand in for the unfiltered input when testing selection.
