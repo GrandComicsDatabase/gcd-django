@@ -54,6 +54,9 @@ RQ_QUEUES['default'].update({  # noqa: F405
     'PASSWORD': None,
 })
 
+# Throttles key on the last X-Forwarded-For entry (one proxy).
+REST_FRAMEWORK['NUM_PROXIES'] = 1  # noqa: F405
+
 if USE_ELASTICSEARCH:
     if 'django_rq' not in INSTALLED_APPS:  # noqa: F405
         INSTALLED_APPS += ('django_rq',)  # noqa: F405
