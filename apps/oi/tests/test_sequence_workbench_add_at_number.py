@@ -44,6 +44,8 @@ from apps.oi.tests.test_sequence_workbench_add_buttons import (  # noqa: F401
 
 SENTENCE = '(1.5 will go between 1 & 2; -1 will go before 0)'
 FIELD_NAME = 'added_sequence_number'
+# the visible field of the number of the new sequence
+NUMBER_FIELD = '[data-next-sequence]'
 # the font size classes of Tailwind, which rule T3 forbids
 TEXT_SIZE = re.compile(r'^text-(xs|sm|base|lg|[2-9]?xl)$')
 
@@ -68,8 +70,8 @@ def _number_field(tree, changeset, issue):
     """The field of the add_story form that holds the new number."""
     form = _add_story_form(tree, changeset, issue)
     return _only(form.find_all(
-        lambda e: e.attrs.get('name') == FIELD_NAME),
-        'field %s in the form of add_story' % FIELD_NAME)
+        lambda e: 'data-next-sequence' in e.attrs),
+        'field %s in the form of add_story' % NUMBER_FIELD)
 
 
 def _is_shown(element):
@@ -310,8 +312,7 @@ def test_quick_add_puts_the_new_row_at_the_number_typed(four_sequences,
     page = _rendered_page(changeset, user)
     url, reply = _quick_add_reply(changeset, issue, user)
     steps = [
-        {'type': 'type', 'selector': '[name="%s"]' % FIELD_NAME,
-         'value': typed},
+        {'type': 'type', 'selector': NUMBER_FIELD, 'value': typed},
         {'type': 'click', 'selector': '[data-add-sequence]'},
     ]
 
@@ -333,7 +334,7 @@ def test_number_typed_is_not_rewritten_by_the_page(four_sequences):
     """
     changeset, issue, user, ids = four_sequences
     page = _rendered_page(changeset, user)
-    field = '[name="%s"]' % FIELD_NAME
+    field = NUMBER_FIELD
     move = {'type': 'type', 'value': '0',
             'selector': '[data-row="%d"] [data-sequence]' % ids[3]}
 

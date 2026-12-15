@@ -11,12 +11,18 @@
    - steps: what the user does, in order: {type: "type", selector,
      value} types value into a field (input, then change, then the
      field loses the focus); {type: "click", selector} clicks;
+     {type: "submit", selector} sends a form as a browser does, from
+     the button of selector (its submitter, which may stand outside
+     the form and name it with form=) or from the form itself;
    - report: the selectors whose value is printed at the end.
    Printed on stdout, as JSON: rows, the [data-row] ids of the first
    table with the value of their [data-sequence] field, in the order
    of the table; values, the value of each selector of report; error,
    the text of the page's error line; requests, the addresses and
-   bodies the script sent.
+   bodies the script sent; left, each form that left the page, with
+   its action, its method, the name and value of each control it
+   sends (as a browser does: the submitter among the buttons, checked
+   boxes only) and sent, the number of requests sent before it left.
 
    Run as: node sequence_workbench_page.js <path of the script>. */
 'use strict';
@@ -291,7 +297,8 @@ class Element {
   }
   checkValidity() { return true; }
   reportValidity() { return true; }
-  requestSubmit() { requests.push({url: this.action, body: 'submit'}); }
+  // As in a browser: a new submit event, with this submitter.
+  requestSubmit(submitter = null) { submitForm(this, submitter); }
   getBoundingClientRect() { return {top: 0, left: 0, width: 0, height: 0}; }
   scrollIntoView() {}
   get offsetHeight() { return 0; }
@@ -308,6 +315,41 @@ function build(node) {
 const page = new Element('#page');
 page.append(...input.page.map(build));
 const requests = [];
+const left = [];
+
+// Whether element is a button: it is sent only as the submitter.
+const isButton = element => element.localName === 'button'
+  || (element.localName === 'input'
+      && ['submit', 'image', 'button', 'reset'].includes(element.type));
+
+/* The name and value of each control that form sends, in the order of
+   the page, as a browser builds them: controls with a name, not
+   disabled, of the form (inside it or naming it with form=); among
+   the buttons only the submitter; check boxes and radios if checked.
+   */
+function formValues(form, submitter) {
+  return page.descendants()
+    .filter(e => ['input', 'select', 'textarea', 'button']
+      .includes(e.localName))
+    .filter(e => e.name && !e.disabled && e.form === form)
+    .filter(e => !isButton(e) || e === submitter)
+    .filter(e => !['checkbox', 'radio'].includes(e.type) || e.checked)
+    .map(e => [e.name, e.value]);
+}
+
+/* Sends form as a browser does: a submit event on the form, with its
+   submitter; if no listener prevents it, the form leaves the page,
+   recorded in left. */
+function submitForm(form, submitter) {
+  const event = dispatch(form, 'submit', {submitter});
+  if (!event.defaultPrevented) {
+    left.push({action: form.action,
+               method: (form.getAttribute('method') || 'GET')
+                 .toUpperCase(),
+               values: formValues(form, submitter),
+               sent: requests.length});
+  }
+}
 const documentListeners = [];
 const storage = new Map();
 globalThis.document = {
@@ -391,6 +433,10 @@ function one(selector) {
       element.blur();
     } else if (step.type === 'click') {
       dispatch(element, 'click');
+    } else if (step.type === 'submit') {
+      const form = element.localName === 'form' ? element : element.form;
+      if (!form) throw new Error('no form for ' + step.selector);
+      submitForm(form, element === form ? null : element);
     } else {
       throw new Error('step not understood: ' + step.type);
     }
@@ -405,6 +451,7 @@ function one(selector) {
       selector => [selector, one(selector).value])),
     error: (page.querySelector('[data-error]') || {}).textContent || '',
     requests,
+    left,
   }));
 })().catch(error => {
   console.error(error.stack || String(error));
