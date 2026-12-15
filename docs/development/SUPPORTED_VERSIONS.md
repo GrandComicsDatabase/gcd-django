@@ -47,7 +47,7 @@ platform-specific build dependencies.
 - Elasticsearch must remain within the 7.x dependency range already declared
   in `requirements.txt`.
 - Redis 7.4 is limited to the optional local search profile and the existing
-  `django-rq`/`haystack-rqueue` integration.
+  `django-rq` integration (`apps/gcd/search_signals.py`).
 - Patch updates must pass dependency installation, migrations, Django system
   checks, and the published smoke tests before they are accepted.
 - Minor and major upgrades require an explicit compatibility review.
