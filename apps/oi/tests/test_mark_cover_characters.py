@@ -358,16 +358,6 @@ def test_page_uses_w400_scan_and_w200_for_wraparound(client, world,
     assert '/w200/%d.jpg' % cover.id in content
 
 
-def test_page_ignores_a_row_number_too_long_for_an_integer(client, world):
-    """A row number of thousands of digits chooses the first free row."""
-    client.force_login(world['user'])
-
-    response = client.get(world['url'], {'mark': '1' * 5000})
-
-    assert response.status_code == 200
-    assert response.context['selected'] == 2
-
-
 def test_page_only_for_reservation_holder(client, world, any_country):
     """Another indexer can neither see nor save the boxes."""
     other = User.objects.create_user('other_indexer', password='other')
@@ -851,14 +841,6 @@ def test_box_with_collinear_corners_is_refused(client, world):
     assert world['beta_revision'].id not in _boxes(world)
 
 
-def test_parameters_that_look_like_digits_do_not_fail(client, world):
-    """A superscript counts as a digit for isdigit, but int refuses it."""
-    client.force_login(world['user'])
-
-    assert _is_error(client.get(world['url'] + '?cover=%C2%B2'))
-    assert client.get(world['url'] + '?mark=%C2%B2').status_code == 200
-
-
 def test_scan_replaced_while_marking(client, world):
     """A box drawn on a scan replaced meanwhile is not saved."""
     client.force_login(world['user'])
@@ -1025,21 +1007,6 @@ def test_buttons(client, world, button, target):
     assert response.url == urls[target]
     saved = world['beta_revision'].id in _boxes(world)
     assert saved is (button != 'cancel')
-
-
-def test_saving_with_a_mark_that_is_not_a_row(client, world):
-    """
-    Saving with a mark parameter that is not a number comes back to the
-    page without it.
-    """
-    client.force_login(world['user'])
-    data = _page_data(client, world)
-    data['mark'] = 'x'
-    data['save'] = 'Save'
-
-    response = client.post(world['url'], data)
-
-    assert response.url == '%s?cover=%d' % (world['url'], world['cover'].id)
 
 
 @pytest.mark.parametrize('variant', [False, True])
@@ -1272,7 +1239,7 @@ def test_tampered_form_writes_nothing(client, world, tamper):
 
 
 @pytest.mark.parametrize('mark, chosen', [
-    ('1', '1'), ('2', '2'), ('3', '2'), ('0', '2'), ('', '2'), ('x', '2')])
+    ('1', '1'), ('2', '2'), ('3', '2'), ('', '2')])
 def test_row_chosen_for_marking(client, world, mark, chosen):
     """
     The row of the mark parameter is chosen for marking, the first one

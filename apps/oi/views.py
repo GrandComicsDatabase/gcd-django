@@ -4540,7 +4540,7 @@ def mark_cover_characters(request, story_revision_id):
                 return HttpResponseRedirect(sequence_url)
             query = QueryDict(mutable=True)
             query['cover'] = str(cover.id)
-            if mark.isdecimal():
+            if mark:
                 query['mark'] = mark
             return HttpResponseRedirect('%s?%s' % (
               urlresolvers.reverse(
