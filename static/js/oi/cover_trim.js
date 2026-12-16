@@ -154,6 +154,10 @@
   /** Convex hull, Andrew's monotone chain; clockwise on screen (y down). */
   function hull(points) {
     const sorted = points.slice().sort((p, q) => p[0] - q[0] || p[1] - q[1]);
+    /**
+     * Adds p to the half hull o, first dropping the points of o that
+     * would not turn clockwise on screen before p; returns o.
+     */
     const chain = function (o, p) {
       while (o.length > 1 && cross(o.at(-2), o.at(-1), p) <= 0) o.pop();
       o.push(p);
@@ -238,7 +242,8 @@
    * normals whose outer end lies on the desk, desk(x, y), vote while at
    * least NORMALS / 10 do; with fewer, as when no normal of a side reaches
    * the desk, all vote. Near a tilted end of a-b the others lie inside the
-   * cover and would vote for a printed line.
+   * cover and would vote for a printed line. The line runs from a to b,
+   * so that its normal [-dy, dx] points into the cover, as turns needs.
    */
   function refineSide(image, a, b, reach, desk) {
     const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
@@ -252,7 +257,9 @@
       (outer ? points : others).push([x + s * normal[0], y + s * normal[1]]);
     }
     if (points.length < NORMALS / 10) points.push(...others);
-    return trimmedLine(points);
+    const line = trimmedLine(points);
+    const back = line.dx * (b[0] - a[0]) + line.dy * (b[1] - a[1]) < 0;
+    return back ? {...line, dx: -line.dx, dy: -line.dy} : line;
   }
 
   /**
@@ -329,7 +336,10 @@
    * block stands out of the cover's plane, so the outline turns at the
    * cover's corner; a band printed on the cover runs straight on with the
    * side, or bows with it far less. Both spans stay short of d, so a steep
-   * turn still lies within the reach of edge.
+   * turn still lies within the reach of edge. The normal [-dy, dx] of a
+   * line of refineSide points into the cover, so that edge takes its desk
+   * samples outside it; looked at from inside, a logo in the band would be
+   * taken for the outline turning.
    */
   function turns(image, line, c, d, factor) {
     const w = Math.hypot(d[0] - c[0], d[1] - c[1]), reach = Math.ceil(w) + 4;
@@ -350,8 +360,9 @@
    * paper along it, as the page block of a thick album beside the cover,
    * moves onto the band's inner ends when the outline turns past the band
    * on a side next to it. A band printed on the cover, the same on one
-   * side or all four, stays: the cover is never cut. A page block the
-   * camera sees straight on, with no turn, stays too.
+   * side or all four, stays, unless print inside it near a corner makes
+   * the outline seem to turn there. A page block the camera sees straight
+   * on, with no turn, stays too.
    */
   function leavePage(image, lines, corners, factor) {
     const side = (i) => Math.hypot(corners[(i + 1) % 4][0] - corners[i][0],
@@ -545,6 +556,10 @@
 
   /** The output as {rect, box} parts of <= STRIP rows and <= BOX read. */
   function tiles(job, width, height) {
+    /**
+     * Halves rect, across its width or else its height, until each part
+     * has at most STRIP rows and reads at most BOX pixels of the source.
+     */
     const split = function (rect) {
       const box = sourceBox(job, rect, width, height);
       const [x, y, w, h] = rect;

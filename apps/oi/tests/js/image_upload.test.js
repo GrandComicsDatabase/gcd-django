@@ -150,6 +150,23 @@ test('readSettings: a stored trim above 100 is removed', () => {
   assert.ok(seen.length >= 1, 'console.warn');
 });
 
+// Proves the stored Trim Edges is whole pixels written as the field
+// writes them: a fraction, a sign or a unit is removed with a warning.
+test('readSettings: a stored trim that is not whole pixels is removed',
+     () => {
+  const readSettings = exported('readSettings');
+  for (const text of ['1.5', '-3', '+3', '3px', ' 3']) {
+    const store = storage({[TRIM]: text});
+    let settings;
+    const seen = warnings(() => {
+      settings = readSettings(store);
+    });
+    assert.deepStrictEqual(settings, {quality: 'lossless', trim: 0}, text);
+    assert.strictEqual(store.map.has(TRIM), false, text);
+    assert.ok(seen.length >= 1, `console.warn for ${text}`);
+  }
+});
+
 /** A card whose Image Output fields hold quality and trim. */
 function card(quality, trim) {
   const fields = {'[data-upload=quality]': {value: quality},
