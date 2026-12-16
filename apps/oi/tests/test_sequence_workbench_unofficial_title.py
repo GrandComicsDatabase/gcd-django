@@ -859,3 +859,28 @@ def test_page_shows_the_stored_mark_of_a_draft_without_it(workbench):
     assert response.status_code == 200, response.content
     story.refresh_from_db()
     assert (story.title, story.title_inferred) == ('Edited Title', False)
+
+
+@pytest.mark.skipif(NODE is None, reason='the script runs in Node.js')
+def test_page_keeps_the_mark_that_a_draft_has(workbench):
+    """A draft with the mark taken off keeps it off when the page
+    restores it: the stored mark replaces only a mark that the draft does
+    not have. Save then stores the draft without the mark.
+    """
+    changeset, issue, story, user = workbench
+    story.title = 'Some Title'
+    story.title_inferred = True
+    story.save()
+    draft = page_state(changeset)
+    row, = [row for row in draft['issues'][0]['rows']
+            if row['id'] == story.pk]
+    row.update(title='Edited Title', title_inferred=False)
+    pressed, sent = open_the_page(changeset, {}, draft=draft)
+    assert pressed[story.pk] == 'false'
+    row, = [row for row in sent['issues'][0]['rows']
+            if row['id'] == story.pk]
+    assert (row['title'], row['title_inferred']) == ('Edited Title', False)
+    response = post(changeset, user, sent)
+    assert response.status_code == 200, response.content
+    story.refresh_from_db()
+    assert (story.title, story.title_inferred) == ('Edited Title', False)
