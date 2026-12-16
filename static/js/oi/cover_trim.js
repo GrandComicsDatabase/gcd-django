@@ -360,8 +360,9 @@
    * paper along it, as the page block of a thick album beside the cover,
    * moves onto the band's inner ends when the outline turns past the band
    * on a side next to it. A band printed on the cover, the same on one
-   * side or all four, stays: the cover is never cut. A page block the
-   * camera sees straight on, with no turn, stays too.
+   * side or all four, stays, unless print inside it near a corner makes
+   * the outline seem to turn there. A page block the camera sees straight
+   * on, with no turn, stays too.
    */
   function leavePage(image, lines, corners, factor) {
     const side = (i) => Math.hypot(corners[(i + 1) % 4][0] - corners[i][0],

@@ -546,6 +546,36 @@ for (const end of ['top', 'bottom']) {
   });
 }
 
+/**
+ * Whether (p, q) of framed lies on a page block wide px (30) beside the
+ * cover's side ('top', 'right', 'bottom' or 'left'), turning in by one px
+ * for each px away from the cover at the end where the side starts,
+ * clockwise.
+ */
+function blockBeside(side, p, q, wide = 30) {
+  const [out, along, half] = {top: [-400 - q, p, 300],
+                              right: [p - 300, q, 400],
+                              bottom: [q - 400, -p, 300],
+                              left: [-300 - p, -q, 400]}[side];
+  return out > 0 && out <= wide && along >= out - half && along <= half;
+}
+
+// Proves a page block is left out beside whichever side of the cover it
+// lies: the outline is looked at the same way on all four.
+for (const side of ['top', 'right', 'bottom', 'left']) {
+  test(`detect: a page block beside the ${side} side is left out`,
+       async () => {
+    const {quad, picture} = framed([200, 198, 190], (p, q) =>
+      blockBeside(side, p, q) && [246, 245, 240]);
+    const result = await T.detect(picture);
+    assert.ok(result.found, 'found');
+    const depth = cutDepth(result.corners, quad);
+    assert.ok(depth <= 1, `cover cut by ${depth.toFixed(1)} px`);
+    const error = cornerError(result.corners, quad);
+    assert.ok(error <= 3, `corners ${error.toFixed(1)} px off`);
+  });
+}
+
 // Proves a page block with a hand over a quarter of it is still left out:
 // most of the block's length shows paper.
 test('detect: a page block partly under a hand is left out', async () => {
