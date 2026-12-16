@@ -90,6 +90,6 @@ def test_award_page_shows_the_managed_content(client, managed_content):
 @pytest.mark.django_db
 def test_calendar_page_shows_the_calendar(client):
     """The calendar page shows the GCD's Google Calendar."""
-    page = _page(client, '/calendar/')
+    page = _page(client, '/calendar/?show=calendar')
     assert '<title> GCD :: Calendar </title>' in page
     assert CALENDAR in page
