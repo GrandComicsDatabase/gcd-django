@@ -206,7 +206,7 @@ function coverPage(stored) {
     closest: () => card,
     querySelector: () => hint,
   });
-  button.dataset.editorTitle = 'Trim or rotate the image';
+  button.dataset.editorTitle = 'Trim or Rotate the Image';
   document.querySelector = (s) =>
     (s === '[data-editor-title]' ? button : null);
 
