@@ -1,9 +1,15 @@
 """The privacy, award history and calendar pages, on the Tailwind base."""
 
 import copy
+import re
+from pathlib import Path
 
 import pytest
+from django.conf import settings
+from django.contrib.messages.storage.cookie import CookieStorage
 from django.urls import reverse
+
+from apps.gcd.views.search_haystack import SEARCH_DEFAULTS_COOKIE
 
 # The three pages, each a template shown as it is.
 PAGES = ('/privacy/', '/gcd_history_award/', '/calendar/')
@@ -19,6 +25,17 @@ BANNERS = ('managed_content/gcd/messages/special_banner.html',
 CALENDAR = ('<iframe src="https://www.google.com/calendar/embed?src=comics.org'
             '_v62prlv9dp79hbjt4du2unqmks%40group.calendar.google.com'
             '&ctz=GMT"')
+
+# The folder of the project, to read its templates and code.
+ROOT = Path(__file__).resolve().parents[3]
+
+# The outside hosts that pages of www, my and beta.comics.org load, as seen
+# in a browser (#991), and the service the server asks at registration.
+OUTSIDE_HOSTS = ('static.cloudflareinsights.com', 'www.paypal.com',
+                 'www.google.com/calendar', 'calendar.google.com',
+                 'www.google.com/recaptcha', 'www.gstatic.com',
+                 'usercheck.com', 'unpkg.com', 'cdn.jsdelivr.net',
+                 'cdnjs.cloudflare.com', 'stackpath.bootstrapcdn.com')
 
 
 def _page(client, url):
@@ -67,6 +84,76 @@ def test_privacy_page_keeps_its_texts_and_links(client):
     assert ('<a href="%s">profile page</a>' % reverse('default_profile')
             in page)
     assert '<a href="mailto:contact@comics.org">email us</a>' in page
+
+
+@pytest.mark.django_db
+def test_privacy_page_names_the_outside_services(client):
+    """
+    The privacy policy has a section on the outside services and names
+    each outside host that the pages load (#991).
+    """
+    page = _page(client, reverse('privacy'))
+    assert '<h3>Outside Services</h3>' in page
+    for host in OUTSIDE_HOSTS:
+        assert host in page, host
+
+
+@pytest.mark.django_db
+def test_privacy_page_names_the_cookies_of_the_site(client):
+    """
+    The privacy policy names each cookie of the site, with the names
+    taken from the settings and the code that set them.
+    """
+    page = _page(client, reverse('privacy'))
+    for name in (settings.SESSION_COOKIE_NAME, settings.CSRF_COOKIE_NAME,
+                 CookieStorage.cookie_name, SEARCH_DEFAULTS_COOKIE):
+        assert '<li>%s: ' % name in page, name
+
+
+@pytest.mark.django_db
+def test_privacy_page_names_every_outside_host_of_the_templates(client):
+    """
+    Every outside host that a template loads a file from (a src
+    attribute) is named on the privacy policy.
+    """
+    hosts = set()
+    for folder in (ROOT / 'templates', ROOT / 'apps'):
+        for path in folder.rglob('*.html'):
+            text = path.read_text(encoding='utf-8')
+            hosts.update(re.findall(r'src="https?://([^/"{]+)', text))
+    assert hosts
+    page = _page(client, reverse('privacy'))
+    for host in sorted(hosts):
+        assert host in page, (
+            'a template loads %s: name it on the privacy page' % host)
+
+
+@pytest.mark.django_db
+def test_privacy_page_names_every_cookie_the_code_sets(client):
+    """
+    Every cookie that the code of the apps sets with set_cookie is named
+    on the privacy policy.
+    """
+    cookies = set()
+    for path in (ROOT / 'apps').rglob('*.py'):
+        if 'tests' in path.parts or 'migrations' in path.parts:
+            continue
+        text = path.read_text(encoding='utf-8')
+        for argument in re.findall(r'\.set_cookie\(\s*([^,)\s]+)', text):
+            if argument[0] in '\'"':
+                cookies.add(argument.strip('\'"'))
+                continue
+            found = re.search(r'^%s = [\'"]([^\'"]+)[\'"]' % argument,
+                              text, re.M)
+            assert found, ('cannot read the cookie name %s in %s'
+                           % (argument, path))
+            cookies.add(found.group(1))
+    assert cookies
+    page = _page(client, reverse('privacy'))
+    for cookie in sorted(cookies):
+        assert '<li>%s: ' % cookie in page, (
+            'the code sets the cookie %s: name it on the privacy page'
+            % cookie)
 
 
 @pytest.mark.django_db
