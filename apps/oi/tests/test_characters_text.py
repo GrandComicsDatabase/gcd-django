@@ -326,6 +326,19 @@ def test_render_writes_the_uncertain_mark_after_a_space():
     assert read_as(parse('VILLAINS: Ann ?').units[0]) == 'Ann (villain) ?'
 
 
+@pytest.mark.parametrize('text, name', [
+  ('Kenny Who? ?', 'Kenny Who?'), ('? ?', '?'), ('Ann ? ?', 'Ann ?'),
+  ('? ? Ann', '? Ann')])
+def test_one_uncertain_mark_is_removed(text, name):
+    """Only one mark goes, so that a name that ends in "?", as the linked
+    name "Kenny Who?", keeps it, and render is read again the same."""
+    node = parse(text).units[0].node
+    again = parse(render(node)).units[0].node
+
+    assert (node.name, node.uncertain) == (name, True)
+    assert (again.name, again.uncertain) == (name, True)
+
+
 @pytest.mark.parametrize('text, scoped', [
   ('VILLAINS: Ann; Bob\nCarl', [True, True, True]),
   ('villains: Ann; Bob\n\nCarl', [True, True, False]),
