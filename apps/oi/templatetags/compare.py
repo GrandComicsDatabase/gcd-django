@@ -2,10 +2,12 @@ from django import template
 from django.db.models import Sum
 from diff_match_patch import diff_match_patch
 from django.conf import settings
+from django.urls import reverse
 from django.template.defaultfilters import yesno, linebreaksbr, urlize, \
                                            pluralize
 from django.utils.safestring import mark_safe
-from django.utils.html import conditional_escape as esc
+from django.utils.html import conditional_escape as esc, format_html, \
+                              format_html_join
 
 from stdnum import ean as stdean
 
@@ -413,7 +415,10 @@ def _compare_string_genre(revision):
     """
     genres = getattr(revision, "genre").lower()
     from_feature = ''
-    for feature in revision.feature_name.filter(deleted=False):
+    # .all() uses the feature names prefetched with the sequences
+    for feature in revision.feature_name.all():
+        if feature.deleted:
+            continue
         for genre in feature.feature.genre.split(';'):
             genre = genre.strip()
             if genre not in genres and genre not in from_feature:
@@ -845,8 +850,11 @@ def sequences_page(context, revision):
     The page of sequences of an issue revision asked for in the request,
     for gcd/bits/tw_pagination_bar.html.
     Comparing several hundred sequences at once does not fit in one request.
+    The many-to-many fields that the page compares are read for its own
+    sequences only.
     '''
-    sequences = revision.ordered_story_revisions()
+    sequences = revision.ordered_story_revisions().prefetch_related(
+      *StoryRevision.many_to_many_prefetches())
     paginator = ResponsePaginator(sequences,
                                   per_page=COMPARE_SEQUENCES_PER_PAGE)
     return paginator.paginate(context['request'])
@@ -858,6 +866,29 @@ def get_source_revisions(changeset, field):
     for revision in revisions:
         revision.compare_changes()
     return revisions
+
+
+@register.filter
+def possible_duplicates(revision):
+    '''
+    A box with the possible duplicates that an added object names: links
+    to the existing objects, then to the compare pages of the revisions
+    in the queue, with the state of their changeset. Nothing for an edit
+    or once the changeset has left the queue.
+    '''
+    if not revision.added or revision.changeset.state not in states.ACTIVE:
+        return ''
+    heading, existing, queued = revision.possible_duplicates()
+    links = [absolute_url(item) for item in existing] + [
+      '<a href="%s">%s, %s</a>' % (
+        reverse('compare', kwargs={'id': queued_revision.changeset_id}),
+        esc(queued_revision), queued_revision.changeset.display_state())
+      for queued_revision in queued]
+    if not links:
+        return ''
+    return mark_safe('<div class="edit"><h3>%s</h3>'
+                     '<ul class="list-disc ps-4"><li>%s</li></ul></div>'
+                     % (esc(heading), '</li><li>'.join(links)))
 
 
 @register.filter
@@ -889,3 +920,27 @@ def relation_source_is_in(value, relation_objs):
             if str(source.type) == str(value):
                 return True
     return False
+
+
+@register.simple_tag
+def objects_to_compare(revision):
+    '''
+    The objects that the type of the revision lists on its compare page,
+    each linked and followed by its note or else by its thumbnail.
+    '''
+    heading, rows = revision.objects_to_compare()
+    if not rows:
+        return ''
+    items = []
+    for data_object, name, image, note in rows:
+        if note:
+            shown = format_html(' [{}]', note)
+        elif image:
+            shown = format_html(' <img class="inline" src="{}" alt="{}">',
+                                image.thumbnail_url, name)
+        else:
+            shown = ''
+        items.append((absolute_url(data_object, descriptor=esc(name)), shown))
+    return format_html('<h3>{}:</h3>'
+                       '<ol class="object-page-numbered-list">{}</ol>',
+                       heading, format_html_join('', '<li>{}{}</li>', items))
