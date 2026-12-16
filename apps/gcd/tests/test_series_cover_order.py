@@ -120,3 +120,24 @@ def test_search_with_issue_terms_orders_by_all_covers(client, publisher):
 
     assert shown == [found_one, found_two]
     assert [series.scan_count for series in shown] == [3, 2]
+
+
+@pytest.mark.parametrize('sort', ['name', '-name', 'year_began',
+                                  '-year_began', 'issue_count',
+                                  '-issue_count'])
+def test_series_tied_on_the_other_sorts_follow_their_id(
+        client, publisher, sort):
+    """
+    The sorts by name, year and issues of the same list end on the id
+    too, so that series equal on every key of the sort keep one place in
+    the list (the maintainer's rule: orders are unique, #873).
+    """
+    tied = [_series(publisher, 'Same Series', ('', ['active'])).id
+            for _ in range(104)]
+    url = '/publisher/%d/' % publisher.id
+
+    pages = [[series.id for series in _order(
+                client, url, {'sort': sort, 'page': page})]
+             for page in (1, 2)]
+
+    assert pages == [tied[:100], tied[100:]]
