@@ -195,9 +195,8 @@ function coverPage(stored) {
                             '[data-upload=trim]': trim})[s],
   });
   const scanInput = element({files: []});
-  // The Image Output group is in the dialog, not in the card (the user,
-  // 2026-12-16: "metti Quality e Trim Edges dentro la finestra Trim the
-  // cover").
+  // The Image Output group, Quality and Trim Edges, is in the Trim the
+  // cover dialog beside the image it acts on, not in the card.
   const card = element({
     querySelector: (s) => ({'input[type=file]': scanInput})[s] || null,
   });
@@ -501,10 +500,9 @@ test('editor: Trim during a corner drag keeps the file', async () => {
   assert.deepStrictEqual(pageErrors, []);
 });
 
-// Proves the user's request of 2026-12-16: a corner clicked with the mouse
-// then moves with the arrow keys, with no Tab first, and the loupe shows
-// while it moves, so the corner can be centred in it; the dialog's hint
-// says so.
+// Proves a corner clicked with the mouse then moves with the arrow keys,
+// with no Tab first, and the loupe shows while it moves, so the corner can
+// be centred in it; the dialog's hint says so.
 test('editor: a clicked corner moves with the arrows, loupe shown',
      async () => {
        const page = coverPage();
