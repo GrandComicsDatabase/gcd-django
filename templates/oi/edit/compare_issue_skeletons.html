@@ -68,7 +68,7 @@ Highlighted fields represent <span class="added p-1">added</span> data.
 <h3>Current issues</h3>
 {% with revision.series as series %}
 {% with '[&>a]:px-2' as issue_status_width %}
-{% include "gcd/bits/status_tables.html" %}
+{% include "gcd/bits/status_tables.html" with index_status_issues=series.active_base_issues %}
 {% endwith %}
 {% endwith %}
 
