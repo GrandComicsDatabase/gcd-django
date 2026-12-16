@@ -1,6 +1,154 @@
 // Image upload card (templates/oi/bits/image_upload_card.html): preview of
 // the selected or dropped image, with its dimensions and, where the card
-// sets a minimum size, a warning below it.
+// sets a minimum size, a warning below it. On the cover pages its Image
+// Output group (Quality, Trim Edges) says what the image editor uploads;
+// the choice is kept in the browser's localStorage, never sent.
+
+// The values of Quality, the default first; and the localStorage keys.
+const COVER_QUALITIES = ['lossless', '95', '90', '80', '70'];
+const COVER_KEYS = {quality: 'gcd.cover.quality', trim: 'gcd.cover.trim'};
+const COVER_DEFAULTS = {quality: 'lossless', trim: 0};
+
+/**
+ * Returns how the editor encodes the image for a value of Quality:
+ * Lossless is PNG, the only lossless format every browser writes; the
+ * percentages are JPEG at that quality.
+ * @param {string} value one of COVER_QUALITIES
+ * @returns {{type: string, quality: (number|undefined), extension: string}}
+ */
+function coverOutput(value) {
+  'use strict';
+  if (value === 'lossless') {
+    return {type: 'image/png', quality: undefined, extension: '.png'};
+  }
+  if (!COVER_QUALITIES.includes(value)) {
+    throw new Error('image_upload: no Quality ' + value);
+  }
+  return {type: 'image/jpeg', quality: Number(value) / 100,
+          extension: '.jpg'};
+}
+
+/**
+ * Returns the text of Trim Edges as whole pixels from 0 to 100; 0 when
+ * it is not a number.
+ * @param {string} text
+ * @returns {number}
+ */
+function trimPixels(text) {
+  'use strict';
+  const pixels = Math.round(Number(text));
+  return Number.isFinite(pixels) ? Math.min(100, Math.max(0, pixels)) : 0;
+}
+
+/**
+ * Returns the remembered {quality, trim}, the defaults where nothing is
+ * kept. A kept value that is not allowed is removed, with a warning; a
+ * storage that cannot be read gives the defaults, with a warning.
+ * @param {Storage} storage the browser's localStorage
+ * @returns {{quality: string, trim: number}}
+ */
+function readSettings(storage) {
+  'use strict';
+  const settings = Object.assign({}, COVER_DEFAULTS);
+  try {
+    const quality = storage.getItem(COVER_KEYS.quality);
+    const trim = storage.getItem(COVER_KEYS.trim);
+    if (COVER_QUALITIES.includes(quality)) {
+      settings.quality = quality;
+    } else if (quality !== null) {
+      console.warn('Image upload: Quality not allowed, removed:', quality);
+      storage.removeItem(COVER_KEYS.quality);
+    }
+    if (/^\d+$/.test(trim) && Number(trim) <= 100) {
+      settings.trim = Number(trim);
+    } else if (trim !== null) {
+      console.warn('Image upload: Trim Edges not allowed, removed:', trim);
+      storage.removeItem(COVER_KEYS.trim);
+    }
+  } catch (error) {
+    console.warn('Image upload: the output settings are not kept:', error);
+    return Object.assign({}, COVER_DEFAULTS);
+  }
+  return settings;
+}
+
+/**
+ * Keeps a value that is not the default and removes the key of a default
+ * one, so that choosing Lossless and 0 leaves nothing in the storage.
+ * @param {Storage} storage the browser's localStorage
+ * @param {{quality: string, trim: number}} settings
+ */
+function saveSettings(storage, settings) {
+  'use strict';
+  try {
+    Object.keys(COVER_KEYS).forEach(function (name) {
+      if (settings[name] === COVER_DEFAULTS[name]) {
+        storage.removeItem(COVER_KEYS[name]);
+      } else {
+        storage.setItem(COVER_KEYS[name], String(settings[name]));
+      }
+    });
+  } catch (error) {
+    console.warn('Image upload: the output settings are not kept:', error);
+  }
+}
+
+/**
+ * Returns what the card's Image Output group asks of an encoder now:
+ * the type, quality and extension of coverOutput and the trim in pixels.
+ * @param {HTMLElement} card the element with data-image-upload
+ * @returns {{type: string, quality: (number|undefined), extension: string,
+ *            trim: number}}
+ */
+function uploadSettings(card) {
+  'use strict';
+  const quality = card.querySelector('[data-upload=quality]');
+  const trim = card.querySelector('[data-upload=trim]');
+  return Object.assign(coverOutput(quality.value),
+                       {trim: trimPixels(trim.value)});
+}
+
+/**
+ * Puts the remembered choice in the fields of the Image Output group and
+ * keeps every new one; Trim Edges shows the value as it is read, and
+ * Enter there confirms it, never submitting the form.
+ * @param {HTMLElement} group the element with data-upload=settings
+ */
+function setupUploadSettings(group) {
+  'use strict';
+  const quality = group.querySelector('[data-upload=quality]');
+  const trim = group.querySelector('[data-upload=trim]');
+  let storage = null;
+  try {
+    storage = window.localStorage;
+  } catch (error) {
+    console.warn('Image upload: the output settings are not kept:', error);
+  }
+  if (storage) {
+    const saved = readSettings(storage);
+    quality.value = saved.quality;
+    trim.value = saved.trim;
+  }
+  /** Shows Trim Edges as it is read and keeps the choice. */
+  function changed() {
+    trim.value = trimPixels(trim.value);
+    if (storage) {
+      saveSettings(storage, {quality: quality.value,
+                             trim: Number(trim.value)});
+    }
+  }
+  quality.addEventListener('change', changed);
+  trim.addEventListener('change', changed);
+  // Enter only confirms the value: its default would submit the form
+  // before the editor's Trim has cut the scan.
+  trim.addEventListener('keydown', function (event) {
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      changed();
+    }
+  });
+}
+
 /**
  * Wires one upload card.
  * @param {HTMLElement} card the element with data-image-upload
@@ -31,6 +179,11 @@ function setupImageUpload(card) {
   const minShortSide = Number(card.dataset.minShortSide);
   let scanUrl = null;
   let shownFile = null;
+  // Only on the cover pages, under BETA; the image editor shows it.
+  const settings = card.querySelector('[data-upload=settings]');
+  if (settings) {
+    setupUploadSettings(settings);
+  }
 
   /**
    * Returns the class names listed in a data attribute of the element.
@@ -183,3 +336,9 @@ function setupImageUpload(card) {
 document.addEventListener('DOMContentLoaded', function () {
   document.querySelectorAll('[data-image-upload]').forEach(setupImageUpload);
 });
+
+// The pure functions, for the tests of apps/oi/tests/js under Node.
+if (typeof module !== 'undefined') {
+  module.exports = {coverOutput, trimPixels, readSettings, saveSettings,
+                    uploadSettings};
+}

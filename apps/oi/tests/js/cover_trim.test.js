@@ -216,7 +216,8 @@ async function detected(picture, truth) {
   return cornerError(result.corners, truth);
 }
 
-// Proves the cover edge wins over the white page edge beside it.
+// Proves a white page edge beside the cover is kept, not the cover cut:
+// the cover's outline inside the corners, the strip at most its width.
 test('detect: a turned scan with a white strip beside the cover', async () => {
   const t = 8 * Math.PI / 180, [c, s] = [Math.cos(t), Math.sin(t)];
   const turn = (x, y) => [512 + x * c - y * s, 640 + x * s + y * c];
@@ -226,7 +227,10 @@ test('detect: a turned scan with a white strip beside the cover', async () => {
     .map(([x, y]) => turn(x, y));
   const picture = scene(1024, 1280, quad, () => [180, 182, 178],
                         (x, y) => inside(strip, x, y) && [250, 250, 250]);
-  assert.ok(await detected(picture, quad) < 0.005 * Math.hypot(1024, 1280));
+  const result = await T.detect(picture);
+  assert.ok(result.found, 'found');
+  assert.ok(cutDepth(result.corners, quad) <= 1);
+  assert.ok(cornerError(result.corners, quad) <= 8 + 1);
 });
 
 // Proves a thin shadow does not pull the corners off the cover.
@@ -260,22 +264,19 @@ test('detect: a thumb and a narrow gap at the frame', async () => {
   assert.ok(await detected(picture, quad) < 0.005 * Math.hypot(1024, 1280));
 });
 
-// Proves Auto Trim leaves the background out: on a dark table each found
-// side lies a little inside the cover's edge, by about EDGE of its longer
-// side, and no further.
-test('detect: the corners lie just inside the cover', async () => {
+// Proves the corners lie on the cover's edge: no fixed inset, since the
+// user's Trim Edges (default 0 px) cuts the edges at render.
+test('detect: the corners lie on the cover\'s edge', async () => {
   const quad = [[180, 200], [830, 230], [800, 1110], [150, 1080]];
   const picture = scene(1024, 1280, quad, () => [35, 35, 40]);
   const result = await T.detect(picture);
   assert.ok(result.found, 'found');
-  const longer = Math.hypot(830 - 180, 230 - 200);
   // distance of each found corner from the two cover sides through it
   const depths = result.corners.flatMap((p, i) => [i, (i + 3) % 4].map(
     (k, j, sides, a = quad[k], b = quad[(k + 1) % 4]) =>
       ((b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0])) /
       Math.hypot(b[0] - a[0], b[1] - a[1])));
-  assert.ok(Math.min(...depths) > 0.5, depths.join(' '));
-  assert.ok(Math.max(...depths) < 0.003 * longer + 1, depths.join(' '));
+  assert.ok(Math.max(...depths.map(Math.abs)) < 1, depths.join(' '));
 });
 
 /** A cropped cover turned by degrees on white, touching all four sides. */
@@ -297,6 +298,144 @@ test('detect: a turned cover touching each side with a corner', async () => {
   const six = turned(6);
   assert.ok(await detected(six.picture, six.quad) < 0.005 * six.diagonal);
   assert.strictEqual((await T.detect(turned(2).picture)).found, false);
+});
+
+/**
+ * A w x h cover lying turned by degrees in the middle of a size desk, as
+ * on a phone photo: a pale band along its top with a dark line 12 px
+ * inside the edge (a masthead's outline); page (px, 0 for none) is a page
+ * block beside its right side whose top edge drops drop px outward.
+ */
+function lying(size, w, h, degrees, page, drop = 30) {
+  const t = degrees * Math.PI / 180, [c, s] = [Math.cos(t), Math.sin(t)];
+  const turn = ([x, y]) =>
+    [size[0] / 2 + x * c - y * s, size[1] / 2 + x * s + y * c];
+  const [u, v] = [w / 2, h / 2];
+  const box = (top, low) => [[-u, top], [u, top], [u, low], [-u, low]];
+  const [quad, band, line] = [box(-v, v), box(-v, 60 - v),
+                              box(12 - v, 16 - v)].map((q) => q.map(turn));
+  const block = [[u, -v], [u + page, drop - v], [u + page, v + 10], [u, v]]
+    .map(turn);
+  const picture = scene(size[0], size[1], quad, () => [200, 198, 190],
+                        (x, y) => inside(line, x, y) ? [20, 20, 20] :
+                          inside(band, x, y) ? [235, 215, 120] :
+                          page > 0 && inside(block, x, y) && [246, 245, 240]);
+  return {quad, picture};
+}
+
+/** Depth in px of the point of quad's outline deepest outside found. */
+function cutDepth(found, quad) {
+  let depth = 0;
+  quad.forEach((a, i, q, b = q[(i + 1) % 4]) => {
+    for (let k = 0; k <= 40; k++) {
+      const p = [0, 1].map((n) => a[n] + k / 40 * (b[n] - a[n]));
+      depth = Math.max(depth, ...found.map((e, j, f, g = f[(j + 1) % 4]) =>
+        ((g[1] - e[1]) * (p[0] - e[0]) - (g[0] - e[0]) * (p[1] - e[1])) /
+        Math.hypot(g[0] - e[0], g[1] - e[1])));
+    }
+  });
+  return depth;
+}
+
+// Proves a side whose edge is unclear keeps desk or page, never cuts the
+// cover: a pale page block beside it, its top edge in perspective, and a
+// dark line along the top inside a band close to the desk's colour.
+test('detect: a page edge and a dark line along the top do not cut the ' +
+     'cover', async () => {
+  const {quad, picture} = lying([1300, 1400], 600, 800, -38, 30);
+  const result = await T.detect(picture);
+  assert.ok(result.found, 'found');
+  const depth = cutDepth(result.corners, quad);
+  assert.ok(depth <= 1, `cover cut by ${depth.toFixed(1)} px`);
+  // at most the page block kept: 30 px wide, its corner 30 px lower
+  assert.ok(cornerError(result.corners, quad) <= 34);
+});
+
+// Proves a cover lying turned by more than 15 degrees is proposed upright:
+// the corners start at its own top left, not at the photo's.
+test('detect: a cover lying turned by 50 degrees starts at its top left',
+     async () => {
+  const {quad, picture} = lying([1400, 1400], 600, 800, -50, 0);
+  const result = await T.detect(picture);
+  assert.ok(result.found, 'found');
+  const start = Math.hypot(result.corners[0][0] - quad[0][0],
+                           result.corners[0][1] - quad[0][1]);
+  assert.ok(start <= 2, `first corner ${result.corners[0]}`);
+  const {size} = T.plan(result.corners, 0, 1400, 1400);
+  assert.ok(size.height > size.width, `${size.width} x ${size.height}`);
+});
+
+// Proves a landscape cover, a wraparound, photographed within 15 degrees
+// keeps the photo's order and stays landscape.
+test('detect: a landscape cover turned 10 degrees stays landscape',
+     async () => {
+  const {quad, picture} = lying([1400, 1400], 800, 600, 10, 0);
+  const result = await T.detect(picture);
+  assert.ok(result.found, 'found');
+  const away = quad.map((p) => Math.hypot(p[0] - result.corners[0][0],
+                                          p[1] - result.corners[0][1]));
+  assert.strictEqual(away.indexOf(Math.min(...away)), 0, `${away}`);
+  const {size} = T.plan(result.corners, 0, 1400, 1400);
+  assert.ok(size.width > size.height, `${size.width} x ${size.height}`);
+});
+
+// Proves a page block twice as wide, its top edge in stronger perspective,
+// is kept and the cover not cut.
+test('detect: a wide page block beside a turned cover does not cut it',
+     async () => {
+  const {quad, picture} = lying([1300, 1400], 600, 800, -20, 60, 90);
+  const result = await T.detect(picture);
+  assert.ok(result.found, 'found');
+  const depth = cutDepth(result.corners, quad);
+  assert.ok(depth <= 1, `cover cut by ${depth.toFixed(1)} px`);
+});
+
+// Proves a few normals that see the desk are enough to place a side: a
+// page block as wide as a thick volume's tilts the start line so far into
+// the cover that only a few of its normals reach the desk.
+test('detect: a page block as wide as a thick volume\'s does not cut the ' +
+     'cover', async () => {
+  const {quad, picture} = lying([1300, 1400], 600, 800, -20, 90, 90);
+  const result = await T.detect(picture);
+  assert.ok(result.found, 'found');
+  const depth = cutDepth(result.corners, quad);
+  assert.ok(depth <= 1, `cover cut by ${depth.toFixed(1)} px`);
+});
+
+// Proves a side with no normal reaching the desk still gets its edge: a
+// dark object lying close beside it keeps the gap, the cover is not cut.
+test('detect: a dark object close beside a side keeps the gap, not the ' +
+     'cover cut', async () => {
+  const t = -20 * Math.PI / 180, [c, s] = [Math.cos(t), Math.sin(t)];
+  const turn = ([x, y]) => [650 + x * c - y * s, 700 + x * s + y * c];
+  const quad = [[-300, -400], [300, -400], [300, 400], [-300, 400]]
+    .map(turn);
+  const object = [[308, -440], [368, -440], [368, 440], [308, 440]]
+    .map(turn);
+  const picture = scene(1300, 1400, quad, () => [200, 198, 190],
+                        (x, y) => inside(object, x, y) && [40, 35, 30]);
+  const result = await T.detect(picture);
+  assert.ok(result.found, 'found');
+  assert.ok(cutDepth(result.corners, quad) <= 1);
+  assert.ok(cornerError(result.corners, quad) <= 8 + 1);
+});
+
+// Proves the upright rule leaves a portrait cover alone and turns one
+// lying past 15 degrees sideways: at 30 degrees it already starts at its
+// top left; at 70 degrees its first side tilts 20 degrees.
+test('detect: a portrait cover turned 30 or 70 degrees starts at its top ' +
+     'left', async () => {
+  for (const degrees of [-30, -70]) {
+    const {quad, picture} = lying([1400, 1400], 600, 800, degrees, 0);
+    const result = await T.detect(picture);
+    assert.ok(result.found, 'found');
+    const away = quad.map((p) => Math.hypot(p[0] - result.corners[0][0],
+                                            p[1] - result.corners[0][1]));
+    assert.strictEqual(away.indexOf(Math.min(...away)), 0, `${degrees}`);
+    const {size} = T.plan(result.corners, 0, 1400, 1400);
+    assert.ok(size.height > size.width,
+              `${degrees}: ${size.width} x ${size.height}`);
+  }
 });
 
 // Proves the working copy is read in bands <= 4 MP, each row once, and is
@@ -363,6 +502,29 @@ test('load: nothing found gives the whole odd-sized image', async () => {
     T.release(loaded);
   } finally {
     [global.document, global.createImageBitmap] = saved;
+  }
+});
+
+// Proves load decodes the scan with an <img> in a browser that has no
+// createImageBitmap, as when that call rejects, so Trim stays usable.
+test('load: no createImageBitmap falls back to the <img>', async () => {
+  const saved = [global.document, global.createImageBitmap, global.Image];
+  global.document = {createElement: () => ({getContext: () => ({
+    fillRect() {}, drawImage() {},
+    getImageData: (x, y, w, h) =>
+      ({data: new Uint8ClampedArray(w * h * 4).fill(128)})})})};
+  delete global.createImageBitmap;
+  global.Image = function () {
+    Object.assign(this, {width: 300, height: 400});
+    this.decode = () => Promise.resolve();
+  };
+  try {
+    const loaded = await T.load(new Blob([]));
+    assert.ok(loaded.source instanceof global.Image);
+    assert.deepStrictEqual([loaded.width, loaded.height], [300, 400]);
+    T.release(loaded);
+  } finally {
+    [global.document, global.createImageBitmap, global.Image] = saved;
   }
 });
 
@@ -452,4 +614,183 @@ test('detect: an image that is all cover art is not found', async () => {
   assert.strictEqual(result.found, false);
   assert.deepStrictEqual(result.corners,
                          [[0, 0], [800, 0], [800, 1000], [0, 1000]]);
+});
+
+// The output settings chosen by the user (decision of 2026-12-12):
+// Quality, default Lossless (PNG), and Trim Edges, default 0 px.
+
+/** The pixels of image less t on every side. */
+function crop(picture, t) {
+  const {width, height, data} = picture;
+  return image(width - 2 * t, height - 2 * t, (x, y) => {
+    const i = ((Math.floor(y) + t) * width + Math.floor(x) + t) * 4;
+    return [data[i], data[i + 1], data[i + 2]];
+  });
+}
+
+/**
+ * A document whose canvases draw from picture as the browser would:
+ * drawImage then getImageData give the pixels of the box; toBlob records
+ * its type and quality and the output canvas's pixels. The browser, not
+ * the function under test.
+ */
+function browser(picture) {
+  const encoded = [];
+  const document = {createElement: function () {
+    const canvas = {width: 0, height: 0, pixels: null};
+    let box = null;
+    const context = {
+      fillRect() {},
+      drawImage(source, ...args) {
+        box = args.slice(0, 4);
+      },
+      getImageData(x, y, w, h) {
+        const data = new Uint8ClampedArray(w * h * 4);
+        for (let v = 0; v < h; v++) {
+          const from = ((box[1] + v) * picture.width + box[0]) * 4;
+          data.set(picture.data.subarray(from, from + w * 4), v * w * 4);
+        }
+        return {width: w, height: h, data};
+      },
+      createImageData: (w, h) =>
+        ({width: w, height: h, data: new Uint8ClampedArray(w * h * 4)}),
+      putImageData(part, x, y) {
+        if (!canvas.pixels) {
+          canvas.pixels = image(canvas.width, canvas.height, () => [0, 0, 0]);
+        }
+        for (let v = 0; v < part.height; v++) {
+          const to = ((y + v) * canvas.width + x) * 4;
+          canvas.pixels.data.set(
+            part.data.subarray(v * part.width * 4, (v + 1) * part.width * 4),
+            to);
+        }
+      },
+    };
+    canvas.getContext = () => context;
+    canvas.toBlob = function (done, type, quality) {
+      encoded.push({type, quality, pixels: canvas.pixels});
+      done(new Blob(['encoded'], {type}));
+    };
+    return canvas;
+  }};
+  return {document, encoded};
+}
+
+/** Runs render on picture with the browser of browser(picture). */
+async function rendered(picture, corners, turns, options) {
+  const saved = global.document, fake = browser(picture);
+  global.document = fake.document;
+  try {
+    const loaded = {width: picture.width, height: picture.height,
+                    source: picture};
+    await T.render(loaded, corners, turns, options);
+  } finally {
+    global.document = saved;
+  }
+  return fake.encoded;
+}
+
+// Proves the encoder gets what Quality says: PNG with no quality when
+// nothing is chosen (Lossless), JPEG at 80% when that is chosen.
+test('render: PNG by default, the quality chosen otherwise', async () => {
+  const plain = await rendered(noisy, whole, 0);
+  assert.deepStrictEqual(plain.map((e) => [e.type, e.quality]),
+                         [['image/png', undefined]]);
+  const jpeg = await rendered(noisy, whole, 0,
+                              {type: 'image/jpeg', quality: 0.8});
+  assert.deepStrictEqual(jpeg.map((e) => [e.type, e.quality]),
+                         [['image/jpeg', 0.8]]);
+});
+
+// Proves Trim Edges takes t output pixels off each side, pixel for
+// pixel the output of trim 0 cropped, quarter turns included.
+test('plan: trim t is the output of trim 0 less t on each side', () => {
+  for (const turns of [0, 1]) {
+    const full = T.plan(whole, turns, 37, 23, 1, 0);
+    const untrimmed = warpAll(noisy, whole, turns);
+    for (const t of [0, 1, 3]) {
+      const job = T.plan(whole, turns, 37, 23, 1, t);
+      assert.deepStrictEqual(job.size,
+                             {width: full.size.width - 2 * t,
+                              height: full.size.height - 2 * t},
+                             `turns ${turns} trim ${t}`);
+      const {width, height} = job.size;
+      const out = {width, height,
+                   data: new Uint8ClampedArray(width * height * 4)};
+      T.warp(noisy, job, [0, 0, width, height], out);
+      assert.deepStrictEqual(out.data, crop(untrimmed, t).data,
+                             `turns ${turns} trim ${t}`);
+    }
+  }
+});
+
+// Proves the trimmed map keeps the perspective: on a tilted cover (a
+// quad no parallelogram) the output of trim t is, pixel for pixel, the
+// output of trim 0 less t on each side, quarter turns included.
+test('plan: trim t of a tilted cover is the untrimmed output cut', () => {
+  const r = random(11);
+  const photo = image(120, 160, () => [r() * 255, r() * 255, r() * 255]);
+  const tilted = [[12, 8], [108, 20], [100, 152], [4, 136]];
+  for (const turns of [0, 1, 2]) {
+    const untrimmed = warpAll(photo, tilted, turns);
+    for (const t of [1, 5, 20]) {
+      const job = T.plan(tilted, turns, 120, 160, 1, t);
+      const {width, height} = job.size;
+      const out = {width, height,
+                   data: new Uint8ClampedArray(width * height * 4)};
+      T.warp(photo, job, [0, 0, width, height], out);
+      assert.deepStrictEqual(out.data, crop(untrimmed, t).data,
+                             `turns ${turns} trim ${t}`);
+    }
+  }
+});
+
+// Proves render keeps every pixel at trim 0 (no hidden edge lost), cuts
+// the trim from the encoded image, and refuses a trim the cover cannot
+// hold.
+test('render: trim 0 keeps the original, trim t cuts it', async () => {
+  const [kept] = await rendered(noisy, whole, 0);
+  assert.deepStrictEqual([kept.pixels.width, kept.pixels.height], [37, 23]);
+  assert.deepStrictEqual(kept.pixels.data, noisy.data);
+
+  const [cut] = await rendered(noisy, whole, 0, {trim: 3});
+  assert.deepStrictEqual([cut.pixels.width, cut.pixels.height], [31, 17]);
+  assert.deepStrictEqual(cut.pixels.data, crop(noisy, 3).data);
+
+  // 2 x 12 is not less than the 23 px height; 2 x 11 equals the 22 px
+  // height of a picture one row shorter: no pixel would be left
+  const refused = {message: /Trim Edges is larger than the cover/};
+  await assert.rejects(rendered(noisy, whole, 0, {trim: 12}), refused);
+  const short = image(37, 22, () => [128, 128, 128]);
+  await assert.rejects(rendered(short, [[0, 0], [37, 0], [37, 22], [0, 22]],
+                                0, {trim: 11}), refused);
+});
+
+// Proves the Result pane shows the cut: the preview has the proportion
+// of the output less 2 x trim on each axis, quarter turns included.
+test('preview: proportion of the trimmed output', () => {
+  const saved = global.ImageData;
+  global.ImageData = function (width, height) {
+    Object.assign(this, {width, height,
+                         data: new Uint8ClampedArray(width * height * 4)});
+  };
+  try {
+    const copy = Object.assign(image(300, 400, art(2)), {scale: 4});
+    const work = Object.assign(image(600, 800, art(2)), {scale: 2});
+    const loaded = {width: 1200, height: 1600, copy, work};
+    const corners = [[80, 120], [1100, 60], [1150, 1500], [40, 1560]];
+    const trim = 150;
+    for (const turns of [0, 1]) {
+      const {size} = T.plan(corners, turns, 1200, 1600);
+      const ratio = (size.width - 2 * trim) / (size.height - 2 * trim);
+      const out = T.preview(loaded, corners, turns,
+                            {width: 160, height: 160}, trim);
+      const shown = out.width / out.height;
+      assert.ok(Math.abs(shown / ratio - 1) <
+                2 / Math.min(out.width, out.height),
+                `${turns} ${out.width} x ${out.height}, ${ratio}`);
+    }
+  } finally {
+    global.ImageData = saved;
+  }
 });

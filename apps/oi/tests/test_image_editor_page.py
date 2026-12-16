@@ -1,6 +1,7 @@
 """The image editor shows on the cover upload pages under BETA only."""
 
 import re
+from html.parser import HTMLParser
 from pathlib import Path
 
 import pytest
@@ -165,5 +166,197 @@ def test_editor_lines_within_79_characters(path, marker):
 
     long_lines = [line for line in lines
                   if marker in line and len(line) > 79]
+
+    assert long_lines == []
+
+
+# The output settings of the cover upload card (decision of 2026-12-12:
+# Quality, default Lossless (PNG), and Trim Edges, default 0 px, chosen by
+# the user and remembered in the browser, never sent to the server).
+CARD = ROOT / 'templates/oi/bits/image_upload_card.html'
+SETTINGS = 'data-upload="settings"'
+
+
+class _Elements(HTMLParser):
+    """Collects the start tags of a page with their attributes, and the
+    text of every label by the id it is for."""
+
+    def __init__(self):
+        super().__init__()
+        self.elements = []
+        self.labels = {}
+        self._label = None
+
+    def handle_starttag(self, tag, attrs):
+        """Keeps tag and its attributes; starts a label's text."""
+        self.elements.append((tag, dict(attrs)))
+        if tag == 'label':
+            self._label = dict(attrs).get('for')
+            self.labels.setdefault(self._label, '')
+
+    def handle_endtag(self, tag):
+        """Ends a label's text."""
+        if tag == 'label':
+            self._label = None
+
+    def handle_data(self, data):
+        """Adds data to the text of the open label."""
+        if self._label is not None:
+            self.labels[self._label] += data
+
+    def find(self, upload):
+        """Returns (tag, attrs) of each element with data-upload=upload."""
+        return [(tag, attrs) for tag, attrs in self.elements
+                if attrs.get('data-upload') == upload]
+
+
+def _parsed(html):
+    """Returns the page parsed by _Elements."""
+    parser = _Elements()
+    parser.feed(html)
+    parser.close()
+    return parser
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('page', [0, 1, 2])
+def test_cover_pages_have_output_settings_under_beta(
+  client, any_indexer, any_added_issue, page):
+    """Under BETA the card of the three cover pages holds the Image Output
+    group, hidden until a script wires it: Quality with Lossless first and
+    chosen, Trim Edges a whole number from 0 to 100, 0 by default; no
+    name, so nothing new reaches the server."""
+    url = _cover_urls(any_added_issue)[page]
+    client.force_login(any_indexer)
+
+    with override_settings(BETA=True):
+        response = client.get(url)
+
+    assert response.status_code == 200
+    page_html = _parsed(response.content.decode())
+    groups = page_html.find('settings')
+    assert len(groups) == 1
+    assert 'hidden' in groups[0][1].get('class', '').split()
+
+    selects = page_html.find('quality')
+    assert [tag for tag, attrs in selects] == ['select']
+    select = selects[0][1]
+    assert 'name' not in select
+    html = response.content.decode()
+    body = html[html.index('data-upload="quality"'):]
+    body = body[:body.index('</select>')]
+    options = _parsed('<select ' + body + '</select>').elements
+    options = [attrs for tag, attrs in options if tag == 'option']
+    assert [attrs.get('value') for attrs in options] == [
+      'lossless', '95', '90', '80', '70']
+    assert [('selected' in attrs) for attrs in options] == [
+      True, False, False, False, False]
+
+    trims = page_html.find('trim')
+    assert [tag for tag, attrs in trims] == ['input']
+    trim = trims[0][1]
+    assert 'name' not in trim
+    assert {key: trim.get(key) for key in
+            ('type', 'value', 'min', 'max', 'step')} == {
+      'type': 'number', 'value': '0', 'min': '0', 'max': '100',
+      'step': '1'}
+
+    labels = {key: ' '.join(text.split())
+              for key, text in page_html.labels.items()}
+    assert labels.get(select.get('id')) == 'Quality'
+    assert labels.get(trim.get('id')) == 'Trim Edges'
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('page', [0, 1, 2])
+def test_cover_pages_trim_help_is_on_the_page(client, any_indexer,
+                                              any_added_issue, page):
+    """Under BETA the help of Trim Edges, named by its aria-describedby,
+    is an element of the rendered cover page, so a screen reader reads
+    it with the field."""
+    url = _cover_urls(any_added_issue)[page]
+    client.force_login(any_indexer)
+
+    with override_settings(BETA=True):
+        response = client.get(url)
+
+    assert response.status_code == 200
+    page_html = _parsed(response.content.decode())
+    trims = page_html.find('trim')
+    assert len(trims) == 1
+    help_id = trims[0][1].get('aria-describedby')
+    assert help_id
+    ids = [attrs.get('id') for tag, attrs in page_html.elements]
+    assert ids.count(help_id) == 1
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('page', [0, 1, 2])
+def test_cover_pages_lack_output_settings_without_beta(
+  client, any_indexer, any_added_issue, page):
+    """Without BETA the cover pages have no Image Output group."""
+    url = _cover_urls(any_added_issue)[page]
+    client.force_login(any_indexer)
+
+    with override_settings(BETA=False):
+        response = client.get(url)
+
+    assert response.status_code == 200
+    html = response.content.decode()
+    assert 'data-image-upload' in html
+    assert SETTINGS not in html
+
+
+@pytest.mark.django_db
+def test_image_page_never_has_output_settings(client, any_indexer,
+                                              any_added_issue):
+    """The upload page of other images has no Image Output group, even
+    under BETA: it has no editor."""
+    ImageType.objects.get_or_create(
+      name='IndiciaScan', defaults={'description': 'Indicia Scan'})
+    client.force_login(any_indexer)
+
+    with override_settings(BETA=True):
+        response = client.get(reverse('upload_image', kwargs={
+          'model_name': 'issue', 'id': any_added_issue.id,
+          'image_type': 'IndiciaScan'}))
+
+    assert response.status_code == 200
+    html = response.content.decode()
+    assert 'data-image-upload' in html
+    assert SETTINGS not in html
+
+
+def test_upload_card_classes_exist_in_output_css():
+    """Every class of the upload card, the Image Output group included,
+    is one the committed stylesheet has."""
+    html = CARD.read_text(encoding='utf-8')
+    css = OUTPUT_CSS.read_text(encoding='utf-8')
+    tokens = set()
+    for value in re.findall(r'(?:class|data-shown)="([^"]*)"', html):
+        tokens.update(value.split())
+
+    assert tokens
+    missing = []
+    for token in sorted(tokens):
+        # Tailwind escapes every character outside [A-Za-z0-9_-].
+        escaped = re.sub(r'([^A-Za-z0-9_-])', r'\\\1', token)
+        selector = re.escape('.' + escaped) + r'(?![A-Za-z0-9_\\-])'
+        if not re.search(selector, css):
+            missing.append(token)
+    assert missing == []
+
+
+def test_output_settings_lines_within_79_characters():
+    """The Image Output group of the card and the new script test keep
+    their lines to 79 characters."""
+    card = CARD.read_text(encoding='utf-8')
+    assert SETTINGS in card
+    start = card.index(SETTINGS)
+    group = card[start:card.index('</fieldset>', start)].splitlines()
+    script_test = (ROOT / 'apps/oi/tests/js/image_upload.test.js').read_text(
+      encoding='utf-8').splitlines()
+
+    long_lines = [line for line in group + script_test if len(line) > 79]
 
     assert long_lines == []
