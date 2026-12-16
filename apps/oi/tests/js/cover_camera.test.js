@@ -60,6 +60,8 @@ class FakeDataTransfer {
  */
 function page(quality, trim, kinds) {
   const encoded = [];
+  // The size of each canvas when it was encoded.
+  const sizes = [];
   const changes = [];
   const fields = {
     quality: element({value: quality}),
@@ -128,6 +130,7 @@ function page(quality, trim, kinds) {
       getContext: () => ({drawImage() {}}),
       toBlob(callback, type, share) {
         encoded.push({type, quality: share});
+        sizes.push([this.width, this.height]);
         callback(new Blob(['photo'], {type}));
       },
     }),
@@ -158,7 +161,7 @@ function page(quality, trim, kinds) {
   loaded.forEach((listener) => listener());
   const tap = (name) => buttons.find(
     (node) => node.dataset.camera === name).click();
-  return {context, input, button, fields, encoded, changes, tap};
+  return {context, input, button, fields, encoded, sizes, changes, tap};
 }
 
 /** Lets the promises of the page settle. */
@@ -230,6 +233,8 @@ test('Use Photo: Trim Edges does not cut the camera frame', async () => {
   await takeAndUse(current);
 
   assert.strictEqual(current.encoded.length, 1);
+  // The canvas keeps the video's whole 64 x 48 frame.
+  assert.deepStrictEqual(current.sizes, [[64, 48]]);
   assert.strictEqual(current.input.files[0].name, 'cover-photo.png');
 });
 
