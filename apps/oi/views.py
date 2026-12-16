@@ -12,7 +12,7 @@ from django.forms import HiddenInput, MultipleHiddenInput
 import django.urls as urlresolvers
 from django.conf import settings
 from django.urls import reverse, NoReverseMatch
-from django.http import Http404, HttpResponseBadRequest, HttpResponseRedirect
+from django.http import HttpResponseBadRequest, HttpResponseRedirect
 from django.core import signing
 from django.core.cache import cache
 from django.core.exceptions import ObjectDoesNotExist
@@ -1928,14 +1928,6 @@ def _bulk_start(request, token):
     return oi_render(request, 'oi/edit/bulk_start.html', context)
 
 
-def _is_row_id(value):
-    """
-    Return whether value, as a request sent it, can be the id of a row:
-    digits, and few enough of them to be read as a number.
-    """
-    return value.isdecimal() and len(value) < 20
-
-
 def _bulk_add_operation(request, changeset_id):
     """
     Show the page of a further operation on the revisions of the open
@@ -1945,8 +1937,6 @@ def _bulk_add_operation(request, changeset_id):
     further operation gets the error page, GET or POST, and nothing is
     written.
     """
-    if not _is_row_id(changeset_id):
-        raise Http404
     changeset = get_object_or_404(Changeset, id=changeset_id)
     refusal = bulk.change_refusal(request.user, changeset) or \
         bulk.operation_refusal(changeset)
@@ -1976,13 +1966,11 @@ def _bulk_add_operation(request, changeset_id):
 def _bulk_remove(request, id):
     """
     Take the selected objects out of the open bulk change id of the user,
-    and show the change again.  Anything but an id is left out, as no
-    page sends it.
+    and show the change again.
     """
     bulk.remove_objects(
       request.user, get_object_or_404(Changeset, id=id),
-      [value for value in request.POST.getlist('selected')
-       if _is_row_id(value)])
+      request.POST.getlist('selected'))
     return HttpResponseRedirect(urlresolvers.reverse('compare',
                                                      kwargs={'id': id}))
 
