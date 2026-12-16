@@ -4,6 +4,14 @@
 {% load credits %}
 {% load django_tables2 %}
 
+{% block head %}
+  {{ block.super }}
+  <meta property="og:title"
+    content="{{ character.disambiguated }} ({{ character.language.name }})">
+  <meta name="description" property="og:description"
+        content="{{ character.meta_description }}">
+{% endblock %}
+
 {% block title %}
 GCD :: Character :: {{ character.name }}
 {% endblock %}

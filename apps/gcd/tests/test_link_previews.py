@@ -4,8 +4,11 @@
 import pytest
 from django.urls import reverse
 
-from apps.gcd.models import Publisher, Series
-from apps.stddata.models import Country, Language
+from apps.gcd.models import (
+    Character, CharacterNameDetail, Creator, CreatorNameDetail, Feature,
+    FeatureNameDetail, FeatureType, Group, GroupNameDetail, Publisher,
+    Series)
+from apps.stddata.models import Country, Date, Language, Script
 
 
 def _series(name='Test Series', **fields):
@@ -94,3 +97,111 @@ def test_publisher_page_has_title_and_description(client, series):
             '        content="Publisher (Testland) from 1985.">'
             ) in page
     assert '"Sons"' not in page.split('</head>')[0]
+
+
+@pytest.mark.parametrize(('fields', 'sentence'), (
+  ({'birth_date': Date(year='1950'),
+    'birth_country': Country(code='lp', name='Testland')},
+   'Comics creator (Testland), born 1950.'),
+  ({'birth_date': Date(year='1950', year_uncertain=True),
+    'death_date': Date(year='2010'),
+    'birth_country': Country(code='lp', name='Testland'),
+    'birth_country_uncertain': True},
+   'Comics creator (Testland?), born 1950?, died 2010.'),
+  ({'birth_date': Date(year='19??', year_uncertain=True)},
+   'Comics creator, born 19??.'),
+  ({'birth_date': Date(), 'death_date': Date()}, 'Comics creator.'),
+), ids=('born', 'died', 'partial-year', 'nothing-known'))
+def test_creator_sentence(fields, sentence):
+    """The sentence states the country of birth and the known years."""
+    creator = Creator(gcd_official_name='Some Creator', **fields)
+
+    assert creator.meta_description() == sentence
+
+
+@pytest.mark.parametrize(('model', 'fields', 'sentence'), (
+  (Character, {'year_first_published': 1939},
+   'Comics character in Testish, first published in 1939.'),
+  (Character, {'year_first_published': 1939,
+               'year_first_published_uncertain': True},
+   'Comics character in Testish, first published in 1939?.'),
+  (Group, {}, 'Group of comics characters in Testish.'),
+), ids=('character', 'uncertain-year', 'group-no-year'))
+def test_character_and_group_sentence(model, fields, sentence):
+    """The sentence states the kind, the language and the first year."""
+    record = model(name='Test Name', language=Language(code='lp',
+                                                       name='Testish'),
+                   **fields)
+
+    assert record.meta_description() == sentence
+
+
+@pytest.mark.parametrize(('fields', 'sentence'), (
+  ({'feature_type': FeatureType(id=1, name='story'),
+    'year_first_published': 1950},
+   'Comics feature in Testish, first published in 1950.'),
+  ({'feature_type': FeatureType(id=2, name='letter column')},
+   'Comics feature (letter column) in Testish.'),
+), ids=('story', 'letter-column'))
+def test_feature_sentence(fields, sentence):
+    """The sentence states the type other than story, language and year."""
+    feature = Feature(name='Test Feature',
+                      language=Language(code='lp', name='Testish'), **fields)
+
+    assert feature.meta_description() == sentence
+
+
+@pytest.fixture
+def records(db):
+    """A saved creator, character, group and feature, named for escaping."""
+    name = 'Cats & "Dogs"'
+    country = Country.objects.create(code='lp964', name='Testland')
+    language = Language.objects.create(code='lp964', name='Testish')
+    script = Script.objects.get_or_create(
+        id=Script.LATIN_PK, defaults={'code': 'Latn', 'name': 'Latin',
+                                      'number': Script.LATIN_PK})[0]
+    creator = Creator.objects.create(
+        gcd_official_name=name, sort_name='Cats', birth_country=country,
+        birth_date=Date.objects.create(year='1950'),
+        death_date=Date.objects.create())
+    CreatorNameDetail.objects.create(name=name, creator=creator,
+                                     is_official_name=True, in_script=script)
+    character = Character.objects.create(
+        name=name, sort_name='Cats', disambiguation='Test',
+        year_first_published=1999, language=language)
+    CharacterNameDetail.objects.create(character=character, name=name,
+                                       is_official_name=True)
+    group = Group.objects.create(name=name, sort_name='Cats',
+                                 language=language)
+    GroupNameDetail.objects.create(group=group, name=name,
+                                   is_official_name=True)
+    feature = Feature.objects.create(
+        name=name, sort_name='Cats', genre='', language=language,
+        feature_type=FeatureType.objects.get_or_create(
+          id=1, defaults={'name': 'story'})[0])
+    FeatureNameDetail.objects.create(feature=feature, name=name,
+                                     sort_name='Cats', is_official_name=True)
+    return {'creator': creator, 'character': character, 'group': group,
+            'feature': feature}
+
+
+@pytest.mark.parametrize(('kind', 'title', 'sentence'), (
+  ('creator', 'Cats &amp; &quot;Dogs&quot; (b. 1950)',
+   'Comics creator (Testland), born 1950.'),
+  ('character', 'Cats &amp; &quot;Dogs&quot; [Test] (Testish)',
+   'Comics character in Testish, first published in 1999.'),
+  ('group', 'Cats &amp; &quot;Dogs&quot; (Testish)',
+   'Group of comics characters in Testish.'),
+  ('feature', 'Cats &amp; &quot;Dogs&quot; (Testish)',
+   'Comics feature in Testish.'),
+), ids=('creator', 'character', 'group', 'feature'))
+def test_page_has_title_and_description(client, records, kind, title,
+                                        sentence):
+    """The detail page states both lines, with its names escaped."""
+    page = _page(client, 'show_%s' % kind, '%s_id' % kind, records[kind])
+    head = ' '.join(page.split('</head>')[0].split())
+
+    assert '<meta property="og:title" content="%s">' % title in head
+    assert ('<meta name="description" property="og:description"'
+            ' content="%s">' % sentence) in head
+    assert '"Dogs"' not in head
