@@ -390,6 +390,18 @@ test('detect: a wide page block beside a turned cover does not cut it',
   assert.ok(depth <= 1, `cover cut by ${depth.toFixed(1)} px`);
 });
 
+// Proves a few normals that see the desk are enough to place a side: a
+// page block as wide as a thick volume's tilts the start line so far into
+// the cover that only a few of its normals reach the desk.
+test('detect: a page block as wide as a thick volume\'s does not cut the ' +
+     'cover', async () => {
+  const {quad, picture} = lying([1300, 1400], 600, 800, -20, 90, 90);
+  const result = await T.detect(picture);
+  assert.ok(result.found, 'found');
+  const depth = cutDepth(result.corners, quad);
+  assert.ok(depth <= 1, `cover cut by ${depth.toFixed(1)} px`);
+});
+
 // Proves the working copy is read in bands <= 4 MP, each row once, and is
 // the mean of every factor x factor block, odd sizes included.
 test('shrink reads row bands <= 4 MP and averages blocks', async () => {
