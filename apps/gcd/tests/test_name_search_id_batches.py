@@ -72,57 +72,68 @@ class CountingElasticsearch:
 
 
 def _country():
+    """Returns the test country, made once."""
     return Country.objects.get_or_create(
         id=919, defaults={'code': 'q9', 'name': 'Testland B'})[0]
 
 
 def _language():
+    """Returns the test language, made once."""
     return Language.objects.get_or_create(
         id=919, defaults={'code': 'q9', 'name': 'Testish B'})[0]
 
 
 def _publisher(name):
+    """Creates a publisher with this name."""
     return Publisher.objects.create(name=name, country=_country(),
                                     year_began=1965)
 
 
 def _brand_group(name):
+    """Creates a brand group with this name and a parent publisher."""
     return BrandGroup.objects.create(name=name, year_began=1965,
                                      parent=_publisher('Test Publisher'))
 
 
 def _brand(name):
+    """Creates a brand with this name."""
     return Brand.objects.create(name=name, year_began=1965)
 
 
 def _indicia_publisher(name):
+    """Creates an indicia publisher with this name and a parent publisher."""
     return IndiciaPublisher.objects.create(
         name=name, parent=_publisher('Test Publisher'), country=_country(),
         year_began=1965)
 
 
 def _printer(name):
+    """Creates a printer with this name."""
     return Printer.objects.create(name=name, country=_country(),
                                   year_began=1965)
 
 
 def _creator(name):
+    """Creates a creator with this name and empty birth and death dates."""
     return Creator.objects.create(
         gcd_official_name=name, sort_name=name,
         birth_date=Date.objects.create(), death_date=Date.objects.create())
 
 
 def _character(name):
+    """Creates a character with this name."""
     return Character.objects.create(name=name, sort_name=name,
                                     language=_language())
 
 
 def _group(name):
+    """Creates a group with this name."""
     return Group.objects.create(name=name, sort_name=name,
                                 language=_language())
 
 
 def _feature(name):
+    """Creates a feature with this name and the character feature type."""
     return Feature.objects.create(
         name=name, sort_name=name, genre='', language=_language(),
         feature_type=FeatureType.objects.get_or_create(
@@ -130,11 +141,13 @@ def _feature(name):
 
 
 def _story_arc(name):
+    """Creates a story arc with this name."""
     return StoryArc.objects.create(name=name, sort_name=name,
                                    language=_language())
 
 
 def _issue(name):
+    """Creates an issue number 1 of a new series with this name."""
     series = Series.objects.create(
         name=name, sort_name=name, year_began=1965, country=_country(),
         language=_language(), publisher=_publisher('Test Publisher'),
@@ -154,10 +167,12 @@ def _by_name(url_name, name_kwarg):
 
 
 def _story_arc_search(client):
+    """Posts the story arc search of the test term."""
     return client.post(reverse('story_arc_search_hx'), {'search': TERM})
 
 
 def _series_and_issue(client):
+    """Gets the series and issue search page of the test term."""
     return client.get(reverse('series_and_issue',
                               kwargs={'series_name': TERM, 'issue_nr': '1'}))
 
