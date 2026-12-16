@@ -373,8 +373,7 @@
       const inner = band && trimmedLine(band);
       /** Whether side j's outline turns past the band at corner d. */
       const turned = function (j, d) {
-        const c = meet(lines[j], inner);
-        return c !== null && turns(image, lines[j], c, d, factor);
+        return turns(image, lines[j], meet(lines[j], inner), d, factor);
       };
       return inner && (turned((i + 3) % 4, corners[i]) ||
         turned((i + 1) % 4, corners[(i + 1) % 4])) ? inner : line;
