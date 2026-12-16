@@ -440,7 +440,9 @@
     const previewUrl = URL.createObjectURL(file);
     let source = null;
     try {
-      source = await createImageBitmap(file, {imageOrientation: 'from-image'})
+      source = await (typeof createImageBitmap === 'function' ?
+        createImageBitmap(file, {imageOrientation: 'from-image'}) :
+        Promise.reject(new Error('no createImageBitmap')))
         .catch(function () { // <img> applies EXIF too; decode() rejects junk
           const image = Object.assign(new Image(), {src: previewUrl});
           return image.decode().then(() => image);
