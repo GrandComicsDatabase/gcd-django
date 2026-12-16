@@ -154,6 +154,10 @@
   /** Convex hull, Andrew's monotone chain; clockwise on screen (y down). */
   function hull(points) {
     const sorted = points.slice().sort((p, q) => p[0] - q[0] || p[1] - q[1]);
+    /**
+     * Adds p to the half hull o, first dropping the points of o that
+     * would not turn clockwise on screen before p; returns o.
+     */
     const chain = function (o, p) {
       while (o.length > 1 && cross(o.at(-2), o.at(-1), p) <= 0) o.pop();
       o.push(p);
@@ -545,6 +549,10 @@
 
   /** The output as {rect, box} parts of <= STRIP rows and <= BOX read. */
   function tiles(job, width, height) {
+    /**
+     * Halves rect, across its width or else its height, until each part
+     * has at most STRIP rows and reads at most BOX pixels of the source.
+     */
     const split = function (rect) {
       const box = sourceBox(job, rect, width, height);
       const [x, y, w, h] = rect;

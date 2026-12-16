@@ -202,6 +202,7 @@ function setupImageEditor(dialog) {
     // The cover on the stage: its longer top or bottom side across, its
     // longer left or right side down; a quarter turn swaps them.
     const c = state.corners;
+    /** Returns the length on the screen of side i, corner i to the next. */
     const side = function (i) {
       const next = c[(i + 1) % 4];
       return Math.hypot(next[0] - c[i][0], next[1] - c[i][1]) * scale();
