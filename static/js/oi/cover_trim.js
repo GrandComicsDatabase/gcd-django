@@ -295,7 +295,6 @@
     const normal = [(a[1] - b[1]) / length, (b[0] - a[0]) / length];
     const points = [], rgb = new Float64Array(3);
     for (let i = 0; i < NORMALS; i++) {
-      if (i - points.length > (1 - PAGE[1]) * NORMALS) break; // too few left
       const t = 0.1 + 0.8 * (i + 0.5) / NORMALS;
       const x = a[0] + t * (b[0] - a[0]), y = a[1] + t * (b[1] - a[1]);
       /** Mean and spread of the channels at s px inward. */
@@ -374,7 +373,8 @@
   /**
    * {found, corners} of the cover, clockwise from the cover's top left, on
    * its edge or outside it where the edge is unclear; the user's Trim
-   * Edges cuts into it at render.
+   * Edges cuts into it at render. A page block beside the cover is left
+   * out by leavePage, so the corners may lie inside the outline found.
    */
   async function detect(image) {
     const {width, height} = image;
@@ -398,21 +398,13 @@
         mask[j * small.width + i] === 1;
     };
     const big = quad.map((p) => [p[0] * factor, p[1] * factor]);
-    const refine = (a, b) => refineSide(image, a, b,
-      REACH.map((n) => n * factor), desk);
-    const lines = big.map((p, i) => refine(p, big[(i + 1) % 4]));
+    const lines = big.map((p, i) => refineSide(image, p, big[(i + 1) % 4],
+      REACH.map((n) => n * factor), desk));
+    /** Corners where the lines all, clockwise, meet; null where parallel. */
     const met = (all) => all.map((q, i) => meet(all[(i + 3) % 4], q));
     let corners = met(lines);
     if (corners.some((p) => !p)) return none;
-    // a page block left out: the sides next to it refined again between the
-    // new corners, as the block's far corner had tilted their start lines
-    const kept = leavePage(image, lines, corners, factor), moved = (i) =>
-      kept[i % 4] !== lines[i % 4];
-    corners = met(kept);
-    if (corners.some((p) => !p)) return none;
-    corners = met(kept.map((line, i) => moved(i) ||
-      !(moved(i + 1) || moved(i + 3)) ? line :
-      refine(corners[i], corners[(i + 1) % 4])));
+    corners = met(leavePage(image, lines, corners, factor));
     if (corners.some((p) => !p)) return none;
     const sums = corners.map((p) => p[0] + p[1]);
     let first = sums.indexOf(Math.min(...sums)); // the photo's top left

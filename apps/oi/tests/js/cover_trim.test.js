@@ -519,6 +519,203 @@ for (const [name, desk, colour, side, width] of [
   });
 }
 
+/**
+ * Whether (p, q) of framed lies on a page block wide px (30) beside the
+ * cover's right side, its top or bottom edge, as end says, turning in by
+ * slope px (1) for each px away from the cover.
+ */
+function pageBlock(p, q, end, wide = 30, slope = 1) {
+  const turn = (p - 300) * slope;
+  const [top, low] = end === 'top' ? [turn - 400, 400] : [-400, 400 - turn];
+  return p > 300 && p <= 300 + wide && q >= top && q <= low;
+}
+
+// Proves a page block is left out whichever of its ends shows the turn:
+// the top edge or the bottom one.
+for (const end of ['top', 'bottom']) {
+  test(`detect: a page block whose ${end} edge turns is left out`,
+       async () => {
+    const {quad, picture} = framed([200, 198, 190], (p, q) =>
+      pageBlock(p, q, end) && [246, 245, 240]);
+    const result = await T.detect(picture);
+    assert.ok(result.found, 'found');
+    const depth = cutDepth(result.corners, quad);
+    assert.ok(depth <= 1, `cover cut by ${depth.toFixed(1)} px`);
+    const error = cornerError(result.corners, quad);
+    assert.ok(error <= 3, `corners ${error.toFixed(1)} px off`);
+  });
+}
+
+// Proves a page block with a hand over a quarter of it is still left out:
+// most of the block's length shows paper.
+test('detect: a page block partly under a hand is left out', async () => {
+  const {quad, picture} = framed([200, 198, 190], (p, q) =>
+    pageBlock(p, q, 'top') &&
+      (Math.abs(q) <= 100 ? [205, 150, 120] : [246, 245, 240]));
+  const result = await T.detect(picture);
+  assert.ok(result.found, 'found');
+  const depth = cutDepth(result.corners, quad);
+  assert.ok(depth <= 1, `cover cut by ${depth.toFixed(1)} px`);
+  const error = cornerError(result.corners, quad);
+  assert.ok(error <= 3, `corners ${error.toFixed(1)} px off`);
+});
+
+// Proves a dark grey edge of the cover's art beside a page block is the
+// cover's: the block alone is left out, the grey stays.
+test('detect: a page block beside a dark grey edge of the cover is left ' +
+     'out, the grey stays', async () => {
+  const {quad, picture} = framed([200, 198, 190], (p, q) =>
+    pageBlock(p, q, 'top') ? [246, 245, 240] :
+      p > 200 && p <= 300 && Math.abs(q) <= 400 && [70, 70, 72]);
+  const result = await T.detect(picture);
+  assert.ok(result.found, 'found');
+  const depth = cutDepth(result.corners, quad);
+  assert.ok(depth <= 1, `cover cut by ${depth.toFixed(1)} px`);
+  const error = cornerError(result.corners, quad);
+  assert.ok(error <= 3, `corners ${error.toFixed(1)} px off`);
+});
+
+// Proves a white area of the cover beside a page block is not cut off with
+// it: block and white run on deeper than a page block would, so the block
+// is kept, at most its width, and the cover is whole.
+test('detect: a page block beside a white area of the cover does not cut ' +
+     'it', async () => {
+  const {quad, picture} = framed([200, 198, 190], (p, q) =>
+    (pageBlock(p, q, 'top') || p > 150 && p <= 300 && Math.abs(q) <= 400) &&
+      [246, 245, 240]);
+  const result = await T.detect(picture);
+  assert.ok(result.found, 'found');
+  const depth = cutDepth(result.corners, quad);
+  assert.ok(depth <= 1, `cover cut by ${depth.toFixed(1)} px`);
+  const error = cornerError(result.corners, quad);
+  assert.ok(error <= 30 + 1, `corners ${error.toFixed(1)} px off`);
+});
+
+// Proves a page block seen at a slight angle is left out: its top edge
+// turns in by a quarter px for each px away from the cover.
+test('detect: a page block turning gently is left out', async () => {
+  const {quad, picture} = framed([200, 198, 190], (p, q) =>
+    pageBlock(p, q, 'top', 60, 0.25) && [246, 245, 240]);
+  const result = await T.detect(picture);
+  assert.ok(result.found, 'found');
+  const depth = cutDepth(result.corners, quad);
+  assert.ok(depth <= 1, `cover cut by ${depth.toFixed(1)} px`);
+  const error = cornerError(result.corners, quad);
+  assert.ok(error <= 3, `corners ${error.toFixed(1)} px off`);
+});
+
+// Proves a white margin printed along the cover beside a page block is not
+// cut off with it: block and margin together run deeper than a page block
+// does, 100 px, a sixth of the cover's short side, so both are kept.
+test('detect: a white margin beside a page block is not cut', async () => {
+  const {quad, picture} = framed([200, 198, 190], (p, q) =>
+    (pageBlock(p, q, 'top', 40) || p > 240 && p <= 300 &&
+      Math.abs(q) <= 400) && [246, 245, 240]);
+  const result = await T.detect(picture);
+  assert.ok(result.found, 'found');
+  const depth = cutDepth(result.corners, quad);
+  assert.ok(depth <= 1, `cover cut by ${depth.toFixed(1)} px`);
+  const error = cornerError(result.corners, quad);
+  assert.ok(error <= 40 + 1, `corners ${error.toFixed(1)} px off`);
+});
+
+// Proves a page block on a wooden desk, its colour far from grey, is left
+// out: the band starts inside the found outline, past the desk.
+test('detect: a page block on a wooden desk is left out', async () => {
+  const {quad, picture} = framed([150, 100, 60], (p, q) =>
+    pageBlock(p, q, 'top') && [246, 245, 240]);
+  const result = await T.detect(picture);
+  assert.ok(result.found, 'found');
+  const depth = cutDepth(result.corners, quad);
+  assert.ok(depth <= 1, `cover cut by ${depth.toFixed(1)} px`);
+  const error = cornerError(result.corners, quad);
+  assert.ok(error <= 3, `corners ${error.toFixed(1)} px off`);
+});
+
+// Proves a band printed along a cover that bows stays, wide or narrow: the
+// cover's top side sags 20 px at its middle, as a cover lying curled, and
+// its outline bends where it runs past the band, far less than a page
+// block's turns.
+for (const width of [80, 20]) {
+  test(`detect: a band of ${width} px printed along a curled cover stays`,
+       async () => {
+    /** The curled cover, with the band when band is true. */
+    const curled = (band) => framed([200, 198, 190], (p, q) =>
+      Math.abs(p) <= 300 && Math.abs(q) <= 400 &&
+        (q < 20 * (1 - (p / 300) ** 2) - 400 ? [200, 198, 190] :
+          band && p > 300 - width && [246, 245, 240])).picture;
+    const [bare, result] = await Promise.all(
+      [false, true].map((band) => T.detect(curled(band))));
+    assert.ok(bare.found && result.found, 'found');
+    const error = cornerError(result.corners, bare.corners);
+    assert.ok(error <= 1,
+              `corners ${error.toFixed(1)} px off the bare cover's`);
+  });
+}
+
+// Proves a page block whose edge is soft over 4 px, as in a photo, on a
+// wooden desk is left out: the band is looked for past the blur.
+test('detect: a page block with a soft edge on a wooden desk is left out',
+     async () => {
+  const desk = [150, 100, 60], paper = [246, 245, 240];
+  const {quad, picture} = framed(desk, (p, q) => {
+    if (!pageBlock(p, q, 'top')) return false;
+    const a = Math.min(1, (330 - p) / 4);
+    return paper.map((n, c) => a * n + (1 - a) * desk[c]);
+  });
+  const result = await T.detect(picture);
+  assert.ok(result.found, 'found');
+  const depth = cutDepth(result.corners, quad);
+  assert.ok(depth <= 1, `cover cut by ${depth.toFixed(1)} px`);
+  const error = cornerError(result.corners, quad);
+  assert.ok(error <= 3, `corners ${error.toFixed(1)} px off`);
+});
+
+// Proves a page block seen from low, its top edge turning in steeply, by
+// 1.5 px for each px away from the cover, is left out.
+test('detect: a page block turning steeply is left out', async () => {
+  const {quad, picture} = framed([200, 198, 190], (p, q) =>
+    pageBlock(p, q, 'top', 30, 1.5) && [246, 245, 240]);
+  const result = await T.detect(picture);
+  assert.ok(result.found, 'found');
+  const depth = cutDepth(result.corners, quad);
+  assert.ok(depth <= 1, `cover cut by ${depth.toFixed(1)} px`);
+  const error = cornerError(result.corners, quad);
+  assert.ok(error <= 3, `corners ${error.toFixed(1)} px off`);
+});
+
+// Proves a pen lying on the desk along the cover's top, 40 px away, does
+// not keep a page block beside the cover: the turn is looked for near the
+// cover, not out on the desk.
+test('detect: a page block with a pen lying near the cover is left out',
+     async () => {
+  const {quad, picture} = framed([200, 198, 190], (p, q) =>
+    pageBlock(p, q, 'top') ? [246, 245, 240] :
+      p > 150 && p < 400 && q > -446 && q < -440 && [30, 30, 90]);
+  const result = await T.detect(picture);
+  assert.ok(result.found, 'found');
+  const depth = cutDepth(result.corners, quad);
+  assert.ok(depth <= 1, `cover cut by ${depth.toFixed(1)} px`);
+  const error = cornerError(result.corners, quad);
+  assert.ok(error <= 3, `corners ${error.toFixed(1)} px off`);
+});
+
+// Proves a coin lying on the desk beside a band printed along the cover's
+// right side does not make the band look like a page block: the outline is
+// read on many points, and a few of them on the coin do not count.
+test('detect: a printed band with a coin on the desk beside it stays',
+     async () => {
+  const {quad, picture} = framed([200, 198, 190], (p, q) =>
+    Math.abs(p) <= 300 && Math.abs(q) <= 400 ? p > 240 && [246, 245, 240] :
+      p > 280 && p < 288 && q > -430 && q < -422 && [40, 40, 40]);
+  const result = await T.detect(picture);
+  assert.ok(result.found, 'found');
+  const depth = cutDepth(result.corners, quad);
+  assert.ok(depth <= 1, `cover cut by ${depth.toFixed(1)} px`);
+  const error = cornerError(result.corners, quad);
+  assert.ok(error <= 2, `corners ${error.toFixed(1)} px off`);
+});
+
 // Proves a side with no normal reaching the desk still gets its edge: a
 // dark object lying close beside it keeps the gap, the cover is not cut.
 test('detect: a dark object close beside a side keeps the gap, not the ' +
