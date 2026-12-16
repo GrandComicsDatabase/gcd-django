@@ -244,3 +244,22 @@ def test_ranked_vote_with_only_abstentions_has_no_valid_result(mailoutbox):
     assert topic.result_calculated
     assert len(mailoutbox) == 1
     assert 'failed to produce a valid result' in mailoutbox[0].body
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('vote_type_name', ('Choose One', 'Ranked Choice'))
+def test_abstain_in_other_letter_case_does_not_win(vote_type_name):
+    """
+    A topic takes an option named abstain in any letter case as its
+    Abstain option (topic_post_save adds no other), so that one does not
+    win either.
+    """
+    max_votes = 1 if vote_type_name == 'Choose One' else None
+    topic = _ballot(vote_type_name, max_votes=max_votes, max_winners=1)
+    topic.options.filter(name='Abstain').update(name='abstain')
+    _rank(topic, 2, 'abstain')
+    _rank(topic, 1, 'A')
+
+    _calculate_results([topic])
+
+    assert _result(topic) == (False, ['A'])
