@@ -624,9 +624,12 @@ def test_toggle_comes_before_the_title_field(workbench, title, inferred):
 # A page for sequence_workbench.js in Node: the workbench element, one
 # section per issue with one row per sequence and its Title field, a Save
 # button, localStorage, and a fetch that keeps what Save sends. The JSON
-# on stdin holds the state the template puts in sequence-workbench-data
-# and the titles to type, by row id; the script types each title in its
-# field, as an input event does, clicks Save and prints the body sent.
+# on stdin holds the state the template puts in sequence-workbench-data,
+# the titles to type, by row id, and, when given, a draft already kept in
+# this browser and the rows whose "[ ]" toggle to click. The script notes
+# the aria-pressed of each toggle as the page opens, types each title in
+# its field, as an input event does, clicks the toggles and Save, and
+# prints the toggles it noted and the bodies sent.
 PAGE_WITH_WORKBENCH = r"""
 const fs = require('fs');
 const given = JSON.parse(fs.readFileSync(0, 'utf8'));
@@ -656,7 +659,7 @@ function element(extra = {}) {
   return Object.assign(node, extra);
 }
 const root = element({dataset: {saveUrl: '/save/'}});
-const fields = {};
+const fields = {}, toggles = {};
 for (const issue of given.state.issues) {
   const section = element({dataset: {issue: String(issue.id)}});
   const rows = [];
@@ -680,6 +683,11 @@ for (const issue of given.state.issues) {
     title.closest = selector => parents[selector] ?? null;
     line.closest = selector => parents[selector] ?? null;
     line.found['[data-field="title"]'] = title;
+    const toggle = element();
+    toggle.closest = selector => ({...parents,
+      '[data-title-inferred]': toggle})[selector] ?? null;
+    line.found['[data-title-inferred]'] = toggle;
+    toggles[row.id] = toggle;
     root.found[`[data-row="${row.id}"]`] = line;
     fields[row.id] = title;
   }
@@ -702,25 +710,69 @@ globalThis.localStorage = {
   removeItem: key => stored.delete(key),
   key: index => Array.from(stored.keys())[index] ?? null,
   get length() { return stored.size; }};
+if (given.draft) stored.set('sequence-draft:/save/',
+  JSON.stringify(given.draft));
 const sent = [];
 globalThis.fetch = async (url, options) => {
   sent.push(JSON.parse(options.body));
   return {ok: true, json: async () => ({version: given.state.version})};
 };
 require('vm').runInThisContext(fs.readFileSync(process.argv[1], 'utf8'));
+const pressed = {};
+for (const [id, toggle] of Object.entries(toggles)) {
+  pressed[id] = toggle.getAttribute('aria-pressed');
+}
 for (const [id, value] of Object.entries(given.titles)) {
   fields[id].value = value;
   for (const listener of root.listeners.input || []) {
     listener({target: fields[id]});
   }
 }
+for (const id of given.toggles || []) {
+  for (const listener of root.listeners.click || []) {
+    listener({target: toggles[id]});
+  }
+}
 (async () => {
   for (const listener of saveButton.listeners.click || []) {
     await listener({target: saveButton});
   }
-  console.log(JSON.stringify(sent));
+  console.log(JSON.stringify({pressed, sent}));
 })();
 """
+
+
+def page_state(changeset):
+    """The state the template puts in sequence-workbench-data, as the page
+    reads it from JSON; used for the page script and for its drafts."""
+    return json.loads(json.dumps(
+        workbench_context(changeset)['sequence_workbench'],
+        cls=DjangoJSONEncoder))
+
+
+def open_the_page(changeset, titles, draft=None, toggles=()):
+    """Open the issue's sequences in the page script, with ``draft``
+    already kept in this browser; type ``titles`` ({row id: title}) in
+    their Title fields, click the "[ ]" toggles of the ``toggles`` row ids
+    and click Save. Return the aria-pressed of each toggle as the page
+    opened ({row id: 'true' or 'false'}) and the one body Save sends.
+
+    Used by the tests of the unofficial mark that the page itself shows
+    and sends; the page gets the state the template puts in
+    sequence-workbench-data.
+    """
+    assert NODE, 'Node.js is needed to run sequence_workbench.js'
+    given = json.dumps({'state': page_state(changeset), 'titles': titles,
+                        'draft': draft, 'toggles': list(toggles)},
+                       cls=DjangoJSONEncoder)
+    result = subprocess.run(
+        [NODE, '-e', PAGE_WITH_WORKBENCH, str(WORKBENCH_JS)],
+        input=given, capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
+    shown = json.loads(result.stdout)
+    assert len(shown['sent']) == 1, shown['sent']
+    pressed = {int(key): value for key, value in shown['pressed'].items()}
+    return pressed, shown['sent'][0]
 
 
 def save_from_the_page(changeset, titles):
@@ -728,20 +780,9 @@ def save_from_the_page(changeset, titles):
     ({row id: title}) in their Title fields and click Save; return the
     one body Save sends to the server.
 
-    Used by the tests of the unofficial mark that the page itself sends;
-    the page gets the state the template puts in sequence-workbench-data.
+    Used by the tests of the unofficial mark that the page itself sends.
     """
-    assert NODE, 'Node.js is needed to run sequence_workbench.js'
-    state = workbench_context(changeset)['sequence_workbench']
-    given = json.dumps({'state': state, 'titles': titles},
-                       cls=DjangoJSONEncoder)
-    result = subprocess.run(
-        [NODE, '-e', PAGE_WITH_WORKBENCH, str(WORKBENCH_JS)],
-        input=given, capture_output=True, text=True)
-    assert result.returncode == 0, result.stderr
-    sent = json.loads(result.stdout)
-    assert len(sent) == 1, sent
-    return sent[0]
+    return open_the_page(changeset, titles)[1]
 
 
 @pytest.mark.skipif(NODE is None, reason='the script runs in Node.js')
@@ -790,3 +831,31 @@ def test_page_takes_the_mark_off_an_emptied_title(workbench, empty_title):
     assert response.status_code == 200, response.content
     story.refresh_from_db()
     assert story.title_inferred is False
+
+
+@pytest.mark.skipif(NODE is None, reason='the script runs in Node.js')
+def test_page_shows_the_stored_mark_of_a_draft_without_it(workbench):
+    """A draft kept in the browser by the page before the "[ ]" toggle
+    existed has no mark. When the page restores it, the toggle shows the
+    stored mark, and one click takes the mark off: the click and Save
+    store the title of the draft without the mark.
+    """
+    changeset, issue, story, user = workbench
+    story.title = 'Some Title'
+    story.title_inferred = True
+    story.save()
+    draft = page_state(changeset)
+    row, = [row for row in draft['issues'][0]['rows']
+            if row['id'] == story.pk]
+    del row['title_inferred']
+    row['title'] = 'Edited Title'
+    pressed, sent = open_the_page(changeset, {}, draft=draft,
+                                  toggles=[story.pk])
+    assert pressed[story.pk] == 'true'
+    row, = [row for row in sent['issues'][0]['rows']
+            if row['id'] == story.pk]
+    assert (row['title'], row['title_inferred']) == ('Edited Title', False)
+    response = post(changeset, user, sent)
+    assert response.status_code == 200, response.content
+    story.refresh_from_db()
+    assert (story.title, story.title_inferred) == ('Edited Title', False)
