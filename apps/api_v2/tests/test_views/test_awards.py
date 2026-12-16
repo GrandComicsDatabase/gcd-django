@@ -416,7 +416,9 @@ def test_award_recipient_schema_lists_the_recipient_filters(api_client):
             'get'
         ]['parameters']
     }
-    assert set(parameters) - {'id', 'page', 'page_size', 'format'} == {
+    assert set(parameters) - {
+        'id', 'page', 'page_size', 'cursor', 'format'
+    } == {
         'recipient_type',
         'award_year',
         *TIMESTAMP_FILTER_FIELDS,

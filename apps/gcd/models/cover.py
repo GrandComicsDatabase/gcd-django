@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 from django.conf import settings
 from django.db import models
+from django.utils.html import format_html
 from django.db.models import OuterRef, Prefetch, Subquery
 from django.utils.safestring import mark_safe
 import django.urls as urlresolvers
@@ -48,6 +49,14 @@ class Cover(models.Model):
 
     reserved = models.BooleanField(default=False, db_index=True)
     deleted = models.BooleanField(default=False, db_index=True)
+
+    # The pages of an issue and the API show its covers by position, lowest
+    # first, then as uploaded; galleries over many issues keep the plain
+    # order. Every cover starts at 0. Show first sets the position of the
+    # chosen cover to one less than the lowest of the issue, so once set
+    # the values are negative, unlike the other sort fields, and a cover
+    # uploaded later, at 0, still comes last.
+    position = models.SmallIntegerField(default=0)
 
     @property
     def sort_code(self):
@@ -242,6 +251,19 @@ class CoverSeriesTable(CoverIssuePublisherEditTable):
                                                   value.full_descriptor))
 
 
+class CoverToReplaceTable(CoverIssuePublisherEditTable):
+    """The grid of the covers marked for replacement."""
+
+    class Meta(CoverIssuePublisherEditTable.Meta):
+        pass
+
+    def render_edit_cover(self, record):
+        """A button that uploads the replacement of this cover."""
+        return format_html('<a class="btn-blue-editing" href="{}">{}</a>',
+                           record.get_status_url(),
+                           'Upload Replacement Cover')
+
+
 class CoverIssueStoryTable(IssueTable):
     cover = CoverColumn(accessor='active_covers',
                         verbose_name='Cover', orderable=False)
@@ -268,7 +290,8 @@ class CoverIssueStoryTable(IssueTable):
         of data, so these queries read the rows of that page only.
         """
         from .story import Story, STORY_TYPES
-        covers = Cover.objects.filter(deleted=False)
+        covers = Cover.objects.filter(deleted=False).order_by(
+          'position', 'id')
         cover_sequences = Story.objects.filter(
           deleted=False, type_id=STORY_TYPES['cover'])\
           .select_related('type').prefetch_related(self._credits())

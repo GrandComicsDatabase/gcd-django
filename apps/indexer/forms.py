@@ -13,8 +13,18 @@ from django.forms.utils import ErrorList
 from django.contrib.auth.models import User
 from django.contrib.auth.forms import AuthenticationForm, SetPasswordForm
 from django.conf import settings
+from django.core.cache import cache
+from django.core.exceptions import ValidationError
 from django.core.mail import EmailMessage
 from django.urls import reverse
+
+import hashlib
+import logging
+from urllib.parse import quote
+
+import requests
+from disposable_email_domains import blocklist
+
 
 from django_contact_form.forms import ContactForm
 
@@ -24,6 +34,112 @@ from apps.gcd.models import StoryType, DEPRECATED_TYPES
 
 MIN_PASSWORD_LENGTH = 6
 MAX_PASSWORD_LENGTH = 20
+
+"""
+Check whether an email address belongs to a disposable-mail service.
+
+Two sources, in this order:
+
+1. The ``disposable-email-domains`` package, plus ``BLOCKED_DOMAINS`` from
+   the settings. Local, no network request.
+2. The UserCheck API (https://www.usercheck.com), if
+   ``USERCHECK_API_KEY`` is set. Only the domain is sent, never the
+   address. Answers are cached per domain. If the API does not answer, the
+   address counts as not disposable, so an outage does not block
+   registrations.
+
+``ALLOWED_EMAIL_DOMAINS`` overrides both, for false positives.
+"""
+
+logger = logging.getLogger(__name__)
+
+USERCHECK_URL = 'https://api.usercheck.com/domain/%s'
+
+
+def email_domain(email):
+    return email.rsplit('@', 1)[-1].strip().lower().rstrip('.')
+
+
+def _parent_domains(domain):
+    """'a.b.example.com' -> 'a.b.example.com', 'b.example.com',
+    'example.com'"""
+    parts = domain.split('.')
+    return ['.'.join(parts[i:]) for i in range(len(parts) - 1)]
+
+
+def in_local_blocklist(domain):
+    """Whether the domain, or a parent domain of it, is on the local
+    lists."""
+    blocked = set(getattr(settings, 'BLOCKED_DOMAINS', ()))
+    return any(parent in blocklist or parent in blocked
+               for parent in _parent_domains(domain))
+
+
+def _cache_key(domain):
+    # memcached keys must be short ASCII without spaces, domains need not
+    return 'usercheck-domain-' + hashlib.sha256(
+        domain.encode('utf-8')).hexdigest()
+
+
+def usercheck_disposable(domain):
+    """
+    UserCheck's answer for the domain: True or False, or None if there is
+    no API key or no usable answer.
+    """
+    api_key = getattr(settings, 'USERCHECK_API_KEY', '')
+    if not api_key:
+        return None
+
+    key = _cache_key(domain)
+    cached = cache.get(key)
+    if cached is not None:
+        return cached
+
+    try:
+        response = requests.get(
+          USERCHECK_URL % quote(domain, safe=''),
+          params={'include_mx': 'false'},
+          headers={'Authorization': 'Bearer %s' % api_key},
+          timeout=getattr(settings, 'USERCHECK_TIMEOUT', 3))
+    except requests.RequestException as error:
+        logger.warning('UserCheck request for %s failed: %s', domain, error)
+        return None
+
+    if response.status_code != 200:
+        # 400 for an invalid domain, 429 when over the rate limit
+        logger.warning('UserCheck answered %s for %s: %s',
+                       response.status_code, domain, response.text[:200])
+        return None
+    try:
+        disposable = bool(response.json()['disposable'])
+    except (ValueError, KeyError, TypeError) as error:
+        logger.warning('Unexpected UserCheck answer for %s: %s',
+                       domain, error)
+        return None
+
+    cache.set(key, disposable,
+              getattr(settings, 'USERCHECK_CACHE_SECONDS', 30 * 24 * 3600))
+    return disposable
+
+
+def is_disposable(email):
+    domain = email_domain(email)
+    if domain in getattr(settings, 'ALLOWED_EMAIL_DOMAINS', ()):
+        return False
+    if in_local_blocklist(domain):
+        return True
+    return bool(usercheck_disposable(domain))
+
+
+def validate_not_disposable(email):
+    if is_disposable(email):
+        raise ValidationError(
+          'You may not use a disposable email address service. E-mail '
+          'addresses are strictly confidential and are only used to contact '
+          'you when questions arise about your submissions to the database. '
+          'Please contact %s if you believe this message is in error.'
+          % settings.EMAIL_CONTACT,
+          code='disposable_email')
 
 
 class LongUsernameAuthenticationForm(AuthenticationForm):
@@ -46,14 +162,15 @@ class AccountForm(forms.Form):
     def __init__(self, *args, **kwargs):
         super(AccountForm, self).__init__(*args, **kwargs)
         self.fields['email'].help_text = 'Your email address is your login' \
-          ' name.  It will not be publicly displayed on the site.  Please ' \
-          'see our <a target="_blank" href="%s">Privacy Policy</a> ' \
-          'for more information.' % reverse('privacy')
+            ' name.  It will not be publicly displayed on the site.  Please ' \
+            'see our <a target="_blank" href="%s">Privacy Policy</a> ' \
+            'for more information.' % reverse('privacy')
         self.fields['seen_privacy_policy'].help_text = 'Please confirm that' \
-          ' you have seen and agree with our <a target="_blank" href="%s">' \
-          'Privacy Policy</a>.' % reverse('privacy')
+            ' you have seen and agree with our <a target="_blank" href="%s">' \
+            'Privacy Policy</a>.' % reverse('privacy')
 
-    email = forms.EmailField(max_length=75)
+    email = forms.EmailField(max_length=75,
+                             validators=[validate_not_disposable])
 
     _name_help = (
       "You must provide at least one name (first, last or both). "
@@ -184,17 +301,6 @@ class AccountForm(forms.Form):
 
     def clean(self):
         cd = self.cleaned_data
-
-        if ('email' in cd):
-            for blocked_domain in settings.BLOCKED_DOMAINS:
-                if (blocked_domain in cd['email']):
-                    raise forms.ValidationError(
-                      ['You may not use a disposable email address service. '
-                       'E-mail addresses are strictly confidential and are '
-                       'only used to contact you when questions arise about '
-                       'your submissions to the database. Please contact %s '
-                       'if you believe this message is in error.' %
-                       settings.EMAIL_CONTACT])
 
         if ('email' in cd and
            User.objects.filter(username=cd['email']).count()):
