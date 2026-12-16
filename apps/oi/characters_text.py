@@ -105,23 +105,19 @@ def _tidy(text):
 
 
 def _uncertain_name(name):
-    """The name without its uncertain marks, and whether it had one.
+    """The name without its uncertain mark, and whether it had one.
 
     The wiki marks an uncertain name with "?" and a space before or after
     it ("Joe Kubert ?", Cheat Sheet). A "?" with no space, as in "Kenny
     Who?", is part of the name; a "?" alone is the unknown name, as in
-    "? (photo of Joy Lansing)". All the marks go, so that render, which
-    writes one " ?" at the end, is read again as the same name.
+    "? (photo of Joy Lansing)". render writes the mark as " ?" at the
+    end, so its text is read again as the same name.
     """
-    uncertain = False
-    while True:
-        if name.endswith(' ?'):
-            name = name[:-2]
-        elif name.startswith('? '):
-            name = name[2:]
-        else:
-            return name, uncertain
-        uncertain = True
+    if name.endswith(' ?'):
+        return name[:-2], True
+    if name.startswith('? '):
+        return name[2:], True
+    return name, False
 
 
 def _space_kind(run):
