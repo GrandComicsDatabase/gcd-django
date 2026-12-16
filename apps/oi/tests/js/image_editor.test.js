@@ -194,13 +194,12 @@ function coverPage(stored) {
     querySelector: (s) => ({'[data-upload=quality]': quality,
                             '[data-upload=trim]': trim})[s],
   });
-  settings.classList.add('hidden');
   const scanInput = element({files: []});
+  // The Image Output group is in the dialog, not in the card (the user,
+  // 2026-12-16: "metti Quality e Trim Edges dentro la finestra Trim the
+  // cover").
   const card = element({
-    querySelector: (s) => ({'input[type=file]': scanInput,
-                            '[data-upload=settings]': settings,
-                            '[data-upload=quality]': quality,
-                            '[data-upload=trim]': trim})[s],
+    querySelector: (s) => ({'input[type=file]': scanInput})[s] || null,
   });
   const hint = element();
   const button = element({
@@ -239,6 +238,9 @@ function coverPage(stored) {
   const dialog = element({
     open: false,
     querySelectorAll: (s) => parts[/data-editor="(\w+)"/.exec(s)[1]],
+    querySelector: (s) => ({'[data-upload=settings]': settings,
+                            '[data-upload=quality]': quality,
+                            '[data-upload=trim]': trim})[s] || null,
   });
   dialog.dataset.shown = 'flex';
   let opener = null;
@@ -266,7 +268,6 @@ function coverPage(stored) {
       }
     }
   };
-  setupUploadSettings(settings);
   setupImageEditor(dialog);
   const page = {card, scanInput, quality, trim, settings, dialog,
                 part: (name) => parts[name][0]};
@@ -450,6 +451,25 @@ test('editor: a Trim Edges larger than the cover disables Trim',
        assert.strictEqual(page.part('apply').disabled, true);
        assert.strictEqual(page.part('result').classList.contains('hidden'),
                           true);
+       assert.deepStrictEqual(pageErrors, []);
+     });
+
+// Proves Trim Edges changed in the open dialog redraws the Result pane
+// at once: 2 x 32 is the 64 px width, then 20 px a side gives 24 x 40
+// at half size (devicePixelRatio 2).
+test('editor: Trim Edges changed in the dialog redraws the Result',
+     async () => {
+       const page = coverPage();
+       choose(page, file('cover.png', image(64, 80, art)));
+       await openEditor(page);
+       setField(page.trim, '32');
+       assert.strictEqual(page.part('apply').disabled, true);
+       assert.strictEqual(page.part('result').classList.contains('hidden'),
+                          true);
+       setField(page.trim, '20');
+       const result = page.part('result');
+       assert.strictEqual(page.part('apply').disabled, false);
+       assert.deepStrictEqual([result.width, result.height], [12, 20]);
        assert.deepStrictEqual(pageErrors, []);
      });
 

@@ -223,10 +223,11 @@ def _parsed(html):
 @pytest.mark.parametrize('page', [0, 1, 2])
 def test_cover_pages_have_output_settings_under_beta(
   client, any_indexer, any_added_issue, page):
-    """Under BETA the card of the three cover pages holds the Image Output
-    group, hidden until a script wires it: Quality with Lossless first and
-    chosen, Trim Edges a whole number from 0 to 100, 0 by default; no
-    name, so nothing new reaches the server."""
+    """Under BETA the Trim the cover dialog of the three cover pages holds
+    the Image Output group (the user, 2026-12-16: "metti Quality e Trim
+    Edges dentro la finestra Trim the cover"), not the upload card:
+    Quality with Lossless first and chosen, Trim Edges a whole number from
+    0 to 100, 0 by default; no name, so nothing new reaches the server."""
     url = _cover_urls(any_added_issue)[page]
     client.force_login(any_indexer)
 
@@ -237,7 +238,9 @@ def test_cover_pages_have_output_settings_under_beta(
     page_html = _parsed(response.content.decode())
     groups = page_html.find('settings')
     assert len(groups) == 1
-    assert 'hidden' in groups[0][1].get('class', '').split()
+    html = response.content.decode()
+    dialog = html.index('<dialog id="image_editor"')
+    assert dialog < html.index(SETTINGS) < html.index('</dialog>', dialog)
 
     selects = page_html.find('quality')
     assert [tag for tag, attrs in selects] == ['select']
@@ -349,12 +352,12 @@ def test_upload_card_classes_exist_in_output_css():
 
 
 def test_output_settings_lines_within_79_characters():
-    """The Image Output group of the card and the new script test keep
+    """The Image Output group of the editor and the new script test keep
     their lines to 79 characters."""
-    card = CARD.read_text(encoding='utf-8')
-    assert SETTINGS in card
-    start = card.index(SETTINGS)
-    group = card[start:card.index('</fieldset>', start)].splitlines()
+    editor = EDITOR.read_text(encoding='utf-8')
+    assert SETTINGS in editor
+    start = editor.index(SETTINGS)
+    group = editor[start:editor.index('</fieldset>', start)].splitlines()
     script_test = (ROOT / 'apps/oi/tests/js/image_upload.test.js').read_text(
       encoding='utf-8').splitlines()
 
