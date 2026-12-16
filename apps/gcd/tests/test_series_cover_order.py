@@ -70,6 +70,26 @@ def test_series_are_ordered_by_their_covers(client, publisher, url):
       none, also_one, one, three]
 
 
+@pytest.mark.parametrize('sort', ['-covers', 'covers'])
+def test_series_tied_on_covers_name_and_year_follow_their_id(
+        client, publisher, sort):
+    """
+    Series with equal covers, name and year come in the order of their
+    id, so that each one is shown on one page of the list, always the
+    same (the maintainer's rule: orders are unique, #873). The page has
+    100 rows, so 104 series fill two pages.
+    """
+    tied = [_series(publisher, 'Same Series', ('', ['active'])).id
+            for _ in range(104)]
+    url = '/publisher/%d/' % publisher.id
+
+    pages = [[series.id for series in _order(
+                client, url, {'sort': sort, 'page': page})]
+             for page in (1, 2)]
+
+    assert pages == [tied[:100], tied[100:]]
+
+
 def test_the_covers_order_has_no_group_by(publisher):
     """The cover count of the order does not group the series rows."""
     _series(publisher, 'One Cover', ('', ['active']))
