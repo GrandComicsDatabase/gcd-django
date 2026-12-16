@@ -88,15 +88,23 @@ def test_camera_modal_is_a_named_dialog(client, any_indexer,
 @override_settings(BETA=True)
 def test_camera_and_editor_read_one_settings_group(client, any_indexer,
                                                     any_added_issue):
-    """The card of the camera's file field holds the Image Output group
-    once, so Use Photo and the image editor read the same Quality and
-    Trim Edges (decision of 2026-12-12)."""
+    """The page holds the Image Output group once, in the "Trim the cover"
+    dialog and not in the card of the camera's file field, so Use Photo
+    and Trim read the same Quality; its text says it sets both (decisions
+    of 2026-12-12 and 2026-12-16)."""
     html = _upload_page(client, any_indexer, any_added_issue)
 
     card = html[html.index('data-image-upload'):]
     card = card[:card.index('id="image_editor"')]
     assert 'id="id_scan"' in card
+    assert 'data-upload="settings"' not in card
+    dialog = html[html.index('<dialog id="image_editor"'):]
+    dialog = dialog[:dialog.index('</dialog>')]
     assert html.count('data-upload="settings"') == 1
-    assert card.count('data-upload="settings"') == 1
-    assert card.count('data-upload="quality"') == 1
-    assert card.count('data-upload="trim"') == 1
+    assert 'data-upload="settings"' in dialog
+    group = dialog[dialog.index('data-upload="settings"'):]
+    group = group[:group.index('</fieldset>')]
+    assert group.count('data-upload="quality"') == 1
+    assert group.count('data-upload="trim"') == 1
+    assert re.search(r'How Trim and Use Photo save the cover\.\s+Defaults:'
+                     r'\s+Lossless, 0 px\.', group)
