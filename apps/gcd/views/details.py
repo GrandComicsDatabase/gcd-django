@@ -1441,9 +1441,10 @@ def show_publisher(request, publisher, preview=False):
     paginator = ResponsePaginator(publisher_series, per_page=100, vars=context,
                                   alpha=True)
     page_number = paginator.paginate(request).number
-    # doing select_related above looks like a more costly query for
-    # ResponsePaginator
-    publisher_series = publisher.active_series().select_related(
+    # The issues and publication types are read for the rows of the page
+    # only: joined, the database would read them for every series it
+    # sorts, as for the Covers sort, before it keeps the page.
+    publisher_series = publisher.active_series().prefetch_related(
       'first_issue', 'last_issue', 'publication_type')
     if 'sort' in request.GET:
         extra_string = 'sort=%s' % (request.GET['sort'])
