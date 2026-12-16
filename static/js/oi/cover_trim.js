@@ -282,21 +282,20 @@
   }
 
   /**
-   * Band of paper inward from side a-b of the found quad, for leavePage:
-   * {width, points}, the median width in px over the side's normals (0 when
-   * fewer than PAGE[1] of them find one) and the band's inner ends. A band
-   * is pale (channels at most PALE apart) and not darker than DIM x the desk
-   * just outside the side, so the dark lines between an album's pages pass
-   * while a cover's art stops it; it runs inward from 2 px until two samples
-   * in a row are not paper and ends, at the edge as edge() finds it, before
-   * most px.
+   * Inner ends of a band of paper inward from side a-b of the found quad,
+   * for leavePage; null when fewer than PAGE[1] of the side's normals find
+   * one. A band is pale (channels at most PALE apart) and not darker than
+   * DIM x the desk just outside the side, so the dark lines between an
+   * album's pages pass while a cover's art stops it; it runs inward from
+   * 2 px until two samples in a row are not paper and ends, at the edge as
+   * edge() finds it, before most px.
    */
   function paperBand(image, a, b, most) {
     const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
     const normal = [(a[1] - b[1]) / length, (b[0] - a[0]) / length];
-    const widths = [], points = [], rgb = new Float64Array(3);
+    const points = [], rgb = new Float64Array(3);
     for (let i = 0; i < NORMALS; i++) {
-      if (i - widths.length > (1 - PAGE[1]) * NORMALS) break; // too few left
+      if (i - points.length > (1 - PAGE[1]) * NORMALS) break; // too few left
       const t = 0.1 + 0.8 * (i + 0.5) / NORMALS;
       const x = a[0] + t * (b[0] - a[0]), y = a[1] + t * (b[1] - a[1]);
       /** Mean and spread of the channels at s px inward. */
@@ -307,6 +306,7 @@
                 Math.max(...rgb) - Math.min(...rgb)];
       };
       const floor = DIM * at(-3)[0];
+      /** Whether the sample s px inward is paper. */
       const paper = (s, [mean, spread] = at(s)) =>
         spread <= PALE && mean >= floor;
       let end = 2, here = paper(end);
@@ -316,31 +316,59 @@
       }
       if (end < 5 || end >= most) continue; // no band, or no end to it
       const s = edge(image, x, y, normal, [end - 4, end + 2]);
-      widths.push(s);
       points.push([x + s * normal[0], y + s * normal[1]]);
     }
-    widths.sort((p, q) => p - q);
-    return {width: widths.length < PAGE[1] * NORMALS ? 0 :
-      widths[widths.length >> 1], points};
+    return points.length < PAGE[1] * NORMALS ? null : points;
   }
 
   /**
-   * Lines of detect with a page block left out: the side with a band of
-   * paper along it, as the page block of a thick album beside the cover,
-   * moves onto the band's inner ends when the opposite side has no band or
-   * one less than half as wide. A pale frame printed on the cover shows on
-   * all four sides alike and stays; a page block shows on one side or two
-   * adjacent ones.
+   * Whether the outline turns where it runs past a band, for leavePage: on
+   * the normals of line, a side next to the band, between c on the band's
+   * inner line and d on its outer one, the median edge of 9 normals
+   * 0.55-0.85 of the way to d lies more than one px of the flooded copy
+   * and a twentieth of c-d off the median 0.15-0.45 of the way. A page
+   * block stands out of the cover's plane, so the outline turns at the
+   * cover's corner; a band printed on the cover runs straight on with the
+   * side, or bows with it far less. Both spans stay short of d, so a steep
+   * turn still lies within the reach of edge.
    */
-  function leavePage(image, lines, corners) {
+  function turns(image, line, c, d, factor) {
+    const w = Math.hypot(d[0] - c[0], d[1] - c[1]), reach = Math.ceil(w) + 4;
+    /** Median edge offset at 9 points from u to v of the way from c to d. */
+    const offset = function (u, v) {
+      const s = [0, 1, 2, 3, 4, 5, 6, 7, 8].map((k) => u + (v - u) * k / 8)
+        .map((f) => edge(image, c[0] + f * (d[0] - c[0]),
+                         c[1] + f * (d[1] - c[1]), [-line.dy, line.dx],
+                         [-reach, reach])).sort((p, q) => p - q);
+      return s[4];
+    };
+    return Math.abs(offset(0.55, 0.85) - offset(0.15, 0.45)) >
+      Math.max(factor, w / 20);
+  }
+
+  /**
+   * Lines of detect with a page block left out: a side with a band of
+   * paper along it, as the page block of a thick album beside the cover,
+   * moves onto the band's inner ends when the outline turns past the band
+   * on a side next to it. A band printed on the cover, the same on one
+   * side or all four, stays: the cover is never cut. A page block the
+   * camera sees straight on, with no turn, stays too.
+   */
+  function leavePage(image, lines, corners, factor) {
     const side = (i) => Math.hypot(corners[(i + 1) % 4][0] - corners[i][0],
                                    corners[(i + 1) % 4][1] - corners[i][1]);
     const most = PAGE[0] * Math.min(side(0) + side(2), side(1) + side(3)) / 2;
-    const bands = corners.map((a, i) =>
-      paperBand(image, a, corners[(i + 1) % 4], most));
-    return lines.map((line, i) => bands[i].width > 0 &&
-      2 * bands[(i + 2) % 4].width < bands[i].width ?
-      trimmedLine(bands[i].points) : line);
+    return lines.map(function (line, i) {
+      const band = paperBand(image, corners[i], corners[(i + 1) % 4], most);
+      const inner = band && trimmedLine(band);
+      /** Whether side j's outline turns past the band at corner d. */
+      const turned = function (j, d) {
+        const c = meet(lines[j], inner);
+        return c !== null && turns(image, lines[j], c, d, factor);
+      };
+      return inner && (turned((i + 3) % 4, corners[i]) ||
+        turned((i + 1) % 4, corners[(i + 1) % 4])) ? inner : line;
+    });
   }
 
   /**
@@ -378,7 +406,7 @@
     if (corners.some((p) => !p)) return none;
     // a page block left out: the sides next to it refined again between the
     // new corners, as the block's far corner had tilted their start lines
-    const kept = leavePage(image, lines, corners), moved = (i) =>
+    const kept = leavePage(image, lines, corners, factor), moved = (i) =>
       kept[i % 4] !== lines[i % 4];
     corners = met(kept);
     if (corners.some((p) => !p)) return none;
