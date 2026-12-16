@@ -95,3 +95,26 @@ def test_a_series_table_without_the_count_columns_reads_no_counts(
     with CaptureQueriesContext(connection) as queries:
         table.before_render(RequestFactory().get('/'))
     assert len(queries) == 0
+
+
+def test_the_covers_sort_joins_no_issue_to_the_series_it_sorts(
+        publisher, client):
+    """
+    The query that sorts the series by covers reads the series columns
+    only: their first and last issues and publication types are read
+    for the rows of the page alone, not joined to every series sorted.
+    """
+    for number in range(3):
+        add_series(publisher, number)
+    with CaptureQueriesContext(connection) as queries:
+        response = client.get('/publisher/%d/' % publisher.id,
+                              {'sort': '-covers'})
+    assert response.status_code == 200
+    sorted_series = [query['sql'] for query in queries
+                     if query['sql'].startswith('SELECT `gcd_series`.')
+                     and 'AS `covers`' in query['sql']]
+    assert len(sorted_series) == 1
+    assert 'OUTER JOIN' not in sorted_series[0]
+    page = response.content.decode()
+    assert page.count('2 issues (1 indexed)') == 3
+    assert page.count('[C]') == 3
