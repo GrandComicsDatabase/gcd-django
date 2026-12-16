@@ -232,8 +232,9 @@
   /**
    * Side near a-b for detect: edges on normals, trimmed least squares. Only
    * normals whose outer end lies on the desk, desk(x, y), vote while at
-   * least NORMALS / 5 do: near a tilted end of a-b the others lie inside
-   * the cover and would vote for a printed line.
+   * least NORMALS / 10 do; with fewer, as when no normal of a side reaches
+   * the desk, all vote. Near a tilted end of a-b the others lie inside the
+   * cover and would vote for a printed line.
    */
   function refineSide(image, a, b, reach, desk) {
     const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
@@ -254,7 +255,7 @@
       const outer = desk(x + reach[0] * normal[0], y + reach[0] * normal[1]);
       (outer ? points : others).push([x + s * normal[0], y + s * normal[1]]);
     }
-    if (points.length < NORMALS / 5) points.push(...others);
+    if (points.length < NORMALS / 10) points.push(...others);
     let line = fitLine(points);
     for (let round = 0; round < 2; round++) {
       const off = points.map((p) =>

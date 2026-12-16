@@ -379,8 +379,8 @@ test('detect: a landscape cover turned 10 degrees stays landscape',
   assert.ok(size.width > size.height, `${size.width} x ${size.height}`);
 });
 
-// Proves the normals reach far enough outward: a page block twice as wide,
-// its top edge in stronger perspective, is kept and the cover not cut.
+// Proves a page block twice as wide, its top edge in stronger perspective,
+// is kept and the cover not cut.
 test('detect: a wide page block beside a turned cover does not cut it',
      async () => {
   const {quad, picture} = lying([1300, 1400], 600, 800, -20, 60, 90);
@@ -400,6 +400,42 @@ test('detect: a page block as wide as a thick volume\'s does not cut the ' +
   assert.ok(result.found, 'found');
   const depth = cutDepth(result.corners, quad);
   assert.ok(depth <= 1, `cover cut by ${depth.toFixed(1)} px`);
+});
+
+// Proves a side with no normal reaching the desk still gets its edge: a
+// dark object lying close beside it keeps the gap, the cover is not cut.
+test('detect: a dark object close beside a side keeps the gap, not the ' +
+     'cover cut', async () => {
+  const t = -20 * Math.PI / 180, [c, s] = [Math.cos(t), Math.sin(t)];
+  const turn = ([x, y]) => [650 + x * c - y * s, 700 + x * s + y * c];
+  const quad = [[-300, -400], [300, -400], [300, 400], [-300, 400]]
+    .map(turn);
+  const object = [[308, -440], [368, -440], [368, 440], [308, 440]]
+    .map(turn);
+  const picture = scene(1300, 1400, quad, () => [200, 198, 190],
+                        (x, y) => inside(object, x, y) && [40, 35, 30]);
+  const result = await T.detect(picture);
+  assert.ok(result.found, 'found');
+  assert.ok(cutDepth(result.corners, quad) <= 1);
+  assert.ok(cornerError(result.corners, quad) <= 8 + 1);
+});
+
+// Proves the upright rule leaves a portrait cover alone and turns one
+// lying past 15 degrees sideways: at 30 degrees it already starts at its
+// top left; at 70 degrees its first side tilts 20 degrees.
+test('detect: a portrait cover turned 30 or 70 degrees starts at its top ' +
+     'left', async () => {
+  for (const degrees of [-30, -70]) {
+    const {quad, picture} = lying([1400, 1400], 600, 800, degrees, 0);
+    const result = await T.detect(picture);
+    assert.ok(result.found, 'found');
+    const away = quad.map((p) => Math.hypot(p[0] - result.corners[0][0],
+                                            p[1] - result.corners[0][1]));
+    assert.strictEqual(away.indexOf(Math.min(...away)), 0, `${degrees}`);
+    const {size} = T.plan(result.corners, 0, 1400, 1400);
+    assert.ok(size.height > size.width,
+              `${degrees}: ${size.width} x ${size.height}`);
+  }
 });
 
 // Proves the working copy is read in bands <= 4 MP, each row once, and is
