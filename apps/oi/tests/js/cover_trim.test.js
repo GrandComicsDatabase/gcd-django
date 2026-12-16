@@ -487,6 +487,37 @@ test('detect: bands printed along two sides on a dark desk stay',
   assert.ok(error <= 2, `corners ${error.toFixed(1)} px off`);
 });
 
+// Proves a pale band printed along one side only is the cover's, not a
+// page block, and is not cut off: a title band, a pale sky, a grey strip
+// of the art, a white band of a page block's colour; the cover's outline
+// runs straight past the band, where a page block's would turn.
+for (const [name, desk, colour, side, width] of [
+  ['a cream title band along the top', [200, 198, 190], [240, 235, 215],
+   'top', 50],
+  ['a cream band along the bottom', [200, 198, 190], [240, 235, 215],
+   'bottom', 50],
+  ['a cream band along the top on a dark desk', [60, 60, 60],
+   [240, 235, 215], 'top', 30],
+  ['a grey strip along the bottom', [200, 198, 190], [150, 150, 155],
+   'bottom', 60],
+  ['a pale sky along the top', [200, 198, 190], [215, 225, 235], 'top', 60],
+  ['a white band along the right side', [200, 198, 190], [246, 245, 240],
+   'right', 40]]) {
+  test(`detect: ${name}, printed, stays`, async () => {
+    const band = {top: (p, q) => q < width - 400,
+                  bottom: (p, q) => q > 400 - width,
+                  right: (p, q) => p > 300 - width}[side];
+    const {quad, picture} = framed(desk, (p, q) =>
+      Math.abs(p) <= 300 && Math.abs(q) <= 400 && band(p, q) && colour);
+    const result = await T.detect(picture);
+    assert.ok(result.found, 'found');
+    const depth = cutDepth(result.corners, quad);
+    assert.ok(depth <= 1, `cover cut by ${depth.toFixed(1)} px`);
+    const error = cornerError(result.corners, quad);
+    assert.ok(error <= 2, `corners ${error.toFixed(1)} px off`);
+  });
+}
+
 // Proves a side with no normal reaching the desk still gets its edge: a
 // dark object lying close beside it keeps the gap, the cover is not cut.
 test('detect: a dark object close beside a side keeps the gap, not the ' +
