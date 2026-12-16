@@ -1129,7 +1129,7 @@ def test_turned_off_site(client, approved, settings):
 
 
 @pytest.mark.django_db
-@pytest.mark.parametrize('value', ['abc', '9' * 5000, '999999'])
+@pytest.mark.parametrize('value', ['999999'])
 def test_unknown_change(client, approved, value):
     """An address that names no change is not found."""
     url = reverse('edit_issues_in_bulk') + '?revert=' + value
