@@ -1,13 +1,17 @@
 """Regression checks for batched IDs and rendering typed Series search."""
 
+import json
 import re
 from unittest.mock import MagicMock
 
 import pytest
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
+from haystack import connections
 
 from apps.gcd.models import Issue, Publisher, Series, SeriesPublicationType
+from apps.gcd.tests.test_name_search_id_batches import (
+  WINDOW, CountingElasticsearch, _document)
 from apps.gcd.views import search
 from apps.gcd.views.search_haystack import GcdNameQuery
 from apps.stddata.models import Country, Language
@@ -50,23 +54,29 @@ def stub_haystack_search(monkeypatch, ids, term):
     return hits, verify_query
 
 
-@pytest.mark.parametrize('size', [0, 499, 500, 501, 1000, 10000])
-def test_series_search_ids_requests_only_needed_contiguous_batches(
-        monkeypatch, size):
-    # Haystack exposes text PKs. The first slice also supplies the hit count;
-    # only request more slices within the reported count after that.
-    ids = [str(i) for i in range(1, size + 1)]
+@pytest.mark.parametrize('size', [0, 499, 500, 501, 1000, 10000, 10050])
+def test_series_search_ids_reads_all_hits_in_one_request(monkeypatch, size):
+    """
+    The ids of all hits of a series search come with one Elasticsearch
+    request, whatever their number, and none past the 10000 hits it
+    serves; the request searches the term in the series only.
+    """
     term = 'Batman'
-    hits, verify_query = stub_haystack_search(monkeypatch, ids, term)
+    server = CountingElasticsearch(
+        [_document(Series, number) for number in range(1, size + 1)])
+    backend = connections['default'].get_backend()
+    monkeypatch.setattr(backend, 'conn', server)
+    monkeypatch.setattr(backend, 'setup_complete', True)
 
     sqs = search.SearchQuerySet().filter(name=GcdNameQuery(term)) \
                                  .models(Series)
-    assert list(search._search_ids(sqs)) == ids
-    verify_query()
-    assert hits.count_calls == 1
-    assert hits.slices == [(0, 500)] + [
-        (offset, min(offset + 500, size)) for offset in range(500, size, 500)
-    ]
+
+    assert list(search._search_ids(sqs)) == [
+        str(number) for number in range(1, min(size, WINDOW) + 1)]
+    assert server.requests == [(0, WINDOW)]
+    body = json.dumps(server.bodies[0])
+    assert term in body
+    assert '"gcd.series"' in body
 
 
 @pytest.mark.django_db

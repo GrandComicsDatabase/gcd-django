@@ -3,21 +3,24 @@
 The Elasticsearch requests of the name searches.
 
 A name search (publisher, brand group, brand emblem, indicia publisher,
-printer, creator, character, group, feature, story arc, series and issue)
-asks Elasticsearch for the ids of its hits, and its table selects the rows
-of these ids from the database. The rule of the site is that every request
-ends within 1 s, with few requests, constant in the hits and never
-proportional to them. The ids are read in batches of 500 hits, as the
-series search does since #1093; read one by one, haystack asks for 10 hits
-per request, so 2000 hits take 200 requests (1762 ms on a test stack) and
-10000 hits take 1000 requests (10002 ms).
+printer, creator, character, group, feature, story arc, series, series and
+issue) asks Elasticsearch for the ids of its hits, and its table selects
+the rows of these ids from the database. The rule of the site is that every
+request ends within 1 s, with few requests, constant in the hits and never
+proportional to them. So the ids of all hits are read with one request,
+whatever the number of hits. Read one by one, haystack asks for 10 hits per
+request, so 10000 hits took 1000 requests (10002 ms on a test stack); read
+in batches of 500, as the series search did since #1093, they took 20
+requests and haystack made a result object of each whole hit (816 ms for
+the page).
 
 The tests stand in for the Elasticsearch server, as the test stack of
 bin/dev runs no Elasticsearch: the client of the haystack backend answers
 with the hits of the test, the total capped at 10000 and no hit served
-past the 10000th, as Elasticsearch does. Haystack's own code builds the
-requests and reads the answers. Two hits are rows of the database, the
-first and the last that Elasticsearch serves; the others are ids of no row.
+past the 10000th, and the fields of a hit as the request asks for them,
+as Elasticsearch does. Haystack's own code builds the requests. Two hits
+are rows of the database, the first and the last that Elasticsearch
+serves; the others are ids of no row.
 """
 
 import pytest
@@ -42,32 +45,45 @@ class CountingElasticsearch:
     """
     Answers the searches of haystack as Elasticsearch 7 does for an index
     holding the given documents: the total is capped at WINDOW, and a
-    request whose from + size reaches past WINDOW is refused. Records the
-    'from' and 'size' of each request.
+    request whose from + size reaches past WINDOW is refused. A hit holds
+    its source, unless the request or its body says '_source' false, and
+    the docvalue_fields the body names. Records the 'from' and 'size' of
+    each request, and its body.
     """
 
     def __init__(self, documents):
         self.documents = documents
         self.requests = []
+        self.bodies = []
 
     def search(self, body=None, index=None, **kwargs):
         """Returns the hits from 'from' for 'size' (10 if not given)."""
         start = body.get('from', 0)
         size = body.get('size', 10)
         self.requests.append((start, size))
+        self.bodies.append(body)
         if start + size > WINDOW:
             raise RequestError(
               400, 'search_phase_execution_exception',
               {'error': 'Result window is too large, from + size must be '
                         'less than or equal to: [%d]' % WINDOW})
         total = len(self.documents)
+        source = kwargs.get('_source', body.get('_source', True))
+        docvalue_fields = body.get('docvalue_fields', [])
+        hits = []
+        for document in self.documents[start:start + size]:
+            hit = {'_index': index, '_id': document['id'], '_score': 1.0}
+            if source is not False:
+                hit['_source'] = document
+            if docvalue_fields:
+                hit['fields'] = {field: [document[field]]
+                                 for field in docvalue_fields}
+            hits.append(hit)
         return {
           'hits': {
             'total': {'value': min(total, WINDOW),
                       'relation': 'gte' if total > WINDOW else 'eq'},
-            'hits': [{'_index': index, '_id': document['id'],
-                      '_score': 1.0, '_source': document}
-                     for document in self.documents[start:start + size]]},
+            'hits': hits},
         }
 
 
@@ -146,14 +162,18 @@ def _story_arc(name):
                                    language=_language())
 
 
-def _issue(name):
-    """Creates an issue number 1 of a new series with this name."""
-    series = Series.objects.create(
+def _series(name):
+    """Creates a series with this name."""
+    return Series.objects.create(
         name=name, sort_name=name, year_began=1965, country=_country(),
         language=_language(), publisher=_publisher('Test Publisher'),
         is_comics_publication=True, has_gallery=False,
         publication_dates='1965')
-    return Issue.objects.create(number='1', series=series, sort_code=0,
+
+
+def _issue(name):
+    """Creates an issue number 1 of a new series with this name."""
+    return Issue.objects.create(number='1', series=_series(name), sort_code=0,
                                 publication_date='1965',
                                 key_date='1965-01-00')
 
@@ -193,6 +213,7 @@ SEARCHES = {
   'group': (_group, _by_name('group_by_name', 'group_name')),
   'feature': (_feature, _by_name('feature_by_name', 'feature_name')),
   'story_arc': (_story_arc, _story_arc_search),
+  'series': (_series, _by_name('series_by_name', 'series_name')),
   'series_and_issue': (_issue, _series_and_issue),
 }
 
@@ -205,17 +226,16 @@ def _document(model, pk):
 
 
 @pytest.mark.django_db
-@pytest.mark.parametrize(('hits', 'requests'), [
-  (1200, [(0, 500), (500, 500), (1000, 200)]),
-  (10050, [(start, 500) for start in range(0, WINDOW, 500)]),
-], ids=('1200-hits', 'capped-hits'))
+@pytest.mark.parametrize('hits', [2, 1200, 10050],
+                         ids=('2-hits', '1200-hits', 'capped-hits'))
 @pytest.mark.parametrize('search', list(SEARCHES))
-def test_name_search_reads_ids_in_batches(settings, monkeypatch, search,
-                                          hits, requests):
+def test_name_search_reads_ids_in_one_request(settings, monkeypatch, search,
+                                              hits):
     """
-    The search reads the ids of its hits with one request per 500 hits,
-    none past the 10000 hits Elasticsearch serves, and its table shows the
-    rows of the first and the last hit served.
+    The search reads the ids of all its hits with one request, the same
+    for 2, 1200 or more than 10000 hits, and none past the 10000 hits
+    Elasticsearch serves; its table shows the rows of the first and the
+    last hit served.
     """
     settings.USE_ELASTICSEARCH = True
     create, get_page = SEARCHES[search]
@@ -240,4 +260,4 @@ def test_name_search_reads_ids_in_batches(settings, monkeypatch, search,
     page = response.content.decode()
     for row in (first, last):
         assert 'href="%s"' % row.get_absolute_url() in page
-    assert server.requests == requests
+    assert server.requests == [(0, WINDOW)]
