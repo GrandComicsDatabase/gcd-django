@@ -294,6 +294,38 @@ def test_uncertain_mark_after_the_last_group():
     assert not parse('Ann? (cameo)').units[0].node.uncertain
 
 
+def test_uncertain_mark_after_a_space():
+    """A space and a "?" after a name mark it as uncertain; a "?" right
+    after the name is part of the name (wiki Cheat Sheet: "use ? after a
+    space in text fields for uncertainty")."""
+    node = parse('Commissioner Gordon ?').units[0].node
+    heading = parse('VILLAINS: Ann ? (cameo)').units[0]
+
+    assert (node.name, node.uncertain) == ('Commissioner Gordon', True)
+    assert (heading.node.name, heading.node.uncertain) == ('Ann', True)
+    assert names('Kenny Who?; Mr. Smith') == ['Kenny Who?', 'Mr. Smith']
+    assert not parse('Kenny Who?').units[0].node.uncertain
+
+
+def test_uncertain_mark_before_the_name():
+    """A "?" and a space before a name mark it as uncertain; a "?" alone
+    is the unknown name (wiki Character Appearances: "? (photo of
+    SUBJECT)")."""
+    node = parse('? Manning (introduction)').units[0].node
+    unknown = parse('? (photo of Joy Lansing)').units[0].node
+
+    assert (node.name, node.uncertain) == ('Manning', True)
+    assert (unknown.name, unknown.uncertain) == ('?', False)
+
+
+def test_render_writes_the_uncertain_mark_after_a_space():
+    """The standard form has a space before the "?", so that it is read
+    again as the mark and not as part of the name."""
+    assert render(parse('Ann (cameo)?').units[0].node) == 'Ann (cameo) ?'
+    assert render(parse('? Manning').units[0].node) == 'Manning ?'
+    assert read_as(parse('VILLAINS: Ann ?').units[0]) == 'Ann (villain) ?'
+
+
 @pytest.mark.parametrize('text, scoped', [
   ('VILLAINS: Ann; Bob\nCarl', [True, True, True]),
   ('villains: Ann; Bob\n\nCarl', [True, True, False]),
@@ -474,8 +506,8 @@ def test_render_writes_the_standard_form():
     uncertain = parse('VILLAINS: Ann (cameo)?').units[0]
 
     assert render(unit.node) == \
-        'Ann [Bob; Carl (death, flashback, O)] (villain)?'
-    assert read_as(uncertain) == 'Ann (villain) (cameo)?'
+        'Ann [Bob; Carl (death, flashback, O)] (villain) ?'
+    assert read_as(uncertain) == 'Ann (villain) (cameo) ?'
 
 
 def test_parse_does_not_change_the_text():
