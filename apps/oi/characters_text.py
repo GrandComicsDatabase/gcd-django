@@ -411,10 +411,10 @@ class _Reader:
                     opener = text[stack[-1]]
                     code = 'brace' if '{' in (opener, CLOSERS[char]) \
                         else 'crossed'
-                    return length, Diagnostic(
+                    error = Diagnostic(
                       ERROR, code, i, i + 1, '"%s" closes "%s". The text '
-                      'from here to the end is not read.' % (char, opener)),\
-                        extra
+                      'from here to the end is not read.' % (char, opener))
+                    return length, error, extra
             elif not stack and char in ';\n':
                 return i, None, extra
         if stack:
