@@ -450,6 +450,16 @@ def test_report_keeps_the_errors_past_the_limit():
     assert result['more'] == 2
 
 
+def test_report_puts_a_heading_at_the_end_after_the_items():
+    """A heading with no item after it comes in the report where it is in
+    the text: after the items before it."""
+    result = report(parse('Zagor [Patrick Wilding]; Cico;VILLAINS:'))
+
+    assert [(entry['number'], entry['text'])
+            for entry in result['entries']] == [(2, 'Cico'),
+                                                (None, 'VILLAINS:')]
+
+
 def test_report_cuts_long_items():
     """Long items are cut in the report."""
     text = 'Ann (%s' % ('x' * 100)
