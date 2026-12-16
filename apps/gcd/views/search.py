@@ -23,7 +23,7 @@ from urllib.parse import quote, unquote_plus
 
 from djqscsv import render_to_csv_response
 from django_tables2.data import TableQuerysetData
-from haystack.query import SearchQuerySet
+from haystack.query import SearchQuerySet, RelatedSearchQuerySet
 
 from apps.gcd.views.search_haystack import GcdNameQuery, \
                                            SEARCH_DEFAULTS_COOKIE, \
@@ -380,31 +380,27 @@ def generic_by_name(request, name, q_obj, sort,
             if related:
                 things = things.select_related(*related)
             if class_ is ReceivedAward:
-                # the recipients, with the records their names show
-                stories = Story.objects.select_related('type') \
-                                       .prefetch_related('feature_name')
-                things = things.prefetch_related(GenericPrefetch(
-                  'recipient', [Creator.objects.select_related('birth_date'),
-                                Issue.objects.select_related('series'),
-                                stories]))
+                things = things.prefetch_related(
+                  _received_award_recipients())
+            # the id last, so that the order is unique
             if (sort == ORDER_CHRONO):
-                things = things.order_by(sort_year, sort_name)
+                things = things.order_by(sort_year, sort_name, 'id')
             else:
-                things = things.order_by(sort_name, sort_year)
+                things = things.order_by(sort_name, sort_year, 'id')
             things = things.distinct()
         else:
             sort_name = "sort_name"
             things = sqs
             if class_ != ReceivedAward:
-                things = things.order_by('sort_name')
+                things = things.order_by('sort_name', 'django_id')
             else:
                 sort_year = 'year'
                 if sort == ORDER_CHRONO:
                     things = things.order_by(sort_year,
-                                             sort_name)
+                                             sort_name, 'django_id')
                 else:
                     things = things.order_by(sort_name,
-                                             sort_year)
+                                             sort_year, 'django_id')
 
         display_name = class_.__name__
         base_name = display_name.lower()
@@ -768,10 +764,31 @@ def creator_membership_by_name(request, creator_membership_name,
                                         'membership_type'])
 
 
+def _received_award_recipients():
+    """
+    Return the prefetch of the recipients of received awards, with the
+    records that their names show: the birth date of a creator, the series
+    of an issue, the type and the features of a story. The received award
+    search by name uses it on the database and with Elasticsearch, so that
+    a page loads its recipients with a fixed number of queries.
+    """
+    stories = Story.objects.select_related('type') \
+                           .prefetch_related('feature_name')
+    return GenericPrefetch(
+      'recipient', [Creator.objects.select_related('birth_date'),
+                    Issue.objects.select_related('series'),
+                    stories])
+
+
 def received_award_by_name(request, received_award_name, sort=ORDER_ALPHA):
     if settings.USE_ELASTICSEARCH:
-        sqs = SearchQuerySet().filter(name=GcdNameQuery(received_award_name)) \
-            .models(ReceivedAward)
+        # load the awards of a page, with their recipients, together
+        awards = ReceivedAward.objects.filter(deleted=False) \
+                              .prefetch_related(_received_award_recipients())
+        sqs = RelatedSearchQuerySet() \
+            .filter(name=GcdNameQuery(received_award_name)) \
+            .models(ReceivedAward).load_all() \
+            .load_all_queryset(ReceivedAward, awards)
         return generic_by_name(request, received_award_name, None, sort,
                                ReceivedAward,
                                'gcd/search/creator_award_list.html',
