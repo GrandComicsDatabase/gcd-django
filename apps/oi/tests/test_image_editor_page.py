@@ -224,10 +224,10 @@ def _parsed(html):
 def test_cover_pages_have_output_settings_under_beta(
   client, any_indexer, any_added_issue, page):
     """Under BETA the Trim the cover dialog of the three cover pages holds
-    the Image Output group (the user, 2026-12-16: "metti Quality e Trim
-    Edges dentro la finestra Trim the cover"), not the upload card:
-    Quality with Lossless first and chosen, Trim Edges a whole number from
-    0 to 100, 0 by default; no name, so nothing new reaches the server."""
+    the Image Output group, Quality and Trim Edges next to the image they
+    act on, not the upload card: Quality with Lossless first and chosen,
+    Trim Edges a whole number from 0 to 100, 0 by default; no name, so
+    nothing new reaches the server."""
     url = _cover_urls(any_added_issue)[page]
     client.force_login(any_indexer)
 
@@ -372,7 +372,7 @@ def test_cover_pages_editor_link_has_crop_icon(client, any_indexer,
                                                any_added_issue, page):
     """Under BETA the line under the image that opens the editor starts
     with an icon, hidden from screen readers, so that the user sees it is
-    a link to an image tool (the user's request of 2026-12-16)."""
+    a link to an image tool."""
     url = _cover_urls(any_added_issue)[page]
     client.force_login(any_indexer)
 
@@ -400,8 +400,8 @@ SUBMIT = '>Upload Cover</button>'
 def test_cover_pages_guidelines_before_comments(client, any_indexer,
                                                 any_added_issue, page):
     """A user who cannot vote sees the cover guidelines once, below the
-    Cover image and Details cards and right before the Comments field
-    (the user's request of 2026-12-16), not at the top of the page."""
+    Cover image and Details cards and right before the Comments field,
+    not at the top of the page."""
     url = _cover_urls(any_added_issue)[page]
     client.force_login(any_indexer)
 
