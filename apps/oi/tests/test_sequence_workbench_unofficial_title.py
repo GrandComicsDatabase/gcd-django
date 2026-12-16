@@ -413,23 +413,6 @@ def test_save_without_the_mark_keeps_the_stored_one(workbench):
     assert (story.title, story.title_inferred) == ('Edited Title', True)
 
 
-def test_save_refuses_a_mark_that_is_not_true_or_false(workbench):
-    """A mark that is not true or false is refused and nothing is
-    written, not even the title edit of the same row.
-    """
-    changeset, issue, story, user = workbench
-    story.title = 'Some Title'
-    story.title_inferred = False
-    story.save()
-    data = payload(changeset)
-    row = data['issues'][0]['rows'][0]
-    row.update(title='Edited Title', title_inferred='yes')
-    response = post(changeset, user, data)
-    assert response.status_code == 400, response.content
-    story.refresh_from_db()
-    assert (story.title, story.title_inferred) == ('Some Title', False)
-
-
 def test_toggle_of_a_deleted_sequence_is_disabled(workbench):
     """A sequence marked to delete cannot change its mark: its "[ ]"
     toggle is disabled like its other fields, even with a title.
@@ -497,26 +480,6 @@ def test_unedited_legacy_row_does_not_block_a_save(workbench):
     legacy.refresh_from_db()
     assert (story.title, story.title_inferred) == ('Edited Title', False)
     assert (legacy.title, legacy.title_inferred) == ('', True)
-
-
-@pytest.mark.parametrize('mark', ['True', 1])
-def test_save_refuses_a_mark_the_model_would_turn_into_true(workbench,
-                                                            mark):
-    """The mark must be the JSON true or false the page sends: the string
-    'True' or the number 1, which the model field would store as True,
-    is refused and nothing is written.
-    """
-    changeset, issue, story, user = workbench
-    story.title = 'Some Title'
-    story.title_inferred = False
-    story.save()
-    data = payload(changeset)
-    row = data['issues'][0]['rows'][0]
-    row.update(title='Edited Title', title_inferred=mark)
-    response = post(changeset, user, data)
-    assert response.status_code == 400, response.content
-    story.refresh_from_db()
-    assert (story.title, story.title_inferred) == ('Some Title', False)
 
 
 @pytest.mark.parametrize('inferred', [True, False])

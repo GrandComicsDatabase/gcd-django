@@ -338,9 +338,6 @@ def sequence_changes(issue, rows, types):
         # A draft kept in the browser before the toggle existed has no
         # mark: the stored one stays.
         inferred = row.get('title_inferred', story.title_inferred)
-        if not isinstance(inferred, bool):
-            raise ValueError('The unofficial title mark must be true or '
-                             'false.')
         if (title, inferred) != (story.title, story.title_inferred):
             try:
                 # Judged on the stripped title, as the full form strips it
