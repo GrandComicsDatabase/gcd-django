@@ -608,6 +608,26 @@ test('detect: a pale box printed in a corner beside a page block stays',
   assert.ok(error <= 3, `corners ${error.toFixed(1)} px off`);
 });
 
+
+// Proves turns() looks from the desk side on every side of the cover: with
+// a printed band along the top on a dark desk and a dark logo in its upper
+// part near the left corner, the left side's outline runs straight past
+// the band and the band stays. Looked at from inside the cover, the logo
+// would be taken for the outline turning, and the band cut as a page block.
+test('detect: a title band with a logo near its corner on a dark desk stays',
+     async () => {
+  const {quad, picture} = framed([40, 40, 45], (p, q) =>
+    Math.abs(p) <= 300 && q >= -400 && q < -350 &&
+      (p >= -270 && p <= -230 && q >= -392 && q <= -374 ? [180, 30, 40] :
+        [240, 235, 215]));
+  const result = await T.detect(picture);
+  assert.ok(result.found, 'found');
+  const depth = cutDepth(result.corners, quad);
+  assert.ok(depth <= 1, `cover cut by ${depth.toFixed(1)} px`);
+  const error = cornerError(result.corners, quad);
+  assert.ok(error <= 2, `corners ${error.toFixed(1)} px off`);
+});
+
 // Proves a page block seen at a slight angle is left out: its top edge
 // turns in by a quarter px for each px away from the cover.
 test('detect: a page block turning gently is left out', async () => {
