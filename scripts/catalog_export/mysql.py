@@ -1,5 +1,7 @@
 """Read one consistent InnoDB snapshot on a dedicated mysqlclient session."""
 
+from datetime import UTC
+
 import MySQLdb
 from MySQLdb.cursors import SSCursor
 
@@ -7,7 +9,15 @@ from scripts.catalog_export.reader import TABLES, SelectionError, read_catalog
 
 
 def read_snapshot(
-    write_batch, *, host, port, user, password, database, batch_size=1000
+    write_batch,
+    *,
+    host,
+    port,
+    user,
+    password,
+    database,
+    batch_size=1000,
+    on_snapshot=None,
 ):
     """Stream the projection once, closing the connection on every exit.
 
@@ -39,11 +49,14 @@ def read_snapshot(
             )
             cursor.execute(
                 'SELECT CONNECTION_ID(), @@session.transaction_isolation, '
-                '@@session.transaction_read_only'
+                '@@session.transaction_read_only, UTC_TIMESTAMP(6)'
             )
-            [(session, isolation, readonly)] = cursor.fetchall()
+            [(session, isolation, readonly, observed)] = cursor.fetchall()
             if isolation != 'REPEATABLE-READ' or readonly != 1:
                 raise SelectionError('Expected read-only repeatable read')
+            if on_snapshot is not None:
+                # Server observation, not a replication freshness guarantee.
+                on_snapshot(observed.replace(tzinfo=UTC))
 
             # Hold shared metadata locks through preflight and extraction.
             # This does not block ordinary inserts, updates or deletes.

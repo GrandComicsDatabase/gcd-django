@@ -2,16 +2,18 @@
 
 The independent [extractor](../../scripts/catalog_export/__init__.py)
 streams a read-only snapshot of a **synthetic local MySQL database** into
-a private SQLite file. There is no intermediate SQL dump, site connection,
-scheduled job, ZIP publication or API route. The [offline converter](SQLITE_EXPORT.md)
-and [delta experiment](SQLITE_DELTA.md) remain separate.
+a private SQLite file or a verified, dated SQLite ZIP. There is no
+intermediate SQL dump, site connection, scheduled job, publication or
+API route. The [offline converter](SQLITE_EXPORT.md) still accepts a
+completed public MySQL ZIP.
 
 ## Run the local checks
 
 From the repository root with Python 3.13, no services required:
 
 ```sh
-python -m unittest -v apps.stats.tests.test_catalog_reader apps.stats.tests.test_catalog_sqlite
+python -m unittest -v apps.stats.tests.test_catalog_reader \
+  apps.stats.tests.test_catalog_sqlite apps.stats.tests.test_catalog_package
 ```
 
 These tests cover selection with simulated metadata, native value
@@ -39,6 +41,37 @@ A second connection commits a Story edit after the first batch. Only
 the next export sees it. Other tests reject unrelated reads, writes,
 non-loopback hosts, a new source column and a private-only keyword.
 Interrupting either the source or the sink must leave no candidate.
+
+## Stage a full ZIP in the lab
+
+Use the opt-in test above for an end-to-end rehearsal. It calls
+[`stage_sqlite(output, **reader_options)`](../../scripts/catalog_export/package.py)
+with the lab's restricted account, then extracts the packaged database
+and compares all 79 tables with the synthetic fixture. Use an existing
+private staging directory outside the checkout and site media tree.
+The function returns the archive path and whether it was newly built.
+
+- `YYYY-MM-DD/current_sqlite.zip` contains only `YYYY-MM-DD.db`.
+  MySQL reports UTC just after opening the snapshot. This labels the
+  file; it does not establish replication lag or source freshness.
+- `YYYY-MM-DD/manifest.json` stays outside the ZIP. It records the
+  source kind, selection version, date, per-table counts, sizes and
+  SHA-256 hashes of the SQLite file and archive. There is no source ZIP.
+- After the MySQL session closes, the writer finishes the database.
+  The shared ZIP writer uses DEFLATE with ZIP64 support and reads back
+  the member to verify CRC and SHA-256. Only then does a directory
+  rename expose both files in private staging.
+
+Both packaging paths use the same local `.sqlite-package.lock`. A direct
+retry must extract again: the date alone cannot identify database content.
+It reuses a verified match without replacing it and rejects changed bytes,
+linked or incomplete outputs, and conflicting input types. On error inspect
+the failure; never remove the lock while another builder is active.
+
+The offline test also rehearses the [delta experiment](SQLITE_DELTA.md)
+against two packaged weeks. It reconstructs the second from the first
+and compares all typed rows, keys, indexes and schema. The staging
+function does not generate, advertise or expire deltas.
 
 ## Selection contract
 

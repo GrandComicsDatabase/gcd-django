@@ -1,10 +1,12 @@
 """Opt-in Docker rehearsal for the MySQL to SQLite export."""
 
+import json
 import unittest
 from functools import partial
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
+from zipfile import ZipFile
 
 import MySQLdb
 
@@ -133,6 +135,35 @@ class CatalogMySQLTests(unittest.TestCase):
                     cursor.execute(sql)
                 self.assertEqual(denied.exception.args[0], 1142)
 
+    def test_packaged_snapshot(self):
+        """Check every row and type in the archive after the reader exits."""
+        from scripts import sqlite_package
+        from scripts.catalog_export.package import stage_sqlite
+
+        def verify(*args):
+            self.assert_released()
+            check_archive(*args)
+
+        check_archive = sqlite_package._verify
+        self.cursor.execute('SELECT UTC_DATE()')
+        start = self.cursor.fetchone()[0]
+        with patch.object(
+            sqlite_package, '_verify', side_effect=verify
+        ) as readback:
+            path, built = stage_sqlite(self.path.parent, **self.options)
+        readback.assert_called_once()
+        self.assertTrue(built)
+        self.cursor.execute('SELECT UTC_DATE()')
+        end = self.cursor.fetchone()[0]
+        self.assertIn(path.parent.name, {str(start), str(end)})
+        with ZipFile(path) as archive:
+            (member,) = archive.namelist()
+            self.assertEqual(member, f'{path.parent.name}.db')
+            db = Path(archive.extract(member, self.path.parent))
+        receipt = json.loads(path.with_name('manifest.json').read_text())
+        self.assert_catalog(db, receipt['rows'])
+        self.assert_released()
+
     def test_concurrent_change(self):
         """Read every row as of snapshot start, then see the next version."""
 
@@ -161,18 +192,7 @@ class CatalogMySQLTests(unittest.TestCase):
             return counts
 
         counts = build_sqlite(self.path, read)
-        self.assertEqual(counts, {k: len(v) for k, v in self.expected.items()})
-        with open_dump(self.path) as db:
-            for name, expected in self.expected.items():
-                with self.subTest(table=name):
-                    rows = db.execute(
-                        f'SELECT * FROM "{name}" ORDER BY 1'
-                    ).fetchall()
-                    self.assertEqual(rows, expected)
-                    for row, values in zip(rows, expected, strict=True):
-                        self.assertEqual(
-                            tuple(map(type, row)), tuple(map(type, values))
-                        )
+        self.assert_catalog(self.path, counts)
 
         new = self.path.with_name('next.db')
         self.assertEqual(extract_sqlite(new, **self.options), counts)
@@ -184,6 +204,21 @@ class CatalogMySQLTests(unittest.TestCase):
                 ('After',),
             )
         self.assert_released()
+
+    def assert_catalog(self, path, counts):
+        """Check all public fixture values against independent expectations."""
+        self.assertEqual(counts, {k: len(v) for k, v in self.expected.items()})
+        with open_dump(path) as db:
+            for name, expected in self.expected.items():
+                with self.subTest(table=name):
+                    rows = db.execute(
+                        f'SELECT * FROM "{name}" ORDER BY 1'
+                    ).fetchall()
+                    self.assertEqual(rows, expected)
+                    for row, values in zip(rows, expected, strict=True):
+                        self.assertEqual(
+                            tuple(map(type, row)), tuple(map(type, values))
+                        )
 
     def test_loopback_only(self):
         """Reject non-lab addresses before trying to open a connection."""
