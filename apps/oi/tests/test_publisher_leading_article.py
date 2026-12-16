@@ -1,7 +1,8 @@
 # -*- coding: utf-8 -*-
 """
 A publisher name can start with an article that sorting ignores, as a
-series name can.  The API keeps its fields and its order by name.
+series name can.  The API keeps its fields and follows the model's
+order, by sort name.
 """
 
 import importlib
@@ -89,7 +90,7 @@ def test_the_migration_sorts_each_publisher_by_its_name(any_country):
     publisher = Publisher.objects.create(name='The Alpha Press',
                                          country=any_country)
     migration = importlib.import_module(
-        'apps.gcd.migrations.0077_publisher_sort_name')
+        'apps.gcd.migrations.0078_publisher_sort_name')
 
     migration.fill_sort_name(django_apps, None)
 
@@ -102,7 +103,7 @@ def test_the_api_serializer_keeps_its_fields():
 
 
 @pytest.mark.django_db
-def test_the_api_keeps_its_answer_and_its_order_by_name(
+def test_the_api_keeps_its_answer_and_its_order_by_sort_name(
         client, any_adding_changeset, any_country):
     _add_publisher(any_adding_changeset, any_country, 'Beta Press')
     _add_publisher(any_adding_changeset, any_country, 'The Alpha Press',
@@ -113,5 +114,5 @@ def test_the_api_keeps_its_answer_and_its_order_by_name(
     assert response.status_code == 200
     results = response.json()['results']
     names = [result['name'] for result in results]
-    assert names == ['Beta Press', 'The Alpha Press']
+    assert names == ['The Alpha Press', 'Beta Press']
     assert all(list(result) == API_PUBLISHER_FIELDS for result in results)
