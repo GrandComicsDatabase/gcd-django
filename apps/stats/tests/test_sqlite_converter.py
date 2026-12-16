@@ -46,6 +46,9 @@ INSERT INTO `gcd_biblio_entry` VALUES (1),(9);
 UNLOCK TABLES;
 -- Dump completed on 2026-10-16 23:59:31
 """
+EMPTY_BIBLIO = DUMP.replace(
+    'INSERT INTO `gcd_biblio_entry` VALUES (1),(9);', ''
+)
 
 
 class DumpTestCase(unittest.TestCase):
@@ -96,6 +99,40 @@ class ConverterTests(DumpTestCase):
             with self.assertRaises(sqlite3.IntegrityError):
                 db.execute("INSERT INTO gcd_story(title) VALUES ('Astérix')")
 
+    def test_empty_table(self):
+        """Keep a complete table even when mysqldump emitted no INSERT."""
+        self.write_dump(EMPTY_BIBLIO)
+        self.assertEqual(sqlite_export.convert(self.source, self.target), 3)
+        with open_dump(self.target) as db:
+            self.assertEqual(db.execute(
+                'SELECT story_ptr_id FROM gcd_biblio_entry'
+            ).fetchall(), [])
+
+    def test_empty_table_header(self):
+        """Require encoding and SQL mode even without INSERT statements."""
+        start = EMPTY_BIBLIO.rindex('-- MySQL dump')
+        headers = ('/*!50503 SET NAMES', '/*!40101 SET @OLD_SQL_MODE')
+        for case, directive in enumerate(headers):
+            with self.subTest(directive=directive):
+                target = self.target.with_name(f'candidate-{case}.db')
+                self.write_dump(EMPTY_BIBLIO[:start] + '\n'.join(
+                    line for line in EMPTY_BIBLIO[start:].splitlines()
+                    if not line.startswith(directive)
+                ))
+                with self.assertRaisesRegex(ValueError, 'Missing mysqldump'):
+                    sqlite_export.convert(self.source, target)
+                self.assertFalse(target.exists())
+
+    def test_empty_core_table(self):
+        """Still require a populated catalog before publishing the file."""
+        self.write_dump('\n'.join(
+            line for line in DUMP.splitlines()
+            if not line.startswith('INSERT INTO `gcd_story`')
+        ))
+        with self.assertRaisesRegex(ValueError, 'Empty core table: gcd_story'):
+            sqlite_export.convert(self.source, self.target)
+        self.assertFalse(self.target.exists())
+
     def test_download_text(self):
         """Store both download conventions together in the same field."""
         self.write_dump(DUMP.replace('Astérix', r'Astérix\r\n\Z\rFin\r\n'))
@@ -138,7 +175,11 @@ class ConverterTests(DumpTestCase):
             ('/*!50503 SET NAMES utf8mb4 */;',
              "/*!40101 SET SQL_MODE='NO_BACKSLASH_ESCAPES' */;"),
             ('(1),(9);', '(1); DELETE FROM gcd_story;'),
-            ('INSERT INTO `gcd_biblio_entry` VALUES (1),(9);', ''),
+            ('INSERT INTO `gcd_biblio_entry` VALUES (1),(9);\nUNLOCK TABLES;',
+             ''),
+            ('LOCK TABLES `gcd_biblio_entry` WRITE;\n'
+             'INSERT INTO `gcd_biblio_entry` VALUES (1),(9);\nUNLOCK TABLES;',
+             ''),
             ('INTO `gcd_biblio_entry`', 'INTO `private`'),
             ('UNLOCK TABLES;', 'UPDATE gcd_story SET deleted=0;'),
             ('-- Dump completed on 2026-10-16 23:59:31', ''),

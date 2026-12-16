@@ -41,7 +41,6 @@ def _inspect(lines):
     tables = {}
     table = None
     locked = False
-    has_rows = False
     complete = False
     utf8 = standard_escapes = False
     for line in lines:
@@ -83,20 +82,17 @@ def _inspect(lines):
         elif (table and not locked and
               line == f'LOCK TABLES `{table}` WRITE;'.encode()):
             locked = True
-            has_rows = False
         elif match := INSERT.match(line):
-            if not utf8 or not standard_escapes:
-                raise ValueError('Missing mysqldump encoding or SQL mode')
             if not locked or match[1].decode('ascii') != table:
                 raise ValueError('INSERT outside its table')
-            has_rows = True
         elif locked and line == b'UNLOCK TABLES;':
-            if not has_rows:
-                raise ValueError('Missing table data')
+            # mysqldump omits INSERT for a table with no selected rows.
             table = None
             locked = False
         else:
             raise ValueError('Unexpected mysqldump statement')
+        if locked and not (utf8 and standard_escapes):
+            raise ValueError('Missing mysqldump encoding or SQL mode')
     if not complete or table:
         raise ValueError('Incomplete dump')
     normalized = json.dumps(tables, sort_keys=True, separators=(',', ':'))
@@ -151,6 +147,12 @@ def _build(db, tables, lines):
             sql, width = inserts[name]
             values = line[match.end():].decode('utf-8')
             db.executemany(sql, rows(values, width))
+    # Require the same populated core tables as the weekly export.
+    for name in ('gcd_issue', 'gcd_series', 'gcd_story'):
+        if name in tables and not db.execute(
+            f'SELECT 1 FROM "{name}" LIMIT 1'
+        ).fetchone():
+            raise ValueError(f'Empty core table: {name}')
     for sql in indexes:
         db.execute(sql)
     db.commit()
