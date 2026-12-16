@@ -110,7 +110,8 @@ function uploadSettings(card) {
 
 /**
  * Puts the remembered choice in the fields of the Image Output group and
- * keeps every new one; Trim Edges shows the value as it is read.
+ * keeps every new one; Trim Edges shows the value as it is read, and
+ * Enter there confirms it, never submitting the form.
  * @param {HTMLElement} group the element with data-upload=settings
  */
 function setupUploadSettings(group) {
@@ -138,6 +139,14 @@ function setupUploadSettings(group) {
   }
   quality.addEventListener('change', changed);
   trim.addEventListener('change', changed);
+  // Enter only confirms the value: its default would submit the form
+  // before the editor's Trim has cut the scan.
+  trim.addEventListener('keydown', function (event) {
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      changed();
+    }
+  });
 }
 
 /**
