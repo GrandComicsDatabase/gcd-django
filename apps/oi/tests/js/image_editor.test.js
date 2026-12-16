@@ -186,9 +186,10 @@ function storage(items) {
  * browser's focusing steps: showModal focuses Trim (autofocus) if it can
  * take focus, else the first element that can, in the template's order;
  * close puts the focus back where it was. stored: the items of the
- * localStorage when the page loads.
+ * localStorage when the page loads; lacking: the names, of showModal and
+ * PointerEvent, that the browser does not have.
  */
-function coverPage(stored) {
+function coverPage(stored, lacking = []) {
   pageErrors.length = 0;
   encoded.length = 0;
   document.activeElement = null;
@@ -275,7 +276,15 @@ function coverPage(stored) {
       }
     }
   };
+  if (lacking.includes('showModal')) {
+    delete dialog.showModal;
+  }
+  const pointer = window.PointerEvent;
+  if (lacking.includes('PointerEvent')) {
+    delete window.PointerEvent;
+  }
   setupImageEditor(dialog);
+  window.PointerEvent = pointer;
   const page = {card, scanInput, quality, trim, settings, dialog, hint,
                 button, part: (name) => parts[name][0]};
   return page;
@@ -635,6 +644,23 @@ test('editor: the button names the editor only for the formats it reads',
        assert.deepStrictEqual(pageErrors, []);
      });
 
+// Proves a browser without the modal dialog or without pointer events
+// keeps the page as it is: the button still opens the image at full size
+// in a new tab and no editor opens, for a PNG as for any other format.
+for (const lacking of ['showModal', 'PointerEvent']) {
+  test(`editor: a browser without ${lacking} opens the image in a new tab`,
+       async () => {
+         const page = coverPage(undefined, [lacking]);
+         choose(page, file('cover.png', image(64, 80, art)));
+         assert.deepStrictEqual(
+           [page.hint.classList.contains('hidden'), page.button.title],
+           [true, 'Open at full size']);
+         assert.strictEqual(clickPreview(page), true, 'the new tab opens');
+         assert.strictEqual(page.dialog.open, false);
+         assert.deepStrictEqual(pageErrors, []);
+       });
+}
+
 /** The [r, g, b] of the Result pane at (x, y). */
 function shown(page, x, y) {
   const drawn = page.part('result').getContext('2d').drawn;
@@ -728,6 +754,35 @@ test('editor: a corner stays on the image and the shape stays convex',
        assert.deepStrictEqual(centre(handles[0]), [0, 10]);
        assert.deepStrictEqual(pageErrors, []);
      });
+
+// Proves a corner dragged past the top or the bottom of the image stops
+// at that edge, as it does at the sides.
+test('editor: a corner dragged above or below the image stops at its edge',
+     async () => {
+       const page = coverPage();
+       choose(page, file('cover.png', image(64, 80, art)));
+       await openEditor(page);
+       const handles = page.dialog.querySelectorAll('[data-editor="handle"]');
+       drag(handles[0], 5, -15);
+       assert.deepStrictEqual(centre(handles[0]), [5, 0]);
+       drag(handles[3], 10, 95);
+       assert.deepStrictEqual(centre(handles[3]), [10, 80]);
+       assert.deepStrictEqual(pageErrors, []);
+     });
+
+// Proves a corner dragged into the cover, which would dent its outline,
+// stays where it was: a flat cover has four corners that all point out.
+test('editor: a corner dragged in to dent the cover stays', async () => {
+  const page = coverPage();
+  choose(page, file('cover.png', image(64, 80, art)));
+  await openEditor(page);
+  const handles = page.dialog.querySelectorAll('[data-editor="handle"]');
+  drag(handles[0], 40, 50);
+  assert.deepStrictEqual(centre(handles[0]), [0, 0]);
+  drag(handles[0], 10, 5);
+  assert.deepStrictEqual(centre(handles[0]), [10, 5]);
+  assert.deepStrictEqual(pageErrors, []);
+});
 
 // Proves the loupe shows only while its corner has the focus: a click on
 // another control hides it.
