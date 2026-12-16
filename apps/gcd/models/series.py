@@ -616,7 +616,9 @@ class SeriesTable(tables.Table):
         A subquery counts the covers of each series, so the series rows
         are not joined with their issues and covers and then grouped.
         It counts all the covers of a series, as the Covers column shows
-        them, also when a search has filtered the issues.
+        them, also when a search has filtered the issues. Equal counts
+        follow the sort name, the year and the id, so that the order is
+        unique and each series stays on one page of the list.
         """
         covers = (Cover.objects.filter(issue__series=OuterRef('pk'),
                                        deleted=False)
@@ -627,7 +629,8 @@ class SeriesTable(tables.Table):
         direction = '-' if is_descending else ''
         query_set = query_set.order_by(direction + 'covers',
                                        'sort_name',
-                                       'year_began')
+                                       'year_began',
+                                       'id')
         return (query_set, True)
 
     def order_name(self, QuerySet, is_descending):
