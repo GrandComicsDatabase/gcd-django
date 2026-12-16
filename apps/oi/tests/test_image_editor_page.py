@@ -17,9 +17,10 @@ from apps.gcd.models import Cover, ImageType
 ROOT = Path(__file__).resolve().parents[3]
 EDITOR = ROOT / 'templates/oi/bits/image_editor.html'
 OUTPUT_CSS = ROOT / 'static/css/output.css'
-# Markers of the editor in a page.
+# Markers of the editor in a page; the tooltip names the editor as its
+# link under the image does.
 MARKERS = ['<dialog id="image_editor"',
-           'data-editor-title="Trim or rotate the image"',
+           'data-editor-title="Trim or Rotate the Image"',
            'data-editor-hint',
            'js/oi/cover_trim.js', 'js/oi/image_editor.js']
 
