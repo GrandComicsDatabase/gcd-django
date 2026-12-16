@@ -98,7 +98,8 @@ function saveSettings(storage, settings) {
  * quality and extension of coverOutput and the trim in pixels.
  * @param {HTMLElement} group the element with data-upload=settings; on
  *   the cover pages it is in the editor dialog of
- *   templates/oi/bits/image_editor.html
+ *   templates/oi/bits/image_editor.html, read by its Trim and by Use Photo
+ *   of static/js/oi/cover_camera.js
  * @returns {{type: string, quality: (number|undefined), extension: string,
  *            trim: number}}
  */

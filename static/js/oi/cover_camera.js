@@ -2,9 +2,11 @@
 // (templates/oi/bits/cover_camera.html): the button opens the camera's live
 // view in a modal; the photo taken goes into the file field as a file the
 // user chose, so the upload card shows and sends it as such. The photo is
-// encoded as the Quality of the card's Image Output group says when Use
-// Photo is pressed (uploadSettings of static/js/oi/image_upload.js); Trim
-// Edges is left to the image editor, since the frame is a whole photo.
+// encoded as the Quality of the Image Output group of the "Trim the cover"
+// dialog (templates/oi/bits/image_editor.html) says when Use Photo is
+// pressed (uploadSettings of static/js/oi/image_upload.js), so one choice
+// holds for every save of the cover; Trim Edges is left to the dialog's
+// Trim, since the frame is a whole photo.
 
 /**
  * Puts the photo in the file field, as if the user had chosen it, and tells
@@ -36,9 +38,10 @@ function setupCoverCamera(button) {
       !window.DataTransfer) {
     return;
   }
-  // The card's Image Output group, whose Quality Use Photo reads.
-  const card = input.closest('[data-image-upload]');
-  const settings = card.querySelector('[data-upload=settings]');
+  // The Image Output group of the "Trim the cover" dialog, whose Quality
+  // Use Photo reads; the dialog shows it, the camera leaves it alone.
+  const settings = document.querySelector(
+    '#image_editor [data-upload=settings]');
   // The open modal and its camera.
   let modal = null;
   let stream = null;
@@ -90,7 +93,7 @@ function setupCoverCamera(button) {
       step('live');
     });
     on('use', () => {
-      const output = uploadSettings(card);
+      const output = uploadSettings(settings);
       step('saving');
       canvas.toBlob((blob) => {
         if (modal === current && blob) {
@@ -134,15 +137,10 @@ function setupCoverCamera(button) {
   });
   // The camera is let go when the page is left.
   window.addEventListener('pagehide', close);
-  // Shown only where the browser lists a camera; else it stays hidden. The
-  // Image Output group comes with it; without a camera it is left as the
-  // image editor set it.
+  // Shown only where the browser lists a camera; else it stays hidden.
   media.enumerateDevices().then((devices) => {
     const camera = devices.some((device) => device.kind === 'videoinput');
     button.classList.toggle('hidden', !camera);
-    if (camera) {
-      settings.classList.remove('hidden');
-    }
   }, () => button.classList.add('hidden'));
 }
 
