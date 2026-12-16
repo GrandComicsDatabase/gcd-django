@@ -634,16 +634,28 @@ class SeriesTable(tables.Table):
         return (query_set, True)
 
     def order_name(self, QuerySet, is_descending):
+        """
+        Order the series of the Series column by their sort name; equal
+        names follow the year and the id, so that the order is unique.
+        """
         QuerySet = QuerySet.order_by(('-' if is_descending else '')
                                      + 'sort_name', 'year_began', 'id')
         return (QuerySet, True)
 
     def order_year_began(self, QuerySet, is_descending):
+        """
+        Order the series of the Year column by their first year; equal
+        years follow the sort name and the id.
+        """
         QuerySet = QuerySet.order_by(('-' if is_descending else '')
                                      + 'year_began', 'sort_name', 'id')
         return (QuerySet, True)
 
     def order_issue_count(self, QuerySet, is_descending):
+        """
+        Order the series of the Issues column by their issue count;
+        equal counts follow the sort name, the year and the id.
+        """
         QuerySet = QuerySet.order_by(('-' if is_descending else '')
                                      + 'issue_count', 'sort_name',
                                      'year_began', 'id')
