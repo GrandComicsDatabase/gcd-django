@@ -2125,18 +2125,25 @@ def edit_issues_in_bulk(request):
     if editing_credits and 'editing' not in remove_fields and 'no_editing' \
        not in remove_fields:
         reference_issue = items[0]
-        editing_credits = reference_issue.credits.filter(deleted=False)
+        # the rows of the page, in the order the credits are taken below
+        editing_credits = reference_issue.credits.filter(
+          deleted=False).order_by(*data_fields, 'creator_id')
         issue_count = 1
         for issue in items[1:]:
             if issue.credits.filter(deleted=False).count() == editing_credits\
                                                               .count():
                 count = 0
+                # a credit of the first issue matches one credit only
+                matched = []
                 for credit in issue.credits.filter(deleted=False):
                     query = Q(**{'%s' % ('creator_id'): getattr(credit,
                                                                 'creator_id')})
                     for field in data_fields:
                         query &= Q(**{'%s' % (field): getattr(credit, field)})
-                    if editing_credits.filter(query).exists():
+                    match = editing_credits.filter(query).exclude(
+                      id__in=matched).first()
+                    if match:
+                        matched.append(match.id)
                         count += 1
                     else:
                         break
@@ -2219,8 +2226,11 @@ def edit_issues_in_bulk(request):
     if credits_formset:
         cd_credits = []
         for form in credits_formset:
-            # a removed credit is left out, so it gets deleted below
-            if form.is_valid() and not form.cleaned_data.get('DELETE'):
+            # a removed row takes its credit also when the form rejects
+            # its other fields: it needs only its creator. A row left
+            # untouched is valid without a creator and takes no credit.
+            if (form.is_valid() or form.cleaned_data.get('DELETE')) and \
+               form.cleaned_data.get('creator'):
                 cd_credits.append(form.cleaned_data)
     for issue in items:
         revision_lock = _lock_current(issue, changeset)
@@ -2238,14 +2248,21 @@ def edit_issues_in_bulk(request):
             revision.save()
 
             if credits_formset:
-                existing_credits = issue.credits.filter(deleted=False)
+                # each row, kept or removed, takes a credit of its creator
+                # that no earlier row took, in the order of the rows
+                existing_credits = issue.credits.filter(
+                  deleted=False).order_by(*data_fields)
+                taken = []
                 for cd_credit in cd_credits:
-                    if existing_credits.filter(
-                       creator__creator__id=cd_credit['creator'].creator_id)\
-                       .exists():
-                        credit = existing_credits.filter(
-                          creator__creator__id=cd_credit['creator'].creator_id
-                          ).first()
+                    credit = existing_credits.filter(
+                      creator__creator__id=cd_credit['creator'].creator_id
+                      ).exclude(id__in=taken).first()
+                    if credit:
+                        taken.append(credit.id)
+                    if cd_credit.get('DELETE'):
+                        # a removed credit stays unlocked: deleted below
+                        continue
+                    if credit:
                         revision_lock = _get_revision_lock(credit, changeset)
                         if not revision_lock:
                             raise ValueError('could not lock credit')
@@ -3243,6 +3260,8 @@ def _build_issue(form, revision_sort_code, number,
       page_count_uncertain=cd['page_count_uncertain'],
       editing=cd['editing'],
       no_editing=cd['no_editing'],
+      indicia_printer_not_printed=cd['indicia_printer_not_printed'],
+      indicia_printer_sourced_by=cd['indicia_printer_sourced_by'],
       no_isbn=cd['no_isbn'],
       no_barcode=cd['no_barcode'],
       rating=cd['rating'],
@@ -4751,7 +4770,6 @@ def edit_reprint(request, id, which_side=None):
                                kwargs={'reprint_revision_id': id,
                                        'story_id': story.id,
                                        'issue_id': issue.id}))
-        raise ValueError
     elif which_side.startswith('edit_note'):
         if which_side == 'edit_note_origin':
             which_side = 'target'
@@ -6917,7 +6935,9 @@ def show_queue(request, queue_name):
           section('Indicia Printers', 'indicia_printer',
                   country_path='indiciaprinterrevisions__country__id'),
           section('Series', 'series', country_path='seriesrevisions__country__id',
-                  prefetch=('seriesrevisions__series',)),
+                  prefetch=('seriesrevisions__series',
+                            'seriesrevisions__previous_revision',
+                            'seriesrevisions__publication_type')),
           section('Features', 'feature'),
           section('Feature Logos', 'feature_logo'),
           section('Story Arcs', 'story_arc'),
