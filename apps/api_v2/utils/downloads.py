@@ -3,6 +3,12 @@
 
 """Bounded, client-facing errors for the private download contract."""
 
+import re
+from datetime import datetime
+from pathlib import Path
+
+from django.conf import settings
+
 ERRORS = {
     'invalid_parameters': (400, 'Use only the advertised parameters.'),
     'invalid_release_id': (400, 'Supply release_id exactly once.'),
@@ -25,3 +31,38 @@ class DownloadError(Exception):
         self.status, self.detail = ERRORS[code]
         self.retry_after = retry_after
         super().__init__(self.detail)
+
+
+def download_config():
+    """Require a private root, explicit delivery mode and dated www terms."""
+    config = getattr(settings, 'CATALOG_DOWNLOADS', None)
+    if (
+        not isinstance(config, dict)
+        or settings.MYCOMICS
+        or settings.NO_OI
+        or settings.READ_ONLY
+        or settings.SITE_DOWN
+    ):
+        return None
+    try:
+        root = Path(config['root'])
+        if 'internal_url' in config:
+            if 'delivery' in config or not re.fullmatch(
+                r'/[a-zA-Z0-9_-]+/', config['internal_url']
+            ):
+                return None
+        elif config.get('delivery') != 'wsgi':
+            return None
+        version = config['terms_version']
+        changed = datetime.fromisoformat(config['terms_changed_at'])
+        if (
+            root.is_absolute()
+            and root.parent != root
+            and '..' not in root.parts
+            and re.fullmatch(r'[a-zA-Z0-9_-][a-zA-Z0-9._-]{0,63}', version)
+            and changed.utcoffset() is not None
+        ):
+            return config
+    except (KeyError, TypeError, ValueError):
+        pass
+    return None
