@@ -735,17 +735,13 @@ def edit_item(request, item_id, collection_id):
         elif not all([form.is_valid() for form in date_forms]):
             messages.error(request, _('Date was entered in wrong format.'))
         else:
-            if sell_date_form:
-                sell_date = sell_date_form.save()
-            else:
-                sell_date = None
-            if acquisition_date_form:
-                acquisition_date = acquisition_date_form.save()
-            else:
-                acquisition_date = None
             item = item_form.save(commit=False)
-            item.acquisition_date = acquisition_date
-            item.sell_date = sell_date
+            # A date whose field no collection of the item shows has no
+            # form and keeps its value, as the other hidden fields do.
+            if sell_date_form:
+                item.sell_date = sell_date_form.save()
+            if acquisition_date_form:
+                item.acquisition_date = acquisition_date_form.save()
             item.save()
             item_form.save_m2m()
 
