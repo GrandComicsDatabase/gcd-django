@@ -216,8 +216,8 @@ async function detected(picture, truth) {
   return cornerError(result.corners, truth);
 }
 
-// Proves a white page edge beside the cover is kept, not the cover cut:
-// the cover's outline inside the corners, the strip at most its width.
+// Proves a white page edge beside the cover is left out, not kept and not
+// the cover cut: the corners on the cover's own, within 2 px.
 test('detect: a turned scan with a white strip beside the cover', async () => {
   const t = 8 * Math.PI / 180, [c, s] = [Math.cos(t), Math.sin(t)];
   const turn = (x, y) => [512 + x * c - y * s, 640 + x * s + y * c];
@@ -230,7 +230,8 @@ test('detect: a turned scan with a white strip beside the cover', async () => {
   const result = await T.detect(picture);
   assert.ok(result.found, 'found');
   assert.ok(cutDepth(result.corners, quad) <= 1);
-  assert.ok(cornerError(result.corners, quad) <= 8 + 1);
+  const error = cornerError(result.corners, quad);
+  assert.ok(error <= 2, `corners ${error.toFixed(1)} px off`);
 });
 
 // Proves a thin shadow does not pull the corners off the cover.
@@ -337,9 +338,9 @@ function cutDepth(found, quad) {
   return depth;
 }
 
-// Proves a side whose edge is unclear keeps desk or page, never cuts the
-// cover: a pale page block beside it, its top edge in perspective, and a
-// dark line along the top inside a band close to the desk's colour.
+// Proves a side whose edge is unclear never cuts the cover and a page block
+// is left out: a pale page block beside it, its top edge in perspective,
+// and a dark line along the top inside a band close to the desk's colour.
 test('detect: a page edge and a dark line along the top do not cut the ' +
      'cover', async () => {
   const {quad, picture} = lying([1300, 1400], 600, 800, -38, 30);
@@ -347,8 +348,9 @@ test('detect: a page edge and a dark line along the top do not cut the ' +
   assert.ok(result.found, 'found');
   const depth = cutDepth(result.corners, quad);
   assert.ok(depth <= 1, `cover cut by ${depth.toFixed(1)} px`);
-  // at most the page block kept: 30 px wide, its corner 30 px lower
-  assert.ok(cornerError(result.corners, quad) <= 34);
+  // the page block left out: the corners on the cover's own
+  const error = cornerError(result.corners, quad);
+  assert.ok(error <= 2, `corners ${error.toFixed(1)} px off`);
 });
 
 // Proves a cover lying turned by more than 15 degrees is proposed upright:
@@ -380,7 +382,7 @@ test('detect: a landscape cover turned 10 degrees stays landscape',
 });
 
 // Proves a page block twice as wide, its top edge in stronger perspective,
-// is kept and the cover not cut.
+// is left out and the cover not cut.
 test('detect: a wide page block beside a turned cover does not cut it',
      async () => {
   const {quad, picture} = lying([1300, 1400], 600, 800, -20, 60, 90);
@@ -388,11 +390,14 @@ test('detect: a wide page block beside a turned cover does not cut it',
   assert.ok(result.found, 'found');
   const depth = cutDepth(result.corners, quad);
   assert.ok(depth <= 1, `cover cut by ${depth.toFixed(1)} px`);
+  const error = cornerError(result.corners, quad);
+  assert.ok(error <= 3, `corners ${error.toFixed(1)} px off`);
 });
 
 // Proves a few normals that see the desk are enough to place a side: a
 // page block as wide as a thick volume's tilts the start line so far into
-// the cover that only a few of its normals reach the desk.
+// the cover that only a few of its normals reach the desk; the block is
+// then left out.
 test('detect: a page block as wide as a thick volume\'s does not cut the ' +
      'cover', async () => {
   const {quad, picture} = lying([1300, 1400], 600, 800, -20, 90, 90);
@@ -400,6 +405,28 @@ test('detect: a page block as wide as a thick volume\'s does not cut the ' +
   assert.ok(result.found, 'found');
   const depth = cutDepth(result.corners, quad);
   assert.ok(depth <= 1, `cover cut by ${depth.toFixed(1)} px`);
+  const error = cornerError(result.corners, quad);
+  assert.ok(error <= 3, `corners ${error.toFixed(1)} px off`);
+});
+
+// Proves a pale frame printed on all four sides of a cover is the cover's:
+// the corners stay on its outer edge, the frame is not taken for a page
+// block and cut off.
+test('detect: a pale frame printed on every side of the cover stays',
+     async () => {
+  const t = -20 * Math.PI / 180, [c, s] = [Math.cos(t), Math.sin(t)];
+  const turn = ([x, y]) => [650 + x * c - y * s, 700 + x * s + y * c];
+  const box = (u, v) => [[-u, -v], [u, -v], [u, v], [-u, v]].map(turn);
+  const [quad, art] = [box(300, 400), box(270, 370)];
+  const picture = scene(1300, 1400, quad, () => [200, 198, 190],
+                        (x, y) => inside(quad, x, y) && !inside(art, x, y) &&
+                          [246, 245, 240]);
+  const result = await T.detect(picture);
+  assert.ok(result.found, 'found');
+  const depth = cutDepth(result.corners, quad);
+  assert.ok(depth <= 1, `cover cut by ${depth.toFixed(1)} px`);
+  const error = cornerError(result.corners, quad);
+  assert.ok(error <= 2, `corners ${error.toFixed(1)} px off`);
 });
 
 // Proves a side with no normal reaching the desk still gets its edge: a
