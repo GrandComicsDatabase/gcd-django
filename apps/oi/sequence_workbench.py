@@ -11,6 +11,7 @@ from django.db import transaction
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect
 from django.template.loader import render_to_string
+from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from apps.gcd.models import StoryType
@@ -352,6 +353,34 @@ def sequence_changes(issue, rows, types):
     return changes
 
 
+def plain_change(story, values):
+    """True when a row from sequence_changes changes only its number or
+    title.
+
+    save_sequences writes these rows together with save_plain_changes:
+    they need none of the checks of save_sequence_change, which are for a
+    new type, page count or feature.
+    """
+    return values['type'] == story.type_id and \
+        values['pages'] == story.page_count and \
+        values['features'] is None
+
+
+def save_plain_changes(stories):
+    """Write the number and title of the rows from plain_change in one
+    query, so that a Save after a move costs the same with 2 or 100 rows.
+
+    bulk_update does not set the auto_now field ``modified``; it is set
+    here, as story.save() would, since sequence_version reads it to find
+    a Save from another window.
+    """
+    now = timezone.now()
+    for story in stories:
+        story.modified = now
+    StoryRevision.objects.bulk_update(
+        stories, ['sequence_number', 'title', 'modified'])
+
+
 def save_sequence_change(changeset, story, values):
     """Validate and save one changed row, with the full editor's rules.
 
@@ -453,11 +482,17 @@ def save_sequences(request, id):
                     'Sequences changed in another window. Reload the page.',
                     status=409)
             allowed = {}
+            plain = []
             for story, values in changes:
-                if save_sequence_change(changeset, story, values):
+                if plain_change(story, values):
+                    story.sequence_number = values['number']
+                    story.title = values['title']
+                    plain.append(story)
+                elif save_sequence_change(changeset, story, values):
                     # The type choices of a row depend on its current type.
                     allowed[story.pk] = list(allowed_sequence_types(story)
                                              .values_list('pk', flat=True))
+            save_plain_changes(plain)
             return JsonResponse({'version': sequence_version(changeset),
                                  'allowed': allowed})
     except (ValueError, TypeError, KeyError, OverflowError,

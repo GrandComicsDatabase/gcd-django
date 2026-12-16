@@ -707,6 +707,56 @@ def test_save_cost_does_not_grow_with_unchanged_rows(workbench):
     assert save_queries(changeset, user, 'Seven rows') == few
 
 
+def move_last_to_first(changeset, user):
+    """Save the rows with the last one moved to the top, as the Up button
+    or the number field does; returns the queries and the response.
+
+    Every row gets a new number, so every row of the issue is written.
+    """
+    data = payload(changeset)
+    rows = data['issues'][0]['rows']
+    rows.insert(0, rows.pop())
+    with CaptureQueriesContext(connection) as queries:
+        response = post(changeset, user, data)
+    assert response.status_code == 200, response.content
+    return len(queries), [row['id'] for row in rows]
+
+
+def test_reorder_save_cost_does_not_grow_with_the_rows(workbench):
+    """A Save after a move costs the same queries with 2 or 7 rows.
+
+    Speed target: the queries of a request few and constant in the
+    sequences, never one per renumbered row.
+    """
+    changeset, issue, story, user = workbench
+    add_rows(story, changeset, issue, 1)
+    # Loads the user's permissions once.
+    save_queries(changeset, user, 'Warm up')
+    few, _ = move_last_to_first(changeset, user)
+    add_rows(story, changeset, issue, 5)
+    many, _ = move_last_to_first(changeset, user)
+    assert many == few
+
+
+def test_reorder_save_writes_numbers_and_a_new_version(workbench):
+    """After a move every row has its new number and a new modified time,
+    so a window that still holds the old order gets the reload message.
+    """
+    changeset, issue, story, user = workbench
+    add_rows(story, changeset, issue, 3)
+    before = {row.pk: row.modified
+              for row in changeset.storyrevisions.all()}
+    stale = payload(changeset)
+    _, order = move_last_to_first(changeset, user)
+    saved = changeset.storyrevisions.order_by('sequence_number', 'id')
+    assert [row.pk for row in saved] == order
+    assert [row.sequence_number for row in saved] == [0, 1, 2, 3]
+    assert all(row.modified > before[row.pk] for row in saved)
+    assert sequence_version(changeset) != stale['version']
+    stale['issues'][0]['rows'][0]['title'] = 'From the old window'
+    assert post(changeset, user, stale).status_code == 409
+
+
 def test_retry_after_lost_response_succeeds_without_writing(workbench):
     changeset, issue, story, user = workbench
     data = payload(changeset)
