@@ -2,9 +2,11 @@
 with a gallery, so it never reads the covers of the whole publisher."""
 import pytest
 from django.db import connection
+from django.test import RequestFactory
 from django.test.utils import CaptureQueriesContext
 
 from apps.gcd.models import Cover, Issue, Publisher, Series
+from apps.gcd.views.details import _get_random_cover_image
 from apps.stddata.models import Country, Language
 
 
@@ -89,6 +91,59 @@ def test_the_second_page_shows_no_random_cover(publisher, client):
     """Only the first page of the series list shows a random cover."""
     add_series(publisher, 'Gallery', [['active']])
     response = client.get('/publisher/%d/' % publisher.id, {'page': 2})
+    assert response.status_code == 200
+    assert response.context['image_tag'] == ''
+    assert response.context['image_issue'] is None
+
+
+def test_the_random_cover_is_one_of_the_publisher(publisher, client):
+    """
+    The cover shown is always one of the publisher's own series, also
+    when another publisher has more covers.
+    """
+    own = add_series(publisher, 'Own Gallery', [['active']])
+    other = Publisher.objects.create(
+        name='Other Publisher', year_began=1980, country=publisher.country)
+    add_series(other, 'Other Gallery', [['active']] * 9)
+    for _ in range(20):
+        response = client.get('/publisher/%d/' % publisher.id)
+        assert response.context['image_issue'] == own[0]
+
+
+def test_the_random_cover_follows_the_issues_of_the_series(publisher):
+    """
+    A series is drawn as often as its share of the issues of the
+    publisher, so that with one cover per issue each cover keeps the
+    chance it had when it was drawn among all the covers of the
+    publisher: 9 draws in 10 come from the series with 9 issues. Out of
+    200 draws the larger series gives between 150 and 199 (a right draw
+    falls outside with a chance under one in a billion); a draw uniform
+    over the series gives about 100, a draw of one fixed series 0 or 200.
+    """
+    add_series(publisher, 'Small Gallery', [['active']])
+    large = add_series(publisher, 'Large Gallery', [['active']] * 9)
+    request = RequestFactory().get('/publisher/%d/' % publisher.id)
+
+    drawn = [_get_random_cover_image(request, publisher,
+                                     'series__publisher', 'Publisher',
+                                     series=publisher.active_series())[1]
+             for _ in range(200)]
+
+    assert None not in drawn
+    assert 150 <= sum(issue in large for issue in drawn) <= 199
+
+
+def test_a_gallery_series_counted_without_issues_shows_no_cover(
+        publisher, client):
+    """
+    A series can be marked as having a gallery while its issue count is
+    0, with no cover, as some series of the catalog are. When the
+    publisher has only such series, the page shows no random cover and
+    does not fail.
+    """
+    add_series(publisher, 'Stale Gallery', [[]])
+    Series.objects.filter(publisher=publisher).update(issue_count=0)
+    response = client.get('/publisher/%d/' % publisher.id)
     assert response.status_code == 200
     assert response.context['image_tag'] == ''
     assert response.context['image_issue'] is None
