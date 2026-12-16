@@ -123,6 +123,34 @@ class OperatorTests(unittest.TestCase):
         self.assertEqual(self.run_command()[0], 1)
         self.run_once.assert_not_called()
 
+    def test_reviewed_tags(self):
+        """Only read an explicit operator file; never approve by default."""
+        private = self.enterContext(TemporaryDirectory())
+        path = Path(private).resolve() / 'reviews'
+        self.args.extend(['--reviewed-unlinked-tags', str(path)])
+        self.assertEqual(self.run_command()[0], 1)
+        path.write_text('a' * 64 + '\nnot-reviewed\n')
+        path.chmod(0o600)
+        self.assertEqual(self.run_command()[0], 1)
+        path.write_text('a' * 64 + '\n' + 'b' * 64 + '\n')
+        path.chmod(0o644)
+        self.assertEqual(self.run_command()[0], 1)
+        path.chmod(0o600)
+        alias = path.with_name('alias')
+        alias.symlink_to(path)
+        self.args[-1] = str(alias)
+        self.assertEqual(self.run_command()[0], 1)
+        inside = self.root / 'reviews'
+        inside.write_bytes(path.read_bytes())
+        inside.chmod(0o600)
+        self.args[-1] = str(inside)
+        self.assertEqual(self.run_command()[0], 1)
+        self.run_once.assert_not_called()
+        self.args[-1] = str(path)
+        self.assertEqual(self.run_command()[0], 0)
+        source = self.run_once.call_args.kwargs['source']
+        self.assertEqual(source['reviewed_tags'], {'a' * 64, 'b' * 64})
+
     def test_failure(self):
         """Report an uncertain switch without retrying it."""
         self.run_once.side_effect = RunFailure('switch')

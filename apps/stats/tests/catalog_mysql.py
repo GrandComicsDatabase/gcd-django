@@ -7,6 +7,7 @@ import sys
 import unittest
 from contextlib import closing
 from functools import partial
+from hashlib import sha256
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
@@ -135,24 +136,36 @@ class OperatorTests(unittest.TestCase):
                 cursor.execute('SELECT @@server_uuid')
                 server = cursor.fetchone()[0]
 
-            def run():
+            def run(*args):
                 result = subprocess.run(
                     [
                         sys.executable, '-B', '-m',
                         'scripts.catalog_export.export', str(root),
                         '--approved-replica', '--port', str(source['port']),
-                        '--database', source['database'], '--server-uuid', server,
+                        '--database', source['database'],
+                        '--server-uuid', server, *args,
                     ],
                     input=source['password'] + '\n', text=True,
                     capture_output=True, timeout=60,
                 )
                 return result.returncode, json.loads(result.stdout)
 
-            self.assertEqual(run(), (1, {'status': 'failed', 'stage': 'build'}))
+            failed = (1, {'status': 'failed', 'stage': 'build'})
+            self.assertEqual(run(), failed)
             self.assertEqual(list(root.iterdir()), [])
             with admin.cursor() as cursor:
+                cursor.execute(
+                    "INSERT INTO taggit_tag VALUES (3, 'Old', 'old')"
+                )
                 cursor.execute('SET GLOBAL super_read_only=ON')
-            code, report = run()
+            self.assertEqual(run(), failed)
+            self.assertEqual(list(root.iterdir()), [])
+            with TemporaryDirectory() as private:
+                reviews = Path(private).resolve() / 'approved'
+                reviews.write_text(sha256(b'[3,"Old","old"]').hexdigest())
+                reviews.chmod(0o600)
+                code, report = run('--reviewed-unlinked-tags', str(reviews))
+            expected['taggit_tag'].append((3, 'Old', 'old'))
             self.assertEqual(code, 0, report)
             day = report['snapshot']
             folder = root / day

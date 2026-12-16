@@ -22,6 +22,24 @@ def _verify(folder, counts):
         raise ValueError('Incomplete catalog')
 
 
+def _reviewed_tags(path, root):
+    # Never infer approval from a prior export or from the current source.
+    if (
+        not path.is_absolute()
+        or path.resolve(strict=True) != path
+        or path.is_relative_to(root)
+        or not path.is_file()
+        or path.stat().st_uid != os.geteuid()
+        or path.stat().st_mode & 0o077
+    ):
+        raise RunFailure('configuration')
+    with path.open(encoding='ascii') as approvals:
+        hashes = frozenset(line.rstrip('\n') for line in approvals)
+    if any(not re.fullmatch('[0-9a-f]{64}', item) for item in hashes):
+        raise RunFailure('configuration')
+    return hashes
+
+
 def main(argv=None):
     """Run once, using only explicit configuration and a password on stdin."""
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
@@ -29,6 +47,10 @@ def main(argv=None):
     parser.add_argument('--port', type=int, required=True)
     parser.add_argument('--database', required=True)
     parser.add_argument('--server-uuid', type=UUID, required=True)
+    parser.add_argument(
+        '--reviewed-unlinked-tags', type=Path,
+        help='Private file of approved unlinked tag hashes (default: none)',
+    )
     parser.add_argument(
         '--approved-replica',
         action='store_true',
@@ -61,6 +83,10 @@ def main(argv=None):
             'password': password,
             'replica_uuid': str(args.server_uuid),
         }
+        if args.reviewed_unlinked_tags is not None:
+            source['reviewed_tags'] = _reviewed_tags(
+                args.reviewed_unlinked_tags, root
+            )
         report = run_once(root, as_of=None, source=source, verify=_verify)
     except RunFailure as failure:
         print(json.dumps({'status': 'failed', 'stage': failure.stage}))

@@ -1,8 +1,10 @@
 """Stream a fixed catalog projection from a caller-owned source snapshot."""
 
 import csv
+import json
 import re
 from dataclasses import dataclass
+from hashlib import sha256
 from itertools import groupby
 from pathlib import Path
 
@@ -151,7 +153,7 @@ _TAG_TARGETS = {
 _AWARD_TARGETS = {'creator', 'issue', 'series', 'story'}
 
 
-def _check_shared_data(cursor):
+def _check_shared_data(cursor, reviewed_tags):
     # Compare exact type names in Python, not under the source collation.
     # Keep the ID in DISTINCT so case variants on different IDs survive.
     cursor.execute("""
@@ -181,6 +183,19 @@ def _check_shared_data(cursor):
     if private_links:
         _check_private_tags(cursor)
 
+    # No link remains to establish where these terms came from. Check
+    # every snapshot, even when there is no longer any MyComics use.
+    cursor.execute("""
+        SELECT t.id, t.name, t.slug FROM taggit_tag t
+        WHERE NOT EXISTS (
+            SELECT 1 FROM taggit_taggeditem i WHERE i.tag_id = t.id
+        )
+    """)
+    for row in cursor:
+        term = json.dumps(row, ensure_ascii=False, separators=(',', ':'))
+        if sha256(term.encode('utf-8')).hexdigest() not in reviewed_tags:
+            raise SelectionError('Review unlinked keywords')
+
 
 def _check_private_tags(cursor):
     # A private use needs at least one live public use before the legacy
@@ -205,7 +220,8 @@ def _check_private_tags(cursor):
         raise SelectionError('Review private-only keywords')
 
 
-def read_catalog(cursor, write_batch, *, batch_size=1000):
+def read_catalog(cursor, write_batch, *, batch_size=1000,
+                 reviewed_tags=frozenset()):
     """Read one already-open, read-only snapshot into a private sink.
 
     The caller owns the transaction and an unbuffered tuple cursor. If any
@@ -215,7 +231,7 @@ def read_catalog(cursor, write_batch, *, batch_size=1000):
     if type(batch_size) is not int or batch_size <= 0:
         raise ValueError('Expected a positive batch size')
     _check_schema(cursor)
-    _check_shared_data(cursor)
+    _check_shared_data(cursor, reviewed_tags)
     counts = {}
     for table in TABLES:
         fields = ', '.join(f'`{col.name}`' for col in table.columns)

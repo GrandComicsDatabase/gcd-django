@@ -75,6 +75,8 @@ results independently at the same read point before enabling delivery.
 4. With Python 3.13 and `mysqlclient`, substitute the approved
    replica settings and secret file below. The command reads one
    password line from standard input; interactive input is refused.
+   If the source contains [unlinked tags](#review-unlinked-tags),
+   supply the private review file as well.
 
 ```sh
 python -m scripts.catalog_export.export /private/catalog \
@@ -196,10 +198,39 @@ links during export. The key for `gcd_biblio_entry` is `story_ptr_id`.
 The new reader adds **stop conditions**, not new row filters. Abort on
 unreviewed generic target types, partially null award recipients, or a
 keyword used by MyComics without a link to an active public record.
-An unresolved link does not establish a public use. Unlinked dictionary
-terms have unknown provenance. Review these and any source redactions
-before authorizing real data. Do not assume historical publication is
-proof of eligibility.
+An unresolved link does not establish a public use. Review any source
+redactions before authorizing real data.
+
+### Review unlinked tags
+
+The reader checks for tags with no `taggit_taggeditem` rows in **each**
+source snapshot, even when there are no MyComics links. A tag may have
+lost its last link since the previous week. Its origin is unknown, and
+past publication does not establish that it is safe to include.
+
+By default, any such tag stops the build before the first batch. To keep
+explicitly reviewed terms, add
+`--reviewed-unlinked-tags /private/credentials/reviewed-tags.sha256` to
+the operator command. Use a private, operator-owned file (mode `0600`)
+outside the output directory, with an absolute path and no symlinks.
+Record one lowercase SHA-256 digest per line. For **each approved row**
+from the source, compute it as follows:
+
+```python
+import hashlib
+import json
+
+term = json.dumps(
+    [tag_id, name, slug], ensure_ascii=False, separators=(',', ':')
+)
+digest = hashlib.sha256(term.encode('utf-8')).hexdigest()
+```
+
+Use the integer ID and exact name and slug. Let the weekly job read the
+file but never populate or update it automatically from a dump
+or a failed build. A new or renamed unlinked term requires fresh review.
+Approval cannot override the private-only check. No rows are silently
+dropped, and a failed check leaves the previous selection in place.
 
 ## Snapshot and output
 

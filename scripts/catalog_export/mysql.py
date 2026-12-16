@@ -47,6 +47,7 @@ def read_snapshot(
     batch_size=1000,
     on_snapshot=None,
     replica_uuid=None,
+    reviewed_tags=frozenset(),
 ):
     """Stream the projection once, closing the connection on every exit.
 
@@ -98,7 +99,10 @@ def read_snapshot(
                 cursor.execute(f'SELECT 1 FROM `{table.name}` LIMIT 0')
                 cursor.fetchall()
 
-            counts = read_catalog(cursor, write_batch, batch_size=batch_size)
+            counts = read_catalog(
+                cursor, write_batch, batch_size=batch_size,
+                reviewed_tags=reviewed_tags,
+            )
             cursor.execute('SELECT CONNECTION_ID()')
             if cursor.fetchall() != ((session,),):
                 raise SelectionError('Lost MySQL snapshot')

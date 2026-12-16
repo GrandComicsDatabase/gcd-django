@@ -71,8 +71,7 @@ class CatalogReaderTests(unittest.TestCase):
             INSERT INTO django_content_type (id, app_label, model)
                 VALUES (84, 'mycomics', 'collection'), (9, 'gcd', 'story'),
                        (31, 'gcd', 'creator'), (4, 'auth', 'user');
-            INSERT INTO taggit_tag (id, name)
-                VALUES (1, 'shared'), (3, 'unlinked');
+            INSERT INTO taggit_tag VALUES (1, 'shared', 'shared');
             INSERT INTO taggit_taggeditem (id, content_type_id, object_id,
                                            tag_id)
                 VALUES (9, 84, 1, 1), (10, 9, 1, 1), (11, 9, 404, 1);
@@ -114,8 +113,13 @@ class CatalogReaderTests(unittest.TestCase):
 
     def test_selection(self):
         """Preserve script exceptions without including private records."""
+        self.db.execute("INSERT INTO taggit_tag VALUES (3, 'Café', 'cafe')")
+        reviewed = {sha256('[3,"Café","cafe"]'.encode()).hexdigest()}
         self.db.execute('PRAGMA query_only = ON')
-        counts = read_catalog(self.db.cursor(), self.collect, batch_size=1)
+        counts = read_catalog(
+            self.db.cursor(), self.collect, batch_size=1,
+            reviewed_tags=reviewed,
+        )
         self.assertEqual(len(counts), 79)
         self.assertEqual(counts['gcd_series'], 0)
         self.assertNotIn('PRIVATE_', repr(self.output))
@@ -139,6 +143,34 @@ class CatalogReaderTests(unittest.TestCase):
             },
         )
         self.assertIn('Astérix', self.output['gcd_story'][0])
+
+    def test_unlinked_before_first_batch(self):
+        """Check the dictionary even when the last private link is gone."""
+        self.assert_stopped("INSERT INTO taggit_tag VALUES (3, 'new', 'new')")
+        self.db.execute('DELETE FROM taggit_taggeditem WHERE id = 9')
+        self.assert_stopped('DELETE FROM taggit_taggeditem')
+
+    def test_tag_approval_scope(self):
+        """Require the exact reviewed ID, spelling and slug, not a count."""
+        approved = {sha256(b'[3,"term","slug"]').hexdigest()}
+        for row in [(4, 'term', 'slug'), (3, 'Term', 'slug'),
+                    (3, 'term', 'changed')]:
+            with self.subTest(row=row):
+                self.db.execute('INSERT INTO taggit_tag VALUES (?, ?, ?)', row)
+                with self.assertRaisesRegex(SelectionError, 'unlinked'):
+                    read_catalog(self.db.cursor(), self.collect,
+                                 batch_size=1, reviewed_tags=approved)
+                self.assertFalse(self.output)
+                self.db.execute('DELETE FROM taggit_tag WHERE id = ?', row[:1])
+
+    def test_review_never_approves_private_use(self):
+        """An approved unused term must still pass the private-use check."""
+        self.db.execute('DELETE FROM taggit_taggeditem WHERE id != 9')
+        approved = {sha256(b'[1,"shared","shared"]').hexdigest()}
+        with self.assertRaisesRegex(SelectionError, 'private-only'):
+            read_catalog(self.db.cursor(), self.collect,
+                         batch_size=1, reviewed_tags=approved)
+        self.assertFalse(self.output)
 
     def test_review_required_before_first_batch(self):
         """Do not guess when shared terms or generic targets are ambiguous."""
