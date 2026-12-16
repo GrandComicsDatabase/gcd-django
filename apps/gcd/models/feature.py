@@ -131,9 +131,11 @@ class Feature(GcdData):
     def meta_description(self):
         """
         Return one sentence on the feature for link previews and search
-        engines: type other than story, language and first year.
+        engines: type other than story, language and first year. It does
+        not say comics: the record has no comics flag, only a series has
+        one.
         """
-        text = 'Comics feature'
+        text = 'Feature'
         if self.feature_type_id != 1:
             text += ' (%s)' % self.feature_type
         text += ' in %s' % self.language.name

@@ -465,8 +465,10 @@ class Creator(GcdData):
         """
         Return one sentence on the creator for link previews and search
         engines: country of birth and the known years of birth and death.
+        It does not say comics: the record has no comics flag, only a
+        series has one.
         """
-        text = 'Comics creator'
+        text = 'Creator'
         if self.birth_country:
             text += ' (%s%s)' % (self.birth_country, '?' if
                                  self.birth_country_uncertain else '')
