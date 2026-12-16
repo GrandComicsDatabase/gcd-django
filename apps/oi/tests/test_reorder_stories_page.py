@@ -6,12 +6,15 @@ Speed rule of our GCD work: every request within 1 s on production, the
 queries of a request few and constant in the items, never proportional
 to them.
 """
+import re
+
 import pytest
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
-from apps.gcd.models import StoryType
+from apps.gcd.models import (
+  Feature, FeatureNameDetail, FeatureType, StoryType)
 from apps.oi import states
 from apps.oi.models import Changeset, StoryRevision
 
@@ -111,3 +114,46 @@ def test_reorder_saves_the_new_order_and_the_time_of_the_change(
     for old, new in zip(before, after):
         assert new.modified > old.modified
         assert new.title == old.title
+
+
+@pytest.mark.django_db
+def test_reorder_page_shows_the_sequences_in_order_with_their_features(
+      client, reorder_page):
+    """
+    The page lists the sequences by sequence number, not in the order in
+    which they were added; it leaves out a deleted sequence and shows the
+    feature names of each sequence.
+    """
+    url, changeset, issue = reorder_page
+    story_type = StoryType.objects.get(name='comic story')
+    feature_type, _ = FeatureType.objects.get_or_create(
+      pk=1, defaults={'name': 'feature'})
+    stories = {}
+    for title, number, deleted in (('Third Story', 2, False),
+                                   ('First Story', 0, False),
+                                   ('Gone Story', 1, True),
+                                   ('Second Story', 1, False)):
+        stories[title] = StoryRevision.objects.create(
+          changeset=changeset, issue=issue, sequence_number=number,
+          type=story_type, title=title, page_count=8, deleted=deleted)
+    for title, name in (('First Story', 'Zagor'),
+                        ('Third Story', 'Mister No')):
+        feature = Feature.objects.create(
+          name=name, sort_name=name, language=issue.series.language,
+          feature_type=feature_type)
+        stories[title].feature_name.add(FeatureNameDetail.objects.create(
+          feature=feature, name=name, sort_name=name,
+          is_official_name=True))
+
+    response = client.get(url)
+
+    assert response.status_code == 200
+    rows = re.findall(r'name="sequence_number_(\d+)"(.*?)</tr>',
+                      response.content.decode(), re.DOTALL)
+    assert [int(story_id) for story_id, row in rows] == [
+      stories['First Story'].id, stories['Second Story'].id,
+      stories['Third Story'].id]
+    first, second, third = [row for story_id, row in rows]
+    assert 'First Story' in first and '>Zagor</a>' in first
+    assert 'Second Story' in second and 'no feature' in second
+    assert 'Third Story' in third and '>Mister No</a>' in third
