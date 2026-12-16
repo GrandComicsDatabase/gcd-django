@@ -1,11 +1,16 @@
 # Catalog extraction: MySQL to SQLite rehearsal
 
 The independent [extractor](../../scripts/catalog_export/__init__.py)
-streams a read-only snapshot of a **synthetic local MySQL database** into
-a private SQLite file or a verified, dated SQLite ZIP. There is no
-intermediate SQL dump, site connection, scheduled job, publication or
-API route. The [offline converter](SQLITE_EXPORT.md) still accepts a
-completed public MySQL ZIP.
+streams one read-only MySQL snapshot into a private SQLite file or a
+verified, dated SQLite ZIP. No intermediate SQL dump is required. The
+default rehearsal uses a disposable synthetic database. A separate
+operator command supports an explicitly approved, read-only replica.
+Neither command installs a schedule, configures the site or replaces
+the existing dumps. The [offline converter](SQLITE_EXPORT.md) still
+accepts a completed public MySQL ZIP.
+
+Before enabling the [API v2 download service](CATALOG_DOWNLOADS.md),
+review the consent rules, delivery configuration and rollback procedure.
 
 ## Run a private export rehearsal
 
@@ -46,6 +51,54 @@ error can occur **after** the selection changed. Inspect the saved state
 instead of retrying blindly. Never clear a lock automatically. A fresh
 rehearsal always needs a different output directory.
 
+## Run one approved weekly export
+
+Do not run the [operator command](../../scripts/catalog_export/export.py)
+on the site database. Confirm the selection rules, privacy checks,
+source version, load limits and delivery policy first. Verify the
+results independently at the same read point before enabling delivery.
+
+1. Provision an isolated MySQL 8 replica on `127.0.0.1` with both
+   `read_only` and `super_read_only` enabled. Record its server UUID
+   independently and check replication health and lag before each run.
+   A read-only server flag does not establish freshness.
+2. Use a dedicated `catalog_reader` login with **only** direct
+   table-level `SELECT` grants on the 79 mapped tables. No roles,
+   database-wide grants, grant options or extra privileges. Keep its
+   password in an operator-only file outside the output tree. No
+   credentials come from Django or command-line arguments.
+3. Create an empty, private directory owned by the operator (mode
+   `0700`) outside the checkout, site media and web root. Use the same
+   directory for subsequent weeks. Reserve space for previous releases,
+   the new bundle, uncompressed base, target and replay, and SQLite
+   temporary files. Do not use the synthetic lab's 64 MiB estimate.
+4. With Python 3.13 and `mysqlclient`, substitute the approved
+   replica settings and secret file below. The command reads one
+   password line from standard input; interactive input is refused.
+
+```sh
+python -m scripts.catalog_export.export /private/catalog \
+  --approved-replica --port 13306 --database catalog_replica \
+  --server-uuid 00000000-0000-0000-0000-000000000000 \
+  < /private/credentials/catalog-reader
+```
+
+The reader checks the instance, database, read-only flags and exact
+MySQL 8 grant set before and after streaming. Unknown grant syntax
+fails closed. SQLite integrity checks, full ZIP readback, delta replay
+when applicable, and nonempty Series, Issue and Story counts must
+succeed before the private selection changes. If delivery is configured
+to read that directory, a selection change makes the release available.
+Keep rehearsals in a separate directory.
+
+Require exit zero and JSON `status: passed`, `stage: complete`.
+Otherwise inspect the reported stage and private files; a `switch`
+failure can occur after the selection changed. Never automatically retry,
+delete a lock or overwrite a dated release. An external scheduler can
+invoke this command once a week after approval. Monitor failures,
+stale output and disk usage separately. Expiry removes download
+eligibility; this command does not prune old directories.
+
 ## Run the local checks
 
 From the repository root with Python 3.13, no services required:
@@ -53,7 +106,7 @@ From the repository root with Python 3.13, no services required:
 ```sh
 python -m unittest -v apps.stats.tests.test_catalog_reader \
   apps.stats.tests.test_catalog_sqlite apps.stats.tests.test_catalog_package \
-  apps.stats.tests.test_catalog_runner
+  apps.stats.tests.test_catalog_runner apps.stats.tests.test_catalog_export
 ```
 
 These tests cover selection with simulated metadata, native value
@@ -96,7 +149,10 @@ The function returns the archive path and whether it was newly built.
   file; it does not establish replication lag or source freshness.
 - `YYYY-MM-DD/manifest.json` stays outside the ZIP. It records the
   source kind, selection version, date, per-table counts, sizes and
-  SHA-256 hashes of the SQLite file and archive. There is no source ZIP.
+  SHA-256 hashes of the SQLite file and archive. The manifest and weekly
+  release record both preserve the UTC observation in `snapshot_at`.
+  This is distinct from the bundle's `published_at` timestamp and the
+  subsequent selection time. There is no source ZIP.
 - After the MySQL session closes, the writer finishes the database.
   The shared ZIP writer uses DEFLATE with ZIP64 support and reads back
   the member to verify CRC and SHA-256. Only then does a directory
@@ -121,6 +177,9 @@ MySQL and SQLite downloads define the [pinned projection](../../scripts/catalog_
 The CSV records the rule, ordered column names, MySQL column types,
 nullability and primary keys. It contains no catalog rows. Names are
 projected explicitly, never discovered from a model or table prefix.
+The reader also accepts the specific indexed `gcd_publisher.sort_name`
+column added by migration 0078. It does not include that new field in
+the December SQLite projection.
 
 | Rule | Tables | Rows |
 | --- | ---: | --- |

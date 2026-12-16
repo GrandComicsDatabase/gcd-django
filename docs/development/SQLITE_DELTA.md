@@ -96,15 +96,17 @@ older private directories are not deleted.
 
 A client should retain its last verified copy on any error. Checksums
 in this rehearsal detect mismatches; they do not establish who published
-a patch. A real download service still needs trusted release metadata,
-access controls, cleanup, rollback and tests with consecutive weekly
-exports. Do not extrapolate a weekly patch size from a longer interval.
+a patch. The optional [API v2 download service](CATALOG_DOWNLOADS.md)
+requires trusted storage and authenticated access. Test consecutive weeks,
+cleanup and recovery before rollout. Do not extrapolate a weekly patch
+size from a longer interval.
 
 ## Rehearse failure and rollback
 
-The [local selector](../../scripts/catalog_export/recovery.py) is a lab
-exercise, not a publication command. Use one trusted private staging
-directory on a local filesystem. Never expose it as a download directory.
+Run the [selector](../../scripts/catalog_export/recovery.py) in a separate
+private lab directory on a local filesystem. Never expose that directory
+or use one configured for delivery. Switching a selection in a configured
+directory immediately changes the files available through the API.
 Run `python -m unittest apps.stats.tests.test_catalog_recovery` to test
 it with disposable fixtures.
 
