@@ -187,3 +187,61 @@ def test_reprints_queries_do_not_grow_with_the_reprinted_issues(client):
     assert list(response.context['table'].as_values())[1][1].count('#') \
         == 30
     assert _query_shapes(many_queries) == _query_shapes(one_queries)
+
+
+@pytest.mark.django_db
+def test_reprints_follow_the_order_of_the_issues(client):
+    """
+    The issues of the page and the issues each one reprints follow the
+    order of the issues in their series, 9 before 10.
+    """
+    origin, target = _series('Origin Series', 10), _series('Target Series', 10)
+    Reprint.objects.bulk_create(
+      Reprint(origin_issue=_issue(origin, number),
+              target_issue=_issue(target, number))
+      for number in range(1, 11))
+    Reprint.objects.bulk_create(
+      Reprint(origin_issue=_issue(origin, number),
+              target_issue=_issue(target, 1))
+      for number in (10, 9))
+
+    values = list(_reprints_page(client, target).context['table'].as_values())
+
+    assert [row[0] for row in values[1:]] == [
+      str(number) for number in range(1, 11)]
+    assert values[1][1] == \
+        'Origin Series (Some Publisher, 2020 series) #1, #9, #10'
+
+
+@pytest.mark.django_db
+def test_reprints_name_the_issues_without_a_query_per_issue(client):
+    """
+    The reprinted issues show their volume, number and title as their
+    series wants them, and reading those needs no query per issue or per
+    series: one issue reprints from one series, the other from 30.
+    """
+    origins = []
+    for number in range(1, 31):
+        origin = _series('Origin Series %02d' % number, 0)
+        Series.objects.filter(id=origin.id).update(has_issue_title=True)
+        origins.append(Issue.objects.create(
+          series=origin, number='[nn]', sort_code=1, title='Title',
+          volume=str(number), volume_not_printed=True,
+          display_volume_with_number=True))
+    one, many = _series('One Series', 1), _series('Many Series', 1)
+    Reprint.objects.create(origin_issue=origins[0],
+                           target_issue=_issue(one, 1))
+    Reprint.objects.bulk_create(
+      Reprint(origin_issue=issue, target_issue=_issue(many, 1))
+      for issue in origins)
+    _reprints_page(client, one)
+
+    with CaptureQueriesContext(connection) as one_queries:
+        _reprints_page(client, one)
+    with CaptureQueriesContext(connection) as many_queries:
+        response = _reprints_page(client, many)
+
+    assert list(response.context['table'].as_values())[1][1].startswith(
+      'Origin Series 01 (Some Publisher, 2020 series) #[v1]#[nn] - Title; '
+      'Origin Series 02 (Some Publisher, 2020 series) #[v2]#[nn] - Title; ')
+    assert len(many_queries) == len(one_queries)
