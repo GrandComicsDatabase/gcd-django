@@ -750,15 +750,16 @@ def page_state(changeset):
         cls=DjangoJSONEncoder))
 
 
-def open_the_page(changeset, titles, draft=None, toggles=()):
+def run_the_page(changeset, titles, draft=None, toggles=()):
     """Open the issue's sequences in the page script, with ``draft``
     already kept in this browser; type ``titles`` ({row id: title}) in
     their Title fields, click the "[ ]" toggles of the ``toggles`` row ids
-    and click Save. Return the aria-pressed of each toggle as the page
-    opened ({row id: 'true' or 'false'}) and the one body Save sends.
+    and click Save. Return what the script prints: 'pressed', the
+    aria-pressed of each toggle as the page opened, and 'sent', the list
+    of bodies Save sends (empty when Save has nothing to send).
 
-    Used by the tests of the unofficial mark that the page itself shows
-    and sends; the page gets the state the template puts in
+    Used by open_the_page and by the tests that check that Save sends
+    nothing; the page gets the state the template puts in
     sequence-workbench-data.
     """
     assert NODE, 'Node.js is needed to run sequence_workbench.js'
@@ -769,7 +770,18 @@ def open_the_page(changeset, titles, draft=None, toggles=()):
         [NODE, '-e', PAGE_WITH_WORKBENCH, str(WORKBENCH_JS)],
         input=given, capture_output=True, text=True)
     assert result.returncode == 0, result.stderr
-    shown = json.loads(result.stdout)
+    return json.loads(result.stdout)
+
+
+def open_the_page(changeset, titles, draft=None, toggles=()):
+    """Run the page as run_the_page does and check that Save sends one
+    body. Return the aria-pressed of each toggle as the page opened
+    ({row id: 'true' or 'false'}) and the one body Save sends.
+
+    Used by the tests of the unofficial mark that the page itself shows
+    and sends.
+    """
+    shown = run_the_page(changeset, titles, draft=draft, toggles=toggles)
     assert len(shown['sent']) == 1, shown['sent']
     pressed = {int(key): value for key, value in shown['pressed'].items()}
     return pressed, shown['sent'][0]
@@ -884,3 +896,24 @@ def test_page_keeps_the_mark_that_a_draft_has(workbench):
     assert response.status_code == 200, response.content
     story.refresh_from_db()
     assert (story.title, story.title_inferred) == ('Edited Title', False)
+
+
+@pytest.mark.skipif(NODE is None, reason='the script runs in Node.js')
+def test_page_drops_a_draft_that_differs_only_by_the_mark(workbench):
+    """A draft kept by the page before the "[ ]" toggle existed has no
+    mark. When it equals the stored sequences in all else, the page
+    gives it the stored mark before it compares the draft with them, so
+    it finds no unsaved edit: it does not restore the draft and Save
+    sends nothing.
+    """
+    changeset, issue, story, user = workbench
+    story.title = 'Some Title'
+    story.title_inferred = True
+    story.save()
+    draft = page_state(changeset)
+    row, = [row for row in draft['issues'][0]['rows']
+            if row['id'] == story.pk]
+    del row['title_inferred']
+    shown = run_the_page(changeset, {}, draft=draft)
+    assert shown['pressed'][str(story.pk)] == 'true'
+    assert shown['sent'] == [], shown['sent']
