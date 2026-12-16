@@ -216,7 +216,8 @@ async function detected(picture, truth) {
   return cornerError(result.corners, truth);
 }
 
-// Proves the cover edge wins over the white page edge beside it.
+// Proves a white page edge beside the cover is kept, not the cover cut:
+// the cover's outline inside the corners, the strip at most its width.
 test('detect: a turned scan with a white strip beside the cover', async () => {
   const t = 8 * Math.PI / 180, [c, s] = [Math.cos(t), Math.sin(t)];
   const turn = (x, y) => [512 + x * c - y * s, 640 + x * s + y * c];
@@ -226,7 +227,10 @@ test('detect: a turned scan with a white strip beside the cover', async () => {
     .map(([x, y]) => turn(x, y));
   const picture = scene(1024, 1280, quad, () => [180, 182, 178],
                         (x, y) => inside(strip, x, y) && [250, 250, 250]);
-  assert.ok(await detected(picture, quad) < 0.005 * Math.hypot(1024, 1280));
+  const result = await T.detect(picture);
+  assert.ok(result.found, 'found');
+  assert.ok(cutDepth(result.corners, quad) <= 1);
+  assert.ok(cornerError(result.corners, quad) <= 8 + 1);
 });
 
 // Proves a thin shadow does not pull the corners off the cover.
@@ -300,9 +304,9 @@ test('detect: a turned cover touching each side with a corner', async () => {
  * A w x h cover lying turned by degrees in the middle of a size desk, as
  * on a phone photo: a pale band along its top with a dark line 12 px
  * inside the edge (a masthead's outline); page (px, 0 for none) is a page
- * block beside its right side whose top edge drops 30 px outward.
+ * block beside its right side whose top edge drops drop px outward.
  */
-function lying(size, w, h, degrees, page) {
+function lying(size, w, h, degrees, page, drop = 30) {
   const t = degrees * Math.PI / 180, [c, s] = [Math.cos(t), Math.sin(t)];
   const turn = ([x, y]) =>
     [size[0] / 2 + x * c - y * s, size[1] / 2 + x * s + y * c];
@@ -310,7 +314,7 @@ function lying(size, w, h, degrees, page) {
   const box = (top, low) => [[-u, top], [u, top], [u, low], [-u, low]];
   const [quad, band, line] = [box(-v, v), box(-v, 60 - v),
                               box(12 - v, 16 - v)].map((q) => q.map(turn));
-  const block = [[u, -v], [u + page, 30 - v], [u + page, v + 10], [u, v]]
+  const block = [[u, -v], [u + page, drop - v], [u + page, v + 10], [u, v]]
     .map(turn);
   const picture = scene(size[0], size[1], quad, () => [200, 198, 190],
                         (x, y) => inside(line, x, y) ? [20, 20, 20] :
@@ -359,6 +363,31 @@ test('detect: a cover lying turned by 50 degrees starts at its top left',
   assert.ok(start <= 2, `first corner ${result.corners[0]}`);
   const {size} = T.plan(result.corners, 0, 1400, 1400);
   assert.ok(size.height > size.width, `${size.width} x ${size.height}`);
+});
+
+// Proves a landscape cover, a wraparound, photographed within 15 degrees
+// keeps the photo's order and stays landscape.
+test('detect: a landscape cover turned 10 degrees stays landscape',
+     async () => {
+  const {quad, picture} = lying([1400, 1400], 800, 600, 10, 0);
+  const result = await T.detect(picture);
+  assert.ok(result.found, 'found');
+  const away = quad.map((p) => Math.hypot(p[0] - result.corners[0][0],
+                                          p[1] - result.corners[0][1]));
+  assert.strictEqual(away.indexOf(Math.min(...away)), 0, `${away}`);
+  const {size} = T.plan(result.corners, 0, 1400, 1400);
+  assert.ok(size.width > size.height, `${size.width} x ${size.height}`);
+});
+
+// Proves the normals reach far enough outward: a page block twice as wide,
+// its top edge in stronger perspective, is kept and the cover not cut.
+test('detect: a wide page block beside a turned cover does not cut it',
+     async () => {
+  const {quad, picture} = lying([1300, 1400], 600, 800, -20, 60, 90);
+  const result = await T.detect(picture);
+  assert.ok(result.found, 'found');
+  const depth = cutDepth(result.corners, quad);
+  assert.ok(depth <= 1, `cover cut by ${depth.toFixed(1)} px`);
 });
 
 // Proves the working copy is read in bands <= 4 MP, each row once, and is

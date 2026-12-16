@@ -8,6 +8,11 @@
   const NOISE = 4; // a jump above NOISE x the frame noise stops the flood
   const FILL = 0.08; // the region may differ this much from its quad
   const NORMALS = 60; // normals per side in refineSide
+  const REACH = [-6, 5]; // a normal's ends, x the flood factor: out, in
+  const LEAVE = 24; // a sample this far from the desk colour leaves it
+  const SHARE = 0.35; // ... or this share of the normal's largest departure
+  const WIDE = 1.1; // a quad this much wider than tall lies sideways ...
+  const TILT = 15; // ... when its top side tilts more, in degrees
   const LONGEST = 3000; // long side of the output
   const STRIP = 128; // most output rows rendered at once
   const BOX = 4 * 1024 * 1024; // most source pixels read at once
@@ -189,8 +194,14 @@
     }
   }
 
-  /** Offset of the strongest edge on a normal, from reach[0] to [1]. */
-  function strongest(image, x, y, normal, reach) {
+  /**
+   * Offset of the cover's edge on a normal, from reach[0] (outside) to [1],
+   * for refineSide: the strongest slope near the outermost sample that
+   * leaves the desk colour (the mean of the three outermost) and stays
+   * away; the strongest slope of all if none does. The outermost, not the
+   * strongest: a printed line inside the cover is not taken for its edge.
+   */
+  function edge(image, x, y, normal, reach) {
     const profile = [];
     for (let s = reach[0] - 1; s <= reach[1] + 1; s++) {
       profile.push(new Float64Array(3));
@@ -199,14 +210,32 @@
     const slopes = profile.map((p, i) => i < 1 || i >= profile.length - 1 ?
       0 : [0, 1, 2].reduce((sum, c) =>
         sum + Math.abs(profile[i + 1][c] - profile[i - 1][c]), 0));
-    const top = Math.max(1, slopes.indexOf(Math.max(...slopes)));
+    let top = Math.max(1, slopes.indexOf(Math.max(...slopes)));
+    const desk = [0, 1, 2].map((c) =>
+      (profile[0][c] + profile[1][c] + profile[2][c]) / 3);
+    const away = profile.map((p) =>
+      Math.max(...desk.map((v, c) => Math.abs(p[c] - v))));
+    const limit = Math.max(LEAVE, SHARE * Math.max(...away));
+    const out = away.findIndex((v, n) => n > 2 && v > limit &&
+      !(away[n + 1] <= limit)); // and the next sample too, if any
+    if (out > 0) {
+      top = Math.max(1, out - 2);
+      for (let n = top + 1; n <= Math.min(out + 1, slopes.length - 2); n++) {
+        if (slopes[n] > slopes[top]) top = n;
+      }
+    }
     const a = slopes[top - 1], b = slopes[top], c = slopes[top + 1];
     const shift = a - 2 * b + c < 0 ? (a - c) / (2 * (a - 2 * b + c)) : 0;
     return top + reach[0] - 1 + Math.max(-0.5, Math.min(0.5, shift));
   }
 
-  /** Side near a-b: strongest edges on normals, trimmed least squares. */
-  function refineSide(image, a, b, reach) {
+  /**
+   * Side near a-b for detect: edges on normals, trimmed least squares. Only
+   * normals whose outer end lies on the desk, desk(x, y), vote while at
+   * least NORMALS / 5 do: near a tilted end of a-b the others lie inside
+   * the cover and would vote for a printed line.
+   */
+  function refineSide(image, a, b, reach, desk) {
     const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
     const normal = [(a[1] - b[1]) / length, (b[0] - a[0]) / length];
     /** Total least squares line {x, y, dx, dy} through points. */
@@ -217,26 +246,30 @@
       const angle = Math.atan2(2 * sum((u, v) => u * v),
                                sum((u, v) => u * u - v * v)) / 2;
       return {x, y, dx: Math.cos(angle), dy: Math.sin(angle)};
-    }, points = [];
+    }, points = [], others = [];
     for (let i = 0; i < NORMALS; i++) {
       const t = 0.1 + 0.8 * (i + 0.5) / NORMALS;
       const x = a[0] + t * (b[0] - a[0]), y = a[1] + t * (b[1] - a[1]);
-      const s = strongest(image, x, y, normal, reach);
-      points.push([x + s * normal[0], y + s * normal[1]]);
+      const s = edge(image, x, y, normal, reach);
+      const outer = desk(x + reach[0] * normal[0], y + reach[0] * normal[1]);
+      (outer ? points : others).push([x + s * normal[0], y + s * normal[1]]);
     }
+    if (points.length < NORMALS / 5) points.push(...others);
     let line = fitLine(points);
     for (let round = 0; round < 2; round++) {
       const off = points.map((p) =>
         Math.abs((p[0] - line.x) * line.dy - (p[1] - line.y) * line.dx));
-      const cut = off.slice().sort((p, q) => p - q)[NORMALS * 3 / 5];
+      const cut = off.slice().sort((p, q) => p - q)[
+        Math.floor(points.length * 3 / 5)];
       line = fitLine(points.filter((p, i) => off[i] <= cut));
     }
     return line;
   }
 
   /**
-   * {found, corners} of the cover, clockwise from the top left, on its
-   * edge; the user's Trim Edges cuts into it at render.
+   * {found, corners} of the cover, clockwise from the cover's top left, on
+   * its edge or outside it where the edge is unclear; the user's Trim
+   * Edges cuts into it at render.
    */
   async function detect(image) {
     const {width, height} = image;
@@ -245,20 +278,37 @@
     const factor = Math.max(1, Math.ceil(Math.max(width, height) / SMALL));
     const rows = (box) => ({data: image.data.subarray(box[1] * width * 4)});
     const small = await shrink(rows, width, height, factor);
-    const blob = pickBlob(small, backgroundFlood(small));
+    const mask = backgroundFlood(small);
+    const blob = pickBlob(small, mask);
     const quad = blob && maxQuad(hull(blob.points));
     if (!quad) return none;
     // a cover's region fills its quad; a region of cover art does not
     const quadArea = (cross(quad[0], quad[1], quad[2]) +
                       cross(quad[0], quad[2], quad[3])) / 2;
     if (Math.abs(blob.area / quadArea - 1) > FILL) return none;
+    /** Whether (x, y) of image is flooded desk; beyond the image it is. */
+    const desk = function (x, y) {
+      const i = Math.floor(x / factor), j = Math.floor(y / factor);
+      return i < 0 || j < 0 || i >= small.width || j >= small.height ||
+        mask[j * small.width + i] === 1;
+    };
     const big = quad.map((p) => [p[0] * factor, p[1] * factor]);
-    const lines = big.map((p, i) =>
-      refineSide(image, p, big[(i + 1) % 4], [-2 * factor, 5 * factor]));
+    const lines = big.map((p, i) => refineSide(image, p, big[(i + 1) % 4],
+      REACH.map((n) => n * factor), desk));
     const corners = lines.map((q, i) => meet(lines[(i + 3) % 4], q));
     if (corners.some((p) => !p)) return none;
     const sums = corners.map((p) => p[0] + p[1]);
-    const first = sums.indexOf(Math.min(...sums)); // the top left corner
+    let first = sums.indexOf(Math.min(...sums)); // the photo's top left
+    const side = (i) => Math.hypot(...[0, 1].map((n) =>
+      corners[(i + 1) % 4][n] - corners[i % 4][n]));
+    const [a, b] = [corners[first], corners[(first + 1) % 4]];
+    const tilt = Math.abs(Math.atan2(b[1] - a[1], b[0] - a[0])); // radians
+    const wide = side(first) + side(first + 2) >
+      WIDE * (side(first + 1) + side(first + 3));
+    if (wide && tilt > TILT * Math.PI / 180) { // a cover lying turned: upright
+      const [next, last] = [(first + 1) % 4, (first + 3) % 4];
+      first = sums[next] <= sums[last] ? next : last;
+    }
     return {found: true,
             corners: corners.slice(first).concat(corners.slice(0, first))
               .map((p) => [Math.min(Math.max(p[0], 0), width),
