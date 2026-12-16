@@ -59,7 +59,9 @@ def test_series_search_ids_requests_only_needed_contiguous_batches(
     term = 'Batman'
     hits, verify_query = stub_haystack_search(monkeypatch, ids, term)
 
-    assert list(search._series_search_ids(term)) == ids
+    sqs = search.SearchQuerySet().filter(name=GcdNameQuery(term)) \
+                                 .models(Series)
+    assert list(search._search_ids(sqs)) == ids
     verify_query()
     assert hits.count_calls == 1
     assert hits.slices == [(0, 500)] + [

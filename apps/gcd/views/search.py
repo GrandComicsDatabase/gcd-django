@@ -595,6 +595,26 @@ def generic_by_name(request, name, q_obj, sort,
     return paginate_response(request, things, template, vars)
 
 
+_SEARCH_ID_BATCH_SIZE = 500
+
+
+def _search_ids(sqs):
+    """
+    Return the ids of all hits of the haystack search sqs, for the id__in
+    filter of the name searches below; SQL still filters and sorts the
+    table. Read in batches, as an iteration asks for 10 hits per request.
+    """
+    matches = sqs.values_list('pk', flat=True)
+    batch_size = _SEARCH_ID_BATCH_SIZE
+    ids = matches[0:batch_size]
+    # The first slice also loads the backend's hit count. Bound the last
+    # slice by it rather than asking Elasticsearch past its result window.
+    total = matches.count()
+    for start in range(batch_size, total, batch_size):
+        ids.extend(matches[start:min(start + batch_size, total)])
+    return ids
+
+
 def award_search_hx(request):
     if request.method == 'GET':
         return render(request, 'gcd/bits/active_search.html',
@@ -635,7 +655,7 @@ def publisher_by_name(request, publisher_name='', sort=ORDER_ALPHA,
     if settings.USE_ELASTICSEARCH and not publisher_name == '':
         sqs = SearchQuerySet().filter(name=GcdNameQuery(publisher_name)) \
                               .models(Publisher)
-        publisher_ids = sqs.values_list('pk', flat=True)
+        publisher_ids = _search_ids(sqs)
         things = Publisher.objects.filter(id__in=publisher_ids)
         return generic_by_name(request, publisher_name, None, sort, Publisher,
                                things=things, table_inline=table_inline)
@@ -649,7 +669,7 @@ def brand_group_by_name(request, brand_group_name='', sort=ORDER_ALPHA):
     if settings.USE_ELASTICSEARCH and not brand_group_name == '':
         sqs = SearchQuerySet().filter(name=GcdNameQuery(brand_group_name)) \
                               .models(BrandGroup)
-        brand_group_ids = sqs.values_list('pk', flat=True)
+        brand_group_ids = _search_ids(sqs)
         things = BrandGroup.objects.filter(id__in=brand_group_ids)
         return generic_by_name(request, brand_group_name, None, sort,
                                BrandGroup, things=things)
@@ -663,7 +683,7 @@ def brand_by_name(request, brand_name='', sort=ORDER_ALPHA):
     if settings.USE_ELASTICSEARCH and not brand_name == '':
         sqs = SearchQuerySet().filter(name=GcdNameQuery(brand_name)) \
                               .models(Brand)
-        brand_ids = sqs.values_list('pk', flat=True)
+        brand_ids = _search_ids(sqs)
         things = Brand.objects.filter(id__in=brand_ids)
         return generic_by_name(request, brand_name, None, sort, Brand,
                                things=things)
@@ -676,7 +696,7 @@ def indicia_publisher_by_name(request, ind_pub_name='', sort=ORDER_ALPHA):
     if settings.USE_ELASTICSEARCH and not ind_pub_name == '':
         sqs = SearchQuerySet().filter(name=GcdNameQuery(ind_pub_name)) \
                             .models(IndiciaPublisher)
-        ind_pub_ids = sqs.values_list('pk', flat=True)
+        ind_pub_ids = _search_ids(sqs)
         things = IndiciaPublisher.objects.filter(id__in=ind_pub_ids)
         return generic_by_name(request, ind_pub_name, None, sort,
                                IndiciaPublisher, things=things)
@@ -706,7 +726,7 @@ def printer_by_name(request, printer_name='', sort=ORDER_ALPHA,
     if settings.USE_ELASTICSEARCH and not printer_name == '':
         sqs = SearchQuerySet().filter(
           name=GcdNameQuery(printer_name)).models(Printer)
-        printer_ids = sqs.values_list('pk', flat=True)
+        printer_ids = _search_ids(sqs)
         things = Printer.objects.filter(id__in=printer_ids)
         return generic_by_name(request, printer_name, None, sort, Printer,
                                things=things, table_inline=table_inline)
@@ -733,7 +753,7 @@ def creator_by_name(request, creator_name='', sort=ORDER_ALPHA,
         # TODO use name instead ?
         sqs = SearchQuerySet().filter(
           gcd_official_name=GcdNameQuery(creator_name)).models(Creator)
-        creator_ids = sqs.values_list('pk', flat=True)
+        creator_ids = _search_ids(sqs)
         things = Creator.objects.filter(id__in=creator_ids)
         return generic_by_name(request, creator_name, None, sort, Creator,
                                things=things, template=template,
@@ -885,7 +905,7 @@ def character_by_name(request, character_name='', sort=ORDER_ALPHA,
     if settings.USE_ELASTICSEARCH and not character_name == '':
         sqs = SearchQuerySet().filter(name=GcdNameQuery(character_name)) \
                               .models(Character)
-        character_ids = sqs.values_list('pk', flat=True)
+        character_ids = _search_ids(sqs)
         things = Character.objects.filter(id__in=character_ids)
         return generic_by_name(request, character_name, None, sort, Character,
                                things=things, table_inline=table_inline)
@@ -909,7 +929,7 @@ def group_by_name(request, group_name='', sort=ORDER_ALPHA,
     if settings.USE_ELASTICSEARCH and not group_name == '':
         sqs = SearchQuerySet().filter(name=GcdNameQuery(group_name)) \
                               .models(Group)
-        group_ids = sqs.values_list('pk', flat=True)
+        group_ids = _search_ids(sqs)
         things = Group.objects.filter(id__in=group_ids)
         return generic_by_name(request, group_name, None, sort, Group,
                                things=things, table_inline=table_inline)
@@ -961,7 +981,7 @@ def feature_by_name(request, feature_name='', sort=ORDER_ALPHA,
     if settings.USE_ELASTICSEARCH and not feature_name == '':
         sqs = SearchQuerySet().filter(name=GcdNameQuery(feature_name)) \
                               .models(Feature)
-        feature_ids = sqs.values_list('pk', flat=True)
+        feature_ids = _search_ids(sqs)
         things = Feature.objects.filter(id__in=feature_ids)
         return generic_by_name(request, feature_name, None, sort, Feature,
                                things=things, table_inline=table_inline)
@@ -988,7 +1008,7 @@ def story_arc_by_name(request, story_arc_name='', sort=ORDER_ALPHA,
     if settings.USE_ELASTICSEARCH and not story_arc_name == '':
         sqs = SearchQuerySet().filter(name=GcdNameQuery(story_arc_name)) \
                               .models(StoryArc)
-        story_arc_ids = sqs.values_list('pk', flat=True)
+        story_arc_ids = _search_ids(sqs)
         things = StoryArc.objects.filter(id__in=story_arc_ids)
         return generic_by_name(request, story_arc_name, None, sort, StoryArc,
                                template=template, things=things,
@@ -1151,23 +1171,6 @@ def series_search_hx(request):
     return series_by_name(request, series_name, table_inline=True)
 
 
-_SERIES_SEARCH_ID_BATCH_SIZE = 500
-
-
-def _series_search_ids(series_name):
-    """Read matching IDs in batches; SQL still filters and sorts the table."""
-    matches = SearchQuerySet().filter(name=GcdNameQuery(series_name)) \
-                              .models(Series).values_list('pk', flat=True)
-    batch_size = _SERIES_SEARCH_ID_BATCH_SIZE
-    ids = matches[0:batch_size]
-    # The first slice also loads the backend's hit count. Bound the last
-    # slice by it rather than asking Elasticsearch past its result window.
-    total = matches.count()
-    for start in range(batch_size, total, batch_size):
-        ids.extend(matches[start:min(start + batch_size, total)])
-    return ids
-
-
 def series_by_name(request, series_name='', sort=ORDER_ALPHA,
                    template='gcd/search/series_list.html', table_inline=False):
     table_relations = ('publisher__country', 'publication_type',
@@ -1175,7 +1178,9 @@ def series_by_name(request, series_name='', sort=ORDER_ALPHA,
     if settings.USE_ELASTICSEARCH and series_name:
         # Do not add joins to the paginated SELECT: they can reorder rows
         # that tie on the table's existing sort keys.
-        things = Series.objects.filter(id__in=_series_search_ids(series_name)) \
+        sqs = SearchQuerySet().filter(name=GcdNameQuery(series_name)) \
+                              .models(Series)
+        things = Series.objects.filter(id__in=_search_ids(sqs)) \
                                .prefetch_related(*table_relations)
     else:
         things = Series.objects.exclude(deleted=True)
@@ -1203,7 +1208,7 @@ def series_and_issue(request, series_name, issue_nr, sort=ORDER_ALPHA):
         search_term = '"' + series_name + ' ' + issue_nr + '"'
         sqs = SearchQuerySet().filter(title=GcdNameQuery(search_term)) \
                               .models(Issue)
-        issue_ids = sqs.values_list('pk', flat=True)
+        issue_ids = _search_ids(sqs)
         things = Issue.objects.filter(id__in=issue_ids)
     else:
         things = Issue.objects.exclude(deleted=True) \

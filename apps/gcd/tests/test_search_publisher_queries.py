@@ -68,6 +68,15 @@ SEARCHES = (
 )
 
 
+class _Hits(list):
+    """The ids of the matching records, with their count as the
+    engine gives it."""
+
+    def count(self):
+        """Return the number of matching records."""
+        return len(self)
+
+
 class _SearchEngine:
     """Stand in for the search engine, which finds the matching records."""
 
@@ -82,8 +91,8 @@ class _SearchEngine:
 
     def values_list(self, *fields, **kwargs):
         """Return the ids of the matching records, as the engine does."""
-        return list(self.model.objects.filter(name__startswith=NAME)
-                                      .values_list('pk', flat=True))
+        return _Hits(self.model.objects.filter(name__startswith=NAME)
+                                       .values_list('pk', flat=True))
 
 
 def _queries(client, url_name, keyword, rows):
