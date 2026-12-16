@@ -3088,14 +3088,18 @@ def series_reprints(request, series_id):
     """
     series = get_gcd_object(Series, series_id)
     reprints = Reprint.objects.filter(origin_issue__deleted=False)
-    origins = reprints.select_related('origin_issue__series__publisher')\
+    # The links are read as their two issue ids, each origin issue once,
+    # also when many stories of it are reprinted, and each series once.
+    origins = reprints.only('target_issue', 'origin_issue')\
                       .order_by('origin_issue__series__sort_name',
                                 'origin_issue__series__year_began',
                                 'origin_issue__series_id',
-                                'origin_issue__sort_code')
+                                'origin_issue__sort_code', 'id')
     issues = series.active_issues().filter(
       Exists(reprints.filter(target_issue=OuterRef('pk')))).prefetch_related(
-      Prefetch('from_all_reprints', queryset=origins))
+      Prefetch('from_all_reprints', queryset=origins),
+      Prefetch('from_all_reprints__origin_issue__series',
+               queryset=Series.objects.select_related('publisher')))
 
     context = {
         'item_name': 'issue',
