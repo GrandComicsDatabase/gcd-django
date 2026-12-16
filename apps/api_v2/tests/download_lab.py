@@ -13,30 +13,21 @@ from threading import Lock
 from unittest.mock import patch
 
 from django.conf import settings
+from django.http import FileResponse
 
+from apps.api_v2.utils.catalog import current_release, select_file
 from apps.api_v2.utils.downloads import DownloadError
 from apps.stats.tests.test_catalog_weekly import WeeklyFixture
-from scripts.catalog_export.recovery import _read, _state, pin, select_week
-from scripts.catalog_export.weekly import (
-    _digest,
-    _stamp,
-    _time,
-    _utc,
-    eligible_deltas,
-)
-from scripts.sqlite_package import ARCHIVE
+from scripts.catalog_export.recovery import pin, select_week
 
 
 class DownloadLab:
     """In-process consent and accounting for private test bundles only."""
 
-    def __init__(
-        self, root: Path, *, now: datetime, observations: dict[str, datetime]
-    ):
-        """Keep source observations separate from simulated release times."""
+    def __init__(self, root: Path, *, now: datetime):
+        """Control the lab clock without overriding stored timestamps."""
         self.root = root
         self.now = now
-        self.observations = observations
         self.terms_version = 'lab-v1'
         self.terms_changed_at = now
         self.accepted = {}
@@ -44,48 +35,20 @@ class DownloadLab:
         self._lock = Lock()
 
     def current(self):
-        """Read a single pinned selection, including any expiry transition."""
-        try:
-            now = _utc(self.now)
-            state = _state(self.root)
-            if not state or self.root.is_symlink():
-                raise ValueError
-            # Read the unfiltered chain for the last expiry time. Using
-            # selected() and then re-reading state could mix two revisions.
-            _, release = _read(self.root, state['current'])
-            changed = max(
-                _time(state['selected_at']), _utc(self.terms_changed_at)
-            )
-            observed = _utc(self.observations[release['snapshot']])
-            if (
-                changed > now
-                or observed.date().isoformat() != release['snapshot']
-                or observed > _time(release['published_at'])
-                or not self.terms_version
-                or not release['release_id']
-                or not release['contract_version']
-                or release['size_bytes'] <= 0
-                or release['delta_version'] != 1
-                or release['fingerprint_version'] != 1
-            ):
-                raise ValueError
-            _digest(release['schema_sha256'])
-            if state['rollback']:
-                release['deltas'] = []
-            eligible = eligible_deltas(release, now=now)
-            for link in release['deltas']:
-                expires = _time(link['expires_at'])
-                if expires <= now:
-                    changed = max(changed, expires)
-            return {
-                **release,
-                'deltas': eligible,
-                'changed_at': changed,
-                'snapshot_at': _stamp(observed),
-                'terms_version': self.terms_version,
-            }
-        except (AttributeError, KeyError, OSError, TypeError, ValueError):
-            raise OSError('Unavailable lab catalog') from None
+        """Use the same metadata as the opt-in delivery service."""
+        return current_release(
+            self.root, self.now, self.terms_version, self.terms_changed_at
+        )
+
+    def transfer(self, user, release_id, delta_id):
+        """Serve fixture bytes in-process in place of the internal server."""
+        stream, filename = self.start(user, release_id, delta_id)
+        return FileResponse(
+            stream,
+            as_attachment=True,
+            filename=filename,
+            content_type='application/zip',
+        )
 
     def start(self, user, release_id, delta_id=None):
         """Authorize, check the exact file and record one start under lock."""
@@ -93,23 +56,15 @@ class DownloadLab:
             record = self.current()
             if self.accepted.get(user.pk) != self.terms_version:
                 raise DownloadError('terms_required')
-            if release_id != record['release_id']:
-                raise DownloadError('release_changed')
-
+            name, attachment = select_file(record, release_id, delta_id)
             day = record['snapshot']
             artifact = record
-            name = ARCHIVE
-            attachment = f'gcd-sqlite-{day}.zip'
             if delta_id is not None:
-                for link in record['deltas']:
-                    if link['delta_id'] == delta_id:
-                        artifact = link
-                        break
-                else:
-                    raise DownloadError('delta_unavailable')
-                # eligible_deltas validated this storage ID, not the query.
-                name = f'delta-{artifact["delta_id"]}.zip'
-                attachment = f'gcd-sqlite-{name}'
+                artifact = next(
+                    link
+                    for link in record['deltas']
+                    if link['delta_id'] == delta_id
+                )
 
             interval = timedelta(minutes=settings.DOWNLOAD_DELTA)
             for event in reversed(self.starts):
@@ -153,12 +108,10 @@ def make_lab(tmp_path, *, weeks=1):
     """Build a baseline and the requested number of weekly updates."""
     fixture = WeeklyFixture()
     fixture.root = tmp_path
-    observations = {}
     previous = None
     with patch('scripts.catalog_export.package.extract_sqlite', fixture.build):
         for number in range(weeks + 1):
             folder = fixture.week(number, previous)
-            observations[folder.name] = fixture.at
             select_week(tmp_path, pin(folder), expected=number, now=fixture.at)
             previous = folder
-    return DownloadLab(tmp_path, now=fixture.at, observations=observations)
+    return DownloadLab(tmp_path, now=fixture.at)

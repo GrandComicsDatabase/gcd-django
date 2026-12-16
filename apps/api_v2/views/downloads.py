@@ -1,15 +1,17 @@
 # SPDX-FileCopyrightText: Grand Comics Database contributors
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""Authenticated SQLite downloads for the synthetic test URLconf."""
+"""Authenticated access to a verified weekly SQLite release."""
 
 from hashlib import sha256
 
 from django.db import transaction
-from django.http import FileResponse, HttpResponse
+from django.http import HttpResponse
 from django.utils.cache import get_conditional_response
 from django.utils.decorators import method_decorator
 from django.utils.http import http_date
+from drf_spectacular.types import OpenApiTypes
+from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.renderers import JSONRenderer
 from rest_framework.response import Response
@@ -18,6 +20,7 @@ from rest_framework.views import APIView
 from apps.api_v2.filters.downloads import download_ids
 from apps.api_v2.serializers.downloads import (
     SQLITE_URL,
+    DownloadIndexSerializer,
     SQLiteReleaseSerializer,
 )
 from apps.api_v2.utils.downloads import DownloadError
@@ -66,6 +69,9 @@ class DownloadMetadata(DownloadView):
     http_method_names = ['get', 'head']
     detail = False
 
+    @extend_schema(
+        operation_id='downloads_list', responses=DownloadIndexSerializer
+    )
     def get(self, request):
         """Check the current representation after auth and expiry filtering."""
         if self.catalog is None:
@@ -93,23 +99,53 @@ class DownloadMetadata(DownloadView):
         )
 
 
+class SQLiteMetadata(DownloadMetadata):
+    """Return checksums and ordered deltas for the selected release."""
+
+    detail = True
+
+    @extend_schema(
+        operation_id='downloads_sqlite', responses=SQLiteReleaseSerializer
+    )
+    def get(self, request):
+        """Poll using If-None-Match. Metadata never starts a download."""
+        return super().get(request)
+
+
 class DownloadTransfer(DownloadView):
     """Hand off only the authorized stream; no implicit HEAD or redirect."""
 
     http_method_names = ['get']
     delta = False
 
+    @extend_schema(
+        operation_id='downloads_sqlite_full',
+        parameters=[OpenApiParameter('release_id', required=True)],
+        responses={(200, 'application/zip'): OpenApiTypes.BINARY},
+    )
     def get(self, request):
         """Bind the request to the current release and exact artifact."""
         release, delta = download_ids(request.query_params, delta=self.delta)
         if self.catalog is None:
             raise DownloadError('unavailable')
-        stream, filename = self.catalog.start(request.user, release, delta)
-        response = FileResponse(
-            stream,
-            as_attachment=True,
-            filename=filename,
-            content_type='application/zip',
-        )
+        response = self.catalog.transfer(request.user, release, delta)
         response['Cache-Control'] = 'private, no-store'
         return response
+
+
+class DeltaTransfer(DownloadTransfer):
+    """Download a retained patch after opting in at /download/."""
+
+    delta = True
+
+    @extend_schema(
+        operation_id='downloads_sqlite_delta',
+        parameters=[
+            OpenApiParameter('release_id', required=True),
+            OpenApiParameter('delta_id', required=True),
+        ],
+        responses={(200, 'application/zip'): OpenApiTypes.BINARY},
+    )
+    def get(self, request):
+        """Supply the current release ID and one advertised delta ID."""
+        return super().get(request)

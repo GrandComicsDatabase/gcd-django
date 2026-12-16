@@ -12,6 +12,7 @@ and the rest as they land in subsequent sprints. The dispatcher in
 from django.urls import include, path
 
 from apps.api_v2.routers import V2APIRouter
+from apps.api_v2.utils.downloads import download_config
 from apps.api_v2.views.awards import AwardViewSet
 from apps.api_v2.views.brand_groups import BrandGroupViewSet
 from apps.api_v2.views.brands import BrandViewSet
@@ -69,6 +70,33 @@ router.register(
 router.register('stories', StoryViewSet, basename='api-v2-story')
 router.register('universes', UniverseViewSet, basename='api-v2-universe')
 
-urlpatterns = [
-    path('', include(router.urls)),
-]
+
+def download_patterns():
+    """Register the protected catalog only on a configured www site."""
+    config = download_config()
+    if not config:
+        return []
+
+    from apps.api_v2.utils.catalog import PrivateCatalog
+    from apps.api_v2.views.downloads import (
+        DeltaTransfer,
+        DownloadMetadata,
+        DownloadTransfer,
+        SQLiteMetadata,
+    )
+
+    catalog = PrivateCatalog(config)
+    return [
+        path('downloads/', DownloadMetadata.as_view(catalog=catalog)),
+        path('downloads/sqlite/', SQLiteMetadata.as_view(catalog=catalog)),
+        path(
+            'downloads/sqlite/download/',
+            DownloadTransfer.as_view(catalog=catalog),
+        ),
+        path(
+            'downloads/sqlite/delta/', DeltaTransfer.as_view(catalog=catalog)
+        ),
+    ]
+
+
+urlpatterns = [path('', include(router.urls)), *download_patterns()]
