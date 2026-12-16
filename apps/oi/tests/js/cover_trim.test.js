@@ -653,23 +653,26 @@ for (const width of [80, 20]) {
   });
 }
 
-// Proves a page block whose edge is soft over 4 px, as in a photo, on a
-// wooden desk is left out: the band is looked for past the blur.
-test('detect: a page block with a soft edge on a wooden desk is left out',
-     async () => {
-  const desk = [150, 100, 60], paper = [246, 245, 240];
-  const {quad, picture} = framed(desk, (p, q) => {
-    if (!pageBlock(p, q, 'top')) return false;
-    const a = Math.min(1, (330 - p) / 4);
-    return paper.map((n, c) => a * n + (1 - a) * desk[c]);
+// Proves a page block whose edge is soft over 4 or 8 px, as in a photo, on
+// a wooden desk is left out: the band is looked for past the outer part of
+// the blur, which is too far from grey to be paper.
+for (const blur of [4, 8]) {
+  test(`detect: a page block with an edge soft over ${blur} px on a ` +
+       'wooden desk is left out', async () => {
+    const desk = [150, 100, 60], paper = [246, 245, 240];
+    const {quad, picture} = framed(desk, (p, q) => {
+      if (!pageBlock(p, q, 'top')) return false;
+      const a = Math.min(1, (330 - p) / blur);
+      return paper.map((n, c) => a * n + (1 - a) * desk[c]);
+    });
+    const result = await T.detect(picture);
+    assert.ok(result.found, 'found');
+    const depth = cutDepth(result.corners, quad);
+    assert.ok(depth <= 1, `cover cut by ${depth.toFixed(1)} px`);
+    const error = cornerError(result.corners, quad);
+    assert.ok(error <= 3, `corners ${error.toFixed(1)} px off`);
   });
-  const result = await T.detect(picture);
-  assert.ok(result.found, 'found');
-  const depth = cutDepth(result.corners, quad);
-  assert.ok(depth <= 1, `cover cut by ${depth.toFixed(1)} px`);
-  const error = cornerError(result.corners, quad);
-  assert.ok(error <= 3, `corners ${error.toFixed(1)} px off`);
-});
+}
 
 // Proves a page block seen from low, its top edge turning in steeply, by
 // 1.5 px for each px away from the cover, is left out.
@@ -708,6 +711,24 @@ test('detect: a printed band with a coin on the desk beside it stays',
   const {quad, picture} = framed([200, 198, 190], (p, q) =>
     Math.abs(p) <= 300 && Math.abs(q) <= 400 ? p > 240 && [246, 245, 240] :
       p > 280 && p < 288 && q > -430 && q < -422 && [40, 40, 40]);
+  const result = await T.detect(picture);
+  assert.ok(result.found, 'found');
+  const depth = cutDepth(result.corners, quad);
+  assert.ok(depth <= 1, `cover cut by ${depth.toFixed(1)} px`);
+  const error = cornerError(result.corners, quad);
+  assert.ok(error <= 2, `corners ${error.toFixed(1)} px off`);
+});
+
+// Proves a small nick in the cover's top edge, 4 px wide and 6 px deep,
+// beside a band printed along its right side does not make the band look
+// like a page block: the few points on the nick lie inside the outline and
+// do not count.
+test('detect: a printed band with a nick in the edge beside it stays',
+     async () => {
+  const desk = [200, 198, 190];
+  const {quad, picture} = framed(desk, (p, q) =>
+    Math.abs(p) <= 300 && Math.abs(q) <= 400 &&
+      (p > 282 && p < 286 && q < -394 ? desk : p > 240 && [246, 245, 240]));
   const result = await T.detect(picture);
   assert.ok(result.found, 'found');
   const depth = cutDepth(result.corners, quad);
