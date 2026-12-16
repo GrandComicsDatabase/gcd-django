@@ -434,6 +434,34 @@ test('editor: a Trim Edges larger than the cover disables Trim',
        assert.deepStrictEqual(pageErrors, []);
      });
 
+// Proves Trim does nothing while a corner is dragged, as from the
+// keyboard during the drag: Result still shows the corners before the
+// drag, so the file would differ from it. Once the drag ends, Trim works.
+test('editor: Trim during a corner drag keeps the file', async () => {
+  const page = coverPage();
+  const scan = file('cover.png', image(64, 80, art));
+  choose(page, scan);
+  await openEditor(page);
+  const handle = page.part('handle');
+  handle.setPointerCapture = () => {};
+  const at = [Number(handle.getAttribute('cx')),
+              Number(handle.getAttribute('cy'))];
+  const pointer = (type) => Object.assign(new Event(type, {cancelable: true}),
+                                          {pointerId: 1, clientX: at[0] + 6,
+                                           clientY: at[1] + 6});
+  handle.dispatchEvent(pointer('pointerdown'));
+  handle.dispatchEvent(pointer('pointermove'));
+  assert.strictEqual(Number(handle.getAttribute('cx')), at[0] + 6);
+  page.part('apply').dispatchEvent(new Event('click'));
+  assert.strictEqual(page.dialog.open, true);
+  assert.strictEqual(page.part('apply').disabled, false);
+  assert.strictEqual(chosenFile(page).file, scan);
+  handle.dispatchEvent(pointer('pointerup'));
+  await clickTrim(page);
+  assert.strictEqual(encoded.length, 1);
+  assert.deepStrictEqual(pageErrors, []);
+});
+
 /**
  * The upload card as the page wires it on load, by setupImageUpload:
  * its file input, preview parts and Image Output group. stored: the
