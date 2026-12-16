@@ -55,15 +55,18 @@ receives your IP address and the usual information a browser sends.
   protects the site against bot traffic and can set its own cookies for
   this, such as __cf_bm and cf_clearance. Cloudflare also adds to the
   pages a script from static.cloudflareinsights.com that counts page
-  views and measures how fast pages load; Cloudflare states that it uses
-  no cookies.</li>
+  views and measures how fast pages load; that script uses no cookies,
+  Cloudflare states.</li>
   <li>PayPal (www.paypal.com): the donation buttons, when they are shown
   on the donations page.</li>
   <li>Google Calendar (www.google.com/calendar and calendar.google.com):
   the GCD calendar, when it is shown on the calendar page.</li>
   <li>Google reCAPTCHA (www.google.com/recaptcha and www.gstatic.com): the
-  registration and contact forms, to tell people from automated
-  programs.</li>
+  registration and contact forms, to tell people from automated programs.
+  When you send one of these forms, our server also sends Google its
+  reCAPTCHA answer and your IP address.</li>
+  <li>Google Fonts (fonts.googleapis.com and fonts.gstatic.com): the fonts
+  of the ReDoc page of the API documentation.</li>
   <li>UserCheck (usercheck.com): the external service that checks the
   domain of the email address when you register. Our server sends it the
   domain only.</li>
