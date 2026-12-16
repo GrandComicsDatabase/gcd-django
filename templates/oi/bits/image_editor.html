@@ -3,10 +3,11 @@
   the rotate buttons turn the result. Used with
   static/js/oi/image_editor.js, which the card's preview button opens when
   the card has data-editor-title, and static/js/oi/cover_trim.js, which
-  does the image work in the browser. The stage and the loupe are SVG in
-  image pixels, sized by the script. The scripts are compressed like the
-  page's own, so that their URL changes with their content and no browser
-  runs a copy it kept from an older version.
+  does the image work in the browser. The Image Output group (Quality,
+  Trim Edges) at the bottom sets what Trim uploads. The stage and the
+  loupe are SVG in image pixels, sized by the script. The scripts are
+  compressed like the page's own, so that their URL changes with their
+  content and no browser runs a copy it kept from an older version.
   Icons: Heroicons v2 (https://heroicons.com), Copyright (c) Tailwind Labs,
   Inc., MIT License
 {% endcomment %}
@@ -105,11 +106,48 @@
       </div>
     </div>
   </div>
-  <div class="flex flex-none justify-end border-t border-gray-200 px-4 py-2">
-    <button type="button" data-editor="exit"
-            class="btn-blue-editing w-28">Exit</button>
-    <button type="button" data-editor="apply" autofocus
-            class="btn-blue-editing w-28">Trim</button>
+  <div class="flex flex-none flex-wrap items-end justify-end gap-2
+              border-t border-gray-200 px-4 py-2">
+    <fieldset data-upload="settings" class="mr-auto">
+      <legend class="font-medium text-gray-900">Image Output</legend>
+      <p class="text-gray-600">How Trim saves the cover. Defaults:
+        Lossless, 0 px.</p>
+      <div class="mt-1 flex flex-wrap gap-x-4">
+        <div>
+          <label for="cover_output_quality"
+                 class="block font-medium text-gray-900">Quality</label>
+          <select id="cover_output_quality" data-upload="quality"
+                  class="mt-1 block rounded-md border border-gray-300
+                         bg-white py-1 shadow-sm">
+            <option value="lossless" selected>Lossless (PNG)</option>
+            <option value="95">JPEG 95%</option>
+            <option value="90">JPEG 90%</option>
+            <option value="80">JPEG 80%</option>
+            <option value="70">JPEG 70%</option>
+          </select>
+        </div>
+        <div>
+          <label for="cover_output_trim"
+                 class="block font-medium text-gray-900">Trim Edges</label>
+          <div class="mt-1 flex items-center gap-2">
+            <input id="cover_output_trim" data-upload="trim" type="number"
+                   min="0" max="100" step="1" value="0" inputmode="numeric"
+                   aria-describedby="cover_output_trim_help"
+                   class="w-20 rounded-md border border-gray-300 px-2 py-1
+                          shadow-sm">
+            <span class="text-gray-600">px</span>
+          </div>
+          <p id="cover_output_trim_help" class="mt-1 text-gray-600">Pixels
+            cut from each side of the trimmed cover.</p>
+        </div>
+      </div>
+    </fieldset>
+    <div class="flex">
+      <button type="button" data-editor="exit"
+              class="btn-blue-editing w-28">Exit</button>
+      <button type="button" data-editor="apply" autofocus
+              class="btn-blue-editing w-28">Trim</button>
+    </div>
   </div>
 </dialog>
 {% compress js %}

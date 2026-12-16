@@ -94,16 +94,18 @@ function saveSettings(storage, settings) {
 }
 
 /**
- * Returns what the card's Image Output group asks of an encoder now:
- * the type, quality and extension of coverOutput and the trim in pixels.
- * @param {HTMLElement} card the element with data-image-upload
+ * Returns what an Image Output group asks of an encoder now: the type,
+ * quality and extension of coverOutput and the trim in pixels.
+ * @param {HTMLElement} group the element with data-upload=settings; on
+ *   the cover pages it is in the editor dialog of
+ *   templates/oi/bits/image_editor.html
  * @returns {{type: string, quality: (number|undefined), extension: string,
  *            trim: number}}
  */
-function uploadSettings(card) {
+function uploadSettings(group) {
   'use strict';
-  const quality = card.querySelector('[data-upload=quality]');
-  const trim = card.querySelector('[data-upload=trim]');
+  const quality = group.querySelector('[data-upload=quality]');
+  const trim = group.querySelector('[data-upload=trim]');
   return Object.assign(coverOutput(quality.value),
                        {trim: trimPixels(trim.value)});
 }
@@ -179,7 +181,8 @@ function setupImageUpload(card) {
   const minShortSide = Number(card.dataset.minShortSide);
   let scanUrl = null;
   let shownFile = null;
-  // Only on the cover pages, under BETA; the image editor shows it.
+  // A card with its own Image Output group; the cover pages have theirs
+  // in the editor dialog, which static/js/oi/image_editor.js wires.
   const settings = card.querySelector('[data-upload=settings]');
   if (settings) {
     setupUploadSettings(settings);

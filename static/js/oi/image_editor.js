@@ -1,7 +1,7 @@
 // Image editor (templates/oi/bits/image_editor.html): finds the cover in the
 // chosen scan or photo, lets the user move its four corners and turn it, and
 // puts the trimmed image in the upload card's file input, in the format and
-// with the Trim Edges of the card's Image Output group (uploadSettings of
+// with the Trim Edges of the dialog's Image Output group (uploadSettings of
 // static/js/oi/image_upload.js). The image work is window.CoverTrim of
 // static/js/oi/cover_trim.js. Corners are kept in pixels of the oriented
 // original, clockwise from its top left.
@@ -27,12 +27,12 @@ function setupImageEditor(dialog) {
   const button = document.querySelector('[data-editor-title]');
   const card = button && button.closest('[data-image-upload]');
   const scanInput = card && card.querySelector('input[type=file]');
-  const settings = card && card.querySelector('[data-upload=settings]');
+  const settings = dialog.querySelector('[data-upload=settings]');
   if (!scanInput || !settings) {
     return;
   }
-  // Quality and Trim Edges act only through the editor: shown once wired.
-  settings.classList.remove('hidden');
+  // Quality and Trim Edges: the remembered choice, every new one kept.
+  setupUploadSettings(settings);
 
   // The formats the engine decodes; the others upload as they are.
   const TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/bmp'];
@@ -198,7 +198,7 @@ function setupImageEditor(dialog) {
    */
   function showResult() {
     const pane = result.parentElement;
-    const trim = uploadSettings(card).trim;
+    const trim = uploadSettings(settings).trim;
     // The cover on the stage: its longer top or bottom side across, its
     // longer left or right side down; a quarter turn swaps them.
     const c = state.corners;
@@ -383,14 +383,14 @@ function setupImageEditor(dialog) {
 
   /**
    * Trims and turns the image, then puts it in the input, encoded as the
-   * card's Quality says.
+   * dialog's Quality says.
    */
   async function apply() {
     if (state.dragging) {
       return; // Result shows the corners of before the drag, not these
     }
     const current = state;
-    const output = uploadSettings(card);
+    const output = uploadSettings(settings);
     // Nothing to trim or turn: the original, not re-encoded.
     if (current.turns === 0 && distanceFromFrame() < 1 && !output.trim) {
       keepOriginal();
@@ -485,6 +485,15 @@ function setupImageEditor(dialog) {
   });
 
   applyButton.addEventListener('click', apply);
+  // A new Trim Edges redraws the Result pane while the dialog shows it.
+  ['input', 'change'].forEach(function (type) {
+    settings.querySelector('[data-upload=trim]').addEventListener(
+      type, function () {
+        if (dialog.open && state && state.loaded && state.corners) {
+          showResult();
+        }
+      });
+  });
   // Exit, as Esc, leaves the file in the input as it is.
   exitButton.addEventListener('click', function () {
     dialog.close();
