@@ -141,3 +141,30 @@ def test_series_tied_on_the_other_sorts_follow_their_id(
              for page in (1, 2)]
 
     assert pages == [tied[:100], tied[100:]]
+
+
+@pytest.mark.parametrize('sort, shown', [
+  ('name', ['Alpha 1990', 'Alpha 1995', 'Zeta 1990']),
+  ('-name', ['Zeta 1990', 'Alpha 1990', 'Alpha 1995']),
+  ('year_began', ['Alpha 1990', 'Zeta 1990', 'Alpha 1995']),
+  ('-year_began', ['Alpha 1995', 'Alpha 1990', 'Zeta 1990']),
+  ('issue_count', ['Alpha 1990', 'Alpha 1995', 'Zeta 1990']),
+  ('-issue_count', ['Alpha 1990', 'Alpha 1995', 'Zeta 1990']),
+  ('covers', ['Alpha 1990', 'Alpha 1995', 'Zeta 1990']),
+  ('-covers', ['Alpha 1990', 'Alpha 1995', 'Zeta 1990'])])
+def test_series_tied_on_the_sort_follow_the_name_then_the_year(
+        client, publisher, sort, shown):
+    """
+    Series equal on the key of the sort come in the order of the name,
+    then of the year; the id comes only after them. The series are saved
+    so that their ids run against that order: Zeta 1990, then Alpha
+    1995, then Alpha 1990, all with one issue and one cover.
+    """
+    for name, year in (('Zeta', 1990), ('Alpha', 1995), ('Alpha', 1990)):
+        series = _series(publisher, name, ('', ['active']))
+        Series.objects.filter(pk=series.pk).update(year_began=year)
+
+    order = _order(client, '/publisher/%d/' % publisher.id, {'sort': sort})
+
+    assert ['%s %d' % (series.name, series.year_began)
+            for series in order] == shown
