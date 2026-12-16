@@ -122,7 +122,8 @@ def _calculate_results(unresolved):
     Given a QuerySet of unresolved topics (with expired deadlines),
     resolve them into results, possibly indicating a tie of some sort.
 
-    TODO: Handle the case of abstaning being a "winning" option.
+    An option named Abstain never wins (issue #175): its votes count
+    towards the quorum, but it does not compete for a winning place.
     """
 
     for topic in unresolved:
@@ -144,7 +145,10 @@ def _calculate_results(unresolved):
         # are four or five positions.
 
         extra = ''
-        options = topic.counted_options().filter(num_votes__gt=0)
+        # The options that compete for the winning places when the vote
+        # type has max_votes; Abstain does not compete.
+        options = topic.counted_options().filter(num_votes__gt=0)\
+                       .exclude(name__iexact='Abstain')
         num_options = options.count()
         for_and_against = _for_and_against(topic)
 
@@ -175,6 +179,8 @@ def _calculate_results(unresolved):
             # evaluate Schulze method. First collect votes, than use library.
             voters = User.objects.filter(votes__option__topic=topic).distinct()
             options = topic.options.all()
+            abstain_ids = set(options.filter(name__iexact='Abstain')
+                                     .values_list('id', flat=True))
             ballots = []
             for voter in voters:
                 votes = Vote.objects.filter(option__in=options, voter=voter)\
@@ -191,12 +197,21 @@ def _calculate_results(unresolved):
                         current_rank += 1
                     vote.rank = current_rank
                     vote.save()
-                ballot = {'ballot': ordered_votes}
-                ballots.append(ballot)
+                # Abstain is not a candidate of the count, so it cannot
+                # win; the other ranks of the voter count as ranked.  A
+                # voter who ranked only Abstain gives no ballot.
+                ordered_votes = [
+                  [option_id for option_id in group
+                   if option_id not in abstain_ids]
+                  for group in ordered_votes]
+                ordered_votes = [group for group in ordered_votes if group]
+                if ordered_votes:
+                    ballots.append({'ballot': ordered_votes})
             if not ballots:
-                # No ranking has a voter: nobody voted, or the ballot is
-                # secret and its rankings are stored without their voter,
-                # so they cannot be put together into ballots.  As for a
+                # No ballot is left: nobody voted, every voter ranked
+                # only Abstain, or the ballot is secret and its rankings
+                # are stored without their voter, so they cannot be put
+                # together into ballots.  No option may win: as for a
                 # tie, there is no valid result, and the result mail asks
                 # the vote administrators to follow up.
                 topic.invalid = True
