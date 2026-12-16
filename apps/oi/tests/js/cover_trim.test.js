@@ -968,8 +968,9 @@ test('detect: an image that is all cover art is not found', async () => {
                          [[0, 0], [800, 0], [800, 1000], [0, 1000]]);
 });
 
-// The output settings chosen by the user (decision of 2026-12-12):
-// Quality, default Lossless (PNG), and Trim Edges, default 0 px.
+// The output settings the user chooses: Quality, default Lossless (PNG),
+// so that Trim loses no detail unless asked, and Trim Edges, default 0 px,
+// so that nothing of the cover is cut unless asked.
 
 /** The pixels of image less t on every side. */
 function crop(picture, t) {

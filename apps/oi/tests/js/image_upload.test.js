@@ -1,6 +1,7 @@
-// Tests of the output settings of static/js/oi/image_upload.js, from the
-// decision of 2026-12-12 (quality and trim chosen by the user, defaults
-// Lossless and 0 px, remembered in the browser):
+// Tests of the output settings of static/js/oi/image_upload.js: Quality
+// and Trim Edges chosen by the user and remembered in the browser, with
+// defaults Lossless and 0 px, so that the upload loses and cuts nothing
+// unless asked:
 // node --test apps/oi/tests/js/image_upload.test.js
 'use strict';
 const test = require('node:test');
