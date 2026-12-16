@@ -87,7 +87,7 @@ def test_camera_modal_is_a_named_dialog(client, any_indexer,
 @pytest.mark.django_db
 @override_settings(BETA=True)
 def test_camera_and_editor_read_one_settings_group(client, any_indexer,
-                                                    any_added_issue):
+                                                   any_added_issue):
     """The page holds the Image Output group once, in the "Trim the cover"
     dialog and not in the card of the camera's file field, so Use Photo
     and Trim read the same Quality; its text says it sets both (decisions
