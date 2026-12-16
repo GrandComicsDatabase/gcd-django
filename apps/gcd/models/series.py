@@ -635,18 +635,18 @@ class SeriesTable(tables.Table):
 
     def order_name(self, QuerySet, is_descending):
         QuerySet = QuerySet.order_by(('-' if is_descending else '')
-                                     + 'sort_name', 'year_began')
+                                     + 'sort_name', 'year_began', 'id')
         return (QuerySet, True)
 
     def order_year_began(self, QuerySet, is_descending):
         QuerySet = QuerySet.order_by(('-' if is_descending else '')
-                                     + 'year_began', 'sort_name')
+                                     + 'year_began', 'sort_name', 'id')
         return (QuerySet, True)
 
     def order_issue_count(self, QuerySet, is_descending):
         QuerySet = QuerySet.order_by(('-' if is_descending else '')
                                      + 'issue_count', 'sort_name',
-                                     'year_began')
+                                     'year_began', 'id')
         return (QuerySet, True)
 
     def render_issue_count(self, record):
