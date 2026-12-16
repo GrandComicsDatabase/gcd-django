@@ -5,7 +5,9 @@ import re
 import pytest
 from django.conf import settings
 from django.contrib.auth.models import User
+from django.db import connection
 from django.test import override_settings
+from django.test.utils import CaptureQueriesContext
 from django.urls import clear_url_caches, reverse
 
 from apps.gcd.models import Issue, Publisher, Series
@@ -153,3 +155,92 @@ def test_submit_of_the_edit_form_moves_the_item(client, issues, item, owner):
     assert response.url == _url('view_item', item)
     assert item.issue == issues['variant']
     assert (item.notes, item.own) == ('Some notes', False)
+
+
+def _options(page):
+    """The value, selection and text of each option of the Issue list."""
+    select = page[page.index('<select name="issue"'):]
+    select = select[:select.index('</select>')]
+    return re.findall(r'<option value="(\d+)"( selected)?>([^<]*)</option>',
+                      select)
+
+
+def _add_variants(base, count):
+    """Gives the base issue active variants up to count, every other one
+    without a variant name."""
+    have = base.variant_set.filter(deleted=False).count()
+    for n in range(have, count):
+        Issue.objects.create(
+          number='1', series=base.series, sort_code=10 + n,
+          publication_date='1990', key_date='1990-01-00', variant_of=base,
+          variant_name='Variant %d' % n if n % 2 else '')
+
+
+@pytest.mark.parametrize('dialog', [True, False], ids=['dialog', 'page'])
+def test_edit_form_queries_do_not_grow_with_the_variants(client, issues,
+                                                         item, owner,
+                                                         dialog):
+    """The Edit dialog and the edit page send as many queries for an
+    issue with twenty variants as for one with two; a first request
+    fills the caches and is not compared."""
+    headers = {'HX-Request': 'true'} if dialog else {}
+    client.get(_url('edit_item', item), headers=headers)
+    counts = []
+    for total in (2, 20):
+        _add_variants(issues['base'], total)
+        with CaptureQueriesContext(connection) as queries:
+            page = client.get(_url('edit_item', item), headers=headers)
+        assert len(_options(page.content.decode())) == total + 1
+        counts.append(len(queries))
+    assert counts[0] == counts[1], counts
+
+
+def test_issue_list_names_the_issues_without_their_series(client, issues,
+                                                          item, owner):
+    """The options of the Issue list name each issue by its number and
+    variant name, as the issue page does after the series; the series,
+    which the item page names in its header, is left out."""
+    unnamed = Issue.objects.create(
+      number='1', series=issues['base'].series, sort_code=5,
+      publication_date='1990', key_date='1990-01-00',
+      variant_of=issues['base'])
+    page = client.get(_url('edit_item', item),
+                      headers={'HX-Request': 'true'}).content.decode()
+    assert _options(page) == [
+      (str(issues['base'].id), ' selected', '#1'),
+      (str(issues['variant'].id), '', '#1 [Newsstand]'),
+      (str(unnamed.id), '', '#1 [unnamed variant]')]
+
+
+def test_issue_list_names_a_singleton_base_by_its_series(issues, item):
+    """In a singleton series an issue numbered [nn] shows no number, so
+    the base issue without a variant name is named by its series."""
+    series = issues['base'].series
+    Series.objects.filter(id=series.id).update(is_singleton=True)
+    Issue.objects.filter(series=series).update(number='[nn]')
+    item = CollectionItem.objects.get(id=item.id)
+    labels = [label for value, label in _form(item).fields['issue'].choices]
+    assert labels == ['Some Series', '[Newsstand]']
+
+
+def test_issue_list_names_the_series_of_a_variant_in_another_one(issues,
+                                                                 item):
+    """A variant kept in another series than its base issue starts with
+    that series, so it stays apart from a variant with the same number and
+    variant name in the series of the base issue."""
+    series = issues['base'].series
+    other = Series.objects.create(
+      name='Other Series', sort_name='Other Series', year_began=1990,
+      country=series.country, language=series.language,
+      publisher=series.publisher, is_comics_publication=True,
+      publication_dates='1990')
+    moved = Issue.objects.create(
+      number='1', series=other, sort_code=1, publication_date='1990',
+      key_date='1990-01-00', variant_of=issues['base'],
+      variant_name='Newsstand')
+    item = CollectionItem.objects.get(id=item.id)
+    labels = {str(value): label
+              for value, label in _form(item).fields['issue'].choices}
+    assert labels == {str(issues['base'].id): '#1',
+                      str(issues['variant'].id): '#1 [Newsstand]',
+                      str(moved.id): 'Other Series #1 [Newsstand]'}

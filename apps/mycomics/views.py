@@ -18,9 +18,6 @@ from django.utils.html import conditional_escape as esc
 from django.utils.html import mark_safe
 from django.views.decorators.vary import vary_on_headers
 
-from django_tables2 import RequestConfig
-from django_tables2.paginators import LazyPaginator
-
 from djqscsv import render_to_csv_response
 import csv
 
@@ -30,6 +27,7 @@ from apps.gcd.models.issue import CollectionItemCoverTable, \
                                   ReadingOrderItemCoverTable
 from apps.gcd.views import ResponsePaginator, paginate_response
 from apps.gcd.views.details import TW_SORT_GRID_TEMPLATE
+from apps.gcd.views.details import configure_table
 from apps.gcd.templatetags.credits import show_keywords_comma
 from apps.gcd.views.search_haystack import PaginatedFacetedSearchView, \
     GcdSearchQuerySet
@@ -51,7 +49,7 @@ from django.utils.translation import gettext as _
 
 INDEX_TEMPLATE = 'mycomics/index.html'
 COLLECTION_TEMPLATE = 'mycomics/tw_collection.html'
-COLLECTION_SERIES_TEMPLATE = 'mycomics/collection_series.html'
+COLLECTION_SERIES_TEMPLATE = 'mycomics/tw_collection_series.html'
 COLLECTION_LIST_TEMPLATE = 'mycomics/collections.html'
 TW_GENERIC_FORM_TEMPLATE = 'mycomics/tw_generic_edit_form.html'
 TW_GENERIC_FORM_MODAL_TEMPLATE = 'mycomics/bits/tw_generic_form_modal.html'
@@ -199,7 +197,7 @@ def view_collection(request, collection_id):
     paginator = ResponsePaginator(f.qs, vars=vars,
                                   per_page=get_default_per_page(request),
                                   alpha=True)
-    page_number = paginator.paginate(request).number
+    page = paginator.paginate(request)
     get_copy = request.GET.copy()
     get_copy.pop('page', None)
     if get_copy:
@@ -216,11 +214,7 @@ def view_collection(request, collection_id):
                                      template_name=TW_SORT_GRID_TEMPLATE,
                                      collection=collection,
                                      csrf_token=csrf_token)
-    # The table shows the page of the paginator above, which moves a page
-    # past the end to the last one; RequestConfig would take ?page as is.
-    RequestConfig(request, paginate=False).configure(table)
-    table.paginate(paginator_class=LazyPaginator,
-                   per_page=get_default_per_page(request), page=page_number)
+    configure_table(request, table, page)
     vars['table'] = table
 
     return render(request, COLLECTION_TEMPLATE, vars)
@@ -243,8 +237,6 @@ def view_collection_series(request, collection_id):
                       .order_by('issue__series__id')\
                       .distinct()
     series_list = Series.objects.filter(id__in=series_ids)
-    base_url = urlresolvers.reverse('view_collection_series',
-                                    kwargs={'collection_id': collection_id})
     needed_covers_url = urlresolvers.reverse(
         "process_advanced_search") + \
         "?target=issue&method=iexact&logic=False" \
@@ -259,7 +251,6 @@ def view_collection_series(request, collection_id):
         "&order1=series&order2=date" % collection_id
     vars = {'collection': collection,
             'collection_list': collection_list,
-            'base_url': base_url,
             'needed_covers_url': needed_covers_url,
             'unindexed_issues_url': unindexed_issues_url}
     paginator = ResponsePaginator(series_list, vars=vars,
@@ -1133,15 +1124,25 @@ def add_series_issues_to_collection(request, series_id):
             for chunk in request.FILES['import_my_issues_to_series'].chunks():
                 os.write(tmpfile_handle, chunk)
             os.close(tmpfile_handle)
-            tmpfile = open(tmpfile_name)
+            with open(tmpfile_name, 'rb') as rawfile:
+                encoding = chardet.detect(rawfile.read())['encoding']
+            tmpfile = open(tmpfile_name, encoding=encoding)
             issue_numbers = []
-            for line in tmpfile:
-                issue_numbers.append(line.strip(' \n').lstrip('#'))
+            try:
+                for line in tmpfile:
+                    issue_numbers.append(line.strip(' \n').lstrip('#'))
+            except UnicodeDecodeError:
+                messages.error(request, _('The file could not be read. Please'
+                                          ' upload a text file with one'
+                                          ' issue number per line.'))
+                return HttpResponseRedirect(urlresolvers.reverse(
+                  'show_series', kwargs={'series_id': series_id}))
+            finally:
+                tmpfile.close()
+                os.remove(tmpfile_name)
             issues = Issue.objects.filter(series__id=series_id,
                                           number__in=issue_numbers)
             issues = issues.distinct()
-            tmpfile.close()
-            os.remove(tmpfile_name)
         elif 'which_issues' in request.GET:
             # allow user to choose which issues to add to selected collection
             if request.GET['which_issues'] == 'base_issues':
@@ -1364,10 +1365,7 @@ def view_reading_order(request, reading_order_id):
     paginator = ResponsePaginator(items,
                                   per_page=get_default_per_page(request),
                                   vars=vars)
-    page_number = paginator.paginate(request).number
-    RequestConfig(request, paginate={"paginator_class": LazyPaginator,
-                                     'per_page': get_default_per_page(request),
-                                     'page': page_number}).configure(table)
+    configure_table(request, table, paginator.paginate(request))
 
     return render(request, READING_ORDER_TEMPLATE, vars)
 

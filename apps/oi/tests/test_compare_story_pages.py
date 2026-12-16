@@ -58,6 +58,14 @@ def _page_links(content):
       r'navigation-bar-box-link[^"]*" href="([^"]*)"', content)}
 
 
+class _Sequences(list):
+    """The sequences of a revision without a database, for the page tag."""
+
+    def prefetch_related(self, *lookups):
+        """No rows to read with them: the same sequences."""
+        return self
+
+
 @pytest.fixture
 def five_sequences(client, any_indexer, any_added_issue):
     """A change with five sequences, with two sequences on a page."""
@@ -73,7 +81,8 @@ def five_sequences(client, any_indexer, any_added_issue):
 def test_a_page_has_at_most_one_hundred_sequences(count, shown, more):
     """Up to one hundred sequences nothing changes on the page."""
     from apps.oi.templatetags.compare import sequences_page
-    revision = SimpleNamespace(ordered_story_revisions=lambda: range(count))
+    revision = SimpleNamespace(
+      ordered_story_revisions=lambda: _Sequences(range(count)))
     page = sequences_page({'request': SimpleNamespace(GET={})}, revision)
     assert len(page) == shown
     assert page.has_other_pages() is more
