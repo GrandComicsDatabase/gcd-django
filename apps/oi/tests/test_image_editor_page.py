@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 
+from django.contrib.auth.models import Permission
 from django.db import connection
 from django.test import override_settings
 from django.test.utils import CaptureQueriesContext
@@ -360,3 +361,69 @@ def test_output_settings_lines_within_79_characters():
     long_lines = [line for line in group + script_test if len(line) > 79]
 
     assert long_lines == []
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('page', [0, 1, 2])
+def test_cover_pages_editor_link_has_crop_icon(client, any_indexer,
+                                               any_added_issue, page):
+    """Under BETA the line under the image that opens the editor starts
+    with an icon, hidden from screen readers, so that the user sees it is
+    a link to an image tool (the user's request of 2026-12-16)."""
+    url = _cover_urls(any_added_issue)[page]
+    client.force_login(any_indexer)
+
+    with override_settings(BETA=True):
+        response = client.get(url)
+
+    assert response.status_code == 200
+    html = response.content.decode()
+    start = html.index('data-editor-hint')
+    hint = html[start:html.index('</span>', start)]
+    assert '<svg' in hint
+    icon = hint[hint.index('<svg'):]
+    assert 'aria-hidden="true"' in icon[:icon.index('>')]
+    assert hint.index('<svg') < hint.index('Trim or rotate the image')
+
+
+GUIDELINES = 'Guidelines for Cover Uploads'
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('page', [0, 1, 2])
+def test_cover_pages_guidelines_before_comments(client, any_indexer,
+                                                any_added_issue, page):
+    """A user who cannot vote sees the cover guidelines once, below the
+    Cover image and Details cards and right before the Comments field
+    (the user's request of 2026-12-16), not at the top of the page."""
+    url = _cover_urls(any_added_issue)[page]
+    client.force_login(any_indexer)
+
+    response = client.get(url)
+
+    assert response.status_code == 200
+    html = response.content.decode()
+    assert html.count(GUIDELINES) == 1
+    at = html.index(GUIDELINES)
+    assert html.index('About the scan and the cover.') < at
+    assert at < html.index('<label for="id_comments"')
+    assert at < html.index('</form>')
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('page', [0, 1, 2])
+def test_cover_pages_guidelines_once_for_voters(client, any_indexer,
+                                                any_added_issue, page):
+    """A user who can vote sees the cover guidelines once, at the end of
+    the page as before."""
+    any_indexer.user_permissions.add(Permission.objects.get(
+      codename='can_vote', content_type__app_label='indexer'))
+    url = _cover_urls(any_added_issue)[page]
+    client.force_login(any_indexer)
+
+    response = client.get(url)
+
+    assert response.status_code == 200
+    html = response.content.decode()
+    assert html.count(GUIDELINES) == 1
+    assert html.index('</form>') < html.index(GUIDELINES)

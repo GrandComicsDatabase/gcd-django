@@ -481,6 +481,42 @@ test('editor: Trim during a corner drag keeps the file', async () => {
   assert.deepStrictEqual(pageErrors, []);
 });
 
+// Proves the user's request of 2026-12-16: a corner clicked with the mouse
+// then moves with the arrow keys, with no Tab first, and the loupe shows
+// while it moves, so the corner can be centred in it; the dialog's hint
+// says so.
+test('editor: a clicked corner moves with the arrows, loupe shown',
+     async () => {
+       const page = coverPage();
+       choose(page, file('cover.png', image(64, 80, art)));
+       await openEditor(page);
+       assert.match(page.part('status').textContent, /arrow keys/);
+       const handles = page.dialog.querySelectorAll('[data-editor="handle"]');
+       const handle = handles[2];
+       handle.setPointerCapture = () => {};
+       const at = [Number(handle.getAttribute('cx')),
+                   Number(handle.getAttribute('cy'))];
+       const pointer = (type) => Object.assign(
+         new Event(type, {cancelable: true}),
+         {pointerId: 1, clientX: at[0], clientY: at[1]});
+       handle.dispatchEvent(pointer('pointerdown'));
+       handle.dispatchEvent(pointer('pointerup'));
+       const loupe = page.part('loupe');
+       loupe.classList.add('hidden');
+
+       handle.dispatchEvent(Object.assign(
+         new Event('keydown', {cancelable: true}), {key: 'ArrowLeft'}));
+       handle.dispatchEvent(Object.assign(
+         new Event('keydown', {cancelable: true}),
+         {key: 'ArrowUp', shiftKey: true}));
+
+       assert.strictEqual(document.activeElement, handle);
+       assert.strictEqual(Number(handle.getAttribute('cx')), at[0] - 1);
+       assert.strictEqual(Number(handle.getAttribute('cy')), at[1] - 10);
+       assert.strictEqual(loupe.classList.contains('hidden'), false);
+       assert.deepStrictEqual(pageErrors, []);
+     });
+
 /**
  * The upload card as the page wires it on load, by setupImageUpload:
  * its file input, preview parts and Image Output group. stored: the
