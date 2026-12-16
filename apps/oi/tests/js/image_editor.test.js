@@ -317,7 +317,7 @@ async function clickTrim(page) {
 // Proves the editor opens on a second file after Trim on a first one
 // with no page error. Trim leaves its button disabled; on the next
 // showModal the browser then focuses a corner handle, whose focus
-// listener ran before the second file's corners were found (S743 F5).
+// listener ran before the second file's corners were found.
 test('editor: a second file after Trim opens with no page error',
      async () => {
        const page = coverPage();
@@ -332,8 +332,8 @@ test('editor: a second file after Trim opens with no page error',
        assert.deepStrictEqual(pageErrors.map(String), []);
      });
 
-// The Image Output group (decision of 2026-12-12): what Quality and Trim
-// Edges make of the file Trim puts in the card (S743 F1).
+// The Image Output group: what Quality and Trim Edges make of the file
+// Trim puts in the card.
 
 /** The file now in the card's input: name, type and the same object. */
 function chosenFile(page) {

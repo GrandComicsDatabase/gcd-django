@@ -171,9 +171,10 @@ def test_editor_lines_within_79_characters(path, marker):
     assert long_lines == []
 
 
-# The output settings of the cover upload card (decision of 2026-12-12:
-# Quality, default Lossless (PNG), and Trim Edges, default 0 px, chosen by
-# the user and remembered in the browser, never sent to the server).
+# The output settings of the cover upload card: Quality, default Lossless
+# (PNG), and Trim Edges, default 0 px, so that nothing is lost or cut unless
+# asked, chosen by the user and remembered in the browser, never sent to
+# the server.
 CARD = ROOT / 'templates/oi/bits/image_upload_card.html'
 SETTINGS = 'data-upload="settings"'
 
