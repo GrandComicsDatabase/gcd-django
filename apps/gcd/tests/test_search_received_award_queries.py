@@ -3,13 +3,14 @@
 
 A page of results loads the recipients of its awards, and what their names
 show, with the search, so its number of queries does not grow with the
-number of rows.
+number of rows. This is true on the database and with Elasticsearch.
 """
 
 import pytest
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
+from haystack import connections
 
 from apps.gcd.models import Award, Creator, Issue, Publisher, \
                             ReceivedAward, Series, Story, StoryType
@@ -81,6 +82,69 @@ def test_queries_do_not_grow_with_the_rows(client, settings, add_awards):
     _queries(client, [1])
     four_rows = _queries(client, [1])
     add_awards(2)
+
+    eight_rows = _queries(client, [1, 2])
+
+    assert eight_rows == four_rows
+
+
+class _Elasticsearch:
+    """
+    Answers the searches of haystack as Elasticsearch 7 does for an index
+    that holds the given documents. Haystack's own code builds the requests
+    and reads the answers.
+    """
+
+    def __init__(self):
+        self.documents = []
+
+    def search(self, body=None, index=None, **kwargs):
+        """Return the hits from 'from' for 'size' (10 if not given)."""
+        start = body.get('from', 0)
+        size = body.get('size', 10)
+        return {
+          'hits': {
+            'total': {'value': len(self.documents), 'relation': 'eq'},
+            'hits': [{'_index': index, '_id': document['id'],
+                      '_score': 1.0, '_source': document}
+                     for document in self.documents[start:start + size]]},
+        }
+
+
+@pytest.fixture
+def index_awards(settings, monkeypatch):
+    """
+    Return a function that puts the received awards in the index of a
+    stand-in Elasticsearch, as the update of haystack does, and use it.
+    """
+    settings.USE_ELASTICSEARCH = True
+    backend = connections['default'].get_backend()
+    award_index = connections['default'].get_unified_index() \
+                                        .get_index(ReceivedAward)
+    server = _Elasticsearch()
+    monkeypatch.setattr(backend, 'conn', server)
+    monkeypatch.setattr(backend, 'setup_complete', True)
+
+    def index():
+        """Index all received awards, in the order of their names."""
+        server.documents = [
+          {key: backend._from_python(value)
+           for key, value in award_index.full_prepare(award).items()}
+          for award in ReceivedAward.objects.order_by('award_name', 'id')]
+
+    return index
+
+
+def test_queries_do_not_grow_with_the_rows_on_elasticsearch(
+        client, add_awards, index_awards):
+    """With Elasticsearch, the page with 8 awards runs the queries of 4."""
+    add_awards(1)
+    index_awards()
+    # the first page also fills the caches of the site
+    _queries(client, [1])
+    four_rows = _queries(client, [1])
+    add_awards(2)
+    index_awards()
 
     eight_rows = _queries(client, [1, 2])
 
