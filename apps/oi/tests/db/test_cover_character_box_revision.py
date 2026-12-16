@@ -498,11 +498,13 @@ def test_commit_keeps_box_on_replaced_scan(box_world):
 
 
 @pytest.mark.django_db
-@pytest.mark.parametrize('field', ['deleted', 'limit_display'])
-def test_commit_keeps_box_on_hidden_cover(box_world, field):
+@pytest.mark.parametrize('field, kept', [
+    ('deleted', False), ('limit_display', True)])
+def test_commit_of_box_on_hidden_cover(box_world, field, kept):
     """
-    A deleted cover or one with a limited display only hides its boxes,
-    so they are kept.
+    A cover with a limited display only hides its boxes, so they are kept.
+    A deleted scan does not come back, so the boxes of a deleted cover go
+    when a change that holds them is approved.
     """
     cover = box_world['cover']
     setattr(cover, field, True)
@@ -512,7 +514,7 @@ def test_commit_keeps_box_on_hidden_cover(box_world, field):
     commit_again(revision)
 
     assert CoverCharacterBox.objects.filter(
-        id=box_world['box'].id).exists()
+        id=box_world['box'].id).exists() == kept
 
 
 @pytest.mark.django_db
@@ -1037,12 +1039,12 @@ def test_box_hidden_by_another_change_stays_in_a_change_of_two_issues(
 
 
 @pytest.mark.django_db
-def test_box_on_deleted_cover_stays_when_its_sequence_moves(box_world,
-                                                            any_indexer):
+def test_box_on_deleted_cover_goes_when_its_sequence_moves(box_world,
+                                                           any_indexer):
     """
-    A deleted cover only hides its boxes, also when a change of two issues
-    moves their sequence to the other issue: the box stays as it is, and
-    the comparison does not show it as removed.
+    A deleted scan does not come back: a change of two issues that holds a
+    box of a deleted cover and moves its sequence to the other issue
+    removes the box, and the comparison shows it as removed.
     """
     cover = box_world['cover']
     cover.deleted = True
@@ -1061,7 +1063,7 @@ def test_box_on_deleted_cover_stays_when_its_sequence_moves(box_world,
         story_revision.committed = True
         story_revision.save()
 
-    assert preview_and_result(revision, approve) == (False, False)
+    assert preview_and_result(revision, approve) == (True, True)
 
 
 @pytest.mark.django_db

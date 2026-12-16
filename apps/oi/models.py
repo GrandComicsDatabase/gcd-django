@@ -3435,6 +3435,7 @@ class CoverRevision(Revision):
         elif self.deleted:
             cover.delete()
             cover.save()
+            _delete_boxes_of_deleted_cover(cover)
             update_count('covers', -1,
                          language=cover.issue.series.language,
                          country=cover.issue.series.country)
@@ -5888,6 +5889,26 @@ def cover_shows_sequence_after(moves, cover, story_revision):
       and cover_issue[2] == VCS_Codes.ONLY_SCAN_DIFFERENCE)
 
 
+def _delete_boxes_of_deleted_cover(cover):
+    """
+    Deletes the character boxes of a cover whose deletion is approved, in
+    CoverRevision.commit_to_display: a deleted scan does not come back.
+    As for links in Revision._pre_delete,
+    the revisions of a box keep its history without the box.  A box held
+    by a change, an issue deletion or an open edit of the issue, is left to
+    its revision there, which deletes it when that change is approved
+    (CoverCharacterBoxRevision._leaves_its_cover).  The queries are the
+    same for any number of boxes.
+    """
+    box_type = ContentType.objects.get_for_model(CoverCharacterBox)
+    locked = RevisionLock.objects.filter(content_type=box_type)
+    boxes = cover.character_boxes.exclude(
+        id__in=locked.values('object_id'))
+    CoverCharacterBoxRevision.objects.filter(
+        cover_character_box__in=boxes).update(cover_character_box=None)
+    boxes.delete()
+
+
 class CoverCharacterBoxRevision(Revision):
     """
     Revision of the rectangle showing a character appearance on a cover.
@@ -6010,16 +6031,18 @@ class CoverCharacterBoxRevision(Revision):
 
     def _leaves_its_cover(self, moves=None):
         """
-        Whether this change takes the box off its cover: it moves the
-        sequence or the cover, or changes the variants (_moved_here), and
-        after it the cover no longer shows the sequence
-        (cover_shows_sequence_after).  A deleted cover only hides its
-        boxes, and so does a cover taken away by another change: such a
-        box stays as it is, hidden, until the cover shows the sequence
-        again.  moves are those of change_moves, read here if not given.
+        Whether this change takes the box off its cover: the cover is
+        deleted, as a deleted scan does not come back
+        (_delete_boxes_of_deleted_cover removes the boxes no change holds);
+        or the change moves the sequence or the cover, or changes the
+        variants (_moved_here), and after it the cover no longer shows the
+        sequence (cover_shows_sequence_after).  A cover taken away by
+        another change only hides its boxes: such a box stays as it is,
+        hidden, until the cover shows the sequence again.  moves are those
+        of change_moves, read here if not given.
         """
         if self.cover.deleted:
-            return False
+            return True
         if moves is None:
             moves = change_moves(self.changeset)
         return self._moved_here(moves) and not cover_shows_sequence_after(
