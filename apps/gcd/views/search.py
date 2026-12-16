@@ -14,6 +14,7 @@ from django.db.models import Q, Count, Min, Case, When, Value, F, Exists, \
                              OuterRef, prefetch_related_objects, \
                              CharField, TextField, Lookup
 from django.conf import settings
+from django.contrib.contenttypes.prefetch import GenericPrefetch
 from django.http import HttpResponseRedirect
 import django.urls as urlresolvers
 from django.shortcuts import render
@@ -378,6 +379,14 @@ def generic_by_name(request, name, q_obj, sort,
             things = class_.objects.exclude(deleted=True).filter(q_obj)
             if related:
                 things = things.select_related(*related)
+            if class_ is ReceivedAward:
+                # the recipients, with the records their names show
+                stories = Story.objects.select_related('type') \
+                                       .prefetch_related('feature_name')
+                things = things.prefetch_related(GenericPrefetch(
+                  'recipient', [Creator.objects.select_related('birth_date'),
+                                Issue.objects.select_related('series'),
+                                stories]))
             if (sort == ORDER_CHRONO):
                 things = things.order_by(sort_year, sort_name)
             else:
