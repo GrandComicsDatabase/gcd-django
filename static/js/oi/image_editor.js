@@ -12,25 +12,18 @@
 function setupImageEditor(dialog) {
   'use strict';
 
-  // Without these the page stays as it is: the preview opens in a new tab.
+  // A browser without these keeps the page as it is: the preview opens in
+  // a new tab.
+  if (!dialog.showModal || !window.PointerEvent) {
+    return;
+  }
+  // The page that has the dialog has the rest: cover_trim.js with it, and
+  // image_upload.js and the card with data-editor-title on the cover pages.
   const engine = window.CoverTrim;
-  if (!dialog.showModal || !engine || !window.PointerEvent ||
-      typeof uploadSettings !== 'function') {
-    return;
-  }
-  // Some browsers have DataTransfer but cannot build one.
-  try {
-    new DataTransfer();
-  } catch (error) {
-    return;
-  }
   const button = document.querySelector('[data-editor-title]');
-  const card = button && button.closest('[data-image-upload]');
-  const scanInput = card && card.querySelector('input[type=file]');
+  const card = button.closest('[data-image-upload]');
+  const scanInput = card.querySelector('input[type=file]');
   const settings = dialog.querySelector('[data-upload=settings]');
-  if (!scanInput || !settings) {
-    return;
-  }
   // Quality and Trim Edges: the remembered choice, every new one kept.
   setupUploadSettings(settings);
 
