@@ -12,6 +12,7 @@ from django.urls import include, path
 from drf_spectacular.generators import SchemaGenerator
 
 from apps.api_v2.tests.download_lab import make_lab
+from apps.stats.download_access import record_consent
 from apps.stats.models import Download
 
 META = '/api/v2/downloads/sqlite/'
@@ -97,6 +98,41 @@ def test_routes(site, settings):
     }
     settings.MYCOMICS = True
     assert download_patterns() == []
+
+
+def test_metadata_queries(
+    site, authenticated_client, django_assert_num_queries
+):
+    """Limit real catalog discovery and polling to token authentication."""
+    get = authenticated_client.get
+    with django_assert_num_queries(1):
+        index = get('/api/v2/downloads/')
+    url = index.json()['results'][0]['metadata_url']
+    with django_assert_num_queries(1):
+        response = get(url)
+    assert response.status_code == 200
+    with django_assert_num_queries(1):
+        assert get(url, HTTP_IF_NONE_MATCH=response['ETag']).status_code == 304
+
+
+@pytest.mark.parametrize('delta', [False, True])
+def test_transfer_queries(
+    site,
+    authenticated_client,
+    authenticated_user,
+    django_assert_num_queries,
+    delta,
+):
+    """Budget for the real consent, cooldown and accounting path."""
+    get = authenticated_client.get
+    data = get(META).json()
+    record_consent(authenticated_user, data['terms']['version'], 'grant')
+    item = data['deltas'][0] if delta else data
+    # Token, savepoint, account lock, grant, cooldown, start and release.
+    with django_assert_num_queries(7):
+        response = get(item['download_url'])
+    assert response.status_code == 200
+    assert response['X-Accel-Redirect'].startswith(PREFIX)
 
 
 @pytest.mark.parametrize('delta', [False, True])
