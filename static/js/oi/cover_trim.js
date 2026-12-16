@@ -11,6 +11,10 @@
   const REACH = [-6, 5]; // a normal's ends, x the flood factor: out, in
   const LEAVE = 24; // a sample this far from the desk colour leaves it
   const SHARE = 0.35; // ... or this share of the normal's largest departure
+  const PAGE = [0.15, 0.6]; // a page band: within this share of the short
+  // side, on this share of the normals
+  const PALE = 40; // paper's channels lie at most this far apart
+  const DIM = 0.6; // ... and paper is at least this share of desk's mean
   const WIDE = 1.1; // a quad this much wider than tall lies sideways ...
   const TILT = 15; // ... when its top side tilts more, in degrees
   const LONGEST = 3000; // long side of the output
@@ -239,15 +243,7 @@
   function refineSide(image, a, b, reach, desk) {
     const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
     const normal = [(a[1] - b[1]) / length, (b[0] - a[0]) / length];
-    /** Total least squares line {x, y, dx, dy} through points. */
-    const fitLine = function (points) {
-      const x = points.reduce((s, p) => s + p[0], 0) / points.length;
-      const y = points.reduce((s, p) => s + p[1], 0) / points.length;
-      const sum = (f) => points.reduce((s, p) => s + f(p[0] - x, p[1] - y), 0);
-      const angle = Math.atan2(2 * sum((u, v) => u * v),
-                               sum((u, v) => u * u - v * v)) / 2;
-      return {x, y, dx: Math.cos(angle), dy: Math.sin(angle)};
-    }, points = [], others = [];
+    const points = [], others = [];
     for (let i = 0; i < NORMALS; i++) {
       const t = 0.1 + 0.8 * (i + 0.5) / NORMALS;
       const x = a[0] + t * (b[0] - a[0]), y = a[1] + t * (b[1] - a[1]);
@@ -256,6 +252,24 @@
       (outer ? points : others).push([x + s * normal[0], y + s * normal[1]]);
     }
     if (points.length < NORMALS / 10) points.push(...others);
+    return trimmedLine(points);
+  }
+
+  /**
+   * Line {x, y, dx, dy} through the edge points of a side, for refineSide
+   * and leavePage: total least squares, twice refitted on the 3 / 5 of the
+   * points nearest the line, so stray points do not tilt it.
+   */
+  function trimmedLine(points) {
+    /** Total least squares line through points. */
+    const fitLine = function (points) {
+      const x = points.reduce((s, p) => s + p[0], 0) / points.length;
+      const y = points.reduce((s, p) => s + p[1], 0) / points.length;
+      const sum = (f) => points.reduce((s, p) => s + f(p[0] - x, p[1] - y), 0);
+      const angle = Math.atan2(2 * sum((u, v) => u * v),
+                               sum((u, v) => u * u - v * v)) / 2;
+      return {x, y, dx: Math.cos(angle), dy: Math.sin(angle)};
+    };
     let line = fitLine(points);
     for (let round = 0; round < 2; round++) {
       const off = points.map((p) =>
@@ -265,6 +279,68 @@
       line = fitLine(points.filter((p, i) => off[i] <= cut));
     }
     return line;
+  }
+
+  /**
+   * Band of paper inward from side a-b of the found quad, for leavePage:
+   * {width, points}, the median width in px over the side's normals (0 when
+   * fewer than PAGE[1] of them find one) and the band's inner ends. A band
+   * is pale (channels at most PALE apart) and not darker than DIM x the desk
+   * just outside the side, so the dark lines between an album's pages pass
+   * while a cover's art stops it; it runs inward from 2 px until two samples
+   * in a row are not paper and ends, at the edge as edge() finds it, before
+   * most px.
+   */
+  function paperBand(image, a, b, most) {
+    const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    const normal = [(a[1] - b[1]) / length, (b[0] - a[0]) / length];
+    const widths = [], points = [], rgb = new Float64Array(3);
+    for (let i = 0; i < NORMALS; i++) {
+      if (i - widths.length > (1 - PAGE[1]) * NORMALS) break; // too few left
+      const t = 0.1 + 0.8 * (i + 0.5) / NORMALS;
+      const x = a[0] + t * (b[0] - a[0]), y = a[1] + t * (b[1] - a[1]);
+      /** Mean and spread of the channels at s px inward. */
+      const at = function (s) {
+        rgb.fill(0);
+        sample(image, x + s * normal[0], y + s * normal[1], rgb);
+        return [(rgb[0] + rgb[1] + rgb[2]) / 3,
+                Math.max(...rgb) - Math.min(...rgb)];
+      };
+      const floor = DIM * at(-3)[0];
+      const paper = (s, [mean, spread] = at(s)) =>
+        spread <= PALE && mean >= floor;
+      let end = 2, here = paper(end);
+      for (let next; end < most; end++, here = next) {
+        next = paper(end + 1);
+        if (!here && !next) break; // two samples in a row not paper
+      }
+      if (end < 5 || end >= most) continue; // no band, or no end to it
+      const s = edge(image, x, y, normal, [end - 4, end + 2]);
+      widths.push(s);
+      points.push([x + s * normal[0], y + s * normal[1]]);
+    }
+    widths.sort((p, q) => p - q);
+    return {width: widths.length < PAGE[1] * NORMALS ? 0 :
+      widths[widths.length >> 1], points};
+  }
+
+  /**
+   * Lines of detect with a page block left out: the side with a band of
+   * paper along it, as the page block of a thick album beside the cover,
+   * moves onto the band's inner ends when the opposite side has no band or
+   * one less than half as wide. A pale frame printed on the cover shows on
+   * all four sides alike and stays; a page block shows on one side or two
+   * adjacent ones.
+   */
+  function leavePage(image, lines, corners) {
+    const side = (i) => Math.hypot(corners[(i + 1) % 4][0] - corners[i][0],
+                                   corners[(i + 1) % 4][1] - corners[i][1]);
+    const most = PAGE[0] * Math.min(side(0) + side(2), side(1) + side(3)) / 2;
+    const bands = corners.map((a, i) =>
+      paperBand(image, a, corners[(i + 1) % 4], most));
+    return lines.map((line, i) => bands[i].width > 0 &&
+      2 * bands[(i + 2) % 4].width < bands[i].width ?
+      trimmedLine(bands[i].points) : line);
   }
 
   /**
@@ -294,9 +370,21 @@
         mask[j * small.width + i] === 1;
     };
     const big = quad.map((p) => [p[0] * factor, p[1] * factor]);
-    const lines = big.map((p, i) => refineSide(image, p, big[(i + 1) % 4],
-      REACH.map((n) => n * factor), desk));
-    const corners = lines.map((q, i) => meet(lines[(i + 3) % 4], q));
+    const refine = (a, b) => refineSide(image, a, b,
+      REACH.map((n) => n * factor), desk);
+    const lines = big.map((p, i) => refine(p, big[(i + 1) % 4]));
+    const met = (all) => all.map((q, i) => meet(all[(i + 3) % 4], q));
+    let corners = met(lines);
+    if (corners.some((p) => !p)) return none;
+    // a page block left out: the sides next to it refined again between the
+    // new corners, as the block's far corner had tilted their start lines
+    const kept = leavePage(image, lines, corners), moved = (i) =>
+      kept[i % 4] !== lines[i % 4];
+    corners = met(kept);
+    if (corners.some((p) => !p)) return none;
+    corners = met(kept.map((line, i) => moved(i) ||
+      !(moved(i + 1) || moved(i + 3)) ? line :
+      refine(corners[i], corners[(i + 1) % 4])));
     if (corners.some((p) => !p)) return none;
     const sums = corners.map((p) => p[0] + p[1]);
     let first = sums.indexOf(Math.min(...sums)); // the photo's top left
