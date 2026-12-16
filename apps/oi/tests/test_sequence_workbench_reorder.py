@@ -849,6 +849,26 @@ def test_menu_button_names_the_menu_of_its_row(workbench):
     assert toggle.attrs.get('aria-expanded') == 'false'
 
 
+def test_menu_button_mark_is_hidden_from_screen_readers(workbench):
+    """The "M" of the menu button is hidden from screen readers.
+
+    The base template, sequence_row.html line 13, gives the "M" span
+    aria-hidden="true": the name of the button already says "credits to
+    migrate", so a screen reader that also read the "M" would say it
+    twice.
+    """
+    changeset, issue, story, user = workbench
+    story.script = 'Some Writer'
+    story.save()
+    tree, cell = _first_cell(_page(changeset, user), story)
+    toggle = _menu_toggle(cell)
+
+    mark = _only(toggle.find_all(
+        lambda e: 'data-migration-needed' in e.attrs), 'M mark')
+    assert mark.attrs.get('aria-hidden') == 'true'
+    assert 'credits to migrate' in toggle.attrs.get('aria-label')
+
+
 # loads the script on a stub page that has one issue with the rows read
 # from stdin, so that its main block runs calculate() on them, and
 # prints, row by row in the order of the table, the id and whether its
