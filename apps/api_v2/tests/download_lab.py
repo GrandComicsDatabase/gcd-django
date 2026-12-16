@@ -15,7 +15,7 @@ from unittest.mock import patch
 from django.conf import settings
 
 from apps.api_v2.utils.downloads import DownloadError
-from apps.stats.tests.test_catalog_weekly import START, WEEK, WeeklyFixture
+from apps.stats.tests.test_catalog_weekly import WeeklyFixture
 from scripts.catalog_export.recovery import _read, _state, pin, select_week
 from scripts.catalog_export.weekly import (
     _digest,
@@ -109,7 +109,7 @@ class DownloadLab:
                     raise DownloadError('delta_unavailable')
                 # eligible_deltas validated this storage ID, not the query.
                 name = f'delta-{artifact["delta_id"]}.zip'
-                attachment = f'gcd-sqlite-delta-{day}.zip'
+                attachment = f'gcd-sqlite-{name}'
 
             interval = timedelta(minutes=settings.DOWNLOAD_DELTA)
             for event in reversed(self.starts):
@@ -149,16 +149,16 @@ class DownloadLab:
                 return stream, attachment
 
 
-def make_lab(tmp_path):
-    """Use the weekly fixture's SQLite writer, ZIPs, delta and selector."""
+def make_lab(tmp_path, *, weeks=1):
+    """Build a baseline and the requested number of weekly updates."""
     fixture = WeeklyFixture()
     fixture.root = tmp_path
     observations = {}
     previous = None
     with patch('scripts.catalog_export.package.extract_sqlite', fixture.build):
-        for number in range(2):
+        for number in range(weeks + 1):
             folder = fixture.week(number, previous)
             observations[folder.name] = fixture.at
             select_week(tmp_path, pin(folder), expected=number, now=fixture.at)
             previous = folder
-    return DownloadLab(tmp_path, now=START + WEEK, observations=observations)
+    return DownloadLab(tmp_path, now=fixture.at, observations=observations)

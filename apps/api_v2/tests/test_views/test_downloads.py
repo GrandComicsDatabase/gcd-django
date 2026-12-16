@@ -143,6 +143,35 @@ def test_handoff(lab, authenticated_client, authenticated_user, delta):
     assert len(lab.starts) == 1
 
 
+def test_retained_delta_attachments(
+    tmp_path, settings, authenticated_client, authenticated_user
+):
+    """Let a client save all eight retained ZIPs without overwriting one."""
+    lab = make_lab(tmp_path, weeks=8)
+    settings.MYCOMICS = False
+    settings.ROOT_URLCONF = lab_urlconf(lab)
+    settings.DOWNLOAD_DELTA = 5
+    lab.accepted[authenticated_user.pk] = lab.terms_version
+    get = authenticated_client.get
+    links = get(META).json()['deltas']
+    assert len(links) == 8
+    names = set()
+    for i, link in enumerate(links):
+        url = link['download_url']
+        if i:
+            limited = get(url)
+            assert limited.status_code == 429
+            assert limited.json()['code'] == 'download_cooldown'
+            lab.now += timedelta(seconds=int(limited['Retry-After']))
+        response = get(url)
+        assert response.status_code == 200
+        names.add(response['Content-Disposition'])
+        body = b''.join(response.streaming_content)
+        assert sha256(body).hexdigest() == link['sha256']
+    assert len(lab.starts) == len(links)
+    assert len(names) == len(links)
+
+
 @pytest.mark.parametrize('url', [FULL, PATCH])
 @pytest.mark.parametrize('method', ['head', 'post'])
 def test_transfer_is_get_only(lab, authenticated_client, url, method):
