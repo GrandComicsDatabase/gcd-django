@@ -363,6 +363,29 @@ test('load: nothing found gives the whole odd-sized image', async () => {
   }
 });
 
+// Proves load decodes the scan with an <img> in a browser that has no
+// createImageBitmap, as when that call rejects, so Trim stays usable.
+test('load: no createImageBitmap falls back to the <img>', async () => {
+  const saved = [global.document, global.createImageBitmap, global.Image];
+  global.document = {createElement: () => ({getContext: () => ({
+    fillRect() {}, drawImage() {},
+    getImageData: (x, y, w, h) =>
+      ({data: new Uint8ClampedArray(w * h * 4).fill(128)})})})};
+  delete global.createImageBitmap;
+  global.Image = function () {
+    Object.assign(this, {width: 300, height: 400});
+    this.decode = () => Promise.resolve();
+  };
+  try {
+    const loaded = await T.load(new Blob([]));
+    assert.ok(loaded.source instanceof global.Image);
+    assert.deepStrictEqual([loaded.width, loaded.height], [300, 400]);
+    T.release(loaded);
+  } finally {
+    [global.document, global.createImageBitmap, global.Image] = saved;
+  }
+});
+
 // Proves the preview is the output of plan, smaller: same proportion,
 // inside the box, never above the copy it reads; the small copy when it
 // fills 2/3 of the box, else the working copy; turns 1 and 3 swap sides.
