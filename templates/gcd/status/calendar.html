@@ -4,9 +4,19 @@
 {% block title %} GCD :: Calendar {% endblock %}
 
 {% block view_body %}
+{# Google Calendar loads only after the visitor asks for it (#991). #}
+{% if 'calendar' == request.GET.show %}
 <iframe
 src="https://www.google.com/calendar/embed?src=comics.org_v62prlv9dp79hbjt4du2unqmks%40group.calendar.google.com&ctz=GMT"
 style="border: 0" width="900" height="600" frameborder="0"
 scrolling="no"></iframe>
+{% else %}
+<p class="mb-2">
+  The GCD calendar is kept on Google Calendar and is shown only when you
+  ask for it: loading it sends your IP address to Google, which can also
+  set its own cookies.
+</p>
+<a class="btn-blue-editing w-56" href="?show=calendar">Show the Calendar</a>
+{% endif %}
 
 {% endblock %}

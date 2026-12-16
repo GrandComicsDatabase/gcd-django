@@ -2,9 +2,11 @@
 {% load static %}
 {% block head %}
 {{ block.super }}
+{% if 'paypal' == request.GET.show %}
 <script
   src="https://www.paypal.com/sdk/js?client-id=BAAIyvg6_JYPcTgvDi5Oc-GJKWU6b-ZJWo7kwzKCoa8-xKQAXZAdeETMKhQYM4fYUxSFgkY8PNfhE4DSmY&components=hosted-buttons&enable-funding=venmo&currency=USD">
 </script>
+{% endif %}
 {% endblock %}
 
 {% block title %} GCD :: Donations {% endblock %}
@@ -26,6 +28,8 @@ The Grand Comicbook Database Foundation Board and the membership of the GCD than
 </p>
 <table class="w-full border border-gray-400 mb-2">
   <tr>
+    {# PayPal loads only after the visitor asks for it (#991). #}
+    {% if 'paypal' == request.GET.show %}
     <td>
       <div id="paypal-container-ZMVHGBSBKARA6"></div>
       <script>
@@ -42,6 +46,17 @@ The Grand Comicbook Database Foundation Board and the membership of the GCD than
         }).render("#paypal-container-CM3LR4VW7GPN8")
       </script>
     </td>
+    {% else %}
+    <td>
+      <p class="mb-2">
+        The PayPal buttons are shown only when you ask for them: loading
+        them sends your IP address to PayPal, which can also set its own
+        cookies.
+      </p>
+      <a class="btn-blue-editing w-56"
+         href="?show=paypal">Show the PayPal Buttons</a>
+    </td>
+    {% endif %}
   </tr>
 </table>
 <p>
