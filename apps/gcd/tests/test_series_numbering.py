@@ -356,24 +356,23 @@ def test_page_of_a_missing_series(db, client):
 
 
 def test_export_of_the_page(client, make_series):
-    """The shown rows export; the raw export is refused, not an error."""
+    """The shown rows export; the raw export is not offered."""
     first = make_series('A', ['1'])
     second = make_series('B', ['2'])
     _bond(first, second, MINOR)
     url = reverse('series_numbering', kwargs={'series_id': first.id})
     client.force_login(User.objects.create_user('numbering_exporter'))
 
+    page = client.get(url)
     shown = client.get(url, {'_export': 'csv'})
-    raw = client.get(url, {'_export': 'db_csv'})
 
+    assert '_export=csv' in page.content.decode()
+    assert '_export=db_csv' not in page.content.decode()
     assert shown.status_code == 200
     # a header and the two issues, each number as entered
     exported = list(csv.reader(shown.content.decode().splitlines()))
     issue = exported[0].index('Issue')
     assert [row[issue] for row in exported[1:]] == ['1', '2']
-    assert raw.status_code == 200
-    assert 'There is no raw export for these objects.' in \
-        raw.content.decode()
 
 
 def test_tracking_links_to_the_page(client, make_series):

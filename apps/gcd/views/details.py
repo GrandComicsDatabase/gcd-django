@@ -2569,13 +2569,9 @@ def series_numbering(request, series_id):
     once, in the order Series.numbering_issues gives, with the Tracking
     line of each bond before the issues it leads to. Linked from the
     Tracking box of the series page when such a bond leaves the series.
-    The rows are a list, not a queryset: no raw export, as for
-    creator_series.
+    The rows are a list, not a queryset, so the page offers no raw
+    export.
     """
-    if request.GET.get('_export') in ['db_csv', 'db_json']:
-        return render(request, 'indexer/error.html',
-                      {'error_text':
-                       'There is no raw export for these objects.'})
     series = get_gcd_object(Series, series_id)
     issues = series.numbering_issues()
     exclude = []
