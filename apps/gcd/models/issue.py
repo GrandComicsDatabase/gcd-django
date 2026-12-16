@@ -1358,15 +1358,15 @@ class SeriesReprintsTable(tables.Table):
 
     def _origins(self, record):
         """
-        Group the issues that the record reprints by their series, each
-        issue once, in the order of the prefetched reprint links.
+        Group the issues that the record reprints by their series, in the
+        order of the prefetched reprint links, which hold each issue once.
         """
         origins = {}
         for reprint in record.from_all_reprints.all():
             issue = reprint.origin_issue
-            origins.setdefault(issue.series, {}).setdefault(issue.id, issue)
+            origins.setdefault(issue.series, []).append(issue)
         return [(series, [(issue, issue.display_number or issue.number)
-                          for issue in issues.values()])
+                          for issue in issues])
                 for series, issues in origins.items()]
 
     def render_reprints(self, record):

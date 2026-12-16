@@ -3088,9 +3088,22 @@ def series_reprints(request, series_id):
     """
     series = get_gcd_object(Series, series_id)
     reprints = Reprint.objects.filter(origin_issue__deleted=False)
-    # The links are read as their two issue ids, each origin issue once,
-    # also when many stories of it are reprinted, and each series once.
-    origins = reprints.only('target_issue', 'origin_issue')\
+    # The links come with their origin issue in one join, with only the
+    # fields of the shown names: a list of the origin issue ids can hold
+    # thousands of ids, and then MySQL reads the whole issue table. Of the
+    # links between the same two issues, as when many stories of an issue
+    # are reprinted, only the first is read. Each series and publisher is
+    # read once, by a list of a few hundred series ids at most.
+    earlier = Reprint.objects.filter(origin_issue=OuterRef('origin_issue'),
+                                     target_issue=OuterRef('target_issue'),
+                                     id__lt=OuterRef('id'))
+    origins = reprints.filter(~Exists(earlier))\
+                      .select_related('origin_issue')\
+                      .only('target_issue', 'origin_issue__number',
+                            'origin_issue__title', 'origin_issue__volume',
+                            'origin_issue__display_volume_with_number',
+                            'origin_issue__volume_not_printed',
+                            'origin_issue__series')\
                       .order_by('origin_issue__series__sort_name',
                                 'origin_issue__series__year_began',
                                 'origin_issue__series_id',
@@ -3099,7 +3112,9 @@ def series_reprints(request, series_id):
       Exists(reprints.filter(target_issue=OuterRef('pk')))).prefetch_related(
       Prefetch('from_all_reprints', queryset=origins),
       Prefetch('from_all_reprints__origin_issue__series',
-               queryset=Series.objects.select_related('publisher')))
+               queryset=Series.objects.select_related('publisher').only(
+                 'name', 'year_began', 'year_began_uncertain', 'is_singleton',
+                 'has_issue_title', 'publisher__name')))
 
     context = {
         'item_name': 'issue',
