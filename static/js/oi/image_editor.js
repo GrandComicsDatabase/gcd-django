@@ -385,6 +385,9 @@ function setupImageEditor(dialog) {
    * card's Quality says.
    */
   async function apply() {
+    if (state.dragging) {
+      return; // Result shows the corners of before the drag, not these
+    }
     const current = state;
     const output = uploadSettings(card);
     // Nothing to trim or turn: the original, not re-encoded.
