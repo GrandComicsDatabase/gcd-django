@@ -582,3 +582,66 @@ def test_changeset_page_offers_no_move_of_a_sequence_to_the_record(
     url = reverse('move_story_revision', kwargs={'id': story.id})
     assert _form_to(response, url) is None
     assert 'Move To Other Issue' not in _text(response)
+
+
+# The base issue of a change that adds a record keeps its checks
+
+
+def _base_story_revision(changeset, catalog):
+    """Return the revision of the cover sequence of Test Series #1 in
+    `changeset`, as its Edit on the changeset page opens it."""
+    return changeset.storyrevisions.get(story=catalog.story)
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('with_record', (False, True))
+def test_submit_checks_the_page_count_of_the_base(client, indexer, catalog,
+                                                  with_record):
+    """Submit Changes For Approval refuses sequences longer than the
+    issue, also when the change adds a record of the issue.
+
+    Test Series #1 has 32 pages; its cover sequence gets 40 pages. Beta
+    refuses the submission of an issue change with "Sum of the page
+    count of all sequences is 40, which exceeds the issue page count of
+    32." The record adds no sequences and no page count (#1179: "Its
+    other fields stay empty: cover, sequences and issue data are shown
+    from the indexed issue"), so the issue keeps this check.
+    """
+    changeset = _page_reserve(client, catalog.base)
+    if with_record:
+        changeset = _add_record(client, changeset, catalog.second,
+                                catalog.numbers['13'], '33')
+    story = _base_story_revision(changeset, catalog)
+    story.page_count = 40
+    story.page_count_uncertain = False
+    story.save()
+
+    response = _submit(client, changeset)
+
+    assert 'which exceeds the issue page count of 32' in _text(response)
+    assert Changeset.objects.get(id=changeset.id).state == states.OPEN
+
+
+@pytest.mark.django_db
+def test_compare_shows_a_sequence_change_of_the_base(client, indexer,
+                                                     catalog):
+    """The compare page of a change that adds a record shows a changed
+    sequence of the issue, also when no issue field changed.
+
+    Test Series #1 gets the record Second Series #33, and the title of
+    its cover sequence changes from "Front Cover" to "Back Cover". The
+    approver approves the sequence change with the record, so the
+    compare page shows it; the issue fields, which are unchanged, still
+    read "There are no changes to this issue."
+    """
+    changeset = _page_reserve(client, catalog.base)
+    changeset = _add_record(client, changeset, catalog.second,
+                            catalog.numbers['13'], '33')
+    story = _base_story_revision(changeset, catalog)
+    story.title = 'Back Cover'
+    story.save()
+
+    text = _text(_compare(client, changeset))
+
+    assert 'Back Cover' in text
+    assert 'There are no changes to this issue.' in text

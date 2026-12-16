@@ -29,12 +29,13 @@ from apps.gcd.tests.test_also_known_as_details_of_base import _details_of
 from apps.gcd.tests.test_also_known_as_pages import _read
 from apps.indexer.models import Indexer
 from apps.oi import states
-from apps.oi.models import Changeset, CTYPES, IssueRevision
+from apps.oi.models import (
+    Changeset, CTYPES, IssueRevision, SeriesRevision)
 from apps.oi.tests.test_also_known_as_change_pages import (
     _add_record, _add_variant, _base_revision, _compare, _page_reserve,
     _published, _text, catalog, indexer)
 from apps.oi.tests.test_also_known_as_editing import (
-    _data, _edit_page, _forms, _record_form)
+    _data, _edit_page, _forms, _record_form, _series)
 from apps.oi.tests.test_also_known_as_record_editing import _delete_record
 from apps.oi.tests.test_also_known_as_review_pages import (
     _approved_record, _form_to)
@@ -371,3 +372,105 @@ def test_deleted_record_is_not_named_in_details(client, indexer, catalog,
     rows = _details_of(client, catalog.base_series)
 
     assert all(COLUMN not in row for row in rows)
+
+
+# T11: no record in a series that is pending deletion
+
+
+def _queue_deletion(indexer, series):
+    """Queue the deletion of `series`, as Delete on its page does: a
+    pending change with a series revision that deletes the series."""
+    changeset = Changeset.objects.create(
+        indexer=indexer, state=states.PENDING, change_type=CTYPES['series'])
+    SeriesRevision.objects.create(
+        changeset=changeset, series=series, deleted=True, name=series.name,
+        leading_article=False, publisher=series.publisher,
+        country=series.country, language=series.language,
+        year_began=series.year_began, is_comics_publication=True)
+
+
+def _empty_series(catalog, name):
+    """Return a new comics series with no issues, which can be deleted."""
+    return _series(catalog.base_series.publisher,
+                   catalog.base_series.language, name, 2001, 0)
+
+
+@pytest.mark.django_db
+def test_no_record_in_a_series_pending_deletion(client, indexer, catalog,
+                                                any_indexer):
+    """Add Also Known As Issue In Series With ID refuses a series whose
+    deletion is in the queue, as Add Issue does, both when the button is
+    clicked and when its form is saved after the deletion was queued.
+
+    Add Issue refuses such a series with 'Cannot add an issue since
+    "<series>" is deleted or pending deletion.' A record is a row of the
+    second series (#1179: "These records are rows of gcd_issue"); a
+    record added there stays live in a series that the queued deletion
+    then deletes.
+    """
+    changeset = _page_reserve(client, catalog.plain)
+    form = _button(client, changeset, ADD_BUTTON)
+    button = next(s for s in form['submits'] if s[1] == ADD_BUTTON)
+    queued = _empty_series(catalog, 'Closing Series')
+    _queue_deletion(any_indexer, queued)
+    later = _empty_series(catalog, 'Later Closing Series')
+    record_form = _record_form(client.get(
+        form['action'], _data(form, submit=button, series_id=later.id)))
+    assert record_form is not None, 'no record form for a live series'
+    _queue_deletion(any_indexer, later)
+
+    clicked = client.get(form['action'],
+                         _data(form, submit=button, series_id=queued.id))
+    submit = next(s for s in record_form['submits']
+                  if not (s[0] or '').startswith('cancel'))
+    saved = client.post(record_form['action'], _data(
+        record_form, submit=submit, after='', number='1'))
+
+    assert 'is deleted or pending deletion' in _text(clicked)
+    assert _record_form(clicked) is None
+    assert 'is deleted or pending deletion' in _text(saved)
+    assert not IssueRevision.objects.filter(
+        relation_type=ALSO_KNOWN_AS, changeset=changeset).exists()
+
+
+# T12: the issue and the record added in the same change stay apart
+
+
+@pytest.mark.django_db
+def test_no_move_into_the_series_of_a_new_record(client, indexer, catalog):
+    """Move To Series With ID refuses the series of the record that the
+    same change adds; a move to another series is still offered.
+
+    #1179: the record names the issue "in a second series"; the add
+    button refuses the series of the issue ("The other name of an issue
+    is in another series."), and a move into the series of an approved
+    record is refused. Test Series #2 gets the record Second Series #33
+    in its change; a move of #2 into Second Series is refused, a move
+    into Third Series is asked for confirmation.
+    """
+    changeset = _page_reserve(client, catalog.plain)
+    changeset = _add_record(client, changeset, catalog.second,
+                            catalog.numbers['13'], '33')
+    revision = _base_revision(changeset, catalog.plain)
+    third = _empty_series(catalog, 'Third Series')
+    form = _button(client, changeset, MOVE_BUTTON)
+    button = next(s for s in form['submits'] if s[1] == MOVE_BUTTON)
+
+    def confirm_form(series):
+        """Click Move To Series With ID with the id of `series`; return
+        the confirmation form of the move, or None."""
+        page = client.get(form['action'],
+                          _data(form, submit=button, series_id=series.id))
+        assert page.status_code == 200
+        return page, _form_to(page, reverse(
+            'move_issue', kwargs={'issue_revision_id': revision.id,
+                                  'series_id': series.id}))
+
+    refused, refused_form = confirm_form(catalog.second)
+    _, offered_form = confirm_form(third)
+
+    assert refused_form is None
+    assert 'remove that record first' in _text(refused)
+    assert offered_form is not None
+    assert IssueRevision.objects.get(id=revision.id).series == \
+        catalog.base_series

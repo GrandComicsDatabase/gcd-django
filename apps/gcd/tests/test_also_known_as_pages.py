@@ -467,3 +467,26 @@ def test_series_pages_queries_do_not_grow_with_the_records(
     _series_shows_records(url_name, page,
                           ['34'] + [str(40 + n) for n in range(4)])
     assert five == one
+
+
+def test_record_redirect_keeps_the_display_options(client, catalog):
+    """Next Issue from Second Series #13, shown as a grid, opens the
+    indexed issue as a grid too.
+
+    The navigation links keep the options of the page ("display",
+    "show_sources") in their query string, and an ordinary issue reached
+    by them keeps them. The record has no page of its own (#1179: "the
+    page of the record leads to the page of the indexed issue"), so its
+    redirect gives the same options to that page.
+    """
+    page = _read(client.get(catalog.thirteen.get_absolute_url(),
+                            {'display': 'grid'}))
+    next_links = [href for href, text in page.links if text == NEXT]
+    assert len(next_links) == 1
+    assert _path(next_links[0]) == catalog.record.get_absolute_url()
+
+    response = client.get(next_links[0])
+
+    assert response.status_code in (301, 302)
+    assert response['Location'] == \
+        catalog.base.get_absolute_url() + '?display=grid'
