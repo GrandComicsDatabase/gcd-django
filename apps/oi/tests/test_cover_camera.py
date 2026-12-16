@@ -82,3 +82,21 @@ def test_camera_modal_is_a_named_dialog(client, any_indexer,
     assert name
     assert re.search(r'<h2 id="%s"[^>]*>\s*Photo of the cover' %
                      name.group(1), modal)
+
+
+@pytest.mark.django_db
+@override_settings(BETA=True)
+def test_camera_and_editor_read_one_settings_group(client, any_indexer,
+                                                    any_added_issue):
+    """The card of the camera's file field holds the Image Output group
+    once, so Use Photo and the image editor read the same Quality and
+    Trim Edges (decision of 2026-12-12)."""
+    html = _upload_page(client, any_indexer, any_added_issue)
+
+    card = html[html.index('data-image-upload'):]
+    card = card[:card.index('id="image_editor"')]
+    assert 'id="id_scan"' in card
+    assert html.count('data-upload="settings"') == 1
+    assert card.count('data-upload="settings"') == 1
+    assert card.count('data-upload="quality"') == 1
+    assert card.count('data-upload="trim"') == 1
