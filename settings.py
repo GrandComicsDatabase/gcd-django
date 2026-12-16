@@ -415,6 +415,13 @@ REST_FRAMEWORK = {
     'DEFAULT_SCHEMA_CLASS': 'drf_spectacular.openapi.AutoSchema',
 }
 
+# API v2 list pagination, see apps/api_v2/pagination.py: page numbers reach
+# this many results, beyond that clients walk with ?cursor=. Counts of at
+# least API_V2_COUNT_CACHE_MINIMUM results are cached.
+API_V2_MAX_PAGE_OFFSET = 10000
+API_V2_COUNT_CACHE_SECONDS = 300
+API_V2_COUNT_CACHE_MINIMUM = 10000
+
 #################################################################################
 # GCD site settings
 #################################################################################
