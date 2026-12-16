@@ -595,24 +595,15 @@ def generic_by_name(request, name, q_obj, sort,
     return paginate_response(request, things, template, vars)
 
 
-_SEARCH_ID_BATCH_SIZE = 500
-
-
 def _search_ids(sqs):
     """
-    Return the ids of all hits of the haystack search sqs, for the id__in
-    filter of the name searches below; SQL still filters and sorts the
-    table. Read in batches, as an iteration asks for 10 hits per request.
+    Return the ids of all hits of the haystack search sqs, up to the 10000
+    Elasticsearch serves, for the id__in filter of the name searches below;
+    SQL still filters and sorts the table. One request reads them all
+    (search_ids of apps/gcd/elastic_backend_boosting.py): an iteration of
+    sqs asks for 10 hits per request.
     """
-    matches = sqs.values_list('pk', flat=True)
-    batch_size = _SEARCH_ID_BATCH_SIZE
-    ids = matches[0:batch_size]
-    # The first slice also loads the backend's hit count. Bound the last
-    # slice by it rather than asking Elasticsearch past its result window.
-    total = matches.count()
-    for start in range(batch_size, total, batch_size):
-        ids.extend(matches[start:min(start + batch_size, total)])
-    return ids
+    return sqs.query.run_ids()
 
 
 def award_search_hx(request):

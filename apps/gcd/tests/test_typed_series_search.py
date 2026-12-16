@@ -17,28 +17,15 @@ from apps.gcd.views.search_haystack import GcdNameQuery
 from apps.stddata.models import Country, Language
 
 
-class SearchHits:
-    def __init__(self, values):
-        self.values = values
-        self.count_calls = 0
-        self.slices = []
-
-    def count(self):
-        self.count_calls += 1
-        return len(self.values)
-
-    def __getitem__(self, key):
-        assert isinstance(key, slice)
-        self.slices.append((key.start, key.stop))
-        return self.values[key]
-
-
 def stub_haystack_search(monkeypatch, ids, term):
-    hits = SearchHits(ids)
+    """
+    Stands in for the haystack search of the series view, which finds the
+    given ids; the returned check asserts how the view built the search.
+    """
     queryset = MagicMock()
     filtered = queryset.filter.return_value
     modeled = filtered.models.return_value
-    modeled.values_list.return_value = hits
+    modeled.query.run_ids.return_value = ids
     constructor = MagicMock(return_value=queryset)
     monkeypatch.setattr(search, 'SearchQuerySet', constructor)
 
@@ -49,9 +36,9 @@ def stub_haystack_search(monkeypatch, ids, term):
         assert isinstance(query, GcdNameQuery)
         assert query.query_string == term
         filtered.models.assert_called_once_with(Series)
-        modeled.values_list.assert_called_once_with('pk', flat=True)
+        modeled.query.run_ids.assert_called_once_with()
 
-    return hits, verify_query
+    return ids, verify_query
 
 
 @pytest.mark.parametrize('size', [0, 499, 500, 501, 1000, 10000, 10050])

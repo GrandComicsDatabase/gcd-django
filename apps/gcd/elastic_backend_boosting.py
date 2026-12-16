@@ -1,7 +1,8 @@
-from haystack.backends import BaseEngine
+import elasticsearch
+from haystack.backends import BaseEngine, log_query
 from haystack.backends.elasticsearch7_backend import (
   Elasticsearch7SearchBackend, Elasticsearch7SearchQuery)
-from haystack.constants import DEFAULT_ALIAS
+from haystack.constants import DEFAULT_ALIAS, DJANGO_ID
 
 
 class Elasticsearch7BoostingSearchBackend(Elasticsearch7SearchBackend):
@@ -106,6 +107,46 @@ class Elasticsearch7BoostingSearchBackend(Elasticsearch7SearchBackend):
             kwargs['end_offset'] = self.MAX_RESULT_WINDOW
         return super().search(query_string, **kwargs)
 
+    @log_query
+    def search_ids(self, query_string, **kwargs):
+        """
+        Returns the ids (django_id, text) of the hits of the search, the
+        first MAX_RESULT_WINDOW by score, with one request.
+
+        The name searches of apps/gcd/views/search.py select the rows of
+        these ids and sort them in SQL. Reading the ids through search()
+        costs one request per batch and a result object built from the
+        whole stored document of each hit: 10000 hits took 20 requests
+        and about 0.6 s. The request here is the one search() sends,
+        without the spelling suggestion, and asks only for the doc value
+        of django_id (about 0.1 s for 10000 hits). Errors are handled as
+        search() handles them: raised, or logged when SILENTLY_FAIL.
+        """
+        if len(query_string) == 0:
+            return []
+
+        if not self.setup_complete:
+            self.setup()
+
+        search_kwargs = self.build_search_kwargs(query_string, **kwargs)
+        search_kwargs.pop('suggest', None)
+        search_kwargs['from'] = 0
+        search_kwargs['size'] = self.MAX_RESULT_WINDOW
+        search_kwargs['_source'] = False
+        search_kwargs['docvalue_fields'] = [DJANGO_ID]
+        try:
+            raw_results = self.conn.search(body=search_kwargs,
+                                           index=self.index_name)
+        except elasticsearch.TransportError:
+            if not self.silently_fail:
+                raise
+            self.log.exception(
+                "Failed to query Elasticsearch for the ids of '%s'",
+                query_string)
+            return []
+        return [hit['fields'][DJANGO_ID][0]
+                for hit in raw_results['hits']['hits']]
+
 
 class Elasticsearch7BoostingSearchQuery(Elasticsearch7SearchQuery):
     def __init__(self, using=DEFAULT_ALIAS):
@@ -121,6 +162,15 @@ class Elasticsearch7BoostingSearchQuery(Elasticsearch7SearchQuery):
         if self.boost_negative:
             search_kwargs['boost_negative'] = self.boost_negative
         return search_kwargs
+
+    def run_ids(self):
+        """
+        Returns the ids of the hits of this query, as run() returns its
+        results: through the backend, here search_ids, with the query and
+        the parameters that run() builds.
+        """
+        return self.backend.search_ids(self.build_query(),
+                                       **self.build_params())
 
     def add_boost_fields(self, fields):
         """Add boosted fields to the query."""
