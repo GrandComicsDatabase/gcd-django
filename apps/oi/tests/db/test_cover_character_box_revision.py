@@ -3,12 +3,16 @@
 
 import pytest
 
-from django.contrib.auth.models import AnonymousUser, User
+from datetime import timedelta
+from unittest import mock
+
+from django.contrib.auth.models import AnonymousUser, Permission, User
 from django.contrib.contenttypes.models import ContentType
 from django.db import IntegrityError, connection
 from django.test.utils import CaptureQueriesContext
 from django.template.loader import render_to_string
 from django.test import RequestFactory
+from django.urls import reverse
 from django.utils import timezone
 
 from apps.gcd.models.cover import VALID_BOX_COVER
@@ -1327,3 +1331,188 @@ def test_returned_change_keeps_boxes_and_locks(box_world, any_indexer):
     assert changeset.state == states.OPEN
     assert changeset.covercharacterboxrevisions.count() == 2
     assert box_locks(*boxes).filter(changeset=changeset).count() == 2
+
+
+def approve_as(changeset, indexer, name):
+    """
+    Approves the change from the queue: an approver of the country of the
+    indexer reviews it, then approves it with Changeset.approve.
+    """
+    approver = User.objects.create_user(name, password=name)
+    Indexer.objects.create(user=approver, country=indexer.indexer.country)
+    changeset.refresh_from_db()
+    changeset.approver = approver
+    changeset.state = states.REVIEWING
+    changeset.save()
+    changeset.approve(notes='')
+
+
+def logged_in_editor(client, indexer):
+    """
+    Logs the indexer in with the permission to reserve, and room for the
+    two reservations of a change of two issues, as an editor of the site
+    has them.
+    """
+    indexer.user_permissions.add(Permission.objects.get(
+        codename='can_reserve', content_type__app_label='indexer'))
+    indexer.indexer.max_reservations = 10
+    indexer.indexer.save()
+    client.force_login(indexer)
+
+
+def uploaded(cover, indexer):
+    """
+    The approved upload of the cover, which a deletion, a replacement or a
+    move of the cover clones.
+    """
+    CoverRevision.objects.create(
+        changeset=Changeset.objects.create(
+            state=states.APPROVED, indexer=indexer,
+            change_type=CTYPES['cover']),
+        cover=cover, issue=cover.issue, committed=True)
+
+
+def other_box(box_world, issue):
+    """
+    A second cover of the issue, as a dust jacket, with an approved box of
+    the first appearance on it.
+    """
+    appearance = box_world['appearance']
+    return make_box(appearance, Cover.objects.create(issue=issue),
+                    appearance.revisions.get().changeset)
+
+
+@pytest.mark.django_db
+def test_approved_cover_deletion_removes_its_boxes(box_world, any_indexer,
+                                                   client):
+    """
+    A deleted scan does not come back, so the approval of its deletion
+    removes its boxes, as the deletion of an appearance, sequence or issue
+    removes theirs.  The boxes on the other cover of the issue stay, and
+    the revisions of the removed boxes stay as their history.
+    """
+    cover = box_world['cover']
+    uploaded(cover, any_indexer)
+    kept = other_box(box_world, cover.issue)
+    logged_in_editor(client, any_indexer)
+
+    client.post(reverse('delete_revision',
+                        kwargs={'model_name': 'cover', 'id': cover.id}),
+                {'comments': 'The scan has a watermark.'})
+    approve_as(Changeset.objects.get(coverrevisions__cover=cover,
+                                     coverrevisions__deleted=True),
+               any_indexer, 'delete_approver')
+
+    assert Cover.objects.get(id=cover.id).deleted is True
+    assert list(CoverCharacterBox.objects.all()) == [kept]
+    removed = CoverCharacterBoxRevision.objects.filter(cover=cover)
+    assert removed.count() == 2
+    assert not removed.exclude(cover_character_box=None).exists()
+
+
+@pytest.mark.django_db
+def test_box_held_by_an_open_change_goes_when_it_is_approved(
+      box_world, any_indexer, client):
+    """
+    A box held by an open change of the issue when the deletion of its
+    cover is approved is removed when that change is approved, and the
+    comparison of the change shows it as removed.  No lock is left.
+    """
+    cover = box_world['cover']
+    uploaded(cover, any_indexer)
+    boxes = (box_world['box'], box_world['other_box'])
+    changeset = issue_changeset(cover.issue, any_indexer)
+    logged_in_editor(client, any_indexer)
+    client.post(reverse('delete_revision',
+                        kwargs={'model_name': 'cover', 'id': cover.id}),
+                {'comments': 'The scan has a watermark.'})
+    approve_as(Changeset.objects.get(coverrevisions__cover=cover,
+                                     coverrevisions__deleted=True),
+               any_indexer, 'delete_approver')
+
+    story_revision = changeset.storyrevisions.get()
+    story_revision.compare_changes()
+    assert [box_revision.is_removed for box_revision
+            in story_revision.cover_box_revisions] == [True, True]
+    approve_as(changeset, any_indexer, 'issue_approver')
+
+    assert not CoverCharacterBox.objects.exists()
+    assert not box_locks(*boxes).exists()
+
+
+@pytest.mark.django_db
+def test_approved_cover_replacement_keeps_boxes_on_an_older_scan(
+      box_world, any_indexer, client):
+    """
+    The approval of a better scan of the same cover keeps its boxes, now
+    on an older scan: the character page leaves them out, and the page
+    marking the characters asks to draw them again.
+    """
+    cover = box_world['cover']
+    uploaded(cover, any_indexer)
+    drawn = timezone.now() - timedelta(days=30)
+    Cover.objects.filter(id=cover.id).update(last_upload=drawn)
+    CoverCharacterBox.objects.update(scan_date=drawn)
+    assert CoverCharacterBox.objects.filter(VALID_BOX_COVER).count() == 2
+    changeset = Changeset.objects.create(
+        state=states.OPEN, indexer=any_indexer, change_type=CTYPES['cover'])
+    _get_revision_lock(cover, changeset=changeset)
+    revision = CoverRevision.objects.clone_revision(cover,
+                                                    changeset=changeset)
+    revision.is_replacement = True
+    revision.save()
+    changeset.submit(notes='A better scan.')
+
+    with mock.patch('apps.oi.covers.copy_approved_cover'):
+        approve_as(changeset, any_indexer, 'replace_approver')
+
+    cover.refresh_from_db()
+    assert cover.last_upload > drawn
+    assert set(CoverCharacterBox.objects.values_list('scan_date', flat=True)
+               ) == {drawn}
+    editing = issue_changeset(cover.issue, any_indexer)
+    logged_in_editor(client, any_indexer)
+    content = client.get(reverse(
+        'mark_cover_characters',
+        kwargs={'story_revision_id': editing.storyrevisions.get().id})
+        ).content.decode()
+    assert content.count('Drawn on an older scan: draw it again') == 2
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('sequence_moves', [False, True])
+def test_approved_cover_move_between_issues(box_world, any_indexer, client,
+                                            sequence_moves):
+    """
+    A cover moved to another issue in a change of two issues loses its
+    boxes on approval, as the characters of the other issue are those of
+    its own cover sequence.  The boxes stay when the cover sequence moves
+    with the cover.
+    """
+    cover = box_world['cover']
+    uploaded(cover, any_indexer)
+    issue = cover.issue
+    other = Issue.objects.create(
+        number='9', series=issue.series, sort_code=issue.sort_code + 50)
+    IssueRevision.objects.create(
+        changeset=Changeset.objects.create(
+            state=states.APPROVED, indexer=any_indexer,
+            change_type=CTYPES['issue']),
+        committed=True, issue=other, series=other.series,
+        number=other.number)
+    logged_in_editor(client, any_indexer)
+    client.post(reverse('reserve_two_issues',
+                        kwargs={'issue_one_id': issue.id,
+                                'issue_two_id': other.id}))
+    changeset = Changeset.objects.get(change_type=CTYPES['two_issues'])
+    client.post(reverse('move_cover', kwargs={'id': changeset.id,
+                                              'cover_id': cover.id}))
+    if sequence_moves:
+        client.post(reverse(
+            'move_story_revision',
+            kwargs={'id': changeset.storyrevisions.get().id}))
+
+    approve_as(changeset, any_indexer, 'move_approver')
+
+    assert Cover.objects.get(id=cover.id).issue == other
+    assert CoverCharacterBox.objects.count() == (2 if sequence_moves else 0)
