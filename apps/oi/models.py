@@ -6894,7 +6894,7 @@ class StoryRevision(Revision):
         self.cover_box_revisions = []
         self.changed['cover_boxes'] = False
         moves = None
-        for box_revision in CoverCharacterBoxRevision.objects.filter(
+        box_revisions = CoverCharacterBoxRevision.objects.filter(
           story_character_revision__story_revision=self).select_related(
           'cover__issue__series__publisher',
           'previous_revision__cover__issue__series__publisher',
@@ -6902,8 +6902,9 @@ class StoryRevision(Revision):
           'story_character_revision__character__character',
           'story_character_revision__universe',
           'story_character_revision__story_revision__issue',
-          'story_character_revision__story_revision__previous_revision')\
-          .order_by('story_character_revision__character__sort_name', 'id'):
+          'story_character_revision__story_revision__previous_revision')
+        for box_revision in box_revisions.order_by(
+          'story_character_revision__character__sort_name', 'id'):
             if moves is None:
                 moves = change_moves(self.changeset)
             box_revision.moves = moves
