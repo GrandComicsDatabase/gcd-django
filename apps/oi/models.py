@@ -2694,6 +2694,7 @@ class PublisherRevision(PublisherRevisionBase):
 
     publisher = models.ForeignKey('gcd.Publisher', on_delete=models.CASCADE,
                                   null=True, related_name='revisions')
+    leading_article = models.BooleanField(default=False)
 
     country = models.ForeignKey('stddata.Country', on_delete=models.CASCADE,
                                 db_index=True)
@@ -2722,6 +2723,24 @@ class PublisherRevision(PublisherRevisionBase):
         self.publisher = value
 
     _update_stats = True
+
+    def _pre_initial_save(self, fork=False, fork_source=None,
+                          exclude=frozenset(), **kwargs):
+        """
+        Tick the box when the publisher sorts by another name.  A publisher
+        saved outside a change, which has no sort name, gets no tick.
+        """
+        if fork is False:
+            sort_name = self.publisher.sort_name
+            self.leading_article = bool(sort_name) and (
+                sort_name != self.publisher.name)
+
+    def _post_assign_fields(self, changes):
+        """Set the name to sort by, without the leading article if any."""
+        if self.leading_article:
+            self.publisher.sort_name = remove_leading_article(self.name)
+        else:
+            self.publisher.sort_name = self.name
 
     def _do_create_dependent_revisions(self, delete=False):
         if delete:
@@ -2771,12 +2790,14 @@ class PublisherRevision(PublisherRevisionBase):
     def _field_list(self):
         fields = []
         fields.extend(PublisherRevisionBase._field_list(self))
+        fields.insert(fields.index('name') + 1, 'leading_article')
         fields.insert(fields.index('url'), 'country')
         fields.extend(('is_master', 'parent'))
         return fields
 
     def _get_blank_values(self):
         blank_values = PublisherRevisionBase._get_blank_values(self)
+        blank_values['leading_article'] = False
         blank_values['country'] = None
         blank_values['is_master'] = True
         blank_values['parent'] = None
@@ -2785,7 +2806,7 @@ class PublisherRevision(PublisherRevisionBase):
     def _imps_for(self, field_name):
         # We don't actually ever change parent and is_master since imprint
         # objects are hidden from direct access by the indexer.
-        if field_name == 'country':
+        if field_name in ['country', 'leading_article']:
             return 1
         return PublisherRevisionBase._imps_for(self, field_name)
 
@@ -3414,6 +3435,9 @@ class CoverRevision(Revision):
                 issue_rev = self.changeset.issuerevisions\
                                           .exclude(issue=old_issue).get()
                 cover.issue = issue_rev.issue
+                # a cover shown first in the old issue comes as uploaded
+                # among the covers of the new one
+                cover.position = 0
                 cover.save()
                 if issue_rev.series != old_issue.series:
                     if (issue_rev.series.language !=
@@ -3715,6 +3739,21 @@ class SeriesRevision(Revision):
         if self.series is None:
             return '%s (%s series)' % (self.name, self.year_began)
         return str(self.series)
+
+    def _queue_name(self):
+        """
+        The name of the series in the rows of the editing, pending and
+        reviews queues (templates/oi/bits/standard_queues.html), with the
+        tag of this revision's publication type after it, "Name [m] (2026
+        series)": series of one name and year differ in their kind. Without
+        a type it is str(self).
+        """
+        from apps.gcd.templatetags.display import short_pub_type
+        tag = short_pub_type(self.publication_type)
+        if not tag:
+            return str(self)
+        name, year_open, year = str(self).rpartition(' (')
+        return '%s %s%s%s' % (name, tag, year_open, year)
 
     def _sort_name(self):
         """The sort name that this revision gives its series."""
@@ -4673,6 +4712,15 @@ class IssueRevision(Revision):
                                                issue=cover.issue,
                                                cover=cover, deleted=True)
                 cover_revision.save()
+
+    def _adjust_stats(self, changes, old_counts, new_counts):
+        if self.deleted:
+            # The story and cover revisions of this changeset are committed
+            # after this one and remove their own counts. The last story
+            # also removes the issue index count.
+            old_counts = {k: v for k, v in old_counts.items()
+                          if k not in ('stories', 'covers', 'issue indexes')}
+        super()._adjust_stats(changes, old_counts, new_counts)
 
     def _handle_dependents(self, changes):
         # These story revisions will handle their own stats when committed.
@@ -7298,12 +7346,16 @@ class StoryRevision(Revision):
             if not getattr(self, attr) and field_name in (name, no_name):
                 setattr(self, attr, True)
 
-                # Just putting in a question mark isn't worth an IMP.
+                # Just putting in a question mark isn't worth an IMP,
+                # replacing a value with it is.
                 # Note that the input data is already whitespace-stripped.
                 # Changed StoryCredits give also positive is_changed and
                 # therefore corresponding IMP here.
                 if field_name == name and getattr(self, field_name) == '?':
-                    if self.story_credit_revisions.exists() == 0:
+                    previous = self.previous()
+                    if not self.story_credit_revisions.exists() and \
+                       not (previous and
+                            getattr(previous, field_name) not in ('', '?')):
                         return 0
                 return 1
         return 0
