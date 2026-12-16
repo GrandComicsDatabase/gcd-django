@@ -99,3 +99,50 @@ in this rehearsal detect mismatches; they do not establish who published
 a patch. A real download service still needs trusted release metadata,
 access controls, cleanup, rollback and tests with consecutive weekly
 exports. Do not extrapolate a weekly patch size from a longer interval.
+
+## Rehearse failure and rollback
+
+The [local selector](../../scripts/catalog_export/recovery.py) is a lab
+exercise, not a publication command. Use one trusted private staging
+directory on a local filesystem. Never expose it as a download directory.
+Run `python -m unittest apps.stats.tests.test_catalog_recovery` to test
+it with disposable fixtures.
+
+```python
+from scripts.catalog_export.recovery import pin, select_week, selected
+from scripts.catalog_export.weekly import stage_week
+
+prior = selected(private_root, now=release_time)
+expected = prior.revision if prior else 0
+base = prior.next_base if prior else None
+bundle = stage_week(private_root, previous=base, as_of=release_time,
+                    **reader_options)
+target = pin(bundle)
+choice = select_week(private_root, target, expected=expected, now=release_time)
+```
+
+Keep the original target (date and hashes of both receipts) and expected
+revision for retries. A selection is separate from building a directory.
+The selector checks the full ZIP, logical database identity, patch bytes
+and chain before replacing one private `.sqlite-selection.json` file.
+It does not choose the newest directory automatically. `selected()`
+returns a metadata view with expired links removed. It does **not** read
+large ZIPs again or authorize their transfer.
+
+| Interruption | Next step |
+| --- | --- |
+| No finished bundle | Keep the prior selection. Resolve the error, then start a fresh snapshot. Never resume a partial read. |
+| Complete bundle, switch failed or acknowledgment lost | Retry only `select_week` with the same target, expected revision, operation and current clock. It verifies the bytes again. An already completed switch keeps its revision and original expiry times. |
+| Worker exited leaving `.sqlite-package.lock` | Inspect the worker, lock, staging files and selected revision. New writes are blocked. Never automatically clear a lock, discard files or force a stale write. |
+| Damaged data, mismatched receipt or unexpected revision | Stop and investigate. Do not substitute another bundle or recreate the selection file. |
+
+For an approved rollback, pass the **previously selected** target to
+`select_week` with `rollback=True`, the current revision and clock.
+Only the prior full is eligible. The selector verifies it again, hides
+all deltas and sets `next_base=None`. It does not edit or delete the saved
+bundles. The next selection must be full-only and newer than the rolled
+back release. If an invalidated candidate already occupies that date,
+wait for a fresh later snapshot. Never reuse the abandoned chain.
+
+The process-exit tests cover atomic local rename, not durability after
+power loss, multi-host locking, privacy withdrawal or live delivery.

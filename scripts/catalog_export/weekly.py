@@ -136,11 +136,27 @@ def _unpack(folder, receipt, destination):
         raise ValueError('Full catalog changed')
 
 
-def _previous(folder):
+def read_release(folder):
+    """Check the weekly metadata against its directory and full receipt."""
     index = folder / 'release.json'
     if folder.is_symlink() or index.is_symlink() or not index.is_file():
         raise ValueError('Expected a private weekly release')
-    return json.loads(index.read_text(encoding='utf-8'))
+    release = json.loads(index.read_text(encoding='utf-8'))
+    manifest = folder / 'manifest.json'
+    if manifest.is_symlink() or not manifest.is_file():
+        raise ValueError('Missing or linked weekly receipt')
+    receipt = json.loads(manifest.read_text(encoding='utf-8'))
+    if (
+        release['snapshot'] != folder.name
+        or folder.name != date.fromisoformat(folder.name).isoformat()
+        or receipt['snapshot'] != folder.name
+        or receipt['source'] != 'mysql-snapshot'
+        or receipt['selection'] != release['contract_version']
+        or receipt['zip_bytes'] != release['size_bytes']
+        or receipt['zip_sha256'] != _digest(release['sha256'])
+    ):
+        raise ValueError('Inconsistent weekly release metadata')
+    return release
 
 
 def _carry(previous, ready, link, schema):
@@ -150,8 +166,16 @@ def _carry(previous, ready, link, schema):
         raise ValueError('Missing or linked delta')
     destination = ready / name
     shutil.copyfile(source, destination)
+    verify_patch(ready, link, schema)
+
+
+def verify_patch(folder, link, schema):
+    """Bind a validated link to the actual bytes and endpoints on disk."""
+    destination = folder / f'delta-{link["delta_id"]}.zip'
     if (
-        destination.stat().st_size != link['size_bytes']
+        destination.is_symlink()
+        or not destination.is_file()
+        or destination.stat().st_size != link['size_bytes']
         or _sha256(destination) != link['sha256']
     ):
         raise ValueError('Retained delta failed verification')
@@ -165,23 +189,28 @@ def _carry(previous, ready, link, schema):
         raise ValueError('Retained delta does not match its endpoints')
 
 
-def _link(temp, ready, previous, old, new, now):
-    """Verify a new patch against the actual full ZIPs before retention."""
+def unpack_full(folder, release, destination):
+    """Check the full ZIP and extract its only member to a new file."""
     receipt = verify_existing(
-        previous,
-        old['snapshot'],
+        folder,
+        release['snapshot'],
         {
             'source': 'mysql-snapshot',
-            'selection': old['contract_version'],
-            'zip_bytes': old['size_bytes'],
-            'zip_sha256': old['sha256'],
+            'selection': release['contract_version'],
+            'zip_bytes': release['size_bytes'],
+            'zip_sha256': release['sha256'],
         },
     )
+    _unpack(folder, receipt, destination)
+
+
+def _link(temp, ready, previous, old, new, now):
+    """Verify a new patch against the actual full ZIPs before retention."""
     base = temp / 'base.db'
     target = temp / 'target.db'
     patch = temp / 'delta.zip'
     rebuilt = temp / 'replayed.db'
-    _unpack(previous, receipt, base)
+    unpack_full(previous, old, base)
     delta = build_delta(base, target, patch)
     if (delta.base, delta.target) != (
         old['content_sha256'],
@@ -257,7 +286,7 @@ def stage_week(
             'deltas': [],
         }
         if previous is not None:
-            old = _previous(previous)
+            old = read_release(previous)
             if _compatible(old, release):
                 release['deltas'] = _link(
                     temp, ready, previous, old, release, now

@@ -27,8 +27,8 @@ def receipt(folder):
     return json.loads((folder / 'release.json').read_text())
 
 
-class WeeklyTests(unittest.TestCase):
-    """Run real ZIP, delta, replay and promotion against tiny snapshots."""
+class WeeklyFixture(unittest.TestCase):
+    """Build real weekly bundles against a tiny synthetic catalog."""
 
     def setUp(self):
         """Replace only the database adapter."""
@@ -61,6 +61,10 @@ class WeeklyTests(unittest.TestCase):
             previous=previous,
             as_of=self.at + delay,
         )
+
+
+class WeeklyTests(WeeklyFixture):
+    """Check ZIP, delta, replay and retention across weekly snapshots."""
 
     def test_nine_weeks(self):
         """Replay R0 through R8; only R1 through R9 remains a week later."""
@@ -208,6 +212,16 @@ class WeeklyTests(unittest.TestCase):
         self.assertEqual(list(self.root.iterdir()), [first])
         self.assertEqual(receipt(first), before)
         self.assertEqual(len(receipt(self.week(1, first))['deltas']), 1)
+
+    def test_misdated_previous(self):
+        """A damaged date is not a legitimate missed week."""
+        first = self.week(0)
+        state = receipt(first)
+        state['snapshot'] = '2026-11-30'
+        (first / 'release.json').write_text(json.dumps(state))
+        with self.assertRaises(ValueError):
+            self.week(1, first)
+        self.assertEqual(list(self.root.iterdir()), [first])
 
     def test_prior_full_size(self):
         """Do not build on transfer metadata that disagrees with its ZIP."""
