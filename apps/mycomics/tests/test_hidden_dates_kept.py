@@ -164,3 +164,20 @@ def test_shown_acquisition_date_can_still_be_emptied(client, item):
     item.refresh_from_db()
     assert not str(item.acquisition_date or '')
     assert str(item.sell_date) == DATES['sell_date']
+
+
+@pytest.mark.parametrize('hidden', ['acquisition_date', 'sell_date'])
+def test_shown_date_changes_while_other_is_hidden(client, item, hidden):
+    """
+    With one date field of the collection off, the owner changes the date
+    of the shown field: the new date is saved and the hidden date stays.
+    """
+    Collection.objects.filter(pk=1).update(**{SETTINGS[hidden]: False})
+    shown, = set(DATES) - {hidden}
+    data = _rendered_form(client, item)
+    assert '%s-date' % hidden not in data
+    data['%s-date' % shown] = '2026-12-15'
+    _submit(client, item, data)
+    item.refresh_from_db()
+    assert str(getattr(item, shown)) == '2026-12-15'
+    assert str(getattr(item, hidden)) == DATES[hidden]
