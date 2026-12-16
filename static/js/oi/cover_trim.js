@@ -242,7 +242,8 @@
    * normals whose outer end lies on the desk, desk(x, y), vote while at
    * least NORMALS / 10 do; with fewer, as when no normal of a side reaches
    * the desk, all vote. Near a tilted end of a-b the others lie inside the
-   * cover and would vote for a printed line.
+   * cover and would vote for a printed line. The line runs from a to b,
+   * so that its normal [-dy, dx] points into the cover, as turns needs.
    */
   function refineSide(image, a, b, reach, desk) {
     const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
@@ -256,7 +257,9 @@
       (outer ? points : others).push([x + s * normal[0], y + s * normal[1]]);
     }
     if (points.length < NORMALS / 10) points.push(...others);
-    return trimmedLine(points);
+    const line = trimmedLine(points);
+    const back = line.dx * (b[0] - a[0]) + line.dy * (b[1] - a[1]) < 0;
+    return back ? {...line, dx: -line.dx, dy: -line.dy} : line;
   }
 
   /**
@@ -333,7 +336,10 @@
    * block stands out of the cover's plane, so the outline turns at the
    * cover's corner; a band printed on the cover runs straight on with the
    * side, or bows with it far less. Both spans stay short of d, so a steep
-   * turn still lies within the reach of edge.
+   * turn still lies within the reach of edge. The normal [-dy, dx] of a
+   * line of refineSide points into the cover, so that edge takes its desk
+   * samples outside it; looked at from inside, a logo in the band would be
+   * taken for the outline turning.
    */
   function turns(image, line, c, d, factor) {
     const w = Math.hypot(d[0] - c[0], d[1] - c[1]), reach = Math.ceil(w) + 4;
