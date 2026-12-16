@@ -429,6 +429,64 @@ test('detect: a pale frame printed on every side of the cover stays',
   assert.ok(error <= 2, `corners ${error.toFixed(1)} px off`);
 });
 
+/**
+ * A 600 x 800 cover turned -20 degrees on a 1300 x 1400 desk of colour
+ * desk; paint(p, q) -> colour or false paints in the cover's own frame,
+ * p and q from its centre, x along its top side.
+ */
+function framed(desk, paint) {
+  const t = -20 * Math.PI / 180, [c, s] = [Math.cos(t), Math.sin(t)];
+  const turn = ([x, y]) => [650 + x * c - y * s, 700 + x * s + y * c];
+  const quad = [[-300, -400], [300, -400], [300, 400], [-300, 400]]
+    .map(turn);
+  const picture = scene(1300, 1400, quad, () => desk, (x, y) =>
+    paint((x - 650) * c + (y - 700) * s, -(x - 650) * s + (y - 700) * c));
+  return {quad, picture};
+}
+
+// Proves a page block with the lines between its pages is left out, as on
+// a phone photo of a thick album: in every 6 px of the block, 2 px of a
+// line darker than the desk and 1 px darker still, on a light and on a
+// dark desk, its top edge dropping outward or rising.
+for (const [desk, paper, drop] of [
+  [[200, 198, 190], [246, 245, 240], -15],
+  [[120, 118, 112], [236, 228, 214], 30]]) {
+  test(`detect: a page block with lines between its pages, desk ${desk}, ` +
+       `is left out`, async () => {
+    const mean = (desk[0] + desk[1] + desk[2]) / 3;
+    const {quad, picture} = framed(desk, (p, q) => {
+      if (p < 300 || p > 360 || q > 410 ||
+          q < -400 + drop * (p - 300) / 60) {
+        return false;
+      }
+      const d = (p - 300) % 6;
+      return d < 2 ? desk.map((n) => n * 0.75) :
+        d >= 3 && d < 4 ? [0.3 * mean, 0.3 * mean, 0.3 * mean] : paper;
+    });
+    const result = await T.detect(picture);
+    assert.ok(result.found, 'found');
+    const depth = cutDepth(result.corners, quad);
+    assert.ok(depth <= 1, `cover cut by ${depth.toFixed(1)} px`);
+    const error = cornerError(result.corners, quad);
+    assert.ok(error <= 3, `corners ${error.toFixed(1)} px off`);
+  });
+}
+
+// Proves bands printed along two sides of a cover on a dark desk stay the
+// cover's: one dark grey, darker than the desk, one warm, far from grey.
+test('detect: bands printed along two sides on a dark desk stay',
+     async () => {
+  const {quad, picture} = framed([90, 88, 84], (p, q) =>
+    Math.abs(p) <= 300 && Math.abs(q) <= 400 &&
+      (q > 330 ? [35, 35, 38] : p < -230 && [150, 110, 80]));
+  const result = await T.detect(picture);
+  assert.ok(result.found, 'found');
+  const depth = cutDepth(result.corners, quad);
+  assert.ok(depth <= 1, `cover cut by ${depth.toFixed(1)} px`);
+  const error = cornerError(result.corners, quad);
+  assert.ok(error <= 2, `corners ${error.toFixed(1)} px off`);
+});
+
 // Proves a side with no normal reaching the desk still gets its edge: a
 // dark object lying close beside it keeps the gap, the cover is not cut.
 test('detect: a dark object close beside a side keeps the gap, not the ' +
