@@ -709,19 +709,24 @@ def report(parsed):
     """What the check shows: counts and the entries with findings, at
     most MAX_ENTRIES, the errors kept before the warnings, in the order
     of the text."""
-    entries = []
+    placed = []
     for found in parsed.general:
-        entries.append({'number': None, 'level': WARNING, 'read_as': None,
-                        'text': _short(parsed.text[found.start:found.end]),
-                        'lines': _lines([found], 0, 0)})
+        placed.append((found.start, {
+          'number': None, 'level': WARNING, 'read_as': None,
+          'text': _short(parsed.text[found.start:found.end]),
+          'lines': _lines([found], 0, 0)}))
     for item in parsed.units:
         if not item.diagnostics:
             continue
-        entries.append({
+        placed.append((item.start, {
           'number': item.number, 'level': item.level,
           'text': _short(parsed.text[item.start:item.end]),
           'lines': _lines(item.diagnostics, item.start, item.end),
-          'read_as': read_as(item) if item.node else None})
+          'read_as': read_as(item) if item.node else None}))
+    # A general finding, as a heading at the end with no item after it,
+    # goes where it is in the text, not before all the items.
+    placed.sort(key=lambda pair: pair[0])
+    entries = [entry for _, entry in placed]
     shown = sorted(range(len(entries)),
                    key=lambda index: entries[index]['level'] != ERROR)
     shown = sorted(shown[:MAX_ENTRIES])
