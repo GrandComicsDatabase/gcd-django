@@ -1,3 +1,5 @@
+import re
+
 import pytest
 
 from django.db import connection
@@ -150,3 +152,38 @@ def test_reprints_escape_series_names_and_issue_numbers(client):
     assert '1&lt;i&gt;' in content
     assert 'Jerry <b>' not in content
     assert '1<i>' not in content
+
+
+def _query_shapes(queries):
+    """The SQL of the queries with every number written as N."""
+    return [re.sub(r'\d+', 'N', query['sql'])
+            for query in queries.captured_queries]
+
+
+@pytest.mark.django_db
+def test_reprints_queries_do_not_grow_with_the_reprinted_issues(client):
+    """
+    An issue that reprints from 30 issues needs the same queries as one
+    that reprints from one issue, numbers aside: no query lists the
+    reprinted issues, so the page of a series that reprints thousands of
+    issues sends no statement thousands of ids long.
+    """
+    origin = _series('Origin Series', 30)
+    one, many = _series('One Series', 1), _series('Many Series', 1)
+    Reprint.objects.create(origin_issue=_issue(origin, 1),
+                           target_issue=_issue(one, 1))
+    Reprint.objects.bulk_create(
+      Reprint(origin_issue=_issue(origin, number),
+              target_issue=_issue(many, 1))
+      for number in range(1, 31))
+    _reprints_page(client, one)
+
+    with CaptureQueriesContext(connection) as one_queries:
+        _reprints_page(client, one)
+    with CaptureQueriesContext(connection) as many_queries:
+        response = _reprints_page(client, many)
+
+    assert response.status_code == 200
+    assert list(response.context['table'].as_values())[1][1].count('#') \
+        == 30
+    assert _query_shapes(many_queries) == _query_shapes(one_queries)
