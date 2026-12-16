@@ -208,8 +208,8 @@ def test_move_cover_refuses_no_difference_variant(
 @pytest.mark.django_db
 def test_upload_accepts_lossless_png(client, any_indexer, any_added_issue,
                                      media_root):
-    """A cover trimmed with Quality Lossless (the default of the decision
-    of 2026-12-12) is a PNG with alpha, as a canvas encodes it: the upload
+    """A cover trimmed with Quality Lossless (the default, which loses no
+    detail) is a PNG with alpha, as a canvas encodes it: the upload
     takes it, keeps it as PNG and makes the JPEG thumbnails from it."""
     scan = io.BytesIO()
     pyImage.new('RGBA', (600, 900), (200, 30, 40, 255)).save(scan, 'PNG')

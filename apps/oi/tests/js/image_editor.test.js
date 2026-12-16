@@ -90,7 +90,10 @@ function element(fields) {
   return node;
 }
 
-/** A canvas that draws from the decoded picture as the browser would. */
+/**
+ * A canvas that draws from the decoded picture as the browser would; its
+ * context keeps, as drawn, the last image put on it.
+ */
 function canvas() {
   let source = null;
   let box = null;
@@ -111,7 +114,9 @@ function canvas() {
     },
     createImageData: (w, h) =>
       ({width: w, height: h, data: new Uint8ClampedArray(w * h * 4)}),
-    putImageData() {},
+    putImageData(data) {
+      context.drawn = data;
+    },
   };
   node.getContext = () => context;
   node.toBlob = function (done, type, quality) {
@@ -181,9 +186,10 @@ function storage(items) {
  * browser's focusing steps: showModal focuses Trim (autofocus) if it can
  * take focus, else the first element that can, in the template's order;
  * close puts the focus back where it was. stored: the items of the
- * localStorage when the page loads.
+ * localStorage when the page loads; lacking: the names, of showModal and
+ * PointerEvent, that the browser does not have.
  */
-function coverPage(stored) {
+function coverPage(stored, lacking = []) {
   pageErrors.length = 0;
   encoded.length = 0;
   document.activeElement = null;
@@ -194,21 +200,22 @@ function coverPage(stored) {
     querySelector: (s) => ({'[data-upload=quality]': quality,
                             '[data-upload=trim]': trim})[s],
   });
-  settings.classList.add('hidden');
   const scanInput = element({files: []});
+  // The Image Output group, Quality and Trim Edges, is in the Trim the
+  // cover dialog beside the image it acts on, not in the card.
   const card = element({
-    querySelector: (s) => ({'input[type=file]': scanInput,
-                            '[data-upload=settings]': settings,
-                            '[data-upload=quality]': quality,
-                            '[data-upload=trim]': trim})[s],
+    querySelector: (s) => ({'input[type=file]': scanInput})[s] || null,
   });
+  // The line under the image and the button's names, as the card has them.
   const hint = element();
+  hint.classList.add('hidden');
   const button = element({
-    title: 'Open',
+    title: 'Open at full size',
     closest: () => card,
     querySelector: () => hint,
   });
-  button.dataset.editorTitle = 'Trim or rotate the image';
+  button.setAttribute('aria-label', 'Open the image at full size');
+  button.dataset.editorTitle = 'Trim or Rotate the Image';
   document.querySelector = (s) =>
     (s === '[data-editor-title]' ? button : null);
 
@@ -239,6 +246,9 @@ function coverPage(stored) {
   const dialog = element({
     open: false,
     querySelectorAll: (s) => parts[/data-editor="(\w+)"/.exec(s)[1]],
+    querySelector: (s) => ({'[data-upload=settings]': settings,
+                            '[data-upload=quality]': quality,
+                            '[data-upload=trim]': trim})[s] || null,
   });
   dialog.dataset.shown = 'flex';
   let opener = null;
@@ -266,10 +276,17 @@ function coverPage(stored) {
       }
     }
   };
-  setupUploadSettings(settings);
+  if (lacking.includes('showModal')) {
+    delete dialog.showModal;
+  }
+  const pointer = window.PointerEvent;
+  if (lacking.includes('PointerEvent')) {
+    delete window.PointerEvent;
+  }
   setupImageEditor(dialog);
-  const page = {card, scanInput, quality, trim, settings, dialog,
-                part: (name) => parts[name][0]};
+  window.PointerEvent = pointer;
+  const page = {card, scanInput, quality, trim, settings, dialog, hint,
+                button, part: (name) => parts[name][0]};
   return page;
 }
 
@@ -317,7 +334,7 @@ async function clickTrim(page) {
 // Proves the editor opens on a second file after Trim on a first one
 // with no page error. Trim leaves its button disabled; on the next
 // showModal the browser then focuses a corner handle, whose focus
-// listener ran before the second file's corners were found (S743 F5).
+// listener ran before the second file's corners were found.
 test('editor: a second file after Trim opens with no page error',
      async () => {
        const page = coverPage();
@@ -332,8 +349,8 @@ test('editor: a second file after Trim opens with no page error',
        assert.deepStrictEqual(pageErrors.map(String), []);
      });
 
-// The Image Output group (decision of 2026-12-12): what Quality and Trim
-// Edges make of the file Trim puts in the card (S743 F1).
+// The Image Output group: what Quality and Trim Edges make of the file
+// Trim puts in the card.
 
 /** The file now in the card's input: name, type and the same object. */
 function chosenFile(page) {
@@ -341,12 +358,10 @@ function chosenFile(page) {
   return {name: now.name, type: now.type, file: now};
 }
 
-// Proves the group is shown once the editor is wired, with the
-// remembered choice in its fields, and that a new choice is kept, Trim
-// Edges as it is read.
-test('settings: shown, filled from storage, every change kept', () => {
+// Proves the group has the remembered choice in its fields once the
+// editor is wired, and that a new choice is kept, Trim Edges as it is read.
+test('settings: filled from storage, every change kept', () => {
   const page = coverPage({'gcd.cover.quality': '80', 'gcd.cover.trim': '3'});
-  assert.strictEqual(page.settings.classList.contains('hidden'), false);
   assert.deepStrictEqual([page.quality.value, String(page.trim.value)],
                          ['80', '3']);
   const kept = window.localStorage.map;
@@ -453,6 +468,25 @@ test('editor: a Trim Edges larger than the cover disables Trim',
        assert.deepStrictEqual(pageErrors, []);
      });
 
+// Proves Trim Edges changed in the open dialog redraws the Result pane
+// at once: 2 x 32 is the 64 px width, then 20 px a side gives 24 x 40
+// at half size (devicePixelRatio 2).
+test('editor: Trim Edges changed in the dialog redraws the Result',
+     async () => {
+       const page = coverPage();
+       choose(page, file('cover.png', image(64, 80, art)));
+       await openEditor(page);
+       setField(page.trim, '32');
+       assert.strictEqual(page.part('apply').disabled, true);
+       assert.strictEqual(page.part('result').classList.contains('hidden'),
+                          true);
+       setField(page.trim, '20');
+       const result = page.part('result');
+       assert.strictEqual(page.part('apply').disabled, false);
+       assert.deepStrictEqual([result.width, result.height], [12, 20]);
+       assert.deepStrictEqual(pageErrors, []);
+     });
+
 // Proves Trim does nothing while a corner is dragged, as from the
 // keyboard during the drag: Result still shows the corners before the
 // drag, so the file would differ from it. Once the drag ends, Trim works.
@@ -480,6 +514,41 @@ test('editor: Trim during a corner drag keeps the file', async () => {
   assert.strictEqual(encoded.length, 1);
   assert.deepStrictEqual(pageErrors, []);
 });
+
+// Proves a corner clicked with the mouse then moves with the arrow keys,
+// with no Tab first, and the loupe shows while it moves, so the corner can
+// be centred in it; the dialog's hint says so.
+test('editor: a clicked corner moves with the arrows, loupe shown',
+     async () => {
+       const page = coverPage();
+       choose(page, file('cover.png', image(64, 80, art)));
+       await openEditor(page);
+       assert.match(page.part('status').textContent, /arrow keys/);
+       const handles = page.dialog.querySelectorAll('[data-editor="handle"]');
+       const handle = handles[2];
+       handle.setPointerCapture = () => {};
+       const at = [Number(handle.getAttribute('cx')),
+                   Number(handle.getAttribute('cy'))];
+       const pointer = (type) => Object.assign(
+         new Event(type, {cancelable: true}),
+         {pointerId: 1, clientX: at[0], clientY: at[1]});
+       handle.dispatchEvent(pointer('pointerdown'));
+       handle.dispatchEvent(pointer('pointerup'));
+       const loupe = page.part('loupe');
+       loupe.classList.add('hidden');
+
+       handle.dispatchEvent(Object.assign(
+         new Event('keydown', {cancelable: true}), {key: 'ArrowLeft'}));
+       handle.dispatchEvent(Object.assign(
+         new Event('keydown', {cancelable: true}),
+         {key: 'ArrowUp', shiftKey: true}));
+
+       assert.strictEqual(document.activeElement, handle);
+       assert.strictEqual(Number(handle.getAttribute('cx')), at[0] - 1);
+       assert.strictEqual(Number(handle.getAttribute('cy')), at[1] - 10);
+       assert.strictEqual(loupe.classList.contains('hidden'), false);
+       assert.deepStrictEqual(pageErrors, []);
+     });
 
 /**
  * The upload card as the page wires it on load, by setupImageUpload:
@@ -513,7 +582,8 @@ function uploadCard(stored) {
     querySelector: (s) => parts[s] || null,
   });
   setupImageUpload(card);
-  return {card, quality, trim};
+  return {card, quality, trim, scanInput: parts['input[type=file]'],
+          open: parts['[data-upload=open]']};
 }
 
 // Proves the page's own wiring of the card fills Quality and Trim Edges
@@ -530,3 +600,332 @@ test('card: wiring the upload card fills and keeps the output settings',
                           '95');
        assert.deepStrictEqual(pageErrors, []);
      });
+
+/** A file of the user of type, decoded by the browser as picture. */
+function typed(name, type, picture, content = 'scan') {
+  const chosen = new File([content], name, {type});
+  pictures.set(chosen, picture);
+  return chosen;
+}
+
+/** Clicks the card's preview button; true when a new tab would open. */
+function clickPreview(page) {
+  return page.card.dispatchEvent(
+    new Event('imageupload:open', {cancelable: true}));
+}
+
+// Proves the line under the image and the button's tooltip and name say
+// what a click does: the editor for the formats it reads (a PNG), the
+// image at full size for the others (a GIF), whose click opens no editor.
+test('editor: the button names the editor only for the formats it reads',
+     async () => {
+       const page = coverPage();
+       choose(page, file('cover.png', image(64, 80, art)));
+       assert.deepStrictEqual(
+         [page.hint.classList.contains('hidden'),
+          page.hint.classList.contains('block'), page.button.title,
+          page.button.getAttribute('aria-label')],
+         [false, true, 'Trim or Rotate the Image',
+          'Trim or Rotate the Image']);
+       assert.strictEqual(clickPreview(page), false, 'a new tab opens');
+       assert.strictEqual(page.dialog.open, true);
+       await until(() => /Drag the corners/.test(
+         page.part('status').textContent), 'the editor ready');
+       page.part('exit').dispatchEvent(new Event('click'));
+
+       choose(page, typed('cover.gif', 'image/gif', image(64, 80, art)));
+       assert.deepStrictEqual(
+         [page.hint.classList.contains('hidden'),
+          page.hint.classList.contains('block'), page.button.title,
+          page.button.getAttribute('aria-label')],
+         [true, false, 'Open at full size', 'Open the image at full size']);
+       assert.strictEqual(clickPreview(page), true, 'the new tab opens');
+       assert.strictEqual(page.dialog.open, false);
+       assert.deepStrictEqual(pageErrors, []);
+     });
+
+// Proves a browser without the modal dialog or without pointer events
+// keeps the page as it is: the button still opens the image at full size
+// in a new tab and no editor opens, for a PNG as for any other format.
+for (const lacking of ['showModal', 'PointerEvent']) {
+  test(`editor: a browser without ${lacking} opens the image in a new tab`,
+       async () => {
+         const page = coverPage(undefined, [lacking]);
+         choose(page, file('cover.png', image(64, 80, art)));
+         assert.deepStrictEqual(
+           [page.hint.classList.contains('hidden'), page.button.title],
+           [true, 'Open at full size']);
+         assert.strictEqual(clickPreview(page), true, 'the new tab opens');
+         assert.strictEqual(page.dialog.open, false);
+         assert.deepStrictEqual(pageErrors, []);
+       });
+}
+
+/** The [r, g, b] of the Result pane at (x, y). */
+function shown(page, x, y) {
+  const drawn = page.part('result').getContext('2d').drawn;
+  const at = (y * drawn.width + x) * 4;
+  return [...drawn.data.subarray(at, at + 3)];
+}
+
+/** Whether colour is the red of the marked corner. */
+const red = (colour) => colour[0] > 200 && colour[1] < 60 && colour[2] < 60;
+
+// Proves Rotate Left turns the result a quarter counterclockwise and
+// Rotate Right a quarter clockwise, shown at once in the Result pane: the
+// scan's red top left corner goes to the bottom left, then back, then to
+// the top right; the 64 x 80 portrait shows as 40 x 32 when turned (half
+// size, devicePixelRatio 2).
+test('editor: Rotate Left and Right turn the Result a quarter each way',
+     async () => {
+       const page = coverPage();
+       choose(page, file('cover.png', image(64, 80, (x, y) =>
+         x < 16 && y < 16 ? [255, 0, 0] : art(x, y))));
+       await openEditor(page);
+       const result = page.part('result');
+       const rotate = (name) =>
+         page.part(name).dispatchEvent(new Event('click'));
+       /** Where the red corner shows: [top left, top right, bottom left]. */
+       const red3 = () => [shown(page, 2, 2),
+                           shown(page, result.width - 3, 2),
+                           shown(page, 2, result.height - 3)].map(red);
+       assert.deepStrictEqual([result.width, result.height, red3()],
+                              [32, 40, [true, false, false]]);
+       rotate('left');
+       assert.deepStrictEqual([result.width, result.height, red3()],
+                              [40, 32, [false, false, true]]);
+       rotate('right');
+       assert.deepStrictEqual([result.width, result.height, red3()],
+                              [32, 40, [true, false, false]]);
+       rotate('right');
+       assert.deepStrictEqual([result.width, result.height, red3()],
+                              [40, 32, [false, true, false]]);
+       assert.deepStrictEqual(pageErrors, []);
+     });
+
+// Proves Trim Edges typed in the open dialog redraws the Result pane at
+// each key, before the field is left: 64 x 80 shows as 32 x 40, then
+// with 20 px a side as 12 x 20 (half size, devicePixelRatio 2).
+test('editor: Trim Edges redraws the Result while it is typed', async () => {
+  const page = coverPage();
+  choose(page, file('cover.png', image(64, 80, art)));
+  await openEditor(page);
+  const result = page.part('result');
+  assert.deepStrictEqual([result.width, result.height], [32, 40]);
+  page.trim.value = '20';
+  page.trim.dispatchEvent(new Event('input'));
+  assert.deepStrictEqual([result.width, result.height], [12, 20]);
+  assert.deepStrictEqual(pageErrors, []);
+});
+
+/** Drags handle by the pointer to (x, y) of the image. */
+function drag(handle, x, y) {
+  handle.setPointerCapture = () => {};
+  const pointer = (type, at) => Object.assign(
+    new Event(type, {cancelable: true}),
+    {pointerId: 1, clientX: at[0], clientY: at[1]});
+  const from = [Number(handle.getAttribute('cx')),
+                Number(handle.getAttribute('cy'))];
+  handle.dispatchEvent(pointer('pointerdown', from));
+  handle.dispatchEvent(pointer('pointermove', [x, y]));
+  handle.dispatchEvent(pointer('pointerup', [x, y]));
+}
+
+/** The [cx, cy] of handle, as drawn. */
+function centre(handle) {
+  return [Number(handle.getAttribute('cx')),
+          Number(handle.getAttribute('cy'))];
+}
+
+// Proves a corner dragged off the image stops at its edge, and a corner
+// dragged past the diagonal, which would fold the cover, stays where it
+// was: a flat cover has no such shape.
+test('editor: a corner stays on the image and the shape stays convex',
+     async () => {
+       const page = coverPage();
+       choose(page, file('cover.png', image(64, 80, art)));
+       await openEditor(page);
+       const handles = page.dialog.querySelectorAll('[data-editor="handle"]');
+       drag(handles[2], 90, 50);
+       assert.deepStrictEqual(centre(handles[2]), [64, 50]);
+       drag(handles[0], -20, 10);
+       assert.deepStrictEqual(centre(handles[0]), [0, 10]);
+       drag(handles[0], 60, 60);
+       assert.deepStrictEqual(centre(handles[0]), [0, 10]);
+       assert.deepStrictEqual(pageErrors, []);
+     });
+
+// Proves a corner dragged past the top or the bottom of the image stops
+// at that edge, as it does at the sides.
+test('editor: a corner dragged above or below the image stops at its edge',
+     async () => {
+       const page = coverPage();
+       choose(page, file('cover.png', image(64, 80, art)));
+       await openEditor(page);
+       const handles = page.dialog.querySelectorAll('[data-editor="handle"]');
+       drag(handles[0], 5, -15);
+       assert.deepStrictEqual(centre(handles[0]), [5, 0]);
+       drag(handles[3], 10, 95);
+       assert.deepStrictEqual(centre(handles[3]), [10, 80]);
+       assert.deepStrictEqual(pageErrors, []);
+     });
+
+// Proves a corner dragged into the cover, which would dent its outline,
+// stays where it was: a flat cover has four corners that all point out.
+test('editor: a corner dragged in to dent the cover stays', async () => {
+  const page = coverPage();
+  choose(page, file('cover.png', image(64, 80, art)));
+  await openEditor(page);
+  const handles = page.dialog.querySelectorAll('[data-editor="handle"]');
+  drag(handles[0], 40, 50);
+  assert.deepStrictEqual(centre(handles[0]), [0, 0]);
+  drag(handles[0], 10, 5);
+  assert.deepStrictEqual(centre(handles[0]), [10, 5]);
+  assert.deepStrictEqual(pageErrors, []);
+});
+
+// Proves the loupe shows only while its corner has the focus: a click on
+// another control hides it.
+test('editor: the loupe hides when its corner loses the focus', async () => {
+  const page = coverPage();
+  choose(page, file('cover.png', image(64, 80, art)));
+  await openEditor(page);
+  const handle = page.part('handle');
+  handle.focus();
+  const loupe = page.part('loupe');
+  assert.strictEqual(loupe.classList.contains('hidden'), false);
+  page.part('exit').focus();
+  assert.strictEqual(loupe.classList.contains('hidden'), true);
+  assert.deepStrictEqual(pageErrors, []);
+});
+
+// Proves the editor opens again on the scan the user chose, not on the
+// file Trim put in the card, and that Trim with nothing left to do (the
+// whole frame, no turn, Trim Edges 0) puts that scan back, not encoded.
+test('editor: after Trim it opens on the scan, which it can put back',
+     async () => {
+       const page = coverPage();
+       const scan = file('cover.png', image(64, 80, art));
+       setField(page.trim, '5');
+       choose(page, scan);
+       await openEditor(page);
+       await clickTrim(page);
+       assert.notStrictEqual(chosenFile(page).file, scan);
+
+       setField(page.trim, '0');
+       await openEditor(page);
+       const picture = page.part('image');
+       assert.deepStrictEqual([picture.getAttribute('width'),
+                               picture.getAttribute('height')],
+                              ['64', '80']);
+       await clickTrim(page);
+       assert.strictEqual(chosenFile(page).file, scan);
+       assert.strictEqual(encoded.length, 1);
+       assert.deepStrictEqual(pageErrors, []);
+     });
+
+// Proves Exit gives the decoded image up: the stage and the Result pane
+// let go of it, so that a closed editor holds no copy of a large scan.
+test('editor: Exit frees the decoded image', async () => {
+  const page = coverPage();
+  choose(page, file('cover.png', image(64, 80, art)));
+  await openEditor(page);
+  const picture = page.part('image');
+  assert.notStrictEqual(picture.getAttribute('href'), null);
+  page.part('exit').dispatchEvent(new Event('click'));
+  assert.strictEqual(picture.getAttribute('href'), null);
+  assert.strictEqual(page.part('result').width, 0);
+  assert.deepStrictEqual(pageErrors, []);
+});
+
+// Proves another file with the same name, as one picked from another
+// folder, is a new scan: the editor opens on it.
+test('editor: another file of the same name is a new scan', async () => {
+  const page = coverPage();
+  choose(page, file('cover.png', image(64, 80, art)));
+  await openEditor(page);
+  page.part('exit').dispatchEvent(new Event('click'));
+  choose(page, typed('cover.png', 'image/png', image(48, 60, art),
+                     'another scan'));
+  await openEditor(page);
+  assert.strictEqual(page.part('image').getAttribute('width'), '48');
+  assert.deepStrictEqual(pageErrors, []);
+});
+
+// Proves the corners stay as Trim read them while it trims: an arrow key
+// then moves nothing, so the cage shows what is uploaded.
+test('editor: a corner does not move while Trim works', async () => {
+  const page = coverPage();
+  setField(page.trim, '1');
+  choose(page, file('cover.png', image(64, 80, art)));
+  await openEditor(page);
+  const handle = page.dialog.querySelectorAll('[data-editor="handle"]')[2];
+  page.part('apply').dispatchEvent(new Event('click'));
+  handle.dispatchEvent(Object.assign(
+    new Event('keydown', {cancelable: true}), {key: 'ArrowLeft'}));
+  assert.deepStrictEqual(centre(handle), [64, 80]);
+  await until(() => !page.dialog.open, 'the dialog closed');
+  assert.deepStrictEqual(encoded.map((e) => [e.width, e.height]),
+                         [[62, 78]]);
+  assert.deepStrictEqual(pageErrors, []);
+});
+
+// Proves a browser that refuses the storage (storage disabled) leaves
+// Quality and Trim Edges as the page has them, says so in the console,
+// and the fields still work.
+test('settings: a storage the browser refuses is said and skipped', () => {
+  const page = coverPage();
+  const fields = page.settings;
+  const quality = element({value: 'lossless'});
+  const trim = element({value: '0'});
+  fields.querySelector = (s) => ({'[data-upload=quality]': quality,
+                                  '[data-upload=trim]': trim})[s];
+  const saved = console.warn;
+  const seen = [];
+  console.warn = (...args) => seen.push(args);
+  Object.defineProperty(window, 'localStorage', {
+    configurable: true,
+    get() {
+      throw new Error('storage disabled');
+    },
+  });
+  try {
+    setupUploadSettings(fields);
+    setField(trim, '7.4');
+  } finally {
+    console.warn = saved;
+    delete window.localStorage;
+    window.localStorage = null;
+  }
+  assert.strictEqual(seen.length, 1);
+  assert.deepStrictEqual([quality.value, String(trim.value)],
+                         ['lossless', '7']);
+  assert.deepStrictEqual(pageErrors, []);
+});
+
+// Proves the card's preview button opens the image at full size in a new
+// tab, unless a listener of imageupload:open takes the click, as the
+// editor does for the formats it reads.
+test('card: the preview opens a new tab unless a listener takes it', () => {
+  const page = uploadCard();
+  const opened = [];
+  window.open = (...args) => opened.push(args);
+  try {
+    page.scanInput.files = [new File(['scan'], 'cover.png',
+                                     {type: 'image/png'})];
+    page.scanInput.dispatchEvent(new Event('change'));
+    page.open.dispatchEvent(new Event('click'));
+    assert.strictEqual(opened.length, 1);
+    assert.match(opened[0][0], /^blob:/);
+    assert.strictEqual(opened[0][1], '_blank');
+
+    page.card.addEventListener('imageupload:open', (event) => {
+      event.preventDefault();
+    });
+    page.open.dispatchEvent(new Event('click'));
+    assert.strictEqual(opened.length, 1);
+  } finally {
+    delete window.open;
+  }
+  assert.deepStrictEqual(pageErrors, []);
+});

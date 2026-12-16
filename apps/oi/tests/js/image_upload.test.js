@@ -1,6 +1,7 @@
-// Tests of the output settings of static/js/oi/image_upload.js, from the
-// decision of 2026-12-12 (quality and trim chosen by the user, defaults
-// Lossless and 0 px, remembered in the browser):
+// Tests of the output settings of static/js/oi/image_upload.js: Quality
+// and Trim Edges chosen by the user and remembered in the browser, with
+// defaults Lossless and 0 px, so that the upload loses and cuts nothing
+// unless asked:
 // node --test apps/oi/tests/js/image_upload.test.js
 'use strict';
 const test = require('node:test');
@@ -147,6 +148,23 @@ test('readSettings: a stored trim above 100 is removed', () => {
   assert.deepStrictEqual(settings, {quality: 'lossless', trim: 0});
   assert.strictEqual(store.map.has(TRIM), false);
   assert.ok(seen.length >= 1, 'console.warn');
+});
+
+// Proves the stored Trim Edges is whole pixels written as the field
+// writes them: a fraction, a sign or a unit is removed with a warning.
+test('readSettings: a stored trim that is not whole pixels is removed',
+     () => {
+  const readSettings = exported('readSettings');
+  for (const text of ['1.5', '-3', '+3', '3px', ' 3']) {
+    const store = storage({[TRIM]: text});
+    let settings;
+    const seen = warnings(() => {
+      settings = readSettings(store);
+    });
+    assert.deepStrictEqual(settings, {quality: 'lossless', trim: 0}, text);
+    assert.strictEqual(store.map.has(TRIM), false, text);
+    assert.ok(seen.length >= 1, `console.warn for ${text}`);
+  }
 });
 
 /** A card whose Image Output fields hold quality and trim. */
