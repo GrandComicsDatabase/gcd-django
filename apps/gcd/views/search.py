@@ -399,12 +399,8 @@ def generic_by_name(request, name, q_obj, sort,
 
         display_name = class_.__name__
         base_name = display_name.lower()
-        item_name = display_name.lower()
+        item_name = class_._meta.verbose_name
 
-        if class_ is ReceivedAward:
-            item_name = 'received award'
-        else:
-            heading = '%s Search Results' % display_name
         # query_string for the link to the advanced search
         query_val['target'] = base_name
         query_val[base_name] = name
