@@ -1,19 +1,24 @@
 // Photo of the cover with the device's camera, on the cover upload page
 // (templates/oi/bits/cover_camera.html): the button opens the camera's live
 // view in a modal; the photo taken goes into the file field as a file the
-// user chose, so the upload card shows and sends it as such.
+// user chose, so the upload card shows and sends it as such. The photo is
+// encoded as the Quality of the card's Image Output group says when Use
+// Photo is pressed (uploadSettings of static/js/oi/image_upload.js); Trim
+// Edges is left to the image editor, since the frame is a whole photo.
 
 /**
  * Puts the photo in the file field, as if the user had chosen it, and tells
  * the scripts of the page that the field changed.
  * @param {HTMLInputElement} input the file field
- * @param {Blob} blob the photo, a JPEG
+ * @param {Blob} blob the photo
+ * @param {{type: string, extension: string}} output how it was encoded,
+ *     from uploadSettings
  */
-function handOverPhoto(input, blob) {
+function handOverPhoto(input, blob, output) {
   'use strict';
   const transfer = new DataTransfer();
-  transfer.items.add(new File([blob], 'cover-photo.jpg',
-                              {type: 'image/jpeg', lastModified: Date.now()}));
+  transfer.items.add(new File([blob], 'cover-photo' + output.extension,
+                              {type: output.type, lastModified: Date.now()}));
   input.files = transfer.files;
   input.dispatchEvent(new Event('change', {bubbles: true}));
 }
@@ -27,8 +32,12 @@ function setupCoverCamera(button) {
   const input = document.getElementById(button.dataset.cameraFor);
   const template = document.getElementById('cover_camera');
   const media = navigator.mediaDevices;
+  // The card's Image Output group, whose Quality Use Photo reads.
+  const card = input && input.closest('[data-image-upload]');
+  const settings = card && card.querySelector('[data-upload=settings]');
   if (!input || !template || !media || !media.getUserMedia ||
-      !window.DataTransfer) {
+      !window.DataTransfer || !settings ||
+      typeof uploadSettings !== 'function') {
     return;
   }
   // The open modal and its camera.
@@ -82,16 +91,18 @@ function setupCoverCamera(button) {
       step('live');
     });
     on('use', () => {
+      const output = uploadSettings(card);
       step('saving');
-      // A JPEG at about 70% quality, as the Covers FAQ of the wiki asks.
       canvas.toBlob((blob) => {
         if (modal === current && blob) {
-          handOverPhoto(input, blob);
+          handOverPhoto(input, blob, output);
           close();
         } else if (modal === current) {
+          console.error('Cover camera: the photo could not be encoded as',
+                        output.type);
           step('failed');
         }
-      }, 'image/jpeg', 0.7);
+      }, output.type, output.quality);
     });
     modal = current;
     document.body.appendChild(modal);
@@ -124,10 +135,15 @@ function setupCoverCamera(button) {
   });
   // The camera is let go when the page is left.
   window.addEventListener('pagehide', close);
-  // Shown only where the browser lists a camera; else it stays hidden.
+  // Shown only where the browser lists a camera; else it stays hidden. The
+  // Image Output group comes with it; without a camera it is left as the
+  // image editor set it.
   media.enumerateDevices().then((devices) => {
-    button.classList.toggle('hidden', !devices.some(
-      (device) => device.kind === 'videoinput'));
+    const camera = devices.some((device) => device.kind === 'videoinput');
+    button.classList.toggle('hidden', !camera);
+    if (camera) {
+      settings.classList.remove('hidden');
+    }
   }, () => button.classList.add('hidden'));
 }
 

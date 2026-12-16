@@ -1,7 +1,8 @@
 // Image upload card (templates/oi/bits/image_upload_card.html): preview of
 // the selected or dropped image, with its dimensions and, where the card
 // sets a minimum size, a warning below it. On the cover pages its Image
-// Output group (Quality, Trim Edges) says what the image editor uploads;
+// Output group (Quality, Trim Edges) says what the image editor uploads,
+// and the camera its photo's Quality (static/js/oi/cover_camera.js);
 // the choice is kept in the browser's localStorage, never sent.
 
 // The values of Quality, the default first; and the localStorage keys.
@@ -179,7 +180,8 @@ function setupImageUpload(card) {
   const minShortSide = Number(card.dataset.minShortSide);
   let scanUrl = null;
   let shownFile = null;
-  // Only on the cover pages, under BETA; the image editor shows it.
+  // Only on the cover pages, under BETA; the image editor and the camera
+  // show it.
   const settings = card.querySelector('[data-upload=settings]');
   if (settings) {
     setupUploadSettings(settings);
