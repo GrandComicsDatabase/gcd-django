@@ -32,14 +32,13 @@ function setupCoverCamera(button) {
   const input = document.getElementById(button.dataset.cameraFor);
   const template = document.getElementById('cover_camera');
   const media = navigator.mediaDevices;
-  // The card's Image Output group, whose Quality Use Photo reads.
-  const card = input && input.closest('[data-image-upload]');
-  const settings = card && card.querySelector('[data-upload=settings]');
   if (!input || !template || !media || !media.getUserMedia ||
-      !window.DataTransfer || !settings ||
-      typeof uploadSettings !== 'function') {
+      !window.DataTransfer) {
     return;
   }
+  // The card's Image Output group, whose Quality Use Photo reads.
+  const card = input.closest('[data-image-upload]');
+  const settings = card.querySelector('[data-upload=settings]');
   // The open modal and its camera.
   let modal = null;
   let stream = null;
