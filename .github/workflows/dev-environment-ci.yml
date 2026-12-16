@@ -114,6 +114,14 @@ jobs:
             fi
           done
 
+          # Only offline/synthetic tests; no Docker or public dump required.
+          catalog_tests=()
+          for test_file in apps/stats/tests/test_{catalog,sqlite,download}_*.py; do
+            if [[ -f "$test_file" ]]; then
+              catalog_tests+=("$test_file")
+            fi
+          done
+
           ./bin/dev --runtime native test -q \
             apps/gcd/tests/test_dev_environment_core.py \
             apps/gcd/tests/test_dev_environment.py \
@@ -135,6 +143,7 @@ jobs:
             apps/gcd/tests/test_story.py \
             apps/gcd/tests/test_reprint.py \
             apps/stats/tests/test_countstats.py \
+            "${catalog_tests[@]}" \
             "${series_tests[@]}"
 
       - name: Run API v2 tests when available
