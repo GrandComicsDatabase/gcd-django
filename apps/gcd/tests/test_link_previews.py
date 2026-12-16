@@ -102,18 +102,22 @@ def test_publisher_page_has_title_and_description(client, series):
 @pytest.mark.parametrize(('fields', 'sentence'), (
   ({'birth_date': Date(year='1950'),
     'birth_country': Country(code='lp', name='Testland')},
-   'Comics creator (Testland), born 1950.'),
+   'Creator (Testland), born 1950.'),
   ({'birth_date': Date(year='1950', year_uncertain=True),
     'death_date': Date(year='2010'),
     'birth_country': Country(code='lp', name='Testland'),
     'birth_country_uncertain': True},
-   'Comics creator (Testland?), born 1950?, died 2010.'),
+   'Creator (Testland?), born 1950?, died 2010.'),
   ({'birth_date': Date(year='19??', year_uncertain=True)},
-   'Comics creator, born 19??.'),
-  ({'birth_date': Date(), 'death_date': Date()}, 'Comics creator.'),
+   'Creator, born 19??.'),
+  ({'birth_date': Date(), 'death_date': Date()}, 'Creator.'),
 ), ids=('born', 'died', 'partial-year', 'nothing-known'))
 def test_creator_sentence(fields, sentence):
-    """The sentence states the country of birth and the known years."""
+    """
+    The sentence states the country of birth and the known years.
+    It does not say comics: the record has no comics flag, only a
+    series has one.
+    """
     creator = Creator(gcd_official_name='Some Creator', **fields)
 
     assert creator.meta_description() == sentence
@@ -121,14 +125,18 @@ def test_creator_sentence(fields, sentence):
 
 @pytest.mark.parametrize(('model', 'fields', 'sentence'), (
   (Character, {'year_first_published': 1939},
-   'Comics character in Testish, first published in 1939.'),
+   'Character in Testish, first published in 1939.'),
   (Character, {'year_first_published': 1939,
                'year_first_published_uncertain': True},
-   'Comics character in Testish, first published in 1939?.'),
-  (Group, {}, 'Group of comics characters in Testish.'),
+   'Character in Testish, first published in 1939?.'),
+  (Group, {}, 'Group of characters in Testish.'),
 ), ids=('character', 'uncertain-year', 'group-no-year'))
 def test_character_and_group_sentence(model, fields, sentence):
-    """The sentence states the kind, the language and the first year."""
+    """
+    The sentence states the kind, the language and the first year.
+    It does not say comics: the record has no comics flag, only a
+    series has one.
+    """
     record = model(name='Test Name', language=Language(code='lp',
                                                        name='Testish'),
                    **fields)
@@ -139,12 +147,16 @@ def test_character_and_group_sentence(model, fields, sentence):
 @pytest.mark.parametrize(('fields', 'sentence'), (
   ({'feature_type': FeatureType(id=1, name='story'),
     'year_first_published': 1950},
-   'Comics feature in Testish, first published in 1950.'),
+   'Feature in Testish, first published in 1950.'),
   ({'feature_type': FeatureType(id=2, name='letter column')},
-   'Comics feature (letter column) in Testish.'),
+   'Feature (letter column) in Testish.'),
 ), ids=('story', 'letter-column'))
 def test_feature_sentence(fields, sentence):
-    """The sentence states the type other than story, language and year."""
+    """
+    The sentence states the type other than story, language and year.
+    It does not say comics: the record has no comics flag, only a
+    series has one.
+    """
     feature = Feature(name='Test Feature',
                       language=Language(code='lp', name='Testish'), **fields)
 
@@ -187,17 +199,21 @@ def records(db):
 
 @pytest.mark.parametrize(('kind', 'title', 'sentence'), (
   ('creator', 'Cats &amp; &quot;Dogs&quot; (b. 1950)',
-   'Comics creator (Testland), born 1950.'),
+   'Creator (Testland), born 1950.'),
   ('character', 'Cats &amp; &quot;Dogs&quot; [Test] (Testish)',
-   'Comics character in Testish, first published in 1999.'),
+   'Character in Testish, first published in 1999.'),
   ('group', 'Cats &amp; &quot;Dogs&quot; (Testish)',
-   'Group of comics characters in Testish.'),
+   'Group of characters in Testish.'),
   ('feature', 'Cats &amp; &quot;Dogs&quot; (Testish)',
-   'Comics feature in Testish.'),
+   'Feature in Testish.'),
 ), ids=('creator', 'character', 'group', 'feature'))
 def test_page_has_title_and_description(client, records, kind, title,
                                         sentence):
-    """The detail page states both lines, with its names escaped."""
+    """
+    The detail page states both lines, with its names escaped.
+    It does not say comics: the record has no comics flag, only a
+    series has one.
+    """
     page = _page(client, 'show_%s' % kind, '%s_id' % kind, records[kind])
     head = ' '.join(page.split('</head>')[0].split())
 
