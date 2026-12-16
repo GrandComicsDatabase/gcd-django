@@ -373,6 +373,47 @@ test('settings: filled from storage, every change kept', () => {
   assert.deepStrictEqual(pageErrors, []);
 });
 
+// Proves two cover pages open at once keep each other's choices: a change
+// of one field stores that field only, so the other page's older value of
+// the other field does not replace the stored one.
+test('settings: a change on one of two open pages keeps the other choice',
+     () => {
+       const page = coverPage();
+       const quality = element({value: 'lossless'});
+       const trim = element({value: '0'});
+       // The second page, opened with the same storage: Lossless and 0.
+       setupUploadSettings(element({
+         querySelector: (s) => ({'[data-upload=quality]': quality,
+                                 '[data-upload=trim]': trim})[s],
+       }));
+       setField(page.quality, '80');
+       setField(trim, '3');
+       const kept = window.localStorage.map;
+       assert.strictEqual(kept.get('gcd.cover.quality'), '80');
+       assert.strictEqual(kept.get('gcd.cover.trim'), '3');
+       assert.deepStrictEqual(pageErrors, []);
+     });
+
+// The same in the other order: Trim Edges changed on the first page, then
+// Quality on the second, which still shows the older Trim Edges 0.
+test('settings: Quality changed after Trim Edges on another page keeps both',
+     () => {
+       const page = coverPage();
+       const quality = element({value: 'lossless'});
+       const trim = element({value: '0'});
+       // The second page, opened with the same storage: Lossless and 0.
+       setupUploadSettings(element({
+         querySelector: (s) => ({'[data-upload=quality]': quality,
+                                 '[data-upload=trim]': trim})[s],
+       }));
+       setField(page.trim, '3');
+       setField(quality, '80');
+       const kept = window.localStorage.map;
+       assert.strictEqual(kept.get('gcd.cover.quality'), '80');
+       assert.strictEqual(kept.get('gcd.cover.trim'), '3');
+       assert.deepStrictEqual(pageErrors, []);
+     });
+
 /** A key pressed in field; true when the browser's default runs. */
 function press(field, key) {
   return field.dispatchEvent(

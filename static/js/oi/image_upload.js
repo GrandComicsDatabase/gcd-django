@@ -75,13 +75,16 @@ function readSettings(storage) {
 /**
  * Keeps a value that is not the default and removes the key of a default
  * one, so that choosing Lossless and 0 leaves nothing in the storage.
+ * Only the keys given are written: another cover page open at the same
+ * time keeps the choice it made in the other field.
  * @param {Storage} storage the browser's localStorage
- * @param {{quality: string, trim: number}} settings
+ * @param {{quality: (string|undefined), trim: (number|undefined)}} settings
+ *   the fields that changed
  */
 function saveSettings(storage, settings) {
   'use strict';
   try {
-    Object.keys(COVER_KEYS).forEach(function (name) {
+    Object.keys(settings).forEach(function (name) {
       if (settings[name] === COVER_DEFAULTS[name]) {
         storage.removeItem(COVER_KEYS[name]);
       } else {
@@ -132,22 +135,27 @@ function setupUploadSettings(group) {
     quality.value = saved.quality;
     trim.value = saved.trim;
   }
-  /** Shows Trim Edges as it is read and keeps the choice. */
-  function changed() {
-    trim.value = trimPixels(trim.value);
+  /** Keeps the new Quality, and only it. */
+  function qualityChanged() {
     if (storage) {
-      saveSettings(storage, {quality: quality.value,
-                             trim: Number(trim.value)});
+      saveSettings(storage, {quality: quality.value});
     }
   }
-  quality.addEventListener('change', changed);
-  trim.addEventListener('change', changed);
+  /** Shows Trim Edges as it is read and keeps it, and only it. */
+  function trimChanged() {
+    trim.value = trimPixels(trim.value);
+    if (storage) {
+      saveSettings(storage, {trim: Number(trim.value)});
+    }
+  }
+  quality.addEventListener('change', qualityChanged);
+  trim.addEventListener('change', trimChanged);
   // Enter only confirms the value: its default would submit the form
   // before the editor's Trim has cut the scan.
   trim.addEventListener('keydown', function (event) {
     if (event.key === 'Enter') {
       event.preventDefault();
-      changed();
+      trimChanged();
     }
   });
 }
