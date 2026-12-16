@@ -3,10 +3,82 @@
 
 """Pagination classes for the v2 API."""
 
-from rest_framework.exceptions import NotFound
-from rest_framework.pagination import PageNumberPagination
+import hashlib
+
+from django.conf import settings
+from django.core.cache import cache
+from django.core.exceptions import EmptyResultSet
+from django.core.paginator import Paginator as DjangoPaginator
+from django.db.models import QuerySet
+from django.utils.functional import cached_property
+from rest_framework import status
+from rest_framework.exceptions import APIException, NotFound
+from rest_framework.pagination import CursorPagination, PageNumberPagination
 from rest_framework.response import Response
 from rest_framework.utils.urls import remove_query_param, replace_query_param
+
+# Page numbers make the database step over all earlier rows, so deep pages
+# get slower and slower. Beyond this many rows, clients walk with a cursor.
+MAX_PAGE_OFFSET = getattr(settings, 'API_V2_MAX_PAGE_OFFSET', 10000)
+
+# Exact counts of large result sets are cached for a while, as counting
+# millions of rows on every page request is expensive.
+COUNT_CACHE_SECONDS = getattr(settings, 'API_V2_COUNT_CACHE_SECONDS', 300)
+COUNT_CACHE_MINIMUM = getattr(settings, 'API_V2_COUNT_CACHE_MINIMUM', 10000)
+
+
+class PageTooDeep(APIException):
+    """A page number beyond ``MAX_PAGE_OFFSET`` rows."""
+
+    status_code = status.HTTP_400_BAD_REQUEST
+    default_code = 'page_too_deep'
+
+
+class CachedCountPaginator(DjangoPaginator):
+    """Django paginator that caches large counts, per SQL query."""
+
+    @cached_property
+    def count(self):
+        if not isinstance(self.object_list, QuerySet):
+            return super().count
+        try:
+            sql, params = self.object_list.query.get_compiler(
+                using=self.object_list.db).as_sql()
+        except EmptyResultSet:      # e.g. filter(id__in=[])
+            return super().count
+        key = 'api-v2-count-' + hashlib.sha256(
+            repr((self.object_list.db, sql, params)).encode('utf-8')
+        ).hexdigest()
+        count = cache.get(key)
+        if count is None:
+            count = super().count
+            if count >= COUNT_CACHE_MINIMUM:
+                cache.set(key, count, COUNT_CACHE_SECONDS)
+        return count
+
+
+class V2CursorPagination(CursorPagination):
+    """Cursor pagination over ``id``, for walking a whole list.
+
+    Each page continues after the last ``id`` of the previous one, so a
+    page deep into the list is as fast as the first.
+    """
+
+    ordering = ('id',)
+    page_size = 50
+    page_size_query_param = 'page_size'
+    max_page_size = 200
+
+    def get_paginated_response(self, data):
+        """The usual v2 envelope, without a count."""
+        return Response(
+            {
+                'count': None,
+                'next': self.get_next_link(),
+                'previous': self.get_previous_link(),
+                'results': data,
+            }
+        )
 
 
 class V2PageNumberPagination(PageNumberPagination):
@@ -14,11 +86,71 @@ class V2PageNumberPagination(PageNumberPagination):
 
     50 results per page out of the box. Clients may request a smaller
     or larger page via ``?page_size=`` up to a hard cap of 200.
+
+    Page numbers reach up to ``MAX_PAGE_OFFSET`` rows. To walk a whole
+    list, clients pass ``?cursor=`` (empty for the first page) and then
+    follow the ``next`` links: the results are then ordered by ``id``.
     """
 
     page_size = 50
     page_size_query_param = 'page_size'
     max_page_size = 200
+    django_paginator_class = CachedCountPaginator
+    cursor_query_param = 'cursor'
+
+    def paginate_queryset(self, queryset, request, view=None):
+        """Paginate by cursor if asked to, else by page number."""
+        cursor_page = self._paginate_by_cursor(queryset, request, view)
+        if cursor_page is not None:
+            return cursor_page
+        return super().paginate_queryset(queryset, request, view=view)
+
+    def get_paginated_response(self, data):
+        if self._cursor_paginator is not None:
+            return self._cursor_paginator.get_paginated_response(data)
+        return super().get_paginated_response(data)
+
+    def get_page_number(self, request, paginator):
+        page_number = super().get_page_number(request, paginator)
+        self._check_depth(page_number, paginator.per_page)
+        return page_number
+
+    def get_schema_operation_parameters(self, view):
+        parameters = super().get_schema_operation_parameters(view)
+        parameters.append({
+            'name': self.cursor_query_param,
+            'required': False,
+            'in': 'query',
+            'description': (
+                'Walk the whole list: pass an empty cursor for the first '
+                'page, then follow the next links. Results are ordered by '
+                'id and the count is null. Page numbers only reach %d '
+                'results.' % MAX_PAGE_OFFSET),
+            'schema': {'type': 'string'},
+        })
+        return parameters
+
+    _cursor_paginator = None
+
+    def _paginate_by_cursor(self, queryset, request, view):
+        self._cursor_paginator = None
+        if self.cursor_query_param not in request.query_params:
+            return None
+        self._cursor_paginator = V2CursorPagination()
+        return self._cursor_paginator.paginate_queryset(
+            queryset, request, view=view)
+
+    def _check_depth(self, page_number, page_size):
+        """Refuse page numbers beyond ``MAX_PAGE_OFFSET`` rows."""
+        try:
+            offset = (int(page_number) - 1) * int(page_size)
+        except (TypeError, ValueError):
+            return  # left to the usual 'Invalid page.' handling
+        if offset >= MAX_PAGE_OFFSET:
+            raise PageTooDeep(
+                'Page numbers only reach the first %d results. To walk the '
+                'whole list, use ?cursor= and follow the next links, or '
+                'narrow the request with filters.' % MAX_PAGE_OFFSET)
 
 
 class V2DeltaPageNumberPagination(V2PageNumberPagination):
@@ -34,6 +166,9 @@ class V2DeltaPageNumberPagination(V2PageNumberPagination):
         """Paginate, optionally skipping the exact count query."""
         self._delta_mode = False
         self.request = request
+        cursor_page = self._paginate_by_cursor(queryset, request, view)
+        if cursor_page is not None:
+            return cursor_page
         page_size = self.get_page_size(request)
         if not page_size:
             return None
@@ -51,6 +186,7 @@ class V2DeltaPageNumberPagination(V2PageNumberPagination):
             raise NotFound('Invalid page.') from exc
         if page_number < 1:
             raise NotFound('Invalid page.')
+        self._check_depth(page_number, page_size)
 
         offset = (page_number - 1) * page_size
         window = list(queryset[offset : offset + page_size + 1])

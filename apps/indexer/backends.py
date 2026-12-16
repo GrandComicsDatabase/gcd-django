@@ -21,9 +21,13 @@ class EmailBackend:
     """
 
     def authenticate(self, request, username=None, password=None):
+        """
+        Return the user with this e-mail address and password, or None for
+        an account that is not active, as Django's ModelBackend does.
+        """
         try:
             user = User.objects.get(email=username)
-            if user.check_password(password):
+            if user.check_password(password) and user.is_active:
                 return user
             return None
         except (User.DoesNotExist, User.MultipleObjectsReturned):

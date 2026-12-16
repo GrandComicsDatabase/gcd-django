@@ -1,0 +1,22 @@
+{% load i18n %}
+<nav class="flex items-center justify-between flex-wrap bg-red-100 px-1
+            lg:px-2">
+  <div class="flex-1 font-bold text-2xl self-start">
+    {% trans "Collection Details" %}: {{ collection.name }}
+    {% if request.user.collector != collection.collector %}
+    / {{ collection.collector.user.indexer }}
+    {% endif %}
+  </div>
+  {% with mycomics_red=True %}
+    {% include "gcd/bits/tw_pagination_bar.html" %}
+  {% endwith %}
+</nav>
+{% if alpha_paginator.count > 1 %}
+<nav class="max-md:hidden flex items-center justify-between flex-wrap
+            bg-red-100 px-1 lg:px-2">
+  <div class="flex-1"></div>
+  {% with mycomics_red=True %}
+    {% include "gcd/bits/tw_alpha_pagination_bar.html" %}
+  {% endwith %}
+</nav>
+{% endif %}
