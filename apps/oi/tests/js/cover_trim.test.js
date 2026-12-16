@@ -296,6 +296,71 @@ test('detect: a turned cover touching each side with a corner', async () => {
   assert.strictEqual((await T.detect(turned(2).picture)).found, false);
 });
 
+/**
+ * A w x h cover lying turned by degrees in the middle of a size desk, as
+ * on a phone photo: a pale band along its top with a dark line 12 px
+ * inside the edge (a masthead's outline); page (px, 0 for none) is a page
+ * block beside its right side whose top edge drops 30 px outward.
+ */
+function lying(size, w, h, degrees, page) {
+  const t = degrees * Math.PI / 180, [c, s] = [Math.cos(t), Math.sin(t)];
+  const turn = ([x, y]) =>
+    [size[0] / 2 + x * c - y * s, size[1] / 2 + x * s + y * c];
+  const [u, v] = [w / 2, h / 2];
+  const box = (top, low) => [[-u, top], [u, top], [u, low], [-u, low]];
+  const [quad, band, line] = [box(-v, v), box(-v, 60 - v),
+                              box(12 - v, 16 - v)].map((q) => q.map(turn));
+  const block = [[u, -v], [u + page, 30 - v], [u + page, v + 10], [u, v]]
+    .map(turn);
+  const picture = scene(size[0], size[1], quad, () => [200, 198, 190],
+                        (x, y) => inside(line, x, y) ? [20, 20, 20] :
+                          inside(band, x, y) ? [235, 215, 120] :
+                          page > 0 && inside(block, x, y) && [246, 245, 240]);
+  return {quad, picture};
+}
+
+/** Depth in px of the point of quad's outline deepest outside found. */
+function cutDepth(found, quad) {
+  let depth = 0;
+  quad.forEach((a, i, q, b = q[(i + 1) % 4]) => {
+    for (let k = 0; k <= 40; k++) {
+      const p = [0, 1].map((n) => a[n] + k / 40 * (b[n] - a[n]));
+      depth = Math.max(depth, ...found.map((e, j, f, g = f[(j + 1) % 4]) =>
+        ((g[1] - e[1]) * (p[0] - e[0]) - (g[0] - e[0]) * (p[1] - e[1])) /
+        Math.hypot(g[0] - e[0], g[1] - e[1])));
+    }
+  });
+  return depth;
+}
+
+// Proves a side whose edge is unclear keeps desk or page, never cuts the
+// cover: a pale page block beside it, its top edge in perspective, and a
+// dark line along the top inside a band close to the desk's colour.
+test('detect: a page edge and a dark line along the top do not cut the ' +
+     'cover', async () => {
+  const {quad, picture} = lying([1300, 1400], 600, 800, -38, 30);
+  const result = await T.detect(picture);
+  assert.ok(result.found, 'found');
+  const depth = cutDepth(result.corners, quad);
+  assert.ok(depth <= 1, `cover cut by ${depth.toFixed(1)} px`);
+  // at most the page block kept: 30 px wide, its corner 30 px lower
+  assert.ok(cornerError(result.corners, quad) <= 34);
+});
+
+// Proves a cover lying turned by more than 15 degrees is proposed upright:
+// the corners start at its own top left, not at the photo's.
+test('detect: a cover lying turned by 50 degrees starts at its top left',
+     async () => {
+  const {quad, picture} = lying([1400, 1400], 600, 800, -50, 0);
+  const result = await T.detect(picture);
+  assert.ok(result.found, 'found');
+  const start = Math.hypot(result.corners[0][0] - quad[0][0],
+                           result.corners[0][1] - quad[0][1]);
+  assert.ok(start <= 2, `first corner ${result.corners[0]}`);
+  const {size} = T.plan(result.corners, 0, 1400, 1400);
+  assert.ok(size.height > size.width, `${size.width} x ${size.height}`);
+});
+
 // Proves the working copy is read in bands <= 4 MP, each row once, and is
 // the mean of every factor x factor block, odd sizes included.
 test('shrink reads row bands <= 4 MP and averages blocks', async () => {
