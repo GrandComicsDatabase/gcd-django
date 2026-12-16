@@ -1335,10 +1335,7 @@ class IssueDateRowForm(forms.Form):
 
     def clean_day(self):
         """Return the day of the row, sent as YYYY-MM-DD."""
-        try:
-            return date.fromisoformat(self.cleaned_data['day'])
-        except ValueError:
-            raise forms.ValidationError('Enter a valid date.')
+        return date.fromisoformat(self.cleaned_data['day'])
 
     def clean_key_date(self):
         """Turn dots into dashes, as the form of an issue does."""

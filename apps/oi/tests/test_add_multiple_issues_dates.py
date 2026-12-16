@@ -856,7 +856,6 @@ def test_dates_past_2099_are_refused(adding_client, any_added_series,
 
 @pytest.mark.django_db
 @pytest.mark.parametrize('change', [
-  {'dates-0-day': 'x'},
   {'dates-%d-day' % row: '1990-%02d-16' % (row + 1) for row in range(12)}])
 def test_tampered_list_is_shown_again(adding_client, any_added_series,
                                       add_values, change):

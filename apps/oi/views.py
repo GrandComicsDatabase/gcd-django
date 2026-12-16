@@ -3350,11 +3350,8 @@ def _issue_date_rows(cd, count, skipped, typed):
 
 
 def _posted_day(row):
-    """Return the day of a posted row, or None if it is not a date."""
-    try:
-        return date.fromisoformat(row['day'].value() or '')
-    except ValueError:
-        return None
+    """Return the day of a posted row."""
+    return date.fromisoformat(row['day'].value())
 
 
 def _issue_dates(request, series, form, credits_formset, method,
@@ -3376,7 +3373,7 @@ def _issue_dates(request, series, form, credits_formset, method,
         posted = IssueDateRowFormSet(request.POST, prefix='dates')
         marks = [(_posted_day(row), bool(row['skip'].value()))
                  for row in posted]
-    same = bool(marks) and None not in [day for day, skip in marks]
+    same = bool(marks)
     skipped, typed = set(), {}
     if same:
         for row, (day, skip) in zip(posted, marks):
