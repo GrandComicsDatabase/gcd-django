@@ -39,8 +39,9 @@ function setupImageEditor(dialog) {
   const HANDLE_RADIUS = 9;
   const LOUPE = 128;
   const ZOOM = 6;
-  const HINT = 'Drag the corners onto the cover\'s corners; Trim uploads ' +
-               'the result.';
+  const HINT = 'Drag the corners onto the cover\'s corners; a clicked ' +
+               'corner also moves with the arrow keys. Trim uploads the ' +
+               'result.';
   const TOO_MUCH = 'Trim Edges is larger than the cover; lower it.';
 
   /** Returns the dialog's elements with the data-editor value. */

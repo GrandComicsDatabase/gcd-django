@@ -387,6 +387,9 @@ def test_cover_pages_editor_link_has_crop_icon(client, any_indexer,
 
 
 GUIDELINES = 'Guidelines for Cover Uploads'
+# The submit button that ends the upload form; the page header has a
+# search form of its own.
+SUBMIT = '>Upload Cover</button>'
 
 
 @pytest.mark.django_db
@@ -407,7 +410,7 @@ def test_cover_pages_guidelines_before_comments(client, any_indexer,
     at = html.index(GUIDELINES)
     assert html.index('About the scan and the cover.') < at
     assert at < html.index('<label for="id_comments"')
-    assert at < html.index('</form>')
+    assert at < html.index(SUBMIT)
 
 
 @pytest.mark.django_db
@@ -426,4 +429,4 @@ def test_cover_pages_guidelines_once_for_voters(client, any_indexer,
     assert response.status_code == 200
     html = response.content.decode()
     assert html.count(GUIDELINES) == 1
-    assert html.index('</form>') < html.index(GUIDELINES)
+    assert html.index(SUBMIT) < html.index(GUIDELINES)

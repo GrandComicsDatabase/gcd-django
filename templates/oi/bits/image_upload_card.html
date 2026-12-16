@@ -7,7 +7,8 @@
               the hint in the drop zone and the warning
     editor    optional, under BETA the preview button opens the image editor
               of templates/oi/bits/image_editor.html instead of a new tab,
-              and a line under the image says so; the Image Output group
+              and a line under the image says so, after a crop icon (two
+              crossed corner marks); the Image Output group
               (Quality, Trim Edges) sets what the editor uploads
   The closest ancestor with data-dragging gets those classes while a file is
   dragged over it.
@@ -36,7 +37,11 @@
       {% if editor and BETA %}
       <span data-editor-hint
             class="mt-1 hidden font-medium text-blue-700 underline">
-        Trim or rotate the image
+        <svg class="me-1 inline h-5 w-5 align-top" fill="none"
+             viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor"
+             aria-hidden="true"><path stroke-linecap="round"
+             stroke-linejoin="round" d="M6 3v13h15M18 21V8H3"/>
+        </svg>Trim or rotate the image
       </span>
       {% endif %}
     </button>
