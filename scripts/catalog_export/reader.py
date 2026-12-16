@@ -116,9 +116,20 @@ def _check_schema(cursor):
             or nullable not in ('YES', 'NO')
         ):
             raise SelectionError('Unexpected source column metadata')
+        if name == 'gcd_publisher' and field == 'sort_name':
+            if key != 'MUL' or extra:
+                raise SelectionError('Review publisher sort key')
         columns.append(Column(field, kind, nullable == 'YES', key == 'PRI'))
     for table in TABLES:
-        if tuple(actual.get(table.name, ())) != table.columns:
+        source = tuple(actual.get(table.name, ()))
+        # Migration 0078 appends an indexed sort key. Accept that exact
+        # source layout without adding the field to the public projection.
+        if table.name == 'gcd_publisher' and source == (
+            *table.columns,
+            Column('sort_name', 'varchar(255)', False, False),
+        ):
+            continue
+        if source != table.columns:
             raise SelectionError(f'Review schema for {table.name}')
 
 

@@ -172,6 +172,61 @@ class CatalogReaderTests(unittest.TestCase):
             "UPDATE django_content_type SET model = 'Story' WHERE id = 9"
         )
 
+    def test_publisher_sort_name_is_source_only(self):
+        """Keep December rows and values identical after migration 0078."""
+        self.db.execute(
+            'INSERT INTO gcd_publisher (id, name, deleted) '
+            "VALUES (1, 'The Publisher', 0), (2, 'Hidden', 1)"
+        )
+        counts = read_catalog(self.db.cursor(), self.collect, batch_size=1)
+        (original,) = self.output['gcd_publisher']
+        self.assertEqual(original[:2], (1, 'The Publisher'))
+        self.output.clear()
+        self.db.executescript("""
+            ALTER TABLE gcd_publisher ADD COLUMN sort_name
+                varchar(255) NOT NULL DEFAULT '';
+            UPDATE gcd_publisher SET sort_name = 'Publisher, The';
+            INSERT INTO information_schema.columns VALUES
+                ('fixture', 'gcd_publisher', 21, 'sort_name',
+                 'varchar(255)', 'NO', 'MUL', '');
+        """)
+        self.assertEqual(
+            read_catalog(self.db.cursor(), self.collect, batch_size=1), counts
+        )
+        self.assertEqual(self.output['gcd_publisher'], [original])
+
+    def test_publisher_sort_name_drift(self):
+        """Reject any other trailing field or definition before output."""
+        self.db.execute("""
+            INSERT INTO information_schema.columns VALUES
+                ('fixture', 'gcd_publisher', 21, 'sort_name',
+                 'varchar(255)', 'NO', 'MUL', '')
+        """)
+        for change in [
+            "column_name='private_note'",
+            "column_type='varchar(254)'",
+            "is_nullable='YES'",
+            "column_key=''",
+            "column_key='UNI'",
+            "extra='auto_increment'",
+            "extra='VIRTUAL GENERATED'",
+        ]:
+            self.assert_stopped(
+                f'UPDATE information_schema.columns SET {change} '
+                "WHERE table_name='gcd_publisher' AND ordinal_position=21"
+            )
+        self.assert_stopped("""
+            UPDATE information_schema.columns
+            SET ordinal_position = CASE ordinal_position
+                WHEN 20 THEN 21 ELSE 20 END
+            WHERE table_name='gcd_publisher' AND ordinal_position IN (20, 21)
+        """)
+        self.assert_stopped("""
+            INSERT INTO information_schema.columns VALUES
+                ('fixture', 'gcd_publisher', 22, 'private_note',
+                 'varchar(255)', 'NO', 'MUL', '')
+        """)
+
     def test_schema_drift(self):
         """Reject extra, missing, retyped or differently keyed fields."""
         for sql in [
