@@ -160,12 +160,16 @@ def test_cached_until_the_series_changes(client, series):
     assert _rows(_page(client, series)) == [('New Name', 1, 1, '1')]
 
 
-def test_no_raw_database_export(client, series):
-    """The rows are no database objects: the raw export is not offered."""
+def test_no_raw_database_export(client, series, django_user_model):
+    """The rows are no database objects: the page offers a logged-in
+    reader the export of the shown rows, not the raw export."""
     _sequence(_issues(series)[0], 'Some Hero')
-    url = reverse('series_text_characters', kwargs={'series_id': series.id})
+    client.force_login(django_user_model.objects.create_user('some-reader'))
 
-    assert client.get(url + '?_export=db_csv').status_code == 404
+    content = _page(client, series).content.decode()
+
+    assert '_export=csv' in content
+    assert '_export=db_csv' not in content
 
 
 def test_series_page_links_to_the_list_if_there_is_text(client, series):

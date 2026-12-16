@@ -2799,8 +2799,6 @@ def series_text_characters(request, series_id):
     an issue changeset updates.
     """
     series = get_gcd_object(Series, series_id)
-    if request.GET.get('_export') in ('db_csv', 'db_json'):
-        raise Http404('The names have no database fields.')
     cache_key = 'series_text_characters_%d_%s' % (
       series.id, series.modified.strftime('%Y%m%d%H%M%S%f'))
     found = cache.get(cache_key)
