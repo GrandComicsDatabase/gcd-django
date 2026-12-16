@@ -57,14 +57,32 @@ def _connect(port, password):
             time.sleep(0.5)
 
 
-@contextmanager
-def mysql_lab():
-    """Yield a fixture administrator and an initially unprivileged login."""
+def local_socket():
+    """Require the local Docker context without creating any resources."""
     host = _docker(
         'context', 'inspect', '--format', '{{.Endpoints.docker.Host}}'
     )
     if not host.startswith('unix://'):
         raise RuntimeError('The catalog lab requires a local Docker socket')
+    return host
+
+
+def check_image():
+    """Check for a cached lab image without pulling or starting it."""
+    _docker(
+        f'--host={local_socket()}',
+        'image',
+        'inspect',
+        '--format',
+        '{{.Id}}',
+        'mysql:8.0',
+    )
+
+
+@contextmanager
+def mysql_lab():
+    """Yield a fixture administrator and an initially unprivileged login."""
+    host = local_socket()
 
     password = secrets.token_hex(32)
     container = _docker(

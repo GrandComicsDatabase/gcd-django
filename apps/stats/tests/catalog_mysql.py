@@ -1,7 +1,9 @@
 """Opt-in Docker rehearsal for the MySQL to SQLite export."""
 
 import json
+import sqlite3
 import unittest
+from contextlib import closing
 from functools import partial
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -11,7 +13,7 @@ from zipfile import ZipFile
 import MySQLdb
 
 from apps.stats.tests.catalog_mysql_lab import grant_reader, mysql_lab
-from apps.stats.tests.sqlite_parity import open_dump
+from apps.stats.tests.sqlite_parity import catalog_schema, open_dump
 from scripts.catalog_export import extract_sqlite
 from scripts.catalog_export.mysql import read_snapshot
 from scripts.catalog_export.reader import TABLES, SelectionError
@@ -96,6 +98,22 @@ def _seed(admin):
         cursor.execute('CREATE TABLE auth_user (id INT PRIMARY KEY)')
         cursor.execute('INSERT INTO auth_user VALUES (1)')
     return expected
+
+
+def verify_fixture(path, counts, expected):
+    """Compare the small synthetic fixture with all stored values and types."""
+    if counts != {k: len(v) for k, v in expected.items()}:
+        raise AssertionError('Unexpected public counts')
+    with open_dump(path) as db:
+        if catalog_schema(db).keys() != expected.keys():
+            raise AssertionError('Unexpected public table set')
+        for name, values in expected.items():
+            rows = db.execute(f'SELECT * FROM "{name}" ORDER BY 1').fetchall()
+            if rows != values or any(
+                tuple(map(type, row)) != tuple(map(type, original))
+                for row, original in zip(rows, values, strict=True)
+            ):
+                raise AssertionError(f'Unexpected fixture rows in {name}')
 
 
 class CatalogMySQLTests(unittest.TestCase):
@@ -207,18 +225,15 @@ class CatalogMySQLTests(unittest.TestCase):
 
     def assert_catalog(self, path, counts):
         """Check all public fixture values against independent expectations."""
-        self.assertEqual(counts, {k: len(v) for k, v in self.expected.items()})
-        with open_dump(path) as db:
-            for name, expected in self.expected.items():
-                with self.subTest(table=name):
-                    rows = db.execute(
-                        f'SELECT * FROM "{name}" ORDER BY 1'
-                    ).fetchall()
-                    self.assertEqual(rows, expected)
-                    for row, values in zip(rows, expected, strict=True):
-                        self.assertEqual(
-                            tuple(map(type, row)), tuple(map(type, values))
-                        )
+        verify_fixture(path, counts, self.expected)
+
+    def test_unexpected_table(self):
+        """A correct receipt must not hide extra data in the actual ZIP."""
+        counts = extract_sqlite(self.path, **self.options)
+        with closing(sqlite3.connect(self.path)) as db:
+            db.execute('CREATE TABLE auth_user (id INTEGER PRIMARY KEY)')
+        with self.assertRaises(AssertionError):
+            verify_fixture(self.path, counts, self.expected)
 
     def test_loopback_only(self):
         """Reject non-lab addresses before trying to open a connection."""

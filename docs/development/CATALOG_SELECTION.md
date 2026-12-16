@@ -7,13 +7,53 @@ intermediate SQL dump, site connection, scheduled job, publication or
 API route. The [offline converter](SQLITE_EXPORT.md) still accepts a
 completed public MySQL ZIP.
 
+## Run a private export rehearsal
+
+The [command](../../apps/stats/tests/catalog_rehearsal.py) calls the
+[one-shot runner](../../scripts/catalog_export/runner.py) twice in a
+new local lab. It cannot accept database settings, connect to the site,
+schedule work or publish a release. Use Python 3.13 with `mysqlclient`,
+a local Docker Unix socket and an already cached `mysql:8.0` image.
+Choose a **new** directory under an existing private parent outside the
+checkout and any web-served tree. Use the same path for both commands:
+
+```sh
+python -m apps.stats.tests.catalog_rehearsal --check-only /private/path/new-run
+python -m apps.stats.tests.catalog_rehearsal /private/path/new-run
+```
+
+The optional first command checks the path, 64 MiB of free staging
+space, SQLite support, pinned definitions, driver and local image.
+It creates neither a directory nor a container. This is a minimum for
+the tiny fixture, not a full catalog capacity check. The second command
+repeats those checks, creates a private directory and starts a disposable
+MySQL container. It takes two real snapshots, simulating only the week
+between them. A single fixture Story title changes between snapshots.
+
+Each build compares the packaged database with the expected table set,
+rows and types before selecting it privately. Expect two dated bundles:
+the first full-only, the second containing another full and one verified
+delta. The [private selection](SQLITE_DELTA.md#rehearse-failure-and-rollback)
+and finished bundles remain for inspection. Do not publish them.
+
+Read the single JSON result on stdout. Require exit zero and
+`status: ready` for preflight, or exit zero, `status: passed` and
+`stage: complete` after the full rehearsal and lab teardown. The report
+includes the run ID, simulated dates, revisions, table and row counts,
+full ZIP sizes and hashes, latest patch sizes and elapsed seconds.
+For a failed run, use `stage` and `next_action` to investigate. A switch
+error can occur **after** the selection changed. Inspect the saved state
+instead of retrying blindly. Never clear a lock automatically. A fresh
+rehearsal always needs a different output directory.
+
 ## Run the local checks
 
 From the repository root with Python 3.13, no services required:
 
 ```sh
 python -m unittest -v apps.stats.tests.test_catalog_reader \
-  apps.stats.tests.test_catalog_sqlite apps.stats.tests.test_catalog_package
+  apps.stats.tests.test_catalog_sqlite apps.stats.tests.test_catalog_package \
+  apps.stats.tests.test_catalog_runner
 ```
 
 These tests cover selection with simulated metadata, native value
