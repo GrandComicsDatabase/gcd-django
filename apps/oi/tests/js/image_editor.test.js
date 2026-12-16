@@ -358,6 +358,25 @@ test('settings: shown, filled from storage, every change kept', () => {
   assert.deepStrictEqual(pageErrors, []);
 });
 
+/** A key pressed in field; true when the browser's default runs. */
+function press(field, key) {
+  return field.dispatchEvent(
+    Object.assign(new Event('keydown', {cancelable: true}), {key}));
+}
+
+// Proves Enter in Trim Edges only confirms the value: its default, the
+// form's submit with the scan not yet trimmed, is prevented, and the
+// value is shown as it is read and kept. Other keys keep their default.
+test('settings: Enter in Trim Edges does not submit the form', () => {
+  const page = coverPage();
+  page.trim.value = '3.6';
+  assert.strictEqual(press(page.trim, '5'), true, 'a digit is typed');
+  assert.strictEqual(press(page.trim, 'Enter'), false, 'the form submits');
+  assert.strictEqual(String(page.trim.value), '4');
+  assert.strictEqual(window.localStorage.map.get('gcd.cover.trim'), '4');
+  assert.deepStrictEqual(pageErrors, []);
+});
+
 // Proves Trim keeps the chosen file, not encoded again, when there is
 // nothing to do: the whole frame, no turn, Trim Edges 0.
 test('editor: the whole frame with Trim Edges 0 keeps the file', async () => {
