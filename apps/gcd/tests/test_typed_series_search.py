@@ -46,7 +46,9 @@ def test_series_search_ids_reads_all_hits_in_one_request(monkeypatch, size):
     """
     The ids of all hits of a series search come with one Elasticsearch
     request, whatever their number, and none past the 10000 hits it
-    serves; the request searches the term in the series only.
+    serves; the request searches the term in the series only, and asks
+    for no stored document and no spelling suggestion: with them, 10000
+    hits took about 0.5 s more.
     """
     term = 'Batman'
     server = CountingElasticsearch(
@@ -61,9 +63,11 @@ def test_series_search_ids_reads_all_hits_in_one_request(monkeypatch, size):
     assert list(search._search_ids(sqs)) == [
         str(number) for number in range(1, min(size, WINDOW) + 1)]
     assert server.requests == [(0, WINDOW)]
-    body = json.dumps(server.bodies[0])
-    assert term in body
-    assert '"gcd.series"' in body
+    body = server.bodies[0]
+    assert term in json.dumps(body['query'])
+    assert '"django_ct": ["gcd.series"]' in json.dumps(body)
+    assert body['_source'] is False
+    assert 'suggest' not in body
 
 
 @pytest.mark.django_db
