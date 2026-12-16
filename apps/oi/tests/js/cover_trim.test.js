@@ -658,6 +658,31 @@ test('detect: a title band with a logo near its corner on a dark desk stays',
   assert.ok(error <= 2, `corners ${error.toFixed(1)} px off`);
 });
 
+// Proves the same title band with a logo near a corner stays on whichever
+// side of the cover it is printed: turns() reads each side's outline from
+// the desk, whatever way the side runs in the picture.
+for (const side of ['top', 'right', 'bottom', 'left']) {
+  test(`detect: a title band with a logo near a corner along the ${side} ` +
+       'side stays', async () => {
+    const {quad, picture} = framed([40, 40, 45], (p, q) => {
+      const [inner, along, half] = {top: [q + 400, p, 300],
+                                    right: [300 - p, q, 400],
+                                    bottom: [400 - q, -p, 300],
+                                    left: [p + 300, -q, 400]}[side];
+      if (inner < 0 || inner >= 50 || Math.abs(along) > half) return false;
+      const logo = along >= 30 - half && along <= 70 - half &&
+        inner >= 8 && inner <= 26;
+      return logo ? [180, 30, 40] : [240, 235, 215];
+    });
+    const result = await T.detect(picture);
+    assert.ok(result.found, 'found');
+    const depth = cutDepth(result.corners, quad);
+    assert.ok(depth <= 1, `cover cut by ${depth.toFixed(1)} px`);
+    const error = cornerError(result.corners, quad);
+    assert.ok(error <= 2, `corners ${error.toFixed(1)} px off`);
+  });
+}
+
 // Proves a page block seen at a slight angle is left out: its top edge
 // turns in by a quarter px for each px away from the cover.
 test('detect: a page block turning gently is left out', async () => {
