@@ -591,6 +591,23 @@ test('detect: a page block beside a white area of the cover does not cut ' +
   assert.ok(error <= 30 + 1, `corners ${error.toFixed(1)} px off`);
 });
 
+// Proves a pale box printed in the cover's top right corner, 50 px deep
+// along 40 % of the top side, is the cover's and stays, while the page
+// block beside the right side, whose top edge turns past the box, is left
+// out: a page block runs along its whole side, a box in a corner does not.
+test('detect: a pale box printed in a corner beside a page block stays',
+     async () => {
+  const {quad, picture} = framed([200, 198, 190], (p, q) =>
+    pageBlock(p, q, 'top') ? [246, 245, 240] :
+      p >= 60 && p <= 300 && q >= -400 && q < -350 && [240, 235, 215]);
+  const result = await T.detect(picture);
+  assert.ok(result.found, 'found');
+  const depth = cutDepth(result.corners, quad);
+  assert.ok(depth <= 1, `cover cut by ${depth.toFixed(1)} px`);
+  const error = cornerError(result.corners, quad);
+  assert.ok(error <= 3, `corners ${error.toFixed(1)} px off`);
+});
+
 // Proves a page block seen at a slight angle is left out: its top edge
 // turns in by a quarter px for each px away from the cover.
 test('detect: a page block turning gently is left out', async () => {

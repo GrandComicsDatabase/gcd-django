@@ -386,7 +386,7 @@ def test_cover_pages_editor_link_has_crop_icon(client, any_indexer,
     assert '<svg' in hint
     icon = hint[hint.index('<svg'):]
     assert 'aria-hidden="true"' in icon[:icon.index('>')]
-    assert hint.index('<svg') < hint.index('Trim or rotate the image')
+    assert hint.index('<svg') < hint.index('Trim or Rotate the Image')
 
 
 GUIDELINES = 'Guidelines for Cover Uploads'
