@@ -15,6 +15,7 @@ from scripts.catalog_export.sqlite import build_sqlite
 from scripts.catalog_export.weekly import (
     eligible_deltas,
     plan_updates,
+    read_release,
     stage_week,
 )
 
@@ -145,9 +146,21 @@ class WeeklyTests(WeeklyFixture):
             stage_week(
                 self.root, previous=None, as_of=START.replace(tzinfo=None)
             )
-        with self.assertRaises(ValueError):
-            self.week(0, delay=-WEEK)
+        for delay in (-WEEK, -timedelta(microseconds=1)):
+            with self.subTest(delay=delay), self.assertRaises(ValueError):
+                self.week(0, delay=delay)
         self.assertEqual(list(self.root.iterdir()), [])
+
+    def test_source_observation(self):
+        """Keep the read time distinct from publication, even within a day."""
+        folder = self.week(0, delay=timedelta(minutes=20))
+        state = read_release(folder)
+        self.assertEqual(state['snapshot_at'], '2026-12-01T04:00:00Z')
+        self.assertEqual(state['published_at'], '2026-12-01T04:20:00Z')
+        state['snapshot_at'] = state['published_at']
+        (folder / 'release.json').write_text(json.dumps(state))
+        with self.assertRaises(ValueError):
+            read_release(folder)
 
     def test_delayed_expiry_and_unchanged_snapshot(self):
         """A delayed release keeps its clock; equal content has a new ID."""

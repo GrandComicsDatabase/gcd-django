@@ -1,6 +1,7 @@
 """Run one private weekly SQLite build, verification and selection."""
 
 import json
+from datetime import UTC, datetime
 from pathlib import Path
 from time import monotonic
 
@@ -26,7 +27,7 @@ def run_once(root: Path, *, as_of, source, verify):
     start = monotonic()
     stage = 'selection'
     try:
-        prior = selected(root, now=as_of)
+        prior = selected(root, now=as_of or datetime.now(UTC))
         stage = 'build'
         folder = stage_week(
             root,
@@ -40,7 +41,10 @@ def run_once(root: Path, *, as_of, source, verify):
         verify(folder, receipt['rows'])
         stage = 'switch'
         choice = select_week(
-            root, target, expected=prior.revision if prior else 0, now=as_of
+            root,
+            target,
+            expected=prior.revision if prior else 0,
+            now=as_of or datetime.now(UTC),
         )
     except (Exception, KeyboardInterrupt) as error:
         raise RunFailure(stage) from error
@@ -49,6 +53,7 @@ def run_once(root: Path, *, as_of, source, verify):
     links = release['deltas']
     return {
         'snapshot': release['snapshot'],
+        'snapshot_at': release['snapshot_at'],
         'revision': choice.revision,
         'release_id': release['release_id'],
         'tables': len(receipt['rows']),

@@ -1,4 +1,4 @@
-"""Assemble verified weekly SQLite bundles in private lab storage."""
+"""Assemble verified weekly SQLite bundles in private storage."""
 
 import json
 import os
@@ -17,7 +17,7 @@ from scripts.catalog_export.delta import (
     identity,
     read_manifest,
 )
-from scripts.catalog_export.package import stage_sqlite
+from scripts.catalog_export.package import snapshot_time, stage_sqlite
 from scripts.catalog_export.parity import compare
 from scripts.sqlite_package import ARCHIVE, _sha256, staging, verify_existing
 
@@ -150,6 +150,8 @@ def read_release(folder):
         release['snapshot'] != folder.name
         or folder.name != date.fromisoformat(folder.name).isoformat()
         or receipt['snapshot'] != folder.name
+        or snapshot_time(receipt) > _time(release['published_at'])
+        or release.get('snapshot_at') != receipt['snapshot_at']
         or receipt['source'] != 'mysql-snapshot'
         or receipt['selection'] != release['contract_version']
         or receipt['zip_bytes'] != release['size_bytes']
@@ -250,32 +252,35 @@ def _compatible(old, new):
 
 
 def stage_week(
-    output: Path, *, previous: Path | None, as_of: datetime, **source
+    output: Path, *, previous: Path | None, as_of: datetime | None, **source
 ) -> Path:
-    """Stage a private bundle using a simulated first publication clock.
+    """Stage a private bundle with an optional fixed clock for tests.
 
     Pass the previous verified bundle, or None for an explicit chain reset.
     Never activate, replace or remove any other bundle.
     """
-    now = _utc(as_of)
+    clock = _utc(as_of) if as_of is not None else None
     with staging(output) as temp:
         archive, _ = stage_sqlite(temp, **source)
         ready = archive.parent
         destination = output / ready.name
         if os.path.lexists(destination):
             raise FileExistsError(destination)
-        if date.fromisoformat(ready.name) > now.date():
-            raise ValueError('Future snapshot')
         receipt = json.loads(
             (ready / 'manifest.json').read_text(encoding='utf-8')
         )
         target = temp / 'target.db'
         _unpack(ready, receipt, target)
         schema, content = identity(target)
+        # A real snapshot necessarily starts after the operator command.
+        now = clock or datetime.now(UTC)
+        if snapshot_time(receipt) > now:
+            raise ValueError('Future snapshot')
         release = {
             'release_id': uuid4().hex,
             'published_at': _stamp(now),
             'snapshot': ready.name,
+            'snapshot_at': receipt['snapshot_at'],
             'contract_version': receipt['selection'],
             'schema_sha256': schema,
             'content_sha256': content,

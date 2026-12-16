@@ -45,6 +45,25 @@ class RunnerTests(WeeklyFixture):
         self.assertEqual(second['tables'], 79)
         self.assertEqual(self.source.call_count, 2)
 
+    def test_read_clock_follows_start(self):
+        """Do not mistake the start of the command for publication."""
+        self.at = START
+        self.value = 'new'
+        with (
+            patch('scripts.catalog_export.runner.datetime') as command,
+            patch(
+                'scripts.catalog_export.weekly.datetime', wraps=type(START)
+            ) as weekly,
+        ):
+            command.now.side_effect = [START - WEEK, START + WEEK]
+            weekly.now.return_value = START + WEEK
+            report = run_once(self.root, as_of=None, source={}, verify=Mock())
+        self.assertEqual(report['snapshot_at'], '2026-12-01T04:00:00Z')
+        result = selected(self.root, now=START + WEEK)
+        self.assertEqual(
+            result.release['published_at'], '2026-12-08T04:00:00Z'
+        )
+
     def test_failed_parity_does_not_select(self):
         """Do not activate an unverified candidate or expose its values."""
         self.run_week(0, Mock())

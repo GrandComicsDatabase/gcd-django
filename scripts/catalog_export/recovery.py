@@ -2,6 +2,7 @@
 
 import json
 import os
+import stat
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
@@ -18,9 +19,17 @@ from scripts.catalog_export.weekly import (
     unpack_full,
     verify_patch,
 )
-from scripts.sqlite_package import _sha256, staging
+from scripts.sqlite_package import ARCHIVE, _sha256, staging
 
 STATE = '.sqlite-selection.json'
+
+
+def file_identity(path, stream=None):
+    """Detect replacement of a verified ZIP on the same private filesystem."""
+    info = path.lstat() if stream is None else os.fstat(stream.fileno())
+    if not stat.S_ISREG(info.st_mode):
+        raise ValueError('Expected a regular file')
+    return [info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns]
 
 
 @dataclass(frozen=True)
@@ -135,6 +144,7 @@ def select_week(
         if state and now < _time(state['selected_at']):
             raise ValueError('Cannot backdate a switch')
         folder, record = _read(root, target)
+        names = [ARCHIVE]
         if rollback:
             if not retry and (not state or target != state['previous']):
                 raise ValueError('Expected the previous approved full')
@@ -142,12 +152,17 @@ def select_week(
             eligible_deltas(record, now=now)
             if not retry:
                 _forward(root, state, record)
+            names.extend(f'delta-{d["delta_id"]}.zip' for d in record['deltas'])
+        files = {name: file_identity(folder / name) for name in names}
+        if not rollback:
             for link in record['deltas']:
                 verify_patch(folder, link, record['schema_sha256'])
         db = temp / 'verify.db'
         unpack_full(folder, record, db)
         if identity(db) != (record['schema_sha256'], record['content_sha256']):
             raise ValueError('Incorrect full catalog identity')
+        if any(file_identity(folder / name) != files[name] for name in names):
+            raise ValueError('A ZIP changed during verification')
         if retry:
             return _view(root, state, now)
         updated = {
@@ -157,6 +172,7 @@ def select_week(
             'newest': state['newest'] if rollback else folder.name,
             'rollback': rollback,
             'selected_at': _stamp(now),
+            'files': files,
         }
         result = _view(root, updated, now)
         path = temp / STATE

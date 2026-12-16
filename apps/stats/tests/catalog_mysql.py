@@ -2,6 +2,8 @@
 
 import json
 import sqlite3
+import subprocess
+import sys
 import unittest
 from contextlib import closing
 from functools import partial
@@ -114,6 +116,51 @@ def verify_fixture(path, counts, expected):
                 for row, original in zip(rows, values, strict=True)
             ):
                 raise AssertionError(f'Unexpected fixture rows in {name}')
+
+
+class OperatorTests(unittest.TestCase):
+    """Exercise the real command only against a fresh disposable server."""
+
+    def test_readonly_replica(self):
+        """Reject writable MySQL, then verify all public fields after 0078."""
+        with mysql_lab() as (admin, source), TemporaryDirectory() as output:
+            expected = _seed(admin)
+            grant_reader(admin)
+            root = Path(output).resolve()
+            with admin.cursor() as cursor:
+                cursor.execute(
+                    "ALTER TABLE gcd_publisher ADD sort_name VARCHAR(255) "
+                    "NOT NULL DEFAULT '', ADD INDEX(sort_name)"
+                )
+                cursor.execute('SELECT @@server_uuid')
+                server = cursor.fetchone()[0]
+
+            def run():
+                result = subprocess.run(
+                    [
+                        sys.executable, '-B', '-m',
+                        'scripts.catalog_export.export', str(root),
+                        '--approved-replica', '--port', str(source['port']),
+                        '--database', source['database'], '--server-uuid', server,
+                    ],
+                    input=source['password'] + '\n', text=True,
+                    capture_output=True, timeout=60,
+                )
+                return result.returncode, json.loads(result.stdout)
+
+            self.assertEqual(run(), (1, {'status': 'failed', 'stage': 'build'}))
+            self.assertEqual(list(root.iterdir()), [])
+            with admin.cursor() as cursor:
+                cursor.execute('SET GLOBAL super_read_only=ON')
+            code, report = run()
+            self.assertEqual(code, 0, report)
+            day = report['snapshot']
+            folder = root / day
+            self.assertTrue((root / '.sqlite-selection.json').exists())
+            counts = json.loads((folder / 'manifest.json').read_text())['rows']
+            with ZipFile(folder / 'current_sqlite.zip') as archive:
+                db = Path(archive.extract(day + '.db', root))
+            verify_fixture(db, counts, expected)
 
 
 class CatalogMySQLTests(unittest.TestCase):

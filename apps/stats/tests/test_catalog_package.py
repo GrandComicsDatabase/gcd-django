@@ -63,6 +63,7 @@ class StageTests(unittest.TestCase):
         receipt = json.loads(raw)
         self.assertNotIn('mysql_sha256', receipt)
         self.assertEqual(receipt['snapshot'], '2026-12-01')
+        self.assertEqual(receipt['snapshot_at'], '2026-12-01T23:59:59Z')
         self.assertEqual(receipt['source'], 'mysql-snapshot')
         self.assertEqual(receipt['sqlite_sha256'], sha256(data).hexdigest())
         self.assertEqual(receipt['sqlite_bytes'], len(data))
@@ -88,6 +89,21 @@ class StageTests(unittest.TestCase):
         self.assertEqual(self.archive.read_bytes(), original)
         self.assertEqual(self.receipt.read_bytes(), manifest)
         self.assertEqual(list(self.root.iterdir()), [self.folder])
+
+    def test_observation_clock(self):
+        """Keep fractions, reject naive clocks and missing timestamps."""
+        self.at = self.at.replace(tzinfo=None)
+        with self.assertRaises(ValueError):
+            stage_sqlite(self.root)
+        self.at = self.at.replace(tzinfo=UTC, microsecond=123456)
+        stage_sqlite(self.root)
+        receipt = json.loads(self.receipt.read_text())
+        self.assertEqual(
+            receipt.pop('snapshot_at'), '2026-12-01T23:59:59.123456Z'
+        )
+        self.receipt.write_text(json.dumps(receipt))
+        with self.assertRaises(ValueError):
+            stage_sqlite(self.root)
 
     def test_corrupt_repeat(self):
         """Check stored counts, archive bytes and compressed contents."""
