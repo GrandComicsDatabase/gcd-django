@@ -68,10 +68,10 @@ It reuses a verified match without replacing it and rejects changed bytes,
 linked or incomplete outputs, and conflicting input types. On error inspect
 the failure; never remove the lock while another builder is active.
 
-The offline test also rehearses the [delta experiment](SQLITE_DELTA.md)
-against two packaged weeks. It reconstructs the second from the first
-and compares all typed rows, keys, indexes and schema. The staging
-function does not generate, advertise or expire deltas.
+`stage_sqlite` builds the full package only. The separate
+[weekly lab](SQLITE_DELTA.md#weekly-lab) wraps it to build a compatible
+prior-week patch, replay it against the full target and retain up to
+eight eligible links. Neither function schedules or publishes releases.
 
 ## Selection contract
 

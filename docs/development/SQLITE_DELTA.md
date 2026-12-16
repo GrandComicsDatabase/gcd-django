@@ -1,10 +1,11 @@
 # SQLite delta rehearsal
 
-This offline experiment takes two **finished public SQLite exports** in
+The offline command takes two **finished public SQLite exports** in
 chronological order. It does not extract live data, modify the downloads,
 publish files, schedule a job or change any client. Use only trusted local
 inputs. See [SQLite download compatibility](SQLITE_EXPORT.md) for the full
-export contract.
+export contract and the [v1 format](SQLITE_DELTA_V1.md) for fixed test
+vectors. The [weekly lab](#weekly-lab) also builds the full ZIP.
 
 ## Run it
 
@@ -48,16 +49,53 @@ out of source control.
    independently compare every table, index, relationship declaration,
    row, value and storage class against the new full export.
 
-## Weekly update model
+## Weekly lab
 
-Each successful weekly release would keep one current full download and
-offer a patch from the prior compatible release. The local planner uses
-the last eight entries of a chronological history. It returns an empty
-list for current content, a chain for a reachable target, or `None` when
-a full download is needed. No files are pruned by this experiment.
+Use the [weekly builder](../../scripts/catalog_export/weekly.py) only
+with the [isolated synthetic source](CATALOG_SELECTION.md#stage-a-full-zip-in-the-lab).
+Run the controlled-clock tests without MySQL:
+
+```sh
+python -m unittest apps.stats.tests.test_catalog_delta apps.stats.tests.test_catalog_weekly
+```
+
+For a lab run, pass an existing private directory outside the checkout,
+the previous **weekly** directory (not a standalone full package), a
+timezone-aware simulated publication time and the lab reader options:
+
+```python
+from scripts.catalog_export.weekly import stage_week
+
+bundle = stage_week(private_root, previous=previous_bundle,
+                    as_of=release_time, **reader_options)
+```
+
+Use `previous=None` for the first run or an explicit full-only reset.
+The source observation date in UTC names the directory. It contains
+`current_sqlite.zip`, the extraction receipt `manifest.json`, the private
+index `release.json` and up to eight `delta-<id>.zip` files. Do not serve
+the directory or either JSON file. A gap other than seven days or a
+change to the schema, selection, fingerprint or delta version starts a
+full-only chain. Backwards dates and existing destinations are errors.
+
+For compatible weeks the builder replays the new patch on a private copy
+and compares it against the new packaged database. It checks carried
+patches against their sizes, hashes and logical endpoints. Any failure
+stops staging before the final directory rename. It never replaces an
+earlier bundle or quietly drops a failed patch.
+
+Read the new index with `eligible_deltas(release, now=clock)`. Links
+expire exactly 56 days after first simulated publication, even if no
+new bundle is built. Given verified release records,
+`plan_updates(installed, latest, now=clock)` returns an empty list for
+matching compatible content, the required patches for a cheaper complete
+path, or `None` for a full ZIP. Pass `installed=None` on first use.
+No-op links advance the release ID without a download. Invalid metadata
+is an error. Retention limits the new bundle and eligible transfers;
+older private directories are not deleted.
 
 A client should retain its last verified copy on any error. Checksums
 in this rehearsal detect mismatches; they do not establish who published
 a patch. A real download service still needs trusted release metadata,
-access controls, retention, rollback and tests with consecutive weekly
+access controls, cleanup, rollback and tests with consecutive weekly
 exports. Do not extrapolate a weekly patch size from a longer interval.
