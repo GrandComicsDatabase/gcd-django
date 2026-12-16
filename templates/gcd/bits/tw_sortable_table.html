@@ -62,9 +62,12 @@
         <tr>
             {% if table.context.multiple_selects %}
             <td>
+              {% with descriptor=row.record.issue_page_descriptor %}
               <input type="checkbox" name="object_choice"
                 value="{{ table.context.select_target }}_{{ row.record.id }}"
+                aria-label="{{ row.record.series }} {{ descriptor }}"
                 {% if table.context.all_pre_selected %}checked{% endif %}>
+              {% endwith %}
             </td>
             {% elif table.context.select_key %}
             <td>
