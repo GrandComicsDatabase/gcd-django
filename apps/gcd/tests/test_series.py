@@ -191,7 +191,8 @@ def test_counts_comics():
         is_mock.return_value.filter.return_value.count.return_value = 30
         # an "also known as" record is not a variant (#1179)
         v_mock.return_value.filter.return_value.count.return_value = 20
-        ix_mock.return_value.count.return_value = 10
+        # the index of an issue counts once, at the issue (init_stats)
+        ix_mock.return_value.filter.return_value.count.return_value = 10
         cc_mock.return_value = 15
 
         Story.objects.filter.return_value \
@@ -214,6 +215,8 @@ def test_counts_comics():
         is_mock.return_value.filter.assert_called_once_with(variant_of=None)
         v_mock.return_value.filter.assert_called_once_with(
             relation_type=IssueRelationType.VARIANT)
+        ix_mock.return_value.filter.assert_called_once_with(
+            variant_of=None)
 
 
 def test_counts_non_comics():

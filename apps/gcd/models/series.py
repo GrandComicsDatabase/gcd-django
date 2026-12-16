@@ -239,7 +239,10 @@ class Series(GcdData):
             # "also known as" records are the same issues, not variants
             counts['variant issues'] = self.active_non_base_variants() \
                 .filter(relation_type=IssueRelationType.VARIANT).count()
-            counts['issue indexes'] = self.active_indexed_issues().count()
+            # the index of an issue counts once, at the issue: a variant
+            # or an "also known as" record copies its index status
+            counts['issue indexes'] = self.active_indexed_issues() \
+                .filter(variant_of=None).count()
         else:
             # Non comics publications do not count for global stats, but
             # for publisher series counts. But not for issue counts.

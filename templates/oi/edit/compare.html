@@ -67,7 +67,7 @@ The above sequence was moved from the following issue.
         {% endif %}
       {{ revision.compare_changes|default:'' }}
       {% if changeset.adds_an_also_known_as and not revision.is_changed %}
-<p>There are <u>no</u> changes to this issue.</p>
+      {% include 'oi/bits/compare_issue.html' with no_field_changes=1 %}
       {% else %}
       {% include 'oi/bits/compare_issue.html' %}
       {% endif %}

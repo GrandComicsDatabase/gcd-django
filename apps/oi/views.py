@@ -384,8 +384,15 @@ def validate_changeset_revisions(changeset, request):
         messages = validate_revision_for_transition(revision, request)
         if messages:
             invalid.append((revision, messages))
-    if changeset.change_type == CTYPES['issue'] and page_count_sum > 0:
-        issue = changeset.issuerevisions.first()
+    # an issue change that adds the also known as record of the issue is
+    # checked too: the record holds no sequences and no page count
+    adds_record = changeset.change_type == CTYPES['variant_add'] and any(
+      type(revision) is IssueRevision and revision.is_also_known_as
+      for revision in revisions)
+    if (changeset.change_type == CTYPES['issue'] or adds_record) and \
+       page_count_sum > 0:
+        issue = changeset.issuerevisions.exclude(
+          relation_type=IssueRelationType.ALSO_KNOWN_AS).first()
         if issue.page_count is not None and page_count_changed and \
            not issue.page_count_uncertain and \
            page_count_sum > issue.page_count and not page_count_uncertain:
@@ -6016,13 +6023,22 @@ def move_issue(request, issue_revision_id, series_id):
     if error:
         return error
     series_id = series.id
-    # an issue and its also known as record are in two series
-    record = issue_revision.issue.also_known_as() \
-        if issue_revision.issue else None
+    # an issue and its also known as record are in two series: the record
+    # that this change adds, or the approved one
+    issue = issue_revision.issue
+    new_record = issue_revision.changeset.issuerevisions.filter(
+      variant_of=issue, relation_type=IssueRelationType.ALSO_KNOWN_AS,
+      deleted=False).first() if issue else None
+    if new_record and new_record.series_id == series_id:
+        return render_error(
+          request, '%s is also known as %s in this series in this change; '
+                   'remove that record first.' % (issue, new_record),
+          redirect=False)
+    record = issue.also_known_as() if issue else None
     if record and record.series_id == series_id:
         return render_error(
           request, '%s is also known as %s in this series; delete that '
-                   'record first.' % (issue_revision.issue, record),
+                   'record first.' % (issue, record),
           redirect=False)
 
     if request.method != 'POST':
@@ -6115,6 +6131,12 @@ def add_also_known_as(request, issue_revision_id, series_id):
     if series == issue_revision.series:
         return render_error(
           request, 'The other name of an issue is in another series.',
+          redirect=False)
+    # as Add Issue: no new issue in a series that a change deletes
+    if series.pending_deletion():
+        return render_error(
+          request, 'Cannot add an issue '
+          'since "%s" is deleted or pending deletion.' % series,
           redirect=False)
 
     edit_url = urlresolvers.reverse('edit', kwargs={'id': changeset.id})

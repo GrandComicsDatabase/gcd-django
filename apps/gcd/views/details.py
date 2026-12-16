@@ -6321,11 +6321,14 @@ def issue(request, issue_id):
           urlresolvers.reverse('change_history',
                                kwargs={'model_name': 'issue', 'id': issue_id}))
 
-    # an "also known as" record has no page of its own: one page per issue
+    # an "also known as" record has no page of its own: one page per issue;
+    # the display options of the series navigation links go with it
     if issue.relation_type == IssueRelationType.ALSO_KNOWN_AS:
-        return HttpResponseRedirect(
-          urlresolvers.reverse('show_issue',
-                               kwargs={'issue_id': issue.variant_of_id}))
+        url = urlresolvers.reverse('show_issue',
+                                   kwargs={'issue_id': issue.variant_of_id})
+        if request.GET:
+            url += '?' + request.GET.urlencode()
+        return HttpResponseRedirect(url)
 
     return show_issue(request, issue)
 
