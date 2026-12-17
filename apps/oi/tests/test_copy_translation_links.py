@@ -360,3 +360,62 @@ def test_copy_statements_do_not_grow_with_the_translated_items(
         counts.append(count)
 
     assert counts[1:] == [counts[1]] * 3
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('all_translated', [True, False],
+                         ids=['all groups translated', 'one group not'])
+@pytest.mark.parametrize('route', ['copy', 'compare'])
+def test_a_group_without_translation_clears_the_group_universe(
+      route, all_translated, any_adding_changeset, story_add_values,
+      any_added_story, any_added_variant_rev, any_language, german):
+    """
+    A character copied to German keeps only the German names of its
+    groups; when one of its groups has no German name, its group universe
+    is cleared, else it is kept. The same on the Copy Sequence route
+    (copied_revision) and on the compare page (copied_translation).
+    """
+    series = Series.objects.get(id=any_added_variant_rev.series_id)
+    series.pk = None
+    series.language = german
+    series.save()
+    any_added_variant_rev.series = series
+    any_added_variant_rev.save()
+    universe = Universe.objects.create(
+      multiverse='Test', name='Other', designation='1', description='',
+      notes='')
+    spider, team = translated_pairs(0, any_language, german)
+    other_team = new(Group, 'Other Team', any_language)
+    if all_translated:
+        relate(other_team, new(Group, 'Andere Mannschaft', german),
+               TRANSLATION)
+    names = [team, other_team.official_name()]
+    if route == 'copy':
+        appearance = StoryCharacter.objects.create(
+          story=any_added_story, character=spider, group_universe=universe,
+          notes='')
+        appearance.group_name.add(*names)
+        copied = StoryRevision.copied_revision(
+          Story.objects.get(id=any_added_story.id),
+          any_added_variant_rev.changeset,
+          issue_revision=any_added_variant_rev,
+          copy_characters=True).story_character_revisions.get()
+    else:
+        source = StoryRevision(changeset=any_adding_changeset,
+                               **story_add_values)
+        source.save()
+        appearance = StoryCharacterRevision.objects.create(
+          changeset=any_adding_changeset, story_revision=source,
+          character=spider, group_universe=universe, notes='')
+        appearance.group_name.add(*names)
+        copied = StoryCharacterRevision.copied_translation(
+          appearance, german_revision(any_added_variant_rev.changeset,
+                                      story_add_values,
+                                      any_added_variant_rev.issue))
+    copied = StoryCharacterRevision.objects.get(id=copied.id)
+
+    assert copied.character.name == 'Spinne 0'
+    assert sorted(name.name for name in copied.group_name.all()) == (
+      ['Andere Mannschaft', 'Mannschaft 0'] if all_translated
+      else ['Mannschaft 0'])
+    assert copied.group_universe == (universe if all_translated else None)

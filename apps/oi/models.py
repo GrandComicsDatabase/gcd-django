@@ -5806,6 +5806,31 @@ class StoryCharacterRevision(Revision):
              for name in character.group_name.all()}, language))
 
     @classmethod
+    def translated_appearance(cls, character, found, kept=frozenset()):
+        """
+        Turn an existing character appearance, in memory, into the one of
+        its translation, for a copy to another language; found holds the
+        translated names that translated_names read for all appearances of
+        the copy. Return the translated names of its groups, or None when
+        the character has no translation or its translation is in kept, a
+        set of pairs of character id and universe id; the appearance stays
+        as it was then. A group name without a translation is left out and
+        clears the group universe. Used by copied_translation for one
+        appearance and by StoryRevision.copied_revision for all of a copy.
+        """
+        characters, groups = found
+        translation = characters.get(character.character.character_id)
+        if translation is None or \
+           (translation.character_id, character.universe_id) in kept:
+            return None
+        group_names = [groups.get(name.group_id)
+                       for name in character.group_name.all()]
+        character.character = translation
+        if None in group_names:
+            character.group_universe = None
+        return [name for name in group_names if name is not None]
+
+    @classmethod
     def copied_translation(cls, character, story_revision, kept=frozenset(),
                            found=None):
         """
@@ -5818,25 +5843,16 @@ class StoryCharacterRevision(Revision):
         """
         if found is None:
             found = cls.translated_names([character], story_revision.language)
-        characters, groups = found
-        translation = characters.get(character.character.character_id)
-        if translation is None or \
-           (translation.character_id, character.universe_id) in kept:
+        group_names = cls.translated_appearance(character, found, kept)
+        if group_names is None:
             return None
-        group_names = [groups.get(name.group_id)
-                       for name in character.group_name.all()]
-        character.character = translation
         new_character = StoryCharacterRevision.clone(
           character,
           story_revision.changeset,
           fork=True,
           exclude={'group', 'group_name'},
           story_revision=story_revision)
-        new_character.group_name.add(*[name for name in group_names
-                                       if name is not None])
-        if None in group_names:
-            new_character.group_universe = None
-            new_character.save()
+        new_character.group_name.add(*group_names)
         return new_character
 
     def show_character_notes(self):
@@ -6450,35 +6466,44 @@ class StoryRevision(Revision):
                                                story_revision=revision)
                 return revision
             characters = []
-            # read the translations and what the clones copy at once
-            appearances = appearances.select_related(
-              'universe', 'role', 'group_universe').prefetch_related(
+            # read the translations, the roles and the group names at once
+            appearances = appearances.select_related('role').prefetch_related(
               'group_name')
             found = StoryCharacterRevision.translated_names(appearances,
                                                             language)
-            groups = groups.select_related('group_name', 'universe')
+            groups = groups.select_related('group_name')
             found_groups = Group.translated_names_of(
               {group.group_name.group_id for group in groups}, language)
+            translated, group_names = [], []
             for character in appearances:
-                translated = StoryCharacterRevision.copied_translation(
-                  character, revision, found=found)
-                if translated is None:
+                names = StoryCharacterRevision.translated_appearance(
+                  character, found)
+                if names is None:
                     characters.append(character.character.character.name)
                     if character.role:
                         characters[-1] += ' (%s)' % character.role.name
+                else:
+                    translated.append(character)
+                    group_names.append(names)
+            # one INSERT per kind, whatever the number of items
+            StoryCharacterRevision.clone_forks(
+              translated, revision.changeset,
+              exclude={'group', 'group_name'}, group_names=group_names,
+              story_revision=revision)
             if characters:
                 if revision.characters:
                     characters.append(revision.characters)
                 revision.characters = '; '.join(characters)
                 revision.save()
 
+            translated = []
             for group in groups:
                 translation = found_groups.get(group.group_name.group_id)
                 if translation is not None:
                     group.group_name = translation
-                    StoryGroupRevision.clone(
-                      group, revision.changeset, fork=True,
-                      story_revision=revision)
+                    translated.append(group)
+            StoryGroupRevision.clone_forks(translated, revision.changeset,
+                                           story_revision=revision)
         return revision
 
     @classmethod
