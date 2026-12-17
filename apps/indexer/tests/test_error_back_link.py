@@ -49,6 +49,7 @@ def test_error_page_never_goes_back_to_another_site(client, referer):
 
 @pytest.mark.django_db
 def test_error_page_without_referer_goes_home(client):
+    """Without a referrer and without a back_url: the home page."""
     content = _error_page(client)
 
     assert _back_link(content) == reverse('home')
