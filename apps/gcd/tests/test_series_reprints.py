@@ -463,3 +463,47 @@ def test_reprints_download_rows_are_those_of_django_tables2(client):
     assert list(table.as_values()) == list(Table.as_values(table))
     assert list(table.as_values())[2] == \
         ['Origin Series (Some Publisher, 2020 series) #2']
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('route', ['series_reprints', 'series_details',
+                                   'series_index_status'])
+def test_issue_numbers_of_the_series_show_as_text(client, route):
+    """
+    In the Issue column of the reprints page, and of the other series
+    pages whose tables share that column, an issue number and a variant
+    name with markup show as text.
+    """
+    target = _series('Target Series', 0)
+    marked = Issue.objects.create(series=target, number='1<b>&',
+                                  variant_name='A<i>', sort_code=1)
+    Reprint.objects.create(origin_issue=_issue(_series('Origin', 1), 1),
+                           target_issue=marked)
+    content = client.get(reverse(route, args=[target.id])).content.decode()
+    assert '>1&lt;b&gt;&amp; [A&lt;i&gt;]</a>' in content
+    assert '1<b>' not in content
+    assert 'A<i>' not in content
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('route', ['series_reprints', 'series_index_status',
+                                   'series_covers'])
+def test_publisher_names_of_the_headings_show_as_text(client, route):
+    """
+    In the heading of the reprints page, and of the other series pages
+    that link the series and its publisher, a publisher name with markup
+    shows as text, and the links to the series and the publisher stay.
+    """
+    target = _series('Target Series', 1)
+    target.publisher = Publisher.objects.create(
+      name='Tom & <b>Jerry</b>', country=target.country)
+    target.save()
+    Reprint.objects.create(origin_issue=_issue(_series('Origin', 1), 1),
+                           target_issue=_issue(target, 1))
+    content = client.get(reverse(route, args=[target.id])).content.decode()
+    heading = ('<a href="%s">Target Series</a> (<a href="%s">Tom &amp; '
+               '&lt;b&gt;Jerry&lt;/b&gt;</a>, 2020 series)' % (
+                 target.get_absolute_url(),
+                 target.publisher.get_absolute_url()))
+    assert heading in content
+    assert '<b>Jerry' not in content
