@@ -1,0 +1,483 @@
+"""
+The copy of several cached sequences runs the same number of statements for
+one or many sequences, its preview the same for one or many items of a
+sequence, and the renumbering of the sequences already in the issue the
+same for one or many of them (speed rule: queries constant in the
+items). The copies hold the values of their sources, as one copy per
+sequence did.
+"""
+from html.parser import HTMLParser
+from unittest.mock import patch
+
+import pytest
+
+from django.contrib.auth.models import Permission
+from django.db import IntegrityError
+from django.urls import reverse
+
+from apps.gcd.models import (
+    CREDIT_TYPES, STORY_TYPES, BiblioEntry, Creator, CreatorNameDetail,
+    CreditType, FeatureLogo, Issue, Series, Story, StoryType)
+from apps.gcd.models.character import Universe
+from apps.oi import states
+from apps.oi.models import (
+    CTYPES, BiblioEntryRevision, Changeset, IssueRevision, StoryRevision,
+    get_keywords)
+from apps.oi.tests import test_copy_sequence_queries as copy_sequence
+from apps.oi.tests.test_copy_sequence_queries import (
+    SIZES, SOURCED_BLANK, WARM_UP, _assert_copied, _sequence, _statements)
+from apps.oi.tests.test_copy_story_arc_translation import new_arc
+from apps.oi.tests.test_translation_in_feature import new as new_feature
+from apps.stddata.models import Date, Language
+
+# the single value fields a copy takes from its source unchanged
+KEPT_FIELDS = ('title', 'title_inferred', 'feature', 'page_count',
+               'page_count_uncertain', 'script', 'pencils', 'inks', 'colors',
+               'letters', 'editing', 'no_script', 'no_pencils', 'no_inks',
+               'no_colors', 'no_letters', 'no_editing', 'job_number', 'genre',
+               'characters', 'synopsis', 'reprint_notes', 'notes',
+               'first_line')
+MANY_TO_MANY = ('feature_object', 'feature_name', 'feature_logo',
+                'story_arc', 'universe')
+BIBLIO_FIELDS = ('page_began', 'page_ended', 'abstract', 'doi')
+
+# the creators, characters, groups and other rows a sequence refers to
+parts = copy_sequence.parts
+
+
+class FormFields(HTMLParser):
+    """
+    The action and the fields one form of a page submits as the page
+    renders it: hidden inputs, checked checkboxes and the submit input
+    named submit, the one the user clicks; with all_boxes every
+    checkbox of the form, as a user who ticks them all.
+    """
+
+    def __init__(self, form_id, all_boxes=False, submit=None):
+        super().__init__()
+        self.form_id, self.all_boxes = form_id, all_boxes
+        self.submit = submit
+        self.inside, self.action, self.fields = False, None, []
+
+    def handle_starttag(self, tag, attrs):
+        attrs = dict(attrs)
+        if tag == 'form':
+            self.inside = attrs.get('id') == self.form_id
+            if self.inside:
+                self.action = attrs.get('action')
+        elif tag == 'input' and self.inside and attrs.get('name'):
+            kind = attrs.get('type', 'text')
+            if kind == 'checkbox' and not (
+                  self.all_boxes or 'checked' in attrs):
+                return
+            if kind == 'submit' and attrs['name'] != self.submit:
+                return
+            if kind in ('hidden', 'checkbox', 'text', 'submit'):
+                self.fields.append((attrs['name'], attrs.get('value', '')))
+
+    def handle_endtag(self, tag):
+        if tag == 'form':
+            self.inside = False
+
+
+def _form(response, form_id, all_boxes=False, submit=None):
+    """Return the action and the POST data of a form of the response."""
+    assert response.status_code == 200
+    parser = FormFields(form_id, all_boxes, submit)
+    parser.feed(response.content.decode())
+    assert parser.action, 'no form %s on the page' % form_id
+    data = {}
+    for name, value in parser.fields:
+        data.setdefault(name, []).append(value)
+    return parser.action, data
+
+
+@pytest.fixture
+def editor(client, any_indexer):
+    """The holder of the changes, logged in, who may reserve."""
+    any_indexer.user_permissions.add(
+      Permission.objects.get(codename='can_reserve'))
+    client.force_login(any_indexer)
+    return any_indexer
+
+
+def _target(issue, indexer):
+    """
+    Return the revision of the issue in a new open change of it; the
+    revisions of earlier changes of the test give up the approved one, so
+    that each round of a test copies into an issue revision of its own.
+    """
+    IssueRevision.objects.filter(
+      issue=issue, changeset__state=states.OPEN).update(
+      previous_revision=None)
+    changeset = Changeset.objects.create(indexer=indexer, state=states.OPEN,
+                                         change_type=CTYPES['issue'])
+    return IssueRevision.clone(issue, changeset)
+
+
+def _story_type(name):
+    """Return the sequence type with the name."""
+    return StoryType.objects.get(id=STORY_TYPES[name])
+
+
+def _features(story, number, language):
+    """
+    Give the story two feature names, a logo of the first feature, a story
+    arc, a universe and two keywords, each its own.
+    """
+    features = [new_feature('Feature %d %s' % (number, letter), language)
+                for letter in 'ab']
+    story.feature_object.add(features[0])
+    story.feature_name.add(*[feature.official_name()
+                             for feature in features])
+    logo = FeatureLogo.objects.create(name='Logo %d' % number,
+                                      sort_name='Logo %d' % number, notes='')
+    logo.feature.add(features[0])
+    story.feature_logo.add(logo)
+    story.story_arc.add(new_arc('Arc %d' % number, language))
+    story.universe.add(Universe.objects.create(
+      multiverse='Test', name='Universe %d' % number, designation='1',
+      description='', notes=''))
+    story.keywords.add('keyword %d b' % number, 'keyword %d a' % number)
+
+
+def _source(base, parts, type_name='comic story', n=3):
+    """
+    Return a new sequence of the type in the issue of base, with n credits,
+    characters and groups and its own features, and the rows written into
+    its credits, characters and groups.
+    """
+    story, written = _sequence(base, n, parts)
+    story.type = _story_type(type_name)
+    story.first_line = 'First line %d' % story.id
+    story.save()
+    _features(story, story.id, parts.language)
+    if type_name == 'about comics':
+        entry = BiblioEntry(story_ptr=story)
+        entry.__dict__.update(story.__dict__)
+        entry.page_began, entry.page_ended = 3, 7
+        entry.abstract, entry.doi = 'Some abstract', '10.1000/test'
+        entry.save()
+    return Story.objects.get(id=story.id), written
+
+
+def _elsewhere(story):
+    """
+    Return a copy of the story in a copy of its issue in a copy of its
+    series, so that sequences made from it are not in the issue of the
+    story: the sources of a copy into that issue.
+    """
+    series = Series.objects.get(id=story.issue.series_id)
+    series.pk = None
+    series.save()
+    issue = Issue.objects.get(id=story.issue_id)
+    issue.pk = None
+    issue.series = series
+    issue.number = '2'
+    issue.save()
+    story = Story.objects.get(id=story.id)
+    story.pk = None
+    story.issue = issue
+    story.save()
+    return story
+
+
+def _select_key(client, issue_revision, position):
+    """
+    Open the selection of sequences to copy into the issue revision from
+    the Copy Sequence button of the change, at the position; return the
+    address of the selection.
+    """
+    response = client.get(
+      reverse('add_story', kwargs={
+        'issue_revision_id': issue_revision.id,
+        'changeset_id': issue_revision.changeset_id}),
+      {'copy': 'Copy Sequence', 'added_sequence_number': position})
+    assert response.status_code == 302
+    return response.url
+
+
+def _selection(client, issue_revision, stories, cover=None, position=None):
+    """
+    Cache the stories and the cover; return the address of the selection
+    and the POST data that ticks them with the copy of credits and
+    characters, which asks for the preview.
+    """
+    url = _select_key(client, issue_revision,
+                      issue_revision.next_sequence_number()
+                      if position is None else position)
+    session = client.session
+    session['cached_stories'] = [story.id for story in stories]
+    session['cached_covers'] = [cover.id] if cover else []
+    session.save()
+    data = {'copy_selected_cached_objects': 'story',
+            'cached_objects': ['story_%d' % story.id for story in stories],
+            'copy_credit_info': 'on', 'copy_characters': 'on'}
+    if cover:
+        data['selected_covers'] = ['cover_%d' % cover.id]
+    return url, data
+
+
+def _preview(client, issue_revision, stories, cover=None, position=None):
+    """Return the preview of the copy of the stories and the cover."""
+    return client.post(*_selection(client, issue_revision, stories, cover,
+                                   position))
+
+
+def _confirm(client, preview):
+    """Submit the confirmation form of the preview as the page renders it."""
+    action, data = _form(preview, 'confirm-bulk-copy')
+    return client.post(action, data)
+
+
+def _copies(issue_revision):
+    """Return the sequence revisions of the change in their order."""
+    return list(issue_revision.changeset.storyrevisions.order_by(
+      'sequence_number', 'id'))
+
+
+@pytest.mark.django_db
+def test_copy_of_cached_sequences_runs_the_same_statements(
+      client, editor, parts, any_added_story):
+    """
+    The confirmation of the copy of a cover, an about comics sequence and
+    1, 5 or 50 other cached sequences, each with credits, characters,
+    groups, features and keywords, runs the same number of statements.
+    """
+    issue = any_added_story.issue
+    Series.objects.filter(id=issue.series_id).update(has_about_comics=True)
+    counts = []
+    for n in (WARM_UP,) + SIZES:
+        target = _target(issue, editor)
+        cover, _ = _source(any_added_story, parts, 'cover')
+        about, _ = _source(any_added_story, parts, 'about comics')
+        stories = [about] + [_source(any_added_story, parts)[0]
+                             for _ in range(n)]
+        preview = _preview(client, target, stories, cover)
+
+        response, count = _statements(lambda: _confirm(client, preview))
+
+        assert response.status_code == 302
+        assert len(_copies(target)) == n + 2
+        counts.append(count)
+
+    assert counts[1:] == [counts[1]] * len(SIZES)
+
+
+@pytest.mark.django_db
+def test_copy_of_cached_sequences_stores_the_values_of_each_source(
+      client, editor, parts, any_added_story):
+    """
+    Each copy holds the values, many to many values, keywords, credits,
+    characters, groups and bibliographic fields of its source, with the
+    sequence numbers from 0 in the order of the preview: the main cover
+    first, then the stories in the order of the cache.
+    """
+    issue = any_added_story.issue
+    Series.objects.filter(id=issue.series_id).update(has_about_comics=True)
+    target = _target(issue, editor)
+    base = _elsewhere(any_added_story)
+    cover, cover_rows = _source(base, parts, 'cover')
+    about, about_rows = _source(base, parts, 'about comics')
+    sources = [_source(base, parts) for _ in range(3)]
+    stories = [sources[1][0], about, sources[0][0], sources[2][0]]
+    written = {cover.id: cover_rows, about.id: about_rows,
+               **{story.id: rows for story, rows in sources}}
+    preview = _preview(client, target, stories, cover)
+
+    response = _confirm(client, preview)
+
+    assert response.status_code == 302
+    copies = _copies(target)
+    assert [copy.sequence_number for copy in copies] == list(range(5))
+    for copy, source in zip(copies, [cover] + stories):
+        assert copy.type_id == source.type_id
+        assert copy.issue_id == issue.id
+        assert (copy.source, copy.previous_revision, copy.deleted) == (
+          None, None, False)
+        for field in KEPT_FIELDS:
+            assert getattr(copy, field) == getattr(source, field), field
+        for field in MANY_TO_MANY:
+            assert set(getattr(copy, field).all()) == set(
+              getattr(source, field).all()), field
+        assert copy.keywords == get_keywords(source) != ''
+        _assert_copied(copy, target.changeset, written[source.id],
+                       SOURCED_BLANK)
+    entry = BiblioEntryRevision.objects.get(id=copies[2].id)
+    for field in BIBLIO_FIELDS:
+        assert getattr(entry, field) == getattr(about.biblioentry, field)
+    assert not BiblioEntryRevision.objects.filter(
+      id__in=[copy.id for copy in copies if copy.id != entry.id]).exists()
+
+
+@pytest.mark.django_db
+def test_copy_of_cached_sequences_to_another_language(
+      client, editor, parts, any_added_story):
+    """
+    In one copy into an issue in another language, the sequences of that
+    language keep their title, letters credits, features and story arcs,
+    and the others lose them, as one copy per sequence did; the options
+    to leave out the story details apply to each sequence alone.
+    """
+    english_base = _elsewhere(any_added_story)
+    german = Language.objects.create(code='XZG', name='Test German')
+    Series.objects.filter(id=any_added_story.issue.series_id).update(
+      language=german)
+    target = _target(any_added_story.issue, editor)
+    english = [_source(english_base, parts)[0] for _ in range(2)]
+    same = _source(any_added_story, parts)[0]
+    letterer = Creator.objects.create(
+      gcd_official_name='Some Letterer', birth_date=Date.objects.create(),
+      death_date=Date.objects.create())
+    letters = {'creator': CreatorNameDetail.objects.create(
+                 name='Some Letterer', sort_name='Letterer, Some',
+                 creator=letterer, in_script=parts.names[0].in_script,
+                 is_official_name=True),
+               'credit_type': CreditType.objects.get_or_create(
+                 id=CREDIT_TYPES['letters'],
+                 defaults={'name': 'letters', 'sort_code': 5})[0]}
+    for story in english + [same]:
+        story.credits.create(**letters)
+    preview = _preview(client, target, english + [same])
+    action, data = _form(preview, 'confirm-bulk-copy', all_boxes=True)
+    data['omit_story_details_ids'] = [str(english[1].id)]
+
+    response = client.post(action, data)
+
+    assert response.status_code == 302
+    copies = _copies(target)
+    assert [copy.title for copy in copies] == ['', '', same.title]
+    assert [copy.first_line for copy in copies] == ['', '', same.first_line]
+    assert [copy.letters for copy in copies] == [
+      '?', '?', same.letters]
+    assert [copy.story_credit_revisions.filter(
+              credit_type_id=CREDIT_TYPES['letters']).count()
+            for copy in copies] == [0, 0, 1]
+    assert [copy.feature_name.count() for copy in copies] == [0, 0, 2]
+    assert [copy.feature_logo.count() for copy in copies] == [0, 0, 1]
+    assert [copy.story_arc.count() for copy in copies] == [0, 0, 1]
+    assert [copy.universe.count() for copy in copies] == [1, 1, 1]
+    assert [copy.keywords for copy in copies] == [
+      get_keywords(english[0]), '', get_keywords(same)]
+
+
+@pytest.mark.django_db
+def test_copy_of_cached_sequences_that_misses_a_row_writes_nothing(
+      client, editor, parts, any_added_story):
+    """
+    When the new sequence revisions read back are fewer than the sequences
+    copied, the copy stops with an error and leaves no row behind: no
+    sequence, credit, character or group revision of the change.
+    """
+    target = _target(any_added_story.issue, editor)
+    stories = [_source(any_added_story, parts)[0] for _ in range(3)]
+    preview = _preview(client, target, stories)
+    insert = StoryRevision.objects.bulk_create
+
+    def insert_all_but_last(revisions, *args, **kwargs):
+        """Insert the sequence revisions without the last one."""
+        return insert(list(revisions)[:-1], *args, **kwargs)
+
+    with patch.object(StoryRevision.objects, 'bulk_create',
+                      side_effect=insert_all_but_last), \
+            pytest.raises(IntegrityError):
+        _confirm(client, preview)
+
+    assert not target.changeset.storyrevisions.exists()
+    for related in ('storycreditrevisions', 'storycharacterrevisions',
+                    'storygrouprevisions'):
+        assert not getattr(target.changeset, related).exists(), related
+
+
+@pytest.mark.django_db
+def test_preview_runs_the_same_statements_for_1_5_and_50_items(
+      client, editor, parts, any_added_story):
+    """
+    The preview of the copy of a cached sequence with 50 credits, feature
+    names, logos, story arcs and universes runs as many statements as with
+    one.
+    """
+    target = _target(any_added_story.issue, editor)
+    counts = []
+    for n in (WARM_UP,) + SIZES:
+        story, _ = _sequence(any_added_story, n, parts, ('credits',))
+        for _ in range(n):
+            _features(story, next(parts.numbers), parts.language)
+
+        url, data = _selection(client, target, [story])
+
+        response, count = _statements(lambda: client.post(url, data))
+
+        assert response.status_code == 200
+        assert b'confirm-bulk-copy' in response.content
+        counts.append(count)
+
+    assert counts[1:] == [counts[1]] * len(SIZES)
+
+
+def _existing(issue_revision, e):
+    """Give the issue revision e sequences of its change, numbered 0..e-1."""
+    for number in range(e):
+        StoryRevision.objects.create(
+          changeset=issue_revision.changeset, issue=issue_revision.issue,
+          type=_story_type('comic story'), sequence_number=number,
+          title='Existing %d' % number)
+
+
+@pytest.mark.django_db
+def test_copy_at_the_start_renumbers_with_the_same_statements(
+      client, editor, parts, any_added_story):
+    """
+    The copy of a cached sequence before the 1, 5 or 50 sequences already
+    in the issue runs the same number of statements, puts the copy at 0
+    and moves the others after it in their order.
+    """
+    story, _ = _source(any_added_story, parts, n=1)
+    counts = []
+    for e in (WARM_UP,) + SIZES:
+        target = _target(any_added_story.issue, editor)
+        _existing(target, e)
+        preview = _preview(client, target, [story], position=-1)
+
+        response, count = _statements(lambda: _confirm(client, preview))
+
+        assert response.status_code == 302
+        assert [(copy.sequence_number, copy.title)
+                for copy in _copies(target)] == \
+            [(0, story.title)] + [(number + 1, 'Existing %d' % number)
+                                  for number in range(e)]
+        counts.append(count)
+
+    assert counts[1:] == [counts[1]] * len(SIZES)
+
+
+@pytest.mark.django_db
+def test_copy_of_a_main_cover_renumbers_with_the_same_statements(
+      client, editor, parts, any_added_story):
+    """
+    The copy of one cover, chosen in the selection, into an issue without
+    a cover and with 1, 5 or 50 sequences runs the same number of
+    statements, puts the cover at 0 and moves the others after it.
+    """
+    cover, _ = _source(_elsewhere(any_added_story), parts, 'cover', n=1)
+    counts = []
+    for e in (WARM_UP,) + SIZES:
+        target = _target(any_added_story.issue, editor)
+        _existing(target, e)
+        url = _select_key(client, target, target.next_sequence_number())
+        page = client.post(url, {'search_select': '1',
+                                 'object_choice': 'story_%d' % cover.id})
+        action, data = _form(page, 'confirm', submit='confirm')
+        assert 'cover_plan' in data
+
+        response, count = _statements(lambda: client.post(action, data))
+
+        assert response.status_code == 302
+        assert [(copy.sequence_number, copy.type_id)
+                for copy in _copies(target)] == \
+            [(0, STORY_TYPES['cover'])] + [
+              (number + 1, STORY_TYPES['comic story'])
+              for number in range(e)]
+        counts.append(count)
+
+    assert counts[1:] == [counts[1]] * len(SIZES)
