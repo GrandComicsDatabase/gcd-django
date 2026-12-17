@@ -366,6 +366,56 @@ def test_reprint_check_queries_do_not_grow_with_the_links(history,
     assert _reprint_check_queries(change, issue) == one
 
 
+def _linked_reprint_changes(history, other_issue, third, count):
+    """
+    Add count approved changes of the issue that change no field, each
+    with two reprint revisions from the other issue to the third issue,
+    of an existing reprint link and following an earlier reprint revision.
+    """
+    issue, _, indexer, approver = history
+    other, other_story = other_issue
+    for _ in range(count):
+        change = _approved_change(indexer, approver)
+        for revision in [IssueRevision.clone(issue, change)] + \
+                        [StoryRevision.clone(story, change)
+                         for story in history[1]]:
+            revision.committed = True
+            revision.save()
+        for _ in range(2):
+            ReprintRevision.objects.create(
+              changeset=change,
+              reprint=Reprint.objects.create(
+                origin=other_story, origin_issue=other, target_issue=third),
+              previous_revision=ReprintRevision.objects.create(
+                changeset=_approved_change(indexer, approver),
+                origin=other_story, origin_issue=other, target_issue=third),
+              origin=other_story, origin_issue=other, target_issue=third)
+
+
+def test_queries_do_not_grow_with_reprint_links(client, history,
+                                                other_issue):
+    """
+    The page reads 1, 5 or 20 listed changes with reprint revisions of
+    other issues in the same number of queries; those changes show no
+    changed field of the issue.
+    """
+    issue = history[0]
+    third = Issue.objects.create(
+        series=issue.series, number='3', sort_code=3, key_date='1950-03-00')
+    _linked_reprint_changes(history, other_issue, third, 1)
+    _history_page(client, issue)
+    content, one = _history_page(client, issue)
+    assert _changed_fields(content)[0] == ''
+    _linked_reprint_changes(history, other_issue, third, 4)
+    _, five = _history_page(client, issue)
+    _linked_reprint_changes(history, other_issue, third, 15)
+    content, twenty = _history_page(client, issue)
+    assert _changed_fields(content) == [''] * 20 + [
+        'Issue added Sequence 0 : Sequence added '
+        'Sequence 1 : Sequence added Sequence 2 : Sequence added']
+    assert (one, five, twenty) == (one, one, one)
+
+
 def _named_rows(language):
     """
     Return a creator name, a character name, a group name, a universe and
