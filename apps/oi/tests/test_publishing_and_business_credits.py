@@ -404,13 +404,15 @@ def test_compare_reads_the_issue_credits_in_one_query(
     assert revision.changed['publishing_and_business'] is True
     assert revision.changed['editing'] is True
 
-    # the read made for submit holds the credits of previous(); a compare
-    # with another revision reads its own
+    # the read made for submit holds the credits of previous(), the issue
+    # with the business credits; a compare with another revision, here
+    # one with no credits, reads the credits of that revision
     revision = IssueRevision.objects.get(id=any_added_variant_rev.id)
     IssueRevision.read_credits_for_compare([revision])
-    revision.compare_changes(compare_revision=any_added_issue_rev)
+    revision.compare_changes(
+      compare_revision=IssueRevision.objects.get(id=any_added_variant_rev.id))
 
-    assert revision.changed['publishing_and_business'] is True
+    assert revision.changed['publishing_and_business'] is False
 
 
 def _issues_with_an_editing_credit(any_indexer, issue_add_values, editing,
