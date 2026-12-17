@@ -2931,8 +2931,17 @@ def change_history(request, model_name, id):
           REVISION_CLASSES[model_name].__name__.lower(), model_name)
 
     kwargs = {str(filter_string): object, 'state': states.APPROVED}
-    changesets = Changeset.objects.filter(**kwargs).order_by('-modified',
-                                                             '-id')
+    # the revisions of the object, and the rows that the Changed Fields
+    # column reads, come in a few queries for all the listed changes
+    related_name, source_name = filter_string.split('__')
+    revisions = Changeset._meta.get_field(related_name).related_model \
+                         .objects.filter(**{source_name: object})
+    changesets = Changeset.objects.filter(**kwargs) \
+                          .order_by('-modified', '-id') \
+                          .select_related('indexer__indexer',
+                                          'approver__indexer') \
+                          .prefetch_related(*Changeset.history_prefetches(
+                                              related_name, revisions))
 
     if model_name == 'issue':
         [prev_issue, next_issue] = object.get_prev_next_issue()

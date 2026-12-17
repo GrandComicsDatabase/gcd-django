@@ -14,10 +14,12 @@ from django.db import connection
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
-from apps.gcd.models import Issue, Publisher, Series, Story, StoryType
+from apps.gcd.models import Issue, Publisher, Reprint, Series, Story, \
+                            StoryType
 from apps.indexer.models import Indexer
 from apps.oi import states
-from apps.oi.models import CTYPES, Changeset, IssueRevision, StoryRevision
+from apps.oi.models import CTYPES, Changeset, IssueRevision, \
+                           ReprintRevision, StoryRevision
 from apps.stddata.models import Country, Language
 
 
@@ -147,6 +149,9 @@ def test_queries_do_not_grow_with_the_changes(client, history):
     number of queries.
     """
     _add_changes(history, 1)
+    # the first request also reads the issue content type, which Django
+    # then keeps in memory; the counts start from the second request
+    _history_page(client, history[0])
     _, one = _history_page(client, history[0])
     _add_changes(history, 4)
     content, five = _history_page(client, history[0])
@@ -155,3 +160,154 @@ def test_queries_do_not_grow_with_the_changes(client, history):
     content, ten = _history_page(client, history[0])
     assert len(_changed_fields(content)) == 11
     assert (one, five, ten) == (one, one, one)
+
+
+def _reprint_change(history, **links):
+    """
+    Return an approved change of the issue that changes no field of the
+    issue or of its sequences and has one reprint revision with links.
+    """
+    issue, stories, indexer, approver = history
+    change = _approved_change(indexer, approver)
+    for revision in [IssueRevision.clone(issue, change)] + \
+                    [StoryRevision.clone(story, change) for story in stories]:
+        revision.committed = True
+        revision.save()
+    ReprintRevision.objects.create(changeset=change, **links)
+    return change
+
+
+def _marked(change, issue, prefetched):
+    """
+    Return has_reprint_revisions of the issue revision and of each
+    sequence revision of the change: of the rows that the change history
+    page reads with the list of changes, or of rows read one by one.
+    """
+    if prefetched:
+        change = Changeset.objects.prefetch_related(
+          *Changeset.history_prefetches(
+            'issuerevisions', IssueRevision.objects.filter(issue=issue))) \
+          .get(id=change.id)
+        [revision] = change.issuerevisions.all()
+        stories = change.storyrevisions.all()
+    else:
+        revision = IssueRevision.objects.get(changeset=change)
+        stories = StoryRevision.objects.filter(changeset=change)
+    return (revision.has_reprint_revisions(),
+            [story.has_reprint_revisions() for story in
+             sorted(stories, key=lambda story: story.sequence_number)])
+
+
+@pytest.fixture
+def other_issue(history):
+    """A second issue of the series, with one sequence."""
+    issue = history[0]
+    other = Issue.objects.create(
+        series=issue.series, number='2', sort_code=2, key_date='1950-02-00')
+    story = Story.objects.create(
+        issue=other, title='Other story', type=issue.story_set.first().type,
+        sequence_number=0, page_count=1)
+    return other, story
+
+
+@pytest.mark.parametrize('prefetched', [False, True])
+def test_sequence_reprint_link_marks_the_sequence(history, other_issue,
+                                                  prefetched):
+    """
+    A reprint revision that links a sequence marks that sequence as
+    changed, and not the issue or the other sequences.
+    """
+    issue, stories, _, _ = history
+    change = _reprint_change(history, origin=stories[1], origin_issue=issue,
+                             target=other_issue[1],
+                             target_issue=other_issue[0])
+    assert _marked(change, issue, prefetched) == (
+      False, [False, True, False])
+
+
+@pytest.mark.parametrize('prefetched', [False, True])
+def test_issue_reprint_link_marks_the_issue(history, other_issue,
+                                            prefetched):
+    """
+    A reprint revision that links the issue itself marks the issue as
+    changed, and not its sequences.
+    """
+    issue = history[0]
+    change = _reprint_change(history, origin_issue=issue,
+                             target_issue=other_issue[0])
+    assert _marked(change, issue, prefetched) == (
+      True, [False, False, False])
+
+
+@pytest.mark.parametrize('prefetched', [False, True])
+def test_moved_reprint_link_marks_the_issue_it_left(history, other_issue,
+                                                    prefetched):
+    """
+    A reprint revision whose previous revision linked a sequence of the
+    issue marks the issue as changed once the change is approved.
+    """
+    issue, stories, _, _ = history
+    other, other_story = other_issue
+    third = Issue.objects.create(
+        series=issue.series, number='3', sort_code=3, key_date='1950-03-00')
+    previous = ReprintRevision.objects.create(
+      changeset=_approved_change(*history[2:]), origin=stories[0],
+      origin_issue=issue, target=other_story, target_issue=other)
+    change = _reprint_change(history, previous_revision=previous,
+                             origin_issue=third, target=other_story,
+                             target_issue=other)
+    assert _marked(change, issue, prefetched) == (
+      True, [False, False, False])
+
+
+@pytest.mark.parametrize('prefetched', [False, True])
+def test_changed_reprint_link_marks_what_it_linked(history, other_issue,
+                                                   prefetched):
+    """
+    A reprint revision of an existing reprint link that now links another
+    issue marks the sequence and the issue that the link connected.
+    """
+    issue, stories, _, _ = history
+    other, other_story = other_issue
+    third = Issue.objects.create(
+        series=issue.series, number='3', sort_code=3, key_date='1950-03-00')
+    from_sequence = Reprint.objects.create(
+      origin=stories[2], origin_issue=issue, target=other_story,
+      target_issue=other)
+    from_issue = Reprint.objects.create(
+      origin_issue=issue, target_issue=other)
+    change = _reprint_change(history, reprint=from_sequence,
+                             origin_issue=third, target=other_story,
+                             target_issue=other)
+    assert _marked(change, issue, prefetched) == (
+      False, [False, False, True])
+    ReprintRevision.objects.filter(changeset=change).update(
+      reprint=from_issue, target=None)
+    assert _marked(change, issue, prefetched) == (
+      True, [False, False, False])
+
+
+@pytest.mark.parametrize('prefetched', [False, True])
+def test_reprint_link_of_an_added_sequence_marks_it(history, other_issue,
+                                                    prefetched):
+    """
+    A reprint revision that links a sequence added in the same change, by
+    its revision as the target or as the origin, marks that sequence and
+    not the others.
+    """
+    issue, stories, _, _ = history
+    change = _reprint_change(history, origin_issue=other_issue[0],
+                             target_issue=issue)
+    added = StoryRevision.clone(stories[0], change)
+    added.story = None
+    added.sequence_number = SEQUENCES
+    added.save()
+    ReprintRevision.objects.filter(changeset=change).update(
+      target_revision=added)
+    assert _marked(change, issue, prefetched) == (
+      False, [False, False, False, True])
+    ReprintRevision.objects.filter(changeset=change).update(
+      origin_revision=added, origin_issue=issue, target_revision=None,
+      target_issue=other_issue[0])
+    assert _marked(change, issue, prefetched) == (
+      False, [False, False, False, True])
