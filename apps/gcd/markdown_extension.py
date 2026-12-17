@@ -69,8 +69,12 @@ class SafeHTMLPostprocessor(Postprocessor):
         return HTML_CLEANER.clean(text)
 
 
-GCD_REFERENCE_RE = r'\[gcd_link_([^\]]+)\]\((\d+)\)'
-GCD_REFERENCE_LINK_NAME_RE = r'\[gcd_link_name_([^\]]+)\]\((\d+)\)\{([^\}]+)\}'
+# The link type holds no "[": the search from an unclosed "[gcd_link_"
+# stops at the next "[", so a text is searched in a time that grows with
+# its length, not with its square.
+GCD_REFERENCE_RE = r'\[gcd_link_([^\]\[]+)\]\((\d+)\)'
+GCD_REFERENCE_LINK_NAME_RE = (r'\[gcd_link_name_([^\]\[]+)\]\((\d+)\)'
+                              r'\{([^\}]+)\}')
 
 # The link types that add the publication date to the issue name.
 GCD_REFERENCE_WITH_DATE = {'issue_with_date': 'issue',
