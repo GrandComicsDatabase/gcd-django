@@ -341,3 +341,65 @@ def test_no_editing_takes_a_publishing_and_business_credit(
     credit = IssueCreditRevision.objects.get(issue_revision=revision)
     assert credit.credit_type_id == PUBLISHING_AND_BUSINESS
     assert IssueRevision.objects.get(id=revision.id).no_editing
+
+
+
+def _credit_revision(revision, name, credit_type, credit_name):
+    """Put a credit of a new creator of the name on an issue revision."""
+    return IssueCreditRevision.objects.create(
+      changeset=revision.changeset, issue_revision=revision,
+      creator=_creator_name(name), credit_type=credit_type,
+      credit_name=credit_name)
+
+
+def _credit_queries(revision, compare_revision):
+    """
+    Compare a fresh copy of the revision with the other one, and return
+    the copy and the number of queries that read the issue credit
+    revisions.
+    """
+    revision = IssueRevision.objects.get(id=revision.id)
+    with CaptureQueriesContext(connection) as queries:
+        revision.compare_changes(compare_revision=compare_revision)
+    return revision, len([query for query in queries.captured_queries
+                          if 'oi_issue_credit_revision' in query['sql']])
+
+
+@pytest.mark.django_db
+def test_compare_reads_the_issue_credits_in_one_query(
+      any_added_issue_rev, any_added_variant_rev, credit_types):
+    """
+    Speed: every request within 1 s on production, the queries of a
+    request few and constant in the items. The compare of an issue
+    revision reads the credits of both revisions in one query for the
+    Editing and the Publishing and Business rows, with 1 and with 10
+    credits on the compared revision.
+    """
+    editing, business = credit_types
+    # the issue of the fixture has an editing text and the variant has
+    # none: the same text leaves the Editing row to the credits
+    any_added_issue_rev.editing = ''
+    any_added_issue_rev.save()
+    _credit_revision(any_added_issue_rev, 'Publisher 0', business,
+                     'publisher')
+
+    revision, count = _credit_queries(any_added_variant_rev,
+                                      any_added_issue_rev)
+
+    assert count == 1
+    assert revision.changed['publishing_and_business'] is True
+    assert revision.changed['editing'] is False
+
+    for number in range(1, 5):
+        _credit_revision(any_added_issue_rev, 'Publisher %d' % number,
+                         business, 'publisher')
+    for number in range(5):
+        _credit_revision(any_added_issue_rev, 'Editor %d' % number,
+                         editing, 'editor')
+
+    revision, count = _credit_queries(any_added_variant_rev,
+                                      any_added_issue_rev)
+
+    assert count == 1
+    assert revision.changed['publishing_and_business'] is True
+    assert revision.changed['editing'] is True
