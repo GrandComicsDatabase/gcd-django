@@ -359,10 +359,14 @@ def plain_change(story, values):
 
     save_sequences writes these rows together with save_plain_changes:
     they need none of the checks of save_sequence_change, which are for a
-    new type, page count or feature.
+    new type, page count or feature. A row whose unofficial title mark
+    changes goes to save_sequence_change, which saves the mark; values
+    without the mark keep the stored one.
     """
     return values['type'] == story.type_id and \
         values['pages'] == story.page_count and \
+        values.get('title_inferred', story.title_inferred) == \
+        story.title_inferred and \
         values['features'] is None
 
 
