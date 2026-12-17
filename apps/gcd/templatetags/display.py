@@ -51,17 +51,21 @@ def back_url(context):
     The page the user came from, when the referrer is a page of this site;
     a redirect keeps the referrer, so after render_error it is still the
     page before the error. Else the back_url the view puts in the context
-    (e.g. the edit page of a change for a refused submit), else the home
-    page.
+    (e.g. the edit page of a change for a refused submit), when it is a
+    page of this site too. Else, and without a request, the home page.
+    So the button never opens a page of another site.
     """
+    home = urlresolvers.reverse('home')
     request = context.get('request')
-    if request is not None:
-        referer = request.META.get('HTTP_REFERER', '')
+    if request is None:
+        return home
+    for url in (request.META.get('HTTP_REFERER', ''),
+                context.get('back_url', '')):
         if url_has_allowed_host_and_scheme(
-           referer, allowed_hosts={request.get_host()},
+           url, allowed_hosts={request.get_host()},
            require_https=request.is_secure()):
-            return referer
-    return context.get('back_url') or urlresolvers.reverse('home')
+            return url
+    return home
 
 
 @register.filter(name='split')
