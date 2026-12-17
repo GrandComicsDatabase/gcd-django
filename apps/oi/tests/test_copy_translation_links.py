@@ -1,11 +1,22 @@
 """A character or a group goes to another language by its translation."""
 import pytest
 
-from apps.gcd.models import Issue, Series, StoryCharacter, StoryGroup
+from django.contrib.auth.models import Permission
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
+from django.urls import reverse
+
+from apps.gcd.models import (
+    CharacterRole, FeatureRelation, FeatureRelationType, Issue, Series, Story,
+    StoryCharacter, StoryGroup)
 from apps.gcd.models.character import (
     Character, CharacterNameDetail, CharacterRelation, CharacterRelationType,
-    Group, GroupNameDetail, GroupRelation, GroupRelationType)
-from apps.oi.models import StoryCharacterRevision, StoryRevision
+    Group, GroupNameDetail, GroupRelation, GroupRelationType, Universe)
+from apps.oi.models import (
+    StoryCharacterRevision, StoryGroupRevision, StoryRevision)
+from apps.oi.tests.test_copy_story_arc_translation import (
+    TRANSLATION as ARC_TRANSLATION, new_arc, relate as relate_arcs)
+from apps.oi.tests.test_translation_in_feature import new as new_feature
 from apps.stddata.models import Language
 
 MODELS = {
@@ -143,3 +154,158 @@ def test_copy_keeps_the_translations(any_added_story, any_added_variant_rev,
       'Mannschaft']
     assert [group.group_name.name for group
             in revision.story_group_revisions.all()] == ['Mannschaft']
+
+
+def selects(action):
+    """Return the result of the action and the SELECT statements it sent."""
+    with CaptureQueriesContext(connection) as queries:
+        result = action()
+    return result, sum(1 for query in queries.captured_queries
+                       if query['sql'].lstrip().upper().startswith('SELECT'))
+
+
+def german_revision(changeset, story_add_values, german_issue):
+    """Return a new revision of a sequence in the German issue."""
+    revision = StoryRevision(changeset=changeset,
+                             **dict(story_add_values, issue=german_issue))
+    revision.save()
+    return revision
+
+
+def translated_pairs(number, language, german):
+    """
+    Return a new character and group in the language, the character with
+    its German translation and the group with its German source.
+    """
+    spider = new(Character, 'Spider %d' % number, language)
+    relate(spider, new(Character, 'Spinne %d' % number, german), TRANSLATION)
+    team = new(Group, 'Team %d' % number, language)
+    relate(new(Group, 'Mannschaft %d' % number, german), team, TRANSLATION)
+    return spider.official_name(), team.official_name()
+
+
+def fill_story(story, numbers, language, german, universe, role):
+    """
+    Give the story, for each number, a character in a group, the group, a
+    feature and a story arc, each with a German counterpart.
+    """
+    kind = FeatureRelationType.objects.get_or_create(
+      id=1, defaults={'name': 'translation', 'description': '',
+                      'reverse_description': ''})[0]
+    for number in numbers:
+        spider, team = translated_pairs(number, language, german)
+        appearance = StoryCharacter.objects.create(
+          story=story, character=spider, universe=universe, role=role,
+          notes='')
+        appearance.group_name.add(team)
+        StoryGroup.objects.create(story=story, group_name=team,
+                                  universe=universe, notes='')
+        feature = new_feature('Feature %d' % number, language)
+        FeatureRelation.objects.create(
+          from_feature=feature,
+          to_feature=new_feature('Merkmal %d' % number, german),
+          relation_type=kind, notes='')
+        story.feature_name.add(feature.official_name())
+        arc = new_arc('Arc %d' % number, language)
+        relate_arcs(arc, new_arc('Bogen %d' % number, german),
+                    ARC_TRANSLATION)
+        story.story_arc.add(arc)
+
+
+def copied_characters(revision):
+    """Return the characters of a revision with the names of their groups."""
+    return sorted((character.character.name,
+                   [name.name for name in character.group_name.all()])
+                  for character in revision.story_character_revisions.all())
+
+
+@pytest.mark.django_db
+def test_copy_reads_do_not_grow_with_the_items(
+      any_added_story, any_added_variant_rev, any_language, german):
+    """
+    A sequence copied to German reads as much with four characters, groups,
+    features and story arcs as with one: the queries of a request stay few
+    and constant in the items (speed rule, regole-maintainer D7).
+    """
+    series = Series.objects.get(id=any_added_variant_rev.series_id)
+    series.pk = None
+    series.language = german
+    series.save()
+    any_added_variant_rev.series = series
+    any_added_variant_rev.save()
+    universe = Universe.objects.create(
+      multiverse='Test', name='Other', designation='1', description='',
+      notes='')
+    role = CharacterRole.objects.create(name='Test role', sort_code=9901)
+    counts = []
+    # the first copy warms what is read once per process
+    for numbers in ([0], [], [1, 2, 3]):
+        fill_story(any_added_story, numbers, any_language, german, universe,
+                   role)
+        story = Story.objects.get(id=any_added_story.id)
+        revision, count = selects(lambda: StoryRevision.copied_revision(
+          story, any_added_variant_rev.changeset,
+          issue_revision=any_added_variant_rev, copy_characters=True))
+        counts.append(count)
+
+    assert copied_characters(revision) == [
+      ('Spinne %d' % number, ['Mannschaft %d' % number])
+      for number in range(4)]
+    assert sorted(group.group_name.name for group
+                  in revision.story_group_revisions.all()) == [
+      'Mannschaft %d' % number for number in range(4)]
+    assert sorted(name.name for name in revision.feature_name.all()) == [
+      'Merkmal %d' % number for number in range(4)]
+    assert sorted(arc.name for arc in revision.story_arc.all()) == [
+      'Bogen %d' % number for number in range(4)]
+    assert counts[2] == counts[1]
+
+
+@pytest.mark.django_db
+def test_copy_page_reads_do_not_grow_with_the_items(
+      client, any_indexer, any_adding_changeset, story_add_values,
+      any_language, german, reprint):
+    """
+    Copying the characters of a sequence to a German one on the compare
+    page reads as much for four characters and groups as for one (speed
+    rule, regole-maintainer D7).
+    """
+    any_indexer.user_permissions.add(
+      Permission.objects.get(codename='can_reserve'))
+    client.force_login(any_indexer)
+    source = StoryRevision(changeset=any_adding_changeset,
+                           **story_add_values)
+    source.save()
+    universe = Universe.objects.create(
+      multiverse='Test', name='Other', designation='1', description='',
+      notes='')
+    role = CharacterRole.objects.create(name='Test role', sort_code=9901)
+    counts = []
+    # the first request warms what is read once per process
+    for numbers in ([0], [], [1, 2, 3]):
+        for number in numbers:
+            spider, team = translated_pairs(number, any_language, german)
+            appearance = StoryCharacterRevision.objects.create(
+              changeset=any_adding_changeset, story_revision=source,
+              character=spider, universe=universe, role=role, notes='')
+            appearance.group_name.add(team)
+            StoryGroupRevision.objects.create(
+              changeset=any_adding_changeset, story_revision=source,
+              group_name=team, universe=universe, notes='')
+        target = german_revision(any_adding_changeset, story_add_values,
+                                 reprint.issue)
+        response, count = selects(lambda: client.post(
+          reverse('compare_revisions_copy',
+                  kwargs={'story_revision_id': target.id,
+                          'other_revision_id': source.id}),
+          {'field_to_copy': ['characters'], 'copy_select': 'Copy'}))
+        assert response.status_code == 302
+        counts.append(count)
+
+    assert copied_characters(target) == [
+      ('Spinne %d' % number, ['Mannschaft %d' % number])
+      for number in range(4)]
+    assert sorted(group.group_name.name for group
+                  in target.story_group_revisions.all()) == [
+      'Mannschaft %d' % number for number in range(4)]
+    assert counts[2] == counts[1]
