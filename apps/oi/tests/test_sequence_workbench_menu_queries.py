@@ -3,12 +3,11 @@ The reprint checks of the Actions menu of the sequence rows on the change
 page of an issue (oi/bits/sequence_menu.html): the same entries as before,
 and a number of queries that does not grow with the sequences.
 
-Sources: the user's speed rule in the workspace rules ("the queries of a
-request few and constant in the items, never proportional to them"); the
-plan of the piece menu-reprint-checks-once (piano-S713-S721-2026-12-13.md,
-section 2.3, tests 1-3) and its design (decisione-O1-O2-v2.md section 5,
-points 3-5; decisione-O1-O2-v2-verifica.md detail 6: a link to a whole
-issue, with no target story, counts as a reprint).
+Sources: the speed rule (every request within 1 s on production; the
+queries of a request are few and constant in the items, never
+proportional to them); the menu before this change, whose entries stay
+the same; a link to a whole issue, with no target story, counts as a
+reprint, as before.
 
 The expected menu entries are not written by hand: they come from running
 the delete conditions of the menu as it was before this piece (lines 15-19
@@ -212,7 +211,7 @@ def two_linked_rows(links, story):
 def test_edit_page_queries_do_not_grow_with_linked_sequences(workbench,
                                                              client):
     """
-    Test 1 of the plan: the change page makes the same number of queries
+    Test 1: the change page makes the same number of queries
     with 2 and with 6 sequences, the rows linked by approved reprints in
     both directions and by reprints added in the change, one of them on a
     new sequence.
@@ -231,7 +230,7 @@ def test_edit_page_queries_do_not_grow_with_linked_sequences(workbench,
 
 def test_menu_offers_the_same_delete_entries_as_before(workbench, client):
     """
-    Test 2 of the plan: for each kind of row the menu offers Delete
+    Test 2: for each kind of row the menu offers Delete
     Sequence, Mark To Delete or neither exactly as the menu before this
     piece does on the same rows.
     """
@@ -302,7 +301,7 @@ def test_menu_of_a_new_sequence_reprinted_in_the_change(workbench, client):
     of StoryRevision look at the links of the change on both sides. No
     link of this change starts from a new sequence, so the check on the
     targets of the links is the only one that keeps the row from Mark To
-    Delete. Plan item: a new sequence with a reprint in the change.
+    Delete. Case: a new sequence with a reprint in the change.
     """
     changeset, issue, story, user = workbench
     client.force_login(user)
@@ -377,7 +376,7 @@ def migration_queries(changeset, user):
 
 def test_rows_sent_back_make_the_same_queries_with_more_sequences(workbench):
     """
-    Test 3 of the plan: the rows sent back after Quick Add and Duplicate
+    Test 3: the rows sent back after Quick Add and Duplicate
     Sequence, and after a credit migration (row_context serves all three),
     cost the same number of queries with fewer and with more linked
     sequences in the change.
