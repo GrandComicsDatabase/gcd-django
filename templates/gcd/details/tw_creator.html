@@ -436,11 +436,12 @@ Influences by {{ creator }} were stated by:
 {% endif %}
 
 <!--Creator's Noncomic works-->
-{% if creator.active_non_comic_works %}
+{% with non_comic_works=creator.active_non_comic_works %}
+{% if non_comic_works %}
   <hr>
   <h3>Non Comics Works:</h3>
     <ol class="object-page-numbered-list">
-{% for ncw in creator.active_non_comic_works %}
+{% for ncw in non_comic_works %}
     <li class="break-inside-avoid-column">
       <p><strong>Publication Title</strong>: <a href="{{ ncw.get_absolute_url }}">{{ ncw.publication_title }}</a>
       ({{ ncw.work_type.type }}) - <strong>Role:</strong> {{ ncw.work_role.role_name }}
@@ -461,4 +462,5 @@ Influences by {{ creator }} were stated by:
 {% endfor %}
   </ol>
 {% endif %}
+{% endwith %}
 {% endblock content %}

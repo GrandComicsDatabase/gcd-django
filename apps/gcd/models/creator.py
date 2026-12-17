@@ -577,7 +577,15 @@ class Creator(GcdData):
         return self.membership_set.exclude(deleted=True)
 
     def active_non_comic_works(self):
-        return self.non_comic_work_set.exclude(deleted=True)
+        """
+        Return the non-comic works of the creator that are not deleted.
+        The creator page lists them with their type, role and years, so
+        they come with these, in a number of queries that does not grow
+        with the works.
+        """
+        return self.non_comic_work_set.exclude(deleted=True)\
+                   .select_related('work_type', 'work_role')\
+                   .prefetch_related('noncomicworkyears')
 
     def active_relations(self):
         return self.from_related_creator.exclude(deleted=True) | \
@@ -1045,7 +1053,13 @@ class CreatorNonComicWork(GcdData):
         return self.creator.pending_deletion()
 
     def display_years(self):
-        years = self.noncomicworkyears.all().order_by('work_year')
+        """
+        Return the years of the work as text, for the creator page and the
+        page of the work. The years come in work_year order, the ordering
+        of NonComicWorkYear, so years prefetched with the work are read
+        without a query.
+        """
+        years = self.noncomicworkyears.all()
         if not years:
             return ''
         year_string = '%d' % years[0].work_year
