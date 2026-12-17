@@ -232,8 +232,9 @@ function setupImageEditor(dialog) {
     view.classList.toggle('hidden', !ready);
     result.classList.toggle('hidden', !ready);
     applyButton.disabled = !ready || Boolean(state.rendering);
+    // A resize while Trim works keeps the turns Trim read.
     ['left', 'right'].forEach(function (name) {
-      parts(name)[0].disabled = !ready;
+      parts(name)[0].disabled = !ready || Boolean(state.rendering);
     });
     if (!ready) {
       loupe.classList.add('hidden');
