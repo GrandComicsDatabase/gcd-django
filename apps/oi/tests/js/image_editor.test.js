@@ -970,3 +970,94 @@ test('card: the preview opens a new tab unless a listener takes it', () => {
   }
   assert.deepStrictEqual(pageErrors, []);
 });
+
+// Proves Rotate Left and Right stay off while Trim works, also when the
+// window is resized then: the turns stay those that Trim read.
+test('editor: Rotate stays off while Trim works, after a resize too',
+     async () => {
+       const resized = [];
+       const listen = window.addEventListener;
+       window.addEventListener = (type, listener) => {
+         if (type === 'resize') {
+           resized.push(listener);
+         }
+       };
+       let page;
+       try {
+         page = coverPage();
+       } finally {
+         window.addEventListener = listen;
+       }
+       setField(page.trim, '1');
+       choose(page, file('cover.png', image(64, 80, art)));
+       await openEditor(page);
+       page.part('apply').dispatchEvent(new Event('click'));
+       resized.forEach((listener) => listener(new Event('resize')));
+       assert.deepStrictEqual(
+         ['left', 'right', 'apply'].map((name) => page.part(name).disabled),
+         [true, true, true]);
+       await until(() => !page.dialog.open, 'the dialog closed');
+       assert.deepStrictEqual(encoded.map((e) => [e.width, e.height]),
+                              [[62, 78]]);
+       assert.deepStrictEqual(pageErrors, []);
+     });
+
+// Proves a Trim the browser cannot encode (canvas.toBlob gives null) is
+// said, leaves the file as it is, and does not block a new Trim once the
+// user exits and opens the editor again.
+test('editor: after a failed Trim, Exit and open again, Trim works',
+     async () => {
+       const page = coverPage();
+       setField(page.trim, '1');
+       const original = file('cover.png', image(64, 80, art));
+       choose(page, original);
+       await openEditor(page);
+       const said = [];
+       const report = console.error;
+       const create = document.createElement;
+       console.error = (...args) => said.push(args);
+       document.createElement = () =>
+         Object.assign(canvas(), {toBlob: (done) => done(null)});
+       try {
+         page.part('apply').dispatchEvent(new Event('click'));
+         await until(() => /could not be trimmed/.test(
+           page.part('status').textContent), 'the failure said');
+       } finally {
+         console.error = report;
+         document.createElement = create;
+       }
+       assert.strictEqual(said.length, 1);
+       assert.strictEqual(page.scanInput.files[0], original);
+
+       page.part('exit').dispatchEvent(new Event('click'));
+       await openEditor(page);
+       assert.strictEqual(page.part('apply').disabled, false);
+       await clickTrim(page);
+       assert.strictEqual(chosenFile(page).name, 'cover.png');
+       assert.notStrictEqual(chosenFile(page).file, original);
+       assert.deepStrictEqual(encoded.map((e) => [e.width, e.height]),
+                              [[62, 78]]);
+       assert.deepStrictEqual(pageErrors, []);
+     });
+
+// Proves a Trim that ends after Exit closed the dialog, but before the
+// browser runs the dialog's close event, leaves the file as it was.
+test('editor: Trim ending between Exit and the close event keeps the file',
+     async () => {
+       const page = coverPage();
+       setField(page.trim, '1');
+       const original = file('cover.png', image(64, 80, art));
+       choose(page, original);
+       await openEditor(page);
+       // The browser closes the dialog at once, its close event comes later.
+       page.dialog.close = function () {
+         page.dialog.open = false;
+       };
+       page.part('apply').dispatchEvent(new Event('click'));
+       page.part('exit').dispatchEvent(new Event('click'));
+       await until(() => encoded.length === 1, 'the Trim encoded');
+       await new Promise((resolve) => setTimeout(resolve, 20));
+       page.dialog.dispatchEvent(new Event('close'));
+       assert.strictEqual(page.scanInput.files[0], original);
+       assert.deepStrictEqual(pageErrors, []);
+     });
