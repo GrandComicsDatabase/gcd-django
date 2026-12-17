@@ -415,6 +415,33 @@ def test_compare_reads_the_issue_credits_in_one_query(
     assert revision.changed['publishing_and_business'] is False
 
 
+@pytest.mark.django_db
+def test_compare_reads_the_creator_and_type_with_the_credits(
+      any_added_variant_rev, credit_types):
+    """
+    Speed: every request within 1 s on production, the queries of a
+    request few and constant in the items. A compare of an issue
+    revision made without the read of submit, here with a new
+    publishing and business credit, reads the creator and the credit
+    type of its credits in the query of the credits, never in a query
+    of their own.
+    """
+    _editing, business = credit_types
+    _credit_revision(any_added_variant_rev, 'Publisher 0', business,
+                     'publisher')
+    revision = IssueRevision.objects.get(id=any_added_variant_rev.id)
+
+    with CaptureQueriesContext(connection) as queries:
+        revision.compare_changes()
+
+    own_reads = [query['sql'] for query in queries.captured_queries
+                 if ('gcd_creator_name_detail' in query['sql']
+                     or 'gcd_credit_type' in query['sql'])
+                 and 'oi_issue_credit_revision' not in query['sql']]
+    assert own_reads == []
+    assert revision.changed['publishing_and_business'] is True
+
+
 def _issues_with_an_editing_credit(any_indexer, issue_add_values, editing,
                                    number):
     """
