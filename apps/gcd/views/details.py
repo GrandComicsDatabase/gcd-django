@@ -3087,10 +3087,13 @@ def series_reprints(request, series_id):
     issues that each one reprints, grouped by their series.
     """
     series = get_gcd_object(Series, series_id)
-    # the table reads the reprinted issues of the rows that it shows
+    # the table reads the reprinted issues of the rows that it shows; of
+    # each issue it shows the number and the variant name (the series is
+    # read too, as Django gives the issues of a series their series)
     issues = series.active_issues().filter(Exists(
       Reprint.objects.filter(target_issue=OuterRef('pk'),
-                             origin_issue__deleted=False)))
+                             origin_issue__deleted=False))).only(
+      'number', 'variant_name', 'series')
 
     context = {
         'item_name': 'issue',

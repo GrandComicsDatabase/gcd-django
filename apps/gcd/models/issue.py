@@ -9,6 +9,7 @@ from django.contrib.contenttypes.fields import GenericRelation
 from django.db import models
 from django.db.models import Exists, OuterRef, Sum, Value
 from django.db.models.functions import NullIf
+from django.utils.encoding import force_str
 from django.utils.safestring import mark_safe
 from django.utils.html import conditional_escape as esc
 from django.utils.html import escape, format_html
@@ -1455,3 +1456,22 @@ class SeriesReprintsTable(tables.Table):
           '%s %s' % (series.full_name(),
                      ', '.join(number for _, number in issues))
           for series, issues in self._origins(record, self.data))
+
+    def as_values(self, exclude_columns=None):
+        """
+        The rows of the downloads, as django-tables2 makes them: the
+        headers, then for each issue the values of its columns from
+        value_issue and value_reprints. The values are asked here of those
+        methods, not cell by cell through django-tables2, whose work for
+        each cell is most of the time of the download of a series with
+        thousands of issues that reprint other issues.
+        """
+        columns = [column for column in self.columns.iterall()
+                   if not (column.column.exclude_from_export
+                           or column.name in (exclude_columns or ()))]
+        yield [force_str(column.header, strings_only=True)
+               for column in columns]
+        values = [getattr(self, 'value_' + column.name)
+                  for column in columns]
+        for record in self.data:
+            yield [value(record) for value in values]
