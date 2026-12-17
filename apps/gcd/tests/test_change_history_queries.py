@@ -22,11 +22,12 @@ from apps.gcd.models import Character, CharacterNameDetail, \
 from apps.gcd.models.story import CREDIT_TYPES
 from apps.indexer.models import Indexer
 from apps.oi import states
-from apps.oi.models import CTYPES, Changeset, IssueCreditRevision, \
-                           IssueRevision, ReprintRevision, SeriesRevision, \
+from apps.oi.models import CTYPES, Changeset, CreatorRevision, \
+                           IssueCreditRevision, IssueRevision, \
+                           ReprintRevision, SeriesRevision, \
                            StoryCharacterRevision, StoryCreditRevision, \
                            StoryGroupRevision, StoryRevision
-from apps.stddata.models import Country, Language, Script
+from apps.stddata.models import Country, Date, Language, Script
 
 
 pytestmark = pytest.mark.django_db
@@ -714,5 +715,97 @@ def test_series_queries_do_not_grow_with_the_changes(client,
     _, five = _series_page(client, series)
     _add_series_changes(series_history, 5, 35)
     content, forty = _series_page(client, series)
+    assert len(_changed_fields(content)) == 41
+    assert (five, forty) == (one, one)
+
+
+@pytest.fixture
+def creator_history(history):
+    """
+    A creator with a birth date and an empty death date, added in an
+    approved change, as the queue leaves it.
+    """
+    _, _, indexer, approver = history
+    creator = Creator.objects.create(
+        gcd_official_name='Dated Creator', sort_name='Creator, Dated',
+        disambiguation='', birth_province='', birth_city='',
+        death_province='', death_city='', bio='', notes='', whos_who='',
+        birth_date=Date.objects.create(year='1950', month='03'),
+        death_date=Date.objects.create())
+    change = Changeset.objects.create(
+      indexer=indexer, approver=approver, state=states.APPROVED,
+      change_type=CTYPES['creator'])
+    revision = CreatorRevision.clone(creator, change, fork=True)
+    revision.creator = creator
+    revision.committed = True
+    revision.save()
+    return creator, indexer, approver
+
+
+def _add_creator_changes(creator_history, first, count):
+    """
+    Add count approved changes of the creator, numbered from first. Each
+    one changes the notes; every third one, from number 2, also changes
+    the year of birth. As in the queue, each revision has its own copy of
+    the birth date and of the death date, and the approval copies the new
+    values to the creator.
+    """
+    creator, indexer, approver = creator_history
+    for number in range(first, first + count):
+        change = Changeset.objects.create(
+          indexer=indexer, approver=approver, state=states.APPROVED,
+          change_type=CTYPES['creator'])
+        revision = CreatorRevision.clone(creator, change)
+        revision.notes = creator.notes = 'Creator note %d' % number
+        if number % 3 == 2:
+            revision.birth_date.year = str(1900 + number)
+            revision.birth_date.save()
+            Date.objects.filter(id=creator.birth_date_id).update(
+              year=revision.birth_date.year)
+            creator.birth_date.year = revision.birth_date.year
+        revision.committed = True
+        revision.save()
+        Creator.objects.filter(id=creator.id).update(notes=creator.notes)
+
+
+def _creator_page(client, creator):
+    """Return the change history page of the creator and its queries."""
+    url = reverse('change_history',
+                  kwargs={'model_name': 'creator', 'id': creator.id})
+    with CaptureQueriesContext(connection) as queries:
+        response = client.get(url)
+    assert response.status_code == 200
+    return response.content.decode(), len(queries)
+
+
+def test_creator_rows_show_a_date_only_when_it_changed(client,
+                                                       creator_history):
+    """
+    A change of the notes of a creator shows Notes and not the birth or
+    death date, which only its own copy of each date row holds; a change
+    of the year of birth also shows Birth Date.
+    """
+    _add_creator_changes(creator_history, 0, 3)
+    content, _ = _creator_page(client, creator_history[0])
+    # the newest change first
+    assert _changed_fields(content) == [
+        'Birth Date, Notes', 'Notes', 'Notes', 'Creator added']
+
+
+def test_creator_queries_do_not_grow_with_the_changes(client,
+                                                      creator_history):
+    """
+    The change history page of a creator reads 1, 5 or 40 listed changes,
+    some of which change the year of birth, in the same number of
+    queries.
+    """
+    creator = creator_history[0]
+    _add_creator_changes(creator_history, 0, 1)
+    _creator_page(client, creator)
+    _, one = _creator_page(client, creator)
+    _add_creator_changes(creator_history, 1, 4)
+    _, five = _creator_page(client, creator)
+    _add_creator_changes(creator_history, 5, 35)
+    content, forty = _creator_page(client, creator)
     assert len(_changed_fields(content)) == 41
     assert (five, forty) == (one, one)
