@@ -1113,7 +1113,8 @@ def checklist_by_name(request, creator, country=None, language=None,
     if creator and not to_be_migrated:
         q_objs_credits = Q(**{
           '%scredits__creator__creator__in' % (prefix): creator,
-          '%stype__id__in' % (prefix): CORE_TYPES})
+          '%stype__id__in' % (prefix): CORE_TYPES,
+          '%scredits__deleted' % (prefix): False})
         items2 = Issue.objects.filter(q_objs_credits).distinct()
     if country:
         country = get_object_or_404(Country, code=country)
