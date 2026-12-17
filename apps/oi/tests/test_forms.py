@@ -6,8 +6,10 @@ import mock
 import pytest
 
 from dal import autocomplete
+from django.db.models import Max
 from django.forms import ValidationError
 
+from apps.gcd.models import GroupNameDetail, Universe
 from apps.oi.forms import get_revision_form
 from apps.oi.forms.series import SeriesRevisionForm
 from apps.oi.forms.story import (
@@ -156,3 +158,59 @@ def test_series_edit_form_keeps_the_excluded_fields_of_the_base_form():
         assert 'format' not in form_class.base_fields
 
     assert SeriesRevisionForm.Meta.exclude == excluded
+
+
+def _missing_id(model):
+    """
+    An id that no row of the model has, as a picker sends for a record
+    that was deleted after the page was opened.
+    """
+    return (model.objects.aggregate(Max('id'))['id__max'] or 0) + 1
+
+
+@pytest.mark.django_db
+def test_story_character_form_group_not_found_is_a_field_error():
+    """
+    A group name that is not in the database is refused with an error on
+    the group field of the character row; the form does not stop with a
+    server error.
+    """
+    form = StoryCharacterRevisionForm(
+        data={'group_name': [str(_missing_id(GroupNameDetail))]})
+
+    assert form.is_valid() is False
+    assert 'group_name' in form.errors
+
+
+@pytest.mark.django_db
+def test_story_character_form_group_universe_not_found_is_a_field_error():
+    """
+    A group universe that is not in the database is refused with an error
+    on the group universe field; the form does not stop with a server
+    error.
+    """
+    form = StoryCharacterRevisionForm(
+        data={'group_universe': str(_missing_id(Universe))})
+
+    assert form.is_valid() is False
+    assert 'group_universe' in form.errors
+
+
+@pytest.mark.django_db
+def test_story_character_form_group_universe_with_group_not_found():
+    """
+    With a group universe and a group name that is not in the database,
+    the error is on the group field only: the row has a group, so the
+    message "Cannot select a group universe without a group." does not
+    show.
+    """
+    universe = Universe.objects.create(
+        multiverse='Test Multiverse', name='Test Universe',
+        designation='Earth-T', description='', notes='')
+    form = StoryCharacterRevisionForm(
+        data={'group_universe': str(universe.id),
+              'group_name': [str(_missing_id(GroupNameDetail))]})
+
+    assert form.is_valid() is False
+    assert 'group_name' in form.errors
+    assert form.non_field_errors() == []
