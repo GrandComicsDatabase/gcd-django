@@ -245,3 +245,34 @@ def test_reprints_name_the_issues_without_a_query_per_issue(client):
       'Origin Series 01 (Some Publisher, 2020 series) #[v1]#[nn] - Title; '
       'Origin Series 02 (Some Publisher, 2020 series) #[v2]#[nn] - Title; ')
     assert len(many_queries) == len(one_queries)
+
+
+@pytest.mark.django_db
+def test_reprints_name_the_variants_of_the_reprinted_issues(client):
+    """
+    A reprinted variant shows its variant name, as in the issue column,
+    so that it is not shown as a second #1, and reading those names needs
+    no query per variant.
+    """
+    origin = _series('Origin Series', 2)
+    first = _issue(origin, 1)
+    Issue.objects.bulk_create(
+      Issue(series=origin, number='1', variant_of=first, sort_code=number,
+            variant_name='' if number == 3 else 'Cover %d' % number)
+      for number in range(3, 33))
+    one, many = _series('One Series', 1), _series('Many Series', 1)
+    Reprint.objects.create(origin_issue=first, target_issue=_issue(one, 1))
+    Reprint.objects.bulk_create(
+      Reprint(origin_issue=issue, target_issue=_issue(many, 1))
+      for issue in origin.active_issues())
+    _reprints_page(client, one)
+
+    with CaptureQueriesContext(connection) as one_queries:
+        _reprints_page(client, one)
+    with CaptureQueriesContext(connection) as many_queries:
+        response = _reprints_page(client, many)
+
+    assert list(response.context['table'].as_values())[1][1].startswith(
+      'Origin Series (Some Publisher, 2020 series) #1, #2, '
+      '#1 [unnamed variant], #1 [Cover 4], #1 [Cover 5], ')
+    assert len(many_queries) == len(one_queries)
