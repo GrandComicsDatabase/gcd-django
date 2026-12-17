@@ -9,8 +9,14 @@ from apps.stddata.models import Date
 
 
 @pytest.fixture
-def received_awards(db):
-    """Two received awards named 'Test Prize ...' and one other."""
+def received_awards(db, settings):
+    """
+    Two received awards named 'Test Prize ...' and one other.
+
+    The search reads the database, not Elasticsearch, whatever the setting
+    of the environment, because the awards are not in an index.
+    """
+    settings.USE_ELASTICSEARCH = False
     award = Award.objects.create(name='Test Award')
     creator = Creator.objects.create(
         gcd_official_name='Test Recipient', sort_name='Test Recipient',
