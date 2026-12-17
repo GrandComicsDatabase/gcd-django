@@ -4389,7 +4389,8 @@ class IssueRevision(Revision):
     def compare_changes(self, compare_revision=None):
         """
         Compare the fields, then mark the editing and the publishing and
-        business rows changed when a credit of their type changed.
+        business rows changed when a credit of their type changed. The
+        credits of both revisions are read in one query, for both rows.
         """
         super(IssueRevision, self).compare_changes(
           compare_revision=compare_revision)
@@ -4400,18 +4401,30 @@ class IssueRevision(Revision):
                 return
         if not compare_revision:
             compare_revision = self.previous()
+        # One query reads the credits of this revision and of the one it is
+        # compared with, for every row of _credit_fields: the queries stay
+        # the same whatever the credit types and the credits.
+        revision_ids = [self.id]
+        if compare_revision:
+            revision_ids.append(compare_revision.id)
+        own_credits = []
+        compared_types = set()
+        for credit in IssueCreditRevision.objects.filter(
+              issue_revision_id__in=revision_ids):
+            if credit.issue_revision_id == self.id:
+                own_credits.append(credit)
+            else:
+                compared_types.add(credit.credit_type_id)
         for field, credit_type_id in self._credit_fields:
             if self.changed[field]:
                 continue
-            credits = self.issue_credit_revisions.filter(
-                           credit_type__id=credit_type_id)
-            if not credits and compare_revision and \
-               compare_revision.issue_credit_revisions.filter(
-                  credit_type__id=credit_type_id).exists():
+            credits = [credit for credit in own_credits
+                       if credit.credit_type_id == credit_type_id]
+            if not credits and credit_type_id in compared_types:
                 # compare against other issue, either we get it or we fetch it
                 self.changed[field] = True
                 self.is_changed = True
-            elif credits:
+            else:
                 for credit in credits:
                     credit.compare_changes()
                     if credit.is_changed:
