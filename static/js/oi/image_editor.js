@@ -400,9 +400,13 @@ function setupImageEditor(dialog) {
       parts(name)[0].disabled = true;
     });
     status.textContent = 'Trimming...';
-    /** Tells whether the user still waits for this result. */
+    /**
+     * Tells whether the user still waits for this result: Esc or Exit
+     * closes the dialog before its close event runs.
+     */
     function wanted() {
-      return state === current && current.rendering === token;
+      return dialog.open && state === current &&
+        current.rendering === token;
     }
     let blob;
     try {
