@@ -227,6 +227,34 @@ def test_ballot_page_before_a_vote_and_on_a_secret_ballot(client):
     assert 'name="option"' not in secret_page
 
 
+@pytest.mark.django_db
+def test_ballot_page_of_a_ballot_that_is_not_open_has_no_form(client):
+    """
+    A ballot past its deadline, a counted ballot and a ballot not yet
+    opened show no voting form and no button to change a vote.
+    """
+    voter = _voter()
+    past = _ballot()
+    counted = _ballot()
+    pending = _ballot()
+    for topic in (past, counted):
+        Vote.objects.create(option=topic.options.get(name='For'),
+                            voter=voter)
+    past.deadline = timezone.now() - datetime.timedelta(days=1)
+    past.save()
+    counted.result_calculated = True
+    counted.save()
+    pending.open = False
+    pending.save()
+    client.force_login(voter)
+
+    for topic in (past, counted, pending):
+        page = client.get(topic.get_absolute_url()).content.decode()
+        assert 'name="option"' not in page
+        assert CHANGE not in page
+        assert 'value="Vote"' not in page
+
+
 def _queries_to_change_ranks(client, voter, count):
     """
     Return the number of queries of the ballot page and of the submit of
