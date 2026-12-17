@@ -9,6 +9,7 @@ with the lists, so its number of queries does not grow with the rows.
 """
 
 import pytest
+from django.contrib.contenttypes.models import ContentType
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
 
@@ -20,6 +21,7 @@ from apps.gcd.models.creator import Creator, CreatorArtInfluence, \
                                     MembershipType, NameType, \
                                     NonComicWorkRole, NonComicWorkType, \
                                     NonComicWorkYear, RelationType, School
+from apps.gcd.models.image import Image, ImageType
 from apps.stddata.models import Date, Script
 
 NAME = 'Query Count Person'
@@ -185,6 +187,21 @@ def _relation(creator, number):
         other.gcd_official_name, 1940 + number, name.name)
 
 
+def _relation_from(creator, number):
+    """
+    Relate creator to another creator, with creator as the first of the
+    two, in a relation type that lists no names. Return the row text.
+    """
+    relation_type = RelationType.objects.get_or_create(
+        id=5, defaults={'type': 'Test Child Of',
+                        'reverse_type': 'Test Parent Of'})[0]
+    other = _other_creator('Relation Target', number)
+    CreatorRelation.objects.create(
+        from_creator=creator, to_creator=other, relation_type=relation_type)
+    return '%s</a> - <a href="/creator/%d/"> %s (b. %d)</a>' % (
+        relation_type.type, other.id, other.gcd_official_name, 1940 + number)
+
+
 def _other_name(creator, number):
     """Add another name of creator, with its type. Return the row text."""
     name_type = NameType.objects.create(type='Test Name Type %d' % number)
@@ -247,8 +264,9 @@ def _list_queries(client, creator, rows):
     return len(context.captured_queries)
 
 
-@pytest.mark.parametrize('add_row', [_relation, _other_name, _signature,
-                                     _school, _degree, _membership])
+@pytest.mark.parametrize('add_row', [_relation, _relation_from,
+                                     _other_name, _signature, _school,
+                                     _degree, _membership])
 def test_queries_do_not_grow_with_the_rows_of_a_list(
         client, creator, add_row):
     """
@@ -264,3 +282,63 @@ def test_queries_do_not_grow_with_the_rows_of_a_list(
     five_rows = _list_queries(client, creator, rows)
 
     assert five_rows == one_row
+
+
+def test_each_list_is_read_once(client, creator):
+    """
+    The page reads each of its lists from the database once, also when
+    the template looks at a list before it shows its rows.
+    """
+    rows = [add_row(creator, 1) for add_row in (
+        _relation, _other_name, _signature, _school, _degree, _membership)]
+    _non_comic_work(creator, 1)
+    CreatorArtInfluence.objects.create(
+        creator=_other_creator('Influenced Person', 1),
+        influence_link=creator)
+    CreatorArtInfluence.objects.create(
+        creator=creator, influence_link=_other_creator('Influence Person', 1))
+
+    with CaptureQueriesContext(connection) as context:
+        response = client.get('/creator/%d/' % creator.id)
+
+    assert response.status_code == 200
+    page = ' '.join(response.content.decode().split())
+    for row in rows:
+        assert row in page
+    sqls = [query['sql'] for query in context.captured_queries]
+    # the two lists of art influences read the same table, once each
+    for table, reads in (('gcd_creator_art_influence', 2),
+                         ('gcd_creator_relation', 1),
+                         ('gcd_creator_signature', 1),
+                         ('gcd_creator_school', 1),
+                         ('gcd_creator_degree', 1),
+                         ('gcd_creator_membership', 1),
+                         ('gcd_creator_non_comic_work', 1)):
+        assert len([sql for sql in sqls
+                    if 'FROM `%s`' % table in sql]) == reads, table
+
+
+def test_signature_shows_its_scan(creator):
+    """
+    A signature of the creator page shows its scan, not a deleted scan
+    or an image of another type.
+    """
+    signature = CreatorSignature.objects.create(
+        creator=creator, name='Test Signature With Scan')
+    content_type = ContentType.objects.get_for_model(CreatorSignature)
+    # type 7 is the scan of a signature
+    scan_type = ImageType.objects.get_or_create(
+        id=7, defaults={'name': 'Test Signature Scan',
+                        'description': 'Test'})[0]
+    Image.objects.create(content_type=content_type, object_id=signature.id,
+                         type=scan_type, deleted=True)
+    Image.objects.create(
+        content_type=content_type, object_id=signature.id,
+        type=ImageType.objects.create(name='Test Other Image',
+                                      description='Test'))
+    scan = Image.objects.create(content_type=content_type,
+                                object_id=signature.id, type=scan_type)
+
+    [listed] = creator.active_signatures()
+
+    assert listed.signature == scan
