@@ -335,6 +335,10 @@ def vote(request):
                           'You must enter a full number for the ranking.')
                 else:
                     ranks[int(value[7:])] = None
+        # A ranking with every rank blank chooses no option, as a form
+        # with no option checked: the check below refuses both.
+        if all(rank is None for rank in ranks.values()):
+            ranks = {}
         options = Option.objects.filter(id__in=list(ranks))
     else:
         options = Option.objects.filter(id__in=option_params)
