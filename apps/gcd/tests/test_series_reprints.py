@@ -2,7 +2,9 @@ import re
 
 import pytest
 
+from django.contrib.auth.models import User
 from django.db import connection
+from django.db.models.signals import post_init
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
@@ -276,3 +278,45 @@ def test_reprints_name_the_variants_of_the_reprinted_issues(client):
       'Origin Series (Some Publisher, 2020 series) #1, #2, '
       '#1 [unnamed variant], #1 [Cover 4], #1 [Cover 5], ')
     assert len(many_queries) == len(one_queries)
+
+
+@pytest.mark.django_db
+def test_reprints_download_makes_no_object_per_reprinted_issue(client):
+    """
+    The download of the whole list makes as many model objects for an
+    issue that reprints from 30 issues as for one that reprints from one
+    issue: for a series that reprints thousands of issues, the work of
+    the download does not grow with them.
+    """
+    client.force_login(User.objects.create_user('reprints_exporter'))
+    origin = _series('Origin Series', 30)
+    one, many = _series('One Series', 1), _series('Many Series', 1)
+    Reprint.objects.create(origin_issue=_issue(origin, 1),
+                           target_issue=_issue(one, 1))
+    Reprint.objects.bulk_create(
+      Reprint(origin_issue=_issue(origin, number),
+              target_issue=_issue(many, 1))
+      for number in range(1, 31))
+    objects = []
+
+    def count(sender, **kwargs):
+        """Note each model object made."""
+        objects.append(sender)
+
+    post_init.connect(count)
+    try:
+        client.get(_reprints_url(one), {'_export': 'csv'})
+        objects.clear()
+        one_export = client.get(_reprints_url(one), {'_export': 'csv'})
+        one_objects = len(objects)
+        objects.clear()
+        many_export = client.get(_reprints_url(many), {'_export': 'csv'})
+        many_objects = len(objects)
+    finally:
+        post_init.disconnect(count)
+
+    assert one_export.status_code == many_export.status_code == 200
+    assert many_export.content.decode().splitlines()[1] == \
+        '1,"Origin Series (Some Publisher, 2020 series) %s"' \
+        % ', '.join('#%d' % number for number in range(1, 31))
+    assert many_objects == one_objects
