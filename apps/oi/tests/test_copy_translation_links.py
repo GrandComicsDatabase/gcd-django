@@ -419,3 +419,205 @@ def test_a_group_without_translation_clears_the_group_universe(
       ['Andere Mannschaft', 'Mannschaft 0'] if all_translated
       else ['Mannschaft 0'])
     assert copied.group_universe == (universe if all_translated else None)
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('model', [Character, Group],
+                         ids=['character', 'group'])
+def test_translation_without_official_name_is_an_error(model, any_language,
+                                                       german):
+    """
+    A German translation with no official name stops the copy with the
+    error of official_name() (active_names().get(is_official_name=True)),
+    as on the rest of the site, and not with another error.
+    """
+    item = new(model, 'Item', any_language)
+    translation = new(model, 'Spinne', german)
+    names, _, _, field = MODELS[model]
+    names.objects.filter(**{field: translation}).update(
+      is_official_name=False)
+    relate(item, translation, TRANSLATION)
+
+    with pytest.raises(names.DoesNotExist):
+        model.translated_names_of([item.id], german)
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('model', [Character, Group],
+                         ids=['character', 'group'])
+def test_translation_with_two_official_names_is_an_error(model, any_language,
+                                                         german):
+    """
+    A German translation with two official names stops the copy with the
+    error of official_name(), as on the rest of the site; the copy does
+    not take one of the two names.
+    """
+    item = new(model, 'Item', any_language)
+    translation = new(model, 'Spinne', german)
+    names, _, _, field = MODELS[model]
+    names.objects.create(name='Spinne II', is_official_name=True,
+                         **{field: translation})
+    relate(item, translation, TRANSLATION)
+
+    with pytest.raises(names.MultipleObjectsReturned):
+        model.translated_names_of([item.id], german)
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('model', [Character, Group],
+                         ids=['character', 'group'])
+@pytest.mark.parametrize('links, deleted, expected', [
+    ([('Item', 'Spinne'), ('Item', 'Other')], ['Spinne'], 'Other'),
+    ([('Item', 'Spinne')], ['Spinne'], None),
+    ([('Spinne', 'Item'), ('Other', 'Item')], ['Spinne'], 'Other'),
+    ([('Spinne', 'Item')], ['Spinne'], None),
+    ([('Araignee', 'Item'), ('Arana', 'Item'), ('Araignee', 'Spinne'),
+      ('Arana', 'Other')], [], None),
+], ids=['deleted and live translation', 'deleted translation',
+        'deleted and live source', 'deleted source', 'two sources'])
+def test_deleted_links_and_two_sources(model, links, deleted, expected,
+                                       any_language, german):
+    """
+    A deleted German object is no translation. An object translated from
+    two objects, none of them in German, gets no translation, even when
+    each source has one in German.
+    """
+    french = Language.objects.create(code='XZF', name='Test French')
+    spanish = Language.objects.create(code='XZS', name='Test Spanish')
+    items = {'Item': new(model, 'Item', any_language),
+             'Araignee': new(model, 'Araignee', french),
+             'Arana': new(model, 'Arana', spanish),
+             'Spinne': new(model, 'Spinne', german),
+             'Other': new(model, 'Other', german)}
+    for source, target in links:
+        relate(items[source], items[target], TRANSLATION)
+    model.objects.filter(name__in=deleted).update(deleted=True)
+
+    found = items['Item'].translation_in(german)
+
+    assert getattr(found, 'name', None) == expected
+
+
+@pytest.mark.django_db
+def test_copy_leaves_out_an_object_with_two_sources(
+      any_added_story, any_added_variant_rev, any_language, german):
+    """
+    A sequence copied to German leaves out a character, a group and a
+    feature translated from two objects in other languages, also when each
+    source has a German translation; the name of the character goes to
+    the characters text. The catalog has such characters, groups and
+    features.
+    """
+    series = Series.objects.get(id=any_added_variant_rev.series_id)
+    series.pk = None
+    series.language = german
+    series.save()
+    any_added_variant_rev.series = series
+    any_added_variant_rev.save()
+    french = Language.objects.create(code='XZF', name='Test French')
+    spanish = Language.objects.create(code='XZS', name='Test Spanish')
+    found = {}
+    for model in MODELS:
+        found[model] = new(model, 'Spider', any_language)
+        for name, language, translation in (('Araignee', french, 'Spinne'),
+                                            ('Arana', spanish, 'Other')):
+            source = new(model, name, language)
+            relate(source, found[model], TRANSLATION)
+            relate(source, new(model, translation, german), TRANSLATION)
+    kind = FeatureRelationType.objects.get_or_create(
+      id=1, defaults={'name': 'translation', 'description': '',
+                      'reverse_description': ''})[0]
+    feature = new_feature('Feature', any_language)
+    for name, language, translation in (('Trait', french, 'Merkmal'),
+                                        ('Rasgo', spanish, 'Zug')):
+        source = new_feature(name, language)
+        FeatureRelation.objects.create(from_feature=source,
+                                       to_feature=feature,
+                                       relation_type=kind, notes='')
+        FeatureRelation.objects.create(
+          from_feature=source, to_feature=new_feature(translation, german),
+          relation_type=kind, notes='')
+    appearance = StoryCharacter.objects.create(
+      story=any_added_story, character=found[Character].official_name(),
+      notes='')
+    appearance.group_name.add(found[Group].official_name())
+    StoryGroup.objects.create(story=any_added_story,
+                              group_name=found[Group].official_name(),
+                              notes='')
+    any_added_story.feature_name.add(feature.official_name())
+
+    revision = StoryRevision.copied_revision(
+      Story.objects.get(id=any_added_story.id),
+      any_added_variant_rev.changeset,
+      issue_revision=any_added_variant_rev, copy_characters=True)
+
+    assert list(revision.story_character_revisions.all()) == []
+    assert list(revision.story_group_revisions.all()) == []
+    assert list(revision.feature_name.all()) == []
+    assert 'Spider' in revision.characters
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('translated, group_names, keeps_universe', [
+    (True, ['Mannschaft'], True),
+    (False, [], False),
+], ids=['translated group', 'group without translation'])
+def test_copy_drops_the_group_universe_without_the_group(
+      translated, group_names, keeps_universe, any_adding_changeset,
+      story_add_values, any_language, german, reprint):
+    """
+    A character copied to German keeps the universe of its group only when
+    its group has a German translation; without the group, the universe of
+    the group goes too.
+    """
+    spider = new(Character, 'Spider', any_language)
+    relate(spider, new(Character, 'Spinne', german), TRANSLATION)
+    team = new(Group, 'Team', any_language)
+    if translated:
+        relate(team, new(Group, 'Mannschaft', german), TRANSLATION)
+    universe = Universe.objects.create(
+      multiverse='Test', name='Other', designation='1', description='',
+      notes='')
+    source = StoryRevision(changeset=any_adding_changeset, **story_add_values)
+    source.save()
+    appearance = StoryCharacterRevision.objects.create(
+      changeset=any_adding_changeset, story_revision=source,
+      character=spider.official_name(), group_universe=universe, notes='')
+    appearance.group_name.add(team.official_name())
+
+    copied = StoryCharacterRevision.copied_translation(appearance, reprint)
+
+    assert copied.character.name == 'Spinne'
+    assert [name.name for name in copied.group_name.all()] == group_names
+    assert (copied.group_universe == universe) is keeps_universe
+
+
+@pytest.mark.django_db
+def test_copy_takes_the_official_name(any_adding_changeset, story_add_values,
+                                      any_language, german, reprint):
+    """
+    A character copied to German gets the official name of the German
+    character and of its group, not another name of them.
+    """
+    spider = new(Character, 'Spider', any_language)
+    spinne = new(Character, 'Spinne', german)
+    CharacterNameDetail.objects.create(name='Spinnchen',
+                                       is_official_name=False,
+                                       character=spinne)
+    relate(spider, spinne, TRANSLATION)
+    team = new(Group, 'Team', any_language)
+    mannschaft = new(Group, 'Mannschaft', german)
+    GroupNameDetail.objects.create(name='Elf', is_official_name=False,
+                                   group=mannschaft)
+    relate(team, mannschaft, TRANSLATION)
+    source = StoryRevision(changeset=any_adding_changeset, **story_add_values)
+    source.save()
+    appearance = StoryCharacterRevision.objects.create(
+      changeset=any_adding_changeset, story_revision=source,
+      character=spider.official_name(), notes='')
+    appearance.group_name.add(team.official_name())
+
+    copied = StoryCharacterRevision.copied_translation(appearance, reprint)
+
+    assert copied.character.name == 'Spinne'
+    assert [name.name for name in copied.group_name.all()] == ['Mannschaft']
