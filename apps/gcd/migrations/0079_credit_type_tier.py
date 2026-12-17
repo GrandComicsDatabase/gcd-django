@@ -30,7 +30,9 @@ NEW_TYPE_SORT_CODE = 60
 def set_tiers_and_add_type(apps, schema_editor):
     """
     Give the credit types of the site their tier and add the new type,
-    once: a second run finds it.
+    once: a second run finds it. A reverse keeps the new type while a
+    credit uses it and drops the tier column, so a run after it finds the
+    type without a tier and gives it its tier too.
     """
     CreditType = apps.get_model('gcd', 'CreditType')
     for type_id, tier in TIERS_BY_TYPE.items():
@@ -39,6 +41,8 @@ def set_tiers_and_add_type(apps, schema_editor):
         id=NEW_TYPE_ID,
         defaults={'name': NEW_TYPE_NAME, 'sort_code': NEW_TYPE_SORT_CODE,
                   'tier': PUBLISHING_AND_BUSINESS_PERSONNEL})
+    CreditType.objects.filter(id=NEW_TYPE_ID).update(
+        tier=PUBLISHING_AND_BUSINESS_PERSONNEL)
 
 
 def remove_added_type(apps, schema_editor):
