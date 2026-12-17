@@ -1,3 +1,5 @@
+import re
+
 import pytest
 
 from django.db import connection
@@ -36,17 +38,25 @@ def _name(name, sort_name=None):
                                             in_script=script)
 
 
-def _url(credit, series):
-    """The address of the runs page of a series for a credit type."""
-    return '/series/%d/details/%s_runs/' % (series.id, credit)
+# the credit types of the runs page, in the order of its choice
+RUN_CREDITS = ('script', 'pencils', 'inks', 'colors', 'letters')
 
 
-def _rows(client, series, cells=strip_tags):
-    """The rows of the script runs and of the pencils runs, and the
-    content of the two pages."""
+def _url(series, credit=None):
+    """The address of the runs page of a series, for a credit type when
+    one is given."""
+    url = '/series/%d/details/creator_runs/' % series.id
+    if credit:
+        url += '?credit_type=%d' % CREDIT_TYPES[credit]
+    return url
+
+
+def _rows(client, series, cells=strip_tags, credits=('script', 'pencils')):
+    """The rows of the runs of each credit type in credits, and the
+    content of their pages."""
     rows, content = [], []
-    for credit in ('script', 'pencils'):
-        response = client.get(_url(credit, series))
+    for credit in credits:
+        response = client.get(_url(series, credit))
         assert response.status_code == 200
         rows.append([tuple(cells(cell) for cell in row)
                      for row in response.context['table'].rows])
@@ -54,13 +64,25 @@ def _rows(client, series, cells=strip_tags):
     return rows, content
 
 
+def _choice(content):
+    """The options of the credit type choice of a runs page, as pairs of
+    label and selected."""
+    select = re.search(r'<select name="credit_type"[^>]*>(.*?)</select>',
+                       content, re.DOTALL)
+    assert select, 'no credit type choice on the page'
+    return [(label, bool(selected)) for selected, label in re.findall(
+      r'<option value="[^"]*"( selected)?>([^<]*)</option>', select[1])]
+
+
 def _story(issue, pages, script=(), pencils=(), number=1,
-           type_name='comic story', deleted=False):
-    """A story of an issue with its script and pencils credits."""
+           type_name='comic story', deleted=False, **credits):
+    """A story of an issue with its script and pencils credits, and the
+    credits of the other types given by their name (inks=, editing=)."""
     story = Story.objects.create(issue=issue, sequence_number=number,
                                  page_count=pages, deleted=deleted,
                                  type_id=STORY_TYPES[type_name])
-    for credit_name, names in (('script', script), ('pencils', pencils)):
+    credits.update(script=script, pencils=pencils)
+    for credit_name, names in credits.items():
         type_id = CREDIT_TYPES[credit_name]
         credit_type = CreditType.objects.get_or_create(id=type_id, defaults={
           'name': credit_name, 'sort_code': type_id})[0]
@@ -106,8 +128,7 @@ def test_runs_group_the_issues_with_the_same_creators(client):
       issue[1].get_absolute_url(), issue[2].get_absolute_url()) in content[1]
     # the series page links to the runs
     page = client.get(reverse('show_series', args=[series.id])).content
-    for credit in ('script', 'pencils'):
-        assert "href='%s'>" % _url(credit, series) in page.decode()
+    assert "href='%s'>" % _url(series) in page.decode()
 
 
 @pytest.mark.django_db
@@ -158,13 +179,13 @@ def test_runs_need_no_query_per_issue(client):
     small, large = _series(1), _series(20)
     names = [_name('Some Writer'), _name('Some Penciller')]
     for number, issue in enumerate(Issue.objects.order_by('pk')):
-        _story(issue, 22, [names[0]], [names[number % 2]])
-    client.get(_url('pencils', small))
+        _story(issue, 22, [names[0]], inks=[names[number % 2]])
+    client.get(_url(small, 'inks'))
 
     with CaptureQueriesContext(connection) as small_queries:
-        client.get(_url('pencils', small))
+        client.get(_url(small, 'inks'))
     with CaptureQueriesContext(connection) as large_queries:
-        response = client.get(_url('pencils', large))
+        response = client.get(_url(large, 'inks'))
 
     assert response.status_code == 200
 
@@ -179,9 +200,9 @@ def test_runs_show_one_hundred_runs_per_page(client):
     names = [_name('Some Penciller'), _name('Other Penciller')]
     for number, issue in enumerate(series.active_issues().order_by('pk')):
         _story(issue, 22, pencils=[names[number % 2]])
-    url = _url('pencils', series)
+    url = _url(series, 'pencils')
 
-    first, last = client.get(url), client.get(url, {'page': 2})
+    first, last = client.get(url), client.get(url + '&page=2')
 
     assert (first.status_code, last.status_code) == (200, 200)
     assert [strip_tags(row.get_cell('issues'))
@@ -190,3 +211,122 @@ def test_runs_show_one_hundred_runs_per_page(client):
     assert [strip_tags(row.get_cell('issues'))
             for row in last.context['table'].paginated_rows] == ['#101']
     assert '1 to 100 of 101 runs' in ' '.join(first.content.decode().split())
+
+
+@pytest.mark.django_db
+def test_runs_for_each_credit_type(client):
+    """The runs page shows the runs of each of the five credit types of
+    the series Creator List, chosen on the page; editing is not one."""
+    series = _series(3)
+    issue = dict(enumerate(series.active_issues(), start=1))
+    names = {credit: _name('Some %s' % credit.capitalize())
+             for credit in RUN_CREDITS + ('editing',)}
+    other = _name('Other Creator')
+    for number in (1, 2):
+        _story(issue[number], 22, **{credit: [names[credit]]
+                                     for credit in names})
+    _story(issue[3], 22, **{credit: [other] for credit in names})
+
+    rows, content = _rows(client, series, credits=RUN_CREDITS)
+
+    for credit, credit_rows, page in zip(RUN_CREDITS, rows, content):
+        label = credit.capitalize()
+        assert credit_rows == [('#1 - #2', 'Some %s' % label),
+                               ('#3', 'Other Creator')]
+        assert '>%s</th>' % label in page
+        assert 'of the %s credits on the main stories of' % credit in page
+        assert _choice(page) == [
+          (choice.capitalize(), choice == credit)
+          for choice in RUN_CREDITS]
+        assert 'Some Editing' not in page
+
+
+@pytest.mark.django_db
+def test_runs_show_script_without_a_choice(client):
+    """Without a chosen credit type, or with an empty one, the runs page
+    shows the script runs, with Script chosen."""
+    series = _series(1)
+    _story(series.active_issues().get(), 22, [_name('Some Writer')],
+           [_name('Some Penciller')])
+
+    for url in (_url(series), _url(series) + '?credit_type='):
+        response = client.get(url)
+
+        assert response.status_code == 200
+        assert [tuple(strip_tags(cell) for cell in row)
+                for row in response.context['table'].rows] == [
+          ('#1', 'Some Writer')]
+        assert _choice(response.content.decode())[0] == ('Script', True)
+
+
+@pytest.mark.django_db
+def test_runs_refuse_other_credit_types(client):
+    """A credit type outside the five of the choice gives no page, as
+    the runs would mix the credits of every type."""
+    series = _series(1)
+    _story(series.active_issues().get(), 22, [_name('Some Writer')],
+           editing=[_name('Some Editor')])
+    assert client.get(_url(series, 'script')).status_code == 200
+
+    for value in ('6', '99', 'abc'):
+        response = client.get(_url(series), {'credit_type': value})
+
+        assert response.status_code == 404, value
+
+
+@pytest.mark.django_db
+def test_runs_keep_the_credit_type_on_the_next_page(client):
+    """The links to the other pages keep the chosen credit type."""
+    series = _series(101)
+    names = [_name('Some Inker'), _name('Other Inker')]
+    for number, issue in enumerate(series.active_issues().order_by('pk')):
+        _story(issue, 22, [_name('Some Writer')], inks=[names[number % 2]])
+    url = _url(series, 'inks')
+
+    first, last = client.get(url), client.get(url + '&page=2')
+
+    assert (first.status_code, last.status_code) == (200, 200)
+    assert 'credit_type=%d&amp;page=2' % CREDIT_TYPES['inks'] \
+        in first.content.decode()
+    assert [tuple(strip_tags(cell) for cell in row)
+            for row in last.context['table'].paginated_rows] == [
+      ('#101', 'Some Inker')]
+
+
+@pytest.mark.django_db
+def test_series_page_links_the_runs_once(client):
+    """The series page has one link, Creator Runs, to the runs page; the
+    two pages of the script and of the pencils runs are gone."""
+    series = _series(1)
+
+    page = client.get(reverse('show_series', args=[series.id]))
+
+    content = page.content.decode()
+    assert re.findall(r"href='%s'>\s*([^<]*?)\s*</a>" % re.escape(
+      _url(series)), content) == ['Creator Runs']
+    assert 'script_runs' not in content and 'pencils_runs' not in content
+    for old in ('script', 'pencils'):
+        response = client.get(
+          '/series/%d/details/%s_runs/' % (series.id, old))
+        assert response.status_code == 404
+
+
+@pytest.mark.django_db
+def test_runs_need_the_same_queries_for_each_credit_type(client):
+    """Each of the five credit types needs the same number of queries
+    on the same series."""
+    series = _series(5)
+    writer, artist = _name('Some Writer'), _name('Some Artist')
+    for issue in series.active_issues():
+        _story(issue, 22, [writer], [artist], inks=[artist],
+               colors=[artist], letters=[writer])
+    client.get(_url(series, 'script'))
+
+    counts = []
+    for credit in RUN_CREDITS:
+        with CaptureQueriesContext(connection) as queries:
+            response = client.get(_url(series, credit))
+        assert response.status_code == 200
+        counts.append(len(queries))
+
+    assert counts == [counts[0]] * len(RUN_CREDITS)
