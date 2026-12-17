@@ -14,13 +14,19 @@ from django.db import connection
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
-from apps.gcd.models import Issue, Publisher, Reprint, Series, Story, \
-                            StoryType
+from apps.gcd.models import Character, CharacterNameDetail, \
+                            CharacterRole, Creator, CreatorNameDetail, \
+                            CreditType, Group, GroupNameDetail, Issue, \
+                            Publisher, Reprint, Series, Story, StoryType, \
+                            Universe
+from apps.gcd.models.story import CREDIT_TYPES
 from apps.indexer.models import Indexer
 from apps.oi import states
-from apps.oi.models import CTYPES, Changeset, IssueRevision, \
-                           ReprintRevision, StoryRevision
-from apps.stddata.models import Country, Language
+from apps.oi.models import CTYPES, Changeset, IssueCreditRevision, \
+                           IssueRevision, ReprintRevision, SeriesRevision, \
+                           StoryCharacterRevision, StoryCreditRevision, \
+                           StoryGroupRevision, StoryRevision
+from apps.stddata.models import Country, Language, Script
 
 
 pytestmark = pytest.mark.django_db
@@ -311,3 +317,305 @@ def test_reprint_link_of_an_added_sequence_marks_it(history, other_issue,
       target_issue=other_issue[0])
     assert _marked(change, issue, prefetched) == (
       False, [False, False, False, True])
+
+
+def _named_rows(language):
+    """
+    Return a creator name, a character name, a group name, a universe and
+    a character role, as the credits and the characters of a sequence or
+    an issue link to them.
+    """
+    script, _ = Script.objects.get_or_create(
+        id=Script.LATIN_PK, defaults={'number': 215, 'name': 'Latin'})
+    creator = Creator.objects.create(
+        gcd_official_name='History Creator', sort_name='Creator, History',
+        disambiguation='', birth_province='', birth_city='',
+        death_province='', death_city='', bio='', notes='')
+    creator_name = CreatorNameDetail.objects.create(
+        creator=creator, name='History Creator',
+        sort_name='Creator, History', is_official_name=True, given_name='',
+        family_name='', in_script=script)
+    character = Character.objects.create(
+        name='History Hero', sort_name='History Hero', disambiguation='',
+        year_first_published=1950, language=language, description='',
+        notes='')
+    character_name = CharacterNameDetail.objects.create(
+        character=character, name='History Hero', sort_name='History Hero',
+        is_official_name=True)
+    group = Group.objects.create(
+        name='History Team', sort_name='History Team', disambiguation='',
+        year_first_published=1950, language=language, description='',
+        notes='')
+    group_name = GroupNameDetail.objects.create(
+        group=group, name='History Team', sort_name='History Team',
+        is_official_name=True)
+    universe = Universe.objects.create(
+        multiverse='History', name='History Earth', designation='Earth-H',
+        description='', notes='')
+    role = CharacterRole.objects.create(name='history role', sort_code=901)
+    return creator_name, character_name, group_name, universe, role
+
+
+def _credit_type(name):
+    """Return the credit type of name, with the id the code looks up."""
+    credit_type, _ = CreditType.objects.get_or_create(
+        id=CREDIT_TYPES[name],
+        defaults={'name': name, 'sort_code': CREDIT_TYPES[name]})
+    return credit_type
+
+
+@pytest.fixture
+def credited_history(history):
+    """
+    The issue of history with an approved change that adds an editing
+    credit to the issue and, to each sequence, a script credit, a
+    character and a group, and the last of these revisions of the issue
+    and of each sequence, which the later changes follow.
+    """
+    issue, stories, indexer, approver = history
+    rows = _named_rows(issue.series.language)
+    creator_name, character_name, group_name, universe, role = rows
+    change = _approved_change(indexer, approver)
+    revision = IssueRevision.clone(issue, change)
+    revision.committed = True
+    revision.save()
+    last = {'issue': IssueCreditRevision.objects.create(
+              changeset=change, issue_revision=revision,
+              creator=creator_name, credit_type=_credit_type('editing'),
+              credit_name='')}
+    for story in stories:
+        revision = StoryRevision.clone(story, change)
+        revision.committed = True
+        revision.save()
+        last[story.id] = (
+          StoryCreditRevision.objects.create(
+            changeset=change, story_revision=revision, creator=creator_name,
+            credit_type=_credit_type('script')),
+          StoryCharacterRevision.objects.create(
+            changeset=change, story_revision=revision,
+            character=character_name, role=role, universe=universe),
+          StoryGroupRevision.objects.create(
+            changeset=change, story_revision=revision,
+            group=group_name.group, group_name=group_name,
+            universe=universe))
+    return history, rows, last
+
+
+def _add_credited_changes(credited_history, first, count):
+    """
+    Add count approved changes of the issue, numbered from first. Change
+    number n has, in turn: an added editing credit of the issue, a
+    changed one, none; and, for its sequences in turn: an added script
+    credit and an added character with a role and universes; a changed
+    script credit; an unchanged character with an added group. A changed
+    or unchanged credit or character follows the last one of its issue
+    or sequence, and becomes the last.
+    """
+    history, rows, last = credited_history
+    issue, stories, indexer, approver = history
+    creator_name, character_name, group_name, universe, role = rows
+    for number in range(first, first + count):
+        change = _approved_change(indexer, approver)
+        revision = IssueRevision.clone(issue, change)
+        revision.committed = True
+        revision.save()
+        if number % 3 == 0:
+            last['issue'] = IssueCreditRevision.objects.create(
+              changeset=change, issue_revision=revision,
+              creator=creator_name, credit_type=_credit_type('editing'),
+              credit_name='')
+        elif number % 3 == 1:
+            last['issue'] = IssueCreditRevision.objects.create(
+              changeset=change, issue_revision=revision,
+              previous_revision=last['issue'], creator=creator_name,
+              credit_type=_credit_type('editing'), credit_name='',
+              credited_as='Editor %d' % number)
+        for place, story in enumerate(stories):
+            revision = StoryRevision.clone(story, change)
+            revision.committed = True
+            revision.save()
+            credit, character, group = last[story.id]
+            shape = (place + number) % SEQUENCES
+            if shape == 0:
+                credit = StoryCreditRevision.objects.create(
+                  changeset=change, story_revision=revision,
+                  creator=creator_name, credit_type=_credit_type('script'))
+                character = StoryCharacterRevision.objects.create(
+                  changeset=change, story_revision=revision,
+                  character=character_name, role=role, universe=universe,
+                  group_universe=universe)
+            elif shape == 1:
+                credit = StoryCreditRevision.objects.create(
+                  changeset=change, story_revision=revision,
+                  previous_revision=credit, creator=creator_name,
+                  credit_type=_credit_type('script'),
+                  credited_as='Writer %d' % number)
+            else:
+                character = StoryCharacterRevision.objects.create(
+                  changeset=change, story_revision=revision,
+                  previous_revision=character, character=character_name,
+                  role=role, universe=character.universe,
+                  group_universe=character.group_universe)
+                StoryGroupRevision.objects.create(
+                  changeset=change, story_revision=revision,
+                  group=group_name.group, group_name=group_name,
+                  universe=universe)
+            last[story.id] = credit, character, group
+
+
+def test_credits_and_characters_show_as_changed(client, credited_history):
+    """
+    An added or changed credit shows its credit type as changed, and so
+    does a revision without the credits of that type that its previous
+    revision had; an added character, or an added group next to an
+    unchanged character, shows Characters.
+    """
+    _add_credited_changes(credited_history, 0, 3)
+    content, _ = _history_page(client, credited_history[0][0])
+    # the newest change first: number 2, 1, 0, then the change of
+    # credited_history; in each change the shapes of the sequences turn,
+    # and a sequence without a script credit follows one that had it
+    assert _changed_fields(content)[:4] == [
+        'Editing Sequence 0 : Script, Characters '
+        'Sequence 1 : Script, Characters Sequence 2 : Script',
+        'Editing Sequence 0 : Script Sequence 1 : Script, Characters '
+        'Sequence 2 : Script, Characters',
+        'Editing Sequence 0 : Script, Characters Sequence 1 : Script '
+        'Sequence 2 : Script, Characters',
+        'Editing Sequence 0 : Script, Characters '
+        'Sequence 1 : Script, Characters Sequence 2 : Script, Characters',
+    ]
+
+
+def test_queries_do_not_grow_with_credits_and_characters(client,
+                                                         credited_history):
+    """
+    The page reads 1, 5 or 40 listed changes with added and changed
+    credits, characters and groups in the same number of queries.
+    """
+    issue = credited_history[0][0]
+    _add_credited_changes(credited_history, 0, 1)
+    # the first request also reads the issue content type, kept after it
+    _history_page(client, issue)
+    _, one = _history_page(client, issue)
+    _add_credited_changes(credited_history, 1, 4)
+    _, five = _history_page(client, issue)
+    _add_credited_changes(credited_history, 5, 35)
+    content, forty = _history_page(client, issue)
+    assert len(_changed_fields(content)) == 42
+    assert (five, forty) == (one, one)
+
+
+def _add_bulk_changes(history, first, count):
+    """
+    Add count approved bulk changes of issues, numbered from first, each
+    one of the issue's notes and with no credit, as a change of the notes
+    of many issues.
+    """
+    issue, _, indexer, approver = history
+    for number in range(first, first + count):
+        change = Changeset.objects.create(
+          indexer=indexer, approver=approver, state=states.APPROVED,
+          change_type=CTYPES['issue_bulk'])
+        revision = IssueRevision.clone(issue, change)
+        revision.notes = 'Bulk note %d' % number
+        revision.committed = True
+        revision.save()
+
+
+def test_queries_do_not_grow_with_bulk_changes(client, credited_history):
+    """
+    The page reads 1, 5 or 20 listed bulk changes of an issue with an
+    editing credit in the same number of queries, and each shows the
+    notes as changed but not the credit, which no bulk change touched.
+    """
+    history = credited_history[0]
+    issue = history[0]
+    _add_bulk_changes(history, 0, 1)
+    _history_page(client, issue)
+    _, one = _history_page(client, issue)
+    _add_bulk_changes(history, 1, 4)
+    _, five = _history_page(client, issue)
+    _add_bulk_changes(history, 5, 15)
+    content, twenty = _history_page(client, issue)
+    assert _changed_fields(content)[:20] == ['Notes'] * 20
+    assert (five, twenty) == (one, one)
+
+
+@pytest.fixture
+def series_history(history):
+    """
+    The series of history, added in an approved change, and a second
+    publisher that its later changes move it to and back.
+    """
+    issue, _, indexer, approver = history
+    series = issue.series
+    change = Changeset.objects.create(
+      indexer=indexer, approver=approver, state=states.APPROVED,
+      change_type=CTYPES['series'])
+    revision = SeriesRevision.clone(series, change, fork=True)
+    revision.series = series
+    revision.committed = True
+    revision.save()
+    other = Publisher.objects.create(
+      name='Other History Publisher', country=series.country,
+      year_began=1950)
+    return series, [series.publisher, other], indexer, approver
+
+
+def _add_series_changes(series_history, first, count):
+    """
+    Add count approved changes of the series, numbered from first: each
+    changes its notes, and the odd ones move it to the other publisher
+    while the even ones bring it back.
+    """
+    series, publishers, indexer, approver = series_history
+    for number in range(first, first + count):
+        change = Changeset.objects.create(
+          indexer=indexer, approver=approver, state=states.APPROVED,
+          change_type=CTYPES['series'])
+        revision = SeriesRevision.clone(series, change)
+        revision.notes = 'Series note %d' % number
+        revision.publisher = publishers[number % 2]
+        revision.committed = True
+        revision.save()
+
+
+def _series_page(client, series):
+    """Return the change history page of the series and its queries."""
+    url = reverse('change_history',
+                  kwargs={'model_name': 'series', 'id': series.id})
+    with CaptureQueriesContext(connection) as queries:
+        response = client.get(url)
+    assert response.status_code == 200
+    return response.content.decode(), len(queries)
+
+
+def test_series_rows_show_the_publisher(client, series_history):
+    """
+    A change that moves the series to another publisher shows Publisher
+    with the other changed fields; one that keeps it does not.
+    """
+    _add_series_changes(series_history, 0, 3)
+    content, _ = _series_page(client, series_history[0])
+    # the newest change first
+    assert _changed_fields(content) == [
+        'Publisher, Notes', 'Publisher, Notes', 'Notes', 'Series added']
+
+
+def test_series_queries_do_not_grow_with_the_changes(client,
+                                                     series_history):
+    """
+    The change history page of a series reads 1, 5 or 40 listed changes,
+    some of which move the series, in the same number of queries.
+    """
+    series = series_history[0]
+    _add_series_changes(series_history, 0, 1)
+    _series_page(client, series)
+    _, one = _series_page(client, series)
+    _add_series_changes(series_history, 1, 4)
+    _, five = _series_page(client, series)
+    _add_series_changes(series_history, 5, 35)
+    content, forty = _series_page(client, series)
+    assert len(_changed_fields(content)) == 41
+    assert (five, forty) == (one, one)
