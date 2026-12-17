@@ -317,3 +317,19 @@ def test_ranking_with_all_ranks_blank_is_refused(client):
     assert NO_OPTION in response.content.decode()
     assert {vote.option.name: vote.rank for vote in Vote.objects.all()} == \
         {'For': 1, 'Against': 2}
+
+
+@pytest.mark.django_db
+def test_ranking_with_one_rank_blank_ranks_it_last(client):
+    """
+    A changed ranking that leaves an option blank replaces the old one,
+    and the blank option gets a rank after the numbered ones.
+    """
+    topic = _ballot(ranked=True)
+    client.force_login(_voter())
+    _rank(client, topic, {'For': 1, 'Against': 2})
+
+    _rank(client, topic, {'For': '', 'Against': 3})
+
+    assert {vote.option.name: vote.rank for vote in Vote.objects.all()} == \
+        {'For': 4, 'Against': 3}
