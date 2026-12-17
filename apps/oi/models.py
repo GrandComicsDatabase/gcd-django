@@ -6387,12 +6387,12 @@ class StoryRevision(Revision):
     def history_prefetches(cls):
         """
         The prefetches of the sequence revisions of the changes listed on a
-        change history page: the previous revision, the credits, the
-        many-to-many fields, and the characters and groups with the rows
-        their compare_changes reads, for the changed sequences column.
+        change history page: the credits and the many-to-many fields, which
+        bring the previous revision with them, and the characters and
+        groups with the rows their compare_changes reads, for the changed
+        sequences column.
         """
-        prefetches = (('previous_revision',) + cls.credit_prefetches() +
-                      cls.many_to_many_prefetches())
+        prefetches = cls.credit_prefetches() + cls.many_to_many_prefetches()
         for name, revision_class in (
           ('story_character_revisions', StoryCharacterRevision),
           ('story_group_revisions', StoryGroupRevision)):
