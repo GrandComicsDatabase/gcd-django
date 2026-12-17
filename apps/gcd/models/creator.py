@@ -1,6 +1,7 @@
 import calendar
 import django.urls as urlresolvers
 from django.db import models
+from django.db.models import Prefetch
 from django.contrib.contenttypes.models import ContentType
 from django.contrib.contenttypes.fields import GenericRelation
 from django.utils.safestring import mark_safe
@@ -539,11 +540,23 @@ class Creator(GcdData):
     official_creator_detail = property(_official_creator_detail)
 
     def active_art_influences(self):
+        """
+        Return the art influences the creator states, for the Art
+        Influences list of the creator page. A linked influence comes
+        with its creator and birth date, which its name shows.
+        """
         return self.art_influences.exclude(deleted=True)\
+                   .select_related('influence_link__birth_date')\
                    .order_by('influence_link__sort_name', 'influence_name')
 
     def active_influenced_creators(self):
+        """
+        Return the art influences that name the creator, for the Art
+        Influences list of the creator page. Each comes with the creator
+        that states it and its birth date, which its name shows.
+        """
         return self.influenced_creators.exclude(deleted=True)\
+                   .select_related('creator__birth_date')\
                    .order_by('creator__sort_name')
 
     def active_awards(self):
@@ -571,10 +584,20 @@ class Creator(GcdData):
         return awards
 
     def active_degrees(self):
-        return self.degree_set.exclude(deleted=True)
+        """
+        Return the degrees of the creator, for the creator page, which
+        shows each with its degree and school.
+        """
+        return self.degree_set.exclude(deleted=True)\
+                   .select_related('degree', 'school')
 
     def active_memberships(self):
-        return self.membership_set.exclude(deleted=True)
+        """
+        Return the memberships of the creator, for the creator page, which
+        shows each with its type.
+        """
+        return self.membership_set.exclude(deleted=True)\
+                   .select_related('membership_type')
 
     def active_non_comic_works(self):
         """
@@ -588,14 +611,36 @@ class Creator(GcdData):
                    .prefetch_related('noncomicworkyears')
 
     def active_relations(self):
-        return self.from_related_creator.exclude(deleted=True) | \
-               self.to_related_creator.exclude(deleted=True)
+        """
+        Return the relations of the creator with other creators. The
+        creator page shows each with its type, the other creator and its
+        birth date, and for a studio the names used, so they come with
+        the relations.
+        """
+        return (self.from_related_creator.exclude(deleted=True) |
+                self.to_related_creator.exclude(deleted=True))\
+            .select_related('relation_type', 'from_creator__birth_date',
+                            'to_creator__birth_date')\
+            .prefetch_related('creator_name')
 
     def active_schools(self):
-        return self.school_set.exclude(deleted=True)
+        """
+        Return the schools of the creator, for the creator page, which
+        shows each with its school.
+        """
+        return self.school_set.exclude(deleted=True).select_related('school')
 
     def active_signatures(self):
-        return self.signatures.exclude(deleted=True)
+        """
+        Return the signatures of the creator, for the creator page. Each
+        comes with its scan as signature_images, which the signature
+        property of CreatorSignature reads.
+        """
+        # type 7 is the scan of a signature
+        return self.signatures.exclude(deleted=True).prefetch_related(
+          Prefetch('image_resources',
+                   queryset=Image.objects.filter(deleted=False, type_id=7),
+                   to_attr='signature_images'))
 
     _update_stats = True
 

@@ -388,7 +388,9 @@ def creator(request, creator_id):
 
 def show_creator(request, creator, preview=False):
     gcd_name = creator.active_names().get(is_official_name=True)
-    other_names = creator.active_names().filter(is_official_name=False)
+    # the page shows the type of each other name
+    other_names = creator.active_names().filter(is_official_name=False)\
+                         .select_related('type')
     vars = {'creator': creator,
             'gcd_name': gcd_name,
             'other_names': other_names,
