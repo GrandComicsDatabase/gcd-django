@@ -11,7 +11,8 @@ from stdnum import isbn as stdisbn
 from random import randint
 
 from django.db.models import Q, Count, Min, Case, When, Value, F, Exists, \
-                             OuterRef
+                             OuterRef, prefetch_related_objects, \
+                             CharField, TextField, Lookup
 from django.conf import settings
 from django.http import HttpResponseRedirect
 import django.urls as urlresolvers
@@ -20,17 +21,21 @@ from django.utils.safestring import mark_safe
 from urllib.parse import quote, unquote_plus
 
 from djqscsv import render_to_csv_response
+from django_tables2.data import TableQuerysetData
 from haystack.query import SearchQuerySet
 
-from apps.gcd.views.search_haystack import GcdNameQuery
+from apps.gcd.views.search_haystack import GcdNameQuery, \
+                                           SEARCH_DEFAULTS_COOKIE, \
+                                           default_filters
 
 from apps.stddata.models import Country, Language
 
 from apps.indexer.models import Indexer
 from apps.indexer.views import ViewTerminationError, render_error
 
-from apps.gcd.models import Publisher, Series, Issue, Cover, Story, \
-                            StoryType, STORY_TYPES, CREDIT_TYPES, \
+from apps.gcd.models import Publisher, Series, Issue, IssueCredit, Cover, \
+                            Story, StoryCredit, StoryType, \
+                            STORY_TYPES, CREDIT_TYPES, \
                             BrandGroup, Brand, IndiciaPublisher, Feature, \
                             Creator, CreatorMembership, \
                             CreatorArtInfluence, CreatorNonComicWork, \
@@ -51,8 +56,9 @@ from apps.gcd.models.publisher import PublisherSearchTable, \
                                       PrinterSearchTable
 from apps.gcd.models.story import StoryTable, MatchedSearchStoryTable, \
                                   HaystackMatchedStoryTable, HaystackStoryTable
-from apps.gcd.models.series import SeriesPublisherTable
-from apps.gcd.views import paginate_response, ORDER_ALPHA, ORDER_CHRONO
+from apps.gcd.models.series import SeriesPublisherTable, TypedSeriesPublisherTable
+from apps.gcd.views import (paginate_response, ORDER_ALPHA, ORDER_CHRONO,
+                            search_preview)
 from apps.gcd.forms.search import AdvancedSearch, \
                                   PAGE_RANGE_REGEXP, COUNT_RANGE_REGEXP
 from apps.gcd.views.details import issue, IS_EMPTY, \
@@ -72,6 +78,24 @@ from functools import reduce
 
 class SearchError(Exception):
     pass
+
+
+@CharField.register_lookup
+@TextField.register_lookup
+class CaseSensitiveExact(Lookup):
+    """
+    Exact match that respects case and accents.
+
+    The collation of the database makes 'exact' ignore both, so the
+    value is compared as bytes, as 'LIKE BINARY' does for 'contains'.
+    """
+    lookup_name = 'case_sensitive_exact'
+
+    def as_sql(self, compiler, connection):
+        lhs, lhs_params = self.process_lhs(compiler, connection)
+        rhs, rhs_params = self.process_rhs(compiler, connection)
+        return ('%s = CAST(%s AS BINARY)' % (lhs, rhs),
+                (*lhs_params, *rhs_params))
 
 
 def generic_by_name(request, name, q_obj, sort,
@@ -138,26 +162,33 @@ def generic_by_name(request, name, q_obj, sort,
             else:
                 order_by = 'name'
 
+            # the search loads the countries and parents that the rows show
             if class_ is Publisher:
                 table_format = PublisherSearchTable
+                things = things.select_related('country')
             elif class_ is Brand:
                 table_format = BrandEmblemSearchTable
                 context['selected'] = 'brand'
             elif class_ is BrandGroup:
                 table_format = BrandGroupSearchTable
+                things = things.select_related('parent__country')
             elif class_ is IndiciaPublisher:
                 table_format = IndiciaPublisherSearchTable
+                things = things.select_related('country', 'parent__country')
             elif class_ is Series:
-                table_format = SeriesPublisherTable
-                if things:
+                table_format = TypedSeriesPublisherTable
+                # Check for filter choices without fetching every Series row.
+                if things.exists():
                     filter = filter_series(request, things)
                     things = filter.qs
                     context['filter_form'] = filter.form
             elif class_ is Printer:
                 table_format = PrinterSearchTable
+                things = things.select_related('country')
 
             if class_ in [Publisher, IndiciaPublisher, Printer]:
-                if things:
+                # Check for matches without reading and joining them all.
+                if things.exists():
                     filter = filter_publisher(request, things)
                     things = filter.qs
                     context['filter_form'] = filter.form
@@ -218,7 +249,10 @@ def generic_by_name(request, name, q_obj, sort,
         if related:
             things = things.select_related(*related)
         things = things.distinct()
+        # the search loads the languages, types, birth dates and countries
+        # that the rows show
         if class_ == Feature:
+            things = things.select_related('language', 'feature_type')
             things = things.annotate(issue_count=Count(
                     'story__issue',
                     filter=Q(story__deleted=False),
@@ -236,6 +270,7 @@ def generic_by_name(request, name, q_obj, sort,
                 template_name='gcd/bits/tw_sortable_table.html',
                 order_by=(order_by))
         elif class_ == Character:
+            things = things.select_related('language')
             order_by = 'name'
             if (sort == ORDER_CHRONO):
                 order_by = 'year_first_published'
@@ -253,6 +288,7 @@ def generic_by_name(request, name, q_obj, sort,
                 template_name='gcd/bits/tw_sortable_table.html',
                 order_by=(order_by))
         elif class_ == Group:
+            things = things.select_related('language')
             order_by = 'name'
             if (sort == ORDER_CHRONO):
                 order_by = 'year_first_published'
@@ -270,6 +306,7 @@ def generic_by_name(request, name, q_obj, sort,
                 order_by=(order_by),
                 group=True)
         elif class_ == Creator:
+            things = things.select_related('birth_date', 'birth_country')
             order_by = 'creator'
             if (sort == ORDER_CHRONO):
                 order_by = 'date_of_birth'
@@ -717,7 +754,9 @@ def creator_membership_by_name(request, creator_membership_name,
         q_obj = Q(organization_name__icontains=creator_membership_name)
         return generic_by_name(request, creator_membership_name, q_obj, sort,
                                CreatorMembership,
-                               'gcd/search/creator_membership_list.html')
+                               'gcd/search/creator_membership_list.html',
+                               related=['creator__birth_date',
+                                        'membership_type'])
 
 
 def received_award_by_name(request, received_award_name, sort=ORDER_ALPHA):
@@ -751,7 +790,9 @@ def creator_art_influence_by_name(request, creator_art_influence_name,
                   creator_art_influence_name)
         return generic_by_name(request, creator_art_influence_name, q_obj,
                                sort, CreatorArtInfluence,
-                               'gcd/search/creator_art_influence_list.html')
+                               'gcd/search/creator_art_influence_list.html',
+                               related=['creator__birth_date',
+                                        'influence_link'])
 
 
 def creator_non_comic_work_by_name(request, creator_non_comic_work_name,
@@ -768,7 +809,9 @@ def creator_non_comic_work_by_name(request, creator_non_comic_work_name,
         q_obj = Q(publication_title__icontains=creator_non_comic_work_name)
         return generic_by_name(request, creator_non_comic_work_name, q_obj,
                                sort, CreatorNonComicWork,
-                               'gcd/search/creator_non_comic_work_list.html')
+                               'gcd/search/creator_non_comic_work_list.html',
+                               related=['creator__birth_date', 'work_type',
+                                        'work_role'])
 
 
 def story_by_character(request, character, sort=ORDER_ALPHA):
@@ -874,7 +917,8 @@ def universe_by_name(request, universe_name='', sort=ORDER_ALPHA,
                 Q(designation__icontains=universe_name)
         return generic_by_name(request, universe_name, q_obj, sort,
                                Universe, template,
-                               include_template=include_template)
+                               include_template=include_template,
+                               related=['verse'])
 
 
 def feature_search_hx(request):
@@ -1081,16 +1125,32 @@ def series_search_hx(request):
     return series_by_name(request, series_name, table_inline=True)
 
 
+_SERIES_SEARCH_ID_BATCH_SIZE = 500
+
+
+def _series_search_ids(series_name):
+    """Read matching IDs in batches; SQL still filters and sorts the table."""
+    matches = SearchQuerySet().filter(name=GcdNameQuery(series_name)) \
+                              .models(Series).values_list('pk', flat=True)
+    batch_size = _SERIES_SEARCH_ID_BATCH_SIZE
+    ids = matches[0:batch_size]
+    # The first slice also loads the backend's hit count. Bound the last
+    # slice by it rather than asking Elasticsearch past its result window.
+    total = matches.count()
+    for start in range(batch_size, total, batch_size):
+        ids.extend(matches[start:min(start + batch_size, total)])
+    return ids
+
+
 def series_by_name(request, series_name='', sort=ORDER_ALPHA,
                    template='gcd/search/series_list.html', table_inline=False):
-    if settings.USE_ELASTICSEARCH and not series_name == '':
-        sqs = SearchQuerySet().filter(name=GcdNameQuery(series_name)) \
-                              .models(Series)
-        series_ids = sqs.values_list('pk', flat=True)
-        things = Series.objects.filter(id__in=series_ids)
-        return generic_by_name(request, series_name, None, sort, Series,
-                               things=things, template=template,
-                               table_inline=table_inline)
+    table_relations = ('publisher__country', 'publication_type',
+                       'first_issue', 'last_issue')
+    if settings.USE_ELASTICSEARCH and series_name:
+        # Do not add joins to the paginated SELECT: they can reorder rows
+        # that tie on the table's existing sort keys.
+        things = Series.objects.filter(id__in=_series_search_ids(series_name)) \
+                               .prefetch_related(*table_relations)
     else:
         things = Series.objects.exclude(deleted=True)
         if series_name:
@@ -1105,13 +1165,10 @@ def series_by_name(request, series_name='', sort=ORDER_ALPHA,
                                        .distinct()
             matching_ids = set(series_ids_by_name) | set(series_ids_by_issue)
             things = things.filter(pk__in=matching_ids)
-        things = things.select_related('publisher__country',
-                                       'publication_type',
-                                       'first_issue',
-                                       'last_issue')
-        return generic_by_name(request, series_name, None, sort,
-                               Series, template, things=things,
-                               table_inline=table_inline)
+        things = things.select_related(*table_relations)
+    return generic_by_name(request, series_name, None, sort, Series,
+                           template=template, things=things,
+                           table_inline=table_inline)
 
 
 def series_and_issue(request, series_name, issue_nr, sort=ORDER_ALPHA):
@@ -1249,19 +1306,21 @@ def search(request):
               urlresolvers.reverse("mycomics_search") + "?q=%s" % quoted_query)
 
     if request.GET['search_type'] == "haystack":
+        url = urlresolvers.reverse("haystack_search") + "?q=%s" % quoted_query
         if sort == ORDER_CHRONO:
-            return HttpResponseRedirect(
-              urlresolvers.reverse("haystack_search") + "?q=%s&sort=year" %
-              quoted_query)
-        else:
-            return HttpResponseRedirect(
-              urlresolvers.reverse("haystack_search") + "?q=%s" % quoted_query)
+            url += "&sort=year"
+        kept = default_filters(request.COOKIES.get(SEARCH_DEFAULTS_COOKIE))
+        if kept:
+            url += "&" + urlencode(kept)
+        return HttpResponseRedirect(url)
 
     if request.GET['search_type'] == "series_and_issue":
         issue_pos = request.GET['query'].rstrip().rfind(' ')
         if issue_pos > 0:
             series = request.GET['query'][:issue_pos]
             issue = request.GET['query'][issue_pos+1:]
+            if issue.startswith('#'):
+                issue = issue[1:]
             return HttpResponseRedirect(urlresolvers.reverse(
                                         "series_and_issue",
                                         kwargs={'series_name': series,
@@ -1362,22 +1421,42 @@ def advanced_search(request):
                                               initial=search_values)})
 
 
-def do_advanced_search(request):
-    """
-    Runs advanced searches.
-    """
+def do_advanced_search(request, *, form_renderer=None, issue_preview=False):
+    """Return the queryset and target for callers that don't paginate here."""
+    items, target, _ = _build_advanced_search(
+        request, form_renderer=form_renderer, issue_preview=issue_preview)
+    return items, target
+
+
+def _build_advanced_search(request, *, form_renderer=None,
+                           issue_preview=False):
+    """Build the result queryset and a count if the preview already has one."""
     form = AdvancedSearch(request.GET, user=request.user)
+
+    def invalid_search(error_text=None):
+        if form_renderer is not None:
+            response = form_renderer(request, form, error_text=error_text)
+        else:
+            context = {'form': form}
+            if error_text is not None:
+                context['error_text'] = error_text
+            response = render(request, 'gcd/search/advanced.html', context)
+        raise ViewTerminationError(response=response)
+
     if not form.is_valid():
-        raise ViewTerminationError(
-          response=render(request, 'gcd/search/advanced.html',
-                          {'form': form}))
+        invalid_search()
 
     data = form.cleaned_data
     op = str(data['method'] or 'iregex')
+    if op == 'exact':
+        op = CaseSensitiveExact.lookup_name
+    use_story_ids = issue_preview and search_preview.use_story_ids(
+        request, data, op)
 
     try:
-        stq_obj, linked_credits_q_objs, other_stq_obj = search_stories(data,
-                                                                       op)
+        stq_obj, linked_credits_q_objs, other_stq_obj, matching_stories = (
+            search_stories(data, op, issue_preview=issue_preview,
+                           use_story_ids=use_story_ids))
         iq_obj = search_issues(data, op)
         sq_obj = search_series(data, op)
         ipq_obj = search_indicia_publishers(data, op)
@@ -1397,21 +1476,13 @@ def do_advanced_search(request):
             query_linked = combine_q(data, other_stq_obj, iq_obj, sq_obj,
                                      pq_obj, bq_obj, bgq_obj, ipq_obj, cq_obj)
         terms = compute_order(data)
+    except search_preview.CandidateLimitExceeded:
+        invalid_search(search_preview.REFINE_SEARCH)
     except SearchError as se:
-        raise ViewTerminationError(render(
-          request, 'gcd/search/advanced.html',
-          {
-              'form': form,
-              'error_text': '%s' % se,
-          }))
+        invalid_search(str(se))
 
-    if (not query) and (not data['keywords']):
-        raise ViewTerminationError(render(
-          request, 'gcd/search/advanced.html',
-          {
-            'form': form,
-            'error_text': "Please enter at least one search term "
-          }))
+    if not query and matching_stories is None and not data['keywords']:
+        invalid_search("Please enter at least one search term ")
 
     items = []
     if data['target'] == 'publisher':
@@ -1424,20 +1495,22 @@ def do_advanced_search(request):
         filter = BrandGroup.objects.exclude(deleted=True)
         if query:
             filter = filter.filter(query)
-        items = filter.order_by(*terms).select_related('parent').distinct()
+        items = filter.order_by(*terms).select_related(
+          'parent__country').distinct()
 
     elif data['target'] == 'brand_emblem':
         filter = Brand.objects.exclude(deleted=True)
         if query:
             filter = filter.filter(query)
-        items = filter.order_by(*terms).prefetch_related('group__parent')\
-                                       .distinct()
+        items = filter.order_by(*terms).prefetch_related(
+          'group__parent__country', Brand.emblem_prefetch()).distinct()
 
     elif data['target'] == 'indicia_publisher':
         filter = IndiciaPublisher.objects.exclude(deleted=True)
         if query:
             filter = filter.filter(query)
-        items = filter.order_by(*terms).select_related('parent').distinct()
+        items = filter.order_by(*terms).select_related(
+          'country', 'parent__country').distinct()
 
     elif data['target'] == 'series':
         filter = Series.objects.exclude(deleted=True)
@@ -1516,7 +1589,11 @@ def do_advanced_search(request):
                                                                d.month,
                                                                d.day))
 
-    return items, data['target']
+    known_count = None
+    if matching_stories is not None:
+        items, known_count = search_preview.project_issues(
+            items, matching_stories)
+    return items, data['target'], known_count
 
 
 def used_search(search_values):
@@ -1630,13 +1707,74 @@ def used_search(search_values):
     return target, method, logic, used_search_terms
 
 
-def process_advanced(request, export_csv=False):
+def _advanced_result_count(items, target):
+    if target == 'issue':
+        # Related rows can duplicate an Issue. Deduplicate just its ID,
+        # leaving the original queryset and its ordering for pagination.
+        return items.order_by().values('pk').distinct().count()
+    return items.count()
+
+
+class _AdvancedIssuePageData(TableQuerysetData):
+    def __getitem__(self, key):
+        items = self.data
+        # Keep the default 100-row page plus one lookahead row bounded.
+        # Larger custom pages and non-page access keep the original fetch.
+        if (not isinstance(key, slice) or key.step is not None or key.stop is None
+                or not 0 < key.stop - (key.start or 0) <= 101
+                or not items.ordered):
+            return super().__getitem__(key)
+
+        # The table has already applied its sort. DISTINCT keeps any
+        # additional sort columns, so the same Issue can appear twice.
+        issue_ids = list(
+            items.select_related(None).values_list('pk', flat=True)[key])
+        issues = (Issue.objects.using(items.db).filter(deleted=False).order_by()
+                  .select_related('series__publisher').in_bulk(issue_ids))
+        if len(issues) != len(set(issue_ids)):
+            # An Issue disappeared between the two queries. Refetch the
+            # original page rather than returning it with missing rows.
+            return super().__getitem__(key)
+        return [issues[issue_id] for issue_id in issue_ids]
+
+
+class AdvancedSearchIssueTable(IssuePublisherTable):
+    """Prepare display relations only for the visible HTML results."""
+
+    class Meta(IssuePublisherTable.Meta):
+        pass
+
+    def before_render(self, request):
+        super().before_render(request)
+        if hasattr(self, 'page'):
+            # The paginator has already materialized the visible Issue rows.
+            # Load countries without widening the DISTINCT search query.
+            prefetch_related_objects(
+                [row.record for row in self.paginated_rows],
+                'series__publisher__country',
+            )
+
+
+def process_advanced_preview(request):
+    response = search_preview.submission_response(request)
+    if response is not None:
+        return response
+    return process_advanced(request, preview=True)
+
+
+def process_advanced(request, export_csv=False, *, preview=False):
     """
     Runs advanced searches.
     """
 
+    known_count = None
     try:
-        items, target = do_advanced_search(request)
+        if preview:
+            items, target, known_count = _build_advanced_search(
+                request, form_renderer=search_preview.render_form,
+                issue_preview=True)
+        else:
+            items, target = do_advanced_search(request)
     except ViewTerminationError as response:
         return response.response
 
@@ -1666,12 +1804,20 @@ def process_advanced(request, export_csv=False):
     display_target, method, logic, used_search_terms = used_search(get_copy)
     query_string = urlencode(parse_qsl(query_string))
 
-    if items.count() > 50000:
+    total_results = (_advanced_result_count(items, target)
+                     if known_count is None else known_count)
+    if total_results > search_preview.ISSUE_RESULT_LIMIT:
+        if preview:
+            return_url = urlresolvers.reverse('advanced_search_preview')
+            return_label = 'Query Preview'
+        else:
+            return_url = urlresolvers.reverse(advanced_search)
+            return_label = 'Advanced Query'
         return render_error(
           request,
           'More than 50,000 results, please limit the search range. '
-          '<a href="%s?%s">Return to Advanced Search</a>' % (
-            urlresolvers.reverse(advanced_search), query_string),
+          '<a href="%s?%s">Return to %s</a>' % (
+            return_url, query_string, return_label),
           redirect=False, is_safe=True)
 
     heading = mark_safe('matching your <a href="#search_terms">query</a>')
@@ -1688,6 +1834,10 @@ def process_advanced(request, export_csv=False):
                }
 
     template = 'gcd/search/tw_generic_list_sortable.html'
+    if preview:
+        template = 'gcd/search/advanced_preview_results.html'
+        context.update(
+            search_preview.results_context(request, used_search_terms))
 
     if target in ['cover', 'issue_cover']:
         context['item_name'] = 'cover'
@@ -1696,18 +1846,25 @@ def process_advanced(request, export_csv=False):
         table = CoverIssuePublisherEditTable(
           items, template_name=TW_SORT_GRID_TEMPLATE)
         return generic_sortable_list(request, items, table, template, context,
-                                     50)
+                                     50, known_count=total_results)
 
     if target == 'sequence':
         table = StoryTable(items, template_name=TW_SORT_TABLE_TEMPLATE)
-        context['item_name'] = 'sequence'
+        if preview:
+            context.update(item_name='stor', plural_suffix='y,ies')
+        else:
+            context['item_name'] = 'sequence'
 
     if target == 'issue':
-        table = IssuePublisherTable(items,
-                                    template_name=TW_SORT_TABLE_TEMPLATE)
+        table_items = items
+        if '_export' not in request.GET and 'random_search' not in request.GET:
+            table_items = _AdvancedIssuePageData(items)
+        table = AdvancedSearchIssueTable(table_items,
+                                         template_name=TW_SORT_TABLE_TEMPLATE)
         context['item_name'] = 'issue'
-        if request.user.has_perm('indexer.can_reserve') and \
-           not settings.MYCOMICS:
+        # The bulk-edit view reruns Classic matching, not preview matching.
+        if (not preview and request.user.has_perm('indexer.can_reserve')
+                and not settings.MYCOMICS):
             context['bulk_edit'] = urlresolvers.reverse('edit_issues_in_bulk')
 
     if target == 'series':
@@ -1736,38 +1893,8 @@ def process_advanced(request, export_csv=False):
           items, template_name=TW_SORT_TABLE_TEMPLATE)
         context['item_name'] = 'brand emblem'
 
-    return generic_sortable_list(request, items, table, template, context)
-
-    raise ValueError
-
-    heading = target.title() + ' Search Results'
-
-    item_name = target
-    plural_suffix = 's'
-    if item_name == 'sequence':
-        item_name = 'content item'
-    elif item_name == 'feature':
-        item_name = 'content_series'
-        plural_suffix = ''
-    elif item_name == 'series':
-        plural_suffix = ''
-
-    context = {
-        'advanced_search': True,
-        'item_name': item_name,
-        'plural_suffix': plural_suffix,
-        'heading': heading,
-        'query_string': query_string,
-    }
-
-    template = 'gcd/search/%s_list.html' % item_name
-
-    context['target'] = display_target
-    context['method'] = method
-    context['logic'] = logic
-    context['used_search_terms'] = used_search_terms
-
-    return paginate_response(request, items, template, context)
+    return generic_sortable_list(request, items, table, template, context,
+                                 known_count=total_results)
 
 
 def combine_q(data, *qobjs):
@@ -2275,19 +2402,39 @@ def _linked_story_credit_filters(search_value, credit_field, prefix, op):
     return filters
 
 
-def search_stories(data, op):
-    """
-    Build the query against the story table.  As it is the lowest
-    table in the hierarchy, there are no possible subqueries to run.
-    """
+def _issue_preview_credit_q(data, value, field, op, *, issue_level=False,
+                           use_story_ids=False):
+    """Match one role on the Story, or on its Issue for Issue editing."""
+    text_lookup = 'issue__editing' if issue_level else field
+    text = Q(**{f'{text_lookup}__{op}': value})
+    source = data['credit_is_linked']
+    if source is False:
+        return text
+
+    if use_story_ids:
+        linked = search_preview.linked_story_id_predicate(value, field, op)
+        return linked if source is None else text | linked
+
+    if issue_level:
+        credits = IssueCredit.objects.filter(issue_id=OuterRef('issue_id'))
+        names = [value]
+    else:
+        credits = StoryCredit.objects.filter(story_id=OuterRef('pk'))
+        names = [name.strip() for name in value.split(';') if name.strip()]
+    credits = credits.filter(deleted=False, credit_type_id=CREDIT_TYPES[field])
+    linked_conditions = [Q(Exists(credits.filter(
+        Q(**{f'creator__name__{op}': name}) |
+        Q(**{f'creator__creator__gcd_official_name__{op}': name}),
+    ))) for name in names]
+    # Keep the existing semicolon rules for linked names. In both-source
+    # mode the choice is per role, not per name within a role.
+    linked = compute_qobj(data, [], linked_conditions) or Q(pk__in=[])
+    return linked if source is None else text | linked
+
+
+def search_stories(data, op, *, issue_preview=False, use_story_ids=False):
+    """Build Story predicates, or a standalone queryset for the ID path."""
     target = data['target']
-    prefix = compute_prefix(target, 'sequence')
-
-    q_objs = []
-    text_credits_q_objs = []
-    linked_credits_q_objs = []
-    q_and_only = []
-
     story_credit_fields = {
         'script': 'script',
         'pencils': 'pencils',
@@ -2296,9 +2443,24 @@ def search_stories(data, op):
         'letters': 'letters',
         'story_editing': 'editing',
     }
+    same_story = (issue_preview and target == 'issue' and
+                  any(data[field] for field in story_credit_fields))
+    prefix = '' if same_story else compute_prefix(target, 'sequence')
+
+    q_objs = []
+    text_credits_q_objs = []
+    linked_credits_q_objs = []
+    q_and_only = []
+
     for search_field, credit_field in story_credit_fields.items():
         search_value = data[search_field]
         if not search_value:
+            continue
+
+        if same_story:
+            q_objs.append(_issue_preview_credit_q(
+                data, search_value, credit_field, op,
+                use_story_ids=use_story_ids))
             continue
 
         text_credits_q_objs.append(
@@ -2373,6 +2535,20 @@ def search_stories(data, op):
         q_objs.append(Q(**{'%spage_count_uncertain' %
                            prefix: data['pages_uncertain']}))
 
+    if same_story:
+        if data['issue_editing']:
+            # Issue editing belongs to the parent, not the candidate Story.
+            q_objs.append(_issue_preview_credit_q(
+                data, data['issue_editing'], 'editing', op, issue_level=True))
+        # Correlate all Story criteria to one non-deleted row instead of
+        # joining a separate set of Stories for each linked credit.
+        matching_stories = Story.objects.filter(
+            compute_qobj(data, q_and_only, q_objs), deleted=False)
+        if use_story_ids:
+            return None, None, None, matching_stories
+        story_exists = Exists(matching_stories.filter(issue_id=OuterRef('pk')))
+        return Q(story_exists), None, None, None
+
     if q_and_only or q_objs or text_credits_q_objs or linked_credits_q_objs:
         q_and_only.append(Q(**{'%sdeleted__exact' % prefix: False}))
 
@@ -2415,13 +2591,14 @@ def search_stories(data, op):
         if data['credit_is_linked'] is None:
             linked_credits_q_objs.extend(q_objs)
             return compute_qobj(data, q_and_only, linked_credits_q_objs), \
-                None, None
+                None, None, None
         elif data['credit_is_linked'] is True:
             text_credits_q_objs.extend(linked_credits_q_objs)
-        return compute_qobj(data, q_and_only, text_credits_q_objs), None, None
+        return (compute_qobj(data, q_and_only, text_credits_q_objs),
+                None, None, None)
     else:  # AND credits
         return compute_qobj(data, q_and_only, text_credits_q_objs), \
-          linked_credits_q_objs, compute_qobj(data, q_and_only, q_objs),
+          linked_credits_q_objs, compute_qobj(data, q_and_only, q_objs), None
 
 
 def compute_prefix(target, current):
