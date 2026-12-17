@@ -343,7 +343,6 @@ def test_no_editing_takes_a_publishing_and_business_credit(
     assert IssueRevision.objects.get(id=revision.id).no_editing
 
 
-
 def _credit_revision(revision, name, credit_type, credit_name):
     """Put a credit of a new creator of the name on an issue revision."""
     return IssueCreditRevision.objects.create(
