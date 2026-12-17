@@ -4,7 +4,8 @@
 The page lists the non-comic works of the creator, each with its type,
 role and years, its art influences and relations, each with the name
 and the birth year of the other creator, its other names with their
-type, its signatures, schools, degrees and memberships. It loads them
+type, its signatures, schools, degrees and memberships, and its awards
+and the awards of the issues and stories it worked on. It loads them
 with the lists, so its number of queries does not grow with the rows.
 """
 
@@ -13,6 +14,9 @@ from django.contrib.contenttypes.models import ContentType
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
 
+from apps.gcd.models import CreditType, Issue, Publisher, Series, \
+                            Story, StoryCredit, StoryType
+from apps.gcd.models.award import Award, ReceivedAward
 from apps.gcd.models.creator import Creator, CreatorArtInfluence, \
                                     CreatorDegree, CreatorMembership, \
                                     CreatorNameDetail, CreatorRelation, \
@@ -22,7 +26,7 @@ from apps.gcd.models.creator import Creator, CreatorArtInfluence, \
                                     NonComicWorkRole, NonComicWorkType, \
                                     NonComicWorkYear, RelationType, School
 from apps.gcd.models.image import Image, ImageType
-from apps.stddata.models import Date, Script
+from apps.stddata.models import Country, Date, Language, Script
 
 NAME = 'Query Count Person'
 
@@ -249,6 +253,78 @@ def _membership(creator, number):
         membership.organization_name, membership_type.type)
 
 
+def _received_award(recipient, number):
+    """
+    Give recipient an award of its own, and return the text of the award
+    on the creator page.
+    """
+    received = ReceivedAward.objects.create(
+        recipient=recipient,
+        award=Award.objects.create(name='Test Award %d' % number),
+        award_name='Test Received Award %d' % number,
+        award_year=1980 + number)
+    return '%s</a> - <a href="%s">%s</a>' % (
+        received.award.name, received.get_absolute_url(),
+        received.award_name)
+
+
+def _award(creator, number):
+    """Give the creator an award, and return its text on the page."""
+    return _received_award(creator, number)
+
+
+def _credited_story(creator, number):
+    """
+    Add an issue, in its own series, with a comic story credited to the
+    official name of the creator, and return the story.
+    """
+    country = Country.objects.get_or_create(
+        code='xq', defaults={'name': 'Test Award Country'})[0]
+    language = Language.objects.get_or_create(
+        code='xqa', defaults={'name': 'Test Award Language'})[0]
+    publisher = Publisher.objects.create(
+        name='Test Award Publisher %d' % number, country=country,
+        year_began=2001)
+    series = Series.objects.create(
+        name='Test Award Series %d' % number,
+        sort_name='Test Award Series %d' % number, year_began=2000 + number,
+        publisher=publisher, country=country, language=language)
+    issue = Issue.objects.create(series=series, number=str(number),
+                                 sort_code=number)
+    # type 19 is a comic story
+    story = Story.objects.create(
+        issue=issue, sequence_number=0, title='Test Story %d' % number,
+        type=StoryType.objects.get_or_create(
+            id=19, defaults={'name': 'Test Comic Story',
+                             'sort_code': 99019})[0])
+    StoryCredit.objects.create(
+        story=story, creator=creator.active_names().get(
+            is_official_name=True),
+        credit_type=CreditType.objects.get_or_create(
+            id=1, defaults={'name': 'Test Script', 'sort_code': 99001})[0])
+    return story
+
+
+def _issue_award(creator, number):
+    """
+    Give an issue the creator worked on an award, and return the text of
+    the award and of the issue on the page.
+    """
+    issue = _credited_story(creator, number).issue
+    return '%s<br> <a href="%s">%s</a>' % (
+        _received_award(issue, number), issue.get_absolute_url(), issue)
+
+
+def _story_award(creator, number):
+    """
+    Give a story the creator worked on an award, and return the text of
+    the award and of the story on the page.
+    """
+    story = _credited_story(creator, number)
+    return '%s<br> <a href="%s">%s</a>' % (
+        _received_award(story, number), story.get_absolute_url(), story)
+
+
 def _list_queries(client, creator, rows):
     """
     Return the number of queries of the page of creator, after checking
@@ -266,7 +342,8 @@ def _list_queries(client, creator, rows):
 
 @pytest.mark.parametrize('add_row', [_relation, _relation_from,
                                      _other_name, _signature, _school,
-                                     _degree, _membership])
+                                     _degree, _membership, _award,
+                                     _issue_award, _story_award])
 def test_queries_do_not_grow_with_the_rows_of_a_list(
         client, creator, add_row):
     """
@@ -290,7 +367,8 @@ def test_each_list_is_read_once(client, creator):
     the template looks at a list before it shows its rows.
     """
     rows = [add_row(creator, 1) for add_row in (
-        _relation, _other_name, _signature, _school, _degree, _membership)]
+        _relation, _other_name, _signature, _school, _degree, _membership,
+        _award, _issue_award, _story_award)]
     _non_comic_work(creator, 1)
     CreatorArtInfluence.objects.create(
         creator=_other_creator('Influenced Person', 1),
@@ -306,8 +384,10 @@ def test_each_list_is_read_once(client, creator):
     for row in rows:
         assert row in page
     sqls = [query['sql'] for query in context.captured_queries]
-    # the two lists of art influences read the same table, once each
+    # the two lists of art influences read the same table, once each,
+    # and so do the three lists of awards
     for table, reads in (('gcd_creator_art_influence', 2),
+                         ('gcd_received_award', 3),
                          ('gcd_creator_relation', 1),
                          ('gcd_creator_signature', 1),
                          ('gcd_creator_school', 1),
