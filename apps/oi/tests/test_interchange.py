@@ -228,11 +228,11 @@ def test_civilian_identities_are_found_in_reads_linear_in_the_appearances():
     """
     The civilian identities of the appearances of a sequence are looked up
     by the character of each appearance, so that the reads of the rows
-    grow as the appearances, not as their square (CLAUDE.md, Speed: the
-    work of a request constant in the items, never proportional to them;
-    1.88 million reads of the rows, 0.46 s, for the 1056 appearances of
-    issue 2779173). Each hero keeps its own civilian identity, written as
-    on the issue page, 'Hero [Civilian]'.
+    grow as the appearances, not as their square (speed rule: the work of
+    a request constant in the items, never proportional to them; 1.88
+    million reads of the rows, 0.46 s, for the 1056 appearances of issue
+    2779173). Each hero keeps its own civilian identity, written as on the
+    issue page, 'Hero [Civilian]'.
     """
     from types import SimpleNamespace
     from apps.oi.interchange import _identities

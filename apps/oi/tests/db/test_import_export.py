@@ -1760,10 +1760,10 @@ def test_the_keywords_of_the_sequences_are_read_without_a_manager_each(
     The keywords of the sequences of the file of format 2.0 are read for
     all the sequences together, without a taggit manager for each
     sequence, so that the managers stay as many for 20 sequences as for 1
-    (CLAUDE.md, Speed: the work of a request constant in the items; 0.165
-    s of 1.35 s for the keywords of the 1262 sequences of issue 2215941).
-    Each sequence keeps its keywords in the order GCD shows them, 'Alpha
-    <n>' before 'beta <n>', and a sequence without keywords has none.
+    (speed rule: the work of a request constant in the items; 0.165 s of
+    1.35 s for the keywords of the 1262 sequences of issue 2215941). Each
+    sequence keeps its keywords in the order GCD shows them, 'Alpha <n>'
+    before 'beta <n>', and a sequence without keywords has none.
     """
     from taggit.managers import _TaggableManager
     other_language = Language.objects.get_or_create(
@@ -1849,10 +1849,10 @@ def test_the_groups_and_appearances_are_read_without_a_manager_each(
     of an issue, or of its preview, and the groups and group names of
     each appearance, are read as lists with the sequences, without a
     related manager for each sequence or appearance, so that these
-    managers stay as many for 20 sequences as for 1 (CLAUDE.md, Speed:
-    the work of a request constant in the items; 13698 managers for the
-    445 sequences and 2978 appearances of issue 2386191). Each sequence
-    keeps its group, its member linked to the group by its name, and the
+    managers stay as many for 20 sequences as for 1 (speed rule: the work
+    of a request constant in the items; 13698 managers for the 445
+    sequences and 2978 appearances of issue 2386191). Each sequence keeps
+    its group, its member linked to the group by its name, and the
     civilian identity of the member.
     """
     from django.db.models.fields.related_descriptors import (
@@ -2014,11 +2014,12 @@ def test_the_format_2_0_file_reads_only_the_credits_of_its_sequences(
     The file of format 2.0 of an issue, or of its preview, reads the
     credits of its own sequences only, not those of a sequence of another
     issue: the catalog has tens of millions of credits, and a request
-    reads few rows for few items (CLAUDE.md Speed; RecordWriter._read
-    reads the credits of all the sequences of the issue in one query).
-    The file alone cannot show it, since each credit goes to its own
-    sequence, so the credits given to RecordWriter._set_credit_objects,
-    which sets their creators, are recorded on their way to it.
+    reads few rows for few items (speed rule: the work of a request
+    constant in the items; RecordWriter._read reads the credits of all
+    the sequences of the issue in one query). The file alone cannot show
+    it, since each credit goes to its own sequence, so the credits given
+    to RecordWriter._set_credit_objects, which sets their creators, are
+    recorded on their way to it.
     """
     from apps.oi.interchange import RecordWriter
     other_language = Language.objects.get_or_create(
@@ -2159,9 +2160,10 @@ def test_a_name_of_many_sequences_is_worked_out_as_often_as_for_one(
     """
     The name of a creator credited in 20 sequences is worked out as often
     as when credited in 1: the work of a download does not grow with the
-    sequences for one name (CLAUDE.md, Speed). The creator has a
-    disambiguation and no namesake, so every sequence names it without
-    the braces, which only a namesake asks for (text of #784, "Files").
+    sequences for one name (speed rule: the work of a request constant in
+    the items). The creator has a disambiguation and no namesake, so
+    every sequence names it without the braces, which only a namesake
+    asks for (text of #784, "Files").
     """
     from apps.gcd.models import StoryType
     issue = Issue.objects.get(id=any_added_issue.id)
@@ -2223,9 +2225,10 @@ def test_a_sequence_is_not_written_again_for_the_lookups_of_another(
     The sequences whose names are all read are not written again while a
     sequence with a civilian identity, whose names take more rounds of
     lookups, is still written: the work of a download grows with the
-    sequences, not with the sequences times the rounds (CLAUDE.md,
-    Speed). The identity is still written as the issue page shows it,
-    'Hero [Civilian]' (text of #784, "Files").
+    sequences, not with the sequences times the rounds (speed rule: the
+    work of a request constant in the items). The identity is still
+    written as the issue page shows it, 'Hero [Civilian]' (text of #784,
+    "Files").
     """
     from apps.gcd.models import (CharacterRelation, CharacterRelationType,
                                  StoryType)
@@ -2290,7 +2293,7 @@ def test_each_record_is_written_at_most_twice(importer, any_added_issue,
     written at most twice: once while it notes the lookups which depend
     on them, such as the identities of a civilian identity, and once
     final; a record whose names need no further lookup is written once
-    (CLAUDE.md, Speed: every record written again is work of the whole
+    (speed rule: every record written again is work of the whole
     download, 1263 records in the largest issue). The names read before
     include the groups of a sequence, the characters, groups and group
     names of its appearances. The file is unchanged: the identity is
@@ -2387,10 +2390,10 @@ def test_the_scopes_of_a_round_are_read_in_one_branch_for_each_scope(
     The scopes which the file of format 2.0 asks of the names of a round
     are read in one branch of the query for each model and scope, with
     the names of every sequence, so that the branches stay as many for 20
-    sequences as for 1 (CLAUDE.md, Speed: the queries of a request
-    constant in the items; 800 branches for the 2 scopes of an issue of
-    400 sequences). Each sequence has a feature with a namesake of
-    another language, which the scope of the features of a comic story
+    sequences as for 1 (speed rule: the queries of a request constant in
+    the items; 800 branches for the 2 scopes of an issue of 400
+    sequences). Each sequence has a feature with a namesake of another
+    language, which the scope of the features of a comic story
     (feature_types) leaves to the language to tell apart; the file still
     names each feature alone.
     """
@@ -2518,7 +2521,8 @@ def test_the_creator_of_many_credits_is_read_as_often_as_of_one(
     issue, or of its preview, are read from the database as often as of
     a credit in 1: the work of a download does not grow with the credits
     of one creator, 12412 credits of 323 creators in the largest issue
-    of GCD (CLAUDE.md, Speed). Every sequence still names the creator.
+    of GCD (speed rule: the work of a request constant in the items).
+    Every sequence still names the creator.
     """
     from apps.gcd.models import StoryType
     from apps.oi.models import StoryCreditRevision
@@ -2597,8 +2601,9 @@ def test_the_credits_of_a_sequence_build_no_object_each(
     A sequence with 20 credits of one creator builds as many database
     objects in a download of its issue, or of its preview, as with 1: a
     credit is read as values, not as an object of its own, for the 12412
-    credits of the largest issue of GCD (CLAUDE.md, Speed). Every credit
-    is still in the file with its own value.
+    credits of the largest issue of GCD (speed rule: the work of a
+    request constant in the items). Every credit is still in the file
+    with its own value.
     """
     from django.db.models import Model
     from apps.gcd.models import StoryType
@@ -2811,8 +2816,8 @@ def test_a_long_note_of_the_yaml_file_folds_without_backslashes(
 def _other_publisher(issue):
     """
     A publisher other than the publisher of the series of the issue, for
-    the brands and indicia publishers of another publisher of decision B1
-    of #784 (S734).
+    the brands and indicia publishers of another publisher, the case
+    where the issue's own record comes first.
     """
     return Publisher.objects.create(
       name='Other Publisher', country=issue.series.publisher.country,
@@ -2823,8 +2828,8 @@ def _brands_of_two_publishers(issue, name):
     """
     Two brands of the name, the first used only by another publisher, the
     second by the publisher of the series of the issue: brands 2526 and
-    273 "Marvel Comics UK" of the catalog, the case of decision B1 of #784
-    (S734).
+    273 "Marvel Comics UK" of the catalog, the case where the issue's own
+    record comes first.
     """
     brands = []
     for publisher in (_other_publisher(issue), issue.series.publisher):
@@ -2837,8 +2842,8 @@ def _brands_of_two_publishers(issue, name):
 def _legacy_file_with_brand(file_format, brand_name):
     """
     The file of format 1.0 of LEGACY_ISSUE with the brand name, for the
-    guard of decision B1 of #784 (S734) that a file of format 1.0 reads a
-    brand name as GCD did before the record of format 2.0.
+    check that a file of format 1.0 reads a brand name as GCD did before
+    the record of format 2.0.
     """
     from apps.oi.interchange import LEGACY_ISSUE_FIELDS
     loaded = _load(_legacy_file(file_format), file_format)
@@ -2864,8 +2869,8 @@ def test_round_trip_keeps_a_brand_the_publisher_does_not_use(
     """
     A file of format 2.0 uploaded into an issue keeps the brand the issue
     has, though the publisher of the series does not use it and uses a
-    namesake: the issue's own record comes first (decision B1 of #784,
-    S734; issues 259401 and 259411 carry brand 2526).
+    namesake: the issue's own record comes first (issues 259401 and
+    259411 carry brand 2526).
     """
     issue = any_added_issue
     own, namesake = _brands_of_two_publishers(issue, 'Marvel Comics UK')
@@ -2888,8 +2893,8 @@ def test_round_trip_keeps_an_indicia_publisher_of_another_publisher(
     A file of format 2.0 uploaded into an issue keeps the indicia
     publisher the issue has, though its parent is another publisher and
     the publisher of the series has a namesake: the issue's own record
-    comes first, as the issue form keeps it in its list (decision B1 of
-    #784, S734; issues 43715 and 43945 carry indicia publisher 491).
+    comes first, as the issue form keeps it in its list (issues 43715
+    and 43945 carry indicia publisher 491).
     """
     issue = any_added_issue
     own = IndiciaPublisher.objects.create(
@@ -2920,8 +2925,8 @@ def test_round_trip_keeps_one_of_two_brands_the_publisher_uses(
     A file of format 2.0 uploaded into an issue keeps the brand the issue
     has, though the publisher of the series uses two brands of its name
     and both are in the series: the issue's own record comes first, no
-    stop on the name (decision B1 of #784, S734; issue 968434 carries
-    brand 45 "Marvel Comics", publisher 78 also uses 10457).
+    stop on the name (issue 968434 carries brand 45 "Marvel Comics",
+    publisher 78 also uses 10457).
     """
     issue = any_added_issue
     own, other = [Brand.objects.create(name='Marvel Comics')
@@ -2951,7 +2956,7 @@ def test_format_1_0_reads_a_shared_brand_name_by_the_publisher(
     A file of format 1.0 uploaded into an issue reads a brand name as GCD
     did, among the brands the publisher of the series uses, even when the
     issue has a namesake of another publisher: the issue's own record
-    comes first only for format 2.0 (guard of decision B1 of #784, S734).
+    comes first only for format 2.0.
     """
     issue = any_added_issue
     own, namesake = _brands_of_two_publishers(issue, 'Marvel Comics UK')
@@ -2973,7 +2978,7 @@ def test_series_import_reads_a_shared_brand_name_by_the_publisher(
     """
     A file imported into a series as a new issue reads a brand name among
     the brands the publisher of the series uses: a new issue has no
-    record of its own to come first (guard of decision B1 of #784, S734).
+    record of its own to come first.
     """
     issue = any_added_issue
     own, namesake = _brands_of_two_publishers(issue, 'Marvel Comics UK')
@@ -3001,7 +3006,7 @@ def test_upload_reads_a_brand_the_issue_lacks_by_the_publisher(
     A file of format 2.0 uploaded into an issue names a brand the issue
     does not have, of which another publisher and the publisher of the
     series each use one: it is read as the brand of the publisher of the
-    series, without a stop (guard of decision B1 of #784, S734).
+    series, without a stop.
     """
     issue = any_added_issue
     own, namesake = _brands_of_two_publishers(issue, 'Marvel Comics UK')
