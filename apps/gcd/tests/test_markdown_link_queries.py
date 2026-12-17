@@ -279,3 +279,30 @@ def test_each_link_extension_works_without_the_other(records, settings,
     name = 'First' if 'LinkName' in extension else issue.full_name()
     assert ('<a href="%s" rel="noopener noreferrer">%s</a>'
             % (issue.get_absolute_url(), escape(name))) in html
+
+
+def test_issue_link_shows_only_its_active_publisher_code(records):
+    """An issue link shows the one active code of type publisher code.
+
+    Issue names add "(code)" only when the issue has exactly one active
+    code number of type 1. A deleted code and a code of another type do
+    not count, as on the issue name the site shows without the link.
+    """
+    issue = records('issue', 1)[0]
+    active = issue.code_number.get()
+    other_type, _ = CodeNumberType.objects.get_or_create(
+        id=2, defaults={'name': 'Other code'})
+    PublisherCodeNumber.objects.create(
+        issue=issue, number='DELETED-CODE', number_type=active.number_type,
+        deleted=True)
+    PublisherCodeNumber.objects.create(
+        issue=issue, number='OTHER-CODE', number_type=other_type)
+    name = Issue.objects.get(id=issue.id).full_name()
+
+    html, _ = _queries('See [gcd_link_issue](%d).' % issue.id)
+
+    assert name.endswith(' (%s)' % active.number)
+    assert ('<a href="%s" rel="noopener noreferrer">%s</a>'
+            % (issue.get_absolute_url(), escape(name))) in html
+    assert 'DELETED-CODE' not in html
+    assert 'OTHER-CODE' not in html
