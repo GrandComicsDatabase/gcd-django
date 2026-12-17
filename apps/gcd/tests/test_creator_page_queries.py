@@ -2,9 +2,10 @@
 """Tests of the queries of the page of a creator.
 
 The page lists the non-comic works of the creator, each with its type,
-role and years, and its art influences, each with the name and the
-birth year of the other creator. It loads them with the lists, so its
-number of queries does not grow with the number of works or influences.
+role and years, its art influences and relations, each with the name
+and the birth year of the other creator, its other names with their
+type, its signatures, schools, degrees and memberships. It loads them
+with the lists, so its number of queries does not grow with the rows.
 """
 
 import pytest
@@ -12,9 +13,13 @@ from django.db import connection
 from django.test.utils import CaptureQueriesContext
 
 from apps.gcd.models.creator import Creator, CreatorArtInfluence, \
-                                    CreatorNameDetail, \
-                                    CreatorNonComicWork, NonComicWorkRole, \
-                                    NonComicWorkType, NonComicWorkYear
+                                    CreatorDegree, CreatorMembership, \
+                                    CreatorNameDetail, CreatorRelation, \
+                                    CreatorSchool, CreatorSignature, \
+                                    CreatorNonComicWork, Degree, \
+                                    MembershipType, NameType, \
+                                    NonComicWorkRole, NonComicWorkType, \
+                                    NonComicWorkYear, RelationType, School
 from apps.stddata.models import Date, Script
 
 NAME = 'Query Count Person'
@@ -158,3 +163,104 @@ def test_queries_do_not_grow_with_the_linked_stated_influences(
     five_influences = _influence_queries(client, creator, label, 5)
 
     assert five_influences == one_influence
+
+
+def _relation(creator, number):
+    """
+    Relate creator to another creator, as a studio with an employee that
+    works under one of its names. Return the text of the row.
+    """
+    # 2 is a studio relation type: the row also lists the names used
+    relation_type = RelationType.objects.get_or_create(
+        id=2, defaults={'type': 'Test Employee Of',
+                        'reverse_type': 'Test Employer Of'})[0]
+    other = _other_creator('Related Person', number)
+    relation = CreatorRelation.objects.create(
+        from_creator=other, to_creator=creator, relation_type=relation_type)
+    name = CreatorNameDetail.objects.create(
+        name='Studio Name %d' % number, creator=creator,
+        in_script_id=Script.LATIN_PK)
+    relation.creator_name.add(name)
+    return '%s (b. %d)</a> using the name: %s' % (
+        other.gcd_official_name, 1940 + number, name.name)
+
+
+def _other_name(creator, number):
+    """Add another name of creator, with its type. Return the row text."""
+    name_type = NameType.objects.create(type='Test Name Type %d' % number)
+    CreatorNameDetail.objects.create(
+        name='Other Name %d' % number, creator=creator, type=name_type,
+        in_script_id=Script.LATIN_PK)
+    return '<strong>Type</strong>: %s<br>' % name_type.type
+
+
+def _signature(creator, number):
+    """Add a signature without a scan to creator. Return the row text."""
+    signature = CreatorSignature.objects.create(
+        creator=creator, name='Test Signature %d' % number)
+    return '%s</a> [generic]' % signature.name
+
+
+def _school(creator, number):
+    """Add a school creator went to. Return the row text."""
+    school = School.objects.create(school_name='Test School %d' % number)
+    CreatorSchool.objects.create(creator=creator, school=school,
+                                 school_year_began=1950 + number,
+                                 school_year_ended=1954 + number)
+    return '%s</a> %d to %d' % (school.school_name, 1950 + number,
+                                1954 + number)
+
+
+def _degree(creator, number):
+    """Add a degree of creator from a school. Return the row text."""
+    school = School.objects.create(school_name='Degree School %d' % number)
+    degree = Degree.objects.create(degree_name='Test Degree %d' % number)
+    CreatorDegree.objects.create(creator=creator, school=school,
+                                 degree=degree, degree_year=1960 + number)
+    return '%s, %s</a> in %d' % (degree.degree_name, school.school_name,
+                                 1960 + number)
+
+
+def _membership(creator, number):
+    """Add a membership of creator, with its type. Return the row text."""
+    membership_type = MembershipType.objects.create(
+        type='Test Membership Type %d' % number)
+    membership = CreatorMembership.objects.create(
+        creator=creator, membership_type=membership_type,
+        organization_name='Test Organization %d' % number)
+    return '%s</a> <strong>Type</strong>: %s' % (
+        membership.organization_name, membership_type.type)
+
+
+def _list_queries(client, creator, rows):
+    """
+    Return the number of queries of the page of creator, after checking
+    that the page shows the text of each row, with the spaces and line
+    breaks between the tags taken as one space.
+    """
+    with CaptureQueriesContext(connection) as context:
+        response = client.get('/creator/%d/' % creator.id)
+    assert response.status_code == 200
+    page = ' '.join(response.content.decode().split())
+    for row in rows:
+        assert row in page
+    return len(context.captured_queries)
+
+
+@pytest.mark.parametrize('add_row', [_relation, _other_name, _signature,
+                                     _school, _degree, _membership])
+def test_queries_do_not_grow_with_the_rows_of_a_list(
+        client, creator, add_row):
+    """
+    The page with 5 rows in one of its lists runs the queries of the page
+    with 1 row in that list.
+    """
+    rows = [add_row(creator, 1)]
+    # the first page also fills the caches of the site
+    _list_queries(client, creator, rows)
+    one_row = _list_queries(client, creator, rows)
+    rows += [add_row(creator, number) for number in range(2, 6)]
+
+    five_rows = _list_queries(client, creator, rows)
+
+    assert five_rows == one_row
