@@ -6,10 +6,14 @@ import mock
 import pytest
 
 from dal import autocomplete
+from django.core.management import call_command
 from django.db.models import Max
 from django.forms import ValidationError
 
-from apps.gcd.models import GroupNameDetail, Universe
+from apps.gcd.models import (
+    Character, CharacterNameDetail, Group, GroupMembership, GroupNameDetail,
+    Universe)
+from apps.gcd.models.character import GroupMembershipType
 from apps.oi.forms import get_revision_form
 from apps.oi.forms.series import SeriesRevisionForm
 from apps.oi.forms.story import (
@@ -214,3 +218,63 @@ def test_story_character_form_group_universe_with_group_not_found():
     assert form.is_valid() is False
     assert 'group_name' in form.errors
     assert form.non_field_errors() == []
+
+
+@pytest.fixture
+def member_row(db):
+    """
+    The ids a character row of a sequence sends for the seeded character,
+    one of its groups and a universe: the character is a member of the
+    group, so the group may be picked for the row.
+    """
+    call_command('seed_development_data', verbosity=0)
+    character = Character.objects.get(name='[GCD DEV] Captain Example')
+    group = Group.objects.get(name='[GCD DEV] Example League')
+    membership_type, _ = GroupMembershipType.objects.get_or_create(
+      type='member', defaults={'reverse_type': 'members'})
+    GroupMembership.objects.get_or_create(
+      character=character, group=group,
+      defaults={'membership_type': membership_type, 'notes': ''})
+    return {
+      'character': str(CharacterNameDetail.objects.get(
+        character=character, name='[GCD DEV] Captain Example').id),
+      'group_name': [str(GroupNameDetail.objects.get(
+        group=group, name='[GCD DEV] Example League').id)],
+      'group_universe': str(Universe.objects.get(
+        name='[GCD DEV] Main Universe').id),
+    }
+
+
+def test_story_character_form_plain_row_is_valid(member_row):
+    """
+    A character row with neither a group nor a group universe is valid.
+    """
+    form = StoryCharacterRevisionForm(
+        data={'character': member_row['character']})
+
+    assert form.is_valid() is True, form.errors
+
+
+def test_story_character_form_group_universe_without_group(member_row):
+    """
+    A character row with a group universe and no group is refused with
+    "Cannot select a group universe without a group.".
+    """
+    form = StoryCharacterRevisionForm(
+        data={'character': member_row['character'],
+              'group_universe': member_row['group_universe']})
+
+    assert form.is_valid() is False
+    assert form.non_field_errors() == [
+        'Cannot select a group universe without a group.']
+
+
+def test_story_character_form_group_universe_with_group_is_valid(
+        member_row):
+    """
+    A character row with a group universe and a group of the character
+    is valid.
+    """
+    form = StoryCharacterRevisionForm(data=member_row)
+
+    assert form.is_valid() is True, form.errors
