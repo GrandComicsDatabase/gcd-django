@@ -69,6 +69,30 @@ GENERIC_ERROR_MESSAGE = (
     'Please correct the field errors.  Scroll down to see the specific error '
     'message(s) next to each field.')
 
+# shown by the names formsets of characters, groups, creators and features
+OFFICIAL_NAME_MESSAGE = (
+    "Exactly one name needs to be marked with 'Is official name'.")
+
+
+class OfficialNameFormSetMixin:
+    """
+    Ticks 'Is official name' on the first name row of a new record.
+
+    Used by the names formsets of characters, groups, creators and
+    features, whose clean() asks for exactly one official name. A new
+    record has no name rows yet, so its first row is the official name
+    unless the user ticks another one. Rows that exist, and rows added
+    with 'Add Another', keep their own value.
+    """
+
+    def get_form_kwargs(self, index):
+        """Return the keyword arguments of the form of row index."""
+        kwargs = super().get_form_kwargs(index)
+        if index == 0 and self.initial_form_count() == 0:
+            kwargs['initial'] = {'is_official_name': True}
+        return kwargs
+
+
 DOC_URL = 'https://docs.comics.org/wiki/'
 
 PRINTER_HELP_LINKS = {
