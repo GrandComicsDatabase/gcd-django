@@ -1133,7 +1133,7 @@ class StoryRevisionForm(KeywordBaseForm):
       queryset=CharacterNameDetail.objects.all(),
       widget=autocomplete.ModelSelect2Multiple(
         url='character_name_autocomplete',
-        attrs={'class': 'w-full'},
+        attrs={'class': 'w-full', 'data-minimum-input-length': 1},
         forward=['language_code', ]),
       help_text='Select one or more appearing characters without additional '
                 'details.',
