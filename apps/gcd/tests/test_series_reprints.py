@@ -7,6 +7,7 @@ from django.db import connection
 from django.db.models.signals import post_init
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
+from django_tables2 import Table
 from django_tables2.rows import BoundRow
 
 from apps.gcd.models import Issue, Publisher, Reprint, Series, Story
@@ -439,3 +440,26 @@ def test_reprints_download_reads_only_the_shown_issue_fields(client):
     assert len(export.content.decode().splitlines()) == 31
     assert [query['sql'] for query in queries.captured_queries
             if notes in query['sql']] == []
+
+
+@pytest.mark.django_db
+def test_reprints_download_rows_are_those_of_django_tables2(client):
+    """
+    The rows of the downloads are those that django-tables2 makes for the
+    table, also when a column is left out of the download, by the view or
+    by the column itself.
+    """
+    origin = _series('Origin Series', 2)
+    target = _series('Target Series', 2)
+    for number in (1, 2):
+        Reprint.objects.create(origin_issue=_issue(origin, number),
+                               target_issue=_issue(target, number))
+    table = _reprints_page(client, target).context['table']
+
+    for left_out in (None, ['reprints'], ['issue']):
+        assert list(table.as_values(left_out)) == \
+            list(Table.as_values(table, left_out))
+    table.columns['issue'].column.exclude_from_export = True
+    assert list(table.as_values()) == list(Table.as_values(table))
+    assert list(table.as_values())[2] == \
+        ['Origin Series (Some Publisher, 2020 series) #2']
