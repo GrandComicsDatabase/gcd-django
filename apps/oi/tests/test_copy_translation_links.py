@@ -309,3 +309,54 @@ def test_copy_page_reads_do_not_grow_with_the_items(
                   in target.story_group_revisions.all()) == [
       'Mannschaft %d' % number for number in range(4)]
     assert counts[2] == counts[1]
+
+
+def statements(action):
+    """Return the result of the action and all the statements it sent."""
+    with CaptureQueriesContext(connection) as queries:
+        result = action()
+    return result, len(queries.captured_queries)
+
+
+@pytest.mark.django_db
+def test_copy_statements_do_not_grow_with_the_translated_items(
+      any_added_story, any_added_variant_rev, any_language, german):
+    """
+    A sequence copied to German runs as many statements, reads and writes,
+    for 50 translated characters and groups as for one: each kind is
+    stored with one INSERT (speed rule, regole-maintainer D7). Each copied
+    character has its German name and its German group names.
+    """
+    series = Series.objects.get(id=any_added_variant_rev.series_id)
+    series.pk = None
+    series.language = german
+    series.save()
+    any_added_variant_rev.series = series
+    any_added_variant_rev.save()
+    universe = Universe.objects.create(
+      multiverse='Test', name='Other', designation='1', description='',
+      notes='')
+    role = CharacterRole.objects.create(name='Test role', sort_code=9901)
+    counts = []
+    start = 0
+    # the first copy warms what is read once per process
+    for size in (1, 1, 5, 50):
+        numbers = range(start, start + size)
+        start += size
+        story = Story.objects.get(id=any_added_story.id)
+        story.pk = None
+        story.save()
+        fill_story(story, numbers, any_language, german, universe, role)
+        story = Story.objects.get(id=story.id)
+        revision, count = statements(lambda: StoryRevision.copied_revision(
+          story, any_added_variant_rev.changeset,
+          issue_revision=any_added_variant_rev, copy_characters=True))
+        assert copied_characters(revision) == sorted(
+          ('Spinne %d' % number, ['Mannschaft %d' % number])
+          for number in numbers)
+        assert sorted(group.group_name.name for group
+                      in revision.story_group_revisions.all()) == sorted(
+          'Mannschaft %d' % number for number in numbers)
+        counts.append(count)
+
+    assert counts[1:] == [counts[1]] * 3
