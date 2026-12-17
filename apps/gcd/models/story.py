@@ -6,7 +6,7 @@ from django.db.models import Value
 import django.urls as urlresolvers
 from django.utils.safestring import mark_safe
 from django.utils.html import conditional_escape as esc
-from django.utils.translation import gettext_lazy, ngettext
+from django.utils.translation import ngettext, pgettext_lazy
 
 from taggit.managers import TaggableManager
 
@@ -622,18 +622,21 @@ class CreditType(models.Model):
     # The top tiers of the credits table (ballots 375, 378 and 382), in
     # the order of the ballots. The tier of a combined type, such as
     # pencils and inks, is the one of its first role.
+    # The labels have the context 'credit tier', so that they stay apart
+    # from the credit labels of the same words, such as 'Editing'.
     WRITING = 1
     ART = 2
     LETTERS = 3
     EDITING = 4
     PUBLISHING_AND_BUSINESS_PERSONNEL = 5
     TIERS = (
-        (WRITING, gettext_lazy('Writing')),
-        (ART, gettext_lazy('Art')),
-        (LETTERS, gettext_lazy('Letters')),
-        (EDITING, gettext_lazy('Editing')),
+        (WRITING, pgettext_lazy('credit tier', 'Writing')),
+        (ART, pgettext_lazy('credit tier', 'Art')),
+        (LETTERS, pgettext_lazy('credit tier', 'Letters')),
+        (EDITING, pgettext_lazy('credit tier', 'Editing')),
         (PUBLISHING_AND_BUSINESS_PERSONNEL,
-         gettext_lazy('Publishing and Business Personnel')),
+         pgettext_lazy('credit tier',
+                       'Publishing and Business Personnel')),
     )
 
     name = models.CharField(max_length=50, db_index=True, unique=True)
