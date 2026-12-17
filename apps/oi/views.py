@@ -359,6 +359,8 @@ def validate_changeset_revisions(changeset, request):
     """Return invalid changed issue/story revisions and their errors."""
     invalid = []
     revisions = list(changeset.issuerevisions.filter(deleted=False))
+    # one read of the issue credits for the compares of the loop
+    IssueRevision.read_credits_for_compare(revisions)
     revisions.extend(changeset.storyrevisions.filter(deleted=False))
     page_count_sum = 0
     page_count_uncertain = False

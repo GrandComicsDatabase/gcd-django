@@ -4376,6 +4376,34 @@ class IssueRevision(Revision):
     _credit_fields = tuple((field, CREDIT_TYPE_IDS[field])
                            for field in ISSUE_CREDIT_FIELDS)
 
+    @classmethod
+    def read_credits_for_compare(cls, revisions):
+        """
+        Read in one query the issue credits that compare_changes needs
+        for these issue revisions of one changeset and for the revisions
+        they are compared with. Used by validate_changeset_revisions on
+        submit, so that the reads do not grow with the issue revisions.
+        """
+        revisions = [revision for revision in revisions
+                     if type(revision) is cls and not revision.deleted]
+        compared = {revision.id: revision.previous()
+                    for revision in revisions}
+        revision_ids = set(compared) | {previous.id for previous in
+                                        compared.values() if previous}
+        credits = {}
+        for credit in IssueCreditRevision.objects.filter(
+              issue_revision_id__in=revision_ids):
+            credits.setdefault(credit.issue_revision_id, []).append(credit)
+        has_credits = any(credits.get(revision.id)
+                          for revision in revisions)
+        for revision in revisions:
+            previous = compared[revision.id]
+            revision._compare_credits = (
+              credits.get(revision.id, []),
+              {credit.credit_type_id for credit in
+               credits.get(previous.id, [])} if previous else set(),
+              has_credits)
+
     @property
     def publishing_and_business(self):
         """
@@ -4396,25 +4424,37 @@ class IssueRevision(Revision):
           compare_revision=compare_revision)
         if self.deleted:
             return
+        # The read of read_credits_for_compare, when there is one; it is
+        # made against previous(), so not for another compare revision.
+        read = None if compare_revision else getattr(self, '_compare_credits',
+                                                     None)
         if self.changeset.change_type == CTYPES['issue_bulk']:
-            if not self.changeset.issuecreditrevisions.exists():
-                return
-        if not compare_revision:
-            compare_revision = self.previous()
-        # One query reads the credits of this revision and of the one it is
-        # compared with, for every row of _credit_fields: the queries stay
-        # the same whatever the credit types and the credits.
-        revision_ids = [self.id]
-        if compare_revision:
-            revision_ids.append(compare_revision.id)
-        own_credits = []
-        compared_types = set()
-        for credit in IssueCreditRevision.objects.filter(
-              issue_revision_id__in=revision_ids):
-            if credit.issue_revision_id == self.id:
-                own_credits.append(credit)
+            if read:
+                has_credits = read[2]
             else:
-                compared_types.add(credit.credit_type_id)
+                has_credits = self.changeset.issuecreditrevisions.exists()
+            if not has_credits:
+                return
+        if read:
+            own_credits, compared_types = read[0], read[1]
+        else:
+            if not compare_revision:
+                compare_revision = self.previous()
+            # One query reads the credits of this revision and of the one
+            # it is compared with, for every row of _credit_fields: the
+            # queries stay the same whatever the credit types and the
+            # credits.
+            revision_ids = [self.id]
+            if compare_revision:
+                revision_ids.append(compare_revision.id)
+            own_credits = []
+            compared_types = set()
+            for credit in IssueCreditRevision.objects.filter(
+                  issue_revision_id__in=revision_ids):
+                if credit.issue_revision_id == self.id:
+                    own_credits.append(credit)
+                else:
+                    compared_types.add(credit.credit_type_id)
         for field, credit_type_id in self._credit_fields:
             if self.changed[field]:
                 continue
