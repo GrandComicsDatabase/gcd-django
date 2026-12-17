@@ -303,3 +303,74 @@ def test_only_the_official_name_is_ticked_on_edit(client, adder,
               if name.endswith('-is_official_name')]
     assert [data[row + 'name'] for row in ticked] == ['Some Name']
     assert official_box(response, 2) not in data
+
+
+def names_prefix(response):
+    """Return the prefix of the names formset of an add page."""
+    return official_box(response, 0)[:-len('-0-is_official_name')]
+
+
+def name_in_second_row(response, any_language, fields, first_ticked):
+    """Return the POST of a name typed in a row added with 'Add Another'.
+
+    The first row stays empty, its box as rendered (ticked) or unticked
+    by the user. The added row has the choices of the first row, the
+    typed name and its box ticked.
+    """
+    data = rendered_form(response)
+    data['language'] = str(any_language.id)
+    data.update(fields)
+    data['add'] = 'Submit'
+    prefix = names_prefix(response)
+    first = '%s-0-' % prefix
+    values = {name[len(first):]: value for name, value in data.items()
+              if name.startswith(first)}
+    for field in ('id', 'DELETE', 'is_official_name'):
+        values.pop(field, None)
+    values.update(name='Some Name', sort_name='Name, Some',
+                  is_official_name='on')
+    if not first_ticked:
+        data.pop(official_box(response, 0), None)
+    add_another(data, prefix, **values)
+    return data
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('first_ticked', [True, False])
+@pytest.mark.parametrize('page, name_model, fields', ADD_PAGES)
+def test_name_in_added_row_is_saved(client, adder, any_language, page,
+                                    name_model, fields, first_ticked):
+    """A name typed only in an added row adds the record.
+
+    The empty first row is left out, whether its box stays ticked as
+    the page shows it or the user unticks it, as on beta, where the box
+    of the first row was unticked.
+    """
+    response = client.get(reverse(page))
+    data = name_in_second_row(response, any_language, fields, first_ticked)
+
+    response = client.post(reverse(page), data)
+
+    assert response.status_code == 302, form_errors(response)
+    saved = name_model.objects.get(name='Some Name')
+    assert saved.is_official_name
+    assert name_model.objects.count() == 1
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('page, name_model, fields', ADD_PAGES)
+def test_empty_ticked_row_alone_is_refused(client, adder, any_language,
+                                           page, name_model, fields):
+    """The first row left empty as rendered, with no other name, is
+    refused with the box's label, as on beta an empty row is."""
+    response = client.get(reverse(page))
+    data = rendered_form(response)
+    data['language'] = str(any_language.id)
+    data.update(fields)
+    data['add'] = 'Submit'
+
+    response = client.post(reverse(page), data)
+
+    assert response.status_code == 200
+    assert MESSAGE in response.content.decode().replace('&#x27;', "'")
+    assert not name_model.objects.exists()
