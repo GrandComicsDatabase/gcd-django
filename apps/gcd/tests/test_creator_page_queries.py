@@ -2,15 +2,17 @@
 """Tests of the queries of the page of a creator.
 
 The page lists the non-comic works of the creator, each with its type,
-role and years. It loads them with the list, so its number of queries
-does not grow with the number of works.
+role and years, and its art influences, each with the name and the
+birth year of the other creator. It loads them with the lists, so its
+number of queries does not grow with the number of works or influences.
 """
 
 import pytest
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
 
-from apps.gcd.models.creator import Creator, CreatorNameDetail, \
+from apps.gcd.models.creator import Creator, CreatorArtInfluence, \
+                                    CreatorNameDetail, \
                                     CreatorNonComicWork, NonComicWorkRole, \
                                     NonComicWorkType, NonComicWorkYear
 from apps.stddata.models import Date, Script
@@ -91,3 +93,68 @@ def test_years_of_a_non_comic_work_are_listed_in_year_order(client, creator):
 
     assert response.status_code == 200
     assert 'Years:</strong> 1970 - 1972; 1990' in response.content.decode()
+
+
+def _other_creator(label, number):
+    """Add another creator, named by label and number, born in 1940+number."""
+    name = '%s %d' % (label, number)
+    return Creator.objects.create(
+        gcd_official_name=name, sort_name=name,
+        birth_date=Date.objects.create(year=str(1940 + number)),
+        death_date=Date.objects.create())
+
+
+def _influence_queries(client, creator, label, influences):
+    """
+    Return the number of queries of the page of creator, which lists the
+    other creators named by label, each with "(b. YEAR)" after its name.
+    """
+    with CaptureQueriesContext(connection) as context:
+        response = client.get('/creator/%d/' % creator.id)
+    assert response.status_code == 200
+    page = response.content.decode()
+    for number in range(1, influences + 1):
+        assert '%s %d (b. %d)' % (label, number, 1940 + number) in page
+    return len(context.captured_queries)
+
+
+def test_queries_do_not_grow_with_the_creators_stating_an_influence(
+        client, creator):
+    """
+    The page lists the creators that state the creator as an influence.
+    With 5 of them it runs the queries of the page with 1.
+    """
+    label = 'Influenced Person'
+    CreatorArtInfluence.objects.create(
+        creator=_other_creator(label, 1), influence_link=creator)
+    # the first page also fills the caches of the site
+    _influence_queries(client, creator, label, 1)
+    one_influence = _influence_queries(client, creator, label, 1)
+    for number in range(2, 6):
+        CreatorArtInfluence.objects.create(
+            creator=_other_creator(label, number), influence_link=creator)
+
+    five_influences = _influence_queries(client, creator, label, 5)
+
+    assert five_influences == one_influence
+
+
+def test_queries_do_not_grow_with_the_linked_stated_influences(
+        client, creator):
+    """
+    The page lists the influences the creator states, linked to their
+    creators. With 5 of them it runs the queries of the page with 1.
+    """
+    label = 'Influence Person'
+    CreatorArtInfluence.objects.create(
+        creator=creator, influence_link=_other_creator(label, 1))
+    # the first page also fills the caches of the site
+    _influence_queries(client, creator, label, 1)
+    one_influence = _influence_queries(client, creator, label, 1)
+    for number in range(2, 6):
+        CreatorArtInfluence.objects.create(
+            creator=creator, influence_link=_other_creator(label, number))
+
+    five_influences = _influence_queries(client, creator, label, 5)
+
+    assert five_influences == one_influence
