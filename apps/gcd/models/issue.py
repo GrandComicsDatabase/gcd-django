@@ -1365,7 +1365,7 @@ class SeriesReprintsTable(tables.Table):
         for reprint in record.from_all_reprints.all():
             issue = reprint.origin_issue
             origins.setdefault(issue.series, []).append(issue)
-        return [(series, [(issue, issue.display_number or issue.number)
+        return [(series, [(issue, issue.issue_page_descriptor or issue.number)
                           for issue in issues])
                 for series, issues in origins.items()]
 

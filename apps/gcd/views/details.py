@@ -3098,11 +3098,13 @@ def series_reprints(request, series_id):
                                      target_issue=OuterRef('target_issue'),
                                      id__lt=OuterRef('id'))
     origins = reprints.filter(~Exists(earlier))\
-                      .select_related('origin_issue')\
+                      .select_related('origin_issue__variant_of')\
                       .only('target_issue', 'origin_issue__number',
                             'origin_issue__title', 'origin_issue__volume',
                             'origin_issue__display_volume_with_number',
                             'origin_issue__volume_not_printed',
+                            'origin_issue__variant_name',
+                            'origin_issue__variant_of__id',
                             'origin_issue__series')\
                       .order_by('origin_issue__series__sort_name',
                                 'origin_issue__series__year_began',
