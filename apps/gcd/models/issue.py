@@ -2,11 +2,12 @@
 from datetime import date, timedelta
 from calendar import monthrange
 from decimal import Decimal
+from types import SimpleNamespace
 
 from django.contrib.contenttypes.models import ContentType
 from django.contrib.contenttypes.fields import GenericRelation
 from django.db import models
-from django.db.models import Sum, Value
+from django.db.models import Exists, OuterRef, Sum, Value
 from django.db.models.functions import NullIf
 from django.utils.safestring import mark_safe
 from django.utils.html import conditional_escape as esc
@@ -1343,6 +1344,69 @@ class SeriesIndexStatusTable(tables.Table):
     value_comic_pages = value_ad_pages = value_indexed_pages
 
 
+class ReprintedIssue(SimpleNamespace):
+    """
+    An issue that another issue reprints, made of plain values: id,
+    number, title, volume, display_volume_with_number, volume_not_printed,
+    variant_name, variant_of (the id of the base issue, if any) and
+    series. The download of a series can name tens of thousands of such
+    issues, and a model object for each costs most of its time. The name
+    and the link come from the methods of Issue.
+    """
+    issue_descriptor = Issue.issue_descriptor
+    display_number = Issue.display_number
+    _descriptor_addon = Issue._descriptor_addon
+    issue_page_descriptor = Issue.issue_page_descriptor
+    get_absolute_url = Issue.get_absolute_url
+
+
+REPRINTED_ISSUE_FIELDS = ('id', 'number', 'title', 'volume',
+                          'display_volume_with_number', 'volume_not_printed',
+                          'variant_name', 'variant_of')
+
+
+def reprinted_issues(target_ids):
+    """
+    For each issue of target_ids that reprints other issues, the list of
+    (series, [(issue, name)]) of these issues, in the order of their
+    series and of the issues in a series. Of the links between the same
+    two issues, as when many stories of an issue are reprinted, only the
+    first counts. One query reads the links with the fields of their
+    origin issues as plain values, and one more query reads their series
+    and publishers, by a list of series ids.
+    """
+    from .reprint import Reprint
+    from .series import Series
+    earlier = Reprint.objects.filter(origin_issue=OuterRef('origin_issue'),
+                                     target_issue=OuterRef('target_issue'),
+                                     id__lt=OuterRef('id'))
+    links = list(Reprint.objects.filter(target_issue_id__in=target_ids,
+                                        origin_issue__deleted=False)
+                 .filter(~Exists(earlier))
+                 .order_by('origin_issue__series__sort_name',
+                           'origin_issue__series__year_began',
+                           'origin_issue__series_id',
+                           'origin_issue__sort_code', 'id')
+                 .values_list('target_issue_id', 'origin_issue__series_id',
+                              *('origin_issue__%s' % field
+                                if field != 'variant_of'
+                                else 'origin_issue__variant_of_id'
+                                for field in REPRINTED_ISSUE_FIELDS)))
+    series = Series.objects.select_related('publisher').only(
+      'name', 'year_began', 'year_began_uncertain', 'is_singleton',
+      'has_issue_title', 'publisher__name').in_bulk(
+      {link[1] for link in links})
+    reprinted = {}
+    for target_id, series_id, *values in links:
+        issue = ReprintedIssue(series=series[series_id],
+                               **dict(zip(REPRINTED_ISSUE_FIELDS, values)))
+        reprinted.setdefault(target_id, {}).setdefault(
+          issue.series, []).append(
+          (issue, issue.issue_page_descriptor or issue.number))
+    return {target_id: list(by_series.items())
+            for target_id, by_series in reprinted.items()}
+
+
 class SeriesReprintsTable(tables.Table):
     """
     The issues of a series that reprint other issues, with those issues
@@ -1356,18 +1420,23 @@ class SeriesReprintsTable(tables.Table):
     render_issue = SeriesDetailsIssueTable.render_issue
     value_issue = SeriesDetailsIssueTable.value_issue
 
-    def _origins(self, record):
+    def __init__(self, *args, **kwargs):
+        """Start with no reprinted issues read."""
+        super().__init__(*args, **kwargs)
+        self._reprinted = {}
+
+    def _origins(self, record, records):
         """
-        Group the issues that the record reprints by their series, in the
-        order of the prefetched reprint links, which hold each issue once.
+        The issues that the record reprints, grouped by their series. At
+        the first record not yet read, those of all the records are read
+        together: the rows of the shown page, or all the rows for a
+        download.
         """
-        origins = {}
-        for reprint in record.from_all_reprints.all():
-            issue = reprint.origin_issue
-            origins.setdefault(issue.series, []).append(issue)
-        return [(series, [(issue, issue.issue_page_descriptor or issue.number)
-                          for issue in issues])
-                for series, issues in origins.items()]
+        if record.pk not in self._reprinted:
+            target_ids = [row.pk for row in records]
+            self._reprinted.update(dict.fromkeys(target_ids, []))
+            self._reprinted.update(reprinted_issues(target_ids))
+        return self._reprinted[record.pk]
 
     def render_reprints(self, record):
         """Link each series and its issues, one series per line."""
@@ -1376,11 +1445,13 @@ class SeriesReprintsTable(tables.Table):
           '%s %s' % (absolute_url(series, descriptor=esc(series.full_name())),
                      ', '.join(absolute_url(issue, descriptor=esc(number))
                                for issue, number in issues))
-          for series, issues in self._origins(record)))
+          for series, issues in self._origins(
+            record, [row.record for row in self.page.object_list]
+            if hasattr(self, 'page') else self.data)))
 
     def value_reprints(self, record):
         """The series and their issues as text, for the downloads."""
         return '; '.join(
           '%s %s' % (series.full_name(),
                      ', '.join(number for _, number in issues))
-          for series, issues in self._origins(record))
+          for series, issues in self._origins(record, self.data))
