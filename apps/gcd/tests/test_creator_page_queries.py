@@ -77,3 +77,17 @@ def test_queries_do_not_grow_with_the_non_comic_works(client, creator):
     five_works = _queries(client, creator, 5)
 
     assert five_works == one_work
+
+
+def test_years_of_a_non_comic_work_are_listed_in_year_order(client, creator):
+    """Years entered latest first are still listed from the earliest."""
+    work = CreatorNonComicWork.objects.create(
+        creator=creator, publication_title='Test Publication Order',
+        work_type=NonComicWorkType.objects.create(type='Test Type'))
+    for year in (1990, 1970, 1971, 1972):
+        NonComicWorkYear.objects.create(non_comic_work=work, work_year=year)
+
+    response = client.get('/creator/%d/' % creator.id)
+
+    assert response.status_code == 200
+    assert 'Years:</strong> 1970 - 1972; 1990' in response.content.decode()
