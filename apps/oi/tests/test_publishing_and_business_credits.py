@@ -442,12 +442,15 @@ def _issues_with_an_editing_credit(any_indexer, issue_add_values, editing,
     return issues
 
 
-def _submit_credit_queries(any_indexer, issues, business=None):
+def _submit_credit_queries(any_indexer, issues, business=None,
+                           business_issues=(), tables=(
+                             'oi_issue_credit_revision',)):
     """
     Clone the issues in a bulk change with a new Editing text, run the
     check of submit on it and return the revisions it found changed and
-    the number of queries that read the issue credit revisions. With a
-    business credit type, the first issue gets a new credit of it.
+    the number of queries that read the tables, the issue credit
+    revisions if not given. The business_issues get a new credit of the
+    business credit type.
     """
     changeset = Changeset.objects.create(
       change_type=CTYPES['issue_bulk'], indexer=any_indexer,
@@ -461,7 +464,7 @@ def _submit_credit_queries(any_indexer, issues, business=None):
         for credit in issue.active_credits:
             IssueCreditRevision.clone(credit, changeset,
                                       issue_revision=revision)
-        if business and issue == issues[0]:
+        if issue in business_issues:
             _credit_revision(revision, 'New Publisher', business,
                              'publisher')
     changed = []
@@ -477,7 +480,7 @@ def _submit_credit_queries(any_indexer, issues, business=None):
         validate_changeset_revisions(changeset, None)
     return changed, len(
       [query for query in queries.captured_queries
-       if 'oi_issue_credit_revision' in query['sql']])
+       if any(table in query['sql'] for table in tables)])
 
 
 @pytest.mark.django_db
@@ -520,10 +523,38 @@ def test_submit_finds_a_new_business_credit_of_one_revision(
     issues = _issues_with_an_editing_credit(any_indexer, issue_add_values,
                                             editing, 3)
 
-    revisions, _count = _submit_credit_queries(any_indexer, issues,
-                                               business=business)
+    revisions, _count = _submit_credit_queries(
+      any_indexer, issues, business=business, business_issues=issues[:1])
 
     assert {revision.issue: revision.changed['publishing_and_business']
             for revision in revisions} == {issues[0]: True,
                                            issues[1]: False,
                                            issues[2]: False}
+
+
+@pytest.mark.django_db
+def test_submit_reads_no_creator_or_type_for_each_new_business_credit(
+      any_indexer, issue_add_values, credit_types):
+    """
+    Speed: every request within 1 s on production, the queries of a
+    request few and constant in the items. On submit of a bulk change
+    whose Editing text changed, with a new publishing and business
+    credit on each issue revision, the compare of the credits reads
+    their creators and credit types with the credits: the queries of
+    these tables are the same for 1 and for 10 issue revisions.
+    """
+    editing, business = credit_types
+    # 11 issues: one for the change of 1 issue, 10 for the change of 10
+    issues = _issues_with_an_editing_credit(any_indexer, issue_add_values,
+                                            editing, 11)
+
+    counts = {}
+    for number, some_issues in ((1, issues[:1]), (10, issues[1:])):
+        revisions, counts[number] = _submit_credit_queries(
+          any_indexer, some_issues, business=business,
+          business_issues=some_issues,
+          tables=('gcd_creator_name_detail', 'gcd_credit_type'))
+        assert [revision.changed['publishing_and_business']
+                for revision in revisions] == [True] * number
+
+    assert counts[10] == counts[1]
