@@ -130,8 +130,12 @@ class GCDReferencePreprocessor(Preprocessor):
         self.md.gcd_references = {}
         for model, model_ids in ids.items():
             name = model._meta.model_name
-            records = model._default_manager.filter(id__in=model_ids) \
-                .select_related(*GCD_REFERENCE_RELATED.get(name, ()))
+            records = model._default_manager.filter(id__in=model_ids)
+            # Only named rows: select_related() without names would join
+            # every non-null foreign key of the model.
+            if name in GCD_REFERENCE_RELATED:
+                records = records.select_related(
+                    *GCD_REFERENCE_RELATED[name])
             if name in GCD_REFERENCE_CODE_NUMBERS:
                 # Issue._publisher_code_suffix reads this list instead of
                 # counting the code numbers of each issue.
