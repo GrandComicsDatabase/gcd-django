@@ -309,3 +309,45 @@ def test_copy_page_reads_do_not_grow_with_the_items(
                   in target.story_group_revisions.all()) == [
       'Mannschaft %d' % number for number in range(4)]
     assert counts[2] == counts[1]
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('model', [Character, Group],
+                         ids=['character', 'group'])
+def test_translation_without_official_name_is_an_error(model, any_language,
+                                                       german):
+    """
+    A German translation with no official name stops the copy with the
+    error of official_name() (active_names().get(is_official_name=True)),
+    as on the rest of the site, and not with another error.
+    """
+    item = new(model, 'Item', any_language)
+    translation = new(model, 'Spinne', german)
+    names, _, _, field = MODELS[model]
+    names.objects.filter(**{field: translation}).update(
+      is_official_name=False)
+    relate(item, translation, TRANSLATION)
+
+    with pytest.raises(names.DoesNotExist):
+        model.translated_names_of([item.id], german)
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('model', [Character, Group],
+                         ids=['character', 'group'])
+def test_translation_with_two_official_names_is_an_error(model, any_language,
+                                                         german):
+    """
+    A German translation with two official names stops the copy with the
+    error of official_name(), as on the rest of the site; the copy does
+    not take one of the two names.
+    """
+    item = new(model, 'Item', any_language)
+    translation = new(model, 'Spinne', german)
+    names, _, _, field = MODELS[model]
+    names.objects.create(name='Spinne II', is_official_name=True,
+                         **{field: translation})
+    relate(item, translation, TRANSLATION)
+
+    with pytest.raises(names.MultipleObjectsReturned):
+        model.translated_names_of([item.id], german)
