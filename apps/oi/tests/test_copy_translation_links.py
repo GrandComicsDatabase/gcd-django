@@ -422,6 +422,35 @@ def test_a_group_without_translation_clears_the_group_universe(
 
 
 @pytest.mark.django_db
+def test_copy_leaves_out_a_group_without_translation(
+      any_added_story, any_added_variant_rev, any_language, german):
+    """
+    A sequence copied to German (Copy Sequence, copied_revision) gets the
+    German name of a group with a German translation; a group without a
+    German translation is not copied.
+    """
+    series = Series.objects.get(id=any_added_variant_rev.series_id)
+    series.pk = None
+    series.language = german
+    series.save()
+    any_added_variant_rev.series = series
+    any_added_variant_rev.save()
+    _, team = translated_pairs(0, any_language, german)
+    other_team = new(Group, 'Other Team', any_language)
+    for name in (team, other_team.official_name()):
+        StoryGroup.objects.create(story=any_added_story, group_name=name,
+                                  notes='')
+
+    revision = StoryRevision.copied_revision(
+      Story.objects.get(id=any_added_story.id),
+      any_added_variant_rev.changeset,
+      issue_revision=any_added_variant_rev, copy_characters=True)
+
+    assert [group.group_name.name for group
+            in revision.story_group_revisions.all()] == ['Mannschaft 0']
+
+
+@pytest.mark.django_db
 @pytest.mark.parametrize('model', [Character, Group],
                          ids=['character', 'group'])
 def test_translation_without_official_name_is_an_error(model, any_language,
