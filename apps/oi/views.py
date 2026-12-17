@@ -61,6 +61,7 @@ from apps.gcd.views.details import (  # noqa: F401
 
 from apps.gcd.views.covers import get_image_tag, get_image_tags_per_issue
 from apps.gcd.views.search import do_advanced_search, used_search
+from apps.gcd.templatetags.credits import format_page_count
 from apps.gcd.models.cover import ZOOM_LARGE, ZOOM_MEDIUM
 from apps.gcd.models.reprint import INTERNAL_REPRINT_ERROR, \
                                     validate_reprint_issue_ids
@@ -385,11 +386,12 @@ def validate_changeset_revisions(changeset, request):
            not issue.page_count_uncertain and \
            page_count_sum > issue.page_count and not page_count_uncertain:
             invalid.append((issue,
-                            ['Sum of the page count of all sequences is %d, '
-                             'which exceeds the issue page count of %d. In '
+                            ['Sum of the page count of all sequences is %s, '
+                             'which exceeds the issue page count of %s. In '
                              'doubt, flag page count uncertain for the '
                              'issue or at least one of the sequences.'
-                             % (page_count_sum, issue.page_count)]))
+                             % (format_page_count(page_count_sum),
+                                format_page_count(issue.page_count))]))
     return invalid
 
 
@@ -1278,11 +1280,12 @@ def assign(request, id):
               changeset.approver.indexer,
               redirect=False)
 
-    # One statement, so that of two editors only one becomes the mentor.
+    # One statement, so that of two editors only one becomes the mentor,
+    # and only of an indexer who is still new.
     if changeset.indexer.indexer.is_new and \
        changeset.change_type is not CTYPES['cover'] and \
        Indexer.objects.filter(id=changeset.indexer.indexer.id,
-                              mentor__isnull=True) \
+                              mentor__isnull=True, is_new=True) \
               .update(mentor=request.user):
         changeset.indexer.indexer.assign_pending_changes(request.user)
 
@@ -2122,18 +2125,25 @@ def edit_issues_in_bulk(request):
     if editing_credits and 'editing' not in remove_fields and 'no_editing' \
        not in remove_fields:
         reference_issue = items[0]
-        editing_credits = reference_issue.credits.filter(deleted=False)
+        # the rows of the page, in the order the credits are taken below
+        editing_credits = reference_issue.credits.filter(
+          deleted=False).order_by(*data_fields, 'creator_id')
         issue_count = 1
         for issue in items[1:]:
             if issue.credits.filter(deleted=False).count() == editing_credits\
                                                               .count():
                 count = 0
+                # a credit of the first issue matches one credit only
+                matched = []
                 for credit in issue.credits.filter(deleted=False):
                     query = Q(**{'%s' % ('creator_id'): getattr(credit,
                                                                 'creator_id')})
                     for field in data_fields:
                         query &= Q(**{'%s' % (field): getattr(credit, field)})
-                    if editing_credits.filter(query).exists():
+                    match = editing_credits.filter(query).exclude(
+                      id__in=matched).first()
+                    if match:
+                        matched.append(match.id)
                         count += 1
                     else:
                         break
@@ -2216,8 +2226,11 @@ def edit_issues_in_bulk(request):
     if credits_formset:
         cd_credits = []
         for form in credits_formset:
-            # a removed credit is left out, so it gets deleted below
-            if form.is_valid() and not form.cleaned_data.get('DELETE'):
+            # a removed row takes its credit also when the form rejects
+            # its other fields: it needs only its creator. A row left
+            # untouched is valid without a creator and takes no credit.
+            if (form.is_valid() or form.cleaned_data.get('DELETE')) and \
+               form.cleaned_data.get('creator'):
                 cd_credits.append(form.cleaned_data)
     for issue in items:
         revision_lock = _lock_current(issue, changeset)
@@ -2235,14 +2248,21 @@ def edit_issues_in_bulk(request):
             revision.save()
 
             if credits_formset:
-                existing_credits = issue.credits.filter(deleted=False)
+                # each row, kept or removed, takes a credit of its creator
+                # that no earlier row took, in the order of the rows
+                existing_credits = issue.credits.filter(
+                  deleted=False).order_by(*data_fields)
+                taken = []
                 for cd_credit in cd_credits:
-                    if existing_credits.filter(
-                       creator__creator__id=cd_credit['creator'].creator_id)\
-                       .exists():
-                        credit = existing_credits.filter(
-                          creator__creator__id=cd_credit['creator'].creator_id
-                          ).first()
+                    credit = existing_credits.filter(
+                      creator__creator__id=cd_credit['creator'].creator_id
+                      ).exclude(id__in=taken).first()
+                    if credit:
+                        taken.append(credit.id)
+                    if cd_credit.get('DELETE'):
+                        # a removed credit stays unlocked: deleted below
+                        continue
+                    if credit:
                         revision_lock = _get_revision_lock(credit, changeset)
                         if not revision_lock:
                             raise ValueError('could not lock credit')
@@ -2548,45 +2568,40 @@ def add_series(request, publisher_id):
         return render_error(request, REACHED_CHANGE_LIMIT)
 
     # Process add form if this is a POST.
-    try:
-        publisher = Publisher.objects.get(id=publisher_id)
-        if publisher.deleted or publisher.pending_deletion():
-            return render_error(
-              request, 'Cannot add series '
-              'since "%s" is deleted or pending deletion.' % publisher)
-
-        if request.method != 'POST':
-            initial = {}
-            initial['country'] = publisher.country.id
-            # TODO: make these using same code as get_blank_values
-            initial['has_barcode'] = True
-            initial['has_isbn'] = True
-            initial['is_comics_publication'] = True
-            form = get_series_revision_form(publisher,
-                                            user=request.user)(initial=initial)
-            return _display_add_series_form(request, publisher, form)
-
-        if 'cancel' in request.POST:
-            return HttpResponseRedirect(urlresolvers.reverse(
-              'show_publisher',
-              kwargs={'publisher_id': publisher_id}))
-
-        form = get_series_revision_form(publisher,
-                                        user=request.user)(request.POST)
-        if not form.is_valid():
-            return _display_add_series_form(request, publisher, form)
-
-        changeset = Changeset(indexer=request.user, state=states.OPEN,
-                              change_type=CTYPES['series'])
-        changeset.save()
-        revision = form.save(commit=False)
-        revision.save_added_revision(changeset=changeset,
-                                     publisher=publisher)
-        return submit(request, changeset.id)
-
-    except (Publisher.DoesNotExist, Publisher.MultipleObjectsReturned):
+    publisher = get_object_or_404(Publisher, id=publisher_id)
+    if publisher.deleted or publisher.pending_deletion():
         return render_error(
-          request, 'Could not find publisher for id ' + publisher_id)
+          request, 'Cannot add series '
+          'since "%s" is deleted or pending deletion.' % publisher)
+
+    if request.method != 'POST':
+        initial = {}
+        initial['country'] = publisher.country.id
+        # TODO: make these using same code as get_blank_values
+        initial['has_barcode'] = True
+        initial['has_isbn'] = True
+        initial['is_comics_publication'] = True
+        form = get_series_revision_form(publisher,
+                                        user=request.user)(initial=initial)
+        return _display_add_series_form(request, publisher, form)
+
+    if 'cancel' in request.POST:
+        return HttpResponseRedirect(urlresolvers.reverse(
+          'show_publisher',
+          kwargs={'publisher_id': publisher_id}))
+
+    form = get_series_revision_form(publisher,
+                                    user=request.user)(request.POST)
+    if not form.is_valid():
+        return _display_add_series_form(request, publisher, form)
+
+    changeset = Changeset(indexer=request.user, state=states.OPEN,
+                          change_type=CTYPES['series'])
+    changeset.save()
+    revision = form.save(commit=False)
+    revision.save_added_revision(changeset=changeset,
+                                 publisher=publisher)
+    return submit(request, changeset.id)
 
 
 def _display_add_series_form(request, publisher, form):
@@ -3245,6 +3260,8 @@ def _build_issue(form, revision_sort_code, number,
       page_count_uncertain=cd['page_count_uncertain'],
       editing=cd['editing'],
       no_editing=cd['no_editing'],
+      indicia_printer_not_printed=cd['indicia_printer_not_printed'],
+      indicia_printer_sourced_by=cd['indicia_printer_sourced_by'],
       no_isbn=cd['no_isbn'],
       no_barcode=cd['no_barcode'],
       rating=cd['rating'],
@@ -3678,6 +3695,7 @@ def add_character_relation(request, character_id):
                        cancel=cancel)
 
 
+@permission_required('indexer.can_reserve')
 def add_group(request):
     if not request.user.indexer.can_reserve_another():
         return render_error(request, REACHED_CHANGE_LIMIT)
@@ -3731,7 +3749,7 @@ def add_group_relation(request, group_id):
                        'group_relation',
                        initial=initial,
                        object_url=object_url,
-                       object_name='Relation with Character',
+                       object_name='Relation with Group',
                        cancel=cancel)
 
 
@@ -3790,9 +3808,10 @@ def add_story(request, issue_revision_id, changeset_id):
     if request.user != changeset.indexer:
         return render_error(
           request, 'Only the reservation holder may add stories.')
+    issue_revision = get_object_or_404(changeset.issuerevisions,
+                                       id=issue_revision_id)
     # check if this is a request to add a copy of a sequence
     if 'copy' in request.GET or 'copy_cover' in request.GET:
-        issue_revision = changeset.issuerevisions.get(id=issue_revision_id)
         seq = request.GET.get('added_sequence_number')
         initial = _get_initial_add_story_data(request, issue_revision, seq)
         if 'copy_cover' in request.GET:
@@ -3809,7 +3828,6 @@ def add_story(request, issue_revision_id, changeset_id):
 
     # Process add form if this is a POST.
     try:
-        issue_revision = changeset.issuerevisions.get(id=issue_revision_id)
         issue = issue_revision.issue
         if issue_revision.variant_of and \
            issue_revision.active_stories().count():
@@ -3932,11 +3950,6 @@ def add_story(request, issue_revision_id, changeset_id):
     except ViewTerminationError as vte:
         return vte.response
 
-    except (IssueRevision.DoesNotExist, IssueRevision.MultipleObjectsReturned):
-        return render_error(
-          request,
-          'Could not find issue revision for id ' + issue_revision_id)
-
 
 def _get_initial_add_story_data(request, issue_revision, seq):
     # First, if we have an integer sequence number, make certain it's
@@ -4033,10 +4046,12 @@ def copy_story_revision(request, issue_revision_id, changeset_id=None,
         story_revision = changeset.storyrevisions.get(id=story_revision_id)
         copy_credit_info = request.POST.get('copy_credit_info', False)
         copy_characters = request.POST.get('copy_characters', False)
+        omit_details = request.POST.get('omit_story_details', False)
         rev = StoryRevision.clone_revision(story_revision, changeset,
                                            issue_revision=issue_revision,
                                            copy_credit_info=copy_credit_info,
-                                           copy_characters=copy_characters)
+                                           copy_characters=copy_characters,
+                                           omit_story_details=omit_details)
 
         return HttpResponseRedirect(urlresolvers.reverse(
           'edit_revision', kwargs={'id': rev.id, 'model_name': 'story'}))
@@ -4755,7 +4770,6 @@ def edit_reprint(request, id, which_side=None):
                                kwargs={'reprint_revision_id': id,
                                        'story_id': story.id,
                                        'issue_id': issue.id}))
-        raise ValueError
     elif which_side.startswith('edit_note'):
         if which_side == 'edit_note_origin':
             which_side = 'target'
@@ -5054,6 +5068,7 @@ def _single_copy_context(request, issue_revision, story, position,
         'cover_plan': token, 'copy_plan_changed': changed,
         'copy_credit_info': 'copy_credit_info' in request.POST,
         'copy_characters': 'copy_characters' in request.POST,
+        'omit_story_details': 'omit_story_details' in request.POST,
     }
 
 
@@ -5240,7 +5255,8 @@ def copy_cached_sequences(request, data, select_key):
         story.id: {
             option: (str(story.id) in request.POST.getlist(option + '_ids')
                      if per_sequence else option in request.POST)
-            for option in ('copy_credit_info', 'copy_characters')
+            for option in ('copy_credit_info', 'copy_characters',
+                           'omit_story_details')
         }
         for story in stories
     }
@@ -5389,9 +5405,11 @@ def copy_sequence(request, issue_revision_id, story_id=None,
                                      sequence_number, placement, changed=True))
         copy_credit_info = request.POST.get('copy_credit_info', False)
         copy_characters = request.POST.get('copy_characters', False)
+        omit_details = request.POST.get('omit_story_details', False)
         story_revision = StoryRevision.copied_revision(
           story, issue_revision.changeset, issue_revision=issue_revision,
-          copy_credit_info=copy_credit_info, copy_characters=copy_characters)
+          copy_credit_info=copy_credit_info, copy_characters=copy_characters,
+          omit_story_details=omit_details)
         # sequence number should be determined in add_story
         # but this routine could be called differently as well
         if placement['cover_mode']:
@@ -6058,6 +6076,11 @@ def move_story_revision(request, id):
 
     if request.method != 'POST':
         return _cant_get(request)
+
+    if not story.moveable():
+        return render_error(
+          request, 'This sequence cannot be moved to the other issue.',
+          redirect=False)
 
     new_issue = story.changeset.issuerevisions.exclude(issue=story.issue).get()
     if _story_move_creates_internal_reprint(story, new_issue):
@@ -6837,64 +6860,41 @@ def show_queue(request, queue_name):
     changes = Changeset.objects.filter(**kwargs).select_related(
       'indexer__indexer', 'approver__indexer')
 
-    awards = changes.filter(change_type=CTYPES['award'])
-    creators = changes.filter(change_type=CTYPES['creator'])
-    creator_art_influences = changes.filter(
-      change_type=CTYPES['creator_art_influence'])
-    received_awards = changes.filter(change_type=CTYPES['received_award'])
-    creator_memberships = changes.filter(
-      change_type=CTYPES['creator_membership'])
-    creator_non_comic_works = changes.filter(
-      change_type=CTYPES['creator_non_comic_work'])
-    creator_relations = changes.filter(change_type=CTYPES['creator_relation'])
-    creator_schools = changes.filter(change_type=CTYPES['creator_school'])
-    creator_signatures = changes.filter(
-      change_type=CTYPES['creator_signature'])
-    creator_degres = changes.filter(change_type=CTYPES['creator_degree'])
-    publishers = changes.filter(
-      change_type=CTYPES['publisher']) \
-        .prefetch_related('publisherrevisions__previous_revision',
-                          'publisherrevisions__country')
-    indicia_publishers = changes.filter(
-      change_type=CTYPES['indicia_publisher'])
-    brand_groups = changes.filter(change_type=CTYPES['brand_group'])
-    brands = changes.filter(change_type=CTYPES['brand'])
-    brand_uses = changes.filter(change_type=CTYPES['brand_use'])
-    printers = changes.filter(change_type=CTYPES['printer']) \
-                      .prefetch_related('printerrevisions__previous_revision',
-                                        'printerrevisions__country')
-    indicia_printers = changes.filter(change_type=CTYPES['indicia_printer'])
-    series = changes.filter(change_type=CTYPES['series'])\
-                    .prefetch_related('seriesrevisions__series')
-    series_bonds = changes.filter(change_type=CTYPES['series_bond'])
-    issue_adds = changes.filter(change_type=CTYPES['issue_add']) \
-                        .prefetch_related('issuerevisions__issue',
-                                          'issuerevisions__series')
-    issues = changes.filter(change_type__in=[CTYPES['issue'],
-                                             CTYPES['variant_add'],
-                                             CTYPES['two_issues']])\
-                    .prefetch_related('issuerevisions__issue',
-                                      'issuerevisions__variant_of',
-                                      'issuerevisions__series',
-                                      'issuerevisions__previous_revision')
-    issue_bulks = changes.filter(change_type=CTYPES['issue_bulk'])
-    covers = changes.filter(change_type=CTYPES['cover'])\
-                    .prefetch_related('coverrevisions__previous_revision',
-                                      'coverrevisions__cover')
-    story_arcs = changes.filter(change_type=CTYPES['story_arc'])
-    story_arc_relations = changes.filter(
-      change_type=CTYPES['story_arc_relation'])
-    features = changes.filter(change_type=CTYPES['feature'])
-    feature_logos = changes.filter(change_type=CTYPES['feature_logo'])
-    feature_relations = changes.filter(change_type=CTYPES['feature_relation'])
-    universes = changes.filter(change_type=CTYPES['universe'])
-    characters = changes.filter(change_type=CTYPES['character'])
-    character_relations = changes.filter(
-      change_type=CTYPES['character_relation'])
-    groups = changes.filter(change_type=CTYPES['group'])
-    group_relations = changes.filter(change_type=CTYPES['group_relation'])
-    group_memberships = changes.filter(change_type=CTYPES['group_membership'])
-    images = changes.filter(change_type=CTYPES['image'])
+    pending_counts = None
+    if queue_name == 'pending':
+        # Count the whole queue, including change types without a section.
+        # Navigation and headings both reuse these totals.
+        pending_counts = dict(
+            changes.order_by().values('change_type')
+            .annotate(total=Count('pk')).values_list('change_type', 'total')
+        )
+
+    def section(name, change_type, *, object_type=None, extra_types=(),
+                country_path=None, prefetch=(), state_first=False):
+        type_ids = (CTYPES[change_type], *(CTYPES[t] for t in extra_types))
+        if extra_types:
+            rows = changes.filter(change_type__in=type_ids)
+        else:
+            rows = changes.filter(change_type=type_ids[0])
+        if prefetch:
+            rows = rows.prefetch_related(*prefetch)
+        rows = rows.order_by('state', 'modified', 'id') if state_first else (
+            rows.order_by('modified', 'id')
+        )
+        if country_path:
+            rows = rows.annotate(country=Max(country_path))
+        result = {
+            'object_name': name,
+            'object_type': object_type or change_type,
+            'changesets': rows,
+        }
+        if pending_counts is not None:
+            result['pending_count'] = sum(
+                pending_counts.get(type_id, 0) for type_id in type_ids
+            )
+        return result
+
+    issue_country = 'issuerevisions__series__country__id'
     countries = dict(Country.objects.values_list('id', 'code'))
     country_names = dict(Country.objects.values_list('id', 'name'))
     response = oi_render(
@@ -6906,233 +6906,88 @@ def show_queue(request, queue_name):
         'states': states,
         'countries': countries,
         'country_names': country_names,
-        'queue_empty': not changes.exists(),
+        'queue_empty': (not pending_counts if pending_counts is not None
+                        else not changes.exists()),
         'data': [
-          {
-            'object_name': 'Awards',
-            'object_type': 'award',
-            'changesets': awards.order_by('modified', 'id')
-          },
-          {
-            'object_name': 'Creators',
-            'object_type': 'creator',
-            'changesets': creators.order_by('modified', 'id')
-                                  .annotate(
-              country=Max('creatorrevisions__birth_country__id'))
-          },
-          {
-            'object_name': 'Creator Signatures',
-            'object_type': 'creator_signature',
-            'changesets': creator_signatures.order_by('modified', 'id')
-                                            .annotate(
-              country=Max(
-                'creatorsignaturerevisions__creator__birth_country__id'))
-          },
-          {
-            'object_name': 'Publishers',
-            'object_type': 'publisher',
-            'changesets': publishers.order_by('modified', 'id')
-                                    .annotate(
-              country=Max('publisherrevisions__country__id')),
-          },
-          {
-            'object_name': 'Indicia / Colophon Publishers',
-            'object_type': 'indicia_publisher',
-            'changesets': indicia_publishers.order_by('modified', 'id')
-                                            .annotate(
-              country=Max('indiciapublisherrevisions__country__id')),
-          },
-          {
-            'object_name': 'Brand Groups',
-            'object_type': 'brand_groups',
-            'changesets': brand_groups.order_by('modified', 'id')
-                                      .annotate(
-              country=Max('brandgrouprevisions__parent__country__id')),
-          },
-          {
-            'object_name': 'Brand Emblems',
-            'object_type': 'brands',
-            'changesets': brands.order_by('modified', 'id')
-                                .annotate(
-              country=Max('brandrevisions__group__parent__country__id')),
-          },
-          {
-            'object_name': 'Brand Uses',
-            'object_type': 'brand_uses',
-            'changesets': brand_uses.order_by('modified', 'id')
-                                    .annotate(
-              country=Max('branduserevisions__publisher__country__id')),
-          },
-          {
-            'object_name': 'Printers',
-            'object_type': 'printer',
-            'changesets': printers.order_by('modified', 'id')
-                                  .annotate(
-              country=Max('printerrevisions__country__id')),
-          },
-          {
-            'object_name': 'Indicia Printers',
-            'object_type': 'indicia_printer',
-            'changesets': indicia_printers.order_by('modified', 'id')
-                                          .annotate(
-              country=Max('indiciaprinterrevisions__country__id')),
-          },
-          {
-            'object_name': 'Series',
-            'object_type': 'series',
-            'changesets': series.order_by('modified', 'id')
-                                .annotate(country=Max(
-                                          'seriesrevisions__country__id')),
-          },
-          {
-            'object_name': 'Features',
-            'object_type': 'feature',
-            'changesets': features.order_by('modified', 'id')
-          },
-          {
-            'object_name': 'Feature Logos',
-            'object_type': 'feature_logo',
-            'changesets': feature_logos.order_by('modified', 'id')
-          },
-          {
-            'object_name': 'Story Arcs',
-            'object_type': 'story_arc',
-            'changesets': story_arcs.order_by('modified', 'id')
-          },
-          {
-            'object_name': 'Universes',
-            'object_type': 'universe',
-            'changesets': universes.order_by('modified', 'id')
-          },
-          {
-            'object_name': 'Characters',
-            'object_type': 'character',
-            'changesets': characters.order_by('modified', 'id')
-          },
-          {
-            'object_name': 'Groups',
-            'object_type': 'group',
-            'changesets': groups.order_by('modified', 'id')
-          },
-          {
-            'object_name': 'Issue Skeletons',
-            'object_type': 'issue',
-            'changesets': issue_adds.order_by('modified', 'id')
-                                    .annotate(
-              country=Max('issuerevisions__series__country__id')),
-          },
-          {
-            'object_name': 'Issue Bulk Changes',
-            'object_type': 'issue',
-            'changesets': issue_bulks.order_by('state', 'modified', 'id')
-                                     .annotate(
-              country=Max('issuerevisions__series__country__id')),
-          },
-          {
-            'object_name': 'Issues',
-            'object_type': 'issue',
-            'changesets': issues.order_by('state', 'modified', 'id')
-                                .annotate(
-              country=Max('issuerevisions__series__country__id')),
-          },
-          {
-            'object_name': 'Received Awards',
-            'object_type': 'received_award',
-            'changesets': received_awards.order_by('modified', 'id')
-          },
-          {
-            'object_name': 'Creator Art Influences',
-            'object_type': 'creator_art_influence',
-            'changesets': creator_art_influences.order_by('modified',
-                                                          'id')
-                                                .annotate(
-              country=Max(
-                'creatorartinfluencerevisions__creator__birth_country__id'))
-          },
-          {
-            'object_name': 'Creator Degrees',
-            'object_type': 'creator_degree',
-            'changesets': creator_degres.order_by('modified', 'id')
-                                        .annotate(
-              country=Max(
-                'creatordegreerevisions__creator__birth_country__id'))
-          },
-          {
-            'object_name': 'Creator Memberships',
-            'object_type': 'creator_membership',
-            'changesets': creator_memberships.order_by('modified', 'id')
-                                             .annotate(
-              country=Max(
-                'creatormembershiprevisions__creator__birth_country__id'))
-          },
-          {
-            'object_name': 'Creator Non Comic Works',
-            'object_type': 'creator_non_comic_work',
-            'changesets': creator_non_comic_works.order_by('modified', 'id')
-                                                 .annotate(
-              country=Max(
-                'creatornoncomicworkrevisions__creator__birth_country__id'))
-          },
-          {
-            'object_name': 'Creator Relations',
-            'object_type': 'creator_relation',
-            'changesets': creator_relations.order_by('modified', 'id')
-                                           .annotate(
-              country=Max(
-                'creatorrelationrevisions__from_creator__birth_country__id'))
-          },
-          {
-            'object_name': 'Creator Schools',
-            'object_type': 'creator_school',
-            'changesets': creator_schools.order_by('modified', 'id')
-                                         .annotate(
-              country=Max(
-                'creatorschoolrevisions__creator__birth_country__id'))
-          },
-          {
-            'object_name': 'Series Bonds',
-            'object_type': 'series_bond',
-            'changesets': series_bonds.order_by('modified', 'id')
-                                      .annotate(
-              country=Max('seriesbondrevisions__origin__country__id')),
-          },
-          {
-            'object_name': 'Feature Relations',
-            'object_type': 'feature_relation',
-            'changesets': feature_relations.order_by('modified', 'id')
-          },
-          {
-            'object_name': 'Story Arc Relations',
-            'object_type': 'story_arc_relation',
-            'changesets': story_arc_relations.order_by('modified', 'id')
-          },
-          {
-            'object_name': 'Character Relations',
-            'object_type': 'character_relation',
-            'changesets': character_relations.order_by('modified', 'id')
-          },
-          {
-            'object_name': 'Group Relations',
-            'object_type': 'group_relation',
-            'changesets': group_relations.order_by('modified', 'id')
-          },
-          {
-            'object_name': 'Group Memberships',
-            'object_type': 'group_membership',
-            'changesets': group_memberships.order_by('modified', 'id')
-          },
-          {
-            'object_name': 'Covers',
-            'object_type': 'cover',
-            'changesets': covers.order_by('state', 'modified', 'id')
-                                .annotate(
-              country=Max('coverrevisions__issue__series__country__id')),
-          },
-          {
-            'object_name': 'Images',
-            'object_type': 'image',
-            'changesets': images.order_by('state', 'modified', 'id'),
-          },
+          section('Awards', 'award'),
+          section('Creators', 'creator',
+                  country_path='creatorrevisions__birth_country__id'),
+          section('Creator Signatures', 'creator_signature',
+                  country_path=(
+                      'creatorsignaturerevisions__creator__birth_country__id'
+                  )),
+          section('Publishers', 'publisher',
+                  country_path='publisherrevisions__country__id',
+                  prefetch=('publisherrevisions__previous_revision',
+                            'publisherrevisions__country')),
+          section('Indicia / Colophon Publishers', 'indicia_publisher',
+                  country_path='indiciapublisherrevisions__country__id'),
+          section('Brand Groups', 'brand_group', object_type='brand_groups',
+                  country_path='brandgrouprevisions__parent__country__id'),
+          section('Brand Emblems', 'brand', object_type='brands',
+                  country_path='brandrevisions__group__parent__country__id'),
+          section('Brand Uses', 'brand_use', object_type='brand_uses',
+                  country_path='branduserevisions__publisher__country__id'),
+          section('Printers', 'printer',
+                  country_path='printerrevisions__country__id',
+                  prefetch=('printerrevisions__previous_revision',
+                            'printerrevisions__country')),
+          section('Indicia Printers', 'indicia_printer',
+                  country_path='indiciaprinterrevisions__country__id'),
+          section('Series', 'series', country_path='seriesrevisions__country__id',
+                  prefetch=('seriesrevisions__series',
+                            'seriesrevisions__previous_revision',
+                            'seriesrevisions__publication_type')),
+          section('Features', 'feature'),
+          section('Feature Logos', 'feature_logo'),
+          section('Story Arcs', 'story_arc'),
+          section('Universes', 'universe'),
+          section('Characters', 'character'),
+          section('Groups', 'group'),
+          section('Issue Skeletons', 'issue_add', object_type='issue',
+                  country_path=issue_country,
+                  prefetch=('issuerevisions__issue', 'issuerevisions__series')),
+          section('Issue Bulk Changes', 'issue_bulk', object_type='issue',
+                  country_path=issue_country, state_first=True),
+          section('Issues', 'issue', extra_types=('variant_add', 'two_issues'),
+                  country_path=issue_country, state_first=True,
+                  prefetch=('issuerevisions__issue',
+                            'issuerevisions__variant_of',
+                            'issuerevisions__series',
+                            'issuerevisions__previous_revision')),
+          section('Received Awards', 'received_award'),
+          section('Creator Art Influences', 'creator_art_influence',
+                  country_path=(
+                      'creatorartinfluencerevisions__creator__birth_country__id'
+                  )),
+          section('Creator Degrees', 'creator_degree',
+                  country_path='creatordegreerevisions__creator__birth_country__id'),
+          section('Creator Memberships', 'creator_membership',
+                  country_path=(
+                      'creatormembershiprevisions__creator__birth_country__id'
+                  )),
+          section('Creator Non Comic Works', 'creator_non_comic_work',
+                  country_path=(
+                      'creatornoncomicworkrevisions__creator__birth_country__id'
+                  )),
+          section('Creator Relations', 'creator_relation',
+                  country_path=(
+                      'creatorrelationrevisions__from_creator__birth_country__id'
+                  )),
+          section('Creator Schools', 'creator_school',
+                  country_path='creatorschoolrevisions__creator__birth_country__id'),
+          section('Series Bonds', 'series_bond',
+                  country_path='seriesbondrevisions__origin__country__id'),
+          section('Feature Relations', 'feature_relation'),
+          section('Story Arc Relations', 'story_arc_relation'),
+          section('Character Relations', 'character_relation'),
+          section('Group Relations', 'group_relation'),
+          section('Group Memberships', 'group_membership'),
+          section('Covers', 'cover', state_first=True,
+                  country_path='coverrevisions__issue__series__country__id',
+                  prefetch=('coverrevisions__previous_revision',
+                            'coverrevisions__cover')),
+          section('Images', 'image', state_first=True),
         ],
       }
     )
@@ -7404,6 +7259,9 @@ def compare(request, id):
     for revision_after in revisions_after:
         revision_after.compare_changes()
 
+    # the links to the pages of sequences keep the other parameters
+    query = request.GET.copy()
+    query.pop('page', None)
     response = oi_render(request, template,
                          {'changeset': changeset,
                           'revision': revision,
@@ -7420,6 +7278,7 @@ def compare(request, id):
                           'moved_issues': moved_issues,
                           'source_fields': ['source_description',
                                             'source_type'],
+                          'query_string': query.urlencode(),
                           'CTYPES': CTYPES},
                          )
     response['Cache-Control'] = "no-cache, no-store, max-age=0," \

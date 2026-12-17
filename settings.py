@@ -124,7 +124,11 @@ COLLATE_SEARCH = 'utf8mb4_0900_as_ci'
 # COLLATE_SEARCH = 'utf8mb4_uca1400_as_ci'
 
 # middleware settings, LocalMiddleware is for internationalisation
+# SecurityMiddleware adds the nosniff, Referrer-Policy and
+# Cross-Origin-Opener-Policy headers; its https redirect and HSTS stay
+# off unless settings_local turns them on.
 MIDDLEWARE = (
+   'django.middleware.security.SecurityMiddleware',
    'django.middleware.csrf.CsrfViewMiddleware',
    'django.middleware.clickjacking.XFrameOptionsMiddleware',
    'django.contrib.sessions.middleware.SessionMiddleware',
@@ -134,6 +138,10 @@ MIDDLEWARE = (
    'apps.gcd.locale_query.LocaleQueryMiddleware',
    'apps.middleware.errorhandling.ErrorHandlingMiddleware',
 )
+
+# Not Django's 'same-origin': the PayPal buttons of the donate page open
+# the payment in a window that has to reach back to the page.
+SECURE_CROSS_ORIGIN_OPENER_POLICY = 'same-origin-allow-popups'
 
 LANGUAGES = (
   ('de', gettext_lazy('German')),
@@ -242,6 +250,13 @@ SESSION_ENGINE = 'django.contrib.sessions.backends.cached_db'
 # not arise.
 SESSION_SERIALIZER = 'django.contrib.sessions.serializers.JSONSerializer'
 
+# The session and CSRF cookies are sent only over https. None is settled
+# at the end of this file, after settings_local: on unless DEBUG is on,
+# so that a development site over plain http keeps its logins. A site
+# that runs over plain http with DEBUG off sets both to False there.
+SESSION_COOKIE_SECURE = None
+CSRF_COOKIE_SECURE = None
+
 # Corresponds to the django_site database table. As far
 # as I know, we won't be using this for the GCD.
 SITE_ID = 1
@@ -261,8 +276,8 @@ DATETIME_FORMAT = 'Y-m-d H:i:s'
 # dates using the format of the current locale.
 # USE_L10N = False
 
-# for series reorders with many issues
-DATA_UPLOAD_MAX_NUMBER_FIELDS = 5120
+# for series reorders with many issues or many characters
+DATA_UPLOAD_MAX_NUMBER_FIELDS = 6120
 
 # type of implicitly generated primary key
 DEFAULT_AUTO_FIELD = 'django.db.models.AutoField'
@@ -330,6 +345,8 @@ HAYSTACK_CONNECTIONS = {
 # This processes the updates inline, and shouldn't be used in production.
 # Comment out on a dev-setup with running ElasticSearch / Haystack
 # HAYSTACK_SIGNAL_PROCESSOR = 'haystack.signals.RealtimeSignalProcessor'
+# Production queues the index updates with RQ:
+# HAYSTACK_SIGNAL_PROCESSOR = 'apps.gcd.search_signals.RQueueSignalProcessor'
 
 # assumingly this needs elasticstack
 ELASTICSEARCH_INDEX_SETTINGS = {
@@ -399,6 +416,13 @@ REST_FRAMEWORK = {
     },
     'DEFAULT_SCHEMA_CLASS': 'drf_spectacular.openapi.AutoSchema',
 }
+
+# API v2 list pagination, see apps/api_v2/pagination.py: page numbers reach
+# this many results, beyond that clients walk with ?cursor=. Counts of at
+# least API_V2_COUNT_CACHE_MINIMUM results are cached.
+API_V2_MAX_PAGE_OFFSET = 10000
+API_V2_COUNT_CACHE_SECONDS = 300
+API_V2_COUNT_CACHE_MINIMUM = 10000
 
 #################################################################################
 # GCD site settings
@@ -476,7 +500,17 @@ NEW_GENERIC_IMAGE_DIR = 'img/gcd/new_generic_images/'
 ICON_SET = "gnome"
 ICON_SET_SYMBOLIC = "adwaita"
 
+# Disposable email addresses, see apps/indexer/forms.py. Domains on
+# the list of the disposable-email-domains package are blocked anyway, add
+# others to BLOCKED_DOMAINS, and false positives to ALLOWED_EMAIL_DOMAINS.
+# Subdomains of a blocked domain are blocked as well.
 BLOCKED_DOMAINS = ('mailinator.com', 'mintemail.com', 'trash-mail.com')
+ALLOWED_EMAIL_DOMAINS = ()
+# Also ask UserCheck (https://www.usercheck.com) about domains not on the
+# lists, set the API key in settings_local.py. Only the domain is sent.
+USERCHECK_API_KEY = ''
+USERCHECK_TIMEOUT = 3                         # seconds
+USERCHECK_CACHE_SECONDS = 30 * 24 * 3600      # per domain
 
 ANON_USER_NAME = 'anon'
 
@@ -546,3 +580,8 @@ GCD_OFFICIAL_NAME_FIELDNAME = 'GCD Official'
 if READ_ONLY or NO_OI:
     MIDDLEWARE += \
       ('apps.middleware.read_only.ReadOnlyMiddleware',)
+
+if SESSION_COOKIE_SECURE is None:
+    SESSION_COOKIE_SECURE = not DEBUG
+if CSRF_COOKIE_SECURE is None:
+    CSRF_COOKIE_SECURE = not DEBUG
