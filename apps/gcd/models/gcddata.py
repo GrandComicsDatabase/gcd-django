@@ -226,18 +226,33 @@ class TranslatedMixin:
         Return a dict from the ids to the official name of the one object
         in the language that translates each (see _translation_ids), read
         in three queries at most; the copies link the names.
+
+        As official_name(), a translation with no official name raises
+        DoesNotExist and one with two raises MultipleObjectsReturned, both
+        of the names model.
         """
         translation_ids = cls._translation_ids(ids, language)
         if not translation_ids:
             return {}
         names = cls._meta.get_field(cls.official_names)
-        official = {
-          getattr(name, names.field.attname): name
-          for name in names.related_model.objects.filter(
-            is_official_name=True, deleted=False,
-            **{names.field.attname + '__in': set(translation_ids.values())})}
-        return {id: official[translation]
-                for id, translation in translation_ids.items()}
+        official = {}
+        for name in names.related_model.objects.filter(
+          is_official_name=True, deleted=False,
+          **{names.field.attname + '__in': set(translation_ids.values())}):
+            official.setdefault(getattr(name, names.field.attname),
+                                []).append(name)
+        found = {}
+        for id, translation in translation_ids.items():
+            translation_names = official.get(translation, [])
+            if not translation_names:
+                raise names.related_model.DoesNotExist(
+                  '%s %d has no official name' % (cls.__name__, translation))
+            if len(translation_names) > 1:
+                raise names.related_model.MultipleObjectsReturned(
+                  '%s %d has %d official names' % (
+                    cls.__name__, translation, len(translation_names)))
+            found[id] = translation_names[0]
+        return found
 
     def translation_in(self, language):
         """
