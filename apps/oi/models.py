@@ -2333,11 +2333,14 @@ class Revision(models.Model):
     def history_prefetches(cls):
         """
         The prefetches of the revisions of an object listed on its change
-        history page: the previous revision and the many-to-many fields of
-        both, which compare_changes reads for the Changed Fields column.
-        A class adds the other rows its compare_changes reads.
+        history page: the previous revision, and the many-to-many fields
+        and the date rows of both, which compare_changes reads for the
+        Changed Fields column. A class adds the other rows its
+        compare_changes reads.
         """
-        names = tuple(field.name for field in cls._meta.many_to_many)
+        names = tuple(field.name for field in cls._meta.many_to_many) + \
+            tuple(field.name for field in cls._meta.concrete_fields
+                  if field.related_model is Date)
         return (('previous_revision',) + names +
                 tuple('previous_revision__' + name for name in names))
 
@@ -2404,10 +2407,12 @@ class Revision(models.Model):
         else:
             get_prev_value = lambda field: getattr(prev_rev,  # noqa: E731
                                                    field)
-        # a related row is compared by its id, which reads no other table
+        # a related row is compared by its id, which reads no other table;
+        # each revision has its own copy of a date row, compared by its text
         foreign_keys = {field.name: field.attname
                         for field in self._meta.concrete_fields
-                        if field.many_to_one or field.one_to_one}
+                        if (field.many_to_one or field.one_to_one) and
+                        field.related_model is not Date}
         for field_name in self.field_list():
             if field_name in foreign_keys:
                 # the blank value of a related row is None
