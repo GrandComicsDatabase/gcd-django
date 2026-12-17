@@ -677,8 +677,15 @@ def item_names(text):
         return [unit.node.name if unit.node else None
                 for unit in parse(text).units]
     if not _BRACKETS.search(text):
-        return [_tidy(piece) for piece in text.split(';') if piece.strip()]
+        return [_name(piece) for piece in text.split(';') if piece.strip()]
     return _bracket_names(text)
+
+
+def _name(raw):
+    """The name of an item from its raw text, as ``parse`` gives it: white
+    space tidied and the uncertain mark removed, so that item_names keeps
+    the names of the units of ``parse``."""
+    return _uncertain_name(_tidy(raw))[0]
 
 
 def _item_end(phase, gap):
@@ -758,7 +765,7 @@ def _bracket_names(text):
             if not read or not ends:
                 names.append(None)
             elif named:
-                names.append(_tidy(text[start:i if name_end is None
+                names.append(_name(text[start:i if name_end is None
                                         else name_end]))
             start = pos
             phase, read, name_end = _EMPTY, True, None
@@ -779,7 +786,7 @@ def _bracket_names(text):
     if not read or not ends:
         names.append(None)
     elif named:
-        names.append(_tidy(text[start:len(text) if name_end is None
+        names.append(_name(text[start:len(text) if name_end is None
                                 else name_end]))
     return names
 
