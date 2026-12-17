@@ -2,6 +2,7 @@ import re
 
 import pytest
 
+from django.contrib.auth.models import User
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
@@ -330,3 +331,45 @@ def test_runs_need_the_same_queries_for_each_credit_type(client):
         counts.append(len(queries))
 
     assert counts == [counts[0]] * len(RUN_CREDITS)
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('route', ['series_creator_runs',
+                                   'series_index_status', 'series_covers'])
+def test_runs_heading_shows_the_publisher_name_as_text(client, route):
+    """
+    In the heading of the runs page, and of the other series pages that
+    link the series and its publisher, a publisher name with markup shows
+    as text, and the links to the series and the publisher stay.
+    """
+    series = _series(1)
+    series.publisher = Publisher.objects.create(name='Tom & <b>Jerry</b>',
+                                                country=series.country)
+    series.save()
+
+    content = client.get(reverse(route, args=[series.id])).content.decode()
+
+    heading = ('<a href="%s">Some Series</a> (<a href="%s">Tom &amp; '
+               '&lt;b&gt;Jerry&lt;/b&gt;</a>, 2020 series)' % (
+                 series.get_absolute_url(),
+                 series.publisher.get_absolute_url()))
+    assert heading in content
+    assert '<b>Jerry' not in content
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('export', ['db_csv', 'db_json'])
+def test_runs_refuse_the_raw_database_fields(client, export):
+    """
+    The runs are no database rows, so a request for the raw database
+    fields of the runs page is refused as not found, and not answered
+    with a server error.
+    """
+    series = _series(1)
+    _story(series.active_issues().get(), 22, [_name('Some Writer')])
+    client.force_login(User.objects.create_user('runs_exporter'))
+    client.raise_request_exception = False
+
+    response = client.get(_url(series), {'_export': export})
+
+    assert response.status_code == 404
