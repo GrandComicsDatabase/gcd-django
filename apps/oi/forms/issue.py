@@ -27,6 +27,7 @@ from apps.oi.models import CTYPES, IssueRevision, IssueCreditRevision, \
                            PublisherCodeNumberRevision, get_issue_field_list
 from apps.gcd.models import Issue, Brand, IndiciaPublisher, CreditType, \
                             CreatorNameDetail, IndiciaPrinter
+from apps.gcd.models.story import CREDIT_TYPES, PUBLISHING_AND_BUSINESS
 
 
 def _common_clean(cd, data):
@@ -50,7 +51,10 @@ def _common_clean(cd, data):
                     if credit_type == '6' and data[
                       'issue_credit_revisions-%d-creator' % i]:
                         seq_type_found = True
-                    elif credit_type != '6':
+                    # a publishing and business credit (ballot 382) is
+                    # not editing, so No Editing allows it
+                    elif credit_type not in ('6',
+                                             str(PUBLISHING_AND_BUSINESS)):
                         raise forms.ValidationError(
                             ['Unsupported credit type.'])
         else:
@@ -503,10 +507,12 @@ class IssueCreditRevisionForm(forms.ModelForm):
         self.helper = FormHelper()
         self.helper.form_tag = True
         self.helper.layout = Layout(*(f for f in self.fields))
+        # On the issue level only editing and publishing and business
+        # (ballot 382) are valid credit types. Editing comes first and is
+        # the default; clean removes a form that holds no data.
         self.fields['credit_type'].queryset = CreditType.objects \
-            .filter(id=6)
-        # so far, only editing is valid credit_type on the issue level,
-        # we can make it default and in clean remove it if no data in form
+            .filter(id__in=[CREDIT_TYPES['editing'],
+                            PUBLISHING_AND_BUSINESS])
         self.fields['credit_type'].empty_label = None
 
     creator = forms.ModelChoiceField(

@@ -11,6 +11,7 @@ from django.core.management.base import CommandError
 from django.core.management import call_command
 
 from apps.gcd.models import (
+    CREDIT_TYPES,
     Character,
     Cover,
     Creator,
@@ -475,3 +476,20 @@ def test_seed_development_data_is_idempotent_and_initializes_stats(db):
     assert Collection.objects.values().get(pk=custom_collection.pk) == (
         original_collection
     )
+
+
+def test_seed_gives_the_script_credit_the_script_type_id(db):
+    """
+    The sample script credit shows as script on a new database.
+
+    Migration 0079 adds the publishing and business type (id 15) to the
+    empty credit type table, so a script type made without its id would
+    get id 16, and the pages, which find script by CREDIT_TYPES, would
+    not show the credit.
+    """
+    call_command('seed_development_data')
+
+    story = Story.objects.get(title='[GCD DEV] First Flight Story')
+    credit = StoryCredit.objects.get(story=story)
+    assert credit.credit_type.name == 'script'
+    assert credit.credit_type_id == CREDIT_TYPES['script']

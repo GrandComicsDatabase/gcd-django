@@ -57,7 +57,8 @@ from apps.gcd.models.reprint import validate_reprint_issue_ids
 from apps.gcd.models.story import show_feature, show_feature_as_text, \
                                   show_characters, show_title, \
                                   _build_character_identity_cache, \
-                                  AD_TYPES, CharacterThroughOrder
+                                  AD_TYPES, CharacterThroughOrder, \
+                                  CREDIT_TYPE_IDS
 from apps.gcd.models.image import CropToFace
 from apps.indexer.views import ErrorWithMessage
 
@@ -4371,28 +4372,50 @@ class IssueRevision(Revision):
             ('indicia_printer',),
         })
 
+    # The compare rows of the issue credits, each with its credit type.
+    _credit_fields = tuple((field, CREDIT_TYPE_IDS[field]) for field in
+                           ('editing', 'publishing_and_business'))
+
+    @property
+    def publishing_and_business(self):
+        """
+        The compare row of the publishing and business credits (ballot 382).
+
+        The type has no text field, so the row has no value of its own; it
+        is changed when a credit of the type changes (compare_changes).
+        """
+        return ''
+
     def compare_changes(self, compare_revision=None):
+        """
+        Compare the fields, then mark the editing and the publishing and
+        business rows changed when a credit of their type changed.
+        """
         super(IssueRevision, self).compare_changes(
           compare_revision=compare_revision)
-        if not self.deleted and not self.changed['editing']:
-            if self.changeset.change_type == CTYPES['issue_bulk']:
-                if not self.changeset.issuecreditrevisions.exists():
-                    return
+        if self.deleted:
+            return
+        if self.changeset.change_type == CTYPES['issue_bulk']:
+            if not self.changeset.issuecreditrevisions.exists():
+                return
+        if not compare_revision:
+            compare_revision = self.previous()
+        for field, credit_type_id in self._credit_fields:
+            if self.changed[field]:
+                continue
             credits = self.issue_credit_revisions.filter(
-                           credit_type__id=6)
-            if not compare_revision:
-                compare_revision = self.previous()
+                           credit_type__id=credit_type_id)
             if not credits and compare_revision and \
                compare_revision.issue_credit_revisions.filter(
-                  credit_type__id=6).exists():
+                  credit_type__id=credit_type_id).exists():
                 # compare against other issue, either we get it or we fetch it
-                self.changed['editing'] = True
+                self.changed[field] = True
                 self.is_changed = True
             elif credits:
                 for credit in credits:
                     credit.compare_changes()
                     if credit.is_changed:
-                        self.changed['editing'] = True
+                        self.changed[field] = True
                         self.is_changed = True
                         break
 
@@ -5152,6 +5175,10 @@ class IssueRevision(Revision):
 
     def _field_list(self):
         fields = get_issue_field_list()
+        # The publishing and business credits get their compare row after
+        # the editing ones; the forms have no such field.
+        fields.insert(fields.index('no_editing') + 1,
+                      'publishing_and_business')
         if self.changeset.change_type == CTYPES['issue_add'] or \
            self.changeset.change_type == CTYPES['variant_add'] and \
            self.variant_of:
@@ -5227,6 +5254,7 @@ class IssueRevision(Revision):
             'page_count_uncertain': False,
             'editing': '',
             'no_editing': False,
+            'publishing_and_business': '',
             'isbn': '',
             'no_isbn': False,
             'barcode': '',
@@ -5258,7 +5286,8 @@ class IssueRevision(Revision):
     def _imps_for(self, field_name):
         if field_name in ('number', 'publication_date', 'key_date', 'series',
                           'price', 'notes', 'variant_name',
-                          'variant_cover_status', 'keywords'):
+                          'variant_cover_status', 'keywords',
+                          'publishing_and_business'):
             return 1
         if not self._seen_volume and \
            field_name in ('volume', 'no_volume', 'volume_not_printed',

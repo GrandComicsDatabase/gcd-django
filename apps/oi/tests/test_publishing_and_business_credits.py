@@ -29,7 +29,7 @@ from apps.oi import states
 from apps.oi.forms.issue import IssueCreditRevisionForm
 from apps.oi.forms.story import StoryCreditRevisionForm
 from apps.oi.models import (CTYPES, Changeset, IssueCreditRevision,
-                            IssueRevision)
+                            IssueRevision, _get_revision_lock)
 from apps.oi.views import _add_form_data, _add_formset_data
 from apps.stddata.models import Date, Script
 
@@ -261,6 +261,8 @@ def test_added_credit_is_compared_counted_and_approved(
     """
     changeset = Changeset.objects.create(
       change_type=CTYPES['issue'], indexer=any_indexer, state=states.OPEN)
+    # the lock that a reservation takes and the approval frees
+    assert _get_revision_lock(any_added_issue, changeset=changeset)
     revision = IssueRevision.clone(any_added_issue, changeset=changeset)
     edit = {'model_name': 'issue', 'id': revision.id}
     data = _browser_post(reserving_client,
@@ -300,3 +302,42 @@ def test_added_credit_is_compared_counted_and_approved(
     assert (issue_credit.credit_type_id, issue_credit.credit_name,
             issue_credit.creator.name) == (PUBLISHING_AND_BUSINESS,
                                            'publisher', 'Some Publisher')
+
+
+@pytest.mark.django_db
+def test_no_editing_takes_a_publishing_and_business_credit(
+      reserving_client, any_added_issue, any_indexer, credit_types):
+    """
+    An issue with no editor can still have a publisher credit: with No
+    Editing ticked, the issue form takes a publishing and business credit,
+    and still refuses an editing credit.
+    """
+    changeset = Changeset.objects.create(
+      change_type=CTYPES['issue'], indexer=any_indexer, state=states.OPEN)
+    assert _get_revision_lock(any_added_issue, changeset=changeset)
+    revision = IssueRevision.clone(any_added_issue, changeset=changeset)
+    edit = {'model_name': 'issue', 'id': revision.id}
+    data = _browser_post(reserving_client,
+                         reverse('edit_revision', kwargs=edit))
+    # the issue of the fixture has an old editing text: it goes
+    data.update({'no_editing': ['on'], 'editing': [''],
+                 ROW + 'creator': [str(_creator_name('Some Publisher').id)],
+                 ROW + 'credit_type': [str(credit_types[0].id)],
+                 ROW + 'credit_name': ['publisher'], 'save': ['']})
+
+    refused = reserving_client.post(
+      reverse('process_revision', kwargs=edit), data)
+
+    assert refused.status_code == 200
+    assert 'cannot both be filled in' in refused.content.decode()
+    assert not IssueCreditRevision.objects.filter(
+      issue_revision=revision).exists()
+
+    data[ROW + 'credit_type'] = [str(PUBLISHING_AND_BUSINESS)]
+    response = reserving_client.post(
+      reverse('process_revision', kwargs=edit), data)
+
+    assert response.status_code == 302
+    credit = IssueCreditRevision.objects.get(issue_revision=revision)
+    assert credit.credit_type_id == PUBLISHING_AND_BUSINESS
+    assert IssueRevision.objects.get(id=revision.id).no_editing

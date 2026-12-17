@@ -30,7 +30,8 @@ from apps.gcd.models import CreatorNameDetail, CreatorSignature, StoryType, \
                             STORY_TYPES, NON_OPTIONAL_TYPES, \
                             OLD_TYPES, CREDIT_TYPES, INDEXED
 from apps.gcd.models.support import GENRES
-from apps.gcd.models.story import NO_FEATURE_TYPES, NO_GENRE_TYPES
+from apps.gcd.models.story import NO_FEATURE_TYPES, NO_GENRE_TYPES, \
+                                  PUBLISHING_AND_BUSINESS
 
 from .custom_layout_object import Formset, FormsetTabHolder
 from .support import (
@@ -353,6 +354,11 @@ class StoryCreditRevisionForm(forms.ModelForm):
                                       template='oi/bits/uni_field.html'))
                       for field in fields]
         self.helper.layout = Layout(*(f for f in field_list))
+        # Publishing and business credits (ballot 382) belong to the
+        # issue, never to a sequence.
+        self.fields['credit_type'].queryset = \
+            self.fields['credit_type'].queryset.exclude(
+                id=PUBLISHING_AND_BUSINESS)
         if self.instance.id:
             self.fields['credit_type'].empty_label = None
             self.fields['credit_type'].help_text = ''

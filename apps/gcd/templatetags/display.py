@@ -494,6 +494,9 @@ def field_name(field):
         return 'Unofficial Title?'
     elif field == 'cr_creator_names':
         return 'Creator Names'
+    elif field == 'publishing_and_business':
+        # the label of the issue page line, not 'Publishing And Business'
+        return 'Publishing and Business'
     else:
         return title(field.replace('_', ' '))
 

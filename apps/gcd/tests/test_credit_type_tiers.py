@@ -163,7 +163,8 @@ def test_reverse_keeps_the_type_while_a_credit_uses_it():
     assert CreditType.objects.filter(id=NEW_TYPE[0]).exists()
     assert IssueCredit.objects.filter(id=credit.id).exists()
 
-    credit.delete()
+    # delete() of a credit only marks it deleted; the row itself goes
+    IssueCredit.objects.filter(id=credit.id).delete()
     migration.remove_added_type(django_apps, None)
 
     assert not CreditType.objects.filter(id=NEW_TYPE[0]).exists()

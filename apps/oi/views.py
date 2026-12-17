@@ -3308,6 +3308,9 @@ def compare_issues_copy(request, issue_revision_id, issue_id):
         if 'after' in field_list:
             field_list.remove('after')
         field_list.remove('number')
+        # Copying the editing credits copies all the issue credits, so the
+        # publishing and business ones get no checkbox of their own.
+        field_list.remove('publishing_and_business')
         return oi_render(
           request, 'oi/edit/compare_and_copy.html',
           {
