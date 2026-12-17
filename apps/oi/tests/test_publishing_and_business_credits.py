@@ -442,11 +442,12 @@ def _issues_with_an_editing_credit(any_indexer, issue_add_values, editing,
     return issues
 
 
-def _submit_credit_queries(any_indexer, issues):
+def _submit_credit_queries(any_indexer, issues, business=None):
     """
     Clone the issues in a bulk change with a new Editing text, run the
     check of submit on it and return the revisions it found changed and
-    the number of queries that read the issue credit revisions.
+    the number of queries that read the issue credit revisions. With a
+    business credit type, the first issue gets a new credit of it.
     """
     changeset = Changeset.objects.create(
       change_type=CTYPES['issue_bulk'], indexer=any_indexer,
@@ -460,6 +461,9 @@ def _submit_credit_queries(any_indexer, issues):
         for credit in issue.active_credits:
             IssueCreditRevision.clone(credit, changeset,
                                       issue_revision=revision)
+        if business and issue == issues[0]:
+            _credit_revision(revision, 'New Publisher', business,
+                             'publisher')
     changed = []
 
     def form_checks(revision, request):
@@ -502,3 +506,24 @@ def test_submit_reads_the_issue_credits_once(
             assert revision.changed['publishing_and_business'] is False
 
     assert counts == {1: 1, 10: 1}
+
+
+@pytest.mark.django_db
+def test_submit_finds_a_new_business_credit_of_one_revision(
+      any_indexer, issue_add_values, credit_types):
+    """
+    The read of submit gives each issue revision its own credits: of
+    three revisions, only the one with a new publishing and business
+    credit has the Publishing and Business row changed.
+    """
+    editing, business = credit_types
+    issues = _issues_with_an_editing_credit(any_indexer, issue_add_values,
+                                            editing, 3)
+
+    revisions, _count = _submit_credit_queries(any_indexer, issues,
+                                               business=business)
+
+    assert {revision.issue: revision.changed['publishing_and_business']
+            for revision in revisions} == {issues[0]: True,
+                                           issues[1]: False,
+                                           issues[2]: False}
