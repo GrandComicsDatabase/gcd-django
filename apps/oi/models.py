@@ -4391,7 +4391,9 @@ class IssueRevision(Revision):
         revision_ids = set(compared) | {previous.id for previous in
                                         compared.values() if previous}
         credits = {}
-        for credit in IssueCreditRevision.objects.filter(
+        # the compare of a credit reads its creator and credit type
+        for credit in IssueCreditRevision.objects.select_related(
+              'creator', 'credit_type').filter(
               issue_revision_id__in=revision_ids):
             credits.setdefault(credit.issue_revision_id, []).append(credit)
         has_credits = any(credits.get(revision.id)
@@ -4449,7 +4451,9 @@ class IssueRevision(Revision):
                 revision_ids.append(compare_revision.id)
             own_credits = []
             compared_types = set()
-            for credit in IssueCreditRevision.objects.filter(
+            # the compare of a credit reads its creator and credit type
+            for credit in IssueCreditRevision.objects.select_related(
+                  'creator', 'credit_type').filter(
                   issue_revision_id__in=revision_ids):
                 if credit.issue_revision_id == self.id:
                     own_credits.append(credit)
