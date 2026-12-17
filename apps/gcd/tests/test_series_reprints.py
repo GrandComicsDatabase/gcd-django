@@ -7,6 +7,7 @@ from django.db import connection
 from django.db.models.signals import post_init
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
+from django_tables2.rows import BoundRow
 
 from apps.gcd.models import Issue, Publisher, Reprint, Series, Story
 from apps.gcd.models.story import STORY_TYPES
@@ -370,3 +371,71 @@ def test_reprints_download_reads_the_links_once(client):
     assert rows[30] == \
         '30,"Origin Series (Some Publisher, 2020 series) #30"'
     assert len(many_queries) == len(one_queries)
+
+
+def _download_of_30_issues(client):
+    """
+    A logged-in user, a series of one issue and a series of 30 issues,
+    each issue reprinting the issue of the same number of another series.
+    """
+    client.force_login(User.objects.create_user('reprints_exporter'))
+    origin = _series('Origin Series', 30)
+    one, many = _series('One Series', 1), _series('Many Series', 30)
+    Reprint.objects.bulk_create(
+      Reprint(origin_issue=_issue(origin, number),
+              target_issue=_issue(target, number))
+      for target in (one, many)
+      for number in range(1, target.active_issues().count() + 1))
+    return one, many
+
+
+@pytest.mark.django_db
+def test_reprints_download_makes_no_cell_per_row(client, monkeypatch):
+    """
+    The download of a series of 30 issues that reprint other issues asks
+    django-tables2 for as many cells as that of a series of one such
+    issue: its work for each cell would be most of the time of the
+    download of a series with thousands of such issues.
+    """
+    one, many = _download_of_30_issues(client)
+    cells = []
+    cell_value = BoundRow.get_cell_value
+
+    def counted(row, name):
+        """Note each cell asked of django-tables2."""
+        cells.append(name)
+        return cell_value(row, name)
+
+    monkeypatch.setattr(BoundRow, 'get_cell_value', counted)
+    one_export = client.get(_reprints_url(one), {'_export': 'csv'})
+    one_cells = len(cells)
+    many_export = client.get(_reprints_url(many), {'_export': 'csv'})
+    many_cells = len(cells) - one_cells
+
+    assert one_export.status_code == many_export.status_code == 200
+    rows = many_export.content.decode().splitlines()
+    assert rows[0] == 'Issue,Reprints From'
+    assert rows[30] == \
+        '30,"Origin Series (Some Publisher, 2020 series) #30"'
+    assert many_cells == one_cells
+
+
+@pytest.mark.django_db
+def test_reprints_download_reads_only_the_shown_issue_fields(client):
+    """
+    The download reads of the issues of the list only what it shows, not
+    their long texts such as the notes: for a series with thousands of
+    issues that reprint other issues, reading whole issues would cost a
+    good part of the time of the download.
+    """
+    one, many = _download_of_30_issues(client)
+    notes = '%s.%s' % (connection.ops.quote_name('gcd_issue'),
+                       connection.ops.quote_name('notes'))
+
+    with CaptureQueriesContext(connection) as queries:
+        export = client.get(_reprints_url(many), {'_export': 'csv'})
+
+    assert export.status_code == 200
+    assert len(export.content.decode().splitlines()) == 31
+    assert [query['sql'] for query in queries.captured_queries
+            if notes in query['sql']] == []
