@@ -58,7 +58,7 @@ from apps.gcd.models.story import show_feature, show_feature_as_text, \
                                   show_characters, show_title, \
                                   _build_character_identity_cache, \
                                   AD_TYPES, CharacterThroughOrder, \
-                                  CREDIT_TYPE_IDS
+                                  CREDIT_TYPE_IDS, ISSUE_CREDIT_FIELDS
 from apps.gcd.models.image import CropToFace
 from apps.indexer.views import ErrorWithMessage
 
@@ -4373,8 +4373,8 @@ class IssueRevision(Revision):
         })
 
     # The compare rows of the issue credits, each with its credit type.
-    _credit_fields = tuple((field, CREDIT_TYPE_IDS[field]) for field in
-                           ('editing', 'publishing_and_business'))
+    _credit_fields = tuple((field, CREDIT_TYPE_IDS[field])
+                           for field in ISSUE_CREDIT_FIELDS)
 
     @property
     def publishing_and_business(self):

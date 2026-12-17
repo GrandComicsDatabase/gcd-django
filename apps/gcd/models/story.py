@@ -58,6 +58,11 @@ PUBLISHING_AND_BUSINESS = 15
 CREDIT_TYPE_IDS = dict(CREDIT_TYPES,
                        publishing_and_business=PUBLISHING_AND_BUSINESS)
 
+# The credit types that are valid on the issue level, in the order of
+# the issue form and the compare rows; their ids come from
+# CREDIT_TYPE_IDS.
+ISSUE_CREDIT_FIELDS = ('editing', 'publishing_and_business')
+
 OLD_TYPES = {
     '(unknown)',
     '(backcovers) *do not use* / *please fix*',

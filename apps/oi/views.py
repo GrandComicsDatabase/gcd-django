@@ -3308,9 +3308,6 @@ def compare_issues_copy(request, issue_revision_id, issue_id):
         if 'after' in field_list:
             field_list.remove('after')
         field_list.remove('number')
-        # Copying the editing credits copies all the issue credits, so the
-        # publishing and business ones get no checkbox of their own.
-        field_list.remove('publishing_and_business')
         return oi_render(
           request, 'oi/edit/compare_and_copy.html',
           {
@@ -3344,10 +3341,17 @@ def compare_issues_copy(request, issue_revision_id, issue_id):
         revision.day_on_sale = compare_revision.day_on_sale
     revision.save()
 
-    if 'editing' in selected_fields:
+    # Each row of issue credits (Editing, and Publishing and Business of
+    # ballot 382) has its own checkbox, which copies and removes only the
+    # credits of the type that its row shows.
+    for credit_field, credit_type_id in IssueRevision._credit_fields:
+        if credit_field not in selected_fields:
+            continue
         credits = compare_revision.issue_credit_revisions.exclude(deleted=True)
+        credits = credits.filter(credit_type_id=credit_type_id)
         existing_credits = revision.issue_credit_revisions\
-                                   .exclude(deleted=True)
+                                   .exclude(deleted=True)\
+                                   .filter(credit_type_id=credit_type_id)
         for credit in credits:
             q_vals = {}
             for field in credit._get_single_value_fields():
