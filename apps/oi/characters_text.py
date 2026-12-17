@@ -14,6 +14,8 @@ that beta writes for linked characters:
 - an item is a name followed by groups, in any number and order: square
   brackets hold other items (names of the same character, members of a
   group) separated by ";", parentheses hold notes separated by ",";
+- a "?" with a space before or after the name, or after the last group,
+  marks the item as uncertain;
 - a heading such as "VILLAINS:" applies to the items after it, up to the
   next heading or a blank line.
 
@@ -100,6 +102,22 @@ def _key(text):
 def _tidy(text):
     """The text with each run of white space turned into one space."""
     return ' '.join(text.split())
+
+
+def _uncertain_name(name):
+    """The name without its uncertain mark, and whether it had one.
+
+    The wiki marks an uncertain name with "?" and a space before or after
+    it ("Joe Kubert ?", Cheat Sheet). A "?" with no space, as in "Kenny
+    Who?", is part of the name; a "?" alone is the unknown name, as in
+    "? (photo of Joy Lansing)". render writes the mark as " ?" at the
+    end, so its text is read again as the same name.
+    """
+    if name.endswith(' ?'):
+        return name[:-2], True
+    if name.startswith('? '):
+        return name[2:], True
+    return name, False
 
 
 def _space_kind(run):
@@ -443,7 +461,8 @@ class _Reader:
             raise self._error('starts_with_group', pos, pos + 1,
                               'The item starts with "%s" instead of a '
                               'name.' % text[pos])
-        node = Node(start, end, _tidy(text[start:name_end]))
+        name, uncertain = _uncertain_name(_tidy(text[start:name_end]))
+        node = Node(start, end, name, uncertain=uncertain)
         self._check_name(start, name_end)
         gap = name_end
         while pos < end:
@@ -782,7 +801,7 @@ def render(node):
               _reading_text(reading) for segment in group.segments
               for reading in segment.readings)
     if node.uncertain:
-        text += '?'
+        text += ' ?'
     return text
 
 
