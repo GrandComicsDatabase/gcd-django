@@ -306,3 +306,26 @@ def test_issue_link_shows_only_its_active_publisher_code(records):
             % (issue.get_absolute_url(), escape(name))) in html
     assert 'DELETED-CODE' not in html
     assert 'OTHER-CODE' not in html
+
+
+@pytest.mark.parametrize('text, name', [
+    ('See [gcd_link_ [gcd_link_issue](%d).', None),
+    ('See [gcd_link_name_ [gcd_link_name_issue](%d){First}.', 'First'),
+])
+def test_link_type_stops_at_the_next_opening_bracket(records, text, name):
+    """An unclosed link prefix does not take the link after it.
+
+    The type of a link cannot hold "[": the search for one prefix stops at
+    the next "[" instead of going on to the end of the text, so a text
+    with many unclosed "[gcd_link_" (in a code span too) is searched in
+    a time that grows with its length, not with its square. The link
+    after the unclosed prefix is still shown with its record.
+    """
+    issue = records('issue', 1)[0]
+
+    html, _ = _queries(text % issue.id)
+
+    assert ('<a href="%s" rel="noopener noreferrer">%s</a>'
+            % (issue.get_absolute_url(),
+               escape(name or issue.full_name()))) in html
+    assert 'Not a recognized GCD object' not in html
