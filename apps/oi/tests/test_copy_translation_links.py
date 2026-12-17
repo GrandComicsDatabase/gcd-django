@@ -224,8 +224,8 @@ def test_copy_reads_do_not_grow_with_the_items(
       any_added_story, any_added_variant_rev, any_language, german):
     """
     A sequence copied to German reads as much with four characters, groups,
-    features and story arcs as with one: the queries of a request stay few
-    and constant in the items (speed rule, regole-maintainer D7).
+    features and story arcs as with one (speed rule: the queries of a
+    request stay few and constant in the items).
     """
     series = Series.objects.get(id=any_added_variant_rev.series_id)
     series.pk = None
@@ -268,7 +268,7 @@ def test_copy_page_reads_do_not_grow_with_the_items(
     """
     Copying the characters of a sequence to a German one on the compare
     page reads as much for four characters and groups as for one (speed
-    rule, regole-maintainer D7).
+    rule: queries constant in the items).
     """
     any_indexer.user_permissions.add(
       Permission.objects.get(codename='can_reserve'))
@@ -324,8 +324,8 @@ def test_copy_statements_do_not_grow_with_the_translated_items(
     """
     A sequence copied to German runs as many statements, reads and writes,
     for 50 translated characters and groups as for one: each kind is
-    stored with one INSERT (speed rule, regole-maintainer D7). Each copied
-    character has its German name and its German group names.
+    stored with one INSERT (speed rule: queries constant in the items).
+    Each copied character has its German name and its German group names.
     """
     series = Series.objects.get(id=any_added_variant_rev.series_id)
     series.pk = None
