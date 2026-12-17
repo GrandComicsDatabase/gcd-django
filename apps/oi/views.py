@@ -20,7 +20,8 @@ from django.core.cache import cache
 from django.core.exceptions import ObjectDoesNotExist
 from django.shortcuts import get_object_or_404, render, redirect
 from django.db import transaction, IntegrityError
-from django.db.models import Min, Max, Count, F, Q
+from django.db.models import (Min, Max, Count, F, Q,
+                              prefetch_related_objects)
 from django.db.models.fields import Field
 from django.utils.html import (mark_safe, conditional_escape as esc,
                                format_html, format_html_join)
@@ -4137,6 +4138,15 @@ def compare_stories_copy(request, story_revision_id, story_id=None,
         compare_revision = get_object_or_404(StoryRevision,
                                              id=other_revision_id)
     if request.method != 'POST':
+        # the credits, the many-to-many fields, the characters and the
+        # groups that the comparison and the page read, and those of the
+        # previous revisions, with which a sequence of an edited issue
+        # compares its own, read at once for both sequences and not once
+        # for each of them, as the compare page of a change does
+        prefetch_related_objects(
+          [revision, compare_revision], *StoryRevision.credit_prefetches(),
+          *StoryRevision.many_to_many_prefetches(),
+          *StoryRevision.character_prefetches())
         revision.compare_changes(compare_revision=compare_revision)
         field_list = revision.field_list()
         field_list.remove('sequence_number')
