@@ -232,8 +232,9 @@ function setupImageEditor(dialog) {
     view.classList.toggle('hidden', !ready);
     result.classList.toggle('hidden', !ready);
     applyButton.disabled = !ready || Boolean(state.rendering);
+    // A resize while Trim works keeps the turns Trim read.
     ['left', 'right'].forEach(function (name) {
-      parts(name)[0].disabled = !ready;
+      parts(name)[0].disabled = !ready || Boolean(state.rendering);
     });
     if (!ready) {
       loupe.classList.add('hidden');
@@ -399,9 +400,13 @@ function setupImageEditor(dialog) {
       parts(name)[0].disabled = true;
     });
     status.textContent = 'Trimming...';
-    /** Tells whether the user still waits for this result. */
+    /**
+     * Tells whether the user still waits for this result: Esc or Exit
+     * closes the dialog before its close event runs.
+     */
     function wanted() {
-      return state === current && current.rendering === token;
+      return dialog.open && state === current &&
+        current.rendering === token;
     }
     let blob;
     try {
@@ -474,6 +479,11 @@ function setupImageEditor(dialog) {
     // Esc while trimming: the result is not wanted any more.
     state.rendering = false;
     state.dragging = false;
+    // A failed Trim may be tried again on the next opening; only an image
+    // the browser cannot read (nothing loaded) stays failed.
+    if (state.loaded) {
+      state.failed = null;
+    }
     // The decoded image is freed; opening again decodes the file again.
     release();
   });
