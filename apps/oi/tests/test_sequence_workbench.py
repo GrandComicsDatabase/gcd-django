@@ -15,8 +15,8 @@ from apps.gcd.models import StoryType, CreditType
 from apps.oi import states
 from apps.oi.models import CTYPES, IssueRevision, StoryRevision
 from apps.oi.sequence_workbench import (
-    migrate_all_credits, save_sequences, sequence_snapshot, sequence_version,
-    workbench_context,
+    migrate_all_credits, plain_change, save_sequences, sequence_snapshot,
+    sequence_version, workbench_context,
 )
 
 
@@ -755,6 +755,22 @@ def test_reorder_save_writes_numbers_and_a_new_version(workbench):
     assert sequence_version(changeset) != stale['version']
     stale['issues'][0]['rows'][0]['title'] = 'From the old window'
     assert post(changeset, user, stale).status_code == 409
+
+
+def test_changed_unofficial_title_mark_is_not_a_plain_change(workbench):
+    """A row whose unofficial title mark changes goes to the full save,
+    which stores the mark; the one-query write saves only number, title
+    and modified. Values without the mark keep the stored one.
+    """
+    changeset, issue, story, user = workbench
+    values = {'sequence_number': story.sequence_number + 1,
+              'title': 'Moved Story', 'type': story.type_id,
+              'pages': story.page_count, 'features': None}
+    assert plain_change(story, values)
+    values['title_inferred'] = story.title_inferred
+    assert plain_change(story, values)
+    values['title_inferred'] = not story.title_inferred
+    assert not plain_change(story, values)
 
 
 def test_retry_after_lost_response_succeeds_without_writing(workbench):
