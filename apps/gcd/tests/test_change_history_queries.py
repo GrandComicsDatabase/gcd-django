@@ -319,6 +319,53 @@ def test_reprint_link_of_an_added_sequence_marks_it(history, other_issue,
       False, [False, False, False, True])
 
 
+def _reprint_check_queries(change, issue):
+    """
+    Return the queries that has_reprint_revisions takes for the issue
+    revision and for each sequence revision of the change, read one by
+    one as the compare page of a change reads them.
+    """
+    counts = []
+    revisions = [IssueRevision.objects.get(changeset=change, issue=issue)] + \
+        list(StoryRevision.objects.filter(changeset=change))
+    for revision in revisions:
+        with CaptureQueriesContext(connection) as queries:
+            revision.has_reprint_revisions()
+        counts.append(len(queries))
+    return counts
+
+
+def test_reprint_check_queries_do_not_grow_with_the_links(history,
+                                                          other_issue):
+    """
+    Outside the change history page, has_reprint_revisions of a revision
+    takes the same queries for a change with 1 or 6 reprint revisions of
+    other issues, each of an existing reprint link and following an
+    earlier reprint revision.
+    """
+    issue, _, indexer, approver = history
+    other, other_story = other_issue
+    third = Issue.objects.create(
+        series=issue.series, number='3', sort_code=3, key_date='1950-03-00')
+
+    def links():
+        """The links of one reprint revision between the other issues."""
+        earlier = ReprintRevision.objects.create(
+          changeset=_approved_change(indexer, approver), origin=other_story,
+          origin_issue=other, target_issue=third)
+        reprint = Reprint.objects.create(
+          origin=other_story, origin_issue=other, target_issue=third)
+        return {'reprint': reprint, 'previous_revision': earlier,
+                'origin': other_story, 'origin_issue': other,
+                'target_issue': third}
+
+    change = _reprint_change(history, **links())
+    one = _reprint_check_queries(change, issue)
+    for _ in range(5):
+        ReprintRevision.objects.create(changeset=change, **links())
+    assert _reprint_check_queries(change, issue) == one
+
+
 def _named_rows(language):
     """
     Return a creator name, a character name, a group name, a universe and

@@ -379,6 +379,27 @@ class Changeset(models.Model):
                                 queryset=ReprintRevision.objects
                                 .select_related(*Changeset._reprint_links)))
 
+    @staticmethod
+    def history_annotations():
+        """
+        The annotations of the changes listed on a change history page:
+        whether each one has issue credit revisions, which
+        has_issue_credit_revisions then reads with no query.
+        """
+        return {'issue_credit_revisions_exist': models.Exists(
+                  IssueCreditRevision.objects.filter(
+                    changeset=models.OuterRef('pk')))}
+
+    def has_issue_credit_revisions(self):
+        """
+        Whether the change has issue credit revisions, for compare_changes
+        of the issue revisions of a bulk change: the value that came with
+        the list of changes of the change history page, else one query.
+        """
+        if hasattr(self, 'issue_credit_revisions_exist'):
+            return self.issue_credit_revisions_exist
+        return self.issuecreditrevisions.exists()
+
     def linked_reprint_revisions(self):
         """
         The reprint revisions of the change with their reprint link and
@@ -2388,8 +2409,10 @@ class Revision(models.Model):
                         for field in self._meta.concrete_fields
                         if field.many_to_one or field.one_to_one}
         for field_name in self.field_list():
-            if prev_rev is not None and field_name in foreign_keys:
-                old = getattr(prev_rev, foreign_keys[field_name])
+            if field_name in foreign_keys:
+                # the blank value of a related row is None
+                old = prev_values[field_name] if prev_rev is None \
+                      else getattr(prev_rev, foreign_keys[field_name])
                 new = getattr(self, foreign_keys[field_name])
             else:
                 old = get_prev_value(field_name)
@@ -3838,7 +3861,8 @@ class SeriesRevision(Revision):
 
     def _field_list(self):
         fields = get_series_field_list()
-        if self.previous() and (self.previous().publisher != self.publisher):
+        if self.previous() and \
+           (self.previous().publisher_id != self.publisher_id):
             fields = fields[0:2] + ['publisher'] + fields[2:]
         return fields + ['publication_notes']
 
@@ -4447,7 +4471,7 @@ class IssueRevision(Revision):
           compare_revision=compare_revision)
         if not self.deleted and not self.changed['editing']:
             if self.changeset.change_type == CTYPES['issue_bulk']:
-                if not self.changeset.issuecreditrevisions.exists():
+                if not self.changeset.has_issue_credit_revisions():
                     return
             # .all() uses the credits prefetched with a list of changes
             credits = [credit for credit in self.issue_credit_revisions.all()

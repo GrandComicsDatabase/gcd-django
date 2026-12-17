@@ -2940,6 +2940,7 @@ def change_history(request, model_name, id):
                           .order_by('-modified', '-id') \
                           .select_related('indexer__indexer',
                                           'approver__indexer') \
+                          .annotate(**Changeset.history_annotations()) \
                           .prefetch_related(*Changeset.history_prefetches(
                                               related_name, revisions))
 
