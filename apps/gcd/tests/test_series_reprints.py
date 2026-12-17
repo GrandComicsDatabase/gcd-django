@@ -338,3 +338,35 @@ def test_reprints_download_makes_no_object_per_reprinted_issue(client):
         '1,"Origin Series (Some Publisher, 2020 series) %s"' \
         % ', '.join('#%d' % number for number in range(1, 31))
     assert many_objects == one_objects
+
+
+@pytest.mark.django_db
+def test_reprints_download_reads_the_links_once(client):
+    """
+    The download of the whole list of a series of 30 issues that reprint
+    other issues sends the queries of a series of one such issue: the
+    reprinted issues of all the rows are read together, not row by row,
+    so the download of a series with thousands of such issues sends few
+    queries.
+    """
+    client.force_login(User.objects.create_user('reprints_exporter'))
+    origin = _series('Origin Series', 30)
+    one, many = _series('One Series', 1), _series('Many Series', 30)
+    Reprint.objects.bulk_create(
+      Reprint(origin_issue=_issue(origin, number),
+              target_issue=_issue(target, number))
+      for target in (one, many)
+      for number in range(1, target.active_issues().count() + 1))
+    client.get(_reprints_url(one), {'_export': 'csv'})
+
+    with CaptureQueriesContext(connection) as one_queries:
+        one_export = client.get(_reprints_url(one), {'_export': 'csv'})
+    with CaptureQueriesContext(connection) as many_queries:
+        many_export = client.get(_reprints_url(many), {'_export': 'csv'})
+
+    assert one_export.status_code == many_export.status_code == 200
+    rows = many_export.content.decode().splitlines()
+    assert len(rows) == 31
+    assert rows[30] == \
+        '30,"Origin Series (Some Publisher, 2020 series) #30"'
+    assert len(many_queries) == len(one_queries)
