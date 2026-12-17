@@ -475,6 +475,11 @@ function setupImageEditor(dialog) {
     // Esc while trimming: the result is not wanted any more.
     state.rendering = false;
     state.dragging = false;
+    // A failed Trim may be tried again on the next opening; only an image
+    // the browser cannot read (nothing loaded) stays failed.
+    if (state.loaded) {
+      state.failed = null;
+    }
     // The decoded image is freed; opening again decodes the file again.
     release();
   });
