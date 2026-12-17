@@ -1,6 +1,8 @@
 """The error page has a button back to the page the user came from."""
 
 import pytest
+from django.contrib.auth.models import AnonymousUser
+from django.template.loader import render_to_string
 from django.urls import reverse
 
 from apps.indexer.models import Error
@@ -50,3 +52,22 @@ def test_error_page_without_referer_goes_home(client):
     content = _error_page(client)
 
     assert _back_link(content) == reverse('home')
+
+
+@pytest.mark.django_db
+def test_error_page_never_goes_to_another_site_from_the_view(rf):
+    """
+    A back_url of another site from the view gives the home page too.
+
+    The view's back_url is checked like the referrer, so the button never
+    opens a page of another site.
+    """
+    request = rf.get(reverse('error'))
+    request.user = AnonymousUser()
+    content = render_to_string(
+      'indexer/error.html',
+      {'error_text': 'Some error.',
+       'back_url': 'https://elsewhere.example/x/'}, request=request)
+
+    assert _back_link(content) == reverse('home')
+    assert 'elsewhere.example' not in content
