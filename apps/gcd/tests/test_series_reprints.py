@@ -216,6 +216,24 @@ def test_reprints_follow_the_order_of_the_issues(client):
 
 
 @pytest.mark.django_db
+def test_reprints_follow_the_sort_names_of_the_series(client):
+    """
+    The series of the reprinted issues follow their sort names, as in
+    the other lists of series, not the order in which they were added.
+    """
+    zeta, alpha = _series('Zeta Series', 1), _series('Alpha Series', 1)
+    target = _series('Target Series', 1)
+    Reprint.objects.bulk_create(
+      Reprint(origin_issue=_issue(origin, 1), target_issue=_issue(target, 1))
+      for origin in (zeta, alpha))
+
+    values = list(_reprints_page(client, target).context['table'].as_values())
+
+    assert values[1][1] == 'Alpha Series (Some Publisher, 2020 series) #1; ' \
+        'Zeta Series (Some Publisher, 2020 series) #1'
+
+
+@pytest.mark.django_db
 def test_reprints_name_the_issues_without_a_query_per_issue(client):
     """
     The reprinted issues show their volume, number and title as their
