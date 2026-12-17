@@ -18,6 +18,7 @@ from apps.voting.models import Agenda, Receipt, Topic, Vote, VoteType, \
 
 ALREADY = 'You have already voted on this ballot.'
 NOT_OPEN = 'This ballot is not open for votes.'
+NO_OPTION = 'You must choose at least one option to vote.'
 CHANGE = 'value="Change My Vote"'
 CONTACT = 'contact an administrator'
 CHECKED = re.compile(r'value="(\d+)"\s+checked>')
@@ -297,3 +298,22 @@ def test_queries_of_a_changed_vote_do_not_grow_with_the_options(client):
 
     assert _queries_to_change_ranks(client, voter, 10) == \
         _queries_to_change_ranks(client, voter, 2)
+
+
+@pytest.mark.django_db
+def test_ranking_with_all_ranks_blank_is_refused(client):
+    """
+    A voter who clears every rank of the form and submits gets the
+    message of a vote with no option, and keeps the old ranks.
+    """
+    topic = _ballot(ranked=True)
+    client.force_login(_voter())
+    _rank(client, topic, {'For': 1, 'Against': 2})
+    client.raise_request_exception = False
+
+    response = _rank(client, topic, {'For': '', 'Against': ''})
+
+    assert response.status_code == 200
+    assert NO_OPTION in response.content.decode()
+    assert {vote.option.name: vote.rank for vote in Vote.objects.all()} == \
+        {'For': 1, 'Against': 2}
