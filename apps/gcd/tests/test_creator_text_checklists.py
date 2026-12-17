@@ -117,23 +117,3 @@ def test_member_gets_the_checklist(client, member, issue, creator,
     content = response.content.decode()
     assert title in content
     assert issue.get_absolute_url() in content
-
-
-def test_visitor_sees_no_link_to_the_checklists(client, creator):
-    """The creator page of a visitor has no link to the two checklists."""
-    content = _creator_page(client, creator)
-
-    for url_name in CHECKLIST_IDS:
-        assert _checklist_url(url_name) not in content
-    assert 'Story Credits in the GCD' in content
-
-
-def test_member_sees_the_links_to_the_checklists(client, member, creator):
-    """The creator page of a signed-in user links the two checklists."""
-    client.force_login(member)
-
-    content = _creator_page(client, creator)
-
-    for url_name in CHECKLIST_IDS:
-        assert _checklist_url(url_name) in content
-    assert 'Story Credits in the GCD' in content

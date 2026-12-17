@@ -51,10 +51,8 @@
           </ul>
           via story credit search for "{{ creator.gcd_official_name }}"
           <ul class="object-page-link-list lg:columns-3">
-            {% if user.is_authenticated %}
             <li><a href='{% url "creator_migrate_checklist" creator=creator.gcd_official_name %}'>Issues to be Migrated</a></li>
             <li class="break-inside-avoid-column"><a href='{% url "checklist_by_name" creator=creator.gcd_official_name %}'>Issue List</a></li>
-            {% endif %}
             <li><a href='{% url "haystack_search" %}?q="{{ creator.gcd_official_name }}"&selected_facets=facet_model_name_exact:story&sort=chrono'>Story Credits in the GCD</a></li>
           </ul>
       {% if creator.whos_who or creator.external_link.count %}
