@@ -168,3 +168,27 @@ def test_reverse_keeps_the_type_while_a_credit_uses_it():
     migration.remove_added_type(django_apps, None)
 
     assert not CreditType.objects.filter(id=NEW_TYPE[0]).exists()
+
+
+@pytest.mark.django_db
+def test_forward_after_a_kept_reverse_gives_the_type_its_tier():
+    """
+    A reverse that keeps the new type, because a credit uses it, drops
+    the tier column; the forward step after it adds the column again,
+    empty, and must give the kept type its tier.
+    """
+    migration = importlib.import_module(MIGRATION)
+    _site_types()
+    migration.set_tiers_and_add_type(django_apps, None)
+    issue, name = _credits()
+    IssueCredit.objects.create(
+      issue=issue, creator=name, credit_type_id=NEW_TYPE[0],
+      credit_name='publisher')
+    migration.remove_added_type(django_apps, None)
+    # the column added again by the forward step has no value
+    CreditType.objects.filter(id=NEW_TYPE[0]).update(tier=None)
+
+    migration.set_tiers_and_add_type(django_apps, None)
+
+    assert CreditType.objects.get(id=NEW_TYPE[0]).get_tier_display() == \
+        NEW_TYPE[3]
