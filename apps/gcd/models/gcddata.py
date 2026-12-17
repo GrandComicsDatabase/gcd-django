@@ -129,28 +129,119 @@ class GcdLink(GcdBase):
 
 class TranslatedMixin:
     """
-    Finds the translation of a data object in another language.
+    Finds the translations of data objects in another language.
 
-    A class using it defines translated_from(), the object it is a
-    translation of or None, and translations_in(language), the objects in
-    the language linked to it as translation or as its source.
+    A class using it sets translation_link, the stem of the two fields of
+    its relation model ('character' for from_character and to_character),
+    translation_type_id, the relation type of a translation, and
+    official_names, the related name of its names, if it has names. The
+    copy of a sequence to another language (StoryRevision.copied_revision,
+    compare_stories_copy) reads the translations of all its items at once
+    with translations_of and translated_names_of.
     """
+    official_names = None
+
+    @classmethod
+    def _translation_links(cls, ids):
+        """
+        Return the translation relations of the objects with the ids, each
+        as the ids of source and target, their languages and their deleted
+        flags.
+        """
+        source = 'from_' + cls.translation_link
+        target = 'to_' + cls.translation_link
+        relations = cls._meta.get_field(
+          'to_related_' + cls.translation_link).related_model
+        return relations.objects.filter(
+          models.Q(**{source + '_id__in': ids}) |
+          models.Q(**{target + '_id__in': ids}),
+          relation_type_id=cls.translation_type_id).values_list(
+          source + '_id', target + '_id', source + '__language_id',
+          target + '__language_id', source + '__deleted',
+          target + '__deleted')
+
+    @classmethod
+    def _linked_in(cls, ids, language):
+        """
+        Return two dicts for the objects with the ids: from an id to the
+        ids of its translations in the language or, if there are none, of
+        the objects in the language it is translated from; and from an id
+        to the ids of the objects it is translated from.
+        """
+        translations, sources_in_language, sources = {}, {}, {}
+        for (source, target, source_language, target_language,
+             source_deleted, target_deleted) in cls._translation_links(ids):
+            if source in ids and target_language == language.id and \
+               not target_deleted:
+                translations.setdefault(source, set()).add(target)
+            if target in ids:
+                sources.setdefault(target, set()).add(source)
+                if source_language == language.id and not source_deleted:
+                    sources_in_language.setdefault(target, set()).add(source)
+        for id, linked in sources_in_language.items():
+            translations.setdefault(id, linked)
+        return translations, sources
+
+    @classmethod
+    def _translation_ids(cls, ids, language):
+        """
+        Return a dict from the ids to the id of the one object in the
+        language that translates each, for the ids that have one.
+
+        The translations of an object and its sources in the language come
+        first, then those of the object it is translated from, if it is
+        translated from one only. None, or more than one, gives no entry.
+        Two queries at most, whatever the number of ids.
+        """
+        ids = set(ids)
+        if not ids:
+            return {}
+        found, sources = cls._linked_in(ids, language)
+        source_of = {id: min(sources[id]) for id in ids - set(found)
+                     if len(sources.get(id, ())) == 1}
+        if source_of:
+            found_for_source, _ = cls._linked_in(set(source_of.values()),
+                                                 language)
+            for id, source in source_of.items():
+                if source in found_for_source:
+                    found[id] = found_for_source[source]
+        return {id: min(linked) for id, linked in found.items()
+                if len(linked) == 1}
+
+    @classmethod
+    def translations_of(cls, ids, language):
+        """
+        Return a dict from the ids to the one object in the language that
+        translates each (see _translation_ids), read in three queries at
+        most.
+        """
+        translation_ids = cls._translation_ids(ids, language)
+        objects = cls.objects.in_bulk(set(translation_ids.values()))
+        return {id: objects[translation]
+                for id, translation in translation_ids.items()}
+
+    @classmethod
+    def translated_names_of(cls, ids, language):
+        """
+        Return a dict from the ids to the official name of the one object
+        in the language that translates each (see _translation_ids), read
+        in three queries at most; the copies link the names.
+        """
+        translation_ids = cls._translation_ids(ids, language)
+        if not translation_ids:
+            return {}
+        names = cls._meta.get_field(cls.official_names)
+        official = {
+          getattr(name, names.field.attname): name
+          for name in names.related_model.objects.filter(
+            is_official_name=True, deleted=False,
+            **{names.field.attname + '__in': set(translation_ids.values())})}
+        return {id: official[translation]
+                for id, translation in translation_ids.items()}
 
     def translation_in(self, language):
         """
-        Return the one object in the language that translates this one.
-
-        The translations and the source of this object come first, then
-        the other translations of its source. None when there is no such
-        object or more than one.
+        Return the one object in the language that translates this one, or
+        None (see _translation_ids).
         """
-        found = self.translations_in(language)
-        if not found.exists():
-            source = self.translated_from()
-            if source is None:
-                return None
-            found = source.translations_in(language)
-        found = list(found[:2])
-        if len(found) == 1:
-            return found[0]
-        return None
+        return self.translations_of([self.id], language).get(self.id)

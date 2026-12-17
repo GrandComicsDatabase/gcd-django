@@ -4233,6 +4233,13 @@ def compare_stories_copy(request, story_revision_id, story_id=None,
             kept = frozenset(existing_characters.values_list(
               'character__character_id', 'universe_id'))
             existing_characters = existing_characters.none()
+        if not same_language:
+            # read the translations and what the clones copy at once
+            characters = characters.select_related(
+              'character', 'universe', 'role',
+              'group_universe').prefetch_related('group_name')
+            found = StoryCharacterRevision.translated_names(
+              characters, revision.language)
 
         for character in characters:
             if kept and (character.character.character_id,
@@ -4259,8 +4266,8 @@ def compare_stories_copy(request, story_revision_id, story_id=None,
                       id=new_character.id)
             else:
                 new_character_revision = \
-                  StoryCharacterRevision.copied_translation(character,
-                                                            revision, kept)
+                  StoryCharacterRevision.copied_translation(
+                    character, revision, kept, found)
                 if new_character_revision:
                     existing_characters = existing_characters.exclude(
                       id=new_character_revision.id)
@@ -4281,6 +4288,11 @@ def compare_stories_copy(request, story_revision_id, story_id=None,
             kept = frozenset(existing_groups.values_list(
               'group_name__group_id', 'universe_id'))
             existing_groups = existing_groups.none()
+        if not same_language:
+            groups = groups.select_related('group_name', 'universe')
+            found_groups = Group.translated_names_of(
+              {group.group_name.group_id for group in groups},
+              revision.language)
         for group in groups:
             if kept and (group.group_name.group_id, group.universe_id) in kept:
                 continue
@@ -4300,12 +4312,10 @@ def compare_stories_copy(request, story_revision_id, story_id=None,
                     existing_groups = existing_groups.exclude(
                       id=new_group.id)
             else:
-                language = revision.language
-
-                translation = group.group_name.group.translation_in(language)
+                translation = found_groups.get(group.group_name.group_id)
                 if translation is not None and \
-                   (translation.id, group.universe_id) not in kept:
-                    group.group_name = translation.official_name()
+                   (translation.group_id, group.universe_id) not in kept:
+                    group.group_name = translation
                     new_group = StoryGroupRevision.clone(
                       group, revision.changeset, fork=True,
                       story_revision=revision)

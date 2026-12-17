@@ -52,6 +52,10 @@ class Feature(TranslatedMixin, GcdData):
         ordering = ('sort_name', 'language__name')
         db_table = 'gcd_feature'
 
+    translation_link = 'feature'
+    translation_type_id = 1
+    official_names = 'feature_names'
+
     name = models.CharField(max_length=255, db_index=True)
     sort_name = models.CharField(max_length=255, db_index=True)
     disambiguation = models.CharField(max_length=255, default='',
@@ -104,22 +108,6 @@ class Feature(TranslatedMixin, GcdData):
               to_feature__language=self.language)
             return other_translations.exclude(to_feature=self)
         return None
-
-    def translations_in(self, language):
-        """
-        Return the translations of this feature in the language or, if
-        there are none, the feature in the language it is translated from.
-        """
-        translations = Feature.objects.filter(
-          language=language, deleted=False,
-          from_related_feature__from_feature=self,
-          from_related_feature__relation_type_id=1)
-        if translations.exists():
-            return translations
-        return Feature.objects.filter(
-          language=language, deleted=False,
-          to_related_feature__to_feature=self,
-          to_related_feature__relation_type_id=1)
 
     def get_absolute_url(self):
         return urlresolvers.reverse(

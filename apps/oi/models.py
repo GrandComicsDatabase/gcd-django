@@ -5714,36 +5714,56 @@ class StoryCharacterRevision(Revision):
         self.story_revision = kwargs['story_revision']
 
     @classmethod
-    def copied_translation(cls, character, story_revision, kept=frozenset()):
+    def translated_names(cls, characters, language):
+        """
+        Return the official names in the language of the translations of
+        the characters of the appearances and of their groups, read for all
+        appearances at once; copied_translation takes them as found. The
+        appearances come with their character names and their group names
+        prefetched.
+        """
+        characters = list(characters)
+        return (
+          Character.translated_names_of(
+            {character.character.character_id for character in characters},
+            language),
+          Group.translated_names_of(
+            {name.group_id for character in characters
+             for name in character.group_name.all()}, language))
+
+    @classmethod
+    def copied_translation(cls, character, story_revision, kept=frozenset(),
+                           found=None):
         """
         Given an existing character appearance, create a new revision based
         on it for a new character appearance with the copied character and data
         but a different translation. A translation in kept, a set of pairs
-        of character id and universe id, gets no revision.
+        of character id and universe id, gets no revision. found holds the
+        translated names that translated_names read for all appearances of
+        a copy; without it they are read for this appearance.
         """
-        language = story_revision.language
-        translation = character.character.character.translation_in(language)
-        if translation is not None and \
-           (translation.id, character.universe_id) not in kept:
-            character.character = translation.official_name()
-            new_character = StoryCharacterRevision.clone(
-              character,
-              story_revision.changeset,
-              fork=True,
-              story_revision=story_revision)
-            for group in new_character.group.all():
-                new_character.group.remove(group)
-            if new_character.group_name.exists():
-                for group_name in new_character.group_name.all():
-                    new_character.group_name.remove(group_name)
-                    group = group_name.group.translation_in(language)
-                    if group is not None:
-                        new_character.group_name.add(group.official_name())
-                    else:
-                        new_character.group_universe = None
-                        new_character.save()
-            return new_character
-        return None
+        if found is None:
+            found = cls.translated_names([character], story_revision.language)
+        characters, groups = found
+        translation = characters.get(character.character.character_id)
+        if translation is None or \
+           (translation.character_id, character.universe_id) in kept:
+            return None
+        group_names = [groups.get(name.group_id)
+                       for name in character.group_name.all()]
+        character.character = translation
+        new_character = StoryCharacterRevision.clone(
+          character,
+          story_revision.changeset,
+          fork=True,
+          exclude={'group', 'group_name'},
+          story_revision=story_revision)
+        new_character.group_name.add(*[name for name in group_names
+                                       if name is not None])
+        if None in group_names:
+            new_character.group_universe = None
+            new_character.save()
+        return new_character
 
     def show_character_notes(self):
         from apps.gcd.models.story import character_notes
@@ -6307,7 +6327,8 @@ class StoryRevision(Revision):
                 revision.type = StoryType.objects.get(
                   name='cover reprint (on interior page)')
         credits = story.active_credits
-        if issue_revision.series.language != story.issue.series.language:
+        language = issue_revision.series.language
+        if language != story.issue.series.language:
             if revision.letters:
                 revision.letters = '?'
             revision.title = ''
@@ -6315,18 +6336,22 @@ class StoryRevision(Revision):
             revision.first_line = ''
             credits = credits.exclude(credit_type_id=CREDIT_TYPES['letters'])
             revision.feature_logo.clear()
-            for feature_name in revision.feature_name.all():
-                translation = feature_name.feature.translation_in(
-                  issue_revision.series.language)
-                if translation is not None:
-                    revision.feature_name.add(translation.official_name())
-                revision.feature_name.remove(feature_name)
-            for story_arc in revision.story_arc.all():
-                translation = story_arc.translation_in(
-                  issue_revision.series.language)
-                if translation is not None:
-                    revision.story_arc.add(translation)
-                revision.story_arc.remove(story_arc)
+            # the translations of all features and all story arcs are read
+            # at once, so the queries do not grow with their number
+            feature_names = list(revision.feature_name.all())
+            translations = Feature.translated_names_of(
+              {feature_name.feature_id for feature_name in feature_names},
+              language)
+            revision.feature_name.remove(*feature_names)
+            revision.feature_name.add(
+              *[translations[feature_name.feature_id]
+                for feature_name in feature_names
+                if feature_name.feature_id in translations])
+            story_arcs = list(revision.story_arc.all())
+            translations = StoryArc.translations_of(
+              {story_arc.id for story_arc in story_arcs}, language)
+            revision.story_arc.remove(*story_arcs)
+            revision.story_arc.add(*translations.values())
 
         if not copy_characters:
             revision.characters = ''
@@ -6346,7 +6371,19 @@ class StoryRevision(Revision):
                 same_language = True
             else:
                 same_language = False
-            for character in story.active_characters:
+            appearances = story.active_characters
+            groups = story.active_groups
+            if not same_language:
+                # read the translations and what the clones copy at once
+                appearances = appearances.select_related(
+                  'universe', 'role', 'group_universe').prefetch_related(
+                  'group_name')
+                found = StoryCharacterRevision.translated_names(appearances,
+                                                                language)
+                groups = groups.select_related('group_name', 'universe')
+                found_groups = Group.translated_names_of(
+                  {group.group_name.group_id for group in groups}, language)
+            for character in appearances:
                 if same_language:
                     StoryCharacterRevision.clone(character,
                                                  revision.changeset,
@@ -6354,7 +6391,7 @@ class StoryRevision(Revision):
                                                  story_revision=revision)
                 else:
                     translated = StoryCharacterRevision.copied_translation(
-                      character, revision)
+                      character, revision, found=found)
                     if translated is None:
                         characters.append(character.character.character.name)
                         if character.role:
@@ -6365,17 +6402,16 @@ class StoryRevision(Revision):
                 revision.characters = '; '.join(characters)
                 revision.save()
 
-            for group in story.active_groups:
+            for group in groups:
                 if same_language:
                     StoryGroupRevision.clone(group,
                                              revision.changeset,
                                              fork=True,
                                              story_revision=revision)
                 else:
-                    translation = group.group_name.group.translation_in(
-                      issue_revision.series.language)
+                    translation = found_groups.get(group.group_name.group_id)
                     if translation is not None:
-                        group.group_name = translation.official_name()
+                        group.group_name = translation
                         StoryGroupRevision.clone(
                           group, revision.changeset, fork=True,
                           story_revision=revision)

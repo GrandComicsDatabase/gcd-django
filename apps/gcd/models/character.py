@@ -237,6 +237,10 @@ class Character(CharacterGroupBase):
         ]
         verbose_name_plural = 'Characters'
 
+    translation_link = 'character'
+    translation_type_id = 1
+    official_names = 'character_names'
+
     external_link = models.ManyToManyField(ExternalLink)
 
     def active_names(self):
@@ -310,29 +314,6 @@ class Character(CharacterGroupBase):
         except self.from_related_character.model.DoesNotExist:
             return None
         return relation.from_character
-
-    # what is with translation over character records ?
-    # German . English - French, copying from first to last ?
-    def translations_in(self, language):
-        """
-        Return the translations of this character in the language or, if
-        there are none, the character in the language it is translated
-        from.
-        """
-        relations = self.active_translations()
-        if relations.filter(to_character__language=language).count():
-            return Character.objects.filter(
-              language=language,
-              from_related_character__from_character=self,
-              from_related_character__relation_type_id=1,
-              deleted=False)
-        if relations.filter(from_character__language=language).count():
-            return Character.objects.filter(
-              language=language,
-              to_related_character__to_character=self,
-              to_related_character__relation_type_id=1,
-              deleted=False)
-        return Character.objects.none()
 
     def official_name(self):
         return self.active_names().get(is_official_name=True)
@@ -461,6 +442,10 @@ class Group(CharacterGroupBase):
         ]
         verbose_name_plural = 'Groups'
 
+    translation_link = 'group'
+    translation_type_id = 1
+    official_names = 'group_names'
+
     def active_names(self):
         return self.group_names.exclude(deleted=True)
 
@@ -519,28 +504,6 @@ class Group(CharacterGroupBase):
         universes = set(appearances.values_list('universe',
                                                 flat=True).distinct())
         return Universe.objects.filter(id__in=universes)
-
-    # what is with translation over character records ?
-    # German . English - French, copying from first to last ?
-    def translations_in(self, language):
-        """
-        Return the translations of this group in the language or, if there
-        are none, the group in the language it is translated from.
-        """
-        relations = self.active_translations()
-        if relations.filter(to_group__language=language).count():
-            return Group.objects.filter(
-              language=language,
-              from_related_group__from_group=self,
-              from_related_group__relation_type_id=1,
-              deleted=False)
-        if relations.filter(from_group__language=language).count():
-            return Group.objects.filter(
-              language=language,
-              to_related_group__to_group=self,
-              to_related_group__relation_type_id=1,
-              deleted=False)
-        return Group.objects.none()
 
     def translated_from(self):
         try:
