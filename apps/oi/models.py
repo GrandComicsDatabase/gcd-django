@@ -1753,6 +1753,38 @@ class Revision(models.Model):
 
         return revision
 
+    @classmethod
+    def clone_forks(cls, data_objects, changeset, exclude=frozenset(),
+                    **kwargs):
+        """
+        Create the revisions of new data objects based on existing ones, as
+        clone() with fork=True does for one, but with one INSERT for all.
+
+        Used for the credits, characters and groups of a copied sequence
+        (StoryRevision.copied_revision and clone_revision), so that the
+        statements of the copy do not grow with the items. The sources can
+        be data objects or revisions: their field names are the same.
+
+        Only the single value fields not in exclude are copied, by their
+        stored value, so no foreign key is read. Many to many values are
+        copied by the revision type that has them, in its override; keywords
+        and _post_m2m_add are not handled. Returns the new revisions; MySQL
+        does not return their ids.
+        """
+        fields = [field.get_attname() for name, field
+                  in cls._get_single_value_fields().items()
+                  if name not in exclude]
+        revisions = []
+        for data_object in data_objects:
+            revision = cls(changeset=changeset,
+                           **{field: getattr(data_object, field)
+                              for field in fields})
+            revision._pre_initial_save(fork=True, fork_source=data_object,
+                                       exclude=exclude, **kwargs)
+            revisions.append(revision)
+        cls.objects.bulk_create(revisions)
+        return revisions
+
     # ##################################################################
     # Methods for inventorying significant changes to the fields,
     # an handling those changes and the resulting updates to cached
@@ -5714,6 +5746,48 @@ class StoryCharacterRevision(Revision):
         self.story_revision = kwargs['story_revision']
 
     @classmethod
+    def clone_forks(cls, data_objects, changeset, exclude=frozenset(),
+                    group_names=None, **kwargs):
+        """
+        Create the revisions of new appearances with Revision.clone_forks,
+        then link them to the groups and group names of their sources with
+        one INSERT for each, so the copy of a sequence does not grow with
+        its characters. The sources come with group and group_name
+        prefetched. group_names, one list per source, replaces the group
+        names of the sources: the translated names of a copy to another
+        language (StoryRevision.copied_revision).
+        """
+        data_objects = list(data_objects)
+        revisions = super().clone_forks(data_objects, changeset,
+                                        exclude=exclude, **kwargs)
+        no_links = [[] for data_object in data_objects]
+        if group_names is None:
+            group_names = no_links if 'group_name' in exclude else [
+              list(data_object.group_name.all())
+              for data_object in data_objects]
+        groups = no_links if 'group' in exclude else [
+          list(data_object.group.all()) for data_object in data_objects]
+        if not any(group_names) and not any(groups):
+            return revisions
+        # MySQL returns no ids from bulk_create; within one INSERT they rise
+        # in the order of the list, and only this copy writes to its new
+        # story revision
+        ids = list(reversed(kwargs['story_revision']
+                            .story_character_revisions.order_by('-id')
+                            .values_list('id', flat=True)[:len(revisions)]))
+        name_link = cls.group_name.through
+        name_link.objects.bulk_create([
+          name_link(storycharacterrevision_id=revision_id,
+                    groupnamedetail_id=name.id)
+          for revision_id, names in zip(ids, group_names) for name in names])
+        group_link = cls.group.through
+        group_link.objects.bulk_create([
+          group_link(storycharacterrevision_id=revision_id,
+                     group_id=group.id)
+          for revision_id, linked in zip(ids, groups) for group in linked])
+        return revisions
+
+    @classmethod
     def translated_names(cls, characters, language):
         """
         Return the official names in the language of the translations of
@@ -6361,41 +6435,37 @@ class StoryRevision(Revision):
         else:
             exclude = {'is_credited', 'credited_as', 'is_signed', 'signed_as',
                        'signature', 'is_sourced', 'sourced_by', 'credit_name'}
-        for credit in credits:
-            StoryCreditRevision.clone(credit, revision.changeset,
-                                      fork=True, story_revision=revision,
-                                      exclude=exclude)
+        StoryCreditRevision.clone_forks(credits, revision.changeset,
+                                        exclude=exclude,
+                                        story_revision=revision)
         if copy_characters:
-            characters = []
-            if issue_revision.series.language == story.issue.series.language:
-                same_language = True
-            else:
-                same_language = False
             appearances = story.active_characters
             groups = story.active_groups
-            if not same_language:
-                # read the translations and what the clones copy at once
-                appearances = appearances.select_related(
-                  'universe', 'role', 'group_universe').prefetch_related(
-                  'group_name')
-                found = StoryCharacterRevision.translated_names(appearances,
-                                                                language)
-                groups = groups.select_related('group_name', 'universe')
-                found_groups = Group.translated_names_of(
-                  {group.group_name.group_id for group in groups}, language)
+            if language == story.issue.series.language:
+                # one INSERT per kind, whatever the number of items
+                StoryCharacterRevision.clone_forks(
+                  appearances.prefetch_related('group', 'group_name'),
+                  revision.changeset, story_revision=revision)
+                StoryGroupRevision.clone_forks(groups, revision.changeset,
+                                               story_revision=revision)
+                return revision
+            characters = []
+            # read the translations and what the clones copy at once
+            appearances = appearances.select_related(
+              'universe', 'role', 'group_universe').prefetch_related(
+              'group_name')
+            found = StoryCharacterRevision.translated_names(appearances,
+                                                            language)
+            groups = groups.select_related('group_name', 'universe')
+            found_groups = Group.translated_names_of(
+              {group.group_name.group_id for group in groups}, language)
             for character in appearances:
-                if same_language:
-                    StoryCharacterRevision.clone(character,
-                                                 revision.changeset,
-                                                 fork=True,
-                                                 story_revision=revision)
-                else:
-                    translated = StoryCharacterRevision.copied_translation(
-                      character, revision, found=found)
-                    if translated is None:
-                        characters.append(character.character.character.name)
-                        if character.role:
-                            characters[-1] += ' (%s)' % character.role.name
+                translated = StoryCharacterRevision.copied_translation(
+                  character, revision, found=found)
+                if translated is None:
+                    characters.append(character.character.character.name)
+                    if character.role:
+                        characters[-1] += ' (%s)' % character.role.name
             if characters:
                 if revision.characters:
                     characters.append(revision.characters)
@@ -6403,18 +6473,12 @@ class StoryRevision(Revision):
                 revision.save()
 
             for group in groups:
-                if same_language:
-                    StoryGroupRevision.clone(group,
-                                             revision.changeset,
-                                             fork=True,
-                                             story_revision=revision)
-                else:
-                    translation = found_groups.get(group.group_name.group_id)
-                    if translation is not None:
-                        group.group_name = translation
-                        StoryGroupRevision.clone(
-                          group, revision.changeset, fork=True,
-                          story_revision=revision)
+                translation = found_groups.get(group.group_name.group_id)
+                if translation is not None:
+                    group.group_name = translation
+                    StoryGroupRevision.clone(
+                      group, revision.changeset, fork=True,
+                      story_revision=revision)
         return revision
 
     @classmethod
@@ -6440,20 +6504,16 @@ class StoryRevision(Revision):
         else:
             exclude = {'is_credited', 'credited_as', 'is_signed', 'signed_as',
                        'signature', 'is_sourced', 'sourced_by', 'credit_name'}
-        for credit in credits:
-            StoryCreditRevision.clone(credit, changeset,
-                                      fork=True, story_revision=new_revision,
-                                      exclude=exclude)
+        StoryCreditRevision.clone_forks(credits, changeset, exclude=exclude,
+                                        story_revision=new_revision)
         if copy_characters:
-            for character in story_revision.story_character_revisions.filter(
-              deleted=False):
-                StoryCharacterRevision.clone(character, changeset, fork=True,
-                                             story_revision=new_revision)
-
-            for group in story_revision.story_group_revisions.filter(
-              deleted=False):
-                StoryGroupRevision.clone(group, changeset, fork=True,
-                                         story_revision=new_revision)
+            StoryCharacterRevision.clone_forks(
+              story_revision.story_character_revisions.filter(deleted=False)
+                            .prefetch_related('group', 'group_name'),
+              changeset, story_revision=new_revision)
+            StoryGroupRevision.clone_forks(
+              story_revision.story_group_revisions.filter(deleted=False),
+              changeset, story_revision=new_revision)
         else:
             new_revision.characters = ''
             new_revision.save()
