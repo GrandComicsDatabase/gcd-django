@@ -1257,8 +1257,12 @@ class SeriesDetailsIssueTable(PublisherIssueTable):
         return show_isbn(value)
 
     def render_issue(self, record):
+        """
+        The issue number and the variant name of the Issue column, as a
+        link to the issue; escaped, as absolute_url marks the link safe.
+        """
         from apps.gcd.templatetags.display import absolute_url
-        return absolute_url(record, descriptor=self.value_issue(record))
+        return absolute_url(record, descriptor=esc(self.value_issue(record)))
 
     def value_issue(self, record):
         number = "%s" % record.number
