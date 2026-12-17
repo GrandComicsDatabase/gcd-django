@@ -257,3 +257,25 @@ def test_named_links_and_missing_records_keep_their_text(records):
     assert html.count('No corresponding GCD object found: issue with id %d'
                       % missing) == 2
     assert 'Not a recognized GCD object: nothing' in html
+
+
+@pytest.mark.parametrize('extension, text', [
+    ('GCDFieldExtension', 'See [gcd_link_issue](%d).'),
+    ('GCDFieldLinkNameExtension', 'See [gcd_link_name_issue](%d){First}.'),
+])
+def test_each_link_extension_works_without_the_other(records, settings,
+                                                     extension, text):
+    """Either link extension alone still links the record.
+
+    The extensions come from MARKDOWNX_MARKDOWN_EXTENSIONS one by one, so
+    each must read the records of its links by itself.
+    """
+    issue = records('issue', 1)[0]
+    settings.MARKDOWNX_MARKDOWN_EXTENSIONS = [
+        'apps.gcd.markdown_extension:%s' % extension]
+
+    html, _ = _queries(text % issue.id)
+
+    name = 'First' if 'LinkName' in extension else issue.full_name()
+    assert ('<a href="%s" rel="noopener noreferrer">%s</a>'
+            % (issue.get_absolute_url(), escape(name))) in html
