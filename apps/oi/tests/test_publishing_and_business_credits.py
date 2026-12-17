@@ -30,7 +30,8 @@ from apps.oi.forms.issue import IssueCreditRevisionForm
 from apps.oi.forms.story import StoryCreditRevisionForm
 from apps.oi.models import (CTYPES, Changeset, IssueCreditRevision,
                             IssueRevision, _get_revision_lock)
-from apps.oi.views import _add_form_data, _add_formset_data
+from apps.oi.views import (_add_form_data, _add_formset_data,
+                           validate_changeset_revisions)
 from apps.stddata.models import Date, Script
 
 # The id that the migration of the tiers gives the new credit type, the
@@ -402,3 +403,100 @@ def test_compare_reads_the_issue_credits_in_one_query(
     assert count == 1
     assert revision.changed['publishing_and_business'] is True
     assert revision.changed['editing'] is True
+
+    # the read made for submit holds the credits of previous(); a compare
+    # with another revision reads its own
+    revision = IssueRevision.objects.get(id=any_added_variant_rev.id)
+    IssueRevision.read_credits_for_compare([revision])
+    revision.compare_changes(compare_revision=any_added_issue_rev)
+
+    assert revision.changed['publishing_and_business'] is True
+
+
+def _issues_with_an_editing_credit(any_indexer, issue_add_values, editing,
+                                   number):
+    """
+    Add and approve the number of issues in a series of the fixture, one
+    changeset each as on the site, each issue with an editing credit.
+    """
+    issues = []
+    for count in range(number):
+        changeset = Changeset.objects.create(
+          change_type=CTYPES['issue_add'], indexer=any_indexer,
+          state=states.OPEN)
+        values = dict(issue_add_values, number='%d' % (100 + count))
+        values.pop('indicia_printer', None)
+        values.pop('brand_emblem', None)
+        revision = IssueRevision.objects.create(changeset=changeset,
+                                                **values)
+        revision.commit_to_display()
+        # the credit comes through a revision, as on the site, so that a
+        # later change can clone it
+        _credit_revision(revision, 'Editor %d' % count, editing,
+                         'editor').commit_to_display()
+        changeset.state = states.APPROVED
+        changeset.save()
+        issues.append(revision.issue)
+    return issues
+
+
+def _submit_credit_queries(any_indexer, issues):
+    """
+    Clone the issues in a bulk change with a new Editing text, run the
+    check of submit on it and return the revisions it found changed and
+    the number of queries that read the issue credit revisions.
+    """
+    changeset = Changeset.objects.create(
+      change_type=CTYPES['issue_bulk'], indexer=any_indexer,
+      state=states.OPEN)
+    for issue in issues:
+        revision = IssueRevision.clone(issue, changeset)
+        revision.editing = 'Some Editor'
+        revision.save()
+        # the bulk change carries the credits of the issue, as its view
+        # clones them
+        for credit in issue.active_credits:
+            IssueCreditRevision.clone(credit, changeset,
+                                      issue_revision=revision)
+    changed = []
+
+    def form_checks(revision, request):
+        """The form checks are not the subject here: note the revision."""
+        changed.append(revision)
+        return []
+
+    with mock.patch('apps.oi.views.validate_revision_for_transition',
+                    form_checks), \
+         CaptureQueriesContext(connection) as queries:
+        validate_changeset_revisions(changeset, None)
+    return changed, len(
+      [query for query in queries.captured_queries
+       if 'oi_issue_credit_revision' in query['sql']])
+
+
+@pytest.mark.django_db
+def test_submit_reads_the_issue_credits_once(
+      any_indexer, issue_add_values, credit_types):
+    """
+    Speed: every request within 1 s on production, the queries of a
+    request few and constant in the items. The check on submit reads the
+    issue credits in one query, with 1 and with 10 issue revisions of a
+    bulk change whose Editing text changed.
+    """
+    editing = credit_types[0]
+    # 11 issues: one for the change of 1 issue, 10 for the change of 10
+    issues = _issues_with_an_editing_credit(any_indexer, issue_add_values,
+                                            editing, 11)
+
+    counts = {}
+    for number, some_issues in ((1, issues[:1]), (10, issues[1:])):
+        revisions, counts[number] = _submit_credit_queries(any_indexer,
+                                                           some_issues)
+        assert len(revisions) == number
+        assert IssueCreditRevision.objects.filter(
+          issue_revision__in=revisions).count() == number
+        for revision in revisions:
+            assert revision.changed['editing'] is True
+            assert revision.changed['publishing_and_business'] is False
+
+    assert counts == {1: 1, 10: 1}
