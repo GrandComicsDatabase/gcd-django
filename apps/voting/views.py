@@ -5,7 +5,7 @@ from py3votecore.schulze_method import SchulzeMethod
 from py3votecore.condorcet import CondorcetHelper
 
 from django.conf import settings
-from django.db.models import Q
+from django.db.models import Prefetch, Q
 import django.urls as urlresolvers
 from django.core.mail import send_mail
 from django.http import HttpResponseRedirect
@@ -291,12 +291,19 @@ def topic(request, id):
     # Note that if this was a secret ballot, this will be an empty
     # queryset.  That is OK, the UI won't look at it in that case.
     # But this is why "voted" is not just a check for at least one vote here.
-    votes = topic.options.filter(votes__voter=request.user)
+    # The voter's own votes of all the options, read in one query: the
+    # show_rank filter takes from them the ranks of the table of the
+    # current vote and of the form.
+    own_votes = Prefetch('votes',
+                         queryset=Vote.objects.filter(voter=request.user))
+    votes = topic.options.filter(votes__voter=request.user) \
+                         .prefetch_related(own_votes)
 
     return render(request, 'voting/topic.html',
                   {'topic': topic,
                    'voted': topic.has_vote_from(request.user),
                    'votes': votes,
+                   'options': topic.options.prefetch_related(own_votes),
                    'closed': topic.deadline < timezone.now() or
                       topic.result_calculated,
                    'settings': settings})
@@ -313,6 +320,7 @@ def vote(request):
     voter = None
     option_params = request.POST.getlist('option')
     ranks = {}
+    new_votes = []
     if not option_params:
         # ranked_choice, collect all ranks
         values = list(request.POST)
@@ -402,8 +410,9 @@ def vote(request):
                 rank = max(v for v in ranks.values() if v is not None) + 1
         else:
             rank = None
-        vote = Vote(option=option, voter=voter, rank=rank)
-        vote.save()
+        new_votes.append(Vote(option=option, voter=voter, rank=rank))
+    # One insert for all the options of the vote.
+    Vote.objects.bulk_create(new_votes)
 
     if topic.agenda.secret_ballot:
         # We email the salt and the vote string to the voter, and store

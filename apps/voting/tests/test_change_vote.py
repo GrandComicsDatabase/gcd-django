@@ -179,6 +179,34 @@ def test_ballot_page_shows_the_current_ranks(client):
 
 
 @pytest.mark.django_db
+def test_ballot_page_shows_only_the_own_vote(client):
+    """
+    The form of a member shows the member's own choice and ranks, not
+    those of another member who voted on the same ballot.
+    """
+    topic = _ballot()
+    ranked = _ballot(ranked=True)
+    other = _voter('other')
+    Vote.objects.create(option=topic.options.get(name='For'), voter=other)
+    for name, rank in (('For', 1), ('Against', 2)):
+        Vote.objects.create(option=ranked.options.get(name=name),
+                            voter=other, rank=rank)
+    client.force_login(_voter())
+    _vote(client, topic, 'Against')
+    _rank(client, ranked, {'For': 2, 'Against': 1})
+
+    page = client.get(topic.get_absolute_url()).content.decode()
+    ranked_page = client.get(ranked.get_absolute_url()).content.decode()
+
+    assert re.findall(CHECKED, page) == \
+        [str(topic.options.get(name='Against').id)]
+    for name, rank in (('For', 2), ('Against', 1)):
+        field = r'name="option_%d"\s+value="(\d+)"' % (
+          ranked.options.get(name=name).id)
+        assert re.findall(field, ranked_page) == [str(rank)]
+
+
+@pytest.mark.django_db
 def test_ballot_page_before_a_vote_and_on_a_secret_ballot(client):
     """
     Before a vote the form has the Vote button and nothing checked;

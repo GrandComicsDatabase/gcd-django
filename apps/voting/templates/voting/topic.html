@@ -156,7 +156,7 @@ Total number of voters: {{ topic.num_voters }}
     </ul>
   </p>
       {% endif %}
-      {% for option in topic.options.all %}
+      {% for option in options %}
         {% if max_votes %}
           {% if max_votes <= topic.vote_type.max_winners %}
   <div>
