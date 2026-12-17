@@ -374,3 +374,27 @@ def test_empty_ticked_row_alone_is_refused(client, adder, any_language,
     assert response.status_code == 200
     assert MESSAGE in response.content.decode().replace('&#x27;', "'")
     assert not name_model.objects.exists()
+
+
+NAMES_FORMSETS = ('character_names_formset', 'group_names_formset',
+                  'feature_names_formset', 'creator_names_formset')
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('page, name_model, fields', ADD_PAGES)
+def test_ticked_empty_added_row_is_refused(client, adder, any_language,
+                                           page, name_model, fields):
+    """A row added with 'Add Another', its box ticked and no name typed,
+    is refused, as on beta: only the first row of a new record is left
+    out when it is empty, so the added row asks for its name."""
+    response = client.get(reverse(page))
+    data = typed_values(rendered_form(response), any_language, **fields)
+    add_another(data, names_prefix(response), is_official_name='on')
+
+    response = client.post(reverse(page), data)
+
+    assert response.status_code == 200
+    assert not name_model.objects.exists()
+    formset = [response.context[key] for key in NAMES_FORMSETS
+               if key in response.context][0]
+    assert 'name' in formset.forms[1].errors
