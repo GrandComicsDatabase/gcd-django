@@ -997,8 +997,8 @@ def test_indicia_scan_rows_show_no_fields(client, history):
     assert _changed_fields(content)[1:] == ['']
 
 
-def test_cover_change_with_a_sequence_and_no_issue_shows_nothing(client,
-                                                                history):
+def test_cover_change_with_a_sequence_and_no_issue_shows_nothing(
+  client, history):
     """
     A change of a cover scan with a cover sequence revision and no issue
     revision, as flip_artwork_flag can make, shows no changed sequence on
