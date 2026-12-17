@@ -9,14 +9,13 @@ Copy Cover Sequence for a variant), Reorder Issue Sequences, Edit Issue
 & Sequence Reprint Links, Add Reprint and Migrate All Credits. Above
 the table stay only the heading and the compare links.
 
-Sources: the user's prompt, point 8 ("Sotto la tabella, in
+Sources: the user's request, point 8 ("Sotto la tabella, in
 quest'ordine: + Quick Add Sequence ... Add Sequence & Edit ... Sulla
 stessa fascia, a destra: Copy Sequences, Reorder Issue Sequences, Edit
-Issue & Sequence Reprint Links, Add Reprint"); the drawing,
-mockup-changeset.html lines 118-134; the architect's decision 8(b)
-("Migrate All Credits resta in fondo alla stessa fascia"); the final
-decision on the order of the buttons, points 1 (the variant notice goes
-down with the band) and 4.1 (Copy sends the number).
+Issue & Sequence Reprint Links, Add Reprint"); the design of the page:
+Migrate All Credits stays at the end of the same band ("Migrate All
+Credits resta in fondo alla stessa fascia"), the variant notice goes
+down with the band, and Copy sends the number.
 """
 
 from html.parser import HTMLParser
@@ -250,9 +249,9 @@ def _totals(tree):
 def test_band_comes_after_the_totals_and_before_the_import(workbench):
     """Every button of the band is under the totals, above the import.
 
-    Prompt, point 8: "Sotto la tabella"; drawing lines 118-134: the band
-    follows the totals bar; the plan puts it before the import part and
-    the Move to Series form.
+    Request, point 8: "Sotto la tabella"; the design of the page: the
+    band follows the totals bar and comes before the import part and the
+    Move to Series form.
     """
     changeset, issue, user = workbench
     assert issue.can_add_reprints()
@@ -278,7 +277,7 @@ def test_band_comes_after_the_totals_and_before_the_import(workbench):
 def test_nothing_of_the_band_above_the_table(workbench):
     """Above the table: no Quick Add, no add_story form, no Copy.
 
-    Prompt, point 8: the buttons that add sequences are "Sotto la
+    Request, point 8: the buttons that add sequences are "Sotto la
     tabella".
     """
     changeset, issue, user = workbench
@@ -295,7 +294,7 @@ def test_nothing_of_the_band_above_the_table(workbench):
 def test_add_buttons_have_their_new_names(workbench):
     """The empty row button and the full form button, by their names.
 
-    Prompt, point 8: "+ Quick Add Sequence" adds an empty row on the
+    Request, point 8: "+ Quick Add Sequence" adds an empty row on the
     page, "Add Sequence & Edit" opens the full form (view add_story).
     """
     changeset, issue, user = workbench
@@ -310,11 +309,11 @@ def test_add_buttons_have_their_new_names(workbench):
 
 
 def test_band_keeps_the_order_of_the_sources(workbench):
-    """Each button once, in the order of the prompt, Migrate last.
+    """Each button once, in the order of the request, Migrate last.
 
-    Prompt, point 8: Quick Add, Add Sequence & Edit, then on the right
+    Request, point 8: Quick Add, Add Sequence & Edit, then on the right
     Copy Sequences, Reorder Issue Sequences, Edit Issue & Sequence
-    Reprint Links, Add Reprint; architect's decision 8(b): Migrate All
+    Reprint Links, Add Reprint; the design of the page: Migrate All
     Credits at the end of the same band.
     """
     changeset, issue, user = workbench
@@ -330,9 +329,8 @@ def test_band_keeps_the_order_of_the_sources(workbench):
 def test_copy_sends_the_number_of_the_add_story_form(workbench):
     """Copy belongs to the form of add_story, which holds the number.
 
-    Final decision on the order of the buttons, 4.1: Copy sends the
-    number (same form), as on beta, where Copy is a button of the form
-    with added_sequence_number.
+    The design of the buttons: Copy sends the number (same form), as on
+    beta, where Copy is a button of the form with added_sequence_number.
     """
     changeset, issue, user = workbench
     tree = _Tree(_page(changeset, user))
@@ -351,10 +349,10 @@ def test_variant_notice_comes_right_before_the_band(
         reference_types, any_added_variant_rev, any_indexer):
     """For a variant the notice moves down with the band, just above it.
 
-    Final decision on the order of the buttons, point 1: the notice "A
-    cover sequence can be added ..." goes down with the band; the
-    classic page on beta offers Copy Cover Sequence to a variant with
-    other artwork (variant_cover_status 3) and no sequence.
+    The design of the buttons: the notice "A cover sequence can be added
+    ..." goes down with the band; the classic page on beta offers Copy
+    Cover Sequence to a variant with other artwork (variant_cover_status
+    3) and no sequence.
     """
     variant = any_added_variant_rev
     variant.variant_cover_status = 3
@@ -383,9 +381,9 @@ def test_copy_cover_sends_the_number_of_the_add_story_form(
         reference_types, any_added_variant_rev, any_indexer):
     """Copy Cover Sequence belongs to the form of add_story, as Copy.
 
-    Final decision on the order of the buttons, 4.1: Copy sends the
-    number (same form); on beta both Copy Sequences and Copy Cover
-    Sequence are buttons of the form with added_sequence_number.
+    The design of the buttons: Copy sends the number (same form); on
+    beta both Copy Sequences and Copy Cover Sequence are buttons of the
+    form with added_sequence_number.
     """
     variant = any_added_variant_rev
     variant.variant_cover_status = 3
@@ -405,9 +403,9 @@ def test_copy_cover_sends_the_number_of_the_add_story_form(
 def test_no_variant_notice_for_a_plain_issue(workbench):
     """The notice about cover sequences is shown for a variant only.
 
-    Final decision on the order of the buttons, point 1: the notice
-    goes down with the band; on beta it is inside {% if
-    issue_revision.variant_of %}, so a plain issue never shows it.
+    The design of the buttons: the notice goes down with the band; on
+    beta it is inside {% if issue_revision.variant_of %}, so a plain
+    issue never shows it.
     """
     changeset, issue, user = workbench
     assert not issue.variant_of

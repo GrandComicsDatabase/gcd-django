@@ -58,7 +58,7 @@ def test_row_to_delete_shows_no_number(two_rows_with_number_4):
     """The row to delete has an empty number field, the active one 4.
 
     Wiki Sequence_Number, line 14: "An integer, unique to every
-    story/item in the issue"; review of the buttons, S756 1(e): the
+    story/item in the issue"; a check of the page found that the
     sequence to delete showed 4 next to the active sequence 4.
     """
     changeset, active, deleted, user = two_rows_with_number_4
@@ -73,9 +73,10 @@ def test_number_field_of_row_to_delete_stays_off(two_rows_with_number_4):
     """The number field of a row to delete stays disabled (a guard).
 
     OI_Tutorial, line 167: "Mark To Delete: This button allows you to
-    delete any sequences that existed before you reserved the issue";
-    a row marked so is not moved (maintainer, D3: deleted rows are
-    filtered out), so its number field takes no typing.
+    delete any sequences that existed before you reserved the issue"; a
+    row marked so is not moved (the maintainer's rule: deleted rows are
+    filtered out, #1147 r4751096882), so its number field takes no
+    typing.
     """
     changeset, active, deleted, user = two_rows_with_number_4
     tree = _Tree(_page(changeset, user))
@@ -182,12 +183,12 @@ console.log(JSON.stringify(body.children.map(
 def _number_fields(typed=None):
     """The number fields on the page of four sequences, one to delete.
 
-    The rows as on the page of S756 1(e) after a move and Save: 10
+    The rows as on the page of that check after a move and Save: 10
     numbered 0, "Notte" (11) marked to delete and numbered 1, 12
-    numbered 1 like it, 13 numbered 2. typed: {'row': id, 'value':
-    text} typed in the number field of that row, or None for the page
-    just loaded. Returns [id, value of its number field] for each row
-    in its order on the page.
+    numbered 1 like it, 13 numbered 2. typed: {'row': id, 'value': text}
+    typed in the number field of that row, or None for the page just
+    loaded. Returns [id, value of its number field] for each row in its
+    order on the page.
     """
     def row(row_id, sequence, deleted=False):
         return {'id': row_id, 'sequence': sequence, 'type': 19,
@@ -211,11 +212,10 @@ def test_script_leaves_the_number_of_a_row_to_delete_empty():
     """The script numbers the active rows and skips the row to delete.
 
     Wiki Sequence_Number, line 14: "An integer, unique to every
-    story/item in the issue"; plan of the piece: calculate already
-    skips the rows marked to delete and does not write their number.
-    The page as loaded and after 0 is typed on the last row (13 moves
-    first): the row to delete keeps its field empty, the others are
-    numbered from 0.
+    story/item in the issue"; the design: calculate already skips the
+    rows marked to delete and does not write their number. The page as
+    loaded and after 0 is typed on the last row (13 moves first): the
+    row to delete keeps its field empty, the others are numbered from 0.
     """
     assert dict(_number_fields()) == {
         10: '0', 11: '', 12: '1', 13: '2'}

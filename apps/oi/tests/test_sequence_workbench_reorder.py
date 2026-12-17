@@ -97,8 +97,9 @@ def test_decimals_and_negatives_as_on_the_classic_page(index, typed,
                                                        order):
     """A decimal or a negative places the row as the classic page does.
 
-    User's prompt, point 1: "1.5 va tra 1 e 2, -1 va prima di 0. Accetta
-    sia il punto sia la virgola", then "tutto viene rinumerato da 0".
+    User's request, point 1: "1.5 va tra 1 e 2, -1 va prima di 0.
+    Accetta sia il punto sia la virgola", then "tutto viene rinumerato
+    da 0".
     """
     assert _run('placeSequence', index, typed) == _numbered(order)
 
@@ -120,7 +121,7 @@ def test_whole_number_moves_the_row_to_that_number(index, typed, order):
     """A whole number moves the row up or down to that number.
 
     The editors cite a sequence by its number ("Sequence 17 - ...",
-    point 1 of the user's prompt): after the move the row has the
+    point 1 of the user's request): after the move the row has the
     number typed, and all rows are numbered again from 0.
     """
     assert _run('placeSequence', index, typed) == _numbered(order)
@@ -166,7 +167,7 @@ def test_rows_are_numbered_again_from_zero():
     (4, 1, [100, 101, 102, 103, 105, 104]),
 ])
 def test_up_and_down_buttons_move_the_row_by_one(index, step, order):
-    """Up and down move a row by one whole place (point 2 of the prompt).
+    """Up and down move a row by one whole place (point 2 of the request).
 
     The maintainer on #782: "would think integer increases are more
     useful".
@@ -324,9 +325,9 @@ def _first_cell(page, story):
 def test_row_shows_its_number_in_a_field(workbench):
     """The number is a small field with a name, shown at every width.
 
-    Point 1 of the prompt: "Il numero resta visibile su ogni riga a tutte
-    le larghezze ... Al posto dello <span data-sequence> metti un piccolo
-    campo numerico."
+    Point 1 of the request: "Il numero resta visibile su ogni riga a
+    tutte le larghezze ... Al posto dello <span data-sequence> metti un
+    piccolo campo numerico."
     """
     changeset, issue, story, user = workbench
     number = str(story.sequence_number)
@@ -348,7 +349,7 @@ def test_row_shows_its_number_in_a_field(workbench):
 def test_row_has_up_and_down_buttons(workbench):
     """Up and down buttons next to the number, shown at every width.
 
-    Point 2 of the prompt: "due pulsanti su/giu' (U+25B2 U+25BC) sempre
+    Point 2 of the request: "due pulsanti su/giu' (U+25B2 U+25BC) sempre
     visibili, a ogni larghezza"; each needs a name for screen readers.
     """
     changeset, issue, story, user = workbench
@@ -367,8 +368,8 @@ def test_row_has_up_and_down_buttons(workbench):
 def test_drag_handle_shows_only_its_icon(workbench):
     """The handle stays for dragging, without the word "Drag".
 
-    Point 2 of the prompt: "la maniglia diventa la sola icona
-    U+22EE U+22EE senza la parola 'Drag'".
+    Point 2 of the request: "la maniglia diventa la sola icona U+22EE
+    U+22EE senza la parola 'Drag'".
     """
     changeset, issue, story, user = workbench
     tree, cell = _first_cell(_page(changeset, user), story)
@@ -384,7 +385,7 @@ def test_drag_handle_shows_only_its_icon(workbench):
 def test_reorder_button_follows_the_condition_of_before(workbench):
     """The button to the classic reorder page, under its old condition.
 
-    Point 2 of the prompt: "Rimetti inoltre il pulsante 'Reorder Issue
+    Point 2 of the request: "Rimetti inoltre il pulsante 'Reorder Issue
     Sequences' ... (issue_revision.source and
     issue_revision.story_set.count > 1)".
     """
@@ -489,9 +490,9 @@ def _issue_rows(ids, deleted=()):
 def test_deleted_rows_keep_their_places():
     """A row marked to delete stays where it is when the others move.
 
-    The base move() never moves a deleted row; maintainer (D3): deleted
-    rows are filtered out. Rows a, b (deleted), c, d with the others
-    placed as d, a, c give d, b, a, c.
+    The base move() never moves a deleted row; the maintainer's rule:
+    deleted rows are filtered out (#1147 r4751096882). Rows a, b
+    (deleted), c, d with the others placed as d, a, c give d, b, a, c.
     """
     rows = _issue_rows([1, 2, 3, 4], deleted={2})
     placed = [rows[3], rows[0], rows[2]]
@@ -530,7 +531,7 @@ def test_decimal_past_the_last_number_goes_last(index, typed, order):
     Keeps the classic page's rule for decimals at the end of the list:
     wiki Sequence_Number, "a sequence number of 0.5 will insert the next
     sequence in between existing Sequence 0 and Sequence 1", so 5.5
-    comes after sequence 5; user's prompt, point 1, "Devono valere i
+    comes after sequence 5; user's request, point 1, "Devono valere i
     decimali ... come nella pagina classica".
     """
     assert _run('placeSequence', index, typed) == _numbered(order)
@@ -551,9 +552,9 @@ def test_up_button_moves_up_and_down_button_moves_down(workbench):
 
     Keeps the up button (U+25B2) moving a row up by one place and the
     down button (U+25BC) moving it down: the step each renders is given
-    to the real stepSequence. User's prompt, point 2, "due pulsanti
-    su/giu'"; the maintainer on #782: "would think integer increases
-    are more useful".
+    to the real stepSequence. User's request, point 2, "due pulsanti
+    su/giu'"; the maintainer on #782: "would think integer increases are
+    more useful".
     """
     changeset, issue, story, user = workbench
     tree, cell = _first_cell(_page(changeset, user), story)
@@ -576,7 +577,7 @@ def test_number_field_is_the_one_the_script_reads(workbench):
     Keeps the field that the script reads and writes back: the change
     handler and calculate() of sequence_workbench.js find the number of
     a row by data-sequence, and calculate() stops on a row without it.
-    User's prompt, point 1: "Al posto dello <span data-sequence> metti
+    User's request, point 1: "Al posto dello <span data-sequence> metti
     un piccolo campo numerico."
     """
     changeset, issue, story, user = workbench
@@ -591,11 +592,11 @@ def test_number_field_is_the_one_the_script_reads(workbench):
 def test_number_field_opens_the_decimal_keypad(workbench):
     """On touch screens the number field opens the decimal keypad.
 
-    Keeps the approved keypad: architect's decision, point 1(b), "con
-    tastiera numerica; niente freccette su/giu' del browser" (a text
-    field), and decimals as on the classic page (prompt, point 1), so
-    the keypad has the decimal point; the review decision keeps
-    inputmode decimal ("it changes the approved 'tastiera numerica'").
+    Keeps the approved keypad: the design, "con tastiera numerica;
+    niente freccette su/giu' del browser" (a text field), and decimals
+    as on the classic page (request, point 1), so the keypad has the
+    decimal point; inputmode decimal stays ("it changes the approved
+    'tastiera numerica'").
     """
     changeset, issue, story, user = workbench
     tree, cell = _first_cell(_page(changeset, user), story)
@@ -626,12 +627,11 @@ def _only(found, name):
 def test_number_comes_before_the_up_and_down_buttons(workbench):
     """In the row: handle, number, up, down, then Edit.
 
-    The drawing, mockup-changeset.html lines 187-190: the handle, the
-    sequence number field, Move up, Move down, in this order in the
-    first cell; lines 192-193: Edit in the cell after. User's prompt,
-    point 2: "Accanto al numero aggiungi due pulsanti su/giu'"; point
-    6: Edit and the menu "restano all'inizio della riga". Only the
-    order among them is checked.
+    The design of the page: the handle, the sequence number field, Move
+    up, Move down, in this order in the first cell; Edit in the cell
+    after. User's request, point 2: "Accanto al numero aggiungi due
+    pulsanti su/giu'"; point 6: Edit and the menu "restano all'inizio
+    della riga". Only the order among them is checked.
     """
     changeset, issue, story, user = workbench
     tree, cell = _first_cell(_page(changeset, user), story)
@@ -670,12 +670,12 @@ def test_number_comes_before_the_up_and_down_buttons(workbench):
 def test_reorder_button_sits_between_copy_and_reprint_links(workbench):
     """Copy, Reorder, the reprint links, Add Reprint, in this order.
 
-    User's prompt, point 8: "Copy Sequences, Reorder Issue Sequences,
-    Edit Issue & Sequence Reprint Links, Add Reprint"; the drawing,
-    mockup-changeset.html lines 130-133; the classic page on beta,
-    templates/oi/edit/issue_changeset.html: Copy, then Reorder, then
-    the reprint links. Only the order among them is checked, not
-    whether the buttons are above or below the table.
+    User's request, point 8: "Copy Sequences, Reorder Issue Sequences,
+    Edit Issue & Sequence Reprint Links, Add Reprint"; the design of the
+    page; the classic page on beta,
+    templates/oi/edit/issue_changeset.html: Copy, then Reorder, then the
+    reprint links. Only the order among them is checked, not whether the
+    buttons are above or below the table.
     """
     changeset, issue, story, user = workbench
     StoryRevision.clone_revision(story, changeset, issue)
@@ -719,10 +719,10 @@ def _shown_text(toggle):
 def test_menu_button_shows_the_mark_and_keeps_its_name(workbench):
     """The menu button shows U+22EF, its name for screen readers stays.
 
-    User's prompt, point 6: "il menu e' un pulsante" U+22EF "che si apre
-    al click o al tap"; the drawing, line 194. The review of the
-    buttons, point 1(a): the mark lets the first cell fit on one line,
-    and the label "Sequence actions" stays for screen readers.
+    User's request, point 6: "il menu e' un pulsante" U+22EF "che si
+    apre al click o al tap"; the design of the page. The mark lets the
+    first cell fit on one line, and the label "Sequence actions" stays
+    for screen readers.
     """
     changeset, issue, story, user = workbench
     for field in ('script', 'pencils', 'inks', 'colors', 'letters',
@@ -743,7 +743,7 @@ def test_menu_button_keeps_the_mark_of_credits_to_migrate(workbench):
 
     The "M" says that the row has credits in text to migrate, and the
     name for screen readers says it too; the mark U+22EF of point 6 of
-    the user's prompt only takes the place of the word "Actions".
+    the user's request only takes the place of the word "Actions".
     """
     changeset, issue, story, user = workbench
     story.script = 'Some Writer'
@@ -762,10 +762,10 @@ def test_menu_button_keeps_the_mark_of_credits_to_migrate(workbench):
 def test_menu_button_title_names_the_menu(workbench):
     """The hint of the menu button names the menu, not "Actions".
 
-    The review of the buttons, section 4 point 2: in the title "open
-    Actions" becomes "open the menu", because the button no longer
-    shows the word "Actions". The part "Credits to migrate \u2014 " is
-    the one of the base template, sequence_row.html line 12.
+    The design of the buttons: in the title "open Actions" becomes "open
+    the menu", because the button no longer shows the word "Actions".
+    The part "Credits to migrate \u2014 " is the one of the base
+    template, sequence_row.html line 12.
     """
     changeset, issue, story, user = workbench
     story.script = 'Some Writer'

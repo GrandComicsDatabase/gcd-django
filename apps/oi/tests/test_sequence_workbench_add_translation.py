@@ -11,15 +11,12 @@ order shown, and then sends the place minus one half, in a hidden
 field; the field shown has no name. + Quick Add Sequence refuses text
 and an empty field with the server's own messages.
 
-Sources: the user's prompt, point 8 ("Vale per entrambi i pulsanti")
-and lines 28, 34 and 100; decisione-O1-O2-v2.md, section 2 and its
-tests 1 to 7; decisione-finale.md, section 4.1, as amended by the
-final plan of the round, sections 1 and 3 (giro/piano-finale.md: the
-add form leaves only after a save, also with nothing pending, and
-both buttons send the place minus 0.5: -0.5 with no rows, -1 at place
-0); the wiki page Sequence_Number (decimals, negatives); the S760
-cover rule (a number below 0 goes before the cover, and the cover
-keeps its type).
+Sources: the user's request, point 8 ("Vale per entrambi i pulsanti");
+the design of the At Number field and of the add form (the add form
+leaves only after a save, also with nothing pending, and both buttons
+send the place minus 0.5: -0.5 with no rows, -1 at place 0); the wiki
+page Sequence_Number (decimals, negatives); the cover rule (a number
+below 0 goes before the cover, and the cover keeps its type).
 
 The layouts of the issue, (type, saved number) of each sequence:
 G, comic stories at 0, 1, 2 and 5 (gaps); D, 0 to 3 and a row at 4
@@ -335,9 +332,9 @@ def _undone(run, *args):
 def test_add_form_saves_before_it_leaves(issue_change, button):
     """The add form saves the list first, also with nothing pending.
 
-    Final plan, section 1: Add Sequence & Edit and Copy Sequences leave
-    only after a save of the list through the page's flush, also when
-    nothing is pending; the save sends the rows in the order shown.
+    The design: Add Sequence & Edit and Copy Sequences leave only after
+    a save of the list through the page's flush, also when nothing is
+    pending; the save sends the rows in the order shown.
     """
     ids = _lay_out(issue_change, G)
     page = _rendered_page(issue_change.changeset, issue_change.user)
@@ -361,9 +358,9 @@ def test_add_form_saves_before_it_leaves(issue_change, button):
 def test_add_form_stays_when_the_save_fails(issue_change, button):
     """A failed save keeps the add form on the page, with its error.
 
-    Final plan, section 1 and 4: the form leaves only after a
-    successful save; on a failed save it stays, and the page's error
-    line shows the server's text.
+    The design: the form leaves only after a successful save; on a
+    failed save it stays, and the page's error line shows the server's
+    text.
     """
     _lay_out(issue_change, G)
     page = _rendered_page(issue_change.changeset, issue_change.user)
@@ -379,11 +376,11 @@ def test_add_form_stays_when_the_save_fails(issue_change, button):
 def test_add_form_sends_the_place_minus_half(issue_change):
     """Both buttons send the place shown minus one half.
 
-    Final plan, sections 1 and 3 (R3): on G (saved 0, 1, 2, 5; four
-    rows, so the default is 4), the hidden added_sequence_number of the
-    form that leaves: "3" 2.5; default 3.5; "9" 3.5 (after the last
-    row); "2" 1.5; "1.5" 1.5; "2.5" 2.5; "1,5" 1.5 (comma as point);
-    "0" -1 and "-1" -1 (place 0). The server reads 2.5 as 3.
+    The design: on G (saved 0, 1, 2, 5; four rows, so the default is 4),
+    the hidden added_sequence_number of the form that leaves: "3" 2.5;
+    default 3.5; "9" 3.5 (after the last row); "2" 1.5; "1.5" 1.5; "2.5"
+    2.5; "1,5" 1.5 (comma as point); "0" -1 and "-1" -1 (place 0). The
+    server reads 2.5 as 3.
     """
     _lay_out(issue_change, G)
     page = _rendered_page(issue_change.changeset, issue_change.user)
@@ -404,9 +401,9 @@ def test_add_form_with_a_row_marked_to_delete_is_not_refused(
         issue_change, layout):
     """A row marked to delete does not block the default number.
 
-    Final plan, section 3 (R5): on D and on M the default gives 3.5
-    for both buttons, and add_story with it opens the full form (Add
-    Sequence & Edit) or the page that picks the story (Copy).
+    The design: on D and on M the default gives 3.5 for both buttons,
+    and add_story with it opens the full form (Add Sequence & Edit) or
+    the page that picks the story (Copy).
     """
     _lay_out(issue_change, layout)
     page = _rendered_page(issue_change.changeset, issue_change.user)
@@ -442,8 +439,8 @@ def no_rows(reference_types, any_added_issue, any_editing_changeset,  # noqa
 def test_add_form_on_an_issue_without_rows(no_rows):
     """On an issue without sequences, "0" sends -0.5.
 
-    Final plan, sections 1 and 3 (R6): with no active rows the value
-    sent is -0.5, for both buttons.
+    The design: with no active rows the value sent is -0.5, for both
+    buttons.
     """
     changeset, user = no_rows
     page = _rendered_page(changeset, user)
@@ -460,10 +457,9 @@ def test_number_field_has_no_name_and_a_hidden_field_carries_it(
         issue_change, layout, number):
     """The field shown has no name; a hidden field holds the number.
 
-    decisione-O1-O2-v2.md, section 2 (Modulo) and test 7: the visible
-    field without name, one hidden added_sequence_number in the add
-    form, with the next number of the issue: 5 on D (the row marked to
-    delete holds 4), 6 on G.
+    The design of the form: the visible field without name, one hidden
+    added_sequence_number in the add form, with the next number of the
+    issue: 5 on D (the row marked to delete holds 4), 6 on G.
     """
     _lay_out(issue_change, layout)
     tree = _Tree(_rendered_page(issue_change.changeset, issue_change.user))
@@ -485,9 +481,9 @@ def test_quick_add_refuses_text_and_empty(four_sequences,  # noqa: F811
                                           typed, text):
     """+ Quick Add Sequence refuses text and an empty number.
 
-    Final plan, section 3 (R8): "abc" and "" post nothing to the add
-    address, and the error line shows the server's text for the same
-    value (copied from apps/oi/views.py).
+    The design: "abc" and "" post nothing to the add address, and the
+    error line shows the server's text for the same value (copied from
+    apps/oi/views.py).
     """
     changeset, issue, user, ids = four_sequences
     page = _rendered_page(changeset, user)
@@ -507,12 +503,12 @@ def test_quick_add_refuses_text_and_empty(four_sequences,  # noqa: F811
 def test_one_meaning_for_both_routes(issue_change):
     """Every route puts the new row at the same place for one number.
 
-    Final plan, section 3 (R9); prompt point 8 ("Vale per entrambi i
-    pulsanti"); S760 cover rule. On P (cover 0, stories 1 to 5), Add
-    Sequence & Edit, Copy Selected, a single Copy and + Quick Add
-    Sequence: "3" and "3.0" place 3; "1" place 1; "0", "-1" and "-0.5"
-    place 0, before the cover, which keeps its type; "1.5" and "1,5"
-    place 2; "9" the last place, 6.
+    The design; request point 8 ("Vale per entrambi i pulsanti"); the
+    cover rule (a number below 0 goes before the cover). On P (cover 0,
+    stories 1 to 5), Add Sequence & Edit, Copy Selected, a single Copy
+    and + Quick Add Sequence: "3" and "3.0" place 3; "1" place 1; "0",
+    "-1" and "-0.5" place 0, before the cover, which keeps its type;
+    "1.5" and "1,5" place 2; "9" the last place, 6.
     """
     ids = _lay_out(issue_change, P)
     page = _rendered_page(issue_change.changeset, issue_change.user)
@@ -539,9 +535,9 @@ def test_one_meaning_for_both_routes(issue_change):
 def test_copy_places_at_the_place_on_an_issue_with_gaps(issue_change):
     """Both Copy routes place by the place shown, also with gaps.
 
-    Final plan, sections 1 and 3 (R10): on G (saved 0, 1, 2, 5), Copy
-    Selected and a single Copy: "3" place 3; the default the last
-    place, 4; "1.5" place 2; the numbers end as 0 to 4.
+    The design: on G (saved 0, 1, 2, 5), Copy Selected and a single
+    Copy: "3" place 3; the default the last place, 4; "1.5" place 2; the
+    numbers end as 0 to 4.
     """
     _lay_out(issue_change, G)
     page = _rendered_page(issue_change.changeset, issue_change.user)
@@ -566,9 +562,9 @@ def test_duplicate_ignores_the_number_typed_in_at_number(
         four_sequences):  # noqa: F811
     """Duplicate puts the copy where the server says, not at At Number.
 
-    Final plan, section 3 (G1, M18): rows 0 to 3, "1.5" typed in At
-    Number, Duplicate on row 1; the server gives the copy the number 4,
-    so the order is r0, r1, r2, r3, copy.
+    The design: rows 0 to 3, "1.5" typed in At Number, Duplicate on row
+    1; the server gives the copy the number 4, so the order is r0, r1,
+    r2, r3, copy.
     """
     changeset, issue, user, ids = four_sequences
     page = _rendered_page(changeset, user)
@@ -594,9 +590,8 @@ def test_duplicate_ignores_the_number_typed_in_at_number(
 def test_hand_written_used_number_still_refused(issue_change):
     """add_story still refuses a whole number already in use.
 
-    decisione-O1-O2-v2.md, test 5; final plan, section 3 (G2): a GET of
-    add_story with "2" on G, as a hand-written address, shows the
-    server's message.
+    The design: a GET of add_story with "2" on G, as a hand-written
+    address, shows the server's message.
     """
     _lay_out(issue_change, G)
     url = reverse('add_story', kwargs={
@@ -613,8 +608,7 @@ def test_add_story_decimal_is_not_refused_with_a_deleted_number(
         issue_change):
     """A decimal before a number held by a deleted row opens the form.
 
-    Final plan, section 3 (G3): on D, a GET of add_story with 3.5 opens
-    the full form.
+    The design: on D, a GET of add_story with 3.5 opens the full form.
     """
     _lay_out(issue_change, D)
     url = reverse('add_story', kwargs={
@@ -633,9 +627,8 @@ def test_copy_cover_on_a_variant_reaches_sequence_zero(
         client):
     """Copy Cover Sequence on a variant asks for sequence 0.
 
-    decisione-O1-O2-v2.md, verification 5; final plan, section 3 (G4):
-    on a variant with other cover artwork and no sequences, the form
-    leaves with a value add_story turns into sequence 0.
+    The design: on a variant with other cover artwork and no sequences,
+    the form leaves with a value add_story turns into sequence 0.
     """
     variant = any_added_variant_rev
     variant.variant_cover_status = 3
@@ -660,9 +653,9 @@ def test_copy_cover_on_a_variant_reaches_sequence_zero(
 def test_save_without_changes_writes_nothing(issue_change):
     """A save with nothing changed since the last one writes no row.
 
-    Final plan, sections 1 and 3 (G5): the add form saves also with
-    nothing pending; after a first save on G, the page's save of the
-    same list changes no StoryRevision.
+    The design: the add form saves also with nothing pending; after a
+    first save on G, the page's save of the same list changes no
+    StoryRevision.
     """
     changeset = issue_change.changeset
     ids = _lay_out(issue_change, G)
@@ -684,13 +677,13 @@ def test_add_form_counts_only_the_rows_not_marked_to_delete(
         issue_change, layout):
     """A typed number is a place among the rows not marked to delete.
 
-    Final plan, sections 1, 3 (R3, R5) and 4: the place p is that of a
-    new row among the active rows of the issue, sent as p - 0.5;
-    maintainer rule D3 (deleted rows filtered out). On D and on M four
-    rows are active, shown at 0 to 3: "3" 2.5; "2.5" 2.5; "1.5" 1.5;
-    "9" 3.5 (after the last active row), for both buttons. On M, Add
-    Sequence & Edit with "2.5" puts the new row between the rows shown
-    at 2 and 3, at place 3 of the active rows.
+    The design: the place p is that of a new row among the active rows
+    of the issue, sent as p - 0.5; the maintainer's rule: deleted rows
+    are filtered out (#1147 r4751096882). On D and on M four rows are
+    active, shown at 0 to 3: "3" 2.5; "2.5" 2.5; "1.5" 1.5; "9" 3.5
+    (after the last active row), for both buttons. On M, Add Sequence &
+    Edit with "2.5" puts the new row between the rows shown at 2 and 3,
+    at place 3 of the active rows.
     """
     _lay_out(issue_change, layout)
     page = _rendered_page(issue_change.changeset, issue_change.user)
@@ -747,10 +740,10 @@ def two_issues(issue_change):
 def test_add_form_reads_the_rows_of_its_own_issue(two_issues):
     """Each add form counts the rows of its own issue, not another's.
 
-    Final plan, section 4: p is the place of a new row appended to the
-    active rows of the form's issue. In a change of two issues the
-    default of each form: 3.5 on the first (four rows), 1.5 on the
-    second (two rows); "9" the same, after the last row of each.
+    The design: p is the place of a new row appended to the active rows
+    of the form's issue. In a change of two issues the default of each
+    form: 3.5 on the first (four rows), 1.5 on the second (two rows);
+    "9" the same, after the last row of each.
     """
     change, second = two_issues
     page = _rendered_page(change.changeset, change.user)
@@ -788,9 +781,9 @@ def test_add_form_reads_the_rows_of_its_own_issue(two_issues):
 def test_add_form_sends_text_as_typed(issue_change, typed, texts):
     """Text or nothing in At Number goes to add_story as typed.
 
-    Final plan, section 4: text that is not a number, or none, goes as
-    typed, so that add_story answers with its own message for that
-    value (texts copied from apps/oi/views.py, add_story and
+    The design: text that is not a number, or none, goes as typed, so
+    that add_story answers with its own message for that value (texts
+    copied from apps/oi/views.py, add_story and
     _get_initial_add_story_data), for both buttons.
     """
     _lay_out(issue_change, G)
@@ -809,11 +802,11 @@ def test_add_form_sends_text_as_typed(issue_change, typed, texts):
 def test_page_reads_the_next_number_once_per_add_form(two_issues):
     """The page asks each issue for its next number once.
 
-    Final plan, section 4: next_sequence_number is read once around
-    the add form (each call costs about two queries), so the queries
-    of the page stay few and constant; speed rule D7 (every request
-    within 1 s on production). In a change of two issues, one call for
-    each issue.
+    The design: next_sequence_number is read once around the add form
+    (each call costs about two queries), so the queries of the page stay
+    few and constant; the speed rule (every request within 1 s on
+    production, the queries of a request few and constant in the items).
+    In a change of two issues, one call for each issue.
     """
     change, second = two_issues
     real = IssueRevision.next_sequence_number

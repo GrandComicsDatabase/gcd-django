@@ -8,17 +8,16 @@ the number of the new sequence and the sentence "(1.5 will go between
 number and follows the sequences until the user types a number; both
 add buttons put the new sequence at the number typed.
 
-Sources: the user's prompt, point 8 ("il campo 'at number' con il testo
+Sources: the user's request, point 8 ("il campo 'at number' con il testo
 '(1.5 will go between 1 & 2; -1 will go before 0)', precompilato con
 next_sequence_number. Vale per entrambi i pulsanti: oggi e' un campo
-nascosto, deve tornare visibile"); the final decision on the order of
-the buttons, section 4 point 1 (label "At Number" by rule T5, field
-name="added_sequence_number" with data-next-sequence,
-inputmode="decimal", class w-16, the sentence in text-gray-600 with no
-text size class by rule T3; the number follows the sequences only
-until the user has typed it; Quick Add moves the added row with
-placeSequence); the wiki page Sequence_Number for decimals and
-negatives.
+nascosto, deve tornare visibile"); the design of the buttons (label "At
+Number" in title case, field name="added_sequence_number" with
+data-next-sequence, inputmode="decimal", class w-16, the sentence in
+text-gray-600 with no text size class, so that sizes stay as on the
+site; the number follows the sequences only until the user has typed it;
+Quick Add moves the added row with placeSequence); the wiki page
+Sequence_Number for decimals and negatives.
 """
 
 import json
@@ -46,7 +45,7 @@ SENTENCE = '(1.5 will go between 1 & 2; -1 will go before 0)'
 FIELD_NAME = 'added_sequence_number'
 # the visible field of the number of the new sequence
 NUMBER_FIELD = '[data-next-sequence]'
-# the font size classes of Tailwind, which rule T3 forbids
+# the font size classes of Tailwind; sizes stay as on the site
 TEXT_SIZE = re.compile(r'^text-(xs|sm|base|lg|[2-9]?xl)$')
 
 SEQUENCE_WORKBENCH_JS = Path(settings.STATICFILES_DIRS[0], 'js',
@@ -109,9 +108,9 @@ def _label(tree):
 def test_number_field_is_shown_with_the_next_number(workbench):  # noqa: F811
     """The number of the new sequence is a visible field, prefilled.
 
-    Prompt, point 8: "precompilato con next_sequence_number ... oggi e'
-    un campo nascosto, deve tornare visibile"; final decision 4.1: the
-    field is name="added_sequence_number" with data-next-sequence.
+    Request, point 8: "precompilato con next_sequence_number ... oggi e'
+    un campo nascosto, deve tornare visibile"; the design: the field is
+    name="added_sequence_number" with data-next-sequence.
     """
     changeset, issue, user = workbench
     tree = _Tree(_page(changeset, user))
@@ -126,8 +125,8 @@ def test_number_field_is_shown_with_the_next_number(workbench):  # noqa: F811
 def test_number_field_opens_the_decimal_keypad(workbench):  # noqa: F811
     """The field takes decimals on phones and has the width w-16.
 
-    Final decision 4.1: inputmode="decimal", class w-16; the wiki page
-    Sequence_Number and the sentence of the prompt use decimals (1.5).
+    The design: inputmode="decimal", class w-16; the wiki page
+    Sequence_Number and the sentence of the request use decimals (1.5).
     """
     changeset, issue, user = workbench
     tree = _Tree(_page(changeset, user))
@@ -140,9 +139,9 @@ def test_number_field_opens_the_decimal_keypad(workbench):  # noqa: F811
 def test_number_field_has_the_label_at_number(workbench):  # noqa: F811
     """A label "At Number", in title case, names the field.
 
-    Prompt, point 8: the field "at number"; final decision 4.1: label
-    "At Number" (rule T5, labels in title case). The label is tied to
-    the field, by its for attribute or by holding it.
+    Request, point 8: the field "at number"; the design: label "At
+    Number" (labels in title case). The label is tied to the field, by
+    its for attribute or by holding it.
     """
     changeset, issue, user = workbench
     tree = _Tree(_page(changeset, user))
@@ -157,11 +156,11 @@ def test_number_field_has_the_label_at_number(workbench):  # noqa: F811
 
 def test_sentence_of_the_field_in_gray_without_text_size(
         workbench):  # noqa: F811
-    """The sentence of the prompt, word for word, in text-gray-600.
+    """The sentence of the request, word for word, in text-gray-600.
 
-    Prompt, point 8: the text "(1.5 will go between 1 & 2; -1 will go
-    before 0)"; final decision 4.1: the sentence in text-gray-600, with
-    no class of text size (rule T3: sizes stay as on the site).
+    Request, point 8: the text "(1.5 will go between 1 & 2; -1 will go
+    before 0)"; the design: the sentence in text-gray-600, with no class
+    of text size (sizes stay as on the site).
     """
     changeset, issue, user = workbench
     tree = _Tree(_page(changeset, user))
@@ -176,7 +175,7 @@ def test_field_follows_the_add_buttons_and_comes_before_copy(
         workbench):  # noqa: F811
     """Quick Add, Add Sequence & Edit, At Number, field, sentence, Copy.
 
-    Prompt, point 8: "Sotto la tabella, in quest'ordine: + Quick Add
+    Request, point 8: "Sotto la tabella, in quest'ordine: + Quick Add
     Sequence ... Add Sequence & Edit ... il campo 'at number' con il
     testo"; then, on the right of the same band, Copy Sequences.
     """
@@ -304,11 +303,11 @@ def test_quick_add_puts_the_new_row_at_the_number_typed(four_sequences,
                                                         typed, place):
     """+ Quick Add Sequence puts the new row at the number typed.
 
-    Prompt, point 8: the field "Vale per entrambi i pulsanti", with the
-    sentence "(1.5 will go between 1 & 2; -1 will go before 0)"; final
-    decision 4.1: Quick Add moves the added row with placeSequence, so
-    1.5 puts the new row between 1 and 2; wiki Sequence_Number for
-    decimals and negatives. Then the rows are numbered again from 0.
+    Request, point 8: the field "Vale per entrambi i pulsanti", with the
+    sentence "(1.5 will go between 1 & 2; -1 will go before 0)"; the
+    design: Quick Add moves the added row with placeSequence, so 1.5
+    puts the new row between 1 and 2; wiki Sequence_Number for decimals
+    and negatives. Then the rows are numbered again from 0.
     """
     changeset, issue, user, ids = four_sequences
     page = _rendered_page(changeset, user)
@@ -328,11 +327,11 @@ def test_quick_add_puts_the_new_row_at_the_number_typed(four_sequences,
 def test_number_typed_is_not_rewritten_by_the_page(four_sequences):
     """The field follows the sequences only until a number is typed.
 
-    Final decision 4.1: "il numero si aggiorna solo finche' l'utente
-    non l'ha scritto"; plan of the field, test 9: a value typed in the
-    field does not change after calculate(). Moving a row runs
-    calculate(): untouched, the field shows the next number (4 after
-    four rows); typed, it keeps what was typed.
+    The design: "il numero si aggiorna solo finche' l'utente non l'ha
+    scritto"; so a value typed in the field does not change after
+    calculate(). Moving a row runs calculate(): untouched, the field
+    shows the next number (4 after four rows); typed, it keeps what was
+    typed.
     """
     changeset, issue, user, ids = four_sequences
     page = _rendered_page(changeset, user)
