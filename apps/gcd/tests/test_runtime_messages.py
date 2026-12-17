@@ -158,6 +158,10 @@ def test_front_page_statistics_by_count(catalogs, client, settings,
     compile_catalog(language,
                     fill_plural(catalogs[language], 'issue', forms),
                     settings, tmp_path)
+    # The page must show only the row of this test: the apps/oi conftest
+    # commits statistics rows once a session, and a reused test database
+    # keeps them.
+    CountStats.objects.all().delete()
     stat = CountStats.objects.create(name='issues', count=0)
 
     shown = {}
