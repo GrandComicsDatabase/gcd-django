@@ -125,7 +125,8 @@ from apps.oi.models import IssueRevision, SeriesRevision, PublisherRevision, \
                            Changeset, SeriesBondRevision, CreatorRevision, \
                            FeatureRevision, CharacterRevision, GroupRevision, \
                            RevisionLock, CTYPES
-from apps.select.views import KeywordUsedFilter, filter_series, \
+from apps.select.views import KeywordUsedFilter, CreditTypeFilter, \
+                              filter_series, \
                               filter_issues, filter_covers, filter_sequences, \
                               FilterForLanguage, \
                               process_story_type_filter_from_request, \
@@ -2742,11 +2743,12 @@ def _creator_runs(issues, credits):
             for key, run in groupby(issues, key=creators)]
 
 
-def series_runs(request, series_id, credit_type):
+def series_runs(request, series_id):
     """
-    Display the runs of the writers or of the pencillers, as credit_type
-    says, of the main story, the longest comic story, of the issues of a
-    series, 100 runs per page.
+    Display the runs of the creators of one credit type on the main story,
+    the longest comic story, of the issues of a series, 100 runs per page.
+    The credit type is chosen on the page, script by default, from the
+    five credit types of the series Creator List (CreditTypeFilter).
     """
     series = get_gcd_object(Series, series_id)
     # only the fields of the link and the number of an issue
@@ -2755,26 +2757,34 @@ def series_runs(request, series_id, credit_type):
                   .only('number', 'title', 'volume', 'volume_not_printed',
                         'display_volume_with_number', 'series_id')
                   .annotate(longest_story_id=_longest_comic_story()))
-    story_credits = StoryCredit.objects.filter(
-      story_id__in=[issue.longest_story_id for issue in issues],
-      credit_type_id=CREDIT_TYPES[credit_type], deleted=False).order_by(
+    filter = CreditTypeFilter(request.GET, queryset=StoryCredit.objects
+                              .filter(story_id__in=[issue.longest_story_id
+                                                    for issue in issues],
+                                      deleted=False))
+    # another value would show the credits of every type
+    if not filter.form.is_valid():
+        raise Http404
+    story_credits = filter.qs.order_by(
       'creator__creator__sort_name', 'creator__creator_id').values_list(
       'story_id', 'creator__creator_id', 'creator__creator__gcd_official_name')
     credits = {}
     for story, creator, name in story_credits:
         credits.setdefault(story, {})[creator] = name
     runs = _creator_runs(issues, credits)
+    credit_name = dict(filter.form.fields['credit_type'].choices)[
+      int(filter.form.cleaned_data['credit_type'])]
     context = {
         'item_name': 'run',
         'plural_suffix': 's',
         'heading': mark_safe('of the %s credits on the main stories of %s'
-                             % (credit_type,
+                             % (credit_name.lower(),
                                 series.full_name_with_link(publisher=True))),
         'result_disclaimer': 'A run is a sequence of issues with the same '
                              'creators on the longest comic story; variants '
                              'are left out.' + MIGRATE_DISCLAIMER,
+        'filter': filter,
     }
-    table = SeriesRunsTable(runs, credit_name=credit_type.capitalize(),
+    table = SeriesRunsTable(runs, credit_name=credit_name,
                             template_name=TW_SORT_TABLE_TEMPLATE)
     return generic_sortable_list(request, runs, table,
                                  'gcd/search/tw_list_sortable.html', context)
