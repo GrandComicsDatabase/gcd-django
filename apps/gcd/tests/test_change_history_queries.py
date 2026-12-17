@@ -10,19 +10,23 @@ import re
 
 import pytest
 from django.contrib.auth import get_user_model
+from django.contrib.auth.models import Permission
+from django.contrib.contenttypes.models import ContentType
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
 from apps.gcd.models import Character, CharacterNameDetail, \
-                            CharacterRole, Creator, CreatorNameDetail, \
-                            CreditType, Group, GroupNameDetail, Issue, \
+                            CharacterRole, Cover, Creator, \
+                            CreatorNameDetail, CreditType, Group, \
+                            GroupNameDetail, Image, ImageType, Issue, \
                             Publisher, Reprint, Series, Story, StoryType, \
                             Universe
 from apps.gcd.models.story import CREDIT_TYPES
 from apps.indexer.models import Indexer
 from apps.oi import states
-from apps.oi.models import CTYPES, Changeset, CreatorRevision, \
+from apps.oi.models import CTYPES, Changeset, CoverRevision, \
+                           CreatorRevision, ImageRevision, \
                            IssueCreditRevision, IssueRevision, \
                            ReprintRevision, SeriesRevision, \
                            StoryCharacterRevision, StoryCreditRevision, \
@@ -809,3 +813,214 @@ def test_creator_queries_do_not_grow_with_the_changes(client,
     content, forty = _creator_page(client, creator)
     assert len(_changed_fields(content)) == 41
     assert (five, forty) == (one, one)
+
+
+@pytest.mark.parametrize('prefetched', [False, True])
+def test_moved_reprint_link_marks_the_target_issue_it_left(
+  history, other_issue, prefetched):
+    """
+    A reprint revision whose previous revision linked a sequence of the
+    issue as its target marks the issue as changed once the change is
+    approved.
+    """
+    issue, stories, _, _ = history
+    other, other_story = other_issue
+    third = Issue.objects.create(
+        series=issue.series, number='3', sort_code=3, key_date='1950-03-00')
+    previous = ReprintRevision.objects.create(
+      changeset=_approved_change(*history[2:]), origin=other_story,
+      origin_issue=other, target=stories[0], target_issue=issue)
+    change = _reprint_change(history, previous_revision=previous,
+                             origin=other_story, origin_issue=other,
+                             target_issue=third)
+    assert _marked(change, issue, prefetched) == (
+      True, [False, False, False])
+
+
+@pytest.mark.parametrize('prefetched', [False, True])
+def test_changed_reprint_link_marks_the_target_it_linked(
+  history, other_issue, prefetched):
+    """
+    A reprint revision of an existing reprint link into the issue that now
+    links another issue marks the sequence that the link went to, or the
+    issue for a link to the issue itself.
+    """
+    issue, stories, _, _ = history
+    other, other_story = other_issue
+    third = Issue.objects.create(
+        series=issue.series, number='3', sort_code=3, key_date='1950-03-00')
+    to_sequence = Reprint.objects.create(
+      origin=other_story, origin_issue=other, target=stories[2],
+      target_issue=issue)
+    to_issue = Reprint.objects.create(
+      origin=other_story, origin_issue=other, target_issue=issue)
+    change = _reprint_change(history, reprint=to_sequence,
+                             origin=other_story, origin_issue=other,
+                             target_issue=third)
+    assert _marked(change, issue, prefetched) == (
+      False, [False, False, True])
+    ReprintRevision.objects.filter(changeset=change).update(
+      reprint=to_issue)
+    assert _marked(change, issue, prefetched) == (
+      True, [False, False, False])
+
+
+def test_series_move_of_an_issue_shows_the_series(client, history):
+    """
+    A change that moves the issue to another series shows Series; a
+    later change that keeps the series does not.
+    """
+    issue, _, indexer, approver = history
+    other = Series.objects.create(
+        name='Other History Series', sort_name='Other History Series',
+        publisher=issue.series.publisher, country=issue.series.country,
+        language=issue.series.language, year_began=1950,
+        is_comics_publication=True)
+    change = _approved_change(indexer, approver)
+    revision = IssueRevision.clone(issue, change)
+    revision.series = other
+    revision.committed = True
+    revision.save()
+    Issue.objects.filter(id=issue.id).update(series=other)
+    issue.refresh_from_db()
+    change = _approved_change(indexer, approver)
+    revision = IssueRevision.clone(issue, change)
+    revision.notes = 'Issue note'
+    revision.committed = True
+    revision.save()
+    content, _ = _history_page(client, issue)
+    # the newest change first
+    assert _changed_fields(content)[:2] == ['Notes', 'Series']
+
+
+def test_change_of_two_issues_shows_each_issue_its_fields(client, history,
+                                                          other_issue):
+    """
+    A change with a revision of the issue and of a second issue, as a
+    move of sequences between two issues makes, shows on the change
+    history page of each issue the fields of that issue.
+    """
+    issue, _, indexer, approver = history
+    other = other_issue[0]
+    added = _approved_change(indexer, approver)
+    revision = IssueRevision.clone(other, added, fork=True)
+    revision.issue = other
+    revision.committed = True
+    revision.save()
+    change = Changeset.objects.create(
+        indexer=indexer, approver=approver, state=states.APPROVED,
+        change_type=CTYPES['two_issues'])
+    revision = IssueRevision.clone(issue, change)
+    revision.notes = 'Issue note'
+    revision.committed = True
+    revision.save()
+    revision = IssueRevision.clone(other, change)
+    revision.page_count = 36
+    revision.committed = True
+    revision.save()
+    content, _ = _history_page(client, issue)
+    assert _changed_fields(content)[0] == 'Notes'
+    content, _ = _history_page(client, other)
+    assert _changed_fields(content) == ['Page Count', 'Issue added']
+
+
+def _bulk_change(credited_history, credit):
+    """
+    Return an approved bulk change of the notes of the issue of
+    credited_history, with an added editing credit of the issue when
+    credit is true.
+    """
+    history, rows, _ = credited_history
+    issue, _, indexer, approver = history
+    change = Changeset.objects.create(
+      indexer=indexer, approver=approver, state=states.APPROVED,
+      change_type=CTYPES['issue_bulk'])
+    revision = IssueRevision.clone(issue, change)
+    revision.notes = 'Bulk note %d' % change.id
+    revision.committed = True
+    revision.save()
+    if credit:
+        IssueCreditRevision.objects.create(
+          changeset=change, issue_revision=revision, creator=rows[0],
+          credit_type=_credit_type('editing'), credit_name='')
+    return change
+
+
+def test_bulk_change_with_a_credit_shows_the_credit(client,
+                                                    credited_history):
+    """
+    A bulk change that adds an editing credit shows Editing with the
+    notes; a bulk change with no credit shows the notes only, though the
+    issue had an editing credit that the bulk revision does not list.
+    """
+    _bulk_change(credited_history, False)
+    _bulk_change(credited_history, True)
+    content, _ = _history_page(client, credited_history[0][0])
+    # the newest change first
+    assert _changed_fields(content)[:2] == ['Editing, Notes', 'Notes']
+
+
+@pytest.mark.parametrize('credit', [False, True])
+def test_bulk_change_read_alone_compares_its_credits(credited_history,
+                                                     credit):
+    """
+    An issue revision of a bulk change read alone, as the compare page of
+    the change reads it, shows the editing credit as changed only when
+    the change has a credit revision.
+    """
+    change = _bulk_change(credited_history, credit)
+    revision = IssueRevision.objects.get(changeset=change)
+    revision.compare_changes()
+    assert (revision.changed['editing'], revision.changed['notes']) == (
+      credit, True)
+
+
+def test_indicia_scan_rows_show_no_fields(client, history):
+    """
+    The change history page of an issue with an indicia scan lists the
+    approved change of the scan with no changed fields, as for any scan.
+    """
+    issue, _, indexer, approver = history
+    content_type = ContentType.objects.get_for_model(issue)
+    scan_type = ImageType.objects.get(name='IndiciaScan')
+    image = Image.objects.create(
+      content_type=content_type, object_id=issue.id, type=scan_type)
+    change = Changeset.objects.create(
+      indexer=indexer, approver=approver, state=states.APPROVED,
+      change_type=CTYPES['image'])
+    ImageRevision.objects.create(
+      changeset=change, image=image, content_type=content_type,
+      object_id=issue.id, type=scan_type, committed=True)
+    content, _ = _history_page(client, issue)
+    assert 'Change History For Indicia Scan' in content
+    # the change that added the issue, then the change of the scan
+    assert _changed_fields(content)[1:] == ['']
+
+
+def test_cover_change_with_a_sequence_and_no_issue_shows_nothing(client,
+                                                                history):
+    """
+    A change of a cover scan with a cover sequence revision and no issue
+    revision, as flip_artwork_flag can make, shows no changed sequence on
+    the change history page of the cover: sequences show only for a
+    change of an issue.
+    """
+    issue, _, indexer, approver = history
+    member = _user('history_member', 'Member', indexer.indexer.country)
+    member.user_permissions.add(Permission.objects.get(
+      codename='can_vote', content_type__app_label='indexer'))
+    client.force_login(member)
+    cover = Cover.objects.create(issue=issue)
+    change = Changeset.objects.create(
+      indexer=indexer, approver=approver, state=states.APPROVED,
+      change_type=CTYPES['cover'])
+    CoverRevision.objects.create(changeset=change, cover=cover, issue=issue,
+                                 committed=True)
+    StoryRevision.objects.create(
+      changeset=change, type=StoryType.objects.get(name='cover'),
+      pencils='?', inks='?', colors='?', sequence_number=0, page_count=1)
+    url = reverse('change_history',
+                  kwargs={'model_name': 'cover', 'id': cover.id})
+    response = client.get(url)
+    assert response.status_code == 200
+    assert _changed_fields(response.content.decode()) == ['']
