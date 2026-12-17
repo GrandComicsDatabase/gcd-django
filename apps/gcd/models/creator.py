@@ -1,6 +1,7 @@
 import calendar
 import django.urls as urlresolvers
 from django.db import models
+from django.contrib.contenttypes.prefetch import GenericPrefetch
 from django.db.models import Prefetch
 from django.contrib.contenttypes.models import ContentType
 from django.contrib.contenttypes.fields import GenericRelation
@@ -560,9 +561,18 @@ class Creator(GcdData):
                    .order_by('creator__sort_name')
 
     def active_awards(self):
-        return self.awards.exclude(deleted=True)
+        """
+        Return the awards of the creator, for the creator page, which
+        shows each with its award.
+        """
+        return self.awards.exclude(deleted=True).select_related('award')
 
     def active_awards_for_issues(self):
+        """
+        Return the awards of the issues with a story the creator worked
+        on, for the creator page, which shows each with its award and its
+        issue, named with its series.
+        """
         from .issue import Issue
         issues = Issue.objects.filter(story__credits__creator__creator=self,
                                       story__type_id__in=[10, 19, 20, 21, 27],
@@ -570,17 +580,32 @@ class Creator(GcdData):
         content_type = ContentType.objects.get(model='Issue')
         awards = ReceivedAward.objects.filter(content_type=content_type,
                                               object_id__in=issues,
-                                              deleted=False)
+                                              deleted=False)\
+                                      .select_related('award')\
+                                      .prefetch_related(GenericPrefetch(
+                                        'recipient',
+                                        [Issue.objects.select_related(
+                                          'series')]))
         return awards
 
     def active_awards_for_stories(self):
+        """
+        Return the awards of the stories the creator worked on, for the
+        creator page, which shows each with its award and its story,
+        named with its type and features.
+        """
         from .story import Story
         stories = Story.objects.filter(credits__creator__creator=self,
                                        awards__isnull=False).distinct()
         content_type = ContentType.objects.get(model='Story')
         awards = ReceivedAward.objects.filter(content_type=content_type,
                                               object_id__in=stories,
-                                              deleted=False)
+                                              deleted=False)\
+                                      .select_related('award')\
+                                      .prefetch_related(GenericPrefetch(
+                                        'recipient',
+                                        [Story.objects.select_related('type')
+                                         .prefetch_related('feature_name')]))
         return awards
 
     def active_degrees(self):
