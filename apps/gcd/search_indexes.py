@@ -453,7 +453,7 @@ class PublisherIndex(ObjectIndex, indexes.SearchIndex, indexes.Indexable):
     name = indexes.CharField(model_attr="name")
     facet_model_name = indexes.CharField(faceted=True)
 
-    sort_name = indexes.CharField(model_attr='name', indexed=False)
+    sort_name = indexes.CharField(model_attr="sort_name", indexed=False)
     year = indexes.IntegerField()
     country = indexes.CharField(model_attr='country__name', faceted=True,
                                 indexed=False)

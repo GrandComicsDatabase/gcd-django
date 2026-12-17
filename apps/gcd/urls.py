@@ -315,6 +315,9 @@ urlpatterns = [
       name='series_creator_names'),
     path('series/<int:series_id>/characters/',
       gcd_views.details.series_characters, name='series_characters'),
+    path('series/<int:series_id>/reprints_in_language/',
+      gcd_views.details.series_reprints_in_language,
+      name='series_reprints_in_language'),
     path('series/<int:series_id>/issues_to_migrate/',
       gcd_views.details.series_issues_to_migrate,
       name='series_migrate'),
@@ -426,6 +429,9 @@ urlpatterns = [
       gcd_views.details.feature_characters, name='feature_characters'),
     path('feature/<int:feature_id>/sequences/',
       gcd_views.details.feature_sequences, name='feature_sequences'),
+    path('feature/<int:feature_id>/reprints_in_language/',
+      gcd_views.details.feature_reprints_in_language,
+      name='feature_reprints_in_language'),
     path('feature/<int:feature_id>/covers/',
       gcd_views.details.feature_covers, name='feature_covers'),
     path('feature/<int:feature_id>/genres/',
@@ -799,9 +805,9 @@ urlpatterns = [
 
     # list covers marked for replacement
     path('covers_to_replace/',
-         gcd_views.details.covers_to_replace),
+         gcd_views.details.covers_to_replace, name='covers_to_replace'),
     path('covers_to_replace/with/<str:starts_with>/',
-         gcd_views.details.covers_to_replace),
+         gcd_views.details.covers_to_replace, name='covers_to_replace'),
 
     # calendar
     path('calendar/',
