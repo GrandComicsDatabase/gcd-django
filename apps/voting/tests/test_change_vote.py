@@ -6,6 +6,8 @@ import re
 import pytest
 
 from django.contrib.auth.models import Permission, User
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.utils import timezone
 
@@ -195,3 +197,47 @@ def test_ballot_page_before_a_vote_and_on_a_secret_ballot(client):
     assert not re.findall(CHECKED, page)
     assert CONTACT in secret_page
     assert 'name="option"' not in secret_page
+
+
+def _queries_to_change_ranks(client, voter, count):
+    """
+    Return the number of queries of the ballot page and of the submit of
+    a changed vote, on a ranked ballot with `count` options that `voter`
+    ranked already. Used to check that both stay the same for any number
+    of options.
+    """
+    topic = _ballot(ranked=True)
+    for position in range(2, count):
+        topic.options.create(name='Option %d' % position,
+                             ballot_position=position)
+    options = list(topic.options.all())
+    for rank, option in enumerate(options, 1):
+        Vote.objects.create(option=option, voter=voter, rank=rank)
+    new_ranks = {option.id: count - index
+                 for index, option in enumerate(options)}
+
+    with CaptureQueriesContext(connection) as page:
+        response = client.get(topic.get_absolute_url())
+    with CaptureQueriesContext(connection) as submit:
+        client.post(reverse('vote'),
+                    {'option_%d' % id: rank
+                     for id, rank in new_ranks.items()})
+
+    assert CHANGE in response.content.decode()
+    assert {vote.option_id: vote.rank for vote in
+            Vote.objects.filter(option__topic=topic, voter=voter)} == \
+        new_ranks
+    return len(page), len(submit)
+
+
+@pytest.mark.django_db
+def test_queries_of_a_changed_vote_do_not_grow_with_the_options(client):
+    """
+    The ballot page of a ranked ballot and the submit of a changed vote
+    run as many queries for 10 ranked options as for 2.
+    """
+    voter = _voter()
+    client.force_login(voter)
+
+    assert _queries_to_change_ranks(client, voter, 10) == \
+        _queries_to_change_ranks(client, voter, 2)
