@@ -17,6 +17,7 @@ from django.urls import reverse
 from apps.gcd.models import (
     CharacterRole, Creator, CreatorNameDetail, CreatorSignature, CreditType,
     Story, StoryCharacter, StoryCredit, StoryGroup)
+from apps.gcd.models.story import CREDIT_TYPES
 from apps.gcd.models.character import (
     Character, CharacterNameDetail, Group, GroupNameDetail, Universe)
 from apps.oi import states
@@ -41,20 +42,33 @@ def parts(any_language):
     What the items of the sequences name: two creator names, two credit
     types, two universes, a role, the language of new characters and
     groups, and a counter that gives each item its own number.
+
+    Each creator has one official name, as every creator has; the first
+    credit name is that official name, the second another name of its
+    creator, as a credit under another name. The credit types have the
+    ids of CREDIT_TYPES, so that the pages show the credits whatever ran
+    before in the test database.
     """
     script, _ = Script.objects.get_or_create(
       id=Script.LATIN_PK,
       defaults={'code': 'Latn', 'number': Script.LATIN_PK, 'name': 'Latin'})
     names = []
-    for name, sort_name in (('Some Artist', 'Artist, Some'),
-                            ('Other Artist', 'Artist, Other')):
+    for name, sort_name, credit_name in (
+          ('Some Artist', 'Artist, Some', None),
+          ('Other Artist', 'Artist, Other', 'O. Artist')):
         creator = Creator.objects.create(
           gcd_official_name=name, birth_date=Date.objects.create(),
           death_date=Date.objects.create())
-        names.append(CreatorNameDetail.objects.create(
-          name=name, sort_name=sort_name, creator=creator, in_script=script))
+        official = CreatorNameDetail.objects.create(
+          name=name, sort_name=sort_name, creator=creator, in_script=script,
+          is_official_name=True)
+        names.append(official if credit_name is None else
+                     CreatorNameDetail.objects.create(
+                       name=credit_name, sort_name=credit_name,
+                       creator=creator, in_script=script))
     credit_types = [CreditType.objects.get_or_create(
-                      name=role, defaults={'sort_code': sort_code})[0]
+                      id=CREDIT_TYPES[role],
+                      defaults={'name': role, 'sort_code': sort_code})[0]
                     for role, sort_code in (('script', 1), ('pencils', 2))]
     universes = [Universe.objects.create(
                    multiverse='Test', name=name, designation='1',
