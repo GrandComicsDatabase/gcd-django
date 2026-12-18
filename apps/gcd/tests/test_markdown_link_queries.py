@@ -351,3 +351,24 @@ def test_named_link_after_an_unclosed_text_shows_its_record(records, text):
     assert ('<a href="%s" rel="noopener noreferrer">Second</a>'
             % issues[1].get_absolute_url()) in html
     assert 'No corresponding GCD object found' not in html
+
+
+@pytest.mark.parametrize('text, name', [
+    ('[gcd_link_issue](%d) and x](2)', None),
+    ('[gcd_link_name_issue](%d){First} and x](2){y}', 'First'),
+])
+def test_link_type_ends_at_its_closing_bracket(records, text, name):
+    """The type of a link ends at the first "]" after it.
+
+    A later "](id)" in the text is part of no link: the link before it
+    still shows its record.
+    """
+    issue = records('issue', 1)[0]
+
+    html, _ = _queries(text % issue.id)
+
+    assert ('<a href="%s" rel="noopener noreferrer">%s</a>'
+            % (issue.get_absolute_url(),
+               escape(name or issue.full_name()))) in html
+    assert 'Not a recognized GCD object' not in html
+    assert 'No corresponding GCD object found' not in html
