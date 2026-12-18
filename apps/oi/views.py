@@ -359,6 +359,8 @@ def validate_changeset_revisions(changeset, request):
     """Return invalid changed issue/story revisions and their errors."""
     invalid = []
     revisions = list(changeset.issuerevisions.filter(deleted=False))
+    # one read of the issue credits for the compares of the loop
+    IssueRevision.read_credits_for_compare(revisions)
     revisions.extend(changeset.storyrevisions.filter(deleted=False))
     page_count_sum = 0
     page_count_uncertain = False
@@ -3341,10 +3343,17 @@ def compare_issues_copy(request, issue_revision_id, issue_id):
         revision.day_on_sale = compare_revision.day_on_sale
     revision.save()
 
-    if 'editing' in selected_fields:
+    # Each row of issue credits (Editing, and Publishing and Business of
+    # ballot 382) has its own checkbox, which copies and removes only the
+    # credits of the type that its row shows.
+    for credit_field, credit_type_id in IssueRevision._credit_fields:
+        if credit_field not in selected_fields:
+            continue
         credits = compare_revision.issue_credit_revisions.exclude(deleted=True)
+        credits = credits.filter(credit_type_id=credit_type_id)
         existing_credits = revision.issue_credit_revisions\
-                                   .exclude(deleted=True)
+                                   .exclude(deleted=True)\
+                                   .filter(credit_type_id=credit_type_id)
         for credit in credits:
             q_vals = {}
             for field in credit._get_single_value_fields():

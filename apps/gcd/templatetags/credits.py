@@ -7,18 +7,24 @@ from django import template
 from django.conf import settings
 from django.utils.translation import gettext as _
 from django.utils.translation import ngettext
+from django.utils.translation import gettext_noop
+from django.utils.translation import pgettext
 from django.utils.safestring import mark_safe
 from django.utils.html import conditional_escape as esc
 import django.urls as urlresolvers
 
 from apps.stddata.models import Country, Language
-from apps.gcd.models.story import AD_TYPES, Story
+from apps.gcd.models.story import AD_TYPES, Story, CREDIT_TYPE_IDS
 from apps.gcd.models.support import GENRES
 from apps.gcd.models import STORY_TYPES, CREDIT_TYPES
 from apps.gcd.markdown_extension import render_markdown
 
 
 register = template.Library()
+
+# The credit types shown on the issue level, by the name the issue page uses.
+ISSUE_CREDIT_TYPES = {'issue_editing': 'editing',
+                      'issue_business': 'publishing_and_business'}
 
 
 def sc_in_brackets(reprints, bracket_begin, bracket_end, sc_pos):
@@ -277,9 +283,25 @@ def __credit_visible(value):
     return value is not None and value != ''
 
 
+# The labels that __label() looks up with _(field.title()), which
+# makemessages cannot read, so they are marked here for the message files.
+CREDIT_LABELS = (
+    gettext_noop('Script'), gettext_noop('Pencils'), gettext_noop('Inks'),
+    gettext_noop('Colors'), gettext_noop('Letters'),
+    gettext_noop('Characters'), gettext_noop('Feature'),
+    gettext_noop('Genre'), gettext_noop('Pages'), gettext_noop('Keywords'),
+    gettext_noop('Synopsis'), gettext_noop('Title'), gettext_noop('Isbn'),
+    gettext_noop('Barcode'),
+)
+
+
 def __label(story, field):
     if field == 'job_number':
         return _('Job Number')
+    elif field == 'editing':
+        # The editor credit; "Editing" alone is the link to the editing
+        # of the database on the front page.
+        return pgettext('credit', 'Editing')
     elif field == 'feature_logo':
         return 'Feature Logo'
     elif field == 'first_line':
@@ -375,6 +397,12 @@ def search_creator_credit(story, credit_type):
 
 
 def __credit_value(story, credit_type, url, show_sources=False, use_div=False):
+    """
+    Return the displayed credits of one credit type of a story or an issue.
+
+    The linked credits come first, then the old text field of the type, if
+    the type has one.
+    """
     # We use .credits.all() to allow prefetching of the credits when the
     # story is fetched from the db, otherwise the filter would invalidated
     # the prefetched data. Prefetching is done by
@@ -391,7 +419,7 @@ def __credit_value(story, credit_type, url, show_sources=False, use_div=False):
         credits = story.credits.all()
     credit_value = ''
     for credit in credits:
-        if credit.credit_type_id == CREDIT_TYPES[credit_type] and \
+        if credit.credit_type_id == CREDIT_TYPE_IDS[credit_type] and \
            not credit.deleted:
             if prefetched is not None:
                 # House/joint name formatting mutates credit_name. A page
@@ -405,7 +433,10 @@ def __credit_value(story, credit_type, url, show_sources=False, use_div=False):
                 credit_value += '; %s' % displayed_credit
             else:
                 credit_value = displayed_credit
-    old_credit_field = getattr(story, credit_type)
+    if credit_type in CREDIT_TYPES:
+        old_credit_field = getattr(story, credit_type)
+    else:
+        old_credit_field = ''
     if old_credit_field:
         if use_div:
             old_credits = ''
@@ -441,8 +472,10 @@ def show_bare_creator_credits(context, story, credit_type, show_sources=False,
     if list_grid == 'grid':
         return getattr(story, credit_type)
     else:
-        if credit_type == 'issue_editing':
-            credit_value = __credit_value(story, 'editing', True, show_sources)
+        if credit_type in ISSUE_CREDIT_TYPES:
+            credit_value = __credit_value(story,
+                                          ISSUE_CREDIT_TYPES[credit_type],
+                                          True, show_sources)
             credit_value = credit_value.replace('hx-get="/credit/',
                                                 'hx-get="/issue_credit/')
             credit_value = mark_safe(credit_value)

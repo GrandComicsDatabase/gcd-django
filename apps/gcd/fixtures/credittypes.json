@@ -4,7 +4,8 @@
     "pk": 1,
     "fields": {
         "name": "script",
-        "sort_code": 1
+        "sort_code": 1,
+        "tier": 1
     }
 },
 {
@@ -12,7 +13,8 @@
     "pk": 2,
     "fields": {
         "name": "pencils",
-        "sort_code": 10
+        "sort_code": 10,
+        "tier": 2
     }
 },
 {
@@ -20,7 +22,8 @@
     "pk": 3,
     "fields": {
         "name": "inks",
-        "sort_code": 20
+        "sort_code": 20,
+        "tier": 2
     }
 },
 {
@@ -28,7 +31,8 @@
     "pk": 4,
     "fields": {
         "name": "colors",
-        "sort_code": 30
+        "sort_code": 30,
+        "tier": 2
     }
 },
 {
@@ -36,7 +40,8 @@
     "pk": 5,
     "fields": {
         "name": "letters",
-        "sort_code": 40
+        "sort_code": 40,
+        "tier": 3
     }
 },
 {
@@ -44,7 +49,8 @@
     "pk": 6,
     "fields": {
         "name": "story_editing",
-        "sort_code": 50
+        "sort_code": 50,
+        "tier": 4
     }
 },
 {
@@ -52,7 +58,8 @@
     "pk": 7,
     "fields": {
         "name": "pencils and inks",
-        "sort_code": 11
+        "sort_code": 11,
+        "tier": 2
     }
 },
 {
@@ -60,7 +67,8 @@
     "pk": 8,
     "fields": {
         "name": "pencils, inks and colors",
-        "sort_code": 12
+        "sort_code": 12,
+        "tier": 2
     }
 },
 {
@@ -68,7 +76,8 @@
     "pk": 9,
     "fields": {
         "name": "painting",
-        "sort_code": 13
+        "sort_code": 13,
+        "tier": 2
     }
 },
 {
@@ -76,7 +85,8 @@
     "pk": 10,
     "fields": {
         "name": "script, pencils, and inks",
-        "sort_code": 2
+        "sort_code": 2,
+        "tier": 1
     }
 },
 {
@@ -84,7 +94,8 @@
     "pk": 11,
     "fields": {
         "name": "script, pencils, inks, and colors",
-        "sort_code": 3
+        "sort_code": 3,
+        "tier": 1
     }
 },
 {
@@ -92,7 +103,8 @@
     "pk": 12,
     "fields": {
         "name": "script, pencils, inks, and letters",
-        "sort_code": 4
+        "sort_code": 4,
+        "tier": 1
     }
 },
 {
@@ -100,7 +112,17 @@
     "pk": 13,
     "fields": {
         "name": "script, pencils, inks, colors, and letters",
-        "sort_code": 5
+        "sort_code": 5,
+        "tier": 1
+    }
+},
+{
+    "model": "gcd.credittype",
+    "pk": 15,
+    "fields": {
+        "name": "publishing and business",
+        "sort_code": 60,
+        "tier": 5
     }
 }
 ]

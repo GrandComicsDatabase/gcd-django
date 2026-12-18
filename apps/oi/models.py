@@ -57,7 +57,8 @@ from apps.gcd.models.reprint import validate_reprint_issue_ids
 from apps.gcd.models.story import show_feature, show_feature_as_text, \
                                   show_characters, show_title, \
                                   _build_character_identity_cache, \
-                                  AD_TYPES, CharacterThroughOrder
+                                  AD_TYPES, CharacterThroughOrder, \
+                                  CREDIT_TYPE_IDS, ISSUE_CREDIT_FIELDS
 from apps.gcd.models.image import CropToFace
 from apps.indexer.views import ErrorWithMessage
 
@@ -4371,28 +4372,107 @@ class IssueRevision(Revision):
             ('indicia_printer',),
         })
 
+    # The compare rows of the issue credits, each with its credit type.
+    _credit_fields = tuple((field, CREDIT_TYPE_IDS[field])
+                           for field in ISSUE_CREDIT_FIELDS)
+
+    @classmethod
+    def read_credits_for_compare(cls, revisions):
+        """
+        Read in one query the issue credits that compare_changes needs
+        for these issue revisions of one changeset and for the revisions
+        they are compared with. Used by validate_changeset_revisions on
+        submit, so that the reads do not grow with the issue revisions.
+        """
+        revisions = [revision for revision in revisions
+                     if type(revision) is cls and not revision.deleted]
+        compared = {revision.id: revision.previous()
+                    for revision in revisions}
+        revision_ids = set(compared) | {previous.id for previous in
+                                        compared.values() if previous}
+        credits = {}
+        # the compare of a credit reads its creator and credit type
+        for credit in IssueCreditRevision.objects.select_related(
+              'creator', 'credit_type').filter(
+              issue_revision_id__in=revision_ids):
+            credits.setdefault(credit.issue_revision_id, []).append(credit)
+        has_credits = any(credits.get(revision.id)
+                          for revision in revisions)
+        for revision in revisions:
+            previous = compared[revision.id]
+            revision._compare_credits = (
+              credits.get(revision.id, []),
+              {credit.credit_type_id for credit in
+               credits.get(previous.id, [])} if previous else set(),
+              has_credits)
+
+    @property
+    def publishing_and_business(self):
+        """
+        The compare row of the publishing and business credits (ballot 382).
+
+        The type has no text field, so the row has no value of its own; it
+        is changed when a credit of the type changes (compare_changes).
+        """
+        return ''
+
     def compare_changes(self, compare_revision=None):
+        """
+        Compare the fields, then mark the editing and the publishing and
+        business rows changed when a credit of their type changed. The
+        credits of both revisions are read in one query, for both rows.
+        """
         super(IssueRevision, self).compare_changes(
           compare_revision=compare_revision)
-        if not self.deleted and not self.changed['editing']:
-            if self.changeset.change_type == CTYPES['issue_bulk']:
-                if not self.changeset.issuecreditrevisions.exists():
-                    return
-            credits = self.issue_credit_revisions.filter(
-                           credit_type__id=6)
+        if self.deleted:
+            return
+        # The read of read_credits_for_compare, when there is one; it is
+        # made against previous(), so not for another compare revision.
+        read = None if compare_revision else getattr(self, '_compare_credits',
+                                                     None)
+        if self.changeset.change_type == CTYPES['issue_bulk']:
+            if read:
+                has_credits = read[2]
+            else:
+                has_credits = self.changeset.issuecreditrevisions.exists()
+            if not has_credits:
+                return
+        if read:
+            own_credits, compared_types = read[0], read[1]
+        else:
             if not compare_revision:
                 compare_revision = self.previous()
-            if not credits and compare_revision and \
-               compare_revision.issue_credit_revisions.filter(
-                  credit_type__id=6).exists():
+            # One query reads the credits of this revision and of the one
+            # it is compared with, for every row of _credit_fields: the
+            # queries stay the same whatever the credit types and the
+            # credits.
+            revision_ids = [self.id]
+            if compare_revision:
+                revision_ids.append(compare_revision.id)
+            own_credits = []
+            compared_types = set()
+            # the compare of a credit reads its creator and credit type
+            for credit in IssueCreditRevision.objects.select_related(
+                  'creator', 'credit_type').filter(
+                  issue_revision_id__in=revision_ids):
+                if credit.issue_revision_id == self.id:
+                    own_credits.append(credit)
+                else:
+                    compared_types.add(credit.credit_type_id)
+        for field, credit_type_id in self._credit_fields:
+            if self.changed[field]:
+                continue
+            credits = [credit for credit in own_credits
+                       if credit.credit_type_id == credit_type_id]
+            if not credits and credit_type_id in compared_types:
                 # compare against other issue, either we get it or we fetch it
-                self.changed['editing'] = True
+                self.changed[field] = True
                 self.is_changed = True
-            elif credits:
+            else:
                 for credit in credits:
                     credit.compare_changes()
                     if credit.is_changed:
-                        self.changed['editing'] = True
+                        self.changed[field] = True
                         self.is_changed = True
                         break
 
@@ -5152,6 +5232,10 @@ class IssueRevision(Revision):
 
     def _field_list(self):
         fields = get_issue_field_list()
+        # The publishing and business credits get their compare row after
+        # the editing ones; the forms have no such field.
+        fields.insert(fields.index('no_editing') + 1,
+                      'publishing_and_business')
         if self.changeset.change_type == CTYPES['issue_add'] or \
            self.changeset.change_type == CTYPES['variant_add'] and \
            self.variant_of:
@@ -5227,6 +5311,7 @@ class IssueRevision(Revision):
             'page_count_uncertain': False,
             'editing': '',
             'no_editing': False,
+            'publishing_and_business': '',
             'isbn': '',
             'no_isbn': False,
             'barcode': '',
@@ -5258,7 +5343,8 @@ class IssueRevision(Revision):
     def _imps_for(self, field_name):
         if field_name in ('number', 'publication_date', 'key_date', 'series',
                           'price', 'notes', 'variant_name',
-                          'variant_cover_status', 'keywords'):
+                          'variant_cover_status', 'keywords',
+                          'publishing_and_business'):
             return 1
         if not self._seen_volume and \
            field_name in ('volume', 'no_volume', 'volume_not_printed',

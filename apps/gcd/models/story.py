@@ -6,7 +6,7 @@ from django.db.models import Value
 import django.urls as urlresolvers
 from django.utils.safestring import mark_safe
 from django.utils.html import conditional_escape as esc
-from django.utils.translation import ngettext
+from django.utils.translation import ngettext, pgettext_lazy
 
 from taggit.managers import TaggableManager
 
@@ -46,6 +46,22 @@ CREDIT_TYPES = {
     'letters': 5,
     'editing': 6,
 }
+
+# The credit type of the persons credited with a business title of the
+# publisher, such as publisher or owner, at the issue level (ballot 382).
+# It is not in CREDIT_TYPES: the code reads the text field of the issue
+# or the sequence of the same name as each key there, and this type has
+# no such field.
+PUBLISHING_AND_BUSINESS = 15
+
+# The credit type ids by the names the pages and the compare rows use.
+CREDIT_TYPE_IDS = dict(CREDIT_TYPES,
+                       publishing_and_business=PUBLISHING_AND_BUSINESS)
+
+# The credit types that are valid on the issue level, in the order of
+# the issue form and the compare rows; their ids come from
+# CREDIT_TYPE_IDS.
+ISSUE_CREDIT_FIELDS = ('editing', 'publishing_and_business')
 
 OLD_TYPES = {
     '(unknown)',
@@ -608,8 +624,31 @@ class CreditType(models.Model):
         db_table = 'gcd_credit_type'
         ordering = ['sort_code']
 
+    # The top tiers of the credits table (ballots 375, 378 and 382), in
+    # the order of the ballots. The tier of a combined type, such as
+    # pencils and inks, is the one of its first role.
+    # The labels have the context 'credit tier', so that they stay apart
+    # from the credit labels of the same words, such as 'Editing'.
+    WRITING = 1
+    ART = 2
+    LETTERS = 3
+    EDITING = 4
+    PUBLISHING_AND_BUSINESS_PERSONNEL = 5
+    TIERS = (
+        (WRITING, pgettext_lazy('credit tier', 'Writing')),
+        (ART, pgettext_lazy('credit tier', 'Art')),
+        (LETTERS, pgettext_lazy('credit tier', 'Letters')),
+        (EDITING, pgettext_lazy('credit tier', 'Editing')),
+        (PUBLISHING_AND_BUSINESS_PERSONNEL,
+         pgettext_lazy('credit tier',
+                       'Publishing and Business Personnel')),
+    )
+
     name = models.CharField(max_length=50, db_index=True, unique=True)
     sort_code = models.IntegerField(unique=True)
+    # The top tier of the type; empty only for a type made outside the
+    # migrations, as the tests do.
+    tier = models.PositiveSmallIntegerField(choices=TIERS, null=True)
 
     def __str__(self):
         return self.name
