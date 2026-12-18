@@ -5296,7 +5296,9 @@ def copy_cached_sequences(request, data, select_key):
         prefetch_related_objects(
           stories, 'type', *Story.shown_prefetches(), 'feature_name__feature',
           'story_arc', 'universe',
-          FeatureLogo.logo_prefetch('feature_logo__'))
+          FeatureLogo.logo_prefetch('feature_logo__'), 'credits__signature',
+          CreatorSignature.image_prefetch('credits__signature__'),
+          Creator.official_name_prefetch('credits__creator__creator__'))
         preview_rows = []
         for index, story in enumerate(stories):
             is_main = story.id == main_id
