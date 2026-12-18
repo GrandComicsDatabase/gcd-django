@@ -25,7 +25,8 @@ from apps.oi.models import (CharacterRevision, CharacterNameDetailRevision,
 from .support import (_get_comments_form_field, HiddenInputWithHelp,
                       GENERIC_ERROR_MESSAGE, CharacterBaseForm,
                       combine_reverse_relations, CHARACTER_HELP_LINKS,
-                      GROUP_HELP_LINKS)
+                      GROUP_HELP_LINKS, OFFICIAL_NAME_MESSAGE,
+                      OfficialNameFormSetMixin)
 
 
 def get_universe_revision_form(revision=None, user=None):
@@ -89,7 +90,8 @@ class CharacterNameDetailRevisionForm(forms.ModelForm):
                 self.no_delete = True
 
 
-class CharacterInlineFormSet(forms.BaseInlineFormSet):
+class CharacterInlineFormSet(OfficialNameFormSetMixin,
+                             forms.BaseInlineFormSet):
     def _should_delete_form(self, form):
         # TODO workaround, better to not allow the removal, see above
         if form.instance.character_name_detail:
@@ -112,8 +114,7 @@ class CharacterInlineFormSet(forms.BaseInlineFormSet):
                not cd['DELETE']:
                 gcd_official_count += 1
         if gcd_official_count != 1:
-            raise forms.ValidationError(
-              "Exactly one name needs to selected as the gcd_official_name.")
+            raise forms.ValidationError(OFFICIAL_NAME_MESSAGE)
 
 
 CharacterRevisionFormSet = inlineformset_factory(
@@ -222,7 +223,7 @@ class GroupNameDetailRevisionForm(forms.ModelForm):
                 self.no_delete = True
 
 
-class GroupInlineFormSet(forms.BaseInlineFormSet):
+class GroupInlineFormSet(OfficialNameFormSetMixin, forms.BaseInlineFormSet):
     def _should_delete_form(self, form):
         # TODO workaround, better to not allow the removal, see above
         if form.instance.group_name_detail:
@@ -245,8 +246,7 @@ class GroupInlineFormSet(forms.BaseInlineFormSet):
                not cd['DELETE']:
                 gcd_official_count += 1
         if gcd_official_count != 1:
-            raise forms.ValidationError(
-              "Exactly one name needs to selected as the gcd_official_name.")
+            raise forms.ValidationError(OFFICIAL_NAME_MESSAGE)
 
 
 GroupRevisionFormSet = inlineformset_factory(
