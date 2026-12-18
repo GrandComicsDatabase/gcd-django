@@ -761,8 +761,8 @@ class SeriesPublisherTable(SeriesTable):
 
 class TypedSeriesPublisherTable(SeriesPublisherTable):
     """
-    The table of the Series search results; SeriesTable.before_render
-    reads the counts of its rows.
+    Batch the counts used when rendering a typed Series search page and
+    the series of a keyword, which shows them without the publisher.
     """
 
     class Meta(SeriesPublisherTable.Meta):
