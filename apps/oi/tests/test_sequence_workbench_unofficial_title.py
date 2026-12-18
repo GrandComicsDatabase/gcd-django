@@ -394,10 +394,11 @@ def test_full_form_refuses_an_unofficial_empty_title(workbench, inferred,
     assert (EMPTY_TITLE_ERROR in form.non_field_errors()) is not valid
 
 
-def test_save_without_the_mark_keeps_the_stored_one(workbench):
-    """A row sent without 'title_inferred', as a draft kept in the
-    browser before the toggle existed, keeps the stored mark while its
-    other edits are saved.
+def test_save_without_the_mark_is_refused(workbench):
+    """A row sent without 'title_inferred' is refused like a row without
+    any other field the page sends, and nothing of it is saved: the page
+    sends the mark of every row, so a row without it is not a row of the
+    page.
     """
     changeset, issue, story, user = workbench
     story.title = 'Some Title'
@@ -405,12 +406,12 @@ def test_save_without_the_mark_keeps_the_stored_one(workbench):
     story.save()
     data = payload(changeset)
     row = data['issues'][0]['rows'][0]
-    row.pop('title_inferred', None)
+    del row['title_inferred']
     row['title'] = 'Edited Title'
     response = post(changeset, user, data)
-    assert response.status_code == 200, response.content
+    assert response.status_code == 400, response.content
     story.refresh_from_db()
-    assert (story.title, story.title_inferred) == ('Edited Title', True)
+    assert (story.title, story.title_inferred) == ('Some Title', True)
 
 
 def test_toggle_of_a_deleted_sequence_is_disabled(workbench):
