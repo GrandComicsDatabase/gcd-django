@@ -1114,6 +1114,7 @@ def checklist_by_name(request, creator, country=None, language=None,
         q_objs_credits = Q(**{
           '%scredits__creator__creator__in' % (prefix): creator,
           '%stype__id__in' % (prefix): CORE_TYPES,
+          '%scredits__credit_type__id__lt' % (prefix): 6,
           '%scredits__deleted' % (prefix): False})
         items2 = Issue.objects.filter(q_objs_credits).distinct()
     if country:
