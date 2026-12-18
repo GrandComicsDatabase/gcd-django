@@ -529,3 +529,30 @@ def test_reserve_takes_the_locks_in_one_order(client, reserving, parts,
     assert locks[1:] == sorted(locks[1:])
     assert len(locks) == len(_objects(issue, written)) - \
         len(written.external_links)
+
+
+@pytest.mark.django_db
+def test_reserve_keeps_the_order_of_the_credits(client, reserving, parts,
+                                               issue, any_added_story):
+    """
+    The edit page lists the credits of the issue and of a sequence by
+    credit type, and two credits of one credit type in the order of the
+    credits they come from, as before the reservation.
+    """
+    written = _shape(issue, any_added_story, 1, 4, parts)
+
+    changeset = _reserve(client, issue)
+
+    story_revision = changeset.storyrevisions.get()
+    for reserved, kind, source in (
+          (changeset.issuerevisions.get().issue_credit_revisions,
+           written.credits, 'issue_credit_id'),
+          (story_revision.story_credit_revisions,
+           written.sequences[0].credits, 'story_credit_id')):
+        credits = [credit for credit, _ in kind]
+        assert len({credit.credit_type_id for credit in credits}) < \
+            len(credits)
+        assert list(reserved.values_list(source, flat=True)) == [
+          credit.id for credit in sorted(
+            credits, key=lambda credit: (credit.credit_type.sort_code,
+                                         credit.id))]
