@@ -63,6 +63,9 @@ Should be changed so that we have consistent display. Currently only the search 
   {% if request.GET.display %}
   <input type="hidden" name="display" value="{{ request.GET.display }}">
   {% endif %}
+  {% for name, value in hidden_parameters %}
+  <input type="hidden" name="{{ name }}" value="{{ value }}">
+  {% endfor %}
     {% for field in filter_form %}
     <div class="flex max-sm:flex-col">
         <label class="mt-1 font-medium px-1">{{ field.label }}</label>

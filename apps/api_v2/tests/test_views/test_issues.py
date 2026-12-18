@@ -10,8 +10,16 @@ from django.urls import reverse
 from rest_framework.request import Request
 from rest_framework.test import APIRequestFactory
 
+from apps.api_v2.serializers.issues import _cover_url
 from apps.api_v2.views.issues import IssueViewSet
-from apps.gcd.models import Brand, Cover, IndiciaPublisher, Story, StoryType
+from apps.gcd.models import (
+    Brand,
+    Cover,
+    IndiciaPublisher,
+    Issue,
+    Story,
+    StoryType,
+)
 
 
 def _create_issue(
@@ -332,6 +340,52 @@ def test_issue_list_uses_variant_base_cover_url(api_client, issue):
     assert response.data['results'][1]['cover_url'] == (
         f'{cover.get_base_url()}/w400/{cover.id}.jpg'
     )
+
+
+def test_issue_cover_url_is_the_cover_shown_first(api_client, issue):
+    """The cover URL is the cover an editor chose to show first."""
+    issue.series.is_comics_publication = True
+    issue.series.save()
+    Cover.objects.create(issue=issue)
+    chosen = Cover.objects.create(issue=issue)
+    Cover.objects.filter(id=chosen.id).update(position=-1)
+    expected = f'{chosen.get_base_url()}/w400/{chosen.id}.jpg'
+
+    list_response = api_client.get(reverse('api-v2-issue-list'))
+    detail_response = api_client.get(
+        reverse('api-v2-issue-detail', kwargs={'pk': issue.pk})
+    )
+
+    assert list_response.data['results'][0]['cover_url'] == expected
+    assert detail_response.data['cover_url'] == expected
+    assert _cover_url(Issue.objects.get(pk=issue.pk)) == expected
+
+
+def test_variant_cover_url_is_the_base_cover_shown_first(api_client, issue):
+    """A variant that reuses the base cover gets the one shown first."""
+    issue.series.is_comics_publication = True
+    issue.series.save()
+    Cover.objects.create(issue=issue)
+    chosen = Cover.objects.create(issue=issue)
+    Cover.objects.filter(id=chosen.id).update(position=-1)
+    variant = _create_issue(
+        issue.series,
+        number='1/A',
+        key_date='2024-01-02',
+        on_sale_date='2024-01-09',
+        sort_code=2,
+    )
+    variant.variant_of = issue
+    variant.variant_cover_status = 1
+    variant.save()
+    expected = f'{chosen.get_base_url()}/w400/{chosen.id}.jpg'
+
+    response = api_client.get(
+        reverse('api-v2-issue-detail', kwargs={'pk': variant.pk})
+    )
+
+    assert response.data['cover_url'] == expected
+    assert _cover_url(Issue.objects.get(pk=variant.pk)) == expected
 
 
 def test_issue_list_queryset_uses_id_based_series_ordering():

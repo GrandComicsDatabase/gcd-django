@@ -1181,12 +1181,16 @@ class CharacterAutocomplete(LoginRequiredMixin,
 
         language = self.forwarded.get('language_code', None)
         relation_type = self.forwarded.get('relation_type', None)
+        chosen_language = self.forwarded.get('language', None)
 
         if language and relation_type:
             if relation_type not in ['1', '-1']:
                 qs = qs.filter(language__code__in=[language, 'zxx'])
             elif relation_type in ['1', '-1']:
                 qs = qs.exclude(language__code=language)
+
+        if chosen_language:
+            qs = qs.filter(language__code=chosen_language)
 
         qs = _filter_and_sort(qs, self.q, chrono_sort='year_first_published')
 
@@ -1765,12 +1769,24 @@ def filter_issues(request, issues, story_type_filter=False,
 
 
 def filter_covers(request, covers):
+    """
+    The Country, Language and Publisher filter of a list of covers, by
+    the series of each cover, for the daily covers and the covers to
+    replace pages. Returns the filter, whose form the page shows, and
+    the filtered covers; with no cover left the form offers no choices.
+    """
     filter = CoverFilter(request.GET,
                          queryset=covers,
                          country='issue__series__country',
                          language='issue__series__language',
                          publisher='issue__series__publisher')
-    return filter
+    covers = filter.qs
+    if not covers.exists():
+        filter.form.fields.pop('publisher', None)
+        filter.form.fields.pop('country', None)
+        filter.form.fields.pop('language', None)
+
+    return filter, covers
 
 
 def filter_sequences(request, sequences, language_filter=True):
