@@ -1,3 +1,51 @@
+/* The page count of a sequence row as a number, or null when it is missing
+   or not a positive number (the Range column and the totals of calculate()
+   show it as unknown). */
+function pageCount(row) {
+  const pages = Number(row.pages);
+  return !row.pages || !Number.isFinite(pages) || pages <= 0 ? null : pages;
+}
+
+/* The Range column of the sequences of an issue not marked to delete, in
+   their order: the physical pages each one takes. pages: their page
+   counts, null where unknown ('? pages' on the first such row, no range
+   after it); wrap: the first row is a cover of two or more pages
+   (wraparound or gatefold), shown from page 1 to last, the last page of
+   the issue, and taking one page before the next sequence. Each other row
+   starts on the page where the total before it ends, so fractional
+   sequences share a page: "2" for one page, "5–98" for a span. */
+function pageRanges(pages, wrap, last) {
+  // done: thousandths of a page taken by the rows before, as the totals
+  // of calculate() count them.
+  let done = 0, unknown = false;
+  return pages.map((count, index) => {
+    if (count === null || unknown) {
+      const range = unknown ? '—' : '? pages';
+      unknown = true;
+      return range;
+    }
+    if (wrap && index === 0) {
+      done += 1000;
+      return `[1, ${last}] · ${count > 2 ? 'gatefold' : 'wraparound'}`;
+    }
+    const start = Math.floor(done / 1000) + 1;
+    done += Math.round(count * 1000);
+    const end = Math.max(start, Math.ceil(done / 1000));
+    return start === end ? `${start}` : `${start}–${end}`;
+  });
+}
+
+/* The Range column of an issue, used by calculate() for its Range cells.
+   rows: the rows of the issue in page order, the cover first as calculate()
+   puts it, each with pages and deleted; cover: that cover row or undefined;
+   declared: the issue page count or null. Returns the range of each row
+   not marked to delete, in their order. */
+function sequenceRanges(rows, cover, declared) {
+  return pageRanges(rows.filter(row => !row.deleted).map(pageCount),
+                    !!cover && Number(cover.pages) >= 2,
+                    declared === null ? 'last' : Math.ceil(Number(declared)));
+}
+
 /* Inline sequence edits are kept in this browser (localStorage) and sent to
    the server only by Save, Ctrl+S, an action of the page or hiding the tab. */
 (() => {
@@ -39,8 +87,8 @@
     const active = issue.rows.filter(row => !row.deleted);
     const cover = active.find(row => Number(row.type) === coverType);
     if (cover) issue.rows = [cover, ...issue.rows.filter(row => row !== cover)];
-    let sequence = cover ? 1 : 0, total = 0, physical = 1, unknown = false;
-    const wrap = cover && Number(cover.pages) >= 2;
+    let sequence = cover ? 1 : 0, total = 0, unknown = false, index = 0;
+    const ranges = sequenceRanges(issue.rows, cover, issue.declared);
     const body = section.querySelector('tbody');
     let previousElement = null;
     for (const row of issue.rows) {
@@ -72,17 +120,10 @@
           && Number.isFinite(number) ? Number(number.toFixed(3)) : row[field];
       }
       if (document.activeElement !== feature) feature.value = row.feature_text ?? row.feature;
-      const pages = Number(row.pages);
-      let range = '—';
-      if (!row.pages || !Number.isFinite(pages) || pages <= 0) { if (!unknown) range = '? pages'; unknown = true; }
-      else {
-        total += Math.round(pages * 1000);
-        if (!unknown) {
-          range = wrap && row === cover ? `[1, ${issue.declared === null ? 'last' : Math.ceil(Number(issue.declared))}] · ${pages > 2 ? 'gatefold' : 'wraparound'}` : `[${physical}..${physical + Math.ceil(pages) - 1}]`;
-          physical += wrap && row === cover ? 1 : Math.ceil(pages);
-        }
-      }
-      element.querySelector('[data-range]').textContent = range;
+      const pages = pageCount(row);
+      if (pages === null) unknown = true;
+      else total += Math.round(pages * 1000);
+      element.querySelector('[data-range]').textContent = ranges[index++];
     }
     const next = section.querySelector('[data-next-sequence]'); if (next) next.value = active.length ? sequence : 0;
     const sum = total / 1000;

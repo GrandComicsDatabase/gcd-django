@@ -1,10 +1,14 @@
 import json
 import re
+import shutil
+import subprocess
+from pathlib import Path
 from unittest.mock import patch
 from copy import deepcopy
 from decimal import Decimal
 
 import pytest
+from django.conf import settings
 from django.contrib.auth.models import Permission
 from django.db import connection
 from django.test import RequestFactory
@@ -13,7 +17,7 @@ from django.template.loader import render_to_string
 
 from apps.gcd.models import StoryType, CreditType
 from apps.oi import states
-from apps.oi.models import CTYPES, StoryRevision
+from apps.oi.models import CTYPES, IssueRevision, StoryRevision
 from apps.oi.sequence_workbench import (
     migrate_all_credits, save_sequences, sequence_snapshot, sequence_version,
     workbench_context,
@@ -736,3 +740,303 @@ def test_unedited_legacy_row_does_not_block_other_rows(workbench):
     assert response.status_code == 200, response.content
     story.refresh_from_db()
     assert story.title == 'Still saved'
+
+
+SEQUENCE_WORKBENCH_JS = Path(settings.STATICFILES_DIRS[0], 'js',
+                             'sequence_workbench.js')
+NODE = shutil.which('node')
+# loads the script, with no page for its main block, and prints the Range
+# column that pageRanges gives for the arguments read from stdin
+RUN_RANGES = (
+    "const fs = require('fs');"
+    "globalThis.document = {getElementById: () => null};"
+    "require('vm').runInThisContext(fs.readFileSync(process.argv[1], 'utf8'));"
+    "const args = JSON.parse(fs.readFileSync(0, 'utf8'));"
+    "console.log(JSON.stringify(pageRanges(...args)));")
+
+
+def page_ranges(pages, wrap, last):
+    """Run pageRanges of sequence_workbench.js in Node; return its result.
+
+    pages: the page counts of the sequences of an issue in their order
+    (None where unknown); wrap: the first is a wraparound or gatefold
+    cover; last: the last page of the issue, shown in that cover's range.
+    """
+    result = subprocess.run(
+        [NODE, '-e', RUN_RANGES, str(SEQUENCE_WORKBENCH_JS)],
+        input=json.dumps([pages, wrap, last]), capture_output=True,
+        text=True)
+    assert result.returncode == 0, result.stderr
+    return json.loads(result.stdout)
+
+
+@pytest.mark.skipif(NODE is None, reason='the script runs in Node.js')
+def test_range_counts_fractional_sequences_on_shared_pages():
+    """The ranges follow the total of the page counts (wiki Page_Count).
+
+    Dylan Dog #97: three sequences of 0.33, 0.34 and 0.33 pages share
+    page 2, so the last sequence ends on page 100, the page count of the
+    issue; one page shows as "2", a span as "5-98" with an en dash.
+    """
+    pages = [1, 0.33, 0.34, 0.33, 1, 1, 94, 1, 1]
+    assert sum(Decimal(str(count)) for count in pages) == 100
+
+    assert page_ranges(pages, False, 100) == [
+        '1', '2', '2', '2', '3', '4', '5\u201398', '99', '100']
+
+
+@pytest.mark.skipif(NODE is None, reason='the script runs in Node.js')
+@pytest.mark.parametrize('cover, last, shown', [
+    (2, 24, '[1, 24] \u00b7 wraparound'),
+    (2, 'last', '[1, last] \u00b7 wraparound'),
+    (3, 24, '[1, 24] \u00b7 gatefold'),
+])
+def test_range_after_a_wraparound_cover(cover, last, shown):
+    """A wraparound or gatefold cover keeps its range and takes page 1.
+
+    The sequences after it start on page 2 and follow the total of their
+    page counts.
+    """
+    assert page_ranges([cover, 1, 0.5, 0.5, 20], True, last) == [
+        shown, '2', '3', '3', '4\u201323']
+
+
+# runs the top-level function of sequence_workbench.js named in argv on the
+# JSON array of arguments read from stdin, and prints its result as JSON
+RUN_FUNCTION = (
+    "const fs = require('fs');"
+    "globalThis.document = {getElementById: () => null};"
+    "require('vm').runInThisContext(fs.readFileSync(process.argv[1], 'utf8'));"
+    "const args = JSON.parse(fs.readFileSync(0, 'utf8'));"
+    "console.log(JSON.stringify(globalThis[process.argv[2]](...args)));")
+
+
+def run_function(name, *args):
+    """Run the top-level function name of sequence_workbench.js in Node.
+
+    args go to it as JSON (None as null); returns its result read back
+    from JSON. Used by the guard tests of the Range column below.
+    """
+    result = subprocess.run(
+        [NODE, '-e', RUN_FUNCTION, str(SEQUENCE_WORKBENCH_JS), name],
+        input=json.dumps(list(args)), capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
+    return json.loads(result.stdout)
+
+
+@pytest.mark.skipif(NODE is None, reason='the script runs in Node.js')
+def test_range_of_unknown_page_counts():
+    """The first unknown page count shows '? pages', the rows after it none.
+
+    The sequences after a missing count cannot be placed on a page, so
+    their Range cell shows a dash, as calculate() did before the Range
+    logic moved into pageRanges.
+    """
+    assert run_function('pageRanges', [1, None, 2, 1], False, 4) == [
+        '1', '? pages', '\u2014', '\u2014']
+
+
+@pytest.mark.skipif(NODE is None, reason='the script runs in Node.js')
+def test_range_rounds_page_counts_to_thousandths():
+    """Page counts are rounded to thousandths, as the page totals are.
+
+    1.001 pages is 1001 thousandths: the sequence ends on page 2 and the
+    next one of 0.999 pages starts and ends there.
+    """
+    assert run_function('pageRanges', [1.001, 0.999], False, 2) == [
+        '1\u20132', '2']
+
+
+@pytest.mark.skipif(NODE is None, reason='the script runs in Node.js')
+def test_range_of_a_count_under_a_thousandth():
+    """A count that rounds to 0 thousandths still shows the page it is on.
+
+    The range never ends before it starts: 0.0004 pages after one page
+    shows "2", and so does the page that follows it.
+    """
+    assert run_function('pageRanges', [1, 0.0004, 1], False, 2) == [
+        '1', '2', '2']
+
+
+@pytest.mark.skipif(NODE is None, reason='the script runs in Node.js')
+@pytest.mark.parametrize('pages, count', [
+    ('', None), ('0', None), ('-1', None), ('abc', None), (None, None),
+    ('0.33', 0.33), (2, 2),
+])
+def test_page_count_of_a_row(pages, count):
+    """A page count that is missing or not a positive number is unknown.
+
+    pageCount gives null for it, so the Range column and the totals show
+    it as unknown; a positive number is kept as it is.
+    """
+    assert run_function('pageCount', {'pages': pages}) == count
+
+
+@pytest.mark.skipif(NODE is None, reason='the script runs in Node.js')
+@pytest.mark.parametrize('rows, cover, declared, shown', [
+    ([{'pages': 1}, {'pages': 1, 'deleted': True}, {'pages': 1}], None, 3,
+     ['1', '2']),
+    ([{'pages': 2}, {'pages': 1}], 0, None,
+     ['[1, last] \u00b7 wraparound', '2']),
+    ([{'pages': 2}, {'pages': 1}], 0, 23.5,
+     ['[1, 24] \u00b7 wraparound', '2']),
+    ([{'pages': 1}, {'pages': 1}], 0, 2, ['1', '2']),
+    ([{'pages': 2}, {'pages': 1}], None, 3, ['1\u20132', '3']),
+])
+def test_sequence_ranges_of_an_issue(rows, cover, declared, shown):
+    """The Range column of an issue as calculate() shows it.
+
+    Rows marked to delete take no page and get no range; a cover of two
+    pages shows the wraparound range up to the issue page count, rounded
+    up, or "last" when it is not declared; a cover of one page and a
+    first sequence of two pages that is not a cover are ranged like the
+    other rows. cover is the index of the cover row in rows, or None.
+    """
+    cover_row = None if cover is None else rows[cover]
+    assert run_function('sequenceRanges', rows, cover_row, declared) == shown
+
+
+DUPLICATE = '>Duplicate Sequence</button>'
+
+
+def issue_counts(queries, changeset):
+    """The queries that count the issue revisions of the change."""
+    pattern = re.compile(
+        r'SELECT COUNT\(\*\).* FROM `%s` WHERE `%s`.`changeset_id` = %d$'
+        % ((IssueRevision._meta.db_table,) * 2 + (changeset.pk,)))
+    return [query['sql'] for query in queries.captured_queries
+            if pattern.match(query['sql'])]
+
+
+def edit_page(client, changeset):
+    """The edit page of the change and the queries that built it."""
+    from django.urls import reverse
+    with CaptureQueriesContext(connection) as queries:
+        response = client.get(reverse('edit', kwargs={'id': changeset.pk}))
+    assert response.status_code == 200
+    return response.content.decode(), queries
+
+
+def add_variant(issue):
+    """
+    Add a new variant of the issue to the change, a second issue, as
+    add_variant_to_issue_revision does: the change becomes a variant_add.
+    """
+    base = issue.issue
+    changeset = issue.changeset
+    changeset.change_type = CTYPES['variant_add']
+    changeset.save()
+    return IssueRevision.objects.create(
+        changeset=changeset, series=base.series, variant_of=base,
+        variant_name='Shiny', number=base.number,
+        indicia_publisher=base.indicia_publisher, no_title=True,
+        no_volume=True, no_isbn=True, no_rating=True, no_brand=True,
+        no_indicia_frequency=True, publication_date='February 1947',
+        key_date='1947-02-00', page_count=32)
+
+
+def test_edit_page_counts_the_issues_once_for_all_rows(workbench, client):
+    """
+    The Actions menu of each row offers Duplicate Sequence only in a change
+    of one issue. The page counts the issues of the change a fixed number
+    of times, the same with 2 and with 6 sequences, not once per row.
+    """
+    changeset, issue, story, user = workbench
+    client.force_login(user)
+    add_rows(story, changeset, issue, 1)
+    html, queries = edit_page(client, changeset)
+    assert html.count(DUPLICATE) == 2
+    two_rows = issue_counts(queries, changeset)
+    add_rows(story, changeset, issue, 4)
+    html, queries = edit_page(client, changeset)
+    assert html.count(DUPLICATE) == 6
+    assert issue_counts(queries, changeset) == two_rows
+
+
+def test_inline_migration_counts_the_issues_once_for_all_rows(workbench):
+    """
+    Migrating all credits from the table returns every row again, with
+    its Actions menu; the issues of the change are counted a fixed number
+    of times, the same with 2 and with 6 sequences.
+    """
+    changeset, issue, story, user = workbench
+
+    def migrate_rows():
+        request = json_post('/migrate/',
+                            {'version': sequence_version(changeset)})
+        request.user = user
+        with patch.object(StoryRevision, 'migrate_credits', autospec=True), \
+                patch.object(StoryRevision, 'migrate_feature',
+                             autospec=True), \
+                CaptureQueriesContext(connection) as queries:
+            response = migrate_all_credits(request, changeset.pk)
+        assert response.status_code == 200, response.content
+        rows = json.loads(response.content)['rows']
+        return rows, issue_counts(queries, changeset)
+
+    add_rows(story, changeset, issue, 1)
+    rows, two_rows = migrate_rows()
+    assert [DUPLICATE in row['html'] for row in rows] == [True] * 2
+    add_rows(story, changeset, issue, 4)
+    rows, six_rows = migrate_rows()
+    assert [DUPLICATE in row['html'] for row in rows] == [True] * 6
+    assert six_rows == two_rows
+
+
+def test_added_row_offers_duplicate_only_with_one_issue(workbench, client):
+    """
+    The row returned by Quick Add and by Duplicate Sequence has the same
+    Actions menu as the page: Duplicate Sequence in a change of one issue,
+    not once the change has a second issue (here a new variant).
+    """
+    changeset, issue, story, user = workbench
+    client.force_login(user)
+    for response in (add_request(changeset, issue, user),
+                     add_request(changeset, issue, user,
+                                 duplicate=story.pk)):
+        assert response.status_code == 200, response.content
+        assert DUPLICATE in json.loads(response.content)['row_html']
+    add_variant(issue)
+    html, _ = edit_page(client, changeset)
+    assert 'data-row="%d"' % story.pk in html
+    assert DUPLICATE not in html
+    for response in (add_request(changeset, issue, user),
+                     add_request(changeset, issue, user,
+                                 duplicate=story.pk)):
+        assert response.status_code == 200, response.content
+        assert DUPLICATE not in json.loads(response.content)['row_html']
+
+
+def type_options(html):
+    """The option names of each Type select of the sequence rows in html."""
+    return [re.findall(r'<option [^>]*>([^<]*)</option>', select)
+            for select in re.findall(r'<select data-field="type".*?</select>',
+                                     html, re.S)]
+
+
+def test_every_row_builder_lists_every_sequence_type(workbench, client):
+    """
+    Guard of row_context, which gives the rows their Type choices: on the
+    edit page, in the rows returned by a credit migration and in a Quick
+    Add row, the Type select of each row offers one option per StoryType.
+    """
+    changeset, issue, story, user = workbench
+    client.force_login(user)
+    add_rows(story, changeset, issue, 1)
+    html, _ = edit_page(client, changeset)
+    page = type_options(html)
+    request = json_post('/migrate/', {'version': sequence_version(changeset)})
+    request.user = user
+    with patch.object(StoryRevision, 'migrate_credits', autospec=True), \
+            patch.object(StoryRevision, 'migrate_feature', autospec=True):
+        response = migrate_all_credits(request, changeset.pk)
+    assert response.status_code == 200, response.content
+    migrated = [options for row in json.loads(response.content)['rows']
+                for options in type_options(row['html'])]
+    response = add_request(changeset, issue, user)
+    assert response.status_code == 200, response.content
+    added = type_options(json.loads(response.content)['row_html'])
+    assert (len(page), len(migrated), len(added)) == (2, 2, 1)
+    for options in page + migrated + added:
+        assert len(options) == StoryType.objects.count()
+        assert {'cover', 'comic story'} <= set(options)

@@ -98,6 +98,7 @@ def migrate_all_credits(request, id):
             story.migrate_feature()
     if data is not None:
         rows = []
+        shared = row_context(changeset)
         for issue in changeset.issuerevisions.all():
             for story in issue.ordered_story_revisions():
                 # A single-row migration only needs that row back.
@@ -105,9 +106,8 @@ def migrate_all_credits(request, id):
                     continue
                 rows.append({'id': story.pk, 'html': render_to_string(
                     'oi/bits/sequence_row.html', {
-                        'story': story, 'issue_revision': issue,
+                        **shared, 'story': story, 'issue_revision': issue,
                         'changeset': changeset, 'CTYPES': CTYPES,
-                        'sequence_types': StoryType.objects.all(),
                     }, request=request)})
         issues = sequence_snapshot(changeset)
         return JsonResponse({'issues': issues,
@@ -181,8 +181,8 @@ def add_sequence(request, id):
 def added_sequence_response(request, changeset, issue, story):
     issues = sequence_snapshot(changeset)
     html = render_to_string('oi/bits/sequence_row.html', {
-        'story': story, 'issue_revision': issue, 'changeset': changeset,
-        'sequence_types': StoryType.objects.all(), 'CTYPES': CTYPES,
+        **row_context(changeset), 'story': story, 'issue_revision': issue,
+        'changeset': changeset, 'CTYPES': CTYPES,
     }, request=request)
     return JsonResponse({'issues': issues,
                          'version': sequence_version(changeset),
@@ -238,9 +238,28 @@ def sequence_version(changeset):
     return hashlib.sha256(repr((issues, stories)).encode()).hexdigest()
 
 
+def row_context(changeset):
+    """
+    Values shared by all the sequence rows of a change, computed once.
+
+    Used by oi/bits/sequence_row.html and its Actions menu
+    (oi/bits/sequence_menu.html) on the edit page, through
+    workbench_context, and in the rows sent back after Quick Add,
+    Duplicate Sequence and a credit migration. The menu offers Duplicate
+    Sequence only when ``issue_revision_count`` is 1; counting the issues
+    here, once per response, takes that query out of every row. In the
+    same way ``reprint_checks`` (StoryRevision.reprint_checks) tells the
+    menu, for all the rows at once, which ones offer Delete Sequence or
+    Mark To Delete.
+    """
+    return {'sequence_types': StoryType.objects.all(),
+            'issue_revision_count': changeset.issuerevisions.count(),
+            'reprint_checks': StoryRevision.reprint_checks(changeset)}
+
+
 def workbench_context(changeset):
     issues = sequence_snapshot(changeset)
-    return {'sequence_types': StoryType.objects.all(),
+    return {**row_context(changeset),
             'sequence_workbench': {'issues': issues,
                                    'version': sequence_version(changeset),
                                    'coverType': STORY_TYPES['cover'],
