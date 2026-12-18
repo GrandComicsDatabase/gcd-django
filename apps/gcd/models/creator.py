@@ -536,7 +536,7 @@ class Creator(GcdData):
         it with the official one, so a page that shows many credits reads
         the official names in one query.
         """
-        return models.Prefetch(
+        return Prefetch(
           path + 'creator_names', to_attr='official_names',
           queryset=CreatorNameDetail.objects.filter(is_official_name=True)
                                             .order_by())
@@ -675,11 +675,8 @@ class Creator(GcdData):
         comes with its scan as signature_images, which the signature
         property of CreatorSignature reads.
         """
-        # type 7 is the scan of a signature
         return self.signatures.exclude(deleted=True).prefetch_related(
-          Prefetch('image_resources',
-                   queryset=Image.objects.filter(deleted=False, type_id=7),
-                   to_attr='signature_images'))
+          CreatorSignature.image_prefetch(''))
 
     _update_stats = True
 
@@ -746,7 +743,7 @@ class CreatorSignature(GcdData):
         in one query.
         """
         # type 7 is the scan of a signature
-        return models.Prefetch(
+        return Prefetch(
           path + 'image_resources', to_attr='signature_images',
           queryset=Image.objects.filter(deleted=False, type_id=7))
 
