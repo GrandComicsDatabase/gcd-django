@@ -94,13 +94,6 @@ class Feature(TranslatedMixin, GcdData):
     def official_name(self):
         return self.active_names().get(is_official_name=True)
 
-    def translated_from(self):
-        try:
-            relation = self.from_related_feature.get(relation_type__id=1)
-        except self.from_related_feature.model.DoesNotExist:
-            return None
-        return relation.from_feature
-
     def other_translations(self):
         if self.from_related_feature.filter(relation_type__id=1).count() == 1:
             source = self.from_related_feature.get(relation_type__id=1)

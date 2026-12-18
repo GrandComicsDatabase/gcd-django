@@ -308,13 +308,6 @@ class Character(CharacterGroupBase):
                                                 flat=True).distinct())
         return Universe.objects.filter(id__in=universes)
 
-    def translated_from(self):
-        try:
-            relation = self.from_related_character.get(relation_type__id=1)
-        except self.from_related_character.model.DoesNotExist:
-            return None
-        return relation.from_character
-
     def official_name(self):
         return self.active_names().get(is_official_name=True)
 
@@ -504,13 +497,6 @@ class Group(CharacterGroupBase):
         universes = set(appearances.values_list('universe',
                                                 flat=True).distinct())
         return Universe.objects.filter(id__in=universes)
-
-    def translated_from(self):
-        try:
-            relation = self.from_related_group.get(relation_type__id=1)
-        except self.from_related_group.model.DoesNotExist:
-            return None
-        return relation.from_group
 
     def official_name(self):
         return self.active_names().get(is_official_name=True)
