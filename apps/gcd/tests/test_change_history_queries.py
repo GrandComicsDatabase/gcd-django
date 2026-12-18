@@ -272,6 +272,29 @@ def test_moved_reprint_link_marks_the_issue_it_left(history, other_issue,
 
 
 @pytest.mark.parametrize('prefetched', [False, True])
+def test_moved_reprint_link_of_an_open_change_marks_nothing(
+        history, other_issue, prefetched):
+    """
+    A reprint revision whose previous revision linked a sequence of the
+    issue does not mark the issue while the change is still open: the
+    issue counts it as changed only once the change is approved.
+    """
+    issue, stories, _, _ = history
+    other, other_story = other_issue
+    third = Issue.objects.create(
+        series=issue.series, number='3', sort_code=3, key_date='1950-03-00')
+    previous = ReprintRevision.objects.create(
+      changeset=_approved_change(*history[2:]), origin=stories[0],
+      origin_issue=issue, target=other_story, target_issue=other)
+    change = _reprint_change(history, previous_revision=previous,
+                             origin_issue=third, target=other_story,
+                             target_issue=other)
+    Changeset.objects.filter(id=change.id).update(state=states.OPEN)
+    assert _marked(change, issue, prefetched) == (
+      False, [False, False, False])
+
+
+@pytest.mark.parametrize('prefetched', [False, True])
 def test_changed_reprint_link_marks_what_it_linked(history, other_issue,
                                                    prefetched):
     """
