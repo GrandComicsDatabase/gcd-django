@@ -51,7 +51,10 @@ ROW = re.compile(r'<tr class="max-sm:flex(.*?)</tr>', re.S)
 ROW_ID = re.compile(r'id="edit_(\d+)"')
 
 # The numbers of sequences at which the queries of the page are counted.
-SIZES = (1, 5, 20, 50)
+# From two sequences on the page offers Reorder Issue Sequences, and the
+# condition of that button (oi/edit/issue_changeset.html, line 116) then
+# skips two counts that it makes, once per page, for one sequence.
+SIZES = (2, 5, 20, 50)
 
 
 @pytest.fixture
@@ -197,7 +200,7 @@ class Links:
 def test_edit_page_queries_do_not_grow_with_the_sequences(workbench, client,
                                                           kind):
     """
-    The change page makes the same number of queries with 1, 5, 20 and 50
+    The change page makes the same number of queries with 2, 5, 20 and 50
     sequences, the added rows new sequences or revisions of saved ones;
     every row is listed with its delete button as before this change.
     """
