@@ -3798,7 +3798,7 @@ def add_group_member(request, group_id):
                        'group_membership',
                        initial=initial,
                        object_url=object_url,
-                       object_name='a Member to a Group',
+                       object_name='Group Member',
                        cancel=cancel)
 
 
