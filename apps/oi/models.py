@@ -6264,21 +6264,26 @@ class StoryRevision(Revision):
         self.story = value
 
     @staticmethod
-    def credit_prefetches():
+    def credit_prefetches(previous=True):
         """
-        The prefetches of the credits of sequence revisions and of their
-        previous revisions, with the rows that comparing and showing a
-        credit read, as Issue.shown_stories does for the sequences of an
-        issue. The readers walk story_credit_revisions.all() to use them.
+        The prefetches of the credits of sequence revisions, and with
+        previous of their previous revisions, with the rows that comparing
+        and showing a credit read, as Issue.shown_stories does for the
+        sequences of an issue. The readers walk story_credit_revisions.all()
+        to use them. The Compare & Copy page compares with another sequence
+        and not with the previous revision, so it does not need previous.
         """
         shown = StoryCreditRevision.objects.select_related(
           'creator__creator', 'creator__type', 'credit_type', 'signature')
         compared = shown.select_related('previous_revision__creator',
                                         'previous_revision__credit_type',
                                         'previous_revision__signature')
-        return (models.Prefetch('story_credit_revisions', queryset=compared),
-                models.Prefetch('previous_revision__story_credit_revisions',
-                                queryset=shown))
+        prefetches = (models.Prefetch('story_credit_revisions',
+                                      queryset=compared),)
+        if previous:
+            prefetches += (models.Prefetch(
+              'previous_revision__story_credit_revisions', queryset=shown),)
+        return prefetches
 
     @staticmethod
     def many_to_many_prefetches(previous=True):

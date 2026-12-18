@@ -4139,12 +4139,16 @@ def compare_stories_copy(request, story_revision_id, story_id=None,
                                              id=other_revision_id)
     if request.method != 'POST':
         # the credits, the many-to-many fields, the characters and the
-        # groups that the comparison and the page read, and those of the
-        # previous revisions, with which a sequence of an edited issue
-        # compares its own, read at once for both sequences and not once
-        # for each of them, as the compare page of a change does
+        # groups that the comparison and the page read, read at once for
+        # both sequences and not once for each of them, as the compare
+        # page of a change does; also the feature names, characters and
+        # groups of the previous revisions, which the comparison of the
+        # genre and of each appearance reads; the credits compare with
+        # those of compare_revision, so the credits of the previous
+        # revisions are not read
         prefetch_related_objects(
-          [revision, compare_revision], *StoryRevision.credit_prefetches(),
+          [revision, compare_revision],
+          *StoryRevision.credit_prefetches(previous=False),
           *StoryRevision.many_to_many_prefetches(),
           *StoryRevision.character_prefetches())
         revision.compare_changes(compare_revision=compare_revision)
