@@ -20,15 +20,16 @@ from apps.gcd.models import Character, CharacterNameDetail, \
                             CharacterRole, Cover, Creator, \
                             CreatorNameDetail, CreditType, Group, \
                             GroupNameDetail, Image, ImageType, Issue, \
-                            Publisher, Reprint, Series, Story, StoryType, \
-                            Universe
+                            Publisher, Reprint, Series, SeriesBond, \
+                            SeriesBondType, Story, StoryType, Universe
 from apps.gcd.models.story import CREDIT_TYPES
 from apps.indexer.models import Indexer
 from apps.oi import states
 from apps.oi.models import CTYPES, Changeset, CoverRevision, \
                            CreatorRevision, ImageRevision, \
                            IssueCreditRevision, IssueRevision, \
-                           ReprintRevision, SeriesRevision, \
+                           ReprintRevision, SeriesBondRevision, \
+                           SeriesRevision, \
                            StoryCharacterRevision, StoryCreditRevision, \
                            StoryGroupRevision, StoryRevision
 from apps.stddata.models import Country, Date, Language, Script
@@ -1047,3 +1048,152 @@ def test_cover_change_with_a_sequence_and_no_issue_shows_nothing(
     response = client.get(url)
     assert response.status_code == 200
     assert _changed_fields(response.content.decode()) == ['']
+
+
+def _page(client, url):
+    """Return the change history page at url and its queries."""
+    with CaptureQueriesContext(connection) as queries:
+        response = client.get(url)
+    assert response.status_code == 200
+    return response.content.decode(), len(queries)
+
+
+def _history_url(model_name, object):
+    """Return the address of the change history page of object."""
+    return reverse('change_history',
+                   kwargs={'model_name': model_name, 'id': object.id})
+
+
+@pytest.fixture
+def singleton_table(series_history):
+    """
+    The table of the series data on the change history page of the issue
+    of a singleton series, and how to add changes of the series.
+    """
+    series = series_history[0]
+    Series.objects.filter(id=series.id).update(is_singleton=True)
+
+    def add(first, count):
+        _add_series_changes(series_history, first, count)
+    return (_history_url('issue', series.issue_set.get()),
+            'Change History For Series Data', add)
+
+
+@pytest.fixture
+def cover_table(client, history):
+    """
+    The table of the cover scans on the change history page of the issue,
+    which a member sees, and how to add changes of the cover. Every other
+    change has a cover sequence revision, as flip_artwork_flag makes.
+    """
+    issue, _, indexer, approver = history
+    member = _user('history_member', 'Member', indexer.indexer.country)
+    member.user_permissions.add(Permission.objects.get(
+      codename='can_vote', content_type__app_label='indexer'))
+    client.force_login(member)
+    cover = Cover.objects.create(issue=issue)
+    cover_type = StoryType.objects.get(name='cover')
+
+    def add(first, count):
+        for number in range(first, first + count):
+            change = Changeset.objects.create(
+              indexer=indexer, approver=approver, state=states.APPROVED,
+              change_type=CTYPES['cover'])
+            CoverRevision.objects.create(changeset=change, cover=cover,
+                                         issue=issue, committed=True)
+            if number % 2:
+                StoryRevision.objects.create(
+                  changeset=change, type=cover_type, pencils='?',
+                  inks='?', colors='?', sequence_number=0, page_count=1)
+    return _history_url('issue', issue), 'Change History For Cover Scans', add
+
+
+@pytest.fixture
+def indicia_table(history):
+    """
+    The table of the indicia scan on the change history page of the
+    issue, and how to add changes of the scan.
+    """
+    issue, _, indexer, approver = history
+    content_type = ContentType.objects.get_for_model(issue)
+    scan_type = ImageType.objects.get(name='IndiciaScan')
+    image = Image.objects.create(
+      content_type=content_type, object_id=issue.id, type=scan_type)
+
+    def add(first, count):
+        for number in range(first, first + count):
+            change = Changeset.objects.create(
+              indexer=indexer, approver=approver, state=states.APPROVED,
+              change_type=CTYPES['image'])
+            ImageRevision.objects.create(
+              changeset=change, image=image, content_type=content_type,
+              object_id=issue.id, type=scan_type, committed=True)
+    return _history_url('issue', issue), 'Change History For Indicia Scan', add
+
+
+@pytest.fixture
+def bond_table(series_history):
+    """
+    The table of a series bond on the change history page of the series,
+    and how to add changes of the bond: each one changes its notes.
+    """
+    series, _, indexer, approver = series_history
+    other = Series.objects.create(
+        name='Bonded History Series', sort_name='Bonded History Series',
+        publisher=series.publisher, country=series.country,
+        language=series.language, year_began=1960,
+        is_comics_publication=True)
+    bond_type, _ = SeriesBondType.objects.get_or_create(
+        name='history_test', defaults={'description': 'continues at'})
+    bond = SeriesBond.objects.create(origin=series, target=other,
+                                     bond_type=bond_type)
+    previous = []
+
+    def add(first, count):
+        for number in range(first, first + count):
+            change = Changeset.objects.create(
+              indexer=indexer, approver=approver, state=states.APPROVED,
+              change_type=CTYPES['series_bond'])
+            previous[:] = [SeriesBondRevision.objects.create(
+              changeset=change, series_bond=bond, origin=series,
+              target=other, bond_type=bond_type,
+              notes='Bond note %d' % number, committed=True,
+              previous_revision=(previous or [None])[0])]
+    return _history_url('series', series), \
+        'Change History For Series Bonds', add
+
+
+def _table_rows(content, heading):
+    """Return the Changed Fields cell of each row after the heading."""
+    return _changed_fields(content.split(heading, 1)[1])
+
+
+@pytest.mark.parametrize('table', ['singleton_table', 'cover_table',
+                                   'indicia_table', 'bond_table'])
+def test_tables_of_the_page_do_not_grow_with_the_changes(client, request,
+                                                         table):
+    """
+    The change history page reads 1, 5 or 20 listed changes of the series
+    data of a singleton series, of a cover scan, of an indicia scan or of
+    a series bond in the same number of queries, and shows their changed
+    fields.
+    """
+    url, heading, add = request.getfixturevalue(table)
+    add(0, 1)
+    _page(client, url)
+    _, one = _page(client, url)
+    add(1, 4)
+    _, five = _page(client, url)
+    add(5, 15)
+    content, twenty = _page(client, url)
+    rows = _table_rows(content, heading)
+    if table == 'singleton_table':
+        # the newest change first; the odd changes move the series to the
+        # other publisher and the even ones bring it back
+        assert rows == ['Publisher, Notes'] * 19 + ['Notes', 'Series added']
+    elif table == 'bond_table':
+        assert rows == ['Notes'] * 19 + ['Series Bond added']
+    else:
+        # a scan shows no changed fields
+        assert rows == [''] * 20
+    assert (five, twenty) == (one, one)
