@@ -338,6 +338,9 @@ def get_group_membership_revision_form(revision=None, user=None):
                       choices=[(group.id, group)])
                     self.fields['group'].help_text = 'The above cannot be ' \
                         'changed, character appearances with this group exist.'
+                    # nothing to choose, so nothing to narrow
+                    del self.fields['character_language']
+                    del self.fields['group_language']
 
         language_code = forms.CharField(widget=forms.HiddenInput,
                                         initial=code)
@@ -356,19 +359,50 @@ class GroupMembershipRevisionForm(forms.ModelForm):
         fields = model._base_field_list
         # help_texts = CREATOR_MEMBERSHIP_HELP_TEXTS
 
+    field_order = ['character_language', 'character', 'group_language',
+                   'group']
+
     comments = _get_comments_form_field()
+
+    # only narrows the list of Character, it is not saved
+    character_language = forms.ModelChoiceField(
+        queryset=Language.objects.filter(
+          id__in=Character.objects.filter(deleted=False).values('language')),
+        to_field_name='code',
+        required=False,
+        empty_label='All languages',
+        label='Character language',
+        help_text='Character lists only the characters of this language.'
+    )
 
     character = forms.ModelChoiceField(
         queryset=Character.objects.filter(deleted=False),
         widget=autocomplete.ModelSelect2(url='character_autocomplete',
-                                         forward=['language_code'],
+                                         forward=['language_code',
+                                                  forward.Field(
+                                                    'character_language',
+                                                    'language')],
                                          attrs={'style': 'min-width: 45em'}),
+    )
+
+    # only narrows the list of Group, it is not saved
+    group_language = forms.ModelChoiceField(
+        queryset=Language.objects.filter(
+          id__in=Group.objects.filter(deleted=False).values('language')),
+        to_field_name='code',
+        required=False,
+        empty_label='All languages',
+        label='Group language',
+        help_text='Group lists only the groups of this language.'
     )
 
     group = forms.ModelChoiceField(
         queryset=Group.objects.filter(deleted=False),
         widget=autocomplete.ModelSelect2(url='group_autocomplete',
-                                         forward=['language_code'],
+                                         forward=['language_code',
+                                                  forward.Field(
+                                                    'group_language',
+                                                    'language')],
                                          attrs={'style': 'min-width: 45em'}),
     )
 
