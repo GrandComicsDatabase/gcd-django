@@ -2,6 +2,7 @@
 
 import pytest
 
+from django.core.exceptions import ValidationError
 from django.db import connection
 from django.http import QueryDict
 from django.test.utils import CaptureQueriesContext
@@ -190,3 +191,154 @@ def test_complete_links_still_clean_up_duplicate_groups(story, name, team):
 
     story.post_form_save()
     assert story.story_group_revisions.get() == kept
+
+
+@pytest.fixture
+def member(story, name, team):
+    kind = GroupMembershipType.objects.create(
+        type='member', reverse_type='has member')
+
+    def add(label):
+        hero = name(label)
+        GroupMembership.objects.create(
+            character=hero.character, group=team.group, membership_type=kind)
+        row = appearance(story, hero)
+        row.group_name.add(team)
+        return row
+    return add
+
+
+def submitted(story, rf, data):
+    return story.extra_forms(rf.post('/', data))['characters_formset']
+
+
+@pytest.mark.django_db
+def test_character_validation_batches_choices_not_model_checks(story, member,
+                                                               rf):
+    def validate():
+        forms = submitted(story, rf, post_data(story, rf))
+        with CaptureQueriesContext(connection) as queries:
+            assert forms.is_valid(), forms.errors
+        return len(queries)
+
+    member('Alpha')
+    single = validate()
+    for i in range(4):
+        member(str(i))
+    # One live model ForeignKey check per additional character.
+    assert validate() == single + 4
+
+
+@pytest.mark.django_db
+def test_membership_uses_submitted_character_and_group(story, member, name,
+                                                       team, rf):
+    member('Alpha')
+    member('Beta')
+    alias = team.group.group_names.create(name='Another name')
+    outsider = name('Outsider')
+    data = post_data(story, rf)
+    for i in range(2):
+        data[f'story_character_revisions-{i}-group_name'] = str(alias.pk)
+    data['story_character_revisions-1-character'] = str(outsider.pk)
+    forms = submitted(story, rf, data)
+    assert not forms.is_valid()
+    assert not forms.errors[0]
+    assert 'not member' in str(forms.errors[1])
+
+
+@pytest.mark.django_db
+def test_membership_rechecked_for_each_submission(story, member, rf):
+    row = member('Alpha')
+    data = post_data(story, rf)
+    assert submitted(story, rf, data).is_valid()
+    forms = submitted(story, rf, data)
+    row.character.character.memberships.all().delete()
+    assert not forms.is_valid()
+    assert 'not member' in str(forms.errors[0])
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('field, value, code', [
+    ('character', 'bad', 'invalid_choice'),
+    ('character', '', 'required'),
+    ('character', '99999999', 'invalid_choice'),
+    ('id', 'bad', 'invalid_choice'),
+    ('id', '', 'required'),
+    ('group_name', 'bad', 'invalid_pk_value'),
+    ('group_name', '99999999', 'invalid_choice'),
+    ('group_universe', '99999999', 'invalid_choice'),
+])
+def test_invalid_character_row_values(story, member, rf, field, value, code):
+    member('Alpha')
+    data = post_data(story, rf)
+    data['story_character_revisions-0-' + field] = value
+    forms = submitted(story, rf, data)
+    assert not forms.is_valid()
+    assert forms.forms[0].has_error(field, code)
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('field', ['character', 'id', 'group_name'])
+def test_per_row_restrictions_are_respected(story, member, rf, field):
+    member('Alpha')
+    member('Beta')
+    forms = submitted(story, rf, post_data(story, rf))
+    restricted = forms.forms[1].fields[field]
+    restricted.queryset = restricted.queryset.none()
+    assert not forms.is_valid()
+    assert not forms.errors[0]
+    assert forms.forms[1].has_error(field, 'invalid_choice')
+
+
+@pytest.mark.django_db
+def test_hidden_id_is_rechecked_after_form_construction(story, member, rf):
+    row = member('Alpha')
+    forms = submitted(story, rf, post_data(story, rf))
+    assert forms.forms[0].instance.pk == row.pk
+    row.delete()
+    assert not forms.is_valid()
+    assert forms.forms[0].has_error('id', 'invalid_choice')
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('field', ['id', 'character', 'group_name'])
+def test_batched_choices_still_run_row_validators(story, member, rf, field):
+    def reject(value):
+        raise ValidationError('Rejected', code='rejected')
+
+    member('Alpha')
+    member('Beta')
+    forms = submitted(story, rf, post_data(story, rf))
+    forms.forms[1].fields[field].validators.append(reject)
+    assert not forms.is_valid()
+    assert not forms.errors[0]
+    assert forms.forms[1].has_error(field, 'rejected')
+
+
+@pytest.mark.django_db
+def test_new_character_and_changed_choice(story, member, name, rf):
+    row = member('Alpha')
+    new = name('New')
+    data = post_data(story, rf)
+    prefix = 'story_character_revisions-'
+    data[prefix + '0-character'] = str(new.pk)
+    del data[prefix + '0-group_name']
+    data[prefix + '1-character'] = str(row.character_id)
+    forms = submitted(story, rf, data)
+    assert forms.is_valid(), forms.errors
+    assert forms.forms[0].cleaned_data['character'] == new
+    assert forms.forms[0].cleaned_data['id'].character_id == row.character_id
+    assert forms.forms[1].cleaned_data['character'] == row.character
+    assert forms.forms[1].cleaned_data['id'] is None
+
+
+@pytest.mark.django_db
+def test_group_universe_requires_a_group(story, member, rf):
+    member('Alpha')
+    data = post_data(story, rf)
+    prefix = 'story_character_revisions-0-'
+    del data[prefix + 'group_name']
+    data[prefix + 'group_universe'] = str(Universe.objects.create().pk)
+    forms = submitted(story, rf, data)
+    assert not forms.is_valid()
+    assert 'without a group' in str(forms.errors[0])
