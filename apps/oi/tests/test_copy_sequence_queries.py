@@ -1,8 +1,8 @@
 """
 The copy of a sequence runs the same number of statements for one or many
 credits, characters and groups, and stores the same rows as one copy per
-item: the queries of a request stay few and constant in the items (speed
-rule, regole-maintainer D7).
+item (speed rule: the queries of a request stay few and constant in the
+items).
 """
 import itertools
 from types import SimpleNamespace
