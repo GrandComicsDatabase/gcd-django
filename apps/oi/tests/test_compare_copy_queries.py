@@ -374,6 +374,40 @@ def test_a_credit_matches_on_the_fields_the_copy_takes(
       credit['credited_as'] if qualifiers else '')
 
 
+@pytest.mark.django_db
+@pytest.mark.parametrize('field, mine, copied', [
+    ('credited_as', 'George Pérez', 'George Perez'),
+    ('signed_as', 'CARDY', 'Cardy'),
+    ('credit_name', 'Plot', 'plot')],
+    ids=['accent in credited as', 'case in signed as',
+         'case in credit description'])
+def test_a_credit_that_differs_only_in_case_or_accents_is_replaced(
+      field, mine, copied, client, changeset, parts, any_added_story):
+    """
+    A credit of the sequence whose text differs from the source only in
+    letter case or accents is replaced by the credit of the source. The
+    wiki records these differences: "George Pérez (credited as George
+    Perez)" (Creator Names), the text of a signature "including
+    capitalization" (Creator Images), "Do not capitalize [...] credit
+    clarifications" (Formatting Documentation).
+    """
+    source = _empty(changeset, any_added_story)
+    target = _empty(changeset, any_added_story)
+    credit = dict(_credit_values(next(parts.numbers), parts),
+                  **{field: copied})
+    StoryCreditRevision.objects.create(changeset=changeset,
+                                       story_revision=source, **credit)
+    old = StoryCreditRevision.objects.create(
+      changeset=changeset, story_revision=target,
+      **dict(credit, **SOURCED_BLANK, **{field: mine}))
+
+    _post(client, target, source, _form(True))
+
+    new = target.story_credit_revisions.get()
+    assert new.id != old.id
+    assert getattr(new, field) == copied
+
+
 def _german_target(changeset, base, german):
     """Return a new sequence revision in the change in a German issue."""
     series = Series.objects.get(id=base.issue.series_id)
