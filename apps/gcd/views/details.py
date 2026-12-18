@@ -124,7 +124,7 @@ from apps.oi import states
 from apps.oi.models import IssueRevision, SeriesRevision, PublisherRevision, \
                            BrandGroupRevision, BrandRevision, CoverRevision, \
                            IndiciaPublisherRevision, ImageRevision, \
-                           Changeset, SeriesBondRevision, CreatorRevision, \
+                           SeriesBondRevision, CreatorRevision, \
                            FeatureRevision, CharacterRevision, GroupRevision, \
                            RevisionLock, CTYPES
 from apps.select.views import KeywordUsedFilter, filter_series, \
