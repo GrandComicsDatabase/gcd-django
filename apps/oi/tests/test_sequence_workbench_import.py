@@ -3,11 +3,12 @@
 
 Under the sequences of an issue the zone that imports sequences from a
 file is one line: "Import sequences: drop file here or click to browse
-(CSV / TSV / JSON / YAML)" with the link to the file format guide (the
-wiki page Indexing_Offline), next to "Move to Series ID" when there is
-room. An issue with no sequences also shows "Import issue: ..." on one
-line, in a zone of its own. Addresses, field names and the file types
-accepted stay as they are.
+(CSV / TSV / JSON / YAML)". An issue with no sequences also shows
+"Import issue: ..." on one line, in a zone of its own. The link to the
+file format guide (the wiki page Indexing_Offline) sits beside the
+import zones when there is room; "Move to Series ID" stays on a line of
+its own. Addresses, field names and the file types accepted stay as
+they are.
 """
 
 from html.parser import HTMLParser
@@ -152,29 +153,65 @@ def _zone(form):
     return labels[0]
 
 
-def test_sequence_import_is_one_line_next_to_move_to_series(workbench):
-    """The sequence import zone reads as one line, beside Move to Series.
+def _shared(first, second):
+    """The nearest element that holds both first and second."""
+    return next(e for e in first.ancestors() if e in second.ancestors())
 
-    Source: prompt-changeset.md point 13 ("La zona di import diventa una
-    riga sola ('Import sequences: drop file here or click to browse (CSV
-    / TSV / JSON / YAML)' con il link alla guida), affiancata a 'Move to
-    Series ID' quando c'e' spazio"); mockup-changeset.html lines 136-139,
-    where the zone (with the guide link) and Move to Series share one
-    bar. The guide is the wiki page Indexing_Offline.
+
+def _guide(root):
+    """The one link of the page to the file format guide."""
+    guides = root.find_all(
+        lambda e: e.tag == 'a' and e.attrs.get('href') == GUIDE)
+    assert len(guides) == 1
+    return guides[0]
+
+
+def test_sequence_import_is_one_line_apart_from_move_to_series(workbench):
+    """The sequence import zone is one line; Move to Series has its own.
+
+    Source: the maintainer on #1261 (comment 7854530037): "the move
+    series in the same line is mixing functionality, should stay on a
+    separate line", "File format guide could be next to both lines ?",
+    "one line of text for each looks fine". So the guide link shares a
+    row (one that wraps on a narrow screen) with the import zone, and
+    Move to Series shares no row with either.
     """
     changeset, issue, story, user = workbench
     root = _tree(changeset, user)
     stories_url, issue_url, move_url = _import_urls(changeset, issue)
     zone = _zone(_form(root, stories_url))
     assert zone.text().startswith(SEQUENCES_LINE)
+    guide = _guide(root)
+    row = _shared(zone, guide)
+    assert {'flex', 'flex-wrap'} <= row.classes()
     move = _form(root, move_url)
-    shared = next(e for e in zone.ancestors() if e in move.ancestors())
-    # one row that wraps on a narrow screen, not a stack of blocks
-    assert {'flex', 'flex-wrap'} <= shared.classes()
-    guides = root.find_all(
-        lambda e: e.tag == 'a' and e.attrs.get('href') == GUIDE)
-    assert len(guides) == 1
-    assert shared in guides[0].ancestors()
+    assert row not in move.ancestors()
+    # the block that holds the import row and Move to Series stacks them
+    assert 'flex' not in _shared(row, move).classes()
+
+
+def test_guide_is_beside_both_import_lines(workbench):
+    """With no sequences, one guide link sits beside both import zones.
+
+    Source: the maintainer on #1261 (comment 7854530037): "File format
+    guide could be next to both lines ?". The two zones are stacked in
+    one item of the wrapping row and the link is the next item, so the
+    link stands beside both lines, not repeated under each.
+    """
+    changeset, issue, story, user = workbench
+    story.delete()
+    root = _tree(changeset, user)
+    stories_url, issue_url, move_url = _import_urls(changeset, issue)
+    issue_zone = _zone(_form(root, issue_url))
+    sequences_zone = _zone(_form(root, stories_url))
+    guide = _guide(root)
+    row = _shared(issue_zone, guide)
+    assert row is _shared(sequences_zone, guide)
+    assert {'flex', 'flex-wrap'} <= row.classes()
+    # both zones are in the same item of the row, the link is another
+    item = _shared(issue_zone, sequences_zone)
+    assert item.parent is row
+    assert guide.parent is row
 
 
 def test_issue_import_is_one_line_without_sequences(workbench):
@@ -227,19 +264,24 @@ def test_import_forms_keep_addresses_fields_and_file_types(workbench):
 def test_sequence_import_keeps_its_line_so_the_row_wraps(workbench):
     """The sequence zone is never squeezed: the row wraps instead.
 
-    Source: prompt-changeset.md point 13 ("una riga sola (...) affiancata
-    a 'Move to Series ID' quando c'e' spazio") and the plan's outcome
-    ("sul telefono va a capo"). In the wrapping row the zone grows into
-    the room left beside Move to Series, but it may not shrink below its
-    own line of text: min-w-0 lets a flex-1 item shrink to nothing, so
-    the row never wraps and the line breaks into two to four lines
-    beside the guide link (seen at 820 and 390 px). w-full would put the
-    zone always on a line of its own, never beside Move to Series.
+    Source: prompt-changeset.md point 13 ("una riga sola") and the plan's
+    outcome ("sul telefono va a capo"); the maintainer on #1261 (comment
+    7854530037) put the guide link beside the import lines. In the
+    wrapping row the item with the zone grows into the room left beside
+    the guide link, but it may not shrink below its own line of text:
+    min-w-0 lets a flex-1 item shrink to nothing, so the row never wraps
+    and the line breaks into two to four lines beside the guide link
+    (seen at 820 and 390 px). w-full would put the zone always on a line
+    of its own, never beside the guide link.
     """
     changeset, issue, story, user = workbench
     root = _tree(changeset, user)
     stories_url, issue_url, move_url = _import_urls(changeset, issue)
-    classes = _form(root, stories_url).classes()
+    zone = _zone(_form(root, stories_url))
+    guide = _guide(root)
+    row = _shared(zone, guide)
+    item = next(e for e in zone.ancestors() if e.parent is row)
+    classes = item.classes()
     assert 'flex-1' in classes
     assert 'min-w-0' not in classes
     assert 'w-full' not in classes
