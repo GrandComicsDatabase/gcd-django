@@ -20,11 +20,13 @@ from django.core.cache import cache
 from django.core.exceptions import ObjectDoesNotExist
 from django.shortcuts import get_object_or_404, render, redirect
 from django.db import transaction, IntegrityError
-from django.db.models import Min, Max, Count, F, Q
+from django.db.models import (Min, Max, Count, F, Q,
+                              prefetch_related_objects)
 from django.db.models.fields import Field
 from django.utils.html import (mark_safe, conditional_escape as esc,
                                format_html, format_html_join)
 from django.utils.translation import gettext as _, gettext_lazy
+from django.utils import timezone
 
 from django.contrib.auth.models import User
 from django.contrib.auth.decorators import login_required, permission_required
@@ -5093,6 +5095,25 @@ def _about_comics_copy_error(request, stories, issue_revision):
     return None
 
 
+def _renumber_sequences(ordered):
+    """
+    Give the sequence revisions of ordered the sequence numbers 0, 1, ...
+    in that order, and the time of the change to those whose number
+    changes, with one UPDATE for all of them; their other columns are
+    left as they are.
+    """
+    changed = []
+    now = timezone.now()
+    for sequence, revision in enumerate(ordered):
+        if revision.sequence_number != sequence:
+            revision.sequence_number = sequence
+            revision.modified = now
+            changed.append(revision)
+    if changed:
+        StoryRevision.objects.bulk_update(changed,
+                                          ['sequence_number', 'modified'])
+
+
 @transaction.atomic
 def copy_cached_sequences(request, data, select_key):
     """Preview or atomically copy selected covers and stories."""
@@ -5271,6 +5292,11 @@ def copy_cached_sequences(request, data, select_key):
             cache.set(batch_key, 'ready', timeout=3600)
         payload['placement'] = placement
         payload['main_cover_id'] = main_id
+        # what the preview shows of the sequences, read for all of them
+        prefetch_related_objects(
+          stories, 'type', *Story.shown_prefetches(), 'feature_name__feature',
+          'story_arc', 'universe',
+          FeatureLogo.logo_prefetch('feature_logo__'))
         preview_rows = []
         for index, story in enumerate(stories):
             is_main = story.id == main_id
@@ -5305,18 +5331,14 @@ def copy_cached_sequences(request, data, select_key):
         return HttpResponseBadRequest(
             'The copy confirmation expired. Select the objects again.')
     insertion = placement['insertion']
-    copied = [StoryRevision.copied_revision(
-        story, changeset, issue_revision=issue_revision,
-        **copy_options[story.id]) for story in stories]
+    copied = StoryRevision.copied_revisions(stories, changeset,
+                                            issue_revision, copy_options)
     if placement['cover_mode'] == 'main':
         ordered = [copied[0]] + existing[:insertion] + copied[1:] + \
                   existing[insertion:]
     else:
         ordered = existing[:insertion] + copied + existing[insertion:]
-    for sequence, revision in enumerate(ordered):
-        if revision.sequence_number != sequence:
-            revision.sequence_number = sequence
-            revision.save()
+    _renumber_sequences(ordered)
     transaction.on_commit(lambda: cache.set(batch_key, 'done', timeout=3600))
     if len(copied) == 1:
         return HttpResponseRedirect(urlresolvers.reverse(
@@ -5423,10 +5445,7 @@ def copy_sequence(request, issue_revision_id, story_id=None,
                          else placement['insertion'])
             ordered = existing[:insertion] + [story_revision] + \
                 existing[insertion:]
-            for sequence, revision in enumerate(ordered):
-                if revision.sequence_number != sequence:
-                    revision.sequence_number = sequence
-                    revision.save()
+            _renumber_sequences(ordered)
         elif sequence_number is not None:
             story_revision.sequence_number = sequence_number
             story_revision.save()

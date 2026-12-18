@@ -395,12 +395,15 @@ def test_preview_runs_the_same_statements_for_1_5_and_50_items(
     """
     The preview of the copy of a cached sequence with 50 credits, feature
     names, logos, story arcs and universes runs as many statements as with
-    one.
+    one. Each story also has two universes of its own: with one or two
+    universes the page reads no characters for the reference universe,
+    with more it reads them once, so 1, 5 and 50 items take the same way.
     """
     target = _target(any_added_story.issue, editor)
     counts = []
     for n in (WARM_UP,) + SIZES:
         story, _ = _sequence(any_added_story, n, parts, ('credits',))
+        story.universe.add(*parts.universes)
         for _ in range(n):
             _features(story, next(parts.numbers), parts.language)
 

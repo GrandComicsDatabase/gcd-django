@@ -200,8 +200,30 @@ class FeatureLogo(GcdData):
 
     image_resources = GenericRelation(Image)
 
+    @staticmethod
+    def logo_prefetch(path):
+        """
+        The prefetch of the logo images of the feature logos that path
+        names, such as 'feature_logo__' for those of sequences, which the
+        logo property reads; so a page that shows many logos reads their
+        images in one query.
+        """
+        return models.Prefetch(
+          path + 'image_resources', to_attr='logo_images',
+          queryset=Image.objects.filter(deleted=False, type__id=6))
+
     @property
     def logo(self):
+        """
+        Return the logo image, or None. A page that prefetched the logo
+        images with logo_prefetch() reads it from there.
+        """
+        if hasattr(self, 'logo_images'):
+            # one logo image at most, as get() below expects
+            if not self.logo_images:
+                return None
+            [image] = self.logo_images
+            return image
         img = Image.objects.filter(
           object_id=self.id, deleted=False,
           content_type=ContentType.objects.get_for_model(self), type__id=6)
