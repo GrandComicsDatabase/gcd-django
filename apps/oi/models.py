@@ -6700,14 +6700,18 @@ class StoryRevision(Revision):
                     order += 1
         story_characters.order_map = order_map
 
+        # Transition validation also builds unbound forms from an empty POST.
+        editor_load = getattr(request, 'method', None) == 'GET'
         characters_formset = StoryCharacterRevisionFormSet(
           request.POST or None,
           instance=self,
+          editor_load=editor_load,
           queryset=story_characters)
 
         groups_formset = StoryGroupRevisionFormSet(
           request.POST or None,
           instance=self,
+          editor_load=editor_load,
           queryset=self.story_group_revisions.filter(deleted=False))
         return {'credits_formset': credits_formset,
                 'characters_formset': characters_formset,

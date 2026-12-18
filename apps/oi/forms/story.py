@@ -2,7 +2,8 @@
 
 from django import forms
 from django.conf import settings
-from django.forms.models import inlineformset_factory
+from django.db.models import Prefetch
+from django.forms.models import ModelChoiceIterator, inlineformset_factory
 
 from dal import autocomplete, forward
 
@@ -460,6 +461,38 @@ StoryRevisionFormSet = inlineformset_factory(
     can_delete=True, extra=1)
 
 
+class _SelectedChoices(ModelChoiceIterator):
+    """Render a GET widget's initial objects without querying them again.
+
+    DAL normally filters the widget's queryset to its selected IDs. These
+    objects are already in display order on the formset's loaded instance.
+    Keep the field's own choices and validation queryset unchanged.
+    """
+
+    def __init__(self, field, objects):
+        super().__init__(field)
+        self.objects = objects
+
+    def __iter__(self):
+        if self.field.empty_label is not None:
+            yield '', self.field.empty_label
+        for obj in self.objects:
+            yield self.choice(obj)
+
+    def __len__(self):
+        return len(self.objects) + int(self.field.empty_label is not None)
+
+    def __bool__(self):
+        return bool(len(self))
+
+
+def _use_loaded_selects(form, *names):
+    for name in names:
+        field = form.fields[name]
+        obj = getattr(form.instance, name)
+        field.widget.choices = _SelectedChoices(field, [obj] if obj else [])
+
+
 class StoryCharacterRevisionForm(forms.ModelForm):
     class Meta:
         model = StoryCharacterRevision
@@ -577,8 +610,10 @@ class StoryCharacterRevisionForm(forms.ModelForm):
 
 
 class BaseStoryCharacterRevisionFormSet(forms.models.BaseInlineFormSet):
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, editor_load=False, **kwargs):
         super().__init__(*args, **kwargs)
+        if editor_load and not self.is_bound:
+            self._load_editor_choices()
         queryset = kwargs.get('queryset')
         if queryset:
             order_map = queryset.order_map
@@ -586,6 +621,31 @@ class BaseStoryCharacterRevisionFormSet(forms.models.BaseInlineFormSet):
                 form.order = order_map.get(form.instance.id, 99999)
             if self.queryset:
                 self.forms.sort(key=lambda form: form.order)
+
+    def _load_editor_choices(self):
+        # Load on the inline queryset before constructing the forms, not
+        # on the queryset used separately to order civilian identities.
+        groups = GroupNameDetail.objects.select_related(
+            'group__language', 'group__universe')
+        self.queryset = self.queryset.select_related(
+            'character__character__language',
+            'character__character__universe', 'role',
+            'universe__verse', 'group_universe__verse',
+        ).prefetch_related(
+            'characterorderrevision_set',
+            Prefetch('group_name', queryset=groups))
+        if not self.initial_forms:
+            return
+
+        roles = [choice for choice in self.forms[0].fields['role'].choices]
+        for form in self.forms:
+            form.fields['role'].widget.choices = roles
+        for form in self.initial_forms:
+            _use_loaded_selects(form, 'character', 'universe',
+                                'group_universe')
+            field = form.fields['group_name']
+            field.widget.choices = _SelectedChoices(
+                field, form.instance.group_name.all())
 
 
 StoryCharacterRevisionFormSet = inlineformset_factory(
@@ -640,8 +700,20 @@ class StoryGroupRevisionForm(forms.ModelForm):
     )
 
 
+class BaseStoryGroupRevisionFormSet(forms.models.BaseInlineFormSet):
+    def __init__(self, *args, editor_load=False, **kwargs):
+        super().__init__(*args, **kwargs)
+        if editor_load and not self.is_bound:
+            self.queryset = self.queryset.select_related(
+                'group_name__group__language', 'group_name__group__universe',
+                'universe__verse')
+            for form in self.initial_forms:
+                _use_loaded_selects(form, 'group_name', 'universe')
+
+
 StoryGroupRevisionFormSet = inlineformset_factory(
     StoryRevision, StoryGroupRevision, form=StoryGroupRevisionForm,
+    formset=BaseStoryGroupRevisionFormSet,
     can_delete=True, extra=1)
 
 
