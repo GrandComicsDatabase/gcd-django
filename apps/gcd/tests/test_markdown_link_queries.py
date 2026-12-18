@@ -329,3 +329,25 @@ def test_link_type_stops_at_the_next_opening_bracket(records, text, name):
             % (issue.get_absolute_url(),
                escape(name or issue.full_name()))) in html
     assert 'Not a recognized GCD object' not in html
+
+
+@pytest.mark.parametrize('text', [
+    '`[gcd_link_name_issue](%d){` then [gcd_link_name_issue](%d){Second}.',
+    '[gcd_link_name_issue](%d){First\n\n[gcd_link_name_issue](%d){Second}.',
+])
+def test_named_link_after_an_unclosed_text_shows_its_record(records, text):
+    """A named link after an unclosed "{" is shown with its record.
+
+    The records are read for the whole text at once; a link is shown
+    inside its paragraph and outside code spans. A "{" that a code span
+    or an earlier paragraph leaves open must not take the next named
+    link out of the records that are read: that link shows its text, as
+    it does alone, never "No corresponding GCD object found".
+    """
+    issues = records('issue', 2)
+
+    html, _ = _queries(text % (issues[0].id, issues[1].id))
+
+    assert ('<a href="%s" rel="noopener noreferrer">Second</a>'
+            % issues[1].get_absolute_url()) in html
+    assert 'No corresponding GCD object found' not in html
