@@ -7119,6 +7119,73 @@ class StoryRevision(Revision):
         else:
             return True
 
+    @classmethod
+    def reprint_checks(cls, changeset):
+        """
+        The sequences of the changeset for which has_reprint_revisions()
+        and deletable() are true, found with three queries for all of them.
+
+        Used by the sequence list on the change page of an issue
+        (oi/edit/issue_changeset.html, through _display_edit_form in
+        apps/oi/views.py) to choose between Remove New Sequence and Mark
+        To Delete; calling the two methods there costs queries for every
+        row. The answers are those of the two methods, which stay for the
+        other pages: a reprint revision of the changeset counts even when
+        it is marked deleted, a link to a whole issue (no target story)
+        counts as a reprint, and a reprint of a saved story in an ad
+        counts only when the saved story is a preview or a comics-form ad
+        (Story.has_reprints).
+
+        Returns a dict of two sets of revision ids: 'has_revisions', the
+        rows whose has_reprint_revisions() is true, and 'deletable', the
+        rows whose deletable() is true.
+        """
+        rows = list(changeset.storyrevisions.values_list('id', 'story_id'))
+        links = list(changeset.reprintrevisions.values_list(
+            'origin_id', 'target_id', 'origin_revision_id',
+            'target_revision_id', 'reprint__origin_id', 'reprint__target_id'))
+        # filter(origin=None) of deletable() matches the links without an
+        # origin story, so None stays in these two sets.
+        origins = {link[0] for link in links}
+        targets = {link[1] for link in links}
+        linked_stories = {story_id for link in links
+                          for story_id in (link[0], link[1], link[4], link[5])
+                          if story_id is not None}
+        linked_revisions = {revision_id for link in links
+                            for revision_id in (link[2], link[3])
+                            if revision_id is not None}
+        story_ids = {story_id for _, story_id in rows if story_id is not None}
+        reprinted = set()
+        if story_ids:
+            reprints = Reprint.objects.filter(
+                models.Q(origin_id__in=story_ids) |
+                models.Q(target_id__in=story_ids)).values_list(
+                'origin_id', 'origin__type_id', 'target_id', 'target__type_id')
+            for origin_id, origin_type, target_id, target_type in reprints:
+                if target_id in story_ids:
+                    reprinted.add(target_id)
+                if origin_id in story_ids:
+                    if origin_type in (STORY_TYPES['preview'],
+                                       STORY_TYPES['comics-form ad']):
+                        ignore = []
+                    else:
+                        ignore = AD_TYPES
+                    if target_type not in ignore:
+                        reprinted.add(origin_id)
+        reprint_revisions = set()
+        deletable = set()
+        for revision_id, story_id in rows:
+            if story_id is None:
+                if revision_id in linked_revisions:
+                    reprint_revisions.add(revision_id)
+            elif story_id in linked_stories:
+                reprint_revisions.add(revision_id)
+            if story_id not in origins and story_id not in targets and \
+               story_id not in reprinted:
+                deletable.add(revision_id)
+        return {'has_revisions': reprint_revisions,
+                'deletable': deletable}
+
     def toggle_deleted(self):
         """
         Mark this revision as deleted, meaning that instead of copying it
