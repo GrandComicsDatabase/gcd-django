@@ -53,6 +53,10 @@ class Cast:
     """
 
     def __init__(self):
+        """
+        Create the issues, the story, the characters, the groups and the
+        universes of the cast, as attributes of it.
+        """
         country = Country.objects.get_or_create(
           code='zc', defaults={'name': 'Testland C'})[0]
         self.language = Language.objects.get_or_create(
@@ -186,6 +190,8 @@ def _listed(characters):
     process_ordered_appearing_characters give, by their names.
     """
     def named(entries):
+        """The names of the characters of the entries, with their civilian
+        identities and their universe."""
         return [[character.character.name,
                  [identity.character.name for identity in civilian],
                  str(universe) if universe else None]

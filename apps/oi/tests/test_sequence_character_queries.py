@@ -112,6 +112,10 @@ class Cast:
     """
 
     def __init__(self, language):
+        """
+        Create the characters, the groups, the universes and the relations
+        in the given language, as attributes of the cast.
+        """
         alias = CharacterRelationType.objects.get_or_create(
           id=2, defaults={'type': 'alias of',
                           'reverse_type': 'secret identity of'})[0]
