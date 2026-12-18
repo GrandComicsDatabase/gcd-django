@@ -11,13 +11,13 @@ without the page number, as for the pagination bar.
 {% if starts_with %}
     <li>
       {% url 'covers_to_replace' as all_url %}
+      {% trans "all marked covers" as all_text %}
       <a class="flex items-center justify-center h-8 navigation-bar-box-link
                 rounded-s-lg"
   {% if query_string %}
-         href="{{ all_url }}?{{ query_string }}">{% trans
-         "all marked covers" %}</a>
+         href="{{ all_url }}?{{ query_string }}">{{ all_text }}</a>
   {% else %}
-         href="{{ all_url }}">{% trans "all marked covers" %}</a>
+         href="{{ all_url }}">{{ all_text }}</a>
   {% endif %}
     </li>
 {% endif %}
