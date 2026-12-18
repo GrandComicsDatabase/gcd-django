@@ -1,0 +1,206 @@
+# -*- coding: utf-8 -*-
+"""
+The issue page runs as many queries for a sequence of 50 credits as for a
+sequence of one, for signed credits and for credits under a name that is
+not the official one, and still shows these credits as before.
+"""
+from decimal import Decimal
+
+import pytest
+from django.contrib.contenttypes.models import ContentType
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
+from django.urls import reverse
+
+from apps.gcd.models import (CreditType, Issue, Publisher, Series, Story,
+                             StoryCredit, StoryType)
+from apps.gcd.models.creator import (Creator, CreatorNameDetail,
+                                     CreatorSignature, NameType)
+from apps.gcd.models.image import Image
+from apps.gcd.models.story import STORY_TYPES
+from apps.stddata.models import Country, Date, Language, Script
+
+KINDS = ['signed', 'other_name', 'other_script']
+
+
+@pytest.fixture
+def sequence(db):
+    """
+    Return a comic story of an issue of a comics series, with no credits
+    yet, and what the credits of the tests share.
+    """
+    country = Country.objects.get_or_create(
+        code='zq', defaults={'name': 'Testland Q'})[0]
+    language = Language.objects.get_or_create(
+        code='zq', defaults={'name': 'Testish Q'})[0]
+    publisher = Publisher.objects.create(
+        name='Test Publisher', country=country, year_began=1950)
+    series = Series.objects.create(
+        name='Test Series', sort_name='Test Series', year_began=1950,
+        country=country, language=language, publisher=publisher,
+        is_comics_publication=True)
+    issue = Issue.objects.create(number='1', series=series, sort_code=1,
+                                 key_date='1950-01-00')
+    story_type = StoryType.objects.get_or_create(
+        id=STORY_TYPES['comic story'],
+        defaults={'name': 'comic story', 'sort_code': 19})[0]
+    story = Story.objects.create(
+        issue=issue, sequence_number=1, type=story_type,
+        page_count=Decimal(10), title='Test Story')
+    latin = Script.objects.get_or_create(
+        id=Script.LATIN_PK,
+        defaults={'code': 'Latn', 'number': Script.LATIN_PK,
+                  'name': 'Latin'})[0]
+    cyrillic = Script.objects.get_or_create(
+        code='Cyrl', defaults={'number': 220, 'name': 'Cyrillic'})[0]
+    return {
+      'story': story, 'latin': latin, 'cyrillic': cyrillic,
+      'name_type': NameType.objects.create(type='Test Name Type'),
+      'pencils': CreditType.objects.get_or_create(
+        id=2, defaults={'name': 'pencils', 'sort_code': 10})[0]}
+
+
+def _creator(sequence, name):
+    """Create a creator with name as its official name and return it."""
+    creator = Creator.objects.create(
+        gcd_official_name=name, sort_name=name,
+        birth_date=Date.objects.create(), death_date=Date.objects.create())
+    CreatorNameDetail.objects.create(
+        name=name, creator=creator, in_script=sequence['latin'],
+        is_official_name=True, type=sequence['name_type'])
+    return creator
+
+
+def _add_credits(sequence, kind, first, last, story=None):
+    """
+    Add to the sequence, or to story if given, the pencils credits first
+    to last - 1 of kind, each by a creator of its own:
+    - signed: under the official name, signed with a signature that has
+      a scan;
+    - other_name: uncredited, under a name that is not the official one,
+      in the script of the official name;
+    - other_script: uncredited, under a name that is not the official
+      one, in another script than the official name.
+    """
+    for n in range(first, last):
+        creator = _creator(sequence, 'Pencils Artist %s %d' % (kind, n))
+        fields = {}
+        if kind == 'signed':
+            name = creator.creator_names.get()
+            signature = CreatorSignature.objects.create(
+                name='Artist Signature %d' % n, creator=creator, notes='')
+            Image.objects.create(
+                content_type=ContentType.objects.get_for_model(signature),
+                object_id=signature.id, type_id=7, image_file='')
+            fields = {'is_signed': True, 'signature': signature}
+        else:
+            name = CreatorNameDetail.objects.create(
+                name='Artist Alias %s %d' % (kind, n), creator=creator,
+                is_official_name=False, type=sequence['name_type'],
+                in_script=sequence['cyrillic' if kind == 'other_script'
+                                   else 'latin'])
+        StoryCredit.objects.create(creator=name,
+                                   story=story or sequence['story'],
+                                   credit_type=sequence['pencils'],
+                                   **fields)
+
+
+def _get(client, sequence, issue=None):
+    """
+    Return the issue page of the sequence, or of issue if given, and the
+    queries it ran.
+    """
+    issue_id = issue.id if issue else sequence['story'].issue_id
+    with CaptureQueriesContext(connection) as queries:
+        response = client.get(reverse('show_issue',
+                                      kwargs={'issue_id': issue_id}))
+    assert response.status_code == 200
+    return response.content.decode(), len(queries)
+
+
+@pytest.mark.parametrize('kind', KINDS)
+def test_queries_do_not_grow_with_the_credits(client, sequence, kind):
+    """
+    The issue page runs as many queries with 50 credits of kind on a
+    sequence as with 5 and with one.
+    """
+    _add_credits(sequence, kind, 0, 1)
+    # The first request fills the caches of the process.
+    _get(client, sequence)
+    one = _get(client, sequence)[1]
+    _add_credits(sequence, kind, 1, 5)
+    five = _get(client, sequence)[1]
+    _add_credits(sequence, kind, 5, 50)
+    fifty = _get(client, sequence)[1]
+
+    assert [one, five, fifty] == [one, one, one]
+
+
+def test_variant_cover_sequence_queries_do_not_grow(client, sequence):
+    """
+    The page of a variant with its own cover runs as many queries with 50
+    signed credits on its cover sequence as with 5 and with one.
+    """
+    base = sequence['story'].issue
+    variant = Issue.objects.create(
+        number='1', series=base.series, sort_code=2, key_date='1950-01-00',
+        variant_of=base, variant_name='Test Variant', variant_cover_status=3)
+    cover_type = StoryType.objects.get_or_create(
+        id=STORY_TYPES['cover'], defaults={'name': 'cover', 'sort_code': 6})[0]
+    cover = Story.objects.create(
+        issue=variant, sequence_number=0, type=cover_type,
+        page_count=Decimal(1), title='Test Variant Cover')
+    _add_credits(sequence, 'signed', 0, 1, story=cover)
+    # The first request fills the caches of the process.
+    _get(client, sequence, variant)
+    one = _get(client, sequence, variant)[1]
+    _add_credits(sequence, 'signed', 1, 5, story=cover)
+    five = _get(client, sequence, variant)[1]
+    _add_credits(sequence, 'signed', 5, 50, story=cover)
+    html, fifty = _get(client, sequence, variant)
+
+    assert '>Artist Signature 49' in html
+    assert [one, five, fifty] == [one, one, one]
+
+
+def test_signed_credit_shows_its_signature(client, sequence):
+    """
+    A signed credit shows its creator and the signature, linked to the
+    signature page.
+    """
+    _add_credits(sequence, 'signed', 0, 1)
+    signature = CreatorSignature.objects.get()
+
+    html = _get(client, sequence)[0]
+
+    assert '>Pencils Artist signed 0</a> (signed as <a href="%s"' % \
+        signature.get_absolute_url() in html
+    assert '>Artist Signature 0' in html
+
+
+def test_credit_under_other_name_shows_the_official_name(client, sequence):
+    """
+    An uncredited credit under another name in the script of the official
+    name shows only the official name.
+    """
+    _add_credits(sequence, 'other_name', 0, 1)
+
+    html = _get(client, sequence)[0]
+
+    assert '>Pencils Artist other_name 0</a>' in html
+    assert 'Artist Alias other_name 0' not in html
+
+
+def test_credit_in_other_script_shows_both_names(client, sequence):
+    """
+    An uncredited credit under a name in another script than the official
+    name shows the official name and, after it, the name used.
+    """
+    _add_credits(sequence, 'other_script', 0, 1)
+    creator = Creator.objects.get()
+
+    html = _get(client, sequence)[0]
+
+    assert '>Pencils Artist other_script 0</a> (<a href="%s">' \
+        'Artist Alias other_script 0</a>)' % creator.get_absolute_url() \
+        in html
