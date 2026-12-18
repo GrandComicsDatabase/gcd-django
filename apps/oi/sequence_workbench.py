@@ -249,10 +249,14 @@ def row_context(changeset):
     workbench_context, and in the rows sent back after Quick Add,
     Duplicate Sequence and a credit migration. The menu offers Duplicate
     Sequence only when ``issue_revision_count`` is 1; counting the issues
-    here, once per response, takes that query out of every row.
+    here, once per response, takes that query out of every row. In the
+    same way ``reprint_checks`` (StoryRevision.reprint_checks) tells the
+    menu, for all the rows at once, which ones offer Delete Sequence or
+    Mark To Delete.
     """
     return {'sequence_types': StoryType.objects.all(),
-            'issue_revision_count': changeset.issuerevisions.count()}
+            'issue_revision_count': changeset.issuerevisions.count(),
+            'reprint_checks': StoryRevision.reprint_checks(changeset)}
 
 
 def workbench_context(changeset):
