@@ -297,6 +297,34 @@ def test_a_matched_character_takes_the_group_names_of_the_source(
 
 
 @pytest.mark.django_db
+def test_equal_characters_of_the_source_give_the_last_group_names(
+      client, changeset, parts, any_added_story):
+    """
+    Of two equal characters of the source with different group names, the
+    first one adds the character and the second one matches it, so the
+    character has the group names of the second one, as when each
+    character was copied in turn; its groups are those of the first one.
+    """
+    source = _empty(changeset, any_added_story)
+    character, links = _character_values(next(parts.numbers), parts)
+    first = StoryCharacterRevision.objects.create(
+      changeset=changeset, story_revision=source, **character)
+    first.group_name.add(links['group_name'])
+    first.group.add(links['group'])
+    second = StoryCharacterRevision.objects.create(
+      changeset=changeset, story_revision=source, **character)
+    second_name = new(Group, 'Second Team', parts.language).official_name()
+    second.group_name.add(second_name)
+    target = _empty(changeset, any_added_story)
+
+    _post(client, target, source, _form(True))
+
+    copied = target.story_character_revisions.get()
+    assert list(copied.group_name.all()) == [second_name]
+    assert list(copied.group.all()) == [links['group']]
+
+
+@pytest.mark.django_db
 def test_only_the_first_of_two_equal_credits_of_the_sequence_stays(
       client, changeset, parts, any_added_story):
     """
