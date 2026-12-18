@@ -1084,7 +1084,8 @@ def cover_table(client, history):
     """
     The table of the cover scans on the change history page of the issue,
     which a member sees, and how to add changes of the cover. Every other
-    change has a cover sequence revision, as flip_artwork_flag makes.
+    change, the first one too, has a cover sequence revision, as
+    flip_artwork_flag makes.
     """
     issue, _, indexer, approver = history
     member = _user('history_member', 'Member', indexer.indexer.country)
@@ -1101,7 +1102,7 @@ def cover_table(client, history):
               change_type=CTYPES['cover'])
             CoverRevision.objects.create(changeset=change, cover=cover,
                                          issue=issue, committed=True)
-            if number % 2:
+            if not number % 2:
                 StoryRevision.objects.create(
                   changeset=change, type=cover_type, pencils='?',
                   inks='?', colors='?', sequence_number=0, page_count=1)
@@ -1134,8 +1135,9 @@ def indicia_table(history):
 @pytest.fixture
 def bond_table(series_history):
     """
-    The table of a series bond on the change history page of the series,
-    and how to add changes of the bond: each one changes its notes.
+    The table of a series bond, added in an approved change, on the
+    change history page of the series, and how to add changes of the
+    bond: each one changes its notes.
     """
     series, _, indexer, approver = series_history
     other = Series.objects.create(
@@ -1147,7 +1149,12 @@ def bond_table(series_history):
         name='history_test', defaults={'description': 'continues at'})
     bond = SeriesBond.objects.create(origin=series, target=other,
                                      bond_type=bond_type)
-    previous = []
+    change = Changeset.objects.create(
+      indexer=indexer, approver=approver, state=states.APPROVED,
+      change_type=CTYPES['series_bond'])
+    previous = [SeriesBondRevision.objects.create(
+      changeset=change, series_bond=bond, origin=series, target=other,
+      bond_type=bond_type, committed=True)]
 
     def add(first, count):
         for number in range(first, first + count):
@@ -1158,7 +1165,7 @@ def bond_table(series_history):
               changeset=change, series_bond=bond, origin=series,
               target=other, bond_type=bond_type,
               notes='Bond note %d' % number, committed=True,
-              previous_revision=(previous or [None])[0])]
+              previous_revision=previous[0])]
     return _history_url('series', series), \
         'Change History For Series Bonds', add
 
@@ -1192,7 +1199,7 @@ def test_tables_of_the_page_do_not_grow_with_the_changes(client, request,
         # other publisher and the even ones bring it back
         assert rows == ['Publisher, Notes'] * 19 + ['Notes', 'Series added']
     elif table == 'bond_table':
-        assert rows == ['Notes'] * 19 + ['Series Bond added']
+        assert rows == ['Notes'] * 20 + ['Series Bond added']
     else:
         # a scan shows no changed fields
         assert rows == [''] * 20
