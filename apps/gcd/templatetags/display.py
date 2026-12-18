@@ -11,7 +11,7 @@ from django import template
 from django.template.defaultfilters import title
 
 from apps.oi import states
-from apps.oi.models import CTYPES, _prefetched
+from apps.oi.models import CTYPES, Changeset, _prefetched
 from apps.gcd.templatetags.credits import show_page_count
 from apps.gcd.models import Creator, CreatorMembership, ReceivedAward, \
                                     CreatorArtInfluence, CreatorNonComicWork, \
@@ -335,6 +335,15 @@ def show_revision_type(cover):
 
 
 @register.filter
+def history_changesets(object):
+    """
+    The approved changes of object, for its table on the change history
+    page, with the rows that the Changed Fields column reads.
+    """
+    return Changeset.history_of(object)
+
+
+@register.filter
 def changed_fields(changeset, object):
     """
     get a human readable list of fields changed in a given approved changeset
@@ -447,7 +456,7 @@ def changed_story_list(changeset):
                                                    revision.id))
     if not story_revisions or \
        changeset.change_type in [CTYPES['series'], CTYPES['issue_bulk']] or \
-       not changeset.issuerevisions.count():
+       not changeset.has_issue_revisions():
         # only relevant for single issue changesets
         return ''
 

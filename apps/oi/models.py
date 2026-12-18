@@ -383,12 +383,50 @@ class Changeset(models.Model):
     def history_annotations():
         """
         The annotations of the changes listed on a change history page:
-        whether each one has issue credit revisions, which
-        has_issue_credit_revisions then reads with no query.
+        whether each one has issue revisions and issue credit revisions,
+        which has_issue_revisions and has_issue_credit_revisions then read
+        with no query.
         """
-        return {'issue_credit_revisions_exist': models.Exists(
+        return {'issue_revisions_exist': models.Exists(
+                  IssueRevision.objects.filter(
+                    changeset=models.OuterRef('pk'))),
+                'issue_credit_revisions_exist': models.Exists(
                   IssueCreditRevision.objects.filter(
                     changeset=models.OuterRef('pk')))}
+
+    @staticmethod
+    def history_of(object):
+        """
+        The approved changes of object, newest first, for its table on a
+        change history page: the table of the object of the page, and the
+        tables there of the series of a singleton issue, of the scans and
+        of the series bonds. They come with the rows that the Changed
+        Fields column reads, so that a table takes the same queries for
+        any number of changes.
+        """
+        field = object.revisions.field
+        related_name = field.model._meta.model_name + 's'
+        revisions = field.model.objects.filter(**{field.name: object})
+        return Changeset.objects \
+                        .filter(**{related_name + '__' + field.name: object,
+                                   'state': states.APPROVED}) \
+                        .order_by('-modified', '-id') \
+                        .select_related('indexer__indexer',
+                                        'approver__indexer') \
+                        .annotate(**Changeset.history_annotations()) \
+                        .prefetch_related(*Changeset.history_prefetches(
+                                            related_name, revisions))
+
+    def has_issue_revisions(self):
+        """
+        Whether the change has issue revisions, for the changed sequences
+        of a change history page, which show only for a change of an
+        issue: the value that came with the list of changes of that page,
+        else one query.
+        """
+        if hasattr(self, 'issue_revisions_exist'):
+            return self.issue_revisions_exist
+        return self.issuerevisions.exists()
 
     def has_issue_credit_revisions(self):
         """

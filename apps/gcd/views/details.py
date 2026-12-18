@@ -2903,7 +2903,7 @@ def change_history(request, model_name, id):
     Displays the change history of the given object of the type
     specified by model_name.
     """
-    from apps.oi.views import DISPLAY_CLASSES, REVISION_CLASSES
+    from apps.oi.views import DISPLAY_CLASSES
     if model_name not in ['publisher', 'brand_group', 'brand',
                           'indicia_printer', 'printer', 'story_arc',
                           'indicia_publisher', 'series', 'issue', 'cover',
@@ -2932,29 +2932,12 @@ def change_history(request, model_name, id):
 
     if model_name == 'imprint':
         object = get_object_or_404(Publisher, id=id)
-        filter_string = 'publisherrevisions__publisher'
 
     else:
         object = get_object_or_404(DISPLAY_CLASSES[model_name], id=id)
 
-        # filter is publisherrevisions__publisher, seriesrevisions__series, etc
-        filter_string = '%ss__%s' % (
-          REVISION_CLASSES[model_name].__name__.lower(), model_name)
-
-    kwargs = {str(filter_string): object, 'state': states.APPROVED}
-    # the revisions of the object, and the rows that the Changed Fields
-    # column reads, come in a few queries for all the listed changes
-    related_name, source_name = filter_string.split('__')
-    revisions = Changeset._meta.get_field(related_name).related_model \
-                         .objects.filter(**{source_name: object})
-    changesets = Changeset.objects.filter(**kwargs) \
-                          .order_by('-modified', '-id') \
-                          .select_related('indexer__indexer',
-                                          'approver__indexer') \
-                          .annotate(**Changeset.history_annotations()) \
-                          .prefetch_related(*Changeset.history_prefetches(
-                                              related_name, revisions))
-
+    # each table of the page reads its changes with the history_changesets
+    # filter, in a few queries for any number of changes
     if model_name == 'issue':
         [prev_issue, next_issue] = object.get_prev_next_issue()
 
@@ -2963,7 +2946,6 @@ def change_history(request, model_name, id):
       {
         'description': model_name.replace('_', ' ').title(),
         'object': object,
-        'changesets': changesets,
         'prev_issue': prev_issue,
         'next_issue': next_issue,
       })
