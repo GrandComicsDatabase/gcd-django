@@ -4773,17 +4773,15 @@ class IssueRevision(Revision):
           list(self.issue.active_code_numbers().order_by('id'))]
         stories = list(self.issue.active_stories()
                                  .order_by('sequence_number', 'id'))
-        position = {story.id: index for index, story in enumerate(stories)}
+        # the new revisions rise with the ids of their sources, which keeps
+        # the order of two credits of one credit type
         story_objects = [
-          sorted(model.objects.filter(story_id__in=position, **active)
-                              .order_by(*ordering, 'id'),
-                 key=lambda item: position[item.story_id])
-          for model, active, ordering in (
-            (StoryCredit, {'deleted': False}, ()),
-            (CharacterOrder, {}, ()),
-            (StoryCharacter, {'deleted': False},
-             ('character__sort_name',)),
-            (StoryGroup, {'deleted': False}, ('group_name__sort_name',)))]
+          list(model.objects.filter(story__in=stories, **active)
+                            .order_by('id'))
+          for model, active in ((StoryCredit, {'deleted': False}),
+                                (CharacterOrder, {}),
+                                (StoryCharacter, {'deleted': False}),
+                                (StoryGroup, {'deleted': False}))]
         # active_covers() gives the covers of the base issue for a
         # variant with the same image, and those stay.
         covers = list(self.issue._active_covers()) if delete else []
