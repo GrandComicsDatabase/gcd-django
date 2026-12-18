@@ -20,6 +20,7 @@ from django.shortcuts import get_object_or_404, \
                              render
 from django.http import HttpResponseRedirect, Http404, JsonResponse, \
                         HttpResponse
+from django.contrib.auth.decorators import login_required
 from django.contrib.auth.models import User
 from django.contrib.contenttypes.models import ContentType
 from django.template.defaultfilters import pluralize
@@ -1079,8 +1080,16 @@ def cover_checklist_by_id(request, creator_id, series_id=None,
     return generic_sortable_list(request, issues, table, template, context)
 
 
+@login_required
 def checklist_by_name(request, creator, country=None, language=None,
                       to_be_migrated=False):
+    """
+    Lists the issues with `creator` in the text of their story credits.
+
+    The checklist also adds the linked credits of a creator of that name.
+    The text search runs over the credits of all sequences, so only
+    signed-in users get it.
+    """
     creator = creator.replace('+', ' ').title()
     context = {
         'item_name': 'issue',
@@ -1104,7 +1113,9 @@ def checklist_by_name(request, creator, country=None, language=None,
     if creator and not to_be_migrated:
         q_objs_credits = Q(**{
           '%scredits__creator__creator__in' % (prefix): creator,
-          '%stype__id__in' % (prefix): CORE_TYPES})
+          '%stype__id__in' % (prefix): CORE_TYPES,
+          '%scredits__credit_type__id__lt' % (prefix): 6,
+          '%scredits__deleted' % (prefix): False})
         items2 = Issue.objects.filter(q_objs_credits).distinct()
     if country:
         country = get_object_or_404(Country, code=country)
@@ -3135,6 +3146,9 @@ def scans(request, series_id):
 def covers_to_replace(request, starts_with=None):
     """
     Display the covers that are marked for replacement.
+
+    The covers can be filtered by the country, language and publisher of
+    their series, as on the page of the covers uploaded on a day.
     """
 
     covers = Cover.objects.filter(marked=True)
@@ -3147,11 +3161,14 @@ def covers_to_replace(request, starts_with=None):
                              "issue__key_date")
     covers = covers.select_related('issue__series__publisher__country')
 
+    filter, covers = filter_covers(request, covers)
+
     context = {
         'item_name': 'cover',
         'plural_suffix': 's',
         'heading': heading,
         'starts_with': starts_with,
+        'filter_form': filter.form,
         'result_disclaimer': 'A click on the cover leads to the large cover '
                              'view, a click on the issue name to the issue '
                              'data, or one can replace the cover directly.',
@@ -3198,8 +3215,7 @@ def daily_covers(request, show_date=None, user=False):
                              "issue__series__year_began",
                              "issue__sort_code")
 
-    filter = filter_covers(request, covers)
-    covers = filter.qs
+    filter, covers = filter_covers(request, covers)
 
     if request.user.is_authenticated and request.user.indexer.imps > 0:
         link_name = 'all uploaded covers' if user else 'my uploaded covers'
