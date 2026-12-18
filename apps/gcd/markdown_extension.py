@@ -70,11 +70,16 @@ class SafeHTMLPostprocessor(Postprocessor):
 
 
 # The link type holds no "[": the search from an unclosed "[gcd_link_"
-# stops at the next "[", so a text is searched in a time that grows with
-# its length, not with its square.
+# stops at the next "[".
 GCD_REFERENCE_RE = r'\[gcd_link_([^\]\[]+)\]\((\d+)\)'
 GCD_REFERENCE_LINK_NAME_RE = (r'\[gcd_link_name_([^\]\[]+)\]\((\d+)\)'
                               r'\{([^\}]+)\}')
+# The start of both link forms, with the type and the id.
+# GCDReferencePreprocessor searches the whole text for this start only,
+# never for the {text} of a named link: a start holds no second "[", so
+# one start cannot hide the next one, and the text is searched in a time
+# that grows with its length, not with its square.
+GCD_REFERENCE_START_RE = r'\[gcd_link_(?:name_)?([^\]\[]+)\]\((\d+)\)'
 
 # The link types that add the publication date to the issue name.
 GCD_REFERENCE_WITH_DATE = {'issue_with_date': 'issue',
@@ -115,22 +120,22 @@ class GCDReferencePreprocessor(Preprocessor):
 
     GCDReferenceInlineProcessor shows each [gcd_link_<type>](id) and
     [gcd_link_name_<type>](id){text} with the name of its record. Here the
-    whole text is searched for them before Markdown splits it, and the
-    records of each model are read in one query with the rows their names
-    need (GCD_REFERENCE_RELATED), plus one for the publisher code numbers
-    of issues; they are kept in md.gcd_references by (model, id). A note
-    thus costs the same few queries with one link or with many.
+    whole text is searched for the start of each (GCD_REFERENCE_START_RE)
+    before Markdown splits it, and the records of each model are read in
+    one query with the rows their names need (GCD_REFERENCE_RELATED), plus
+    one for the publisher code numbers of issues; they are kept in
+    md.gcd_references by (model, id). A note thus costs the same few
+    queries with one link or with many.
     """
 
     def run(self, lines):
         from apps.gcd.models import PublisherCodeNumber
         text = '\n'.join(lines)
         ids = defaultdict(set)
-        for pattern in (GCD_REFERENCE_RE, GCD_REFERENCE_LINK_NAME_RE):
-            for match in re.finditer(pattern, text):
-                model = gcd_reference_model(match.group(1))
-                if model:
-                    ids[model].add(int(match.group(2)))
+        for match in re.finditer(GCD_REFERENCE_START_RE, text):
+            model = gcd_reference_model(match.group(1))
+            if model:
+                ids[model].add(int(match.group(2)))
         self.md.gcd_references = {}
         for model, model_ids in ids.items():
             name = model._meta.model_name
