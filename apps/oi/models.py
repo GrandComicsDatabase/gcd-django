@@ -1795,8 +1795,9 @@ class Revision(models.Model):
         the blank value. When more existing revisions match a source, the
         first in the default order is used. Sources with equal values that
         match no existing revision give one new revision. The values are
-        compared in Python, thus text that is different only in case or
-        accents does not match.
+        compared in Python, as compare_changes does for the page: text that
+        is different only in case or accents does not match, thus the copy
+        replaces it with the text of the source.
 
         Returns the pairs of id and source id of the existing revisions, a
         dict from the id of each matched revision to the last source that
