@@ -1050,6 +1050,28 @@ def test_cover_change_with_a_sequence_and_no_issue_shows_nothing(
     assert _changed_fields(response.content.decode()) == ['']
 
 
+@pytest.mark.parametrize('state', [states.OPEN, states.PENDING,
+                                   states.DISCUSSED, states.REVIEWING,
+                                   states.DISCARDED])
+def test_only_approved_changes_are_listed(client, history, state):
+    """
+    A change of the issue that is not approved, still in the queue or
+    discarded, is not listed on its change history page.
+    """
+    issue, _, indexer, approver = history
+    change = Changeset.objects.create(
+      indexer=indexer, approver=approver, state=state,
+      change_type=CTYPES['issue'])
+    revision = IssueRevision.clone(issue, change)
+    revision.notes = 'Not approved note'
+    revision.committed = True
+    revision.save()
+    content, _ = _history_page(client, issue)
+    # only the change that added the issue
+    assert len(_changed_fields(content)) == 1
+    assert 'Not approved note' not in content
+
+
 def _page(client, url):
     """Return the change history page at url and its queries."""
     with CaptureQueriesContext(connection) as queries:
