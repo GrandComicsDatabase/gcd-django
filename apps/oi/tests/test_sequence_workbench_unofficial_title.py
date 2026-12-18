@@ -759,8 +759,7 @@ def run_the_page(changeset, titles, draft=None, toggles=()):
     aria-pressed of each toggle as the page opened, and 'sent', the list
     of bodies Save sends (empty when Save has nothing to send).
 
-    Used by open_the_page and by the tests that check that Save sends
-    nothing; the page gets the state the template puts in
+    Used by open_the_page; the page gets the state the template puts in
     sequence-workbench-data.
     """
     assert NODE, 'Node.js is needed to run sequence_workbench.js'
@@ -847,38 +846,31 @@ def test_page_takes_the_mark_off_an_emptied_title(workbench, empty_title):
 
 
 @pytest.mark.skipif(NODE is None, reason='the script runs in Node.js')
-def test_page_shows_the_stored_mark_of_a_draft_without_it(workbench):
-    """A draft kept in the browser by the page before the "[ ]" toggle
-    existed has no mark. When the page restores it, the toggle shows the
-    stored mark, and one click takes the mark off: the click and Save
-    store the title of the draft without the mark.
+def test_page_click_takes_the_stored_mark_off(workbench):
+    """The toggle of a stored unofficial title shows the mark when the
+    page opens, and one click takes it off: Save stores the title
+    without the mark.
     """
     changeset, issue, story, user = workbench
     story.title = 'Some Title'
     story.title_inferred = True
     story.save()
-    draft = page_state(changeset)
-    row, = [row for row in draft['issues'][0]['rows']
-            if row['id'] == story.pk]
-    del row['title_inferred']
-    row['title'] = 'Edited Title'
-    pressed, sent = open_the_page(changeset, {}, draft=draft,
-                                  toggles=[story.pk])
+    pressed, sent = open_the_page(changeset, {}, toggles=[story.pk])
     assert pressed[story.pk] == 'true'
     row, = [row for row in sent['issues'][0]['rows']
             if row['id'] == story.pk]
-    assert (row['title'], row['title_inferred']) == ('Edited Title', False)
+    assert (row['title'], row['title_inferred']) == ('Some Title', False)
     response = post(changeset, user, sent)
     assert response.status_code == 200, response.content
     story.refresh_from_db()
-    assert (story.title, story.title_inferred) == ('Edited Title', False)
+    assert (story.title, story.title_inferred) == ('Some Title', False)
 
 
 @pytest.mark.skipif(NODE is None, reason='the script runs in Node.js')
 def test_page_keeps_the_mark_that_a_draft_has(workbench):
     """A draft with the mark taken off keeps it off when the page
-    restores it: the stored mark replaces only a mark that the draft does
-    not have. Save then stores the draft without the mark.
+    restores it, though the stored sequence has the mark. Save then
+    stores the draft without the mark.
     """
     changeset, issue, story, user = workbench
     story.title = 'Some Title'
@@ -897,24 +889,3 @@ def test_page_keeps_the_mark_that_a_draft_has(workbench):
     assert response.status_code == 200, response.content
     story.refresh_from_db()
     assert (story.title, story.title_inferred) == ('Edited Title', False)
-
-
-@pytest.mark.skipif(NODE is None, reason='the script runs in Node.js')
-def test_page_drops_a_draft_that_differs_only_by_the_mark(workbench):
-    """A draft kept by the page before the "[ ]" toggle existed has no
-    mark. When it equals the stored sequences in all else, the page
-    gives it the stored mark before it compares the draft with them, so
-    it finds no unsaved edit: it does not restore the draft and Save
-    sends nothing.
-    """
-    changeset, issue, story, user = workbench
-    story.title = 'Some Title'
-    story.title_inferred = True
-    story.save()
-    draft = page_state(changeset)
-    row, = [row for row in draft['issues'][0]['rows']
-            if row['id'] == story.pk]
-    del row['title_inferred']
-    shown = run_the_page(changeset, {}, draft=draft)
-    assert shown['pressed'][str(story.pk)] == 'true'
-    assert shown['sent'] == [], shown['sent']

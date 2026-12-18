@@ -339,9 +339,7 @@ def sequence_changes(issue, rows, types):
             sequence += 1
         title = StoryRevision._meta.get_field('title').clean(row['title'],
                                                              story)
-        # A draft kept in the browser before the toggle existed has no
-        # mark: the stored one stays.
-        inferred = row.get('title_inferred', story.title_inferred)
+        inferred = row['title_inferred']
         if (title, inferred) != (story.title, story.title_inferred):
             try:
                 # Judged on the stripped title, as the full form strips it

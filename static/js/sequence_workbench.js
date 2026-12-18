@@ -169,15 +169,6 @@ function savedFields(row) {
   try {
     const draft = JSON.parse(localStorage.getItem(draftKey));
     if (draft?.issues) {
-      // A draft kept before the "[ ]" toggle existed has no unofficial
-      // title mark: its rows take the saved mark, as the server does.
-      const marks = new Map(state.issues.flatMap(issue => issue.rows.map(
-        row => [row.id, row.title_inferred])));
-      for (const row of draft.issues.flatMap(issue => issue.rows)) {
-        if (!('title_inferred' in row) && marks.has(row.id)) {
-          row.title_inferred = marks.get(row.id);
-        }
-      }
       if (editable(draft.issues) === editable(state.issues)) clearDraft();
       else if (draft.version === state.version && rowIds(draft.issues) === rowIds(state.issues)) {
         // Nothing changed on the server since: the edits of an earlier visit apply as they were.
