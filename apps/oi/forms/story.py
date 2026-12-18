@@ -614,6 +614,12 @@ class BaseStoryCharacterRevisionFormSet(forms.models.BaseInlineFormSet):
         super().__init__(*args, **kwargs)
         if editor_load and not self.is_bound:
             self._load_editor_choices()
+        elif self.is_bound:
+            # Only batch the initial values. Submitted choices must still
+            # go through the fields' normal querysets and validators.
+            self.queryset = self.queryset.select_related(
+                'character', 'role', 'universe',
+            ).prefetch_related('group_name', 'characterorderrevision_set')
         queryset = kwargs.get('queryset')
         if queryset:
             order_map = queryset.order_map
