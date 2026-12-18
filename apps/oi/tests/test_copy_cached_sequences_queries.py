@@ -6,6 +6,7 @@ same for one or many of them (speed rule: queries constant in the
 items). The copies hold the values of their sources, as one copy per
 sequence did.
 """
+from datetime import timedelta
 from html.parser import HTMLParser
 from unittest.mock import patch
 
@@ -14,10 +15,12 @@ import pytest
 from django.contrib.auth.models import Permission
 from django.db import IntegrityError
 from django.urls import reverse
+from django.utils import timezone
 
 from apps.gcd.models import (
     CREDIT_TYPES, STORY_TYPES, BiblioEntry, Creator, CreatorNameDetail,
-    CreditType, FeatureLogo, Issue, Series, Story, StoryType)
+    CreditType, FeatureLogo, FeatureNameDetail, Issue, Series, Story,
+    StoryType)
 from apps.gcd.models.character import Universe
 from apps.oi import states
 from apps.oi.models import (
@@ -27,6 +30,7 @@ from apps.oi.tests import test_copy_sequence_queries as copy_sequence
 from apps.oi.tests.test_copy_sequence_queries import (
     SIZES, SOURCED_BLANK, WARM_UP, _assert_copied, _sequence, _statements)
 from apps.oi.tests.test_copy_story_arc_translation import new_arc
+from apps.oi.tests.test_translation_in_feature import linked
 from apps.oi.tests.test_translation_in_feature import new as new_feature
 from apps.stddata.models import Date, Language
 
@@ -484,3 +488,110 @@ def test_copy_of_a_main_cover_renumbers_with_the_same_statements(
         counts.append(count)
 
     assert counts[1:] == [counts[1]] * len(SIZES)
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('existing_cover', [False, True],
+                         ids=['no cover in the change',
+                              'a cover in the change'])
+def test_copied_covers_after_the_first_become_cover_reprints(
+      existing_cover, any_indexer, parts, any_added_story):
+    """
+    Of the covers that one copy (copied_revisions) adds to an issue, the
+    first stays a cover and the later ones become cover reprints (on
+    interior page); when the change already has a cover of the issue, all
+    of them do, as one copy per cover did. A story keeps its type.
+    """
+    target = _target(any_added_story.issue, any_indexer)
+    if existing_cover:
+        StoryRevision.objects.create(
+          changeset=target.changeset, issue=target.issue,
+          type=_story_type('cover'), sequence_number=0,
+          title='Existing cover')
+    base = _elsewhere(any_added_story)
+    stories = [_source(base, parts, type_name, n=1)[0]
+               for type_name in ('cover', 'comic story', 'cover')]
+
+    copies = StoryRevision.copied_revisions(stories, target.changeset,
+                                            target)
+
+    reprint = STORY_TYPES['cover reprint (on interior page)']
+    assert [StoryRevision.objects.get(id=copy.id).type_id
+            for copy in copies] == [
+      reprint if existing_cover else STORY_TYPES['cover'],
+      STORY_TYPES['comic story'], reprint]
+
+
+@pytest.mark.django_db
+def test_copy_keeps_the_characters_text_only_with_copy_characters(
+      any_indexer, parts, any_added_story):
+    """
+    A copy takes the characters text of its source only when the options
+    of its own sequence ask for copy_characters; without it the text
+    stays empty, as one copy per sequence did.
+    """
+    target = _target(any_added_story.issue, any_indexer)
+    base = _elsewhere(any_added_story)
+    ids = [_source(base, parts, n=1)[0].id for _ in range(2)]
+    Story.objects.filter(id__in=ids).update(
+      characters='Some Hero; Other Hero')
+    stories = [Story.objects.get(id=story_id) for story_id in ids]
+
+    copies = StoryRevision.copied_revisions(
+      stories, target.changeset, target,
+      {ids[0]: {'copy_characters': True}})
+
+    assert [StoryRevision.objects.get(id=copy.id).characters
+            for copy in copies] == ['Some Hero; Other Hero', '']
+
+
+@pytest.mark.django_db
+def test_copy_to_another_language_adds_a_translated_name_once(
+      any_indexer, any_language, any_added_story):
+    """
+    A sequence with two names of one feature, copied into an issue in
+    another language where the feature has a translation, gets the name
+    of that translation once, as add() of the same name twice adds one.
+    """
+    german = Language.objects.create(code='XZG', name='Test German')
+    spider = linked([('Spider', 'Spinne')], any_language, german)
+    any_added_story.feature_name.add(
+      spider.official_name(),
+      FeatureNameDetail.objects.create(feature=spider, name='The Spider',
+                                       sort_name='Spider, The'))
+    story = _elsewhere(any_added_story)
+    story.feature_name.set(any_added_story.feature_name.all())
+    Series.objects.filter(id=any_added_story.issue.series_id).update(
+      language=german)
+    # read again, with the series in its new language
+    target = IssueRevision.objects.get(
+      id=_target(any_added_story.issue, any_indexer).id)
+
+    [copy] = StoryRevision.copied_revisions([story], target.changeset,
+                                            target)
+
+    assert [name.name for name in copy.feature_name.all()] == ['Spinne']
+
+
+@pytest.mark.django_db
+def test_copy_at_the_start_gives_the_moved_sequences_the_time(
+      client, editor, parts, any_added_story):
+    """
+    The sequences of the change that a copy before them moves get the time
+    of that change as modified, as the reordering of the sequences of a
+    change saves it with their new numbers (_save_sort_field).
+    """
+    story, _ = _source(any_added_story, parts, n=1)
+    target = _target(any_added_story.issue, editor)
+    _existing(target, 2)
+    old = timezone.now() - timedelta(days=30)
+    target.changeset.storyrevisions.update(modified=old)
+    preview = _preview(client, target, [story], position=-1)
+
+    response = _confirm(client, preview)
+
+    assert response.status_code == 302
+    moved = _copies(target)[1:]
+    assert [(copy.sequence_number, copy.title) for copy in moved] == [
+      (1, 'Existing 0'), (2, 'Existing 1')]
+    assert [copy.modified > old for copy in moved] == [True, True]
