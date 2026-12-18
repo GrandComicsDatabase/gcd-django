@@ -1,7 +1,8 @@
 """
-The Compare & Copy page of a sequence reads the credits, characters and
-groups of the two sequences that it compares together: its statements do
-not grow with them, and it still shows each of them.
+The Compare & Copy page of a sequence reads the credits, characters,
+groups, universes and feature names of the two sequences that it compares,
+and those of the previous revision of the target, together: its statements
+do not grow with them, and it still shows each of them.
 """
 
 import re
@@ -15,7 +16,8 @@ from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
 from apps.gcd.models import (Character, CharacterNameDetail, Creator,
-                             CreatorNameDetail, CreditType, Group,
+                             CreatorNameDetail, CreditType, Feature,
+                             FeatureNameDetail, FeatureType, Group,
                              GroupNameDetail, Multiverse, Story, StoryType,
                              Universe)
 from apps.oi.models import (Changeset, StoryCharacterRevision,
@@ -29,7 +31,7 @@ SIZES = (1, 5, 50)
 TAG = re.compile(r'<[^>]+>')
 # what each sequence shows of the items with a number
 LABELS = ('Writer %d of %s', 'Hero %d of %s', 'Solo %d of %s',
-          'Group %d of %s', 'Universe %d of %s')
+          'Group %d of %s', 'Universe %d of %s', 'Feature %d of %s')
 
 
 @pytest.fixture
@@ -62,8 +64,9 @@ def _fill(revision, side, size, language):
     """
     Give the sequence revision size script credits, each of its own
     creator, size groups, size characters, each in one of the groups,
-    size characters without a group and size universes of one multiverse,
-    all named with their number and side.
+    size characters without a group, size universes of one multiverse
+    and size feature names, each of its own feature, all named with their
+    number and side.
     """
     script = CreditType.objects.get_or_create(
       id=1, defaults={'name': 'script', 'sort_code': 1})[0]
@@ -71,8 +74,8 @@ def _fill(revision, side, size, language):
       id=Script.LATIN_PK,
       defaults={'code': 'Latn', 'number': Script.LATIN_PK, 'name': 'Latin'})
     for number in range(size):
-        writer, hero, solo, group, universe = (label % (number, side)
-                                               for label in LABELS)
+        writer, hero, solo, group, universe, feature = (
+          label % (number, side) for label in LABELS)
         creator = Creator.objects.create(
           gcd_official_name=writer, birth_date=Date.objects.create(),
           death_date=Date.objects.create())
@@ -102,6 +105,14 @@ def _fill(revision, side, size, language):
         universe.verse = verse
         universe.save()
         revision.universe.add(universe)
+        feature_type = FeatureType.objects.get_or_create(
+          id=1, defaults={'name': 'Character'})[0]
+        revision.feature_name.add(FeatureNameDetail.objects.create(
+          name=feature, sort_name=feature, is_official_name=True,
+          feature=Feature.objects.create(
+            name=feature, sort_name=feature, genre='humor',
+            language=language, feature_type=feature_type,
+            year_first_published=1950, description='', notes='')))
 
 
 def _sequence(changeset, issue, number, side, size, language):
@@ -170,8 +181,11 @@ def _pages(editor, issue, language, kind, route, sizes=SIZES):
 def test_compare_and_copy_reads_do_not_grow(client, editor, any_added_issue,
                                             any_language, kind, route):
     """
-    The Compare & Copy page of sequences with 50 credits, characters and
-    groups makes as many statements as that of sequences with 1 or 5.
+    The Compare & Copy page of sequences with 50 credits, characters,
+    groups, universes and feature names makes as many statements as that
+    of sequences with 1 or 5. With kind 'edit' the feature names of target
+    and source differ, so the comparison of the genre also reads those of
+    the previous revision of the target.
     """
     pages = _pages(editor, any_added_issue, any_language, kind, route)
     client.force_login(editor)
@@ -191,8 +205,8 @@ def test_compare_and_copy_shows_every_item(client, editor, any_added_issue,
                                            any_language, kind, route):
     """
     The Compare & Copy page shows each credit, each character, in its
-    group or alone, and each group of the source and of the target
-    sequence.
+    group or alone, each group, each universe and each feature name of
+    the source and of the target sequence.
     """
     pages = _pages(editor, any_added_issue, any_language, kind, route,
                    sizes=SIZES[:2])
