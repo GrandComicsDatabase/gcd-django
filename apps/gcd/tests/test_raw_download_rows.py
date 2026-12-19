@@ -4,19 +4,21 @@ The download of the raw database fields of a list (`_export=db_csv` or
 `_export=db_json`, in generic_sortable_list) gives one row for each
 object of the list. The note under each list says that this download
 "contains no many-to-many relationships": a series with two external
-links, or an issue with two brand emblems, is still one row, and the
-download has no column for these relations. The scalar fields and the
-ids of the foreign keys stay in it.
+links, an issue with two brand emblems, or an issue with two images, is
+still one row, and the download has no column for these relations. The
+scalar fields and the ids of the foreign keys stay in it.
 """
 import csv
 import io
 import json
 
 import pytest
+from django.contrib.contenttypes.models import ContentType
 from django.urls import reverse
 
 from apps.gcd.models import Brand, Issue, Publisher, Series
 from apps.gcd.models.datasource import ExternalLink, ExternalSite
+from apps.gcd.models.image import Image, ImageType
 from apps.gcd.models.series import SeriesPublicationType
 from apps.stddata.models import Country, Language
 
@@ -121,3 +123,32 @@ def test_issue_with_two_brand_emblems_is_one_row(
     assert str(rows[0]['id']) == str(issue.id)
     assert rows[0]['number'] == issue.number
     assert str(rows[0]['series']) == str(series.id)
+
+
+@pytest.mark.parametrize('export', EXPORTS)
+def test_issue_with_two_images_is_one_row(
+        client, django_user_model, publisher_with_links, export):
+    """
+    The issue list of a publisher downloads its issue with two images
+    (the generic relation image_resources of Issue) as one row, without
+    the image_resources column, and with its number.
+    """
+    publisher, _, issue = publisher_with_links
+    image_type = ImageType.objects.create(
+        name='Raw Export Image Type', unique=False,
+        description='Raw Export Image Type')
+    content_type = ContentType.objects.get_for_model(Issue)
+    # bulk_create skips Image.save, which reads the image file
+    Image.objects.bulk_create([
+        Image(content_type=content_type, object_id=issue.id,
+              type=image_type, image_file=name)
+        for name in ('raw_export_1.jpg', 'raw_export_2.jpg')])
+    # this route has no name
+    url = '/publisher/%d/issues/' % publisher.id
+
+    rows = _rows(client, django_user_model, url, export, Issue)
+
+    assert len(rows) == 1
+    assert 'image_resources' not in rows[0]
+    assert str(rows[0]['id']) == str(issue.id)
+    assert rows[0]['number'] == issue.number
