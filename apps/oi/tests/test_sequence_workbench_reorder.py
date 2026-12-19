@@ -690,15 +690,16 @@ def test_number_comes_before_the_up_and_down_buttons(workbench):
     assert _place(edits[0], row_order) > _place(down, row_order)
 
 
-def test_reorder_button_sits_between_copy_and_reprint_links(workbench):
-    """Copy, Reorder, the reprint links, Add Reprint, in this order.
+def test_reorder_button_comes_before_the_reprint_links(workbench):
+    """Reorder, the reprint links, Add Reprint, in this order.
 
-    User's request, point 8: "Copy Sequences, Reorder Issue Sequences,
-    Edit Issue & Sequence Reprint Links, Add Reprint"; the design of the
-    page; the classic page on beta,
-    templates/oi/edit/issue_changeset.html: Copy, then Reorder, then the
-    reprint links. Only the order among them is checked, not whether the
-    buttons are above or below the table.
+    The classic page on beta, templates/oi/edit/issue_changeset.html:
+    Reorder, then the reprint links; the web design decision after the
+    maintainer's comment on the pull request (2026-12-19, "for above /
+    below see main poll"): the three go in the band above the table,
+    Copy Sequences stays under it with the buttons that add rows
+    (test_sequence_workbench_add_buttons.py checks the bands). Only the
+    order among the three is checked here.
     """
     changeset, issue, story, user = workbench
     StoryRevision.clone_revision(story, changeset, issue)
@@ -706,7 +707,6 @@ def test_reorder_button_sits_between_copy_and_reprint_links(workbench):
     page = _page(changeset, user)
 
     marks = [
-        ('Copy Sequences', 'name="copy"'),
         ('Reorder Issue Sequences', reverse('reorder_stories', kwargs={
             'issue_id': issue.source.id, 'changeset_id': changeset.id})),
         ('Edit Issue & Sequence Reprint Links',
@@ -719,7 +719,7 @@ def test_reorder_button_sits_between_copy_and_reprint_links(workbench):
 
     places = [page.index(mark) for name, mark in marks]
     assert places == sorted(places), \
-        'Copy, Reorder, reprint links and Add Reprint not in this order'
+        'Reorder, reprint links and Add Reprint not in this order'
 
 
 def _menu_toggle(cell):
