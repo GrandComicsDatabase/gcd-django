@@ -273,3 +273,27 @@ def test_deleted_credit_is_not_listed(client, creator):
         ids = [row.record.id for row in rows]
         assert kept.id in ids
         assert removed.id not in ids
+
+
+@pytest.mark.django_db
+def test_shown_count_is_the_number_of_rows(client, creator):
+    """
+    The number of sequences that the page shows is the number of its
+    rows, with no filter, with a Story Type filter that keeps some rows,
+    and with a Story Type filter that keeps none.
+    """
+    groups = _add_rows(creator, 1, 2)
+    other_type = StoryType.objects.create(name='other type',
+                                          sort_code=9001)
+    unused = StoryType.objects.create(name='unused type', sort_code=9002)
+    Story.objects.filter(id=groups[0]['variant_story'].id).update(
+        type=other_type)
+    url = reverse('creator_sequences', kwargs={'creator_id': creator.id})
+
+    for query, expected in (('', 4),
+                            ('?story_type=%d' % groups[0]['type'].id, 3),
+                            ('?story_type=%d' % other_type.id, 1),
+                            ('?story_type=%d' % unused.id, 0)):
+        response, rows, queries = _list(client, url + query)
+        assert len(rows) == expected
+        assert response.context['page'].paginator.count == expected
