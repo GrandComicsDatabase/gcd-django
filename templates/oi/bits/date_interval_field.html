@@ -1,0 +1,15 @@
+{% load crispy_forms_field %}
+{% comment %}
+The row of "Repeat every" of the dates of new issues, as
+oi/bits/uni_field.html for two fields: the number and its unit side by
+side, the help text of the unit under them.
+{% endcomment %}
+{% with unit=field.form.date_unit %}
+<tr>
+  <th>{{ field.label_tag }}</th>
+  <td>{{ field.errors }}{{ unit.errors }}{% crispy_field field %}
+    {% crispy_field unit %}
+    <div id="{{ unit.auto_id }}_helptext">{{ unit.help_text }}</div>
+  </td>
+</tr>
+{% endwith %}
