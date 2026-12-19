@@ -7,7 +7,7 @@ from math import ceil
 from urllib.parse import urlencode, quote
 from datetime import date, datetime, time, timedelta
 from operator import attrgetter
-from random import randint, choice
+from random import randint, choice, choices
 
 from django.db.models import F, Q, Min, Count, Sum, Case, When, Value, \
                              Exists, OuterRef, Subquery, Prefetch, \
@@ -336,7 +336,8 @@ def _handle_date_picker(request, url_reverse,
         return (year, month), True
 
 
-def _get_random_cover_image(request, object, object_filter, object_name):
+def _get_random_cover_image(request, object, object_filter, object_name,
+                            series=None):
     """
     Retrieve a random cover image for a given object.
 
@@ -352,6 +353,12 @@ def _get_random_cover_image(request, object, object_filter, object_name):
                        querying covers (e.g., 'series', 'publisher').
         object_name: Human-readable name of the object type for use in alt
                      text.
+        series: Optional queryset of the series of the object. When it is
+                given, one of its series with a gallery is drawn first,
+                weighted by its issue count (issues without variants), and
+                the cover is drawn among the covers of that series only, so
+                the covers of a large publisher are not all read. The draw
+                is then close to uniform over the covers, not exact.
 
     Returns:
         tuple: A tuple containing:
@@ -370,9 +377,19 @@ def _get_random_cover_image(request, object, object_filter, object_name):
     image_tag = ''
     selected_issue = None
     if not page or page == '1':
-        pks = Cover.objects.filter(
-          **{'issue__%s' % object_filter: object},
-          deleted=False).values_list('pk', flat=True)
+        if series is None:
+            covers = Cover.objects.filter(
+              **{'issue__%s' % object_filter: object})
+        else:
+            drawn = series.filter(has_gallery=True, issue_count__gt=0)\
+                          .values_list('id', 'issue_count')
+            if drawn:
+                ids, counts = zip(*drawn)
+                covers = Cover.objects.filter(
+                  issue__series_id=choices(ids, weights=counts)[0])
+            else:
+                covers = Cover.objects.none()
+        pks = covers.filter(deleted=False).values_list('pk', flat=True)
         if pks:
             random_pk = choice(pks)
             selected_cover = Cover.objects.get(pk=random_pk)
@@ -1425,10 +1442,9 @@ def publisher(request, publisher_id):
 
 def show_publisher(request, publisher, preview=False):
     publisher_series = publisher.active_series()
-    image_tag, selected_issue = _get_random_cover_image(request,
-                                                        publisher,
-                                                        'series__publisher',
-                                                        'Publisher')
+    image_tag, selected_issue = _get_random_cover_image(
+      request, publisher, 'series__publisher', 'Publisher',
+      series=publisher_series)
 
     context = {'publisher': publisher,
                'current': publisher.series_set.filter(deleted=False,
@@ -1440,10 +1456,11 @@ def show_publisher(request, publisher, preview=False):
     paginator = ResponsePaginator(publisher_series, per_page=100, vars=context,
                                   alpha=True)
     page_number = paginator.paginate(request).number
-    # doing select_related above looks like a more costly query for
-    # ResponsePaginator
-    publisher_series = publisher.active_series().select_related('first_issue',
-                                                                'last_issue')
+    # The issues and publication types are read for the rows of the page
+    # only: joined, the database would read them for every series it
+    # sorts, as for the Covers sort, before it keeps the page.
+    publisher_series = publisher.active_series().prefetch_related(
+      'first_issue', 'last_issue', 'publication_type')
     if 'sort' in request.GET:
         extra_string = 'sort=%s' % (request.GET['sort'])
         if request.GET['sort'] != 'name' and \
