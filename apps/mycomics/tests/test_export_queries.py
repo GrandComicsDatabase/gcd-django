@@ -8,6 +8,7 @@ from runpy import run_path
 import pytest
 from django.core.management import call_command
 from django.db import connection
+from django.db.models.signals import post_init
 from django.test import override_settings
 from django.test.utils import CaptureQueriesContext
 from django.urls import include, path, reverse
@@ -156,3 +157,62 @@ def test_issue_without_a_single_code_or_title(client, collection):
     issues = {(r[0], r[3]): dict(zip(rows[0], r)) for r in rows[1:]}
     assert (issue.series.name, '8 [unnamed variant]') in issues
     assert issues[('Test Singleton', '')]['tags'] == ''
+
+
+def test_code_of_another_type_is_not_a_publisher_code(client, collection):
+    """A code of another type than Publisher Code (id 1) does not count:
+    the issue column keeps the one publisher code, as the issue page and
+    the issue search results show it (Issue._publisher_code_suffix)."""
+    _add_items(collection, 7, 1)
+    other_type, _ = CodeNumberType.objects.get_or_create(
+        id=2, defaults={'name': 'Other Code'})
+    PublisherCodeNumber.objects.create(
+        issue=Issue.objects.get(title='Some Title 7'),
+        number_type=other_type, number='X-7')
+    rows, _ = _export(client, collection)
+    assert dict(zip(rows[0], rows[1]))['issue'].endswith(' (C-7)')
+
+
+def test_only_the_issues_of_the_items_are_read(client, collection):
+    """The export builds the issues of its items and the issues they are
+    variants of, never the other issues of the catalogue: the work grows
+    with the collection, not with the database (the speed rule of the
+    site)."""
+    _add_items(collection, 1, 3)
+    base = Issue.objects.filter(variant_of__isnull=True).first()
+    for i in range(30):
+        Issue.objects.create(series=base.series, number='other %d' % i,
+                             sort_code=1000 + i)
+    wanted = set(collection.items.values_list('issue_id', flat=True))
+    wanted.add(base.id)
+    built = set()
+
+    def count_issue(sender, instance, **kwargs):
+        """Note the id of every Issue built while the export runs."""
+        built.add(instance.id)
+
+    post_init.connect(count_issue, sender=Issue)
+    try:
+        rows, _ = _export(client, collection)
+    finally:
+        post_init.disconnect(count_issue, sender=Issue)
+    assert len(rows) == 4
+    assert built and built <= wanted, built - wanted
+
+
+def test_dates_not_used_are_not_read(client, collection):
+    """A collection that uses neither date field writes no date column and
+    reads no date: no query of the export touches stddata_date (the speed
+    rule of the site: no query the file does not need)."""
+    _add_items(collection, 1, 3)
+    Collection.objects.filter(id=collection.id).update(
+        acquisition_date_used=False, sell_date_used=False)
+    url = reverse('export_collection',
+                  kwargs={'collection_id': collection.id})
+    with CaptureQueriesContext(connection) as queries:
+        response = client.get(url)
+        body = b''.join(response.streaming_content).decode('utf-8-sig')
+    header = next(csv.reader(StringIO(body)))
+    assert 'acquisition date' not in header and 'sell date' not in header
+    assert not [q['sql'] for q in queries.captured_queries
+                if 'stddata_date' in q['sql']]
