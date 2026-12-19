@@ -1,5 +1,6 @@
 """The export of a My Comics collection reads the same number of queries
-for any number of items, and writes the same values as before."""
+for any number of items, and writes the names of grade, locations and
+tags, not the ids of their rows or HTML links."""
 import csv
 from decimal import Decimal
 from io import StringIO
@@ -91,9 +92,9 @@ def test_query_count_does_not_grow_with_the_items(client, collection):
 
 
 def test_row_values_of_the_per_item_columns(client, collection):
-    """Issue, dates and tags are written as the export wrote them; the
-    tags as the links of the item page, sorted by name as the database
-    sorts them (lower case 'other' before 'Some')."""
+    """Issue and dates are written as the export wrote them; the tags as
+    plain names, sorted by name as the database sorts them (lower case
+    'other' before 'Some')."""
     base = Issue.objects.filter(variant_of__isnull=True).first()
     Series.objects.filter(id=base.series_id).update(has_issue_title=True)
     _add_items(collection, 7, 1)
@@ -105,9 +106,7 @@ def test_row_values_of_the_per_item_columns(client, collection):
     assert row['issue'] == '7 - Some Title 7 [unnamed variant] (C-7)'
     assert row['acquisition date'] == '2020-03'
     assert row['sell date'] == '2024'
-    assert row['tags'] == (
-        '<a href="/keyword/other%20tag%207/story/">other tag 7</a>, '
-        '<a href="/keyword/Some%20Tag/story/">Some Tag</a>')
+    assert row['tags'] == 'other tag 7, Some Tag'
 
 
 def test_tags_with_names_equal_in_the_database_keep_one_order(client,
@@ -132,11 +131,7 @@ def test_tags_with_names_equal_in_the_database_keep_one_order(client,
             item.keywords.add(tag)
     rows, _ = _export(client, collection)
     tags = [dict(zip(rows[0], row))['tags'] for row in rows[1:]]
-    assert tags == 50 * [
-        '<a href="/keyword/b%20tag/story/">b tag</a>, '
-        '<a href="/keyword/B%20tag/story/">B tag</a>, '
-        '<a href="/keyword/%C3%A9t%C3%A9/story/">\u00e9t\u00e9</a>, '
-        '<a href="/keyword/ete/story/">ete</a>']
+    assert tags == 50 * ['b tag, B tag, \u00e9t\u00e9, ete']
 
 
 def test_issue_without_a_single_code_or_title(client, collection):
@@ -256,10 +251,10 @@ def test_empty_grade_and_locations_stay_empty(client, collection):
 
 
 def test_tags_are_plain_names(client, collection):
-    """The tags cell is the names of the tags as plain text joined by
-    ', ', sorted by name, as the tags were written when they were added to
-    the export (6bd0a4aaf): no links of the item page and no HTML
-    escaping, because a CSV cell is text, not HTML."""
+    """The tags cell is the names of the tags joined by ', ', sorted by
+    name, as the tags were written when they were added to the export
+    (6bd0a4aaf): no links of the item page. No HTML escaping either: a
+    CSV cell is text, not HTML ('Tom & Jerry' stays as it is)."""
     item = CollectionItem.objects.create(
         issue=Issue.objects.filter(variant_of__isnull=True).first())
     item.collections.add(collection)
