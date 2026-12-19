@@ -1,7 +1,7 @@
 {% load compare credits %}
 <tr data-row="{{ story.id }}" class="flex flex-wrap items-start border-b border-gray-200 py-2 lg:table-row [&>td]:align-top hover:bg-gray-50 {% if story.deleted %}bg-red-50 text-gray-500{% endif %}">
   <td class="w-full min-w-0 p-1 lg:w-auto">
-    <div class="flex flex-wrap items-center gap-1">
+    <div class="flex items-center gap-1">
       <span data-handle draggable="{% if story.deleted %}false{% else %}true{% endif %}" tabindex="0" role="button" aria-label="Drag to reorder sequence {{ story.sequence_number }}" title="Drag to reorder, or Alt + Up / Down" class="inline-flex shrink-0 cursor-grab items-center gap-1 rounded border border-dashed border-gray-300 px-2 py-2 text-xs text-gray-600 hover:bg-gray-100 focus:ring-2 focus:ring-blue-500 active:cursor-grabbing">
         <span aria-hidden="true">&#8942;&#8942;</span></span>
       <input data-sequence type="text" inputmode="decimal"
