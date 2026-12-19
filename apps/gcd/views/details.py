@@ -4151,7 +4151,9 @@ def story_arc(request, story_arc_id):
 
 
 def show_story_arc(request, story_arc, preview=False):
-
+    """
+    Display the page of a story arc, with its stories and its reprints.
+    """
     query = {'story__story_arc': story_arc,
              'story__deleted': False,
              'cover__isnull': False,
@@ -4168,7 +4170,11 @@ def show_story_arc(request, story_arc, preview=False):
         image_tag = ''
         selected_issue = None
 
-    stories, reprinted_stories = story_arc.stories()
+    # the name of a story shows its type and its feature names: read them
+    # with the two lists, not story by story
+    stories, reprinted_stories = [
+      arc_stories.select_related('type').prefetch_related('feature_name')
+      for arc_stories in story_arc.stories()]
 
     context = {'story_arc': story_arc,
                'error_subject': '%s' % story_arc,
@@ -6410,6 +6416,20 @@ def _load_public_story_reprints(stories):
         )
 
 
+def _load_public_story_arcs(stories):
+    """Share the ordered arcs between the content check and display."""
+    for offset in range(0, len(stories), 250):
+        prefetch_related_objects(stories[offset:offset + 250], 'story_arc')
+
+
+def _load_public_story_universes(stories):
+    """Share Story universes and the multiverses used in their labels."""
+    universes = Prefetch('universe',
+                         queryset=Universe.objects.select_related('verse'))
+    for offset in range(0, len(stories), 250):
+        prefetch_related_objects(stories[offset:offset + 250], universes)
+
+
 def show_issue(request, issue, preview=False):
     """
     Helper function to handle the main work of displaying an issue.
@@ -6478,10 +6498,13 @@ def show_issue(request, issue, preview=False):
     indexed_pages = sum_page_counts(displayed_stories)
     if not preview:
         hidden_types = set(not_shown_types)
-        _load_public_story_reprints([
+        public_stories = [
             story for story in displayed_stories
             if story.type_id not in hidden_types
-        ])
+        ]
+        _load_public_story_reprints(public_stories)
+        _load_public_story_arcs(public_stories)
+        _load_public_story_universes(public_stories)
 
     # get reservations which got approved and make unique for indexers
     oi_indexers = []
