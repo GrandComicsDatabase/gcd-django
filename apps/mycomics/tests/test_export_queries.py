@@ -289,3 +289,90 @@ def test_query_count_with_grades_and_locations_does_not_grow(client,
         assert len(rows) == size + 1
         assert dict(zip(rows[0], rows[-1]))['location'].startswith('Shelf')
     assert counts[20] == counts[1], counts
+
+
+def test_tag_of_another_object_with_the_same_id_is_not_written(client,
+                                                               collection):
+    """Collections have tags too, in the same table as the items' tags,
+    told apart by their content type: the tag of the collection whose id
+    is the id of an exported item is not one of the item's tags, and the
+    tags column writes only the item's own (as the item page shows them,
+    templates/mycomics/collection_item.html: item.keywords)."""
+    item = CollectionItem.objects.create(
+        issue=Issue.objects.filter(variant_of__isnull=True).first())
+    item.collections.add(collection)
+    item.keywords.add('Item Tag')
+    namesake = Collection.objects.filter(id=item.id).first() or \
+        Collection.objects.create(id=item.id, collector=collection.collector,
+                                  name='Test Same Id')
+    namesake.keywords.add('Collection Tag')
+    rows, _ = _export(client, collection)
+    assert dict(zip(rows[0], rows[1]))['tags'] == 'Item Tag'
+
+
+def _rows_read(client, collection):
+    """The CSV rows of the export and the number of database rows that
+    all its queries returned."""
+    read = []
+
+    def count_rows(execute, sql, params, many, context):
+        """Run the query and note how many rows it returned."""
+        result = execute(sql, params, many, context)
+        read.append(max(context['cursor'].rowcount, 0))
+        return result
+
+    with connection.execute_wrapper(count_rows):
+        rows, _ = _export(client, collection)
+    return rows, sum(read)
+
+
+def test_tags_of_other_collections_are_not_read(client, collection):
+    """The rows the export reads do not grow when items of another
+    collection get tags: the tags are read for the exported items only,
+    so the work grows with the collection, not with the database (the
+    speed rule of the site)."""
+    _add_items(collection, 1, 3)
+    rows, before = _rows_read(client, collection)
+    other = Collection.objects.create(collector=collection.collector,
+                                      name='Test Other')
+    issue = Issue.objects.filter(variant_of__isnull=True).first()
+    for i in range(30):
+        item = CollectionItem.objects.create(issue=issue)
+        item.collections.add(other)
+        item.keywords.add('Some Tag', 'other tag %d' % i, 'more %d' % i)
+    again, after = _rows_read(client, collection)
+    assert again == rows
+    assert after == before, (before, after)
+
+
+def test_grade_and_locations_not_used_are_not_read(client, collection):
+    """A collection that uses neither grade, location nor purchase
+    location writes none of their columns and reads none of their names,
+    even when its items still have them from before: no query of the
+    export touches their tables (the view reads them 'only when the
+    collection uses the field'; the speed rule of the site: no query the
+    file does not need)."""
+    owner = collection.collector
+    item = CollectionItem.objects.create(
+        issue=Issue.objects.filter(variant_of__isnull=True).first(),
+        grade=ConditionGrade.objects.create(scale=owner.grade_system,
+                                            code='VF', name='Very Fine',
+                                            value=8.0),
+        location=Location.objects.create(user=owner, name='Shelf A'),
+        purchase_location=PurchaseLocation.objects.create(
+            user=owner, name='Comic Shop'))
+    item.collections.add(collection)
+    Collection.objects.filter(id=collection.id).update(
+        condition_used=False, location_used=False,
+        purchase_location_used=False)
+    url = reverse('export_collection',
+                  kwargs={'collection_id': collection.id})
+    with CaptureQueriesContext(connection) as queries:
+        response = client.get(url)
+        body = b''.join(response.streaming_content).decode('utf-8-sig')
+    header = next(csv.reader(StringIO(body)))
+    assert not {'grade', 'location', 'purchase location'} & set(header)
+    tables = ['`%s`' % model._meta.db_table
+              for model in (ConditionGrade, Location, PurchaseLocation)]
+    assert not [q['sql'] for q in queries.captured_queries
+                if any(table in q['sql'] for table in tables)]
