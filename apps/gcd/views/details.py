@@ -6345,47 +6345,87 @@ def issue(request, issue_id):
     return show_issue(request, issue)
 
 
-def _ordered_public_reprints(rows, issue_field):
-    """Use the old lookup when the database sort could contain a tie."""
-    keys = set()
-    for reprint in rows:
-        issue = getattr(reprint, issue_field)
-        # Ignore text keys here: Python can't reproduce MySQL's collation
-        # for the issue date and series name.
-        key = (issue.series.year_began, issue.sort_code)
-        if key in keys:
-            return None
-        keys.add(key)
-    return rows
+def _public_reprint_query(source, story_ids):
+    """
+    Read the reprint rows of Stories for the reprint lines of an Issue.
+
+    ``source`` is 'target' for the rows a Story is reprinted from and
+    'origin' for the rows it is reprinted in. The rows come with the
+    Story and the Issue on the other side, as show_reprints and
+    follow_reprint_link (templatetags/credits.py) display them, and in
+    their order, with the id last so that rows which tie on the other
+    keys come in the same order as in their own queries.
+    """
+    other = 'origin' if source == 'target' else 'target'
+    issue_field = f'{other}_issue'
+    rows = Reprint.objects.filter(**{f'{source}_id__in': story_ids})
+    return rows.select_related(
+        other, f'{other}__issue', f'{issue_field}__series__publisher',
+        f'{issue_field}__series__country',
+    ).order_by(
+        f'{source}_id', f'{issue_field}__key_date', f'{issue_field}__series',
+        f'{issue_field}__sort_code', 'id',
+    )
 
 
 def _load_public_story_reprints(stories):
-    """Load the direct reprints of the Stories displayed on a public Issue."""
-    story_ids = list(dict.fromkeys(story.pk for story in stories))
-    incoming, outgoing = {}, {}
-    # Bound the IN lists for issues with many sequences.
-    for offset in range(0, len(story_ids), 250):
-        batch = story_ids[offset:offset + 250]
-        for source, other, grouped in (
-            ('target', 'origin', incoming),
-            ('origin', 'target', outgoing),
-        ):
-            issue_field = f'{other}_issue'
-            rows = Reprint.objects.filter(**{f'{source}_id__in': batch})
-            rows = rows.select_related(
-                other, f'{issue_field}__series__publisher',
-                f'{issue_field}__series__country',
-            ).order_by(
-                f'{source}_id', f'{issue_field}__key_date',
-                f'{issue_field}__series', f'{issue_field}__sort_code',
-            )
-            for reprint in rows:
-                pk = getattr(reprint, f'{source}_id')
-                grouped.setdefault(pk, []).append(reprint)
+    """
+    Load the reprints shown on a public Issue, level by level.
+
+    Level 0 holds the direct reprints of the displayed Stories. Each
+    next level holds the reprints of the Stories that the rows of the
+    level before link to: the origins of the rows a Story is reprinted
+    from, the targets of the rows it is reprinted in. follow_reprint_link
+    (templatetags/credits.py) shows these further reprints down to level
+    10, so the loader stops there, or earlier when a level links to no
+    Story. A Story already read in one direction is not read again in
+    it, which also ends reprint cycles. Each level reads at most two
+    queries per 250 Stories, whatever the number of rows.
+
+    Every instance of a read Story gets ``_public_reprint_rows`` as
+    (from rows, in rows), None for a direction not read: show_reprints
+    and follow_reprint_link display them. The displayed Stories also get
+    ``_public_reprint_count`` for Story.has_reprints and reprint_count.
+    The Issues of all rows get their active type-1 publisher codes in
+    ``_story_search_publisher_codes``, which Issue._publisher_code_suffix
+    shows after the issue number.
+    """
+    loaded = ({}, {})
+    linked = []
+    issues = {}
+    wanted = [[story.pk for story in stories]] * 2
+    # Level 0 and the levels 1 to 10 that follow_reprint_link shows.
+    for _level in range(11):
+        reached = ([], [])
+        for side, (source, other) in enumerate((('target', 'origin'),
+                                                ('origin', 'target'))):
+            story_ids = [pk for pk in dict.fromkeys(wanted[side])
+                         if pk not in loaded[side]]
+            for pk in story_ids:
+                loaded[side][pk] = []
+            # Bound the IN lists for issues with many sequences.
+            for offset in range(0, len(story_ids), 250):
+                for reprint in _public_reprint_query(
+                        source, story_ids[offset:offset + 250]):
+                    pk = getattr(reprint, f'{source}_id')
+                    loaded[side][pk].append(reprint)
+                    issue = getattr(reprint, f'{other}_issue')
+                    issues.setdefault(issue.pk, []).append(issue)
+                    story = getattr(reprint, other)
+                    if story is not None:
+                        reached[side].append(story)
+        linked += reached[0] + reached[1]
+        wanted = [[story.pk for story in reached[side]] for side in (0, 1)]
+        if not any(wanted):
+            break
+
+    for story in linked:
+        story._public_reprint_rows = tuple(rows.get(story.pk)
+                                           for rows in loaded)
 
     for story in stories:
-        from_rows = incoming.get(story.pk, ())
-        to_rows = outgoing.get(story.pk, ())
+        from_rows = loaded[0][story.pk]
+        to_rows = loaded[1][story.pk]
         ignore = () if story.type_id in (
             STORY_TYPES['preview'], STORY_TYPES['comics-form ad'],
         ) else AD_TYPES
@@ -6393,10 +6433,17 @@ def _load_public_story_reprints(stories):
             row.target_issue_id for row in to_rows
             if row.target is None or row.target.type_id not in ignore
         })
-        story._public_reprint_rows = (
-            _ordered_public_reprints(from_rows, 'origin_issue'),
-            _ordered_public_reprints(to_rows, 'target_issue'),
-        )
+        story._public_reprint_rows = (from_rows, to_rows)
+
+    codes = Prefetch(
+        'code_number', queryset=PublisherCodeNumber.objects.filter(
+            number_type_id=1, deleted=False),
+        to_attr='_story_search_publisher_codes')
+    issue_ids = list(issues)
+    for offset in range(0, len(issue_ids), 250):
+        prefetch_related_objects(
+            [issue for pk in issue_ids[offset:offset + 250]
+             for issue in issues[pk]], codes)
 
 
 def _load_public_story_arcs(stories):
