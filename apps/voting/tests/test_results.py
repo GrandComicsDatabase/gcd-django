@@ -145,3 +145,121 @@ def test_charter_note_only_in_the_mail_of_the_charter(mailoutbox):
     subject = 'GCD Vote #%d Result: %s'
     assert CHARTER_NOTE in bodies[subject % (charter.id, 'Charter')]
     assert CHARTER_NOTE not in bodies[subject % (motion.id, 'Motion')]
+
+
+def _ballot(vote_type_name, max_votes, max_winners, quorum=1):
+    """
+    A topic past its deadline with the options A and B, on an agenda that
+    allows abstentions, so the topic also gets its Abstain option.
+    """
+    vote_type, created = VoteType.objects.get_or_create(
+      name=vote_type_name,
+      defaults={'max_votes': max_votes, 'max_winners': max_winners})
+    agenda = Agenda.objects.create(name='Board',
+                                   permission=Permission.objects.first(),
+                                   allows_abstentions=True, quorum=quorum)
+    AgendaMailingList.objects.create(
+      agenda=agenda, on_vote_close=True,
+      mailing_list=MailingList.objects.create(address='list@example.org'))
+    author = User.objects.get_or_create(username='author')[0]
+    topic = Topic.objects.create(
+      name='Election', agenda=agenda, vote_type=vote_type, author=author,
+      deadline=timezone.now() - datetime.timedelta(days=1))
+    topic.options.create(name='A', ballot_position=0)
+    topic.options.create(name='B', ballot_position=1)
+    return topic
+
+
+def _rank(topic, count, *option_names):
+    """`count` voters who each rank the options in the given order."""
+    for i in range(count):
+        voter = User.objects.create_user(
+          '%s %s %d' % (topic.name, ' '.join(option_names), i))
+        for rank, option_name in enumerate(option_names, start=1):
+            Vote.objects.create(option=topic.options.get(name=option_name),
+                                voter=voter, rank=rank)
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(('votes', 'winner'), (
+    ({'Abstain': 3, 'A': 2, 'B': 1}, 'A'),
+    ({'Abstain': 2, 'A': 2, 'B': 1}, 'A'),
+    ({'Abstain': 2, 'B': 1}, 'B'),
+))
+def test_abstain_does_not_win_a_vote_with_max_votes(votes, winner):
+    """
+    Issue #175: an option named Abstain is not allowed to win, also when
+    it has the most votes or ties with the winner.
+    """
+    topic = _ballot('Choose One', max_votes=1, max_winners=1)
+    _vote(topic, **votes)
+
+    _calculate_results([topic])
+
+    assert _result(topic) == (False, [winner])
+
+
+@pytest.mark.django_db
+def test_abstentions_count_towards_the_quorum():
+    """
+    Issue #175: abstentions count towards the quorum, yet Abstain does
+    not win.
+    """
+    topic = _ballot('Choose One', max_votes=1, max_winners=1, quorum=3)
+    _vote(topic, Abstain=2, A=1)
+
+    _calculate_results([topic])
+
+    assert _result(topic) == (False, ['A'])
+
+
+@pytest.mark.django_db
+def test_abstain_does_not_win_a_ranked_vote():
+    """
+    Issue #175: Abstain, ranked first by most voters, does not win the
+    Schulze count; the winner comes from the other options.
+    """
+    topic = _ballot('Ranked Choice', max_votes=None, max_winners=1)
+    _rank(topic, 3, 'Abstain', 'A', 'B')
+    _rank(topic, 2, 'B', 'A', 'Abstain')
+
+    _calculate_results([topic])
+
+    assert _result(topic) == (False, ['A'])
+
+
+@pytest.mark.django_db
+@override_settings(EMAIL_BACKEND=LOCMEM, BETA=False)
+def test_ranked_vote_with_only_abstentions_has_no_valid_result(mailoutbox):
+    """
+    Issue #175: when every voter ranks only Abstain, no option may win, so
+    the vote has no valid result and the result mail says so.
+    """
+    topic = _ballot('Ranked Choice', max_votes=None, max_winners=1)
+    _rank(topic, 2, 'Abstain')
+
+    _calculate_results([topic])
+
+    assert _result(topic) == (True, [])
+    assert topic.result_calculated
+    assert len(mailoutbox) == 1
+    assert 'failed to produce a valid result' in mailoutbox[0].body
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('vote_type_name', ('Choose One', 'Ranked Choice'))
+def test_abstain_in_other_letter_case_does_not_win(vote_type_name):
+    """
+    A topic takes an option named abstain in any letter case as its
+    Abstain option (topic_post_save adds no other), so that one does not
+    win either.
+    """
+    max_votes = 1 if vote_type_name == 'Choose One' else None
+    topic = _ballot(vote_type_name, max_votes=max_votes, max_winners=1)
+    topic.options.filter(name='Abstain').update(name='abstain')
+    _rank(topic, 2, 'abstain')
+    _rank(topic, 1, 'A')
+
+    _calculate_results([topic])
+
+    assert _result(topic) == (False, ['A'])
