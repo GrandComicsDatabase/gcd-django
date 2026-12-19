@@ -270,11 +270,14 @@ def test_reprint_chains_add_no_queries_per_reprinted_sequence(
     reprints of the sequences they link to, level by level, and the
     publisher codes for all sequences together, so the second page
     needs no more queries than the first, and both show the same HTML
-    as the reprints read one sequence and one level at a time.
+    as the reprints read one sequence and one level at a time.  Every
+    sequence has a job number, so that the page shows the details of
+    all four on both pages, and only the reprints differ.
     """
     make_issue, story = catalog
     issue = make_issue('1950-01-00')
-    shown = [story(issue, f'Reprinted sequence {index}')
+    shown = [story(issue, f'Reprinted sequence {index}',
+                   job_number=f'J-{index}')
              for index in range(1, 5)]
     notes = []
     for index, sequence in enumerate(shown[:2], start=1):
