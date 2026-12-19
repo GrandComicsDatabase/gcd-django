@@ -408,6 +408,11 @@ class Changeset(models.Model):
         field = object.revisions.field
         related_name = field.model._meta.model_name + 's'
         revisions = field.model.objects.filter(**{field.name: object})
+        prefetches = Changeset.history_prefetches(related_name, revisions)
+        if isinstance(object, (Cover, Image)):
+            # changed_fields shows no fields for a scan and reads none of
+            # its revisions
+            prefetches = prefetches[1:]
         return Changeset.objects \
                         .filter(**{related_name + '__' + field.name: object,
                                    'state': states.APPROVED}) \
@@ -415,8 +420,7 @@ class Changeset(models.Model):
                         .select_related('indexer__indexer',
                                         'approver__indexer') \
                         .annotate(**Changeset.history_annotations()) \
-                        .prefetch_related(*Changeset.history_prefetches(
-                                            related_name, revisions))
+                        .prefetch_related(*prefetches)
 
     def has_issue_revisions(self):
         """
