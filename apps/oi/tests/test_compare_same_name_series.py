@@ -7,7 +7,7 @@ from apps.gcd.models import Series
 from apps.oi import states
 from apps.oi.models import Changeset, CTYPES, PublisherRevision, \
                            SeriesRevision
-from apps.oi.templatetags.compare import possible_duplicates
+from apps.oi.templatetags.compare import objects_to_compare
 
 BOX = 'Series with the same name at this publisher'
 
@@ -75,14 +75,14 @@ def test_leaves_out_deleted_discarded_other_names_and_itself(
 @pytest.mark.django_db
 def test_other_types_list_nothing(client, any_indexer, any_added_publisher,
                                   publisher_add_values):
-    # the compare page asks every added object for its possible
-    # duplicates; a publisher has no list, even with an existing name
+    # the compare page asks every revision for the objects to compare
+    # it with; a publisher has no list, even with an existing name
     changeset = Changeset.objects.create(indexer=any_indexer,
                                          state=states.PENDING,
                                          change_type=CTYPES['publisher'])
     revision = PublisherRevision.objects.create(changeset=changeset,
                                                 **publisher_add_values)
 
-    assert revision.possible_duplicates() == ('', [], [])
-    assert possible_duplicates(revision) == ''
+    assert revision.objects_to_compare() == ('', [])
+    assert objects_to_compare(revision) == ''
     assert 'with the same' not in _compare(client, changeset)
