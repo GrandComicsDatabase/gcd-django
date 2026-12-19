@@ -326,3 +326,84 @@ def test_compare_page_notes_children_years_outside_publisher_years(
     assert response.status_code == 200
     assert ('1980 (note: records of the publisher with a year before it: '
             '3)') in response.content.decode()
+
+
+def _series_year_value(field, years, publisher_years):
+    '''The compare value of a year of a series revision under a publisher.'''
+    publisher = Publisher(id=1, name='Sample Publisher', **publisher_years)
+    revision = SeriesRevision(publisher=publisher, **years)
+    return field_value(revision, field)
+
+
+@pytest.mark.parametrize('field, years, expected', [
+    ('year_began', {'year_began': 1965},
+     '1965 (note: before the first year 1970 of the publisher)'),
+    ('year_ended', {'year_ended': 2005},
+     '2005 (note: after the last year 2000 of the publisher)'),
+    # each year is compared with both years of the publisher
+    ('year_began', {'year_began': 2005},
+     '2005 (note: after the last year 2000 of the publisher)'),
+    ('year_ended', {'year_ended': 1965},
+     '1965 (note: before the first year 1970 of the publisher)'),
+])
+def test_note_when_series_year_outside_publisher_years(field, years,
+                                                       expected):
+    '''A series year outside the years of its publisher gets the note.'''
+    publisher_years = {'year_began': 1970, 'year_ended': 2000}
+    assert _series_year_value(field, years, publisher_years) == expected
+
+
+@pytest.mark.parametrize('field, years, publisher_years', [
+    # inside the years, first and last year included
+    ('year_began', {'year_began': 1970},
+     {'year_began': 1970, 'year_ended': 2000}),
+    ('year_ended', {'year_ended': 2000},
+     {'year_began': 1970, 'year_ended': 2000}),
+    # a blank Year Ended of the series: an open end
+    ('year_ended', {'year_ended': None},
+     {'year_began': 1970, 'year_ended': 2000}),
+    # an uncertain year of the series
+    ('year_began', {'year_began': 1965, 'year_began_uncertain': True},
+     {'year_began': 1970, 'year_ended': 2000}),
+    ('year_ended', {'year_ended': 2005, 'year_ended_uncertain': True},
+     {'year_began': 1970, 'year_ended': 2000}),
+    # the publisher year of that side is blank or uncertain
+    ('year_began', {'year_began': 1965}, {'year_ended': 2000}),
+    ('year_ended', {'year_ended': 2005}, {'year_began': 1970}),
+    ('year_began', {'year_began': 1965},
+     {'year_began': 1970, 'year_began_uncertain': True,
+      'year_ended': 2000}),
+    ('year_ended', {'year_ended': 2005},
+     {'year_began': 1970, 'year_ended': 2000,
+      'year_ended_uncertain': True}),
+])
+def test_no_note_when_series_years_show_no_problem(field, years,
+                                                   publisher_years):
+    '''No note for a series year inside, blank or uncertain.'''
+    assert _series_year_value(field, years,
+                              publisher_years) == years[field]
+
+
+@pytest.mark.django_db
+def test_compare_page_notes_series_years_outside_publisher_years(
+        client, any_indexer, any_added_series):
+    '''The compare page of a series change shows the note.'''
+    # the series runs from 1990, the publisher from 1970 to 2000
+    publisher = any_added_series.publisher
+    publisher.year_began = 1970
+    publisher.year_began_uncertain = False
+    publisher.year_ended = 2000
+    publisher.save()
+    changeset = Changeset.objects.create(
+      indexer=any_indexer, state=states.OPEN, change_type=CTYPES['series'])
+    revision = SeriesRevision.clone(data_object=any_added_series,
+                                    changeset=changeset)
+    revision.year_began = 1965
+    revision.save()
+    client.force_login(any_indexer)
+
+    response = client.get(reverse('compare', kwargs={'id': changeset.id}))
+
+    assert response.status_code == 200
+    assert response.content.decode().count(
+      '1965 (note: before the first year 1970 of the publisher)') == 1
