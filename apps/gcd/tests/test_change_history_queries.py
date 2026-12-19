@@ -13,6 +13,7 @@ from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Permission
 from django.contrib.contenttypes.models import ContentType
 from django.db import connection
+from django.db.models.signals import post_init
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
@@ -170,6 +171,49 @@ def test_queries_do_not_grow_with_the_changes(client, history):
     assert len(_changed_fields(content)) == 6
     _add_changes(history, 5)
     content, ten = _history_page(client, history[0])
+    assert len(_changed_fields(content)) == 11
+    assert (one, five, ten) == (one, one, one)
+
+
+def _add_variant_changes(variant, history, first, count):
+    """
+    Add count approved changes of the variant, numbered from first, that
+    change its notes, as the approval copies them to the variant.
+    """
+    _, _, indexer, approver = history
+    for number in range(first, first + count):
+        change = _approved_change(indexer, approver)
+        revision = IssueRevision.clone(variant, change)
+        revision.notes = 'Variant note %d' % number
+        revision.committed = True
+        revision.save()
+        Issue.objects.filter(id=variant.id).update(notes=revision.notes)
+
+
+def test_variant_queries_do_not_grow_with_the_changes(client, history):
+    """
+    The page of a variant reads 1, 5 or 10 listed changes of its notes in
+    the same number of queries, and each of these rows shows Notes.
+    """
+    issue, _, indexer, approver = history
+    variant = Issue.objects.create(
+        series=issue.series, number='1', sort_code=10,
+        key_date='1950-01-00', variant_of=issue, variant_name='Variant')
+    revision = IssueRevision.clone(
+      variant, _approved_change(indexer, approver), fork=True)
+    revision.issue = variant
+    revision.committed = True
+    revision.save()
+    _add_variant_changes(variant, history, 0, 1)
+    _history_page(client, variant)
+    _, one = _history_page(client, variant)
+    _add_variant_changes(variant, history, 1, 4)
+    content, five = _history_page(client, variant)
+    assert _changed_fields(content)[:5] == ['Notes'] * 5
+    assert len(_changed_fields(content)) == 6
+    _add_variant_changes(variant, history, 5, 5)
+    content, ten = _history_page(client, variant)
+    assert _changed_fields(content)[:10] == ['Notes'] * 10
     assert len(_changed_fields(content)) == 11
     assert (one, five, ten) == (one, one, one)
 
@@ -393,6 +437,61 @@ def test_reprint_check_queries_do_not_grow_with_the_links(history,
     for _ in range(5):
         ReprintRevision.objects.create(changeset=change, **links())
     assert _reprint_check_queries(change, issue) == one
+
+
+def _reprint_rows_read(change, issue):
+    """
+    Return the number of reprint revisions that has_reprint_revisions
+    reads from the database for the issue revision and for each sequence
+    revision of the change, in the order of the sequences, read one by
+    one as the compare page of a change reads them.
+    """
+    revisions = [IssueRevision.objects.get(changeset=change, issue=issue)] + \
+        sorted(StoryRevision.objects.filter(changeset=change),
+               key=lambda story: story.sequence_number)
+    read = []
+
+    def count(sender, instance, **kwargs):
+        """Keep each reprint revision made from a row of the database."""
+        read.append(instance)
+
+    post_init.connect(count, sender=ReprintRevision)
+    try:
+        counts = []
+        for revision in revisions:
+            del read[:]
+            revision.has_reprint_revisions()
+            counts.append(len(read))
+    finally:
+        post_init.disconnect(count, sender=ReprintRevision)
+    return counts
+
+
+def test_reprint_check_reads_only_the_links_of_the_revision(history,
+                                                            other_issue):
+    """
+    Outside the change history page, has_reprint_revisions of a revision
+    reads only the reprint revisions that link its issue or its sequence:
+    a change with 6 reprint revisions between other issues and one from
+    the second sequence makes the issue and that sequence read one row,
+    and the other sequences none.
+    """
+    issue, stories, indexer, approver = history
+    other, other_story = other_issue
+    third = Issue.objects.create(
+        series=issue.series, number='3', sort_code=3, key_date='1950-03-00')
+    change = _reprint_change(history, origin=stories[1], origin_issue=issue,
+                             target=other_story, target_issue=other)
+    for _ in range(6):
+        ReprintRevision.objects.create(
+          changeset=change,
+          reprint=Reprint.objects.create(
+            origin=other_story, origin_issue=other, target_issue=third),
+          previous_revision=ReprintRevision.objects.create(
+            changeset=_approved_change(indexer, approver),
+            origin=other_story, origin_issue=other, target_issue=third),
+          origin=other_story, origin_issue=other, target_issue=third)
+    assert _reprint_rows_read(change, issue) == [1, 0, 1, 0]
 
 
 def _linked_reprint_changes(history, other_issue, third, count):
