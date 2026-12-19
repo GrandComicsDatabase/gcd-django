@@ -253,8 +253,11 @@ def generic_sortable_list(request, items, table, template, context,
                 "Login required to download the shown data as JSON/YAML file.",
                 status=403
             )
+        # One row for each object: a many-to-many field, such as the
+        # external links of a series or the brand emblems of an issue,
+        # would give one row for each linked object.
         fields = [f.name for f in items.model._meta.get_fields()
-                  if f.auto_created is False]
+                  if f.auto_created is False and not f.many_to_many]
         fields = [f for f in fields if f not in {'created', 'modified',
                                                  'deleted', 'keywords',
                                                  'tagged_items', 'awards',
