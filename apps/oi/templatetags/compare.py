@@ -502,47 +502,107 @@ def _diff_by_pieces(old_text, new_text):
     return _keep_tags_whole(diff)
 
 
-# the start of each link of a field, up to the kind of the linked record
-LINK_START = '<a href="/'
+# the start of a link whose address the split-link marking of diff_list
+# repairs, when a diff boundary falls in the address after the kind
+SPLIT_LINK_START = re.compile(
+    r'<a href="/(?:creator|creator_signature|character|group)/')
 
 
-def _open_tag(text):
+def _ends_in_tag(text, inside):
     """
-    The end of text from its last '<' when it is a part of a link start
-    before the kind of the record ('<a ', '<a href="/'); else ''. The
-    split-link marking of diff_list cannot repair a diff boundary there.
+    For _keep_tags_whole: True when a part of a field with links ends
+    inside a tag or an entity ('&amp;'). inside says it for the text
+    before the part; it holds for a part with no '<', '>', '&' or ';'.
     """
-    start = text.rfind('<')
-    if start < 0 or not LINK_START.startswith(text[start:]):
-        return ''
-    return text[start:]
+    opened = max(text.rfind('<'), text.rfind('&'))
+    closed = max(text.rfind('>'), text.rfind(';'))
+    if opened == closed:
+        return inside
+    return opened > closed
 
 
 def _keep_tags_whole(diff):
     """
-    The diff of _diff_by_pieces with no boundary inside a link start
-    before the kind of the record, where diff_list cannot repair it.
+    The diff of _diff_by_pieces with no boundary inside a tag or an
+    entity of the old or the new text, for diff_list: a mark there
+    breaks the page, as a link to a page that does not exist or a part
+    of a tag shown as text.
 
-    A run of pieces deleted whole and a run added whole can start with
-    the same letters, and diff_cleanupMerge moves them into the equal
-    text before them, also when they are a part of two links of other
-    kinds, as '<a href="/' of a deleted group link and an added character
-    link. Such a part at the end of an equal text goes back to the start
-    of the deleted and of the added text after it (diff_cleanupMerge puts
-    a deleted text before an added one). A text only deleted or only
-    added is left as diff_main and the cleanups give it.
+    The letter diff of two links and the cleanups of the library can put
+    a boundary there. The diff is read as equal texts with the deleted
+    and the added text between them. A text only added or only deleted
+    that ends with the part of a tag at the end of the equal text before
+    it moves before that part, so its mark holds whole links. Else the
+    part of a tag at the end or at the start of an equal text goes to
+    the deleted and to the added text next to it, so the mark holds the
+    whole tag. A boundary in an address after the kind of the record
+    (SPLIT_LINK_START) stays: there the split-link marking of diff_list
+    puts the mark after the tag, as for the letter diff of the page.
     """
-    diff = list(diff)
-    for place in range(len(diff) - 2):
-        (op, text), (next_op, deleted), (last_op, added) = \
-            diff[place:place + 3]
-        tail = _open_tag(text) if op == diff_match_patch.DIFF_EQUAL else ''
-        if tail and next_op == diff_match_patch.DIFF_DELETE and \
-           last_op == diff_match_patch.DIFF_INSERT:
-            diff[place:place + 3] = [
-                (op, text[:-len(tail)]),
-                (next_op, tail + deleted), (last_op, tail + added)]
-    return [(op, text) for op, text in diff if text]
+    equals, edits = [''], []
+    for op, text in diff:
+        if op == diff_match_patch.DIFF_EQUAL:
+            if len(equals) == len(edits):
+                equals.append('')
+            equals[-1] += text
+        else:
+            if len(edits) < len(equals):
+                edits.append(['', ''])
+            edits[-1][op == diff_match_patch.DIFF_INSERT] += text
+    if len(equals) == len(edits):
+        equals.append('')
+    inside = [False, False]
+    split_link = False
+    for place, text in enumerate(equals):
+        if place:
+            edit = edits[place - 1]
+            inside = [_ends_in_tag(edit[side], inside[side])
+                      for side in (0, 1)]
+            in_address = split_link and not any(
+                mark in ''.join(edit) for mark in '<>&;')
+            if any(inside) and not in_address:
+                closers = [at for at in (text.find('>'), text.find(';'))
+                           if at >= 0]
+                end = min(closers) + 1 if closers else len(text)
+                edit[0] += text[:end]
+                edit[1] += text[:end]
+                text = text[end:]
+                if text:
+                    inside = [False, False]
+            split_link = in_address and '>' not in text
+        inside = [_ends_in_tag(text, side) for side in inside]
+        start = max(text.rfind('<'), text.rfind('&'))
+        if any(inside) and start >= 0 and place < len(edits):
+            tail = text[start:]
+            deleted, added = edits[place]
+            split_link = False
+            if not (deleted and added) and (deleted + added).endswith(tail):
+                side = 0 if deleted else 1
+                edits[place][side] = tail + edits[place][side][:-len(tail)]
+                equals[place + 1] = tail + equals[place + 1]
+            elif SPLIT_LINK_START.match(tail):
+                split_link = True
+            else:
+                edits[place] = [tail + deleted, tail + added]
+            if not split_link:
+                text = text[:start]
+                inside = [False, False]
+        equals[place] = text
+    diff = []
+    deleted = added = ''
+    for place, text in enumerate(equals):
+        if place:
+            deleted += edits[place - 1][0]
+            added += edits[place - 1][1]
+        if text or place == len(edits):
+            if deleted:
+                diff.append((diff_match_patch.DIFF_DELETE, deleted))
+            if added:
+                diff.append((diff_match_patch.DIFF_INSERT, added))
+            if text:
+                diff.append((diff_match_patch.DIFF_EQUAL, text))
+            deleted = added = ''
+    return diff
 
 
 @register.simple_tag
