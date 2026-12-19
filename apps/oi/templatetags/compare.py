@@ -521,23 +521,12 @@ def _ends_in_tag(text, inside):
     return opened > closed
 
 
-def _keep_tags_whole(diff):
+def _equals_and_edits(diff):
     """
-    The diff of _diff_by_pieces with no boundary inside a tag or an
-    entity of the old or the new text, for diff_list: a mark there
-    breaks the page, as a link to a page that does not exist or a part
-    of a tag shown as text.
-
-    The letter diff of two links and the cleanups of the library can put
-    a boundary there. The diff is read as equal texts with the deleted
-    and the added text between them. A text only added or only deleted
-    that ends with the part of a tag at the end of the equal text before
-    it moves before that part, so its mark holds whole links. Else the
-    part of a tag at the end or at the start of an equal text goes to
-    the deleted and to the added text next to it, so the mark holds the
-    whole tag. A boundary in an address after the kind of the record
-    (SPLIT_LINK_START) stays: there the split-link marking of diff_list
-    puts the mark after the tag, as for the letter diff of the page.
+    For _keep_tags_whole: the diff as its equal texts and, between two of
+    them, the deleted and the added text, [deleted, added]. There is one
+    equal text more than edits: the first or the last equal text is ''
+    when the diff starts or ends with a deleted or an added text.
     """
     equals, edits = [''], []
     for op, text in diff:
@@ -551,10 +540,64 @@ def _keep_tags_whole(diff):
             edits[-1][op == diff_match_patch.DIFF_INSERT] += text
     if len(equals) == len(edits):
         equals.append('')
+    return equals, edits
+
+
+def _diff_of_equals_and_edits(equals, edits):
+    """
+    For _keep_tags_whole: the diff of the equal texts and the edits of
+    _equals_and_edits, for diff_list. The edits on the two sides of an
+    equal text that became '' join. No text in the diff is '', and a
+    deleted text comes before the added text, as diff_cleanupMerge gives.
+    """
+    diff = []
+    deleted = added = ''
+    for place, text in enumerate(equals):
+        if place:
+            deleted += edits[place - 1][0]
+            added += edits[place - 1][1]
+        if text or place == len(edits):
+            if deleted:
+                diff.append((diff_match_patch.DIFF_DELETE, deleted))
+            if added:
+                diff.append((diff_match_patch.DIFF_INSERT, added))
+            if text:
+                diff.append((diff_match_patch.DIFF_EQUAL, text))
+            deleted = added = ''
+    return diff
+
+
+def _keep_tags_whole(diff):
+    """
+    The diff of _diff_by_pieces with no boundary inside a tag or an
+    entity of the old or the new text, for diff_list: a mark there
+    breaks the page, as a link to a page that does not exist or a part
+    of a tag shown as text.
+
+    The letter diff of two links and the cleanups of the library can put
+    a boundary there. The diff is read as equal texts with the deleted
+    and the added text between them (_equals_and_edits). A text only
+    added or only deleted that ends with the part of a tag at the end of
+    the equal text before it moves before that part, so its mark holds
+    whole links. Else the part of a tag at the end or at the start of an
+    equal text goes to the deleted and to the added text next to it, so
+    the mark holds the whole tag. A boundary in an address after the kind
+    of the record (SPLIT_LINK_START) stays: there the split-link marking
+    of diff_list puts the mark after the tag, as for the letter diff of
+    the page. A mark can still open before a link and close inside its
+    text, or the reverse: the tags of the mark and of the link then do
+    not nest, but no tag is cut.
+    """
+    equals, edits = _equals_and_edits(diff)
+    # inside: for the old and the new text, True when the text up to here
+    # ends inside a tag or an entity; split_link: the equal text ends in
+    # an address after the kind of the record, left to diff_list
     inside = [False, False]
     split_link = False
     for place, text in enumerate(equals):
         if place:
+            # the start of the equal text that closes a tag or an entity
+            # which an edit before it opens goes to the edit
             edit = edits[place - 1]
             inside = [_ends_in_tag(edit[side], inside[side])
                       for side in (0, 1)]
@@ -570,6 +613,8 @@ def _keep_tags_whole(diff):
                 if text:
                     inside = [False, False]
             split_link = in_address and '>' not in text
+        # the end of the equal text that opens a tag or an entity goes to
+        # the edit after it, or moves after a text only added or deleted
         inside = [_ends_in_tag(text, side) for side in inside]
         start = max(text.rfind('<'), text.rfind('&'))
         if any(inside) and start >= 0 and place < len(edits):
@@ -588,21 +633,7 @@ def _keep_tags_whole(diff):
                 text = text[:start]
                 inside = [False, False]
         equals[place] = text
-    diff = []
-    deleted = added = ''
-    for place, text in enumerate(equals):
-        if place:
-            deleted += edits[place - 1][0]
-            added += edits[place - 1][1]
-        if text or place == len(edits):
-            if deleted:
-                diff.append((diff_match_patch.DIFF_DELETE, deleted))
-            if added:
-                diff.append((diff_match_patch.DIFF_INSERT, added))
-            if text:
-                diff.append((diff_match_patch.DIFF_EQUAL, text))
-            deleted = added = ''
-    return diff
+    return _diff_of_equals_and_edits(equals, edits)
 
 
 @register.simple_tag

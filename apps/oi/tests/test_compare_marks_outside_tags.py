@@ -205,3 +205,60 @@ def test_signature_that_becomes_a_creator_marks_the_changed_letters():
     _check_cells(old_text, new_text, old_cell, new_cell)
     assert _marked_letters(old_cell) == '2'
     assert _marked_letters(new_cell) == '5'
+
+
+def test_same_name_of_another_signature_shows_no_marks():
+    """
+    A signature credit is replaced by another signature with the same
+    name: as for a character, the cells show the two fields without
+    marks, so no mark closes inside the link and leaves its name out.
+    """
+    rest = CREATOR % (30, 'Name B')
+    old_links = (SIGNATURE % (224, 'Name A'), rest)
+    new_links = (SIGNATURE % (253, 'Name A'), rest)
+
+    old_cell, new_cell = _cells(_script(*old_links), _script(*new_links),
+                                'script')
+
+    assert (old_cell, new_cell) == ('; '.join(old_links),
+                                    '; '.join(new_links))
+
+
+def test_name_with_an_entity_and_one_more_letter_marks_that_letter():
+    """
+    A name with an escaped '&' gets one more letter at its end: the added
+    mark holds only that letter, and the old cell has no mark. The ';' of
+    the entity ends it, so the letters after it are outside the entity.
+    """
+    rest = '; ' + CHARACTER % (138, 'Solo B')
+    old_text = CHARACTER % (243, 'Tom &amp; Jo') + rest
+    new_text = CHARACTER % (243, 'Tom &amp; Jox') + rest
+
+    old_cell, new_cell = _cells(_characters(old_text),
+                                _characters(new_text), 'characters')
+
+    _check_cells(old_text, new_text, old_cell, new_cell)
+    assert MARKED.findall(old_cell) == []
+    assert _marked_letters(new_cell) == 'x'
+
+
+def test_group_that_moves_after_a_character_is_the_only_marked_item():
+    """
+    A group moves after the character next to it: the marks hold the
+    whole group link, and the character link, which both fields have,
+    stays outside the marks on each side.
+    """
+    first = CHARACTER % (349, 'Solo C') + '; '
+    group = GROUP % (193, 'Team E')
+    moved = CHARACTER % (192, 'Hero E')
+    old_text = first + group + '; ' + moved + ' (note 3)'
+    new_text = first + moved + ' (note 3); ' + group
+
+    old_cell, new_cell = _cells(_characters(old_text),
+                                _characters(new_text), 'characters')
+
+    _check_cells(old_text, new_text, old_cell, new_cell)
+    for cell in (old_cell, new_cell):
+        marked = ''.join(MARKED.findall(cell))
+        assert group in marked
+        assert moved not in marked
