@@ -1,11 +1,15 @@
 # -*- coding: utf-8 -*-
-"""Tests of the ISBN and Barcode tabs of the search as you type.
+"""Tests of the ISBN and Barcode searches: the tabs and the top bar.
 
 The page /search/name/ has tabs that search while the user types. The
 ISBN and Barcode tabs send each keystroke to /isbn/search/ and
 /barcode/search/, which put the table of the issues found into the page.
-For speed they look only at the start of the ISBN or barcode, and only
-from 8 characters (hyphens removed); a shorter text reads no issue.
+The top search bar, with ISBN or Barcode selected, opens /isbn/<text>/
+or /barcode/<text>/, a whole page with the same table. Both follow one
+rule (decisions S101 and S920): a valid ISBN is matched whole, in its
+ISBN-10 and ISBN-13 forms; any other text, hyphens and spaces removed,
+is looked for at the start of the ISBN or barcode, and only from 8
+characters; a shorter text reads no issue.
 """
 
 import pytest
@@ -335,13 +339,12 @@ def test_the_row_shows_the_one_active_publisher_code(series, field, route):
   ('isbn', '0306406'),
   ('barcode', '1941234'),
 ))
-def test_the_top_bar_finds_short_text_inside_the_number(series, field,
-                                                        text):
-    """The top search bar finds 7 characters from inside the number.
+def test_the_top_bar_does_not_find_short_text_inside_the_number(
+        series, field, text):
+    """The top search bar does not list 7 characters from inside the number.
 
-    Only the tabs of /search/name/ look at the start and from 8
-    characters (decision S101); the top bar keeps its search anywhere in
-    the ISBN or barcode, in its whole page.
+    The top bar follows the rule of the tabs (decision S920): it looks
+    at the start of the ISBN or barcode, and only from 8 characters.
     """
     value = VALID_ISBN if field == 'isbn' else BARCODE
     issue = _issue(series, 1, **{field: value})
@@ -349,7 +352,7 @@ def test_the_top_bar_finds_short_text_inside_the_number(series, field,
     response = Client().get('/%s/%s/' % (field, text))
 
     assert response.status_code == 200
-    assert 'href="%s"' % issue.get_absolute_url() in \
+    assert 'href="%s"' % issue.get_absolute_url() not in \
         response.content.decode()
     assert PAGE in _templates(response)
 
@@ -370,3 +373,145 @@ def test_the_top_bar_shows_no_filter_without_issues(series, field):
     body = response.content.decode()
     assert 'No issues found.' in body
     assert 'Filter Results' not in body
+
+
+# The line of the top bar page for a text shorter than 8 characters
+# (decision S920).
+SHORT_TEXT_LINE = 'Type at least 8 digits. The search finds the ISBNs or ' \
+                  'barcodes that start with them.'
+
+
+def _top_bar(url):
+    """Open `url` of the top search bar; return the response and the SQL.
+
+    The SQL is the list of the statements that name the table gcd_issue.
+    """
+    with CaptureQueriesContext(connection) as context:
+        response = Client().get(url, follow=True)
+    issue_sql = [query['sql'] for query in context.captured_queries
+                 if 'gcd_issue' in query['sql']]
+    return response, issue_sql
+
+
+def test_top_bar_barcode_looks_at_the_start_only(series):
+    """The top bar lists the barcode that starts with the text (T1).
+
+    A barcode that has the same 8 digits in its middle is not listed.
+    """
+    inside = _issue(series, 1, barcode='123476194123')
+    start = _issue(series, 2, barcode='761941234567')
+
+    response, _ = _top_bar('/barcode/76194123/')
+
+    assert response.status_code == 200
+    body = response.content.decode()
+    assert 'href="%s"' % start.get_absolute_url() in body
+    assert 'href="%s"' % inside.get_absolute_url() not in body
+
+
+def test_top_bar_isbn_does_not_look_inside_the_isbn(series):
+    """8 characters from the middle of an ISBN list no issue (T2)."""
+    issue = _issue(series, 1, isbn=VALID_ISBN)
+
+    response, _ = _top_bar('/isbn/%s/' % VALID_ISBN[3:11])
+
+    assert response.status_code == 200
+    assert 'href="%s"' % issue.get_absolute_url() not in \
+        response.content.decode()
+
+
+@pytest.mark.parametrize(('url', 'prefix'), (
+  ('/barcode/76194123/', '76194123'),
+  ('/isbn/97803064/', '97803064'),
+), ids=('barcode', 'isbn'))
+def test_top_bar_asks_the_database_for_the_start(series, url, prefix):
+    """The SQL of the top bar asks for the start of the number (T3).
+
+    A LIKE on the start of the value is answered by the index of
+    valid_isbn or barcode; a LIKE with a leading % reads the whole issue
+    table (decision S920: 11 to 14 s per query on the catalog).
+    """
+    _issue(series, 1, isbn=VALID_ISBN, barcode=BARCODE)
+
+    response, issue_sql = _top_bar(url)
+
+    assert response.status_code == 200
+    assert any("LIKE '%s%%'" % prefix in sql for sql in issue_sql)
+    assert not any("LIKE '%" in sql for sql in issue_sql)
+
+
+@pytest.mark.parametrize('url', (
+  '/barcode/7619412/',
+  # 10 characters, 7 without the hyphens
+  '/isbn/978-0-306/',
+), ids=('barcode', 'isbn_with_hyphens'))
+def test_top_bar_short_text_reads_no_issue(series, url):
+    """Fewer than 8 characters read no issue and show why (T4).
+
+    The page shows the empty list and its line that asks for 8 digits.
+    """
+    issue = _issue(series, 1, isbn=VALID_ISBN, barcode=BARCODE)
+
+    response, issue_sql = _top_bar(url)
+
+    assert response.status_code == 200
+    body = response.content.decode()
+    assert issue_sql == []
+    assert 'href="%s"' % issue.get_absolute_url() not in body
+    assert SHORT_TEXT_LINE in body
+
+
+@pytest.mark.parametrize(('field', 'value', 'url'), (
+  ('barcode', '071486024622', '/barcode/0%2071486%2002462%202/'),
+  ('isbn', VALID_ISBN, '/isbn/978%200%20306%204/'),
+), ids=('barcode', 'isbn'))
+def test_top_bar_ignores_spaces_in_the_number(series, field, value, url):
+    """A number typed with spaces, as printed, lists its issue (T5).
+
+    The stored barcode and ISBN have no spaces (wiki Barcode: "enter
+    them together with no spaces"); the spaces of the text are removed.
+    """
+    issue = _issue(series, 1, **{field: value})
+
+    response, _ = _top_bar(url)
+
+    assert response.status_code == 200
+    assert 'href="%s"' % issue.get_absolute_url() in \
+        response.content.decode()
+
+
+def test_top_bar_valid_isbn10_finds_the_isbn13(series):
+    """A valid ISBN-10 lists the issue stored with its ISBN-13 (T6)."""
+    issue = _issue(series, 1, isbn=VALID_ISBN)
+
+    response, _ = _top_bar('/isbn/0-306-40615-2/')
+
+    assert response.status_code == 200
+    assert 'href="%s"' % issue.get_absolute_url() in \
+        response.content.decode()
+
+
+def test_top_bar_search_form_lists_the_barcode(series):
+    """The search form of the top bar leads to the barcode found (T6)."""
+    issue = _issue(series, 1, barcode='761941234567')
+
+    response, _ = _top_bar('/search/?search_type=barcode&query=76194123')
+
+    assert response.status_code == 200
+    assert 'href="%s"' % issue.get_absolute_url() in \
+        response.content.decode()
+
+
+def test_top_bar_full_barcode_finds_its_add_on(series):
+    """A full barcode lists the issue stored with its add-on after it (T6).
+
+    Wiki Barcode: a long barcode and a short one (2 or 5 digits) in the
+    same box are entered "together with no spaces".
+    """
+    issue = _issue(series, 1, barcode='76194120410900111')
+
+    response, _ = _top_bar('/barcode/761941204109/')
+
+    assert response.status_code == 200
+    assert 'href="%s"' % issue.get_absolute_url() in \
+        response.content.decode()
