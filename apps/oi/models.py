@@ -1793,6 +1793,85 @@ class Revision(models.Model):
         cls.objects.bulk_create(revisions)
         return revisions
 
+    @classmethod
+    def copied_matches(cls, sources, existing, exclude=frozenset()):
+        """
+        Match the sources of a copy to the existing revisions, with one
+        SELECT of the existing revisions, for Compare & Copy
+        (compare_stories_copy). A source matches an existing revision when
+        their single value fields are equal; a field in exclude matches
+        the blank value. When more existing revisions match a source, the
+        first in the default order is used. Sources with equal values that
+        match no existing revision give one new revision. The values are
+        compared in Python, as compare_changes does for the page: text that
+        is different only in case or accents does not match, thus the copy
+        replaces it with the text of the source.
+
+        Returns the pairs of id and source id of the existing revisions, a
+        dict from the id of each matched revision to the last source that
+        matches it, and a list of the pairs of the first and the last
+        source of each new revision.
+        """
+        names = list(cls._get_single_value_fields().items())
+        blank = cls()._get_blank_values() if exclude else {}
+        rows = list(existing.values_list(
+          'id', cls.source_name + '_id',
+          *[field.get_attname() for name, field in names]))
+        found = {}
+        for row in rows:
+            found.setdefault(tuple(row[2:]), row[0])
+        kept = {}
+        new = {}
+        for source in sources:
+            key = tuple(blank[name] if name in exclude
+                        else getattr(source, field.get_attname())
+                        for name, field in names)
+            if key in found:
+                kept[found[key]] = source
+            elif key in new:
+                new[key][1] = source
+            else:
+                new[key] = [source, source]
+        return [row[:2] for row in rows], kept, list(new.values())
+
+    @classmethod
+    def copy_into(cls, sources, existing, changeset, exclude=frozenset(),
+                  remove=True, **kwargs):
+        """
+        Copy the sources into the existing revisions of a Compare & Copy
+        (compare_stories_copy) with a constant number of statements: match
+        them with copied_matches, create the revisions of the sources that
+        match no existing revision with clone_forks, and when remove is
+        True, remove the existing revisions that match no source with
+        remove_uncopied. Returns the new revisions.
+        """
+        rows, kept, new = cls.copied_matches(sources, existing, exclude)
+        revisions = cls.clone_forks([first for first, last in new],
+                                    changeset, exclude=exclude, **kwargs)
+        if remove:
+            cls.remove_uncopied(rows, kept)
+        return revisions
+
+    @classmethod
+    def remove_uncopied(cls, rows, kept=frozenset()):
+        """
+        Remove the existing revisions of a copy that are not in kept, with
+        one statement for each kind of removal; rows holds pairs of id and
+        source id. A revision of an existing data object is marked deleted,
+        thus the approval deletes the data object; an added revision is
+        deleted.
+        """
+        marked = [id for id, source_id in rows
+                  if id not in kept and source_id is not None]
+        added = [id for id, source_id in rows
+                 if id not in kept and source_id is None]
+        if marked:
+            # update() does not set the auto_now field as save() does
+            cls.objects.filter(id__in=marked).update(
+              deleted=True, modified=timezone.now())
+        if added:
+            cls.objects.filter(id__in=added).delete()
+
     # ##################################################################
     # Methods for inventorying significant changes to the fields,
     # an handling those changes and the resulting updates to cached
@@ -5797,6 +5876,55 @@ class StoryCharacterRevision(Revision):
                      group_id=group.id)
           for revision_id, linked in zip(ids, groups) for group in linked])
         return revisions
+
+    @classmethod
+    def copy_into(cls, sources, existing, changeset, exclude=frozenset(),
+                  remove=True, **kwargs):
+        """
+        Copy the appearances as Revision.copy_into does. The sources come
+        with group and group_name prefetched. A new revision gets the group
+        names of the last source with its values, and a matched revision
+        gets the group names of the last source that matches it; its groups
+        stay as they are.
+        """
+        rows, kept, new = cls.copied_matches(sources, existing, exclude)
+        revisions = cls.clone_forks(
+          [first for first, last in new], changeset, exclude=exclude,
+          group_names=[list(last.group_name.all()) for first, last in new],
+          **kwargs)
+        cls._copy_group_names(kept)
+        if remove:
+            cls.remove_uncopied(rows, kept)
+        return revisions
+
+    @classmethod
+    def _copy_group_names(cls, kept):
+        """
+        Give each revision in kept, a dict from the revision id to a source
+        with group_name prefetched, the group names of its source, with one
+        read of the links and at most one DELETE and one INSERT.
+        """
+        if not kept:
+            return
+        wanted = {(revision_id, name.id)
+                  for revision_id, source in kept.items()
+                  for name in source.group_name.all()}
+        link = cls.group_name.through
+        present = set()
+        unwanted = []
+        for link_id, revision_id, name_id in link.objects.filter(
+          storycharacterrevision_id__in=kept).values_list(
+          'id', 'storycharacterrevision_id', 'groupnamedetail_id'):
+            if (revision_id, name_id) in wanted:
+                present.add((revision_id, name_id))
+            else:
+                unwanted.append(link_id)
+        if unwanted:
+            link.objects.filter(id__in=unwanted).delete()
+        link.objects.bulk_create([
+          link(storycharacterrevision_id=revision_id,
+               groupnamedetail_id=name_id)
+          for revision_id, name_id in sorted(wanted - present)])
 
     @classmethod
     def translated_names(cls, characters, language):
