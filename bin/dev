@@ -39,7 +39,7 @@ Commands:
 Examples:
   ./bin/dev up
   ./bin/dev setup
-  ./bin/dev setup --dump ~/Downloads/current.zip
+  ./bin/dev setup --dump ~/Downloads/gcd-mysql-2026-11-15.zip
   ./bin/dev search-rebuild
   ./bin/dev search-up
   ./bin/dev test apps/gcd/tests
