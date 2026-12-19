@@ -494,3 +494,55 @@ def test_appearances_are_read_once(client, cast, display):
              for issue, variant in enumerate(('plain', 'more'))]
     assert reads[0] == reads[1]
     assert reads[0]['gcd_story_character'] == 1
+
+
+def _bare_sequence(cast):
+    """A sequence of the first issue in the first universe, no cast yet."""
+    story = Story.objects.create(issue=cast.issues[0], type=cast.comic,
+                                 sequence_number=1, characters='')
+    story.universe.set([cast.universe])
+    return story
+
+
+@pytest.mark.django_db
+def test_same_team_in_two_universes_keeps_its_members_apart(cast):
+    """
+    The same team appears in two universes, with one member in each: each
+    team shows only the member of its own universe, as on beta.
+    """
+    story = _bare_sequence(cast)
+    _appear(story, cast.first, cast.universe, group_universe=cast.universe,
+            groups=[cast.team])
+    _appear(story, cast.second, cast.other_universe,
+            group_universe=cast.other_universe, groups=[cast.team])
+    for universe in (cast.universe, cast.other_universe):
+        StoryGroup.objects.create(story=story, group_name=cast.team,
+                                  universe=universe, notes='')
+    story = Story.objects.get(id=story.id)
+    assert story.show_characters_as_text() == (
+      'Some Team [First Member]; Some Team (Other Universe - Earth-2) '
+      '[Second Member (Other Universe - Earth-2)]; ')
+    assert _listed(Story.objects.get(id=story.id)
+                   .process_appearing_characters()) == [
+      [['Some Team', None, [['First Member', [], None]]],
+       ['Some Team', 'Other Universe - Earth-2',
+        [['Second Member', [], 'Other Universe - Earth-2']]]], []]
+
+
+@pytest.mark.django_db
+def test_civilian_identity_only_in_a_team_is_not_shown_with_the_hero(cast):
+    """
+    The hero appears without a team and his civilian identity appears only
+    as a member of a team: the hero is shown without his civilian identity,
+    as on beta, because the identities shown with a character are those
+    among the characters without a team.
+    """
+    story = _bare_sequence(cast)
+    _appear(story, cast.hero, cast.universe)
+    _appear(story, cast.person, cast.universe, group_universe=cast.universe,
+            groups=[cast.team])
+    StoryGroup.objects.create(story=story, group_name=cast.team,
+                              universe=cast.universe, notes='')
+    story = Story.objects.get(id=story.id)
+    assert story.show_characters_as_text() == (
+      'Some Team [Some Person]; Some Hero')
