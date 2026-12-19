@@ -39,6 +39,35 @@
       {% endif %}
     </div>
     {% endif %}
+    <div class="flex flex-wrap gap-3 border-b border-gray-200 p-1">
+      {% with rev=issue_revision %}
+      {% if rev.source and rev.story_set.count > 1 %}
+        {% with source_id=rev.source.id %}
+      <a class="btn-blue-editing"
+         href="{% url 'reorder_stories' source_id changeset.id %}"
+         >Reorder Issue Sequences</a>
+        {% endwith %}
+      {% endif %}
+      {% if rev.source and changeset.change_type == CTYPES.issue %}
+      <a class="btn-blue-editing"
+         href="{% url 'list_issue_reprints' rev.id %}"
+         >Edit Issue &amp; Sequence Reprint Links</a>
+        {% if rev.can_add_reprints %}
+      <a class="btn-blue-editing"
+         href="{% url 'add_issue_reprint' rev.id changeset.id %}"
+         >Add Reprint</a>
+        {% endif %}
+      {% endif %}
+      {% endwith %}
+      <form data-migrate-credits method="POST"
+            action="{% url 'migrate_all_sequence_credits' changeset.id %}">
+        {% csrf_token %}
+        <button type="submit" class="btn-blue-editing"><span
+          class="text-red-600">
+          Migrate All Credits <span data-migration-count></span></span>
+        </button>
+      </form>
+    </div>
     <div class="min-w-0">
       <table class="block w-full text-left text-sm lg:table lg:table-fixed">
         <colgroup class="hidden lg:table-column-group">
@@ -107,32 +136,7 @@
             {% endif %}
           {% endif %}
         {% endif %}
-        {% if rev.source and rev.story_set.count > 1 %}
-          {% with source_id=rev.source.id %}
-        <a class="btn-blue-editing"
-           href="{% url 'reorder_stories' source_id changeset.id %}"
-           >Reorder Issue Sequences</a>
-          {% endwith %}
-        {% endif %}
-        {% if rev.source and changeset.change_type == CTYPES.issue %}
-        <a class="btn-blue-editing"
-           href="{% url 'list_issue_reprints' rev.id %}"
-           >Edit Issue &amp; Sequence Reprint Links</a>
-          {% if rev.can_add_reprints %}
-        <a class="btn-blue-editing"
-           href="{% url 'add_issue_reprint' rev.id changeset.id %}"
-           >Add Reprint</a>
-          {% endif %}
-        {% endif %}
         {% endwith %}
-        <form data-migrate-credits method="POST"
-              action="{% url 'migrate_all_sequence_credits' changeset.id %}">
-          {% csrf_token %}
-          <button type="submit" class="btn-blue-editing"><span
-            class="text-red-600">
-            Migrate All Credits <span data-migration-count></span></span>
-          </button>
-        </form>
       </div>
     </div>
 
