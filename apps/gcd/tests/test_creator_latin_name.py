@@ -26,7 +26,8 @@ from apps.gcd.models.cover import CoverIssueStoryTable
 from apps.gcd.models.creator import (Creator, CreatorNameDetail,
                                      CreatorRelation, NameType,
                                      RelationType)
-from apps.gcd.models.story import STORY_TYPES, HaystackMatchedStoryTable
+from apps.gcd.models.story import (STORY_TYPES, HaystackMatchedStoryTable,
+                                   MatchedSearchStoryTable)
 from apps.stddata.models import Country, Date, Language, Script
 
 pytestmark = pytest.mark.django_db
@@ -497,3 +498,139 @@ def test_the_issue_page_reads_the_editors_latin_names_at_once(client):
         assert '%s%d [Latin Example %d]</a>' % (NATIVE, number,
                                                 number) in content
     assert three_credits == one_credit
+
+
+def test_the_matched_issue_editing_of_a_search_brings_the_latin_names():
+    """The issue-level editing credits an editing search matches show the
+    Latin names with no query per credit."""
+    story = _story()
+    expected = []
+    for number in (1, 2, 3):
+        native = '%s%d' % (NATIVE, number)
+        latin = 'Latin Example %d' % number
+        _editing_credit(_creator(official=native,
+                                 names=[(latin, _latin(), None, False)]),
+                        story.issue)
+        expected.append('%s [%s]' % (native, latin))
+    table = HaystackMatchedStoryTable(
+        [SearchResult('gcd', 'story', str(story.pk), score=1)],
+        target='editing_search:Latin Example')
+    table.paginate(paginator_class=LazyPaginator, per_page=2, page=1)
+    table.before_render(RequestFactory().get('/'))
+
+    with CaptureQueriesContext(connection) as queries:
+        [html] = [table.render_matched_search(row.record)
+                  for row in table.paginated_rows]
+
+    assert len(queries) == 0
+    assert 'Issue Editing' in html
+    for text in expected:
+        assert text + '</a>' in html
+
+
+TYPED_NAME = 10
+
+
+def _typed_editors(issue, first, last):
+    """
+    Add to issue the editing credits of the creators first to last, each
+    with a typed non-Latin official name and a Latin name, as many
+    editors are in the catalogue; return the texts the credits show.
+    """
+    texts = []
+    for number in range(first, last + 1):
+        native = '%s%d' % (NATIVE, number)
+        latin = 'Latin Example %d' % number
+        official = _creator(official=native,
+                            names=[(latin, _latin(), None, False)])
+        official.type = _name_type(TYPED_NAME)
+        official.save()
+        _editing_credit(official, issue)
+        texts.append('%s [%s]</a>' % (native, latin))
+    return texts
+
+
+def test_the_issue_page_reads_typed_editors_in_constant_queries(client):
+    """With 1, 5 or 50 editors whose official name has a type the issue
+    page runs as many queries, and each editor shows "native [Latin]"."""
+    issue = _story().issue
+    expected = _typed_editors(issue, 1, 1)
+    _issue_page(client, issue)
+    counts = []
+    for first, last in ((2, 5), (6, 50)):
+        content, number = _issue_page(client, issue)
+        counts.append(number)
+        expected += _typed_editors(issue, first, last)
+    content, number = _issue_page(client, issue)
+    counts.append(number)
+
+    for text in expected:
+        assert text in content
+    assert len(expected) == 50
+    assert counts[0] == counts[1] == counts[2]
+
+
+SEARCHED = 'Example Text'
+
+
+def _matched_rows(rows):
+    """
+    Create rows stories, each in its own issue, with a pencils credit and
+    an issue-level editing credit of creators with a non-Latin official
+    name and a Latin name, and SEARCHED in the text credits a name search
+    matches; return the stories and the texts each row shows.
+    """
+    stories = []
+    texts = {}
+    for number in range(rows):
+        story = _story()
+        story.pencils = SEARCHED
+        story.save()
+        story.issue.editing = SEARCHED
+        story.issue.save()
+        penciller = 'Latin Penciller %d' % number
+        editor = 'Latin Editor %d' % number
+        _credit(_creator(official='%sP%d' % (NATIVE, number),
+                         names=[(penciller, _latin(), None, False)]),
+                story=story)
+        _editing_credit(_creator(official='%sE%d' % (NATIVE, number),
+                                 names=[(editor, _latin(), None, False)]),
+                        story.issue)
+        stories.append(story)
+        texts[story.pk] = ['%sP%d [%s]</a>' % (NATIVE, number, penciller),
+                           '%sE%d [%s]</a>' % (NATIVE, number, editor)]
+    return stories, texts
+
+
+def _matched_search_queries(target, stories):
+    """
+    Return the cells of the Matched Search column of the stories, as the
+    search by name without the search index shows them, and the number
+    of queries that loading the page of rows and its cells runs.
+    """
+    things = Story.objects.filter(pk__in=[story.pk for story in stories])\
+                          .select_related('issue__series', 'type')
+    table = MatchedSearchStoryTable(things, target=target)
+    table.paginate(per_page=100, page=1)
+    with CaptureQueriesContext(connection) as queries:
+        cells = {row.record.pk: table.render_matched_search(row.record)
+                 for row in table.paginated_rows}
+    return cells, len(queries)
+
+
+@pytest.mark.parametrize('target', ['any:' + SEARCHED, 'pencils'])
+def test_the_name_search_reads_the_credits_in_constant_queries(target):
+    """The Matched Search column of a search by name without the search
+    index runs as many queries with 1, 5 or 50 rows, and each row shows
+    "native [Latin]" for the credits it matches."""
+    counts = []
+    for rows in (1, 5, 50):
+        stories, texts = _matched_rows(rows)
+        cells, number = _matched_search_queries(target, stories)
+        counts.append(number)
+        for pk, (pencils, editing) in texts.items():
+            assert pencils in cells[pk]
+            if target.startswith('any:'):
+                assert editing in cells[pk]
+
+    assert counts[0] == counts[1] == counts[2]
