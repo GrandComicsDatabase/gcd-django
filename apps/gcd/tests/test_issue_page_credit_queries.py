@@ -4,19 +4,22 @@ The issue page runs as many queries for a sequence of 50 credits as for a
 sequence of one, for signed credits and for credits under a name that is
 not the official one, and still shows these credits as before.
 """
+import io
 from decimal import Decimal
 
 import pytest
 from django.contrib.contenttypes.models import ContentType
+from django.core.files.base import ContentFile
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
+from PIL import Image as PillowImage
 
 from apps.gcd.models import (CreditType, Issue, Publisher, Series, Story,
                              StoryCredit, StoryType)
 from apps.gcd.models.creator import (Creator, CreatorNameDetail,
                                      CreatorSignature, NameType)
-from apps.gcd.models.image import Image
+from apps.gcd.models.image import Image, ImageType
 from apps.gcd.models.story import STORY_TYPES
 from apps.stddata.models import Country, Date, Language, Script
 
@@ -204,3 +207,50 @@ def test_credit_in_other_script_shows_both_names(client, sequence):
     assert '>Pencils Artist other_script 0</a> (<a href="%s">' \
         'Artist Alias other_script 0</a>)' % creator.get_absolute_url() \
         in html
+
+
+@pytest.fixture
+def real_images(settings, tmp_path):
+    """
+    Keep the uploaded scans in a temporary folder and show the images on
+    the pages, as the production site does.
+    """
+    settings.MEDIA_ROOT = str(tmp_path)
+    settings.FAKE_IMAGES = False
+
+
+def _scan(signature, deleted=False):
+    """Upload a small JPEG as the scan of signature and return it."""
+    data = io.BytesIO()
+    PillowImage.new('RGB', (60, 20), 'white').save(data, 'JPEG')
+    image = Image.objects.create(
+        type=ImageType.objects.get(name='CreatorSignature'),
+        content_type=ContentType.objects.get_for_model(signature),
+        object_id=signature.id, deleted=deleted)
+    image.image_file.save('%d.jpg' % image.id, ContentFile(data.getvalue()))
+    return image
+
+
+def test_signed_credit_shows_the_scan_of_its_signature(client, sequence,
+                                                        real_images):
+    """
+    With the images shown, a signed credit shows the scan of its signature
+    in a popup on its link; the scan of a deleted image does not show.
+    """
+    scans = []
+    for n, deleted in [(0, False), (1, True)]:
+        creator = _creator(sequence, 'Signing Artist %d' % n)
+        signature = CreatorSignature.objects.create(
+            name='Scanned Signature %d' % n, creator=creator, notes='')
+        scans.append(_scan(signature, deleted=deleted))
+        StoryCredit.objects.create(creator=creator.creator_names.get(),
+                                   story=sequence['story'],
+                                   credit_type=sequence['pencils'],
+                                   is_signed=True, signature=signature)
+
+    html = _get(client, sequence)[0]
+
+    assert 'Scanned Signature 0<span class="image_popup' in html
+    assert '<img src="%s"></span>' % scans[0].thumbnail_url in html
+    assert '>Scanned Signature 1</a>' in html
+    assert scans[1].thumbnail_url not in html
