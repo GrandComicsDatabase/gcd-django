@@ -438,16 +438,20 @@ class Changeset(models.Model):
             return self.issue_credit_revisions_exist
         return self.issuecreditrevisions.exists()
 
-    def linked_reprint_revisions(self):
+    def linked_reprint_revisions(self, linked):
         """
         The reprint revisions of the change with their reprint link and
         previous revision, for has_reprint_revisions of its issue and
-        sequence revisions: the rows that came with the list of changes of
-        the change history page, else one query.
+        sequence revisions: all the rows that came with the list of changes
+        of the change history page, else in one query only the rows that
+        match linked, a Q of the links of that issue or sequence, so that
+        a change with many reprint links reads for each revision only its
+        own links.
         """
         if _prefetched(self, 'reprintrevisions'):
             return self.reprintrevisions.all()
-        return self.reprintrevisions.select_related(*self._reprint_links)
+        return self.reprintrevisions.filter(linked) \
+                                    .select_related(*self._reprint_links)
 
     def _revision_sets(self):
         if self.change_type in [CTYPES['issue'], CTYPES['variant_add'],
@@ -5224,7 +5228,13 @@ class IssueRevision(Revision):
         if issue_id is None:
             return False
         approved = self.changeset.state == states.APPROVED
-        for revision in self.changeset.linked_reprint_revisions():
+        linked = models.Q()
+        for name in ('origin_issue', 'target_issue',
+                     'reprint__origin_issue', 'reprint__target_issue',
+                     'previous_revision__origin_issue',
+                     'previous_revision__target_issue'):
+            linked |= models.Q(**{name: issue_id})
+        for revision in self.changeset.linked_reprint_revisions(linked):
             reprint = revision.reprint
             previous = revision.previous_revision
             if (revision.target_issue_id == issue_id and
@@ -5294,9 +5304,10 @@ class IssueRevision(Revision):
 
     def _field_list(self):
         fields = get_issue_field_list()
+        # the id of the base issue reads no row of it
         if self.changeset.change_type == CTYPES['issue_add'] or \
            self.changeset.change_type == CTYPES['variant_add'] and \
-           self.variant_of:
+           self.variant_of_id:
             fields = ['after'] + fields
         if not self.series.has_barcode and \
            self.changeset.change_type != CTYPES['issue_bulk']:
@@ -5329,10 +5340,11 @@ class IssueRevision(Revision):
             fields.remove('no_volume')
             fields.remove('volume_not_printed')
             fields.remove('display_volume_with_number')
-        if self.variant_of or (self.issue and self.issue.variant_set.count()) \
+        if self.variant_of_id or \
+           (self.issue and self.issue.variant_set.count()) \
            or self.changeset.change_type == CTYPES['variant_add']:
             fields = fields[0:1] + ['variant_name'] + fields[1:]
-            if self.variant_of:
+            if self.variant_of_id:
                 fields = fields[0:2] + ['variant_cover_status'] + fields[2:]
 
         if self.previous() and (self.previous().series_id != self.series_id):
@@ -7704,7 +7716,16 @@ class StoryRevision(Revision):
         link of the sequence; compare_changes counts it as a change of the
         sequence.
         """
-        for revision in self.changeset.linked_reprint_revisions():
+        if self.story_id is None:
+            names = ('target_revision', 'origin_revision')
+            linked_id = self.id
+        else:
+            names = ('target', 'origin', 'reprint__origin', 'reprint__target')
+            linked_id = self.story_id
+        linked = models.Q()
+        for name in names:
+            linked |= models.Q(**{name: linked_id})
+        for revision in self.changeset.linked_reprint_revisions(linked):
             if self.story_id is None:
                 if self.id in (revision.target_revision_id,
                                revision.origin_revision_id):
