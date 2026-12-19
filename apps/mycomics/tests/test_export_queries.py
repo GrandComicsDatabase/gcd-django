@@ -17,7 +17,8 @@ from taggit.models import Tag
 from apps.gcd.models import Issue, Series
 from apps.gcd.models.issue import CodeNumberType, PublisherCodeNumber
 from apps.mycomics import urls as mycomics_urls
-from apps.mycomics.models import Collection, CollectionItem
+from apps.mycomics.models import Collection, CollectionItem, \
+                                 ConditionGrade, Location, PurchaseLocation
 from apps.stddata.models import Currency, Date
 
 # apps.mycomics.urls has the export view only with MYCOMICS = True.
@@ -216,3 +217,80 @@ def test_dates_not_used_are_not_read(client, collection):
     assert 'acquisition date' not in header and 'sell date' not in header
     assert not [q['sql'] for q in queries.captured_queries
                 if 'stddata_date' in q['sql']]
+
+
+def test_grade_and_locations_are_written_by_name(client, collection):
+    """Grade, location and purchase location are written as the item page
+    shows them (templates/mycomics/collection_item.html: code - name of
+    the grade, names of the locations) and as the first export wrote them
+    (66a4d6dea: unicode(item.grade), unicode(item.location)), not as the
+    ids of their rows."""
+    owner = collection.collector
+    grade = ConditionGrade.objects.create(scale=owner.grade_system,
+                                          code='VF', name='Very Fine',
+                                          value=8.0)
+    item = CollectionItem.objects.create(
+        issue=Issue.objects.filter(variant_of__isnull=True).first(),
+        grade=grade,
+        location=Location.objects.create(user=owner, name='Shelf A'),
+        purchase_location=PurchaseLocation.objects.create(
+            user=owner, name='Comic Shop & Co'))
+    item.collections.add(collection)
+    rows, _ = _export(client, collection)
+    row = dict(zip(rows[0], rows[1]))
+    assert row['grade'] == 'VF - Very Fine'
+    assert row['location'] == 'Shelf A'
+    assert row['purchase location'] == 'Comic Shop & Co'
+
+
+def test_empty_grade_and_locations_stay_empty(client, collection):
+    """An item without grade, location and purchase location writes three
+    empty cells, as the export always did, not 'None' or '-'."""
+    item = CollectionItem.objects.create(
+        issue=Issue.objects.filter(variant_of__isnull=True).first())
+    item.collections.add(collection)
+    rows, _ = _export(client, collection)
+    row = dict(zip(rows[0], rows[1]))
+    assert (row['grade'], row['location'], row['purchase location']) == \
+        ('', '', '')
+
+
+def test_tags_are_plain_names(client, collection):
+    """The tags cell is the names of the tags as plain text joined by
+    ', ', sorted by name, as the tags were written when they were added to
+    the export (6bd0a4aaf): no links of the item page and no HTML
+    escaping, because a CSV cell is text, not HTML."""
+    item = CollectionItem.objects.create(
+        issue=Issue.objects.filter(variant_of__isnull=True).first())
+    item.collections.add(collection)
+    item.keywords.add('Some Tag', 'Tom & Jerry', 'a <b>')
+    rows, _ = _export(client, collection)
+    assert dict(zip(rows[0], rows[1]))['tags'] == \
+        'a <b>, Some Tag, Tom & Jerry'
+
+
+def test_query_count_with_grades_and_locations_does_not_grow(client,
+                                                             collection):
+    """Items that each have their own grade, location and purchase
+    location cost the same queries for 1 and for 20 items: their names
+    are read for all the items together, not per item (the speed rule of
+    the site)."""
+    owner = collection.collector
+    issue = Issue.objects.filter(variant_of__isnull=True).first()
+    counts = {}
+    for size, added in [(1, 1), (20, 19)]:
+        for i in range(size - added, size):
+            item = CollectionItem.objects.create(
+                issue=issue,
+                grade=ConditionGrade.objects.create(
+                    scale=owner.grade_system, code='G%d' % i,
+                    name='Grade %d' % i, value=float(i)),
+                location=Location.objects.create(
+                    user=owner, name='Shelf %d' % i),
+                purchase_location=PurchaseLocation.objects.create(
+                    user=owner, name='Shop %d' % i))
+            item.collections.add(collection)
+        rows, counts[size] = _export(client, collection)
+        assert len(rows) == size + 1
+        assert dict(zip(rows[0], rows[-1]))['location'].startswith('Shelf')
+    assert counts[20] == counts[1], counts
