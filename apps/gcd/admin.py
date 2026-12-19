@@ -5,7 +5,8 @@ from .models import (MembershipType, NameType, NonComicWorkRole, CreditType,
                      SourceType, FeatureType, FeatureRelationType, StoryType,
                      Degree, CodeNumberType, CharacterRelationType,
                      CharacterOrderType, StoryArcRelationType,
-                     GroupRelationType, Multiverse, CharacterRole, ExternalSite)
+                     GroupRelationType, Multiverse, CharacterRole,
+                     ExternalSite, TopicType)
 
 
 class StoryTypeAdmin(admin.ModelAdmin):
@@ -22,6 +23,13 @@ class ImpGrantAdmin(admin.ModelAdmin):
     raw_id_fields = ('indexer',)
 
 
+class TopicTypeAdmin(admin.ModelAdmin):
+    """
+    Lists the topic types with the question that their topics answer.
+    """
+    list_display = ('name', 'question')
+
+
 # register models without editing to admin panel
 admin.site.register(StoryType, StoryTypeAdmin)
 admin.site.register(Multiverse)
@@ -34,6 +42,7 @@ admin.site.register(CreditType)
 admin.site.register(CodeNumberType)
 admin.site.register(FeatureType)
 admin.site.register(FeatureRelationType)
+admin.site.register(TopicType, TopicTypeAdmin)
 admin.site.register(StoryArcRelationType)
 admin.site.register(RelationType)
 admin.site.register(MembershipType)

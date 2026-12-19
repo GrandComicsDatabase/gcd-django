@@ -52,6 +52,14 @@ GCD :: Group :: {{ group.name }}
               <td>Keywords:</td>
               <td>{{ group|show_keywords:'group' }}</td>
             </tr>
+{% with topics=group|show_topics %}
+{% if topics %}
+            <tr>
+              <td>Topics:</td>
+              <td>{{ topics }}</td>
+            </tr>
+{% endif %}
+{% endwith %}
 {% endif %}
           </table>  
           <ul class="object-page-link-list">

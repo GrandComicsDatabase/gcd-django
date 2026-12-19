@@ -14,7 +14,7 @@ import django.urls as urlresolvers
 from apps.stddata.models import Country, Language
 from apps.gcd.models.story import AD_TYPES, Story
 from apps.gcd.models.support import GENRES
-from apps.gcd.models import STORY_TYPES, CREDIT_TYPES
+from apps.gcd.models import STORY_TYPES, CREDIT_TYPES, Topic
 from apps.gcd.markdown_extension import render_markdown
 
 
@@ -530,6 +530,23 @@ def __format_keywords(keywords, join_on='; ', model_name='story', url=True):
 @register.filter
 def show_keywords(object, model_name=None):
     return __format_keywords(object.keywords, model_name=model_name)
+
+
+@register.filter
+def show_topics(object):
+    """
+    Returns the links to the topics that have a keyword of the character
+    or group as a name, for the row Topics under its row Keywords on the
+    character and group pages; empty without topics. One query.
+    """
+    topics = Topic.objects.filter(
+      topic_names__keyword__in=object.keywords.all(),
+      topic_names__deleted=False, deleted=False).distinct().order_by(
+      'name', 'disambiguation', 'id')
+    return mark_safe('; '.join(
+      '<a href="%s">%s</a>' % (topic.get_absolute_url(),
+                               esc(topic.disambiguated))
+      for topic in topics))
 
 
 @register.filter

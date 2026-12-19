@@ -1,0 +1,29 @@
+{% load crispy_forms_tags %}
+{% comment %}
+The first block of the names of a topic in its edit: the management form,
+the errors of the names and the first row, the name checked as official
+when the page opens. topic_additional_names_formset.html draws the other
+rows of the same formset and its script; the rows are those of
+formset.html.
+{% endcomment %}
+{{ formset.management_form|crispy }}
+{{ formset.non_form_errors }}
+{% for form in formset.forms|slice:":1" %}
+<tr class="row1 formset_row-{{ formset.prefix }}
+           {% if form.no_delete %}no_delete{% endif %}">
+  <td colspan="2">
+    <table class="editing w-full">
+  {{ form.non_field_errors }}
+  {% for field in form.visible_fields %}
+    {# include the hidden fields in the form #}
+    {% if forloop.first %}
+      {% for hidden in form.hidden_fields %}
+      {{ hidden }}
+      {% endfor %}
+    {% endif %}
+    {% include "oi/bits/uni_field.html" %}
+  {% endfor %}
+    </table>
+  </td>
+</tr>
+{% endfor %}
