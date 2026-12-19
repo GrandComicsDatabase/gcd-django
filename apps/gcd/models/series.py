@@ -4,7 +4,8 @@ from collections import defaultdict
 from django.db import models
 from django.contrib.contenttypes.fields import GenericRelation
 import django.urls as urlresolvers
-from django.db.models import Count, Case, When, F, Q, OuterRef, Subquery
+from django.db.models import Count, Case, When, F, Q, OuterRef, Subquery, \
+                             BooleanField, ExpressionWrapper
 from django.db.models.functions import Cast, Coalesce, Substr
 from django.template.defaultfilters import pluralize
 from django.utils.safestring import mark_safe
@@ -167,7 +168,24 @@ class Series(GcdData):
         """
         The issues along the Series Bonds from this series, in order.
 
-        Used by the page series_numbering. From the first issue of this
+        Every issue of the numbering at once, in the order and with the
+        numbering_bond of numbering_order, each with its series and
+        publisher (load_numbering_issues over all the ids). The page
+        series_numbering builds only the issues of the rows it shows.
+        """
+        ids, bonds, shows_title = self.numbering_order()
+        return self.load_numbering_issues(ids, bonds)
+
+    def numbering_order(self):
+        """
+        The ids of the issues along the Series Bonds from this series, in
+        order, the bond of the first issue of each stretch, and whether
+        one of these issues shows a title.
+
+        Used by the page series_numbering, which builds only the issues of
+        the rows it shows, and by numbering_issues. The order needs only
+        the id and the series of each issue, so a chain of thousands of
+        issues builds no Issue here. From the first issue of this
         series it follows the Series Bonds after which a numbering or
         subnumbering continues (NUMBERING_TRACKING), from origin to
         target, and gives each base issue once. A bond leaves from its
@@ -189,11 +207,14 @@ class Series(GcdData):
           it is followed.
         - An issue already given ends its stretch and no bond of the
           stretch is followed: bonds can form loops.
-        The first issue of each stretch reached by a bond has that bond
-        as numbering_bond, for the line before it on the page.
+        The bonds are a dict from the id of the first issue of each
+        stretch reached by a bond to that bond, for the line before it on
+        the page. An issue shows a title when its series has issue titles
+        and its title is not empty: only then the page has a Title column.
         At most three queries for any length of the chain: all bonds of
-        these types, the issues of the series they lead to, and the bonds
-        followed with what their Tracking line shows.
+        these types, the id, series and title flag of the issues of the
+        series they lead to, and the bonds followed with what their
+        Tracking line shows.
         """
         leaving = defaultdict(list)
         arrivals = set()
@@ -214,13 +235,19 @@ class Series(GcdData):
 
         issues = defaultdict(list)
         position = {}
+        titled = set()
         chain_issues = Issue.objects.filter(
-          series_id__in=chain, deleted=False, variant_of=None)
-        for issue in chain_issues.select_related('series__publisher')\
-                                 .order_by('series_id', 'sort_code', 'id'):
-            position[issue.series_id, issue.id] = len(
-              issues[issue.series_id])
-            issues[issue.series_id].append(issue)
+          series_id__in=chain, deleted=False, variant_of=None).annotate(
+          shows_title=ExpressionWrapper(
+            Q(series__has_issue_title=True) & ~Q(title=''),
+            output_field=BooleanField()))
+        for issue_id, series_id, shows_title in chain_issues.order_by(
+          'series_id', 'sort_code', 'id').values_list(
+          'id', 'series_id', 'shows_title'):
+            position[series_id, issue_id] = len(issues[series_id])
+            issues[series_id].append(issue_id)
+            if shows_title:
+                titled.add(issue_id)
 
         numbering = []
         given = set()
@@ -246,31 +273,56 @@ class Series(GcdData):
                 stop = start
             else:
                 stop = next((index - 1 for index in range(1, last + 1)
-                             if (series_id, series_issues[index].id)
+                             if (series_id, series_issues[index])
                              in arrivals), last)
                 stop = min([stop] + [index for index, out in exits])
             # by the position of the origin issue, then by bond id
             exits = sorted((index, out) for index, out in exits
                            if index <= stop)
-            for issue in series_issues[start:stop + 1]:
-                if issue.id in given:
+            for issue_id in series_issues[start:stop + 1]:
+                if issue_id in given:
                     break
-                if bond and issue is series_issues[start]:
-                    reached_by[bond[0]] = issue
-                given.add(issue.id)
-                numbering.append(issue)
+                if bond and issue_id == series_issues[start]:
+                    reached_by[bond[0]] = issue_id
+                given.add(issue_id)
+                numbering.append(issue_id)
             else:
                 branches.extend((out[3], out[5], out)
                                 for index, out in reversed(exits))
 
         # what the Tracking line of each bond followed shows
+        bonds = {}
         followed = SeriesBond.objects.filter(id__in=list(reached_by))
         for bond in followed.select_related(
           'bond_type', 'origin__last_issue', 'origin_issue__series',
           'target__publisher', 'target__first_issue',
           'target_issue__series__publisher'):
-            reached_by[bond.id].numbering_bond = bond
-        return numbering
+            bonds[reached_by[bond.id]] = bond
+        return numbering, bonds, any(issue_id in titled
+                                     for issue_id in numbering)
+
+    @staticmethod
+    def load_numbering_issues(ids, bonds):
+        """
+        The issues of the ids, in the order of the ids, each with its
+        series and publisher; the issue a bond leads to has it as
+        numbering_bond, for the line before it on the page.
+
+        Used by the page data of series_numbering, for the rows a request
+        shows, and by numbering_issues, for all of them; the ids and the
+        bonds are those numbering_order gives. Three queries for any
+        number of ids: the issues, with only the fields the page shows,
+        their series, and the publishers of these series. The order of
+        the ids is the order of the rows, so the query does not sort.
+        """
+        shown = Issue.objects.order_by().only(
+          'id', 'number', 'title', 'publication_date', 'series_id')
+        issues = shown.prefetch_related('series__publisher').in_bulk(ids)
+        rows = [issues[issue_id] for issue_id in ids]
+        for issue in rows:
+            if issue.id in bonds:
+                issue.numbering_bond = bonds[issue.id]
+        return rows
 
     def has_dependents(self):
         # use active_issues() rather than issue_count to include variants.
