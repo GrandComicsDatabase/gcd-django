@@ -53,7 +53,8 @@ CTRL_S = {'type': 'key', 'key': 's', 'ctrlKey': True}
 
 
 @pytest.mark.skipif(NODE is None, reason='the script runs in Node.js')
-def test_save_that_ends_while_typing_keeps_the_number(four_sequences):
+def test_save_that_ends_while_typing_keeps_the_number(
+        four_sequences):  # noqa: F811
     """A save that ends while the user types a number keeps that number.
 
     The user changes a title and presses Ctrl+S; while the save runs,
@@ -81,7 +82,8 @@ def test_save_that_ends_while_typing_keeps_the_number(four_sequences):
 
 
 @pytest.mark.skipif(NODE is None, reason='the script runs in Node.js')
-def test_ctrl_s_moves_the_row_of_the_number_typed(four_sequences):
+def test_ctrl_s_moves_the_row_of_the_number_typed(
+        four_sequences):  # noqa: F811
     """Ctrl+S in the number field moves the row, then saves.
 
     The user types 1.5 in the field of the last row and presses Ctrl+S
@@ -105,7 +107,8 @@ def test_ctrl_s_moves_the_row_of_the_number_typed(four_sequences):
 
 
 @pytest.mark.skipif(NODE is None, reason='the script runs in Node.js')
-def test_ctrl_s_with_the_same_number_sends_no_save(four_sequences):
+def test_ctrl_s_with_the_same_number_sends_no_save(
+        four_sequences):  # noqa: F811
     """Ctrl+S after the row's own number moves nothing and saves nothing.
 
     The user types 3 in the field of the last row, which has number 3,
