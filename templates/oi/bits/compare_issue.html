@@ -19,12 +19,22 @@ After approval the <span class="comparison_highlight">approver needs to check th
   {% endif %}
 {% endif %}
 <p>
-{% if revision.variant_of %}
+{% if revision.is_also_known_as %}
+  {% include 'oi/bits/compare_also_known_as_issue.html' %}
+{% elif revision.variant_of %}
   {% include 'oi/bits/compare_variant_issue.html' %}
 {% endif %}
-{% with prev_rev=revision.previous post_rev=revision.posterior %}
-  {% include 'oi/bits/compare.html' %}
-{% endwith %}
+{% comment %}
+  no_field_changes: a note replaces the table of the unchanged issue
+  fields; the sequences and the other parts below still show their changes
+{% endcomment %}
+{% if no_field_changes %}
+<p>There are <u>no</u> changes to this issue.</p>
+{% else %}
+  {% with prev_rev=revision.previous post_rev=revision.posterior %}
+    {% include 'oi/bits/compare.html' %}
+  {% endwith %}
+{% endif %}
 
 {% if revision.comments.count %}
   {% with comments=revision.comments no_links=1 %}

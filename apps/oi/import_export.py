@@ -21,7 +21,8 @@ from apps.indexer.views import render_error
 from apps.gcd.templatetags.credits import show_creator_credit
 from apps.gcd.views.details import KEY_DATE_REGEXP
 from apps.gcd.models import StoryType, Issue, Series, IndiciaPrinter, \
-                            VARIANT_COVER_STATUS, VCS_Codes
+                            VARIANT_COVER_STATUS, VCS_Codes, \
+                            IssueRelationType
 from apps.gcd.models.support import GENRES
 from apps.oi.models import (
     Changeset, StoryRevision, IssueRevision, PreviewIssue, get_keywords,
@@ -550,7 +551,9 @@ def _create_issue_add(parsed_data, request, series, series_url):
                              series)
             return _handle_import_error(request, series_url,
                                         error_text), True
-        current_variants = issue.variant_set.order_by('-sort_code')
+        # the also known as record sits in another series: never a place
+        current_variants = issue.variant_set.filter(
+            relation_type=IssueRelationType.VARIANT).order_by('-sort_code')
         if current_variants:
             add_after = current_variants[0]
         else:

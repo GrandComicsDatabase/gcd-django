@@ -9,7 +9,7 @@ import pytest
 from django.db.models import QuerySet, Count
 
 from apps.gcd.models import Series, Issue, Story
-from apps.gcd.models.issue import INDEXED
+from apps.gcd.models.issue import INDEXED, IssueRelationType
 
 
 SERIES_PATH = 'apps.gcd.models.series.Series'
@@ -189,8 +189,10 @@ def test_counts_comics():
                        new_callable=mock.PropertyMock) as cc_mock:
 
         is_mock.return_value.filter.return_value.count.return_value = 30
-        v_mock.return_value.count.return_value = 20
-        ix_mock.return_value.count.return_value = 10
+        # an "also known as" record is not a variant (#1179)
+        v_mock.return_value.filter.return_value.count.return_value = 20
+        # the index of an issue counts once, at the issue (init_stats)
+        ix_mock.return_value.filter.return_value.count.return_value = 10
         cc_mock.return_value = 15
 
         Story.objects.filter.return_value \
@@ -211,6 +213,10 @@ def test_counts_comics():
         Story.objects.filter.return_value.exclude.assert_called_once_with(
             deleted=True)
         is_mock.return_value.filter.assert_called_once_with(variant_of=None)
+        v_mock.return_value.filter.assert_called_once_with(
+            relation_type=IssueRelationType.VARIANT)
+        ix_mock.return_value.filter.assert_called_once_with(
+            variant_of=None)
 
 
 def test_counts_non_comics():

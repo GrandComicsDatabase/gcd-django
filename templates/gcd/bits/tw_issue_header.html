@@ -32,4 +32,18 @@
       {% include "gcd/bits/tw_series_navigation.html" %}
     </div>
   </nav>
+  {% if also_known_as %}
+  <nav class="flex items-center justify-between flex-wrap bg-blue-100
+              px-1 lg:px-2">
+    <div class="flex-1 font-bold self-start">
+      Also known as {{ also_known_as.series.full_name_with_link }}
+      {{ also_known_as.display_number }}
+    </div>
+    <div>
+      {% with issue=also_known_as prev_issue=aka_prev next_issue=aka_next %}
+      {% include "gcd/bits/tw_series_navigation.html" %}
+      {% endwith %}
+    </div>
+  </nav>
+  {% endif %}
   
