@@ -545,6 +545,21 @@ class Changeset(models.Model):
         """
         return itertools.chain(*self._revision_sets())
 
+    def revisions_for_comparison(self):
+        """Read credits together, using fresh revisions for each pass."""
+        for revisions in self._revision_sets():
+            if revisions.model is StoryRevision:
+                revisions = revisions.prefetch_related(
+                  *StoryRevision.credit_prefetches())
+            elif revisions.model is StoryCreditRevision:
+                # Credits also occur as revisions in their own right.
+                revisions = revisions.select_related(
+                  'creator', 'credit_type', 'signature',
+                  'previous_revision__creator',
+                  'previous_revision__credit_type',
+                  'previous_revision__signature')
+            yield from revisions
+
     @property
     def cached_revisions(self):
         """
@@ -978,10 +993,11 @@ class Changeset(models.Model):
                 # the issuerevisions of a series change come from moving the
                 # series, which re-sets the brands and indicia publishers of
                 # the issues automatically, one shouldn't get imps for them
-                revisions = (revision for revision in self.revisions
+                revisions = (revision for revision in
+                             self.revisions_for_comparison()
                              if not isinstance(revision, IssueRevision))
             else:
-                revisions = self.revisions
+                revisions = self.revisions_for_comparison()
 
             for revision in revisions:
                 # Deletions are a bit strange.  Essentially, you get one

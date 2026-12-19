@@ -359,7 +359,8 @@ def validate_changeset_revisions(changeset, request):
     """Return invalid changed issue/story revisions and their errors."""
     invalid = []
     revisions = list(changeset.issuerevisions.filter(deleted=False))
-    revisions.extend(changeset.storyrevisions.filter(deleted=False))
+    revisions.extend(changeset.storyrevisions.filter(deleted=False)
+                     .prefetch_related(*StoryRevision.credit_prefetches()))
     page_count_sum = 0
     page_count_uncertain = False
     page_count_changed = False
@@ -768,7 +769,7 @@ def _has_changed_revision(changeset):
     Whether a revision changes data, also if the change gives no IMPs,
     e.g. a new order of the sequences.
     """
-    for revision in changeset.revisions:
+    for revision in changeset.revisions_for_comparison():
         revision.compare_changes()
         if revision.is_changed:
             return True
@@ -863,7 +864,7 @@ thanks,
     # we can skip the reviewing and commit.
     if changeset.imps == 0 and changeset.characterorderrevisions.exists():
         is_changed = False
-        for c in changeset.revisions:
+        for c in changeset.revisions_for_comparison():
             c.compare_changes()
             if c.is_changed and type(c) is not CharacterOrderRevision:
                 is_changed = True
