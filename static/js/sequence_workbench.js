@@ -180,7 +180,10 @@ function withDeletedInPlace(rows, placed) {
       // Numbers from 0 in the order shown, as the classic Reorder page
       // gives them; a cover keeps its place and its type.
       row.sequence = sequence++;
-      element.querySelector('[data-sequence]').value = row.sequence;
+      // A number being typed is kept (a Save may end meanwhile);
+      // commitNumber() writes the new number when the row moves.
+      const number = element.querySelector('[data-sequence]');
+      if (number !== document.activeElement) number.value = row.sequence;
       // Up on the first row and down on the last one are off;
       // row.sequence is the place among active rows.
       element.querySelectorAll('[data-step]').forEach(button => {
@@ -369,7 +372,13 @@ function withDeletedInPlace(rows, placed) {
   }
   saveButton?.addEventListener('click', () => flush().catch(() => {}));
   document.addEventListener('keydown', event => {
-    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') { event.preventDefault(); flush().catch(() => {}); }
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
+      event.preventDefault();
+      // A number typed and not yet left moves its row before the save.
+      const field = document.activeElement?.closest('[data-sequence]');
+      if (field) commitNumber(field);
+      flush().catch(() => {});
+    }
   });
   // Hidden is the last state a page can rely on before it is closed or
   // discarded (Page Lifecycle API), also on phones.
@@ -634,11 +643,17 @@ function withDeletedInPlace(rows, placed) {
     const field = event.target.closest('[data-next-sequence]');
     if (field) field.dataset.typed = 'true';
   });
+  // The number typed in the field of a row moves the row, when the
+  // user leaves the field and on Ctrl+S; the field, which calculate()
+  // leaves while it has the focus, then shows the row's new number.
+  function commitNumber(field) {
+    reorder(field, (rows, row) => placeSequence(rows, row, field.value));
+    const {row} = rowContext(field);
+    if (!row.deleted) field.value = row.sequence;
+  }
   root.addEventListener('change', event => {
     const field = event.target.closest('[data-sequence]');
-    if (field) {
-      reorder(field, (rows, row) => placeSequence(rows, row, field.value));
-    }
+    if (field) commitNumber(field);
   });
   root.addEventListener('click', event => {
     const button = event.target.closest('[data-step]');
