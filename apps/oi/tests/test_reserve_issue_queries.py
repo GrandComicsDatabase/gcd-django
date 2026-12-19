@@ -571,7 +571,7 @@ def test_reserve_takes_the_locks_in_one_order(client, reserving, parts,
 
 @pytest.mark.django_db
 def test_reserve_keeps_the_order_of_the_credits(client, reserving, parts,
-                                               issue, any_added_story):
+                                                issue, any_added_story):
     """
     The edit page lists the credits of the issue and of a sequence by
     credit type, and two credits of one credit type in the order of the
