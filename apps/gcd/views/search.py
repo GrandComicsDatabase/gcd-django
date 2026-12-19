@@ -14,7 +14,7 @@ from django.db.models import Q, Count, Min, Case, When, Value, F, Exists, \
                              OuterRef, prefetch_related_objects, \
                              CharField, TextField, Lookup
 from django.conf import settings
-from django.http import HttpResponseRedirect
+from django.http import HttpResponse, HttpResponseRedirect
 import django.urls as urlresolvers
 from django.shortcuts import render
 from django.utils.safestring import mark_safe
@@ -1766,6 +1766,10 @@ def process_advanced(request, export_csv=False, *, preview=False):
     """
     Runs advanced searches.
     """
+    if export_csv and not request.user.is_authenticated:
+        return HttpResponse(
+          "Login required to download the search results as CSV file.",
+          status=403)
 
     known_count = None
     try:
@@ -1785,16 +1789,6 @@ def process_advanced(request, export_csv=False, *, preview=False):
             # nullify imposed ordering, use db one
             item = items.order_by()[select]
             return HttpResponseRedirect(item.get_absolute_url())
-
-    if export_csv:
-        fields = [f.name for f in items.model._meta.get_fields()
-                  if f.auto_created is False]
-        fields = [f for f in fields if f not in {'created', 'modified',
-                                                 'deleted', 'keywords',
-                                                 'tagged_items'}]
-        fields.insert(0, 'id')
-        return render_to_csv_response(items.values(*fields),
-                                      append_datestamp=True)
 
     # Store the URL minus the page setting so that we can use
     # it to build the URLs for the links to other pages.
@@ -1819,6 +1813,16 @@ def process_advanced(request, export_csv=False, *, preview=False):
           '<a href="%s?%s">Return to %s</a>' % (
             return_url, query_string, return_label),
           redirect=False, is_safe=True)
+
+    if export_csv:
+        fields = [f.name for f in items.model._meta.get_fields()
+                  if f.auto_created is False]
+        fields = [f for f in fields if f not in {'created', 'modified',
+                                                 'deleted', 'keywords',
+                                                 'tagged_items'}]
+        fields.insert(0, 'id')
+        return render_to_csv_response(items.values(*fields),
+                                      append_datestamp=True)
 
     heading = mark_safe('matching your <a href="#search_terms">query</a>')
 
