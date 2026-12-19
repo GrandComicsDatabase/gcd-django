@@ -643,9 +643,13 @@ function withDeletedInPlace(rows, placed) {
     const field = event.target.closest('[data-next-sequence]');
     if (field) field.dataset.typed = 'true';
   });
-  // The number typed in the field of a row moves the row, when the
-  // user leaves the field and on Ctrl+S; the field, which calculate()
-  // leaves while it has the focus, then shows the row's new number.
+  /**
+   * Move the row of a number field to the number typed in it; used when
+   * the user leaves the field and by Ctrl+S before the save.
+   * calculate() leaves the field while it has the focus, so the field
+   * then gets the row's new number here.
+   * @param {HTMLInputElement} field the [data-sequence] field of a row
+   */
   function commitNumber(field) {
     reorder(field, (rows, row) => placeSequence(rows, row, field.value));
     const {row} = rowContext(field);
