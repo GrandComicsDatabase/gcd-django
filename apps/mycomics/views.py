@@ -329,7 +329,9 @@ def export_collection(request, collection_id):
     items = collection.items.all()
 
     # The issues, keywords and dates of all the items are read here, in a
-    # few queries for any number of items, not in queries per item.
+    # few queries for any number of items, not in queries per item. Tags
+    # whose names compare equal in the database ('b tag', 'B tag') come
+    # older tag first, as the export wrote them before.
     publisher_codes = PublisherCodeNumber.objects.filter(
       number_type_id=1, deleted=False).only('issue_id', 'number')
     issues = Issue.objects.filter(id__in=items.values('issue_id')) \
@@ -341,7 +343,7 @@ def export_collection(request, collection_id):
     for tagged in CollectionItem.keywords.through.objects.filter(
       content_type=ContentType.objects.get_for_model(CollectionItem),
       object_id__in=items.values('id')).select_related('tag') \
-                                       .order_by('tag__name'):
+                                       .order_by('tag__name', 'tag_id'):
         tags.setdefault(tagged.object_id, []).append(tagged.tag)
     dates = {}
     for date_field in ['acquisition_date', 'sell_date']:
