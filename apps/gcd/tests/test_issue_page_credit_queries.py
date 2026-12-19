@@ -231,6 +231,29 @@ def test_relation_credit_shows_as_elsewhere(client, sequence, kind):
     assert expected in html
 
 
+def test_house_credit_skips_a_deleted_name_of_the_creator(client, sequence):
+    """
+    A credit under a house name shows the name of the creator behind the
+    house name that matches the house name, as display_credit picks it.
+    A deleted name of that creator does not count: with the only match
+    deleted, the credit shows the official name of that creator, as for
+    a house name with no match (relations_for_credit loads only the names
+    that are not deleted).
+    """
+    _add_credits(sequence, 'house', 0, 1)
+    owner = Creator.objects.get(gcd_official_name='Name Owner house 0')
+    CreatorNameDetail.objects.create(
+        name='Artist Alias house 0', creator=owner, deleted=True,
+        is_official_name=False, type=sequence['name_type'],
+        in_script=sequence['latin'])
+
+    html = _get(client, sequence)[0]
+
+    assert '(under house name <a href="%s">Name Owner house 0</a>)' \
+        % owner.get_absolute_url() in html
+    assert 'Artist Alias house 0' not in html
+
+
 def test_credit_in_other_script_shows_both_names(client, sequence):
     """
     An uncredited credit under a name in another script than the official
