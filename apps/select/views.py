@@ -7,8 +7,9 @@ from django.contrib.auth.decorators import login_required, \
                                            permission_required
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.contrib.contenttypes.models import ContentType
-from django.db.models import BooleanField, Exists, ExpressionWrapper, \
-                             OuterRef, Q, Value, IntegerField, F
+from django.db.models import BooleanField, Count, Exists, \
+                             ExpressionWrapper, OuterRef, Q, Value, \
+                             IntegerField, F
 from django.db.models.functions import Replace
 import django.urls as urlresolvers
 from django.http import HttpResponse, HttpResponseBadRequest, \
@@ -1550,10 +1551,23 @@ def process_story_type_filter_from_request(request):
 
 
 class CommonFilter(FilterSet):
+    """
+    Filter of a list by country, language or publisher, used by the list
+    views, whose form offers only the values of the listed objects.
+
+    country, language and publisher name the field of the listed objects
+    that holds the value. With count_items=True the query that reads the
+    values also counts the listed objects, into self.count; the view then
+    gives it to generic_sortable_list as known_count, so the paginator
+    does not count the list again. Use it only when each listed object
+    has one value of each named field (a field of the object itself or
+    of a single related object).
+    """
     def __init__(self, *args, **kwargs):
         country = kwargs.pop('country', None)
         language = kwargs.pop('language', None)
         publisher = kwargs.pop('publisher', None)
+        count_items = kwargs.pop('count_items', False)
         super(CommonFilter, self).__init__(*args, **kwargs)
         needed_values = []
         if country:
@@ -1562,7 +1576,14 @@ class CommonFilter(FilterSet):
             needed_values.append(language)
         if publisher:
             needed_values.append(publisher)
-        data = set(self.qs.values_list(*needed_values))
+        if count_items:
+            # one row per value, with its number of listed objects
+            rows = list(self.qs.order_by().values_list(*needed_values)
+                        .annotate(items=Count('pk', distinct=True)))
+            data = [row[:-1] for row in rows]
+            self.count = sum(row[-1] for row in rows)
+        else:
+            data = set(self.qs.values_list(*needed_values))
         countries = []
         languages = []
         publishers = []

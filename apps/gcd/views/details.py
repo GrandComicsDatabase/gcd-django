@@ -462,6 +462,15 @@ def creator_sequences(request, creator_id, series_id=None,
 
 
 def creator_characters(request, creator_id, country=None):
+    """
+    List the characters in the core sequences the creator is credited on,
+    each with its issue count, first credit and issues per role.
+
+    The join of the credits with the characters is the costly part: the
+    language filter reads it once for its choices and the number of
+    rows, the table once for the rows of the page, without the long
+    texts it does not show (description, notes).
+    """
     creator = get_gcd_object(Creator, creator_id)
     names = _get_creator_names_for_checklist(creator)
 
@@ -470,6 +479,9 @@ def creator_characters(request, creator_id, country=None):
       character_names__storycharacter__story__type__id__in=CORE_TYPES,
       character_names__storycharacter__story__credits__deleted=False)\
         .distinct()
+    filter = FilterForLanguage(request.GET, characters,
+                               language='language', count_items=True)
+    characters = filter.qs.defer('description', 'notes')
 
     characters = characters.annotate(issue_count=Count(
       'character_names__storycharacter__story__issue', distinct=True))
@@ -510,16 +522,14 @@ def creator_characters(request, creator_id, country=None):
         'heading': 'for creator %s' % (creator)
     }
     template = 'gcd/search/tw_list_sortable.html'
-    filter = FilterForLanguage(request.GET, characters,
-                               language='language')
-    characters = filter.qs
     context['filter_form'] = filter.form
     table = CreatorCharacterTable(characters,
                                   attrs={'class': 'sortable_listing'},
                                   creator=creator,
                                   template_name=TW_SORT_TABLE_TEMPLATE,
                                   order_by=('name'))
-    return generic_sortable_list(request, characters, table, template, context)
+    return generic_sortable_list(request, characters, table, template, context,
+                                 known_count=filter.count)
 
 
 def creator_creators(request, creator_id):
@@ -589,7 +599,14 @@ def creator_creators(request, creator_id):
 
 
 def creator_features(request, creator_id, country=None, language=None):
-    # list of features the creator creator_id worked on
+    """
+    List the features of the sequences the creator is credited on, each
+    with its issue count, first credit and issues per role.
+
+    As in creator_characters, the language filter reads the join of the
+    credits once for its choices and the number of rows, the table once
+    for the rows of the page, without description and notes.
+    """
     creator = get_gcd_object(Creator, creator_id)
     names = _get_creator_names_for_checklist(creator)
 
@@ -598,6 +615,9 @@ def creator_features(request, creator_id, country=None, language=None):
     if language:
         language = get_object_or_404(Language, code=language)
         features = features.filter(language=language)
+    filter = FilterForLanguage(request.GET, features,
+                               language='language', count_items=True)
+    features = filter.qs.defer('description', 'notes')
 
     features = features.annotate(issue_count=Count('story__issue',
                                                    distinct=True))
@@ -636,15 +656,13 @@ def creator_features(request, creator_id, country=None, language=None):
         'heading': 'for creator %s' % (creator),
     }
     template = 'gcd/search/tw_list_sortable.html'
-    filter = FilterForLanguage(request.GET, features,
-                               language='language')
-    features = filter.qs
     context['filter_form'] = filter.form
     table = CreatorFeatureTable(features, attrs={'class': 'sortable_listing'},
                                 creator=creator,
                                 template_name=TW_SORT_TABLE_TEMPLATE,
                                 order_by=('name'))
-    return generic_sortable_list(request, features, table, template, context)
+    return generic_sortable_list(request, features, table, template, context,
+                                 known_count=filter.count)
 
 
 def creator_overview(request, creator_id):
