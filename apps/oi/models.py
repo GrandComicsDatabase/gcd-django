@@ -1948,10 +1948,10 @@ class Revision(models.Model):
     def remove_uncopied(cls, rows, kept=frozenset()):
         """
         Remove the existing revisions of a copy that are not in kept, with
-        one statement for each kind of removal; rows holds pairs of id and
-        source id. A revision of an existing data object is marked deleted,
-        thus the approval deletes the data object; an added revision is
-        deleted.
+        a number of statements that does not grow with them; rows holds
+        pairs of id and source id. A revision of an existing data object
+        is marked deleted with one UPDATE, thus the approval deletes the
+        data object; the added revisions are deleted by _delete_added.
         """
         marked = [id for id, source_id in rows
                   if id not in kept and source_id is not None]
@@ -1962,7 +1962,28 @@ class Revision(models.Model):
             cls.objects.filter(id__in=marked).update(
               deleted=True, modified=timezone.now())
         if added:
-            cls.objects.filter(id__in=added).delete()
+            cls._delete_added(added)
+
+    @classmethod
+    def _delete_added(cls, ids):
+        """
+        Delete the added revisions with these ids for remove_uncopied, in
+        Compare & Copy (compare_stories_copy): one DELETE for the links of
+        each many to many field, then one DELETE of the revisions, whatever
+        their number. delete() of Django reads each revision and deletes
+        them 100 at a time. An added revision has no source, so it was
+        never approved: no next revision and no comment point to it, and
+        no receiver listens to its deletion. A row that still points to
+        one of them makes the DELETE fail, so nothing is left behind.
+        """
+        for field in cls._meta.many_to_many:
+            field.remote_field.through.objects.filter(
+              **{field.m2m_field_name() + '_id__in': ids}).delete()
+        quote = connection.ops.quote_name
+        with connection.cursor() as cursor:
+            cursor.execute('DELETE FROM %s WHERE %s IN (%s)' % (
+              quote(cls._meta.db_table), quote(cls._meta.pk.column),
+              ', '.join(['%s'] * len(ids))), ids)
 
     @classmethod
     def _keywords_of(cls, ids, exclude=frozenset()):
@@ -6013,6 +6034,18 @@ class StoryCharacterRevision(Revision):
         if remove:
             cls.remove_uncopied(rows, kept)
         return revisions
+
+    @classmethod
+    def _delete_added(cls, ids):
+        """
+        Delete the added appearances as Revision._delete_added does, after
+        their places in the character orders of their sequence
+        (CharacterThroughOrderRevision), which delete() removed with them,
+        with one DELETE.
+        """
+        CharacterThroughOrderRevision.objects.filter(
+          story_character_id__in=ids).delete()
+        super()._delete_added(ids)
 
     @classmethod
     def _copy_group_names(cls, kept):
