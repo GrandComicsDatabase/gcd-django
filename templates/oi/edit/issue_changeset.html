@@ -216,14 +216,15 @@ Cover is moved from {{ cover.issue }}.
                 value="Add Reprint"></button>
         </form>
         {% endif %}
-        {% if not story.story and not story.has_reprint_revisions %}
+        {% with checks=reprint_checks %}
+        {% if not story.story_id and story.id not in checks.has_revisions %}
         <form method="GET"
               action="{% url 'remove_story_revision' id=story.id %}">
           <button class="btn-blue-editing inline"><input type="submit" id="remove_{{ story.id }}" name="remove_{{ story.id }}"
                 value="Remove New Sequence"></button>
         </form>
         {% else %}
-          {% if story.issue %}
+          {% if story.issue_id %}
             {% comment %}
                 Only allow deletes when assigned to the original issue in
                 the changeset. Relevant if a story is moved between two
@@ -232,7 +233,7 @@ Cover is moved from {{ cover.issue }}.
                 Reconsider once we are working on moves in general, and not
                 just issue variants.
             {% endcomment %}
-            {% if story.deletable %}
+            {% if story.id in checks.deletable %}
         <form method="POST"
               action="{% url "toggle_delete_story_revision" id=story.id %}">
                 {% csrf_token %}
@@ -241,6 +242,7 @@ Cover is moved from {{ cover.issue }}.
             {% endif %}
           {% endif %}
         {% endif %}
+        {% endwith %}
         {% if story.moveable %}
         <form method="POST"
               action="{% url 'move_story_revision' id=story.id %}">

@@ -734,6 +734,12 @@ def _display_edit_form(request, changeset, form, revision=None,
         'settings': settings,
         'CTYPES': CTYPES
     }
+    if template == 'oi/edit/changeset.html' and not changeset.inline():
+        # The sequence list of oi/edit/issue_changeset.html reads from
+        # these two sets which rows offer Remove New Sequence or Mark To
+        # Delete, found for all rows at once.
+        context_vars['reprint_checks'] = StoryRevision.reprint_checks(
+          changeset)
     if extra_forms:
         context_vars.update(extra_forms)
     response = oi_render(request, template, context_vars)
