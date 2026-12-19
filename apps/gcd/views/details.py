@@ -1468,12 +1468,25 @@ def show_publisher(request, publisher, preview=False):
 
 
 def show_publisher_issues(request, publisher_id):
+    """
+    Show the issues of a publisher as a list or as a grid of covers. What
+    the rows show is read for all the rows of the page at once, not per
+    row: the name of an issue reads its publisher code number and, for an
+    unnamed variant, its base issue; a grid cell reads the covers of the
+    issue or, for a variant without its own cover, of its base issue.
+    """
     publisher = get_gcd_object(Publisher, publisher_id)
+    # read after the page: joined to the query of the page, the columns
+    # make its sorting of all the issues of the publisher slower
     issues = Issue.objects.filter(series__publisher=publisher,
                                   deleted=False).order_by(
-      'series__sort_name', 'sort_code').prefetch_related('series',
-                                                         'brand_emblem',
-                                                         'indicia_publisher')
+      'series__sort_name', 'sort_code').prefetch_related(
+        'series', 'brand_emblem', 'indicia_publisher', 'variant_of',
+        Prefetch('code_number',
+                 queryset=PublisherCodeNumber.objects.filter(
+                   number_type_id=1, deleted=False)
+                 .only('issue_id', 'number'),
+                 to_attr='_story_search_publisher_codes'))
     context = {'heading': 'of publisher %s' % publisher,
                'item_name': 'issue',
                'plural_suffix': 's',
@@ -1486,6 +1499,16 @@ def show_publisher_issues(request, publisher_id):
                                     template_name=TW_SORT_TABLE_TEMPLATE,
                                     order_by=('issue'))
     else:
+        # the active covers of the issue and of its base issue; the alt
+        # text of a cover names the publisher of the series
+        covers = Cover.objects.filter(deleted=False).order_by('position',
+                                                              'id')
+        issues = issues.prefetch_related(
+          'series__publisher', 'variant_of__series',
+          Prefetch('cover_set', queryset=covers,
+                   to_attr='active_covers_list'),
+          Prefetch('variant_of__cover_set', queryset=covers,
+                   to_attr='active_covers_list'))
         table = PublisherIssueCoverTable(
           issues,
           template_name=TW_SORT_GRID_TEMPLATE,
