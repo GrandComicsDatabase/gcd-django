@@ -230,16 +230,17 @@ def configure_table(request, table, page):
 
 def generic_sortable_list(request, items, table, template, context,
                           per_page=100, *, known_count=None):
-    paginator = ResponsePaginator(items, per_page=per_page, vars=context,
-                                  known_count=known_count)
-    page = paginator.paginate(request)
-    request_get = request.GET.copy()
-    request_get.pop('page', None)
-    query_string = request_get.urlencode()
-    configure_table(request, table, page)
+    """
+    Serves a sortable list: the HTML page of the table, or a download.
+
+    A download (?_export) holds every row of the list, in the order of
+    ?sort for the table formats, so it returns before the paginator: the
+    count of the rows and the rows of one page are only for the page.
+    """
     export_format = request.GET.get("_export", None)
     if TableExport.is_valid_format(export_format):
         if request.user.is_authenticated:
+            RequestConfig(request, paginate=False).configure(table)
             exporter = TableExport(export_format, table)
             return exporter.response("table.{}".format(export_format))
         else:
@@ -267,6 +268,13 @@ def generic_sortable_list(request, items, table, template, context,
             data = list(items.values(*fields))
             return JsonResponse(data, safe=False)
 
+    paginator = ResponsePaginator(items, per_page=per_page, vars=context,
+                                  known_count=known_count)
+    page = paginator.paginate(request)
+    request_get = request.GET.copy()
+    request_get.pop('page', None)
+    query_string = request_get.urlencode()
+    configure_table(request, table, page)
     context['table'] = table
     context['query_string'] = query_string
     return render(request, template, context)
