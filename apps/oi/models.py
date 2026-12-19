@@ -1118,26 +1118,12 @@ def _get_revision_locks(objects, changeset):
     content type and object, so that two reservations take them in one
     order. Return the locks, or None when another changeset holds one of
     them: the database refuses the whole INSERT and no lock is kept.
-
-    An object is a data object or a pair (content type id, object id): the
-    issue reservation passes pairs for the items of its sequences, read as
-    values() rows. The content type of a data object is looked up once per
-    model and the locks are built with content_type_id and changeset_id,
-    so that no ContentType or Changeset instance is attached to each lock.
     """
-    type_ids = {}
-    pairs = []
-    for item in objects:
-        if isinstance(item, tuple):
-            pairs.append(item)
-            continue
-        model = type(item)
-        if model not in type_ids:
-            type_ids[model] = ContentType.objects.get_for_model(model).id
-        pairs.append((type_ids[model], item.id))
-    locks = [RevisionLock(content_type_id=type_id, object_id=object_id,
-                          changeset_id=changeset.id)
-             for type_id, object_id in sorted(pairs)]
+    locks = sorted(
+      (RevisionLock(content_type=ContentType.objects.get_for_model(item),
+                    object_id=item.id, changeset=changeset)
+       for item in objects),
+      key=lambda lock: (lock.content_type_id, lock.object_id))
     if not locks:
         return locks
     try:
@@ -1821,24 +1807,11 @@ class Revision(models.Model):
         INSERT per field. kwargs_of gives the arguments of _pre_initial_save
         that differ for each source, such as the revision of its sequence.
         Returns the new revisions.
-
-        With fork False the sources may also be rows of values(), dicts of
-        all the concrete fields by attname with 'id': the reservation of an
-        issue passes the credits, character orders, characters and groups
-        of its sequences so, as building a model instance for each of them
-        takes most of the time of a large issue (speed rule). The value of
-        a field is then read by its key, the source of each revision is set
-        by its id, never by the object, and _pre_initial_save gets the row
-        as fork_source (the overrides of those four types do not read it).
         """
         data_objects = list(data_objects)
         if not data_objects:
             return []
-        if isinstance(data_objects[0], dict):
-            value_of = dict.__getitem__
-        else:
-            value_of = getattr
-        ids = [value_of(data_object, 'id') for data_object in data_objects]
+        ids = [data_object.id for data_object in data_objects]
         fields = [field.get_attname() for name, field
                   in cls._get_single_value_fields().items()
                   if name not in exclude]
@@ -1847,18 +1820,15 @@ class Revision(models.Model):
             source = cls._meta.get_field(cls.source_name).get_attname()
             previous = cls._previous_revisions(source, ids)
         revisions = []
-        for data_object, object_id in zip(data_objects, ids):
+        for data_object in data_objects:
             revision = cls(changeset=changeset, deleted=deleted,
-                           **{field: value_of(data_object, field)
+                           **{field: getattr(data_object, field)
                               for field in fields})
             if keywords is not None:
-                revision.keywords = keywords.get(object_id, '')
+                revision.keywords = keywords.get(data_object.id, '')
             if not fork:
-                if value_of is getattr:
-                    setattr(revision, cls.source_name, data_object)
-                else:
-                    setattr(revision, source, object_id)
-                revision.previous_revision_id = previous[object_id]
+                setattr(revision, cls.source_name, data_object)
+                revision.previous_revision_id = previous[data_object.id]
             arguments = dict(kwargs, **kwargs_of(data_object)) \
                 if kwargs_of else kwargs
             revision._pre_initial_save(fork=fork, fork_source=data_object,
@@ -1873,8 +1843,8 @@ class Revision(models.Model):
         created = dict(cls.objects.filter(changeset=changeset,
                                           **{source + '__in': ids})
                                   .values_list(source, 'id'))
-        for revision, object_id in zip(revisions, ids):
-            revision.id = created[object_id]
+        for revision, data_object in zip(revisions, data_objects):
+            revision.id = created[data_object.id]
         for name in sorted(set(cls._get_multi_value_fields()) - exclude):
             source_field = cls.source_class._meta.get_field(name)
             field = cls._meta.get_field(name)
@@ -4797,12 +4767,6 @@ class IssueRevision(Revision):
         each object, so that reserving an issue stays quick for any size
         (speed rule). A lock held by another changeset raises IntegrityError
         and _do_reserve undoes the whole reservation.
-
-        The credits, character orders, characters and groups of the
-        sequences, the most numerous items of a large issue, are read as
-        values() rows, not model instances, and locked by the content type
-        id of their model: Revision.clone_forks and _get_revision_locks take
-        them so, which saves building an instance for each (speed rule).
         """
         issue_objects = [
           list(self.issue.active_credits.order_by('id')),
@@ -4811,24 +4775,19 @@ class IssueRevision(Revision):
                                  .order_by('sequence_number', 'id'))
         # the new revisions rise with the ids of their sources, which keeps
         # the order of two credits of one credit type
-        story_models = ((StoryCredit, {'deleted': False}),
-                        (CharacterOrder, {}),
-                        (StoryCharacter, {'deleted': False}),
-                        (StoryGroup, {'deleted': False}))
         story_objects = [
           list(model.objects.filter(story__in=stories, **active)
-                            .order_by('id').values())
-          for model, active in story_models]
-        story_type_ids = [ContentType.objects.get_for_model(model).id
-                          for model, active in story_models]
+                            .order_by('id'))
+          for model, active in ((StoryCredit, {'deleted': False}),
+                                (CharacterOrder, {}),
+                                (StoryCharacter, {'deleted': False}),
+                                (StoryGroup, {'deleted': False}))]
         # active_covers() gives the covers of the base issue for a
         # variant with the same image, and those stay.
         covers = list(self.issue._active_covers()) if delete else []
         if _get_revision_locks(
-              [item for kind in issue_objects + [stories] for item in kind]
-              + [(type_id, row['id']) for type_id, rows
-                 in zip(story_type_ids, story_objects) for row in rows]
-              + covers, self.changeset) is None:
+              [item for kind in issue_objects + [stories] + story_objects
+               for item in kind] + covers, self.changeset) is None:
             raise IntegrityError("needed lock not possible")
 
         # deletions mark the dependent revisions as deleted, those of the
@@ -4848,16 +4807,12 @@ class IssueRevision(Revision):
         for revision_class, data_objects in zip(
               (StoryCreditRevision, CharacterOrderRevision,
                StoryCharacterRevision, StoryGroupRevision), story_objects):
-            # the source id by attname: revision.source would read each
-            # source again
-            source = revision_class._meta.get_field(
-              revision_class.source_name).get_attname()
             created[revision_class] = {
-              getattr(revision, source): revision.id for revision in
+              revision.source.id: revision.id for revision in
               revision_class.clone_forks(
                 data_objects, self.changeset, fork=False, deleted=delete,
-                kwargs_of=lambda row: {
-                  'story_revision': story_revisions[row['story_id']]})}
+                kwargs_of=lambda item: {
+                  'story_revision': story_revisions[item.story_id]})}
         orders = created[CharacterOrderRevision]
         characters = created[StoryCharacterRevision]
         codes = CharacterThroughOrder.objects.filter(
