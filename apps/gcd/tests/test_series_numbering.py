@@ -8,6 +8,7 @@ Tracking box of the series page.
 """
 
 import csv
+import re
 
 import pytest
 from django.contrib.auth.models import User
@@ -23,6 +24,8 @@ from apps.stddata.models import Country, Language
 
 MINOR, MAJOR, PUBLISHER, SUBNUMBERING, MERGE_NUMBERING = 1, 2, 3, 4, 5
 MERGE, REBOOT = 6, 7
+# the values of a filter on the id of the issues, in the SQL of a query
+ID_LISTS = re.compile(r'gcd_issue\W*\.\W*id\W* IN \(([^)]*)\)')
 
 
 @pytest.fixture
@@ -558,3 +561,23 @@ def test_export_queries_do_not_grow_with_the_chain(client, make_series):
       for issue in long[0].numbering_issues()]
     assert len(rows) == 31
     assert long_queries == short_queries
+
+
+def test_export_does_not_list_every_issue_id(client, make_series):
+    """
+    The export reads all issues of the numbering, but not by a list of
+    all their ids: with thousands of ids in one query MySQL reads the
+    whole issue table (1.5 s for the 4436 issues of one real chain).
+    Only the page rows (10 here, and one more) are read by their ids.
+    """
+    first, second, bond = _chain_of_two(make_series, 25, 5)
+    client.force_login(User.objects.create_user('numbering_exporter'))
+    url = reverse('series_numbering', kwargs={'series_id': first.id})
+    with CaptureQueriesContext(connection) as context:
+        response = client.get(url, {'_export': 'csv', 'per_page': 10})
+
+    listed = [len(ids.split(',')) for query in context.captured_queries
+              for ids in ID_LISTS.findall(query['sql'])]
+    assert response.status_code == 200
+    assert len(response.content.decode().splitlines()) == 31
+    assert listed and max(listed) <= 11
