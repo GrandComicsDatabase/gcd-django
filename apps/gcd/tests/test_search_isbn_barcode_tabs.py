@@ -236,3 +236,137 @@ def test_the_tab_reads_the_issue_rows_of_its_page_only(series, field):
                  and "LIKE '97833334%'" in query['sql']]
     assert row_reads
     assert all(' LIMIT ' in sql for sql in row_reads)
+
+
+@pytest.mark.parametrize('field', ('isbn', 'barcode'))
+def test_the_tab_table_has_no_download_and_no_sort_links(series, field):
+    """The table of a tab has no download text and no sort links.
+
+    The tab puts its table into /search/name/, as the other tabs of that
+    page do (generic_by_name sets no_export and orderable off for every
+    table_inline table). A download or sort link of the tab would go to
+    /isbn/search/ or /barcode/search/ by GET, which gives no file and
+    no sorted table.
+    """
+    issue = _issue(series, 1, **{field: '978111122220'})
+
+    response = _post('/%s/search/' % field, '97811112')
+
+    body = response.content.decode()
+    assert 'href="%s"' % issue.get_absolute_url() in body
+    assert 'download' not in body.lower()
+    assert 'sort=' not in body
+
+
+@pytest.mark.parametrize('field', ('isbn', 'barcode'))
+def test_the_tab_needs_all_typed_characters_at_the_start(series, field):
+    """An issue whose number starts with only some typed characters is out.
+
+    The tab looks for the issues whose ISBN or barcode starts with all
+    the characters typed (decision S101: the hx route searches by prefix);
+    an issue that shares only the first characters is not listed.
+    """
+    issue = _issue(series, 1, **{field: '978111122220'})
+    other = _issue(series, 2, **{field: '978199999990'})
+
+    response = _post('/%s/search/' % field, '97811112')
+
+    body = response.content.decode()
+    assert 'href="%s"' % issue.get_absolute_url() in body
+    assert 'href="%s"' % other.get_absolute_url() not in body
+
+
+@pytest.mark.parametrize('field', ('isbn', 'barcode'))
+@pytest.mark.parametrize('route', ('tab', 'top_bar'))
+def test_a_deleted_issue_is_not_listed(series, field, route):
+    """A deleted issue with a matching ISBN or barcode is not listed.
+
+    Deleted rows are filtered out (the maintainer: "filter for
+    deleted=False in all relevant places", #1112 r4759430289).
+    """
+    issue = _issue(series, 1, **{field: '978111122220'})
+    deleted = _issue(series, 2, **{field: '978111122221'})
+    deleted.deleted = True
+    deleted.save()
+
+    if route == 'tab':
+        response = _post('/%s/search/' % field, '97811112')
+    else:
+        response = Client().get('/%s/97811112/' % field)
+
+    body = response.content.decode()
+    assert 'href="%s"' % issue.get_absolute_url() in body
+    assert 'href="%s"' % deleted.get_absolute_url() not in body
+
+
+def _code(issue, number, type_id, deleted=False):
+    """Add a publisher code number of the type `type_id` to `issue`."""
+    PublisherCodeNumber.objects.create(
+        issue=issue, number=number, deleted=deleted,
+        number_type=CodeNumberType.objects.get_or_create(
+            id=type_id, defaults={'name': 'Test Code %d' % type_id})[0])
+
+
+@pytest.mark.parametrize('field', ('isbn', 'barcode'))
+@pytest.mark.parametrize('route', ('tab', 'top_bar'))
+def test_the_row_shows_the_one_active_publisher_code(series, field, route):
+    """The row shows the publisher code when one active type-1 code is set.
+
+    Issue._publisher_code_suffix: "Format the type-1 publisher code only
+    when exactly one is active." A deleted type-1 code and a code of
+    another type do not count, so the active type-1 code is shown.
+    """
+    base = _issue(series, 1, **{field: '978111122220'})
+    variant = _variant(series, base, 2, field, '978777788880')
+    _code(variant, 'GONE-2', 1, deleted=True)
+    _code(variant, 'OTHER-2', 2)
+
+    if route == 'tab':
+        response = _post('/%s/search/' % field, '97877778')
+    else:
+        response = Client().get('/%s/97877778/' % field)
+
+    body = response.content.decode()
+    assert 'href="%s"' % variant.get_absolute_url() in body
+    assert '[unnamed variant] (C-2)' in body
+
+
+@pytest.mark.parametrize(('field', 'text'), (
+  ('isbn', '0306406'),
+  ('barcode', '1941234'),
+))
+def test_the_top_bar_finds_short_text_inside_the_number(series, field,
+                                                        text):
+    """The top search bar finds 7 characters from inside the number.
+
+    Only the tabs of /search/name/ look at the start and from 8
+    characters (decision S101); the top bar keeps its search anywhere in
+    the ISBN or barcode, in its whole page.
+    """
+    value = VALID_ISBN if field == 'isbn' else BARCODE
+    issue = _issue(series, 1, **{field: value})
+
+    response = Client().get('/%s/%s/' % (field, text))
+
+    assert response.status_code == 200
+    assert 'href="%s"' % issue.get_absolute_url() in \
+        response.content.decode()
+    assert PAGE in _templates(response)
+
+
+@pytest.mark.parametrize('field', ('isbn', 'barcode'))
+def test_the_top_bar_shows_no_filter_without_issues(series, field):
+    """A top-bar search with no issue found shows no filter form.
+
+    The filter form is built only when there are matches, as before the
+    fix (`if things:`) and as the other branches of generic_by_name
+    (`if things.exists():`).
+    """
+    _issue(series, 1, **{field: '978111122220'})
+
+    response = Client().get('/%s/55555555/' % field)
+
+    assert response.status_code == 200
+    body = response.content.decode()
+    assert 'No issues found.' in body
+    assert 'Filter Results' not in body
