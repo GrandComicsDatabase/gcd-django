@@ -223,3 +223,24 @@ def test_keyword_page_table_download_lists_every_row(
     rows = json.loads(_content(response))
     expected = 7 * MANY_ROWS if kind == '' else MANY_ROWS
     assert len(rows) == expected
+
+
+@pytest.mark.parametrize('export', ['csv', 'json'])
+def test_keyword_series_download_queries_do_not_grow_with_rows(
+        client, django_user_model, tagged, export):
+    """
+    The download of the shown data of the series of a keyword runs as many
+    queries for several series as for one, and gives each series with its
+    issues and its indexed issues.
+    """
+    client.force_login(django_user_model.objects.create_user(
+        'keyword_series_download_user'))
+    params = {'_export': export}
+    # the first page of the run also fills Django's cache of content
+    # types, with a query that no later page makes
+    _get(client, FEW, 'series', params)
+    _, few_queries = _get(client, FEW, 'series', params)
+    response, many_queries = _get(client, MANY, 'series', params)
+
+    assert many_queries == few_queries
+    assert _content(response).count('2 issues (0 indexed)') == MANY_ROWS
