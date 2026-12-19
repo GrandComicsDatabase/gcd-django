@@ -306,8 +306,9 @@ def _imps_for_years(revision, field_name, year_began, year_ended):
 
 def _prefetched(instance, field_name):
     """
-    Whether the rows of the many-to-many field field_name of instance came
-    with the list of a page, so that walking .all() reads nothing.
+    Whether the rows of the many-to-many or reverse field field_name of
+    instance came with the list of a page or of a submit, so that walking
+    .all() reads nothing.
     """
     return field_name in getattr(instance, '_prefetched_objects_cache', {})
 
@@ -7390,19 +7391,25 @@ class StoryRevision(Revision):
         """Return whether a StoryCredit of the credit type changed.
 
         A credit that had the type in its previous revision counts too,
-        so one given another type is a change of the type it had. The
-        credits and their previous revisions come in one query, whatever
-        their number.
+        so one given another type is a change of the type it had. Used by
+        _imps_for for a "?" in a credit field. A submit reads the credits
+        of all sequences with credit_prefetches(), so this reads nothing;
+        else the credits and their previous revisions come in one query,
+        whatever their number.
         """
         type_id = CREDIT_TYPES[credit_type]
-        credits = self.story_credit_revisions.filter(
-          models.Q(credit_type_id=type_id) |
-          models.Q(previous_revision__credit_type_id=type_id)
-        ).select_related(
-          'creator', 'credit_type', 'signature', 'previous_revision__creator',
-          'previous_revision__credit_type', 'previous_revision__signature')
+        credits = self.story_credit_revisions.all()
+        if not _prefetched(self, 'story_credit_revisions'):
+            credits = credits.select_related(
+              'creator', 'credit_type', 'signature',
+              'previous_revision__creator', 'previous_revision__credit_type',
+              'previous_revision__signature')
         for credit in credits:
-            credit.compare_changes(credit.previous_revision)
+            previous = credit.previous_revision
+            if type_id not in (credit.credit_type_id,
+                               previous and previous.credit_type_id):
+                continue
+            credit.compare_changes(previous)
             if credit.is_changed:
                 return True
         return False
