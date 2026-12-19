@@ -5,6 +5,9 @@ show the same credits as before; the status cell of a sequence leaves out
 its deleted credits. The total of the page counts is a sum in the
 database, and the pages that list the sequences without their credits
 read the credits together too.
+
+Submitting a change compares the current and previous credits in batches,
+without changing which sequences need validation or how they score.
 """
 
 import re
@@ -166,6 +169,16 @@ def _add(client, editor, issue, n, people):
     return changeset
 
 
+def _reserve_again(client, editor, changeset):
+    """Approve the added sequences and reserve their issue again."""
+    changeset.submit(notes='')
+    changeset = Changeset.objects.get(id=changeset.id)
+    changeset.assign(approver=editor, notes='')
+    changeset = Changeset.objects.get(id=changeset.id)
+    changeset.approve(notes='')
+    return _reserve(client, editor, changeset.issuerevisions.get().issue)
+
+
 def _edit(client, editor, changeset):
     """
     Approve the added sequences and reserve the issue again. Then the
@@ -173,13 +186,7 @@ def _edit(client, editor, changeset):
     changed; the script of the second is no longer credited and its
     pencils have no revision.
     """
-    changeset.submit(notes='')
-    changeset = Changeset.objects.get(id=changeset.id)
-    changeset.assign(approver=editor, notes='')
-    changeset = Changeset.objects.get(id=changeset.id)
-    changeset.approve(notes='')
-    issue = changeset.issuerevisions.get().issue
-    changeset = _reserve(client, editor, issue)
+    changeset = _reserve_again(client, editor, changeset)
     first, second = changeset.storyrevisions.order_by('sequence_number')[:2]
     first.inks = 'Other Inker'
     first.save()
@@ -366,6 +373,76 @@ def _statements(queries, table):
     """The statements of queries on table."""
     return [query['sql'] for query in queries.captured_queries
             if '`%s`' % table in query['sql']]
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('edit, comment', [
+    (True, ''), (True, 'Credit correction'), (False, '')])
+def test_submit_credit_reads_do_not_grow(client, editor, people,
+                                         any_added_issue, edit, comment):
+    """Extra unchanged sequences cost no additional credit lookups."""
+    reads = []
+    for issue, n in ((any_added_issue, 2),
+                     (_another_issue(editor, any_added_issue), 5)):
+        added = _add(client, editor, issue, n, people)
+        changeset = _reserve_again(client, editor, added)
+        if edit:
+            first = changeset.storyrevisions.get(sequence_number=0)
+            first.story_credit_revisions.filter(
+              credit_type_id=CREDIT_TYPES['script']).update(is_credited=False)
+
+        with CaptureQueriesContext(connection) as queries:
+            response = client.post(
+              reverse('submit', kwargs={'id': changeset.id}),
+              {'comments': comment})
+        changeset.refresh_from_db()
+        if edit:
+            assert response.status_code == 302
+            assert changeset.state == states.PENDING
+            assert changeset.imps == 1
+        else:
+            assert b'at least one change' in response.content
+            assert changeset.state == states.OPEN
+        reads.append([len(_statements(queries, table))
+                      for table in CREDIT_TABLES])
+    assert reads[0] == reads[1]
+
+
+@pytest.mark.django_db
+def test_submit_new_sequence_with_credits(client, editor, people,
+                                          any_added_issue):
+    """A sequence without a previous revision keeps its full credit score."""
+    changeset = _add(client, editor, any_added_issue, 1, people)
+    expected = sum(rev.calculate_imps() for rev in changeset.revisions)
+
+    response = client.post(reverse('submit', kwargs={'id': changeset.id}),
+                           {'comments': ''})
+    changeset.refresh_from_db()
+    assert response.status_code == 302
+    assert changeset.state == states.PENDING
+    assert changeset.imps == expected > 0
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('deleted', [True, False])
+def test_submit_detects_removed_credit(client, editor, people,
+                                       any_added_issue, deleted):
+    """A deleted or missing credit still makes its sequence need validation."""
+    added = _add(client, editor, any_added_issue, 1, people)
+    changeset = _reserve_again(client, editor, added)
+    letters = changeset.storycreditrevisions.get(
+      credit_type_id=CREDIT_TYPES['letters'])
+    if deleted:
+        letters.deleted = True
+        letters.save()
+    else:
+        letters.delete()
+
+    response = client.post(reverse('submit', kwargs={'id': changeset.id}),
+                           {'comments': ''})
+    changeset.refresh_from_db()
+    assert changeset.state == states.OPEN
+    assert b'Letters field or No Letters checkbox' in response.content
 
 
 @pytest.mark.django_db
