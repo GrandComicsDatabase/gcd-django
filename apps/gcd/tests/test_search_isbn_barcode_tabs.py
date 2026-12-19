@@ -222,6 +222,47 @@ def test_variants_and_codes_do_not_add_queries(series, field, route):
     assert '[unnamed variant] (C-2)' in page
 
 
+LONG_TEXT_COLUMNS = ('`gcd_issue`.`notes`', '`gcd_issue`.`editing`',
+                     '`gcd_series`.`notes`', '`gcd_series`.`tracking_notes`',
+                     '`gcd_publisher`.`notes`')
+
+
+@pytest.mark.parametrize('field', ('isbn', 'barcode'))
+@pytest.mark.parametrize('route', ('tab', 'top_bar'))
+def test_the_page_query_leaves_out_the_long_texts(series, field, route):
+    """The page query of the list reads no notes and no editing text.
+
+    The page query sorts all the matches before its LIMIT, and MySQL
+    copies every selected column of every match first; the long notes and
+    editing texts, which the table does not show, made the page query of
+    barcode 07148602 (14263 issues) 380-600 ms and 0.9-9 s on its first
+    run on the catalog, 180-224 ms without them (decision S920-speed).
+    The series and the publisher still come in the same query, so there
+    is no query per row.
+    """
+    issue = _issue(series, 1, **{field: '97833334444'})
+
+    if route == 'top_bar':
+        response, issue_sql = _top_bar('/%s/97833334/' % field)
+        assert response.status_code == 200
+        assert 'href="%s"' % issue.get_absolute_url() in \
+            response.content.decode()
+    else:
+        with CaptureQueriesContext(connection) as context:
+            _queries('/%s/search/' % field, '97833334', [issue])
+        issue_sql = [query['sql'] for query in context.captured_queries]
+
+    page_sql = [sql for sql in issue_sql
+                if sql.startswith('SELECT `gcd_issue`.`id`')
+                and "LIKE '97833334%'" in sql and ' LIMIT ' in sql]
+    assert page_sql
+    for sql in page_sql:
+        for column in LONG_TEXT_COLUMNS:
+            assert column not in sql
+        assert '`gcd_series`.`name`' in sql
+        assert '`gcd_publisher`.`name`' in sql
+
+
 @pytest.mark.parametrize('field', ('isbn', 'barcode'))
 def test_the_tab_reads_the_issue_rows_of_its_page_only(series, field):
     """The tab reads the rows of the issues found for its page only.
