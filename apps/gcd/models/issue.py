@@ -15,6 +15,8 @@ from django.utils.translation import gettext as _
 import django.urls as urlresolvers
 
 import django_tables2 as tables
+from django.core.paginator import Paginator
+from django_tables2.rows import BoundRows
 
 from django_mysql.models import GroupConcat
 
@@ -810,6 +812,46 @@ class IssueTable(tables.Table):
     class Meta:
         model = Issue
         fields = ('issue', 'publication_date', 'on_sale_date')
+
+    def __init__(self, *args, **kwargs):
+        """
+        Take read_page_rows, a function that returns the issues of a list
+        of ids with what the rows show, or None to page the data as is.
+
+        _table_issues_list_or_grid passes it for the issue lists of
+        creators, characters, groups, features and the others it serves;
+        the other users of the issue tables page the data as is.
+        """
+        self.read_page_rows = kwargs.pop('read_page_rows', None)
+        super().__init__(*args, **kwargs)
+
+    def paginate(self, paginator_class=Paginator, per_page=None, page=1,
+                 *args, **kwargs):
+        """
+        Page the table; with read_page_rows, page the sorted ids of the
+        issues and read the rows of the page by these ids.
+
+        The sorted query of the list then de-duplicates only the ids and
+        the columns of the sort, not all the columns of the issues and
+        their series and publishers; the rows of the page come from one
+        query by primary key, in the order of the ids. The downloads of
+        the table still read all its rows as they are.
+        """
+        if self.read_page_rows is None:
+            return super().paginate(paginator_class, per_page, page,
+                                    *args, **kwargs)
+        # the prefetches of the rows do not run on the ids: Django skips
+        # them on the values of values_list
+        ids = self.data.data.values_list('pk', flat=True)
+        self.paginator = paginator_class(ids, per_page or self._meta.per_page,
+                                         *args, **kwargs)
+        self.page = self.paginator.page(page)
+        ids = list(self.page.object_list)
+        rows = {}
+        if ids:
+            rows = {row.pk: row for row in self.read_page_rows(ids)}
+        self.page.object_list = BoundRows([rows[pk] for pk in ids], self)
+        return self
 
     def order_publication_date(self, query_set, is_descending):
         if is_descending:

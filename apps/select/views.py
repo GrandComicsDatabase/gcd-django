@@ -1562,7 +1562,9 @@ class CommonFilter(FilterSet):
             needed_values.append(language)
         if publisher:
             needed_values.append(publisher)
-        data = set(self.qs.values_list(*needed_values))
+        # the choices are collected in a set, so the query needs no sort:
+        # with one, its DISTINCT also carries the columns of the sort
+        data = set(self.qs.order_by().values_list(*needed_values))
         countries = []
         languages = []
         publishers = []
@@ -1627,6 +1629,7 @@ class IssueFilter(CommonFilter):
     story_type = ModelMultipleChoiceFilter(
       field_name='story__type',
       label='Story Type',
+      method='filter_story_type',
       queryset=StoryType.objects.exclude(id__in=DEPRECATED_TYPES))
     collection = ModelMultipleChoiceFilter(
       field_name='collectionitem__collections',
@@ -1655,6 +1658,22 @@ class IssueFilter(CommonFilter):
             self.form.fields.pop('story_type')
         if not language_filter:
             self.form.fields.pop('language')
+
+    def filter_story_type(self, queryset, name, value):
+        """
+        Return the issues as they are: the Story Type choice is applied
+        by the view.
+
+        The form shows this choice on the issue lists built with
+        story_type_filter=True (characters, groups, features, creators
+        and their combinations in apps/gcd/views/details.py). Each of
+        these views reads the chosen types with
+        process_story_type_filter_from_request and keeps them on the
+        sequence that its own query matches. A filter here would join
+        the sequences a second time and multiply the rows of the issue
+        queries of the page.
+        """
+        return queryset
 
 
 class CoverFilter(CommonFilter):

@@ -3,6 +3,7 @@
 """View methods for pages displaying entity details."""
 
 import re
+from functools import partial
 from math import ceil
 from urllib.parse import urlencode, quote
 from datetime import date, datetime, time, timedelta
@@ -231,6 +232,10 @@ def configure_table(request, table, page):
 
 def generic_sortable_list(request, items, table, template, context,
                           per_page=100, *, known_count=None):
+    if known_count is None and getattr(table, 'read_page_rows', None):
+        # the issue lists of _table_issues_list_or_grid: DISTINCT over the
+        # ids alone, not over all the columns of the issues
+        known_count = items.values('pk').count()
     paginator = ResponsePaginator(items, per_page=per_page, vars=context,
                                   known_count=known_count)
     page = paginator.paginate(request)
@@ -951,37 +956,61 @@ def _prefetch_issue_rows(issues, covers=False):
     return issues.prefetch_related(*lookups)
 
 
+def _read_issue_rows(ids, covers=False):
+    """
+    Return the issues with these ids and what their rows show, with the
+    covers for the grid.
+
+    Used by the tables of _table_issues_list_or_grid as read_page_rows,
+    for the issues of one page only. A plain query by primary key and
+    without a sort: the query of the list, with its joins of the
+    sequences, already chose and sorted these ids, and the table puts
+    the rows in their order.
+    """
+    return _prefetch_issue_rows(
+      Issue.objects.filter(pk__in=ids).select_related('series__publisher')
+                   .order_by(),
+      covers=covers)
+
+
 def _table_issues_list_or_grid(request, issues, context, publisher=True):
     """
     Return the table of an issue list, as a list or, with display=grid
     in the address, as a grid of covers; with publisher, the table has
-    the Publisher column. The table reads the issues with what its rows
-    show (_prefetch_issue_rows), so a page runs the same queries for any
-    number of rows; the callers keep the plain issues for the count and
-    the downloads of generic_sortable_list.
+    the Publisher column. The table sorts the ids of the issues and
+    reads the rows of its page by these ids (read_page_rows), with what
+    the rows show (_prefetch_issue_rows), so a page runs the same
+    queries for any number of rows; the callers keep the plain issues
+    for the count and the downloads of generic_sortable_list.
     """
     context['list_grid'] = True
 
     if 'display' not in request.GET or request.GET['display'] == 'list':
         issues = _prefetch_issue_rows(issues)
+        read_page_rows = partial(_read_issue_rows, covers=False)
         if publisher:
             table = IssuePublisherTable(issues,
+                                        read_page_rows=read_page_rows,
                                         template_name=TW_SORT_TABLE_TEMPLATE,
                                         order_by=('publication_date'))
         else:
             table = IssueTable(issues,
+                               read_page_rows=read_page_rows,
                                template_name=TW_SORT_TABLE_TEMPLATE,
                                order_by=('publication_date'))
     else:
         issues = _prefetch_issue_rows(issues, covers=True)
+        read_page_rows = partial(_read_issue_rows, covers=True)
         if publisher:
             table = IssueCoverPublisherTable(
               issues,
+              read_page_rows=read_page_rows,
               template_name=TW_SORT_GRID_TEMPLATE,
               order_by=('publication_date'))
         else:
             table = IssueCoverTable(
               issues,
+              read_page_rows=read_page_rows,
               template_name=TW_SORT_GRID_TEMPLATE,
               order_by=('publication_date'))
 
@@ -4376,8 +4405,13 @@ def feature_issues(request, feature_id, to_be_migrated=False):
 
     if to_be_migrated:
         name = feature.name
+        # the story types in their own filter(), so on a join of their
+        # own: an issue with any sequence of these types, as the Story
+        # Type filter of IssueFilter gave these two lists before
         issues = Issue.objects.filter(story__feature__icontains=name,
-                                      deleted=False).distinct()\
+                                      deleted=False)\
+                              .filter(story__type__id__in=story_types)\
+                              .distinct()\
                               .select_related('series__publisher')
         result_disclaimer = ''
         heading = 'to be migrated for feature %s' % (feature)
@@ -4388,8 +4422,11 @@ def feature_issues(request, feature_id, to_be_migrated=False):
                               .select_related('series__publisher')
         result_disclaimer = FEATURE_MIGRATE_DISCLAIMER
     else:
+        # as above: the story types in their own filter()
         issues = Issue.objects.filter(story__feature_name__feature=feature,
-                                      story__deleted=False).distinct()\
+                                      story__deleted=False)\
+                              .filter(story__type__id__in=story_types)\
+                              .distinct()\
                               .select_related('series__publisher')
         result_disclaimer = FEATURE_MIGRATE_DISCLAIMER
 
