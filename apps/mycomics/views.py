@@ -332,12 +332,23 @@ def export_collection(request, collection_id):
     # few queries for any number of items, not in queries per item. Tags
     # whose names compare equal in the database ('b tag', 'B tag') come
     # older tag first, as the export wrote them before.
+    # Only the columns that full_descriptor reads come with the issues and
+    # their series, not the long notes of the rows; of the issue a variant
+    # is of, only whether it exists (Issue._descriptor_addon). The issues
+    # go to a dict, so they are read in no order.
     publisher_codes = PublisherCodeNumber.objects.filter(
       number_type_id=1, deleted=False).only('issue_id', 'number')
+    issue_columns = ['number', 'title', 'volume', 'volume_not_printed',
+                     'display_volume_with_number', 'variant_name',
+                     'variant_of_id', 'series__is_singleton',
+                     'series__has_issue_title']
     issues = Issue.objects.filter(id__in=items.values('issue_id')) \
-                          .select_related('series').prefetch_related(
-      'variant_of', Prefetch('code_number', queryset=publisher_codes,
-                             to_attr='_story_search_publisher_codes'))
+                          .select_related('series').only(*issue_columns) \
+                          .order_by().prefetch_related(
+      Prefetch('variant_of',
+               queryset=Issue.objects.only('id').order_by()),
+      Prefetch('code_number', queryset=publisher_codes,
+               to_attr='_story_search_publisher_codes'))
     descriptors = {issue.id: issue.full_descriptor for issue in issues}
     tags = {}
     for tagged in CollectionItem.keywords.through.objects.filter(
