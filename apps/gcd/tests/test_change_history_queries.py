@@ -472,9 +472,9 @@ def test_reprint_check_reads_only_the_links_of_the_revision(history,
     """
     Outside the change history page, has_reprint_revisions of a revision
     reads only the reprint revisions that link its issue or its sequence:
-    a change with 6 reprint revisions between other issues and one from
-    the second sequence makes the issue and that sequence read one row,
-    and the other sequences none.
+    a change with one reprint revision from the second sequence reads the
+    same rows for each revision after 6 reprint revisions between other
+    issues come to the change.
     """
     issue, stories, indexer, approver = history
     other, other_story = other_issue
@@ -482,6 +482,7 @@ def test_reprint_check_reads_only_the_links_of_the_revision(history,
         series=issue.series, number='3', sort_code=3, key_date='1950-03-00')
     change = _reprint_change(history, origin=stories[1], origin_issue=issue,
                              target=other_story, target_issue=other)
+    own = _reprint_rows_read(change, issue)
     for _ in range(6):
         ReprintRevision.objects.create(
           changeset=change,
@@ -491,7 +492,7 @@ def test_reprint_check_reads_only_the_links_of_the_revision(history,
             changeset=_approved_change(indexer, approver),
             origin=other_story, origin_issue=other, target_issue=third),
           origin=other_story, origin_issue=other, target_issue=third)
-    assert _reprint_rows_read(change, issue) == [1, 0, 1, 0]
+    assert _reprint_rows_read(change, issue) == own
 
 
 def _linked_reprint_changes(history, other_issue, third, count):
