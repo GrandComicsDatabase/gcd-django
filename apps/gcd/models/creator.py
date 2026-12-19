@@ -1,4 +1,5 @@
 import calendar
+import unicodedata
 import django.urls as urlresolvers
 from django.db import models
 from django.contrib.contenttypes.prefetch import GenericPrefetch
@@ -27,6 +28,18 @@ NAME_TYPES = {
     'joint': 13,
     'misspelled': 14,
 }
+
+
+def _folded_name(name):
+    """
+    Return name in lower case and without accents. display_credit uses it
+    to find the name of the creator behind a house name that matches the
+    house name. It compares the names as the case and accent insensitive
+    collation of the name column (utf8mb4_0900_ai_ci) compared them when
+    a database query found that name.
+    """
+    return ''.join(char for char in unicodedata.normalize('NFKD', name)
+                   if not unicodedata.combining(char)).casefold()
 
 
 def _display_day(date, table=False):
@@ -185,9 +198,10 @@ class CreatorNameDetail(GcdData):
                     [as_name] = [detail for detail in names
                                  if detail.is_official_name]
                     if as_name != self.name:
+                        folded = _folded_name(self.name)
                         matching_name = next((detail for detail in names
-                                              if detail.name == self.name),
-                                             None)
+                                              if _folded_name(detail.name)
+                                              == folded), None)
                         if matching_name:
                             as_name = matching_name
                 else:
