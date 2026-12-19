@@ -12,7 +12,7 @@ from django.test.utils import CaptureQueriesContext
 
 from apps.gcd.models import (Character, CharacterNameDetail, Issue,
                              Publisher, Series, Story, StoryArc,
-                             StoryCharacter, StoryType)
+                             StoryCharacter, StoryType, Universe)
 from apps.gcd.models.story import STORY_TYPES
 from apps.stddata.models import Country, Language
 
@@ -314,3 +314,53 @@ def test_the_queries_do_not_grow_with_the_stories(client):
                 assert 'href="%s"' % story.issue.get_absolute_url() in page
 
     assert counts[0] == counts[1] == counts[2], counts
+
+
+def _first_appearance(page, character):
+    """Return the First Appearance cell of `character` in the list `page`."""
+    for row in _rows(page):
+        if 'href="%s"' % character.get_absolute_url() in row[0]:
+            return row[2]
+    raise AssertionError('%s is not listed' % character)
+
+
+def test_an_undated_first_appearance_shows_no_sort_value(client, arc):
+    """
+    A character whose issues in the arc all have no key date has no
+    known first appearance: the cell shows the empty value of the
+    table, never the value 9999-99-99 that only sorts those issues
+    last, as the First Credit column of the creator lists does
+    (CreatorBaseTable, empty_values '9999-99-99').
+    """
+    undated_only = _character('Some Drifter', arc.hero.language,
+                              [_story(arc.undated, arc.story_arc)])
+
+    page = _page(client, _characters_url(arc.story_arc))
+
+    assert _first_appearance(page, undated_only) == '\u2014'
+    assert '9999-99-99' not in page
+    assert _first_appearance(page, arc.hero) == '1985-02-00'
+
+
+def test_an_undated_first_appearance_in_a_universe_shows_no_sort_value(
+        client, arc):
+    """
+    The Character List of a universe, whose table the one of a story arc
+    extends, shows the same empty value for a character seen in that
+    universe only in issues without a key date, and the date for the
+    others.
+    """
+    universe = Universe.objects.create(name='Test Universe')
+    undated_only = _character('Some Drifter', arc.hero.language,
+                              [_story(arc.undated)])
+    dated = _character('Some Walker', arc.hero.language,
+                       [_story(arc.in_arc)])
+    StoryCharacter.objects.filter(
+        character__character__in=[undated_only, dated]).update(
+          universe=universe)
+
+    page = _page(client, '/universe/%d/characters/' % universe.id)
+
+    assert _first_appearance(page, undated_only) == '\u2014'
+    assert '9999-99-99' not in page
+    assert _first_appearance(page, dated) == '1985-02-00'
