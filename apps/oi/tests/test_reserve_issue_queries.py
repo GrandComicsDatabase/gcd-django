@@ -218,12 +218,12 @@ def _sequence(issue, base, number, n, parts, about=False):
     return written
 
 
-def _shape(issue, base, sequences, n, parts, about=False):
+def _shape(issue, base, sequences, n, parts, about=0):
     """
     Give the issue the given number of sequences and n items of each
     kind, in the issue (credits, code numbers, external links) and in each
-    sequence; the first sequence is "about comics" with about. Return
-    what the test wrote.
+    sequence; the first about sequences are "about comics" (True: the
+    first one). Return what the test wrote.
     """
     issue_revision = IssueRevision.objects.get(
       issue=issue, changeset__state=states.APPROVED, next_revision=None)
@@ -255,7 +255,7 @@ def _shape(issue, base, sequences, n, parts, about=False):
     for index in range(sequences):
         written.sequences.append(_sequence(
           issue, base, next(parts.numbers), n, parts,
-          about=about and index == 0))
+          about=index < about))
     return written
 
 
@@ -306,20 +306,26 @@ def issue(any_added_story):
 
 
 @pytest.mark.django_db
+@pytest.mark.parametrize('about', [False, True],
+                         ids=['other_sequences', 'about_comics'])
 def test_reserve_runs_the_same_statements_for_any_shape(
-      client, reserving, parts, issue, any_added_story):
+      client, reserving, parts, issue, any_added_story, about):
     """
     The Edit button of an issue (reserve_revision) runs as many statements
     for 50 sequences, or for 50 credits, characters and groups in the
-    issue and in a sequence, as for one.
+    issue and in a sequence, as for one; with about, every sequence is
+    "about comics" and its bibliographic entry is reserved too.
     """
     counts = []
     for sequences, n in (WARM_UP,) + SHAPES:
-        written = _shape(issue, any_added_story, sequences, n, parts)
+        written = _shape(issue, any_added_story, sequences, n, parts,
+                         about=sequences if about else 0)
         with CaptureQueriesContext(connection) as queries:
             changeset = _reserve(client, issue)
         assert changeset.storyrevisions.count() == sequences
         assert changeset.storycreditrevisions.count() == sequences * n
+        assert BiblioEntryRevision.objects.filter(
+          changeset=changeset).count() == (sequences if about else 0)
         counts.append(len(queries.captured_queries))
         changeset.delete()
         _clear(issue, written)
