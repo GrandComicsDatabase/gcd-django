@@ -467,3 +467,45 @@ def test_variants_follow_in_constant_queries(storyless, any_indexer,
     assert _status(target) == INDEXED['skeleton']
     assert list(variants.values_list('is_indexed', flat=True)) == [
       INDEXED['skeleton']] * 3
+
+
+def test_deleted_variant_keeps_its_status(storyless, any_indexer, approver):
+    """
+    A deleted variant keeps its status when its base issue gets "some
+    data" from a link: only the active variants follow, as
+    Issue.active_variants() gives them to set_indexed_status before #693.
+    """
+    variant = storyless['variant']
+    Issue.objects.filter(id=variant.id).update(deleted=True)
+
+    _approved(any_indexer, approver, ReprintRevision,
+              origin_issue=storyless['origin'],
+              target_issue=storyless['target'])
+
+    assert _status(storyless['target']) == INDEXED['some_data']
+    assert _status(variant) == INDEXED['skeleton']
+
+
+def test_link_that_keeps_status_writes_no_issue(storyless, any_indexer,
+                                                approver):
+    """
+    A second link between the same issues keeps their status, so their
+    rows and the variant's are not written: set_indexed_status saves only
+    a changed status, as it does before #693 and as #892 asks for the
+    columns of a save.
+    """
+    _existing_link(any_indexer, approver, storyless['origin'],
+                   storyless['target'])
+    issues = Issue.objects.filter(id__in=[
+      storyless['origin'].id, storyless['target'].id,
+      storyless['variant'].id])
+    issues.update(modified='2001-01-01 00:00:00')
+    before = sorted(issues.values_list('id', 'is_indexed', 'modified'))
+
+    _approved(any_indexer, approver, ReprintRevision,
+              origin_issue=storyless['origin'],
+              target_issue=storyless['target'])
+
+    assert sorted(issues.values_list('id', 'is_indexed', 'modified')) == (
+      before)
+    assert _status(storyless['target']) == INDEXED['some_data']
