@@ -1021,9 +1021,17 @@ class Story(GcdData):
 
     @property
     def creator_credits(self):
+        """
+        Return the active credits of the story by creator, for the grid
+        view of the issue page (tw_single_story.html), with their creators
+        and Latin names: display_credit reads them, no query per credit.
+        """
         credits = self.credits.exclude(deleted=True)\
                               .select_related('creator__creator',
                                               'creator__type')\
+                              .prefetch_related(
+                                CreatorNameDetail.latin_names_prefetch(
+                                  'creator__creator'))\
                               .order_by('credit_type__sort_code',
                                         'id')
         creator_credits = {}
