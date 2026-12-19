@@ -255,7 +255,7 @@ def test_an_unknown_or_deleted_arc_opens_no_list(client, arc):
     assert client.get(_issues_url(missing, arc.hero)).status_code == 404
     assert client.get(_issues_url(arc.story_arc, nobody)).status_code == 404
     response = client.get(_characters_url(deleted))
-    assert (response.status_code, response['Location']) == (
+    assert (response.status_code, response.get('Location')) == (
         302, '/storyarc/%d/history/' % deleted.id)
 
 
