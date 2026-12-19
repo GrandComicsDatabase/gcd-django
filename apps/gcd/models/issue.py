@@ -285,6 +285,10 @@ class Issue(GcdData):
     def active_code_numbers(self):
         return self.code_number.filter(deleted=False)
 
+    def active_brand_emblems(self):
+        """Brand emblems shown on the page, overridden by the preview."""
+        return self.brand_emblem.all()
+
     def get_cover_sequence(self):
         """
         Return the first active cover sequence of the issue, for a variant
