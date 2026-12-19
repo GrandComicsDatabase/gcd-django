@@ -149,13 +149,17 @@ class CreatorNameDetail(GcdData):
           to_attr='latin_names')
 
     def display_credit(self, credit, url=True, compare=False, search=False,
-                       show_sources=False):
+                       show_sources=False, latin_name=True):
         """
         Return the credit with this name as HTML, or as text without url.
         The credit itself is not changed, as the same credit object can be
         shown more than once, for example in rows that share a sequence.
         A non-Latin official name shown is followed by the Latin name of
-        the creator in brackets, "{native} [{Latin}]" (issue #1240).
+        the creator in brackets, "{native} [{Latin}]" (issue #1240),
+        unless latin_name is False: the text for API v1 and the issue
+        export passes it, as a re-imported "[...]" reads as "[as
+        pseudonym]" (wiki Credits) and the migration of text credits
+        takes it so.
         """
         co_name = ''
         as_name = ''
@@ -237,7 +241,7 @@ class CreatorNameDetail(GcdData):
                 as_name and
                 getattr(as_name, 'creator_id', None) != self.creator_id))
 
-        if show_latin_name and not compare:
+        if show_latin_name and latin_name and not compare:
             # compare shows the disambiguation in brackets after the name
             latin_name = self.creator.latin_name()
             if latin_name:
