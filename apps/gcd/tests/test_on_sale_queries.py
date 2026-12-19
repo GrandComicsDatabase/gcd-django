@@ -298,7 +298,7 @@ def _alias_credit(catalog, kind, related):
 @pytest.mark.parametrize('kind', ['ghost', 'house', 'joint', 'studio'])
 @pytest.mark.parametrize('name, kwargs', PAGES)
 def test_names_of_other_creators_add_no_queries(client, catalog, name,
-                                                 kwargs, kind, related):
+                                                kwargs, kind, related):
     """
     Credits under a ghost, house, joint or studio name, linked by a
     relation to the creator it stands for or not, add no queries per row:
