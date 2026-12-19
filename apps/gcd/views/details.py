@@ -6413,6 +6413,88 @@ def _load_public_story_universes(stories):
         prefetch_related_objects(stories[offset:offset + 250], universes)
 
 
+def _attach_public_universes(appearances):
+    """
+    Set the universe, with its multiverse, of each appearance of a
+    character or group from one read, for _load_public_story_characters.
+    The universes are read apart from the appearances, so that a page
+    whose sequences have no appearances does not read them.
+    """
+    ids = {appearance.universe_id for appearance in appearances
+           if appearance.universe_id is not None}
+    if not ids:
+        return
+    universes = Universe.objects.select_related('verse').in_bulk(ids)
+    for appearance in appearances:
+        if appearance.universe_id is not None:
+            appearance.universe = universes[appearance.universe_id]
+
+
+def _load_public_story_characters(stories):
+    """
+    Read the characters and groups of the Stories displayed on a public
+    Issue once for the page, for the characters panel of each Story
+    (process_appearing_characters and process_ordered_appearing_characters
+    in apps/gcd/models/story.py): the appearances of characters without
+    the deleted ones in _active_characters, with their group names; the
+    appearances of groups without the deleted ones in _active_groups; the
+    multiverses of all appearances of characters, the deleted ones too, in
+    _public_appearance_verses, for the reference universe; and the alias
+    relations of the characters in _public_character_relations, for their
+    civilian identities.
+    """
+    # Bound the IN lists for issues with many sequences.
+    for offset in range(0, len(stories), 250):
+        batch = stories[offset:offset + 250]
+        story_ids = list(dict.fromkeys(story.pk for story in batch))
+        characters, verses = {}, {}
+        appearances = list(
+            StoryCharacter.objects.filter(story_id__in=story_ids)
+            .select_related('character__character', 'role')
+            .order_by('character__sort_name', 'id'))
+        group_appearances = list(
+            StoryGroup.objects.filter(story_id__in=story_ids, deleted=False)
+            .select_related('group_name__group')
+            .order_by('group_name__sort_name', 'id'))
+        _attach_public_universes(appearances + group_appearances)
+        for appearance in appearances:
+            universe = appearance.universe
+            if universe is not None and universe.verse_id is not None:
+                verses.setdefault(appearance.story_id, {})[
+                    universe.verse_id] = universe.verse
+            if not appearance.deleted:
+                characters.setdefault(appearance.story_id, []).append(
+                    appearance)
+        groups = {}
+        for appearance in group_appearances:
+            groups.setdefault(appearance.story_id, []).append(appearance)
+
+        listed = [appearance for rows in characters.values()
+                  for appearance in rows]
+        prefetch_related_objects(listed, 'group_name')
+        character_ids = {appearance.character.character_id
+                         for appearance in listed}
+        relations = {}
+        if character_ids:
+            rows = CharacterRelation.objects.filter(relation_type_id=2)\
+                .filter(Q(from_character_id__in=character_ids) |
+                        Q(to_character_id__in=character_ids))\
+                .values_list('from_character_id', 'to_character_id')
+            for row in rows:
+                for character_id in row:
+                    relations.setdefault(character_id, set()).add(row)
+
+        for story in batch:
+            story._active_characters = characters.get(story.pk, [])
+            story._active_groups = groups.get(story.pk, [])
+            story._public_appearance_verses = verses.get(story.pk, {})
+            story._public_character_relations = {
+                row for appearance in story._active_characters
+                for row in relations.get(
+                    appearance.character.character_id, ())
+            }
+
+
 def show_issue(request, issue, preview=False):
     """
     Helper function to handle the main work of displaying an issue.
@@ -6488,6 +6570,7 @@ def show_issue(request, issue, preview=False):
         _load_public_story_reprints(public_stories)
         _load_public_story_arcs(public_stories)
         _load_public_story_universes(public_stories)
+        _load_public_story_characters(public_stories)
 
     # get reservations which got approved and make unique for indexers
     oi_indexers = []

@@ -167,6 +167,15 @@ def get_civilian_identity(civilian_identity, url=True, compare=False):
 
 
 def _get_reference_universe(story):
+    """
+    The id of the universe of story against which the characters panel
+    and texts show the universe of a character or group: the universe of
+    the sequence; -1 for two; for none or more, the mainstream universe
+    of the multiverse when all appearances, the deleted ones too, lie in
+    one.
+    The issue page gives those multiverses in _public_appearance_verses
+    (_load_public_story_characters); else they are read here.
+    """
     reference_universe_id = None
     # one read of the universes, or the ones prefetched with the sequences
     universes = list(story.universe.all())
@@ -174,6 +183,10 @@ def _get_reference_universe(story):
         reference_universe_id = universes[0].id
     elif len(universes) == 2:
         reference_universe_id = -1
+    elif '_public_appearance_verses' in story.__dict__:
+        verses = story._public_appearance_verses
+        if len(verses) == 1:
+            reference_universe_id = next(iter(verses.values())).mainstream_id
     else:
         if len(set(story.appearing_characters.exclude(universe__verse=None)
                    .values_list('universe__verse', flat=True))) == 1:
@@ -185,25 +198,30 @@ def _get_reference_universe(story):
     return reference_universe_id
 
 
-def _build_character_identity_cache(appearing_characters):
+def _build_character_identity_cache(appearing_characters,
+                                    relation_rows=None):
     """
     Load alias and civilian identities for all appearances in one pass.
-    A list of appearances is used as it is.
+    A list of appearances is used as it is. relation_rows, when given,
+    are the (from, to) character ids of the alias relations of their
+    characters, read by the issue page for all its sequences
+    (_load_public_story_characters); else they are read here.
     """
     if isinstance(appearing_characters, list):
         appearances = appearing_characters
     else:
         appearances = list(appearing_characters.select_related(
             'character__character', 'universe'))
-    character_ids = {
-        appearance.character.character_id for appearance in appearances
-    }
-    relation_rows = CharacterRelation.objects.filter(
-        relation_type_id=2,
-    ).filter(
-        Q(from_character_id__in=character_ids)
-        | Q(to_character_id__in=character_ids)
-    ).values_list('from_character_id', 'to_character_id')
+    if relation_rows is None:
+        character_ids = {
+            appearance.character.character_id for appearance in appearances
+        }
+        relation_rows = CharacterRelation.objects.filter(
+            relation_type_id=2,
+        ).filter(
+            Q(from_character_id__in=character_ids)
+            | Q(to_character_id__in=character_ids)
+        ).values_list('from_character_id', 'to_character_id')
     civilian_ids = {}
     alias_ids = {}
     for from_id, to_id in relation_rows:
@@ -232,6 +250,15 @@ def _build_character_identity_cache(appearing_characters):
             alias_ids.get(character_id, set()).intersection(same_universe_ids)
         )
     return civilian_appearances, has_alias
+
+
+def _loaded_relations(story):
+    """
+    The alias relations of the characters of story that the issue page
+    read for all its sequences (_load_public_story_characters), for
+    _build_character_identity_cache; None when they were not read.
+    """
+    return story.__dict__.get('_public_character_relations')
 
 
 def _listed_appearances(story):
@@ -280,7 +307,7 @@ def process_appearing_characters(story):
 
     reference_universe_id = _get_reference_universe(story)
     civilian_identity_cache, has_alias = _build_character_identity_cache(
-        all_appearing_characters)
+        all_appearing_characters, _loaded_relations(story))
 
     group_list = []
     processed_appearances_ids = []
@@ -338,7 +365,7 @@ def process_ordered_appearing_characters(character_order):
 
     reference_universe_id = _get_reference_universe(story)
     civilian_identity_cache, has_alias = _build_character_identity_cache(
-        all_appearing_characters)
+        all_appearing_characters, _loaded_relations(story))
 
     group_list = []
     processed_appearances_ids = []
@@ -404,7 +431,7 @@ def show_characters(story, url=True, css_style=True, compare=False,
 
     all_appearing_characters, groups = _listed_appearances(story)
     civilian_identity_cache, has_alias = _build_character_identity_cache(
-        all_appearing_characters)
+        all_appearing_characters, _loaded_relations(story))
 
     reference_universe_id = _get_reference_universe(story)
     for group in groups:
@@ -1076,17 +1103,33 @@ class Story(GcdData):
 
     @property
     def active_characters(self):
+        """
+        The appearances of characters in the sequence, without the deleted
+        ones, with the names, universe, multiverse and role that the
+        characters panel and texts show. The issue page sets them for all
+        its sequences at once (_load_public_story_characters).
+        """
         if not hasattr(self, '_active_characters'):
             self._active_characters = self.appearing_characters\
                                       .exclude(deleted=True)\
-                                      .select_related('character__character')
+                                      .select_related('character__character',
+                                                      'universe__verse',
+                                                      'role')
         return self._active_characters
 
     @property
     def active_groups(self):
+        """
+        The appearances of groups in the sequence, without the deleted
+        ones, with the group, its name, universe and multiverse that the
+        characters panel and texts show. The issue page sets them for all
+        its sequences at once (_load_public_story_characters).
+        """
         if not hasattr(self, '_active_groups'):
             self._active_groups = self.appearing_groups\
-                                      .exclude(deleted=True)
+                                      .exclude(deleted=True)\
+                                      .select_related('group_name__group',
+                                                      'universe__verse')
         return self._active_groups
 
     _update_stats = True
