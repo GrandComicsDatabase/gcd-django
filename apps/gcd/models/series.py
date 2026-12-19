@@ -705,15 +705,32 @@ class TypedSeriesPublisherTable(SeriesPublisherTable):
 
     def _seed_counts(self, records):
         """
-        Seed scan_count, scan_needed_count and issue_indexed_count on the
-        records, used by the Covers and Issues columns, with one query per
-        count. Called by before_render for the rows of the page and by
-        as_values for all rows of a download.
+        Seed issue_indexed_count on the records, used by the Issues column,
+        and, only when the table shows the Covers column, scan_count and
+        scan_needed_count, used by that column, with one query per count:
+        a table without the Covers column reads no covers. Called by
+        before_render for the rows of the page and by as_values for all
+        rows of a download.
         """
         series_ids = [record.pk for record in records]
+        database = records[0]._state.db
+        issues = Issue.objects.using(database).filter(deleted=False).order_by()
+        indexed_counts = dict(
+            issues.filter(series_id__in=series_ids,
+                          is_indexed__gt=INDEXED['some_data'])
+            # An issue is a base for this Series if it is not a variant or
+            # if its base issue belongs to a different Series.
+            .exclude(variant_of__series_id=F('series_id'))
+            .values('series_id').annotate(total=Count('pk'))
+            .values_list('series_id', 'total')
+        )
+        for record in records:
+            record.issue_indexed_count = indexed_counts.get(record.pk, 0)
+        if 'covers' not in self.columns:
+            return
+
         cover_status_ids = {record.pk for record in records
                             if record.issue_count and record.is_comics_publication}
-        database = records[0]._state.db
 
         # Match scan_count and marked_scans_count: a cover's own deletion
         # flag controls the scan count, while marked covers are counted as-is.
@@ -725,20 +742,10 @@ class TypedSeriesPublisherTable(SeriesPublisherTable):
         cover_counts = {series_id: (scans, marked)
                         for series_id, scans, marked in
                         covers.values_list('issue__series_id', 'scans', 'marked')}
-        issues = Issue.objects.using(database).filter(deleted=False).order_by()
         missing_counts = dict(
             issues.filter(series_id__in=cover_status_ids)
             .exclude(cover__isnull=False, cover__deleted=False)
             .values('series_id').annotate(total=Count('pk', distinct=True))
-            .values_list('series_id', 'total')
-        )
-        indexed_counts = dict(
-            issues.filter(series_id__in=series_ids,
-                          is_indexed__gt=INDEXED['some_data'])
-            # An issue is a base for this Series if it is not a variant or
-            # if its base issue belongs to a different Series.
-            .exclude(variant_of__series_id=F('series_id'))
-            .values('series_id').annotate(total=Count('pk'))
             .values_list('series_id', 'total')
         )
 
@@ -747,7 +754,6 @@ class TypedSeriesPublisherTable(SeriesPublisherTable):
             record.scan_count, marked = cover_counts.get(record.pk, (0, 0))
             if record.pk in cover_status_ids:
                 record.scan_needed_count = missing_counts.get(record.pk, 0) + marked
-            record.issue_indexed_count = indexed_counts.get(record.pk, 0)
 
 
 class CharacterSeriesTable(SeriesPublisherTable):
