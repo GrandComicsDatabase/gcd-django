@@ -8,6 +8,7 @@ from django.contrib.contenttypes.fields import GenericRelation
 from django.db import models
 from django.db.models import Sum, Value
 from django.db.models.functions import NullIf
+from django.utils import timezone
 from django.utils.safestring import mark_safe
 from django.utils.html import conditional_escape as esc
 from django.utils.html import escape, format_html
@@ -552,10 +553,9 @@ class Issue(GcdData):
             if self.is_indexed != is_indexed:
                 self.is_indexed = is_indexed
                 self.save(update_fields=['is_indexed', 'modified'])
-                if self.active_variants():
-                    for variant in self.active_variants():
-                        variant.is_indexed = is_indexed
-                        variant.save(update_fields=['is_indexed', 'modified'])
+                # One query for all variants, whatever their number.
+                self.active_variants().update(is_indexed=is_indexed,
+                                              modified=timezone.now())
 
         # Only an issue above "some data" counts as an issue index, as in
         # stat_counts and in the recount of CountStats.init_stats.
