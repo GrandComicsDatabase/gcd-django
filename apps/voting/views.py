@@ -5,7 +5,7 @@ from py3votecore.schulze_method import SchulzeMethod
 from py3votecore.condorcet import CondorcetHelper
 
 from django.conf import settings
-from django.db.models import Q
+from django.db.models import Prefetch, Q
 import django.urls as urlresolvers
 from django.core.mail import send_mail
 from django.http import HttpResponseRedirect
@@ -291,12 +291,19 @@ def topic(request, id):
     # Note that if this was a secret ballot, this will be an empty
     # queryset.  That is OK, the UI won't look at it in that case.
     # But this is why "voted" is not just a check for at least one vote here.
-    votes = topic.options.filter(votes__voter=request.user)
+    # The voter's own votes of all the options, read in one query: the
+    # show_rank filter takes from them the ranks of the table of the
+    # current vote and of the form.
+    own_votes = Prefetch('votes',
+                         queryset=Vote.objects.filter(voter=request.user))
+    votes = topic.options.filter(votes__voter=request.user) \
+                         .prefetch_related(own_votes)
 
     return render(request, 'voting/topic.html',
                   {'topic': topic,
                    'voted': topic.has_vote_from(request.user),
                    'votes': votes,
+                   'options': topic.options.prefetch_related(own_votes),
                    'closed': topic.deadline < timezone.now() or
                       topic.result_calculated,
                    'settings': settings})
@@ -313,6 +320,7 @@ def vote(request):
     voter = None
     option_params = request.POST.getlist('option')
     ranks = {}
+    new_votes = []
     if not option_params:
         # ranked_choice, collect all ranks
         values = list(request.POST)
@@ -327,6 +335,10 @@ def vote(request):
                           'You must enter a full number for the ranking.')
                 else:
                     ranks[int(value[7:])] = None
+        # A ranking with every rank blank chooses no option, as a form
+        # with no option checked: the check below refuses both.
+        if all(rank is None for rank in ranks.values()):
+            ranks = {}
         options = Option.objects.filter(id__in=list(ranks))
     else:
         options = Option.objects.filter(id__in=option_params)
@@ -336,6 +348,10 @@ def vote(request):
     if not options:
         return render_error(request,
                             'You must choose at least one option to vote.')
+    # The checks below look at the ballot of the first option only.
+    if len({option.topic_id for option in options}) > 1:
+        return render_error(request,
+                            'You can vote on only one ballot at a time.')
     for option in options:
         if first is True:
             first = False
@@ -349,6 +365,12 @@ def vote(request):
                   'We are sorry, but you do not have permission to vote '
                   'on this ballot.  You must have the "%s" permission.' %
                   topic.agenda.permission.name)
+
+            # The same conditions as the open ballots of the agenda page.
+            if not topic.open or topic.result_calculated or \
+               topic.deadline <= timezone.now():
+                return render_error(request,
+                                    'This ballot is not open for votes.')
 
             if topic.token is not None and \
                request.POST['token'].strip() != topic.token:
@@ -370,9 +392,12 @@ def vote(request):
                                                   voter=request.user)
                 already_voted = receipts.count() > 0
             else:
+                # While the ballot is open, a new vote replaces the old
+                # one, in the transaction of the request.
                 voter = request.user
-                already_voted = Vote.objects.filter(
-                  option__topic=topic, voter=request.user).count() > 0
+                Vote.objects.filter(option__topic=topic,
+                                    voter=voter).delete()
+                already_voted = False
 
             if already_voted:
                 return render_error(
@@ -389,8 +414,9 @@ def vote(request):
                 rank = max(v for v in ranks.values() if v is not None) + 1
         else:
             rank = None
-        vote = Vote(option=option, voter=voter, rank=rank)
-        vote.save()
+        new_votes.append(Vote(option=option, voter=voter, rank=rank))
+    # One insert for all the options of the vote.
+    Vote.objects.bulk_create(new_votes)
 
     if topic.agenda.secret_ballot:
         # We email the salt and the vote string to the voter, and store
