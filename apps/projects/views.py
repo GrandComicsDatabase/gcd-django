@@ -1,3 +1,4 @@
+from django.core.cache import cache
 from django.db.models import Count, Sum
 from django.db.models import F
 from django.utils.html import format_html
@@ -6,13 +7,18 @@ import django_tables2 as tables
 
 # from apps.stddata.models import Country, Language
 from apps.gcd.models import Publisher, Issue, StoryType, Series, Story, Creator
-from apps.gcd.models.series import SeriesPublisherTable
+from apps.gcd.models.series import TypedSeriesPublisherTable
 from apps.gcd.templatetags.credits import get_country_flag
 from apps.gcd.views import paginate_response
 from apps.gcd.views.details import generic_sortable_list, \
                                    TW_SORT_TABLE_TEMPLATE
 from apps.projects.forms import IssuesWithCoversForm
 from apps.select.views import filter_series
+
+# The ids of the series of series_with_other_country, kept for a day: an
+# editor sees a new such series in the list on the next day at the latest.
+OTHER_COUNTRY_CACHE_KEY = 'projects_series_with_other_country_ids'
+OTHER_COUNTRY_CACHE_SECONDS = 24 * 60 * 60
 
 
 def issues_with_several_covers(request):
@@ -77,8 +83,11 @@ class CountryColumn(tables.Column):
         return value.name
 
 
-class SeriesWithOtherCountryTable(SeriesPublisherTable):
-    """Series with their country next to the country of their publisher."""
+class SeriesWithOtherCountryTable(TypedSeriesPublisherTable):
+    """
+    Series with their country next to the country of their publisher. The
+    base counts the indexed issues of the rows of a page in one query.
+    """
     country = CountryColumn(verbose_name='Country',
                             order_by=('country__name', 'sort_name'))
     publisher_country = CountryColumn(
@@ -94,15 +103,33 @@ class SeriesWithOtherCountryTable(SeriesPublisherTable):
         sequence = fields
 
 
+def _series_with_other_country():
+    """
+    The series not deleted whose country is not the country of their
+    publisher, for the list of series_with_other_country.
+
+    No index serves this condition, so finding these series reads every
+    series. Their ids stay in the cache for OTHER_COUNTRY_CACHE_SECONDS,
+    and each call checks the condition again on those ids only: a series
+    corrected since then leaves the list at once, a series that has
+    become such a series joins it when the cache expires.
+    """
+    series = Series.objects.filter(deleted=False)\
+                           .exclude(country=F('publisher__country'))
+    ids = cache.get(OTHER_COUNTRY_CACHE_KEY)
+    if ids is None:
+        ids = list(series.order_by().values_list('id', flat=True))
+        cache.set(OTHER_COUNTRY_CACHE_KEY, ids, OTHER_COUNTRY_CACHE_SECONDS)
+    return series.filter(id__in=ids)
+
+
 def series_with_other_country(request):
     """
     Clean-up list of the series whose country is not the country of their
     publisher, sortable and filtered by country, language and publisher.
     """
-    series = Series.objects.filter(deleted=False)\
-                           .exclude(country=F('publisher__country'))\
-                           .select_related('country', 'publisher__country',
-                                           'publication_type')
+    series = _series_with_other_country()\
+        .select_related('country', 'publisher__country', 'publication_type')
     series_filter = filter_series(request, series)
     series = series_filter.qs
     context = {
