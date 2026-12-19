@@ -131,7 +131,7 @@ def test_pending_queue_keeps_sections_counts_and_order(
     html, queries = _get_pending_queue(client, pending_reader)
 
     counts = [('Publishers', 1), ('Issue Skeletons', 1),
-              ('Issue Bulk Changes', 1), ('Issues', 5)]
+              ('Bulk Changes', 1), ('Issues', 5)]
     assert _visible_counts(html) == (
         [(name, f'{name} ({total})') for name, total in counts],
         [(name, f'{name} ({total} change{"s" if total != 1 else ""})')
