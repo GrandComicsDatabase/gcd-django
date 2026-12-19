@@ -2,7 +2,8 @@
 
 from django import forms
 from django.conf import settings
-from django.forms.models import inlineformset_factory
+from django.db.models import Prefetch, prefetch_related_objects
+from django.forms.models import ModelChoiceIterator, inlineformset_factory
 
 from dal import autocomplete, forward
 
@@ -460,6 +461,63 @@ StoryRevisionFormSet = inlineformset_factory(
     can_delete=True, extra=1)
 
 
+class _SelectedChoices(ModelChoiceIterator):
+    """Render a GET widget's initial objects without querying them again.
+
+    DAL normally filters the widget's queryset to its selected IDs. These
+    objects are already in display order on the formset's loaded instance.
+    Keep the field's own choices and validation queryset unchanged.
+    """
+
+    def __init__(self, field, objects):
+        super().__init__(field)
+        self.objects = objects
+
+    def __iter__(self):
+        if self.field.empty_label is not None:
+            yield '', self.field.empty_label
+        for obj in self.objects:
+            yield self.choice(obj)
+
+    def __len__(self):
+        return len(self.objects) + int(self.field.empty_label is not None)
+
+    def __bool__(self):
+        return bool(len(self))
+
+
+def _use_loaded_selects(form, *names):
+    for name in names:
+        field = form.fields[name]
+        obj = getattr(form.instance, name)
+        field.widget.choices = _SelectedChoices(field, [obj] if obj else [])
+
+
+class _StoryRowChoice(forms.ModelChoiceField):
+    """Reuse only an exact primary key fetched for this validation pass."""
+
+    loaded = None
+
+    def to_python(self, value):
+        if self.loaded is not None and value == str(self.loaded.pk):
+            return self.loaded
+        return super().to_python(value)
+
+
+class _StoryGroupChoices(forms.ModelMultipleChoiceField):
+    """Validate identical group selections once; still run every validator."""
+
+    checked = None
+
+    def _check_values(self, value):
+        if self.checked is None or not all(isinstance(v, str) for v in value):
+            return super()._check_values(value)
+        key = tuple(value)
+        if key not in self.checked:
+            self.checked[key] = super()._check_values(value)
+        return self.checked[key]
+
+
 class StoryCharacterRevisionForm(forms.ModelForm):
     class Meta:
         model = StoryCharacterRevision
@@ -511,7 +569,7 @@ class StoryCharacterRevisionForm(forms.ModelForm):
                                       'current_character_id')
                     ]
 
-    character = forms.ModelChoiceField(
+    character = _StoryRowChoice(
       queryset=CharacterNameDetail.objects.all(),
       widget=autocomplete.ModelSelect2(url='character_name_autocomplete',
                                        forward=['language_code', 'group_name'],
@@ -521,7 +579,7 @@ class StoryCharacterRevisionForm(forms.ModelForm):
                 ' database.'
     )
 
-    group_name = forms.ModelMultipleChoiceField(
+    group_name = _StoryGroupChoices(
       queryset=GroupNameDetail.objects.all(),
       widget=autocomplete.ModelSelect2Multiple(
         url='group_name_autocomplete',
@@ -574,8 +632,8 @@ class StoryCharacterRevisionForm(forms.ModelForm):
               ['Cannot select a group universe without a group.'])
 
         if cd.get('group_name') and 'character' in cd and cd['character']:
-            character_groups = cd['character'].character.active_memberships()
-            character_groups = character_groups.values_list('group', flat=True)
+            memberships = cd['character'].character.active_memberships()
+            character_groups = {m.group_id for m in memberships}
             for group in cd['group_name']:
                 if group.group_id not in character_groups:
                     raise forms.ValidationError(
@@ -585,8 +643,16 @@ class StoryCharacterRevisionForm(forms.ModelForm):
 
 
 class BaseStoryCharacterRevisionFormSet(forms.models.BaseInlineFormSet):
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, editor_load=False, **kwargs):
         super().__init__(*args, **kwargs)
+        if editor_load and not self.is_bound:
+            self._load_editor_choices()
+        elif self.is_bound:
+            # Only batch the initial values. Submitted choices must still
+            # go through the fields' normal querysets and validators.
+            self.queryset = self.queryset.select_related(
+                'character', 'role', 'universe',
+            ).prefetch_related('group_name', 'characterorderrevision_set')
         queryset = kwargs.get('queryset')
         if queryset:
             order_map = queryset.order_map
@@ -594,6 +660,89 @@ class BaseStoryCharacterRevisionFormSet(forms.models.BaseInlineFormSet):
                 form.order = order_map.get(form.instance.id, 99999)
             if self.queryset:
                 self.forms.sort(key=lambda form: form.order)
+
+    def add_fields(self, form, index):
+        super().add_fields(form, index)
+        if self.is_bound and index is not None:
+            # Django adds the hidden revision key when building the formset.
+            field = form.fields['id']
+            form.fields['id'] = _StoryRowChoice(
+                field.queryset, widget=field.widget, initial=field.initial,
+                required=field.required)
+
+    def full_clean(self):
+        if not self.is_bound or not self.management_form.is_valid():
+            return super().full_clean()
+        if len(self.forms) < 2:
+            return super().full_clean()
+        # Row-specific restrictions must be evaluated by the actual field.
+        if any(form.fields[name].queryset.query.has_filters()
+               for form in self.forms
+               for name in ('character', 'id', 'group_name')):
+            return super().full_clean()
+
+        try:
+            self._load_submitted_choices()
+            super().full_clean()
+        finally:
+            for form in self.forms:
+                form.fields['character'].loaded = None
+                form.fields['id'].loaded = None
+                form.fields['group_name'].checked = None
+
+    def _load_submitted_choices(self):
+        # Only batch ordinary posted keys. Leave malformed or missing values
+        # to Django, including the model's independent foreign key checks.
+        ids = []
+        for form in self.forms:
+            value = form['character'].data
+            if (isinstance(value, str) and len(value) <= 18 and
+                    value.isascii() and value.isdecimal()):
+                ids.append(int(value))
+            else:
+                ids.append(None)
+        names = self.forms[0].fields['character'].queryset.select_related(
+            'character').in_bulk(set(ids) - {None})
+        # Re-read the hidden IDs rather than validating against mutable
+        # model instances constructed when the formset was initialized.
+        revisions = self.forms[0].fields['id'].queryset.in_bulk(
+            {form.instance.pk for form in self.initial_forms
+             if form.instance.pk is not None})
+        grouped = []
+        checked = {}
+        for form, pk in zip(self.forms, ids):
+            name = names.get(pk)
+            form.fields['character'].loaded = name
+            form.fields['id'].loaded = revisions.get(form.instance.pk)
+            form.fields['group_name'].checked = checked
+            if name and form['group_name'].data:
+                grouped.append(name.character)
+        prefetch_related_objects(grouped, 'memberships')
+
+    def _load_editor_choices(self):
+        # Load on the inline queryset before constructing the forms, not
+        # on the queryset used separately to order civilian identities.
+        groups = GroupNameDetail.objects.select_related(
+            'group__language', 'group__universe')
+        self.queryset = self.queryset.select_related(
+            'character__character__language',
+            'character__character__universe', 'role',
+            'universe__verse', 'group_universe__verse',
+        ).prefetch_related(
+            'characterorderrevision_set',
+            Prefetch('group_name', queryset=groups))
+        if not self.initial_forms:
+            return
+
+        roles = [choice for choice in self.forms[0].fields['role'].choices]
+        for form in self.forms:
+            form.fields['role'].widget.choices = roles
+        for form in self.initial_forms:
+            _use_loaded_selects(form, 'character', 'universe',
+                                'group_universe')
+            field = form.fields['group_name']
+            field.widget.choices = _SelectedChoices(
+                field, form.instance.group_name.all())
 
 
 StoryCharacterRevisionFormSet = inlineformset_factory(
@@ -648,8 +797,20 @@ class StoryGroupRevisionForm(forms.ModelForm):
     )
 
 
+class BaseStoryGroupRevisionFormSet(forms.models.BaseInlineFormSet):
+    def __init__(self, *args, editor_load=False, **kwargs):
+        super().__init__(*args, **kwargs)
+        if editor_load and not self.is_bound:
+            self.queryset = self.queryset.select_related(
+                'group_name__group__language', 'group_name__group__universe',
+                'universe__verse')
+            for form in self.initial_forms:
+                _use_loaded_selects(form, 'group_name', 'universe')
+
+
 StoryGroupRevisionFormSet = inlineformset_factory(
     StoryRevision, StoryGroupRevision, form=StoryGroupRevisionForm,
+    formset=BaseStoryGroupRevisionFormSet,
     can_delete=True, extra=1)
 
 
