@@ -306,8 +306,8 @@ def _imps_for_years(revision, field_name, year_began, year_ended):
 
 def _prefetched(instance, field_name):
     """
-    Whether the rows of the many-to-many field field_name of instance came
-    with the list of a page, so that walking .all() reads nothing.
+    Whether the rows of the related field field_name of instance came with
+    the list of a page, so that walking .all() reads nothing.
     """
     return field_name in getattr(instance, '_prefetched_objects_cache', {})
 
@@ -321,6 +321,18 @@ def _many_to_many_ids(instance, field_name):
     if _prefetched(instance, field_name):
         return [item.id for item in related.all()]
     return related.all().values_list('id', flat=True)
+
+
+def _active(instance, field_name):
+    """
+    The rows of the related field field_name of instance that are not
+    deleted: a list of them when they came with the list of a page, else
+    a query of them.
+    """
+    related = getattr(instance, field_name)
+    if _prefetched(instance, field_name):
+        return [item for item in related.all() if not item.deleted]
+    return related.exclude(deleted=True)
 
 
 class Changeset(models.Model):
@@ -547,11 +559,34 @@ class Changeset(models.Model):
         return itertools.chain(*self._revision_sets())
 
     def revisions_for_comparison(self):
-        """Read credits together, using fresh revisions for each pass."""
+        """
+        The revisions of the change, fresh for each pass, for comparing
+        them with their previous revisions when the IMPs are counted: the
+        credits, characters, groups, feature names, logos, story arcs,
+        universes, bibliographic entry and story type of the sequences, and
+        the rows that comparing the credits, characters and groups as
+        revisions of their own reads, come with the lists, not one by one.
+        """
         for revisions in self._revision_sets():
             if revisions.model is StoryRevision:
-                revisions = revisions.prefetch_related(
-                  *StoryRevision.credit_prefetches())
+                revisions = revisions.select_related(
+                  'biblioentryrevision', 'type',
+                  'previous_revision__type').prefetch_related(
+                  *StoryRevision.credit_prefetches(),
+                  *StoryRevision.many_to_many_prefetches(),
+                  *StoryRevision.character_prefetches())
+            elif revisions.model is StoryCharacterRevision:
+                revisions = revisions.select_related(
+                  'character', 'universe', 'group_universe', 'role',
+                  'previous_revision__character',
+                  'previous_revision__role',
+                  'previous_revision__universe',
+                  'previous_revision__group_universe').prefetch_related(
+                  'group_name', 'previous_revision__group_name')
+            elif revisions.model is StoryGroupRevision:
+                revisions = revisions.select_related(
+                  'group_name', 'universe', 'previous_revision__group_name',
+                  'previous_revision__universe')
             elif revisions.model is StoryCreditRevision:
                 # Credits also occur as revisions in their own right.
                 revisions = revisions.select_related(
@@ -5477,8 +5512,11 @@ class PreviewIssue(Issue):
         return self.revision.code_number_revisions()
 
     def shown_stories(self):
-        # the fields that the preview shows, read for all its sequences
-        shown = StoryRevision.many_to_many_prefetches(previous=False)
+        # the fields, characters, groups and character orders that the
+        # preview shows, read for all its sequences
+        shown = StoryRevision.many_to_many_prefetches(previous=False) + \
+            StoryRevision.character_prefetches(previous=False) + \
+            ('character_order_revisions',)
         if self.variant_of:
             if self.issuerevisions.filter(issue=self.variant_of).exists():
                 # if base_issue is part of the changeset use the storyrevisions
@@ -6275,21 +6313,26 @@ class StoryRevision(Revision):
         self.story = value
 
     @staticmethod
-    def credit_prefetches():
+    def credit_prefetches(previous=True):
         """
-        The prefetches of the credits of sequence revisions and of their
-        previous revisions, with the rows that comparing and showing a
-        credit read, as Issue.shown_stories does for the sequences of an
-        issue. The readers walk story_credit_revisions.all() to use them.
+        The prefetches of the credits of sequence revisions, and with
+        previous of their previous revisions, with the rows that comparing
+        and showing a credit read, as Issue.shown_stories does for the
+        sequences of an issue. The readers walk story_credit_revisions.all()
+        to use them. The Compare & Copy page compares with another sequence
+        and not with the previous revision, so it does not need previous.
         """
         shown = StoryCreditRevision.objects.select_related(
           'creator__creator', 'creator__type', 'credit_type', 'signature')
         compared = shown.select_related('previous_revision__creator',
                                         'previous_revision__credit_type',
                                         'previous_revision__signature')
-        return (models.Prefetch('story_credit_revisions', queryset=compared),
-                models.Prefetch('previous_revision__story_credit_revisions',
-                                queryset=shown))
+        prefetches = (models.Prefetch('story_credit_revisions',
+                                      queryset=compared),)
+        if previous:
+            prefetches += (models.Prefetch(
+              'previous_revision__story_credit_revisions', queryset=shown),)
+        return prefetches
 
     @staticmethod
     def many_to_many_prefetches(previous=True):
@@ -6309,6 +6352,53 @@ class StoryRevision(Revision):
         return tuple(models.Prefetch(prefix + field, queryset=queryset)
                      for prefix in prefixes
                      for field, queryset in shown.items())
+
+    @staticmethod
+    def character_prefetches(previous=True):
+        """
+        The prefetches of the characters and groups that appear in sequence
+        revisions, with the names, characters, groups, roles and universes
+        that showing them reads, and with each character its relations to
+        its civilian identities and aliases, in civilian_relations and
+        alias_relations. With previous also those of the previous revisions,
+        the previous revision of each appearance, which comparing it reads,
+        and the issue of the previous revisions, for the note on the years
+        of the universes. A page adds them to the list of the sequences it
+        shows; active_characters and active_groups return them as lists.
+        """
+        relations = CharacterRelation.objects.filter(relation_type_id=2)
+        characters = StoryCharacterRevision.objects.select_related(
+          'character__character', 'universe__verse', 'group_universe',
+          'role').prefetch_related(
+          'group_name',
+          models.Prefetch('character__character__to_related_character',
+                          queryset=relations, to_attr='civilian_relations'),
+          models.Prefetch('character__character__from_related_character',
+                          queryset=relations, to_attr='alias_relations'))
+        groups = StoryGroupRevision.objects.select_related(
+          'group_name__group', 'universe__verse')
+        if not previous:
+            return (models.Prefetch('story_character_revisions',
+                                    queryset=characters),
+                    models.Prefetch('story_group_revisions',
+                                    queryset=groups))
+        compared_characters = characters.select_related(
+          'previous_revision__character', 'previous_revision__role',
+          'previous_revision__universe',
+          'previous_revision__group_universe').prefetch_related(
+          'previous_revision__group_name')
+        compared_groups = groups.select_related(
+          'previous_revision__group_name', 'previous_revision__universe')
+        return (models.Prefetch('story_character_revisions',
+                                queryset=compared_characters),
+                models.Prefetch('story_group_revisions',
+                                queryset=compared_groups),
+                models.Prefetch(
+                  'previous_revision__story_character_revisions',
+                  queryset=characters),
+                models.Prefetch('previous_revision__story_group_revisions',
+                                queryset=groups),
+                'previous_revision__issue')
 
     @classmethod
     def _get_stats_category_field_tuples(cls):
@@ -7175,15 +7265,25 @@ class StoryRevision(Revision):
 
     @property
     def appearing_characters(self):
+        """
+        The characters of the sequence that are not deleted, always as a
+        query, for the callers that order, count or filter them.
+        """
         return self.story_character_revisions.exclude(deleted=True)
 
     @property
     def active_characters(self):
-        return self.story_character_revisions.exclude(deleted=True)
+        """
+        The characters of the sequence that are not deleted: a list when
+        they came with the list of a page, else a query. Callers only walk
+        them; appearing_characters is always a query.
+        """
+        return _active(self, 'story_character_revisions')
 
     @property
     def active_groups(self):
-        return self.story_group_revisions.exclude(deleted=True)
+        """The groups of the sequence, as active_characters."""
+        return _active(self, 'story_group_revisions')
 
     def show_characters(self, url=True, css_style=True, compare=False):
         return show_characters(self, url=url, css_style=css_style,
@@ -7728,15 +7828,21 @@ class PreviewStory(Story):
 
     @property
     def active_characters(self):
-        return self.revision.story_character_revisions.exclude(deleted=True)
+        return self.revision.active_characters
 
     @property
     def active_groups(self):
-        return self.revision.story_group_revisions.exclude(deleted=True)
+        return self.revision.active_groups
 
     @property
     def character_orders(self):
-        return self.revision.character_order_revisions.exclude(deleted=True)
+        # the orders that came with the list of a page, when none of them
+        # is deleted
+        orders = self.revision.character_order_revisions
+        if _prefetched(self.revision, 'character_order_revisions') and \
+           not any(order.deleted for order in orders.all()):
+            return orders
+        return orders.exclude(deleted=True)
 
     def has_credits(self):
         """
@@ -7795,11 +7901,10 @@ class PreviewStory(Story):
 
     @property
     def appearing_characters(self):
-        return self.revision.story_character_revisions.exclude(deleted=True)
+        return self.revision.appearing_characters
 
     def has_characters(self):
-        return self.revision.characters or \
-          self.revision.story_character_revisions.exclude(deleted=True)
+        return self.revision.characters or self.active_characters
 
     def show_characters(self):
         return self._show_characters(self)

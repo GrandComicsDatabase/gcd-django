@@ -20,7 +20,8 @@ from django.core.cache import cache
 from django.core.exceptions import ObjectDoesNotExist
 from django.shortcuts import get_object_or_404, render, redirect
 from django.db import transaction, IntegrityError
-from django.db.models import Min, Max, Count, F, Prefetch, Q
+from django.db.models import (Min, Max, Count, F, Prefetch, Q,
+                              prefetch_related_objects)
 from django.db.models.fields import Field
 from django.utils.html import (mark_safe, conditional_escape as esc,
                                format_html, format_html_join)
@@ -363,10 +364,12 @@ def validate_changeset_revisions(changeset, request):
     issues = Issue.objects.select_related('series__language')
     # Comparison and both forms read the same saved Story links.
     revisions.extend(changeset.storyrevisions.filter(deleted=False)
+                     .select_related('type', 'previous_revision__type')
                      .prefetch_related(
                        Prefetch('issue', queryset=issues),
                        *StoryRevision.credit_prefetches(),
-                       *StoryRevision.many_to_many_prefetches()))
+                       *StoryRevision.many_to_many_prefetches(),
+                       *StoryRevision.character_prefetches()))
     page_count_sum = 0
     page_count_uncertain = False
     page_count_changed = False
@@ -384,6 +387,12 @@ def validate_changeset_revisions(changeset, request):
         elif type(revision) in [StoryRevision, IssueRevision]:
             if revision.changed['page_count'] or revision.changed['page_count_uncertain']:
                 page_count_changed = True
+        if type(revision) is StoryRevision:
+            # The forms filter the characters of the sequence again; on
+            # the prefetched list that filter would run every lookup of
+            # its prefetch once more, so the forms read them anew.
+            revision._prefetched_objects_cache.pop(
+              'story_character_revisions', None)
         messages = validate_revision_for_transition(revision, request)
         if messages:
             invalid.append((revision, messages))
@@ -4145,6 +4154,19 @@ def compare_stories_copy(request, story_revision_id, story_id=None,
         compare_revision = get_object_or_404(StoryRevision,
                                              id=other_revision_id)
     if request.method != 'POST':
+        # the credits, the many-to-many fields, the characters and the
+        # groups that the comparison and the page read, read at once for
+        # both sequences and not once for each of them, as the compare
+        # page of a change does; also the feature names, characters and
+        # groups of the previous revisions, which the comparison of the
+        # genre and of each appearance reads; the credits compare with
+        # those of compare_revision, so the credits of the previous
+        # revisions are not read
+        prefetch_related_objects(
+          [revision, compare_revision],
+          *StoryRevision.credit_prefetches(previous=False),
+          *StoryRevision.many_to_many_prefetches(),
+          *StoryRevision.character_prefetches())
         revision.compare_changes(compare_revision=compare_revision)
         field_list = revision.field_list()
         field_list.remove('sequence_number')
