@@ -201,6 +201,23 @@ jobs:
             ./bin/dev --runtime native test -q "$test_file"
           fi
 
+      - name: Run submission regression tests when available
+        shell: bash
+        run: |
+          submission_tests=()
+          for test_file in \
+            apps/oi/tests/test_submit_empty_change.py \
+            apps/oi/tests/test_sequence_credit_queries.py \
+            apps/oi/tests/test_sequence_feature_queries.py; do
+            if [[ -f "$test_file" ]]; then
+              submission_tests+=("$test_file")
+            fi
+          done
+
+          if (( ${#submission_tests[@]} )); then
+            ./bin/dev --runtime native test -q "${submission_tests[@]}"
+          fi
+
       - name: Run Issue Preview reprint regression tests when available
         run: |
           # Reverting the Preview reprint batching removes this test module.
