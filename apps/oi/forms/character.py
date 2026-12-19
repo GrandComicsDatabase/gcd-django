@@ -29,7 +29,8 @@ from apps.oi.models import (CharacterRevision, CharacterNameDetailRevision,
 from .support import (_get_comments_form_field, HiddenInputWithHelp, BaseForm,
                       GENERIC_ERROR_MESSAGE, CharacterBaseForm,
                       combine_reverse_relations, CHARACTER_HELP_LINKS,
-                      GROUP_HELP_LINKS)
+                      GROUP_HELP_LINKS, OFFICIAL_NAME_MESSAGE,
+                      OfficialNameFormSetMixin)
 
 
 def get_universe_revision_form(revision=None, user=None):
@@ -93,7 +94,8 @@ class CharacterNameDetailRevisionForm(forms.ModelForm):
                 self.no_delete = True
 
 
-class CharacterInlineFormSet(forms.BaseInlineFormSet):
+class CharacterInlineFormSet(OfficialNameFormSetMixin,
+                             forms.BaseInlineFormSet):
     def _should_delete_form(self, form):
         # TODO workaround, better to not allow the removal, see above
         if form.instance.character_name_detail:
@@ -116,8 +118,7 @@ class CharacterInlineFormSet(forms.BaseInlineFormSet):
                not cd['DELETE']:
                 gcd_official_count += 1
         if gcd_official_count != 1:
-            raise forms.ValidationError(
-              "Exactly one name needs to selected as the gcd_official_name.")
+            raise forms.ValidationError(OFFICIAL_NAME_MESSAGE)
 
 
 CharacterRevisionFormSet = inlineformset_factory(
@@ -226,7 +227,7 @@ class GroupNameDetailRevisionForm(forms.ModelForm):
                 self.no_delete = True
 
 
-class GroupInlineFormSet(forms.BaseInlineFormSet):
+class GroupInlineFormSet(OfficialNameFormSetMixin, forms.BaseInlineFormSet):
     def _should_delete_form(self, form):
         # TODO workaround, better to not allow the removal, see above
         if form.instance.group_name_detail:
@@ -249,8 +250,7 @@ class GroupInlineFormSet(forms.BaseInlineFormSet):
                not cd['DELETE']:
                 gcd_official_count += 1
         if gcd_official_count != 1:
-            raise forms.ValidationError(
-              "Exactly one name needs to selected as the gcd_official_name.")
+            raise forms.ValidationError(OFFICIAL_NAME_MESSAGE)
 
 
 GroupRevisionFormSet = inlineformset_factory(
@@ -342,6 +342,9 @@ def get_group_membership_revision_form(revision=None, user=None):
                       choices=[(group.id, group)])
                     self.fields['group'].help_text = 'The above cannot be ' \
                         'changed, character appearances with this group exist.'
+                    # nothing to choose, so nothing to narrow
+                    del self.fields['character_language']
+                    del self.fields['group_language']
 
         language_code = forms.CharField(widget=forms.HiddenInput,
                                         initial=code)
@@ -360,19 +363,50 @@ class GroupMembershipRevisionForm(forms.ModelForm):
         fields = model._base_field_list
         # help_texts = CREATOR_MEMBERSHIP_HELP_TEXTS
 
+    field_order = ['character_language', 'character', 'group_language',
+                   'group']
+
     comments = _get_comments_form_field()
+
+    # only narrows the list of Character, it is not saved
+    character_language = forms.ModelChoiceField(
+        queryset=Language.objects.filter(
+          id__in=Character.objects.filter(deleted=False).values('language')),
+        to_field_name='code',
+        required=False,
+        empty_label='All languages',
+        label='Character language',
+        help_text='Character lists only the characters of this language.'
+    )
 
     character = forms.ModelChoiceField(
         queryset=Character.objects.filter(deleted=False),
         widget=autocomplete.ModelSelect2(url='character_autocomplete',
-                                         forward=['language_code'],
+                                         forward=['language_code',
+                                                  forward.Field(
+                                                    'character_language',
+                                                    'language')],
                                          attrs={'style': 'min-width: 45em'}),
+    )
+
+    # only narrows the list of Group, it is not saved
+    group_language = forms.ModelChoiceField(
+        queryset=Language.objects.filter(
+          id__in=Group.objects.filter(deleted=False).values('language')),
+        to_field_name='code',
+        required=False,
+        empty_label='All languages',
+        label='Group language',
+        help_text='Group lists only the groups of this language.'
     )
 
     group = forms.ModelChoiceField(
         queryset=Group.objects.filter(deleted=False),
         widget=autocomplete.ModelSelect2(url='group_autocomplete',
-                                         forward=['language_code'],
+                                         forward=['language_code',
+                                                  forward.Field(
+                                                    'group_language',
+                                                    'language')],
                                          attrs={'style': 'min-width: 45em'}),
     )
 

@@ -36,6 +36,8 @@ pymemcache<4.1
 python-stdnum<2.2
 python3-vote-core==20170329.0
 python-graph<2.1
+# unpinned, the list of disposable email domains changes all the time
+disposable-email-domains
 requests<2.33
 simplejson<3.21
 tablib<3.10

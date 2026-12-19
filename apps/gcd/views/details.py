@@ -20,8 +20,10 @@ from django.shortcuts import get_object_or_404, \
                              render
 from django.http import HttpResponseRedirect, Http404, JsonResponse, \
                         HttpResponse
+from django.contrib.auth.decorators import login_required
 from django.contrib.auth.models import User
 from django.contrib.contenttypes.models import ContentType
+from django.contrib.contenttypes.prefetch import GenericPrefetch
 from django.template.defaultfilters import pluralize
 from django.template.loader import render_to_string
 from django.views.decorators.clickjacking import xframe_options_sameorigin
@@ -103,7 +105,8 @@ from apps.gcd.models.publisher import BrandEmblemPublisherTable, \
                                       DailyChangesPublisherTable
 from apps.gcd.models.series import SeriesTable, CreatorSeriesTable, \
                                    CharacterSeriesTable, GroupSeriesTable, \
-                                   DailyChangesSeriesTable
+                                   DailyChangesSeriesTable, \
+                                   TypedSeriesPublisherTable
 from apps.gcd.models.story import CREDIT_TYPES, CORE_TYPES, AD_TYPES, \
                                   STORY_TYPES, StoryTable
 from apps.gcd.views import paginate_response, ORDER_CHRONO, \
@@ -390,7 +393,9 @@ def creator(request, creator_id):
 
 def show_creator(request, creator, preview=False):
     gcd_name = creator.active_names().get(is_official_name=True)
-    other_names = creator.active_names().filter(is_official_name=False)
+    # the page shows the type of each other name
+    other_names = creator.active_names().filter(is_official_name=False)\
+                         .select_related('type')
     vars = {'creator': creator,
             'gcd_name': gcd_name,
             'other_names': other_names,
@@ -1081,8 +1086,16 @@ def cover_checklist_by_id(request, creator_id, series_id=None,
     return generic_sortable_list(request, issues, table, template, context)
 
 
+@login_required
 def checklist_by_name(request, creator, country=None, language=None,
                       to_be_migrated=False):
+    """
+    Lists the issues with `creator` in the text of their story credits.
+
+    The checklist also adds the linked credits of a creator of that name.
+    The text search runs over the credits of all sequences, so only
+    signed-in users get it.
+    """
     creator = creator.replace('+', ' ').title()
     context = {
         'item_name': 'issue',
@@ -1106,7 +1119,9 @@ def checklist_by_name(request, creator, country=None, language=None,
     if creator and not to_be_migrated:
         q_objs_credits = Q(**{
           '%scredits__creator__creator__in' % (prefix): creator,
-          '%stype__id__in' % (prefix): CORE_TYPES})
+          '%stype__id__in' % (prefix): CORE_TYPES,
+          '%scredits__credit_type__id__lt' % (prefix): 6,
+          '%scredits__deleted' % (prefix): False})
         items2 = Issue.objects.filter(q_objs_credits).distinct()
     if country:
         country = get_object_or_404(Country, code=country)
@@ -1839,8 +1854,8 @@ def indicia_publisher(request, indicia_publisher_id):
 
 def show_indicia_publisher(request, indicia_publisher, preview=False):
     indicia_publisher_issues = indicia_publisher.active_issues()\
-                                                .prefetch_related('series',
-                                                                  'brand_emblem',)
+                                                .prefetch_related(
+                                                  'series', 'brand_emblem',)
     image_tag, selected_issue = _get_random_cover_image(request,
                                                         indicia_publisher,
                                                         'indicia_publisher',
@@ -2815,6 +2830,9 @@ def keyword(request, keyword, model_name=''):
     """
     Display the objects associated to a keyword.
 
+    Each table gets its rows together with the records that it shows of
+    them, so the queries of a page do not grow with its rows.
+
     Above the list, a line "Topic:" with a link to each topic that has
     the keyword as a name (_keyword_page_topics).
     """
@@ -2831,34 +2849,57 @@ def keyword(request, keyword, model_name=''):
           keywords__name=keyword, deleted=False)
         filter = None
 
+    # the name of an issue shows its publisher code number
+    publisher_codes = PublisherCodeNumber.objects.filter(
+      number_type_id=1, deleted=False).only('issue_id', 'number')
     plural_suffix = 's'
     if model_name == 'story':
+        # the issues are read after the page: joined to the query of the
+        # page, their columns make its sorting of all the rows slower
+        objs = objs.select_related('type').prefetch_related(
+          'feature_name', 'issue__series__publisher__country',
+          'issue__variant_of', Prefetch(
+            'issue__code_number', queryset=publisher_codes,
+            to_attr='_story_search_publisher_codes'))
         table = StoryTable(objs,
                            template_name=TW_SORT_TABLE_TEMPLATE,
                            order_by=('issue'))
         object_type = 'sequence'
     elif model_name == 'issue':
+        # read after the page, as for the sequences
+        objs = objs.prefetch_related(
+          'series__publisher__country', 'variant_of', Prefetch(
+            'code_number', queryset=publisher_codes,
+            to_attr='_story_search_publisher_codes'))
         table = IssuePublisherTable(objs,
                                     template_name=TW_SORT_TABLE_TEMPLATE,
                                     order_by=('issue'))
         object_type = 'issue'
     elif model_name == 'series':
-        table = SeriesTable(objs,
-                            template_name=TW_SORT_TABLE_TEMPLATE,
-                            order_by=('name'))
+        objs = objs.select_related('publication_type').prefetch_related(
+          'first_issue', 'last_issue')
+        # this table counts the covers and indexed issues of all the rows
+        # of the page at once; the page has no publisher column
+        table = TypedSeriesPublisherTable(objs,
+                                          template_name=TW_SORT_TABLE_TEMPLATE,
+                                          order_by=('name'),
+                                          exclude=('publisher',))
         object_type = 'series'
         plural_suffix = ''
     elif model_name == 'character':
+        objs = objs.select_related('language')
         table = CharacterTable(objs,
                                template_name=TW_SORT_TABLE_TEMPLATE,
                                order_by=('name'))
         object_type = 'character'
     elif model_name == 'group':
+        objs = objs.select_related('language')
         table = CharacterTable(objs,
                                template_name=TW_SORT_TABLE_TEMPLATE,
                                order_by=('name'), group=True)
         object_type = 'group'
     elif model_name == 'feature':
+        objs = objs.select_related('language', 'feature_type')
         table = FeatureTable(objs,
                              template_name=TW_SORT_TABLE_TEMPLATE,
                              order_by=('name'))
@@ -2870,7 +2911,15 @@ def keyword(request, keyword, model_name=''):
         filter = KeywordUsedFilter(request.GET,
                                    queryset=objs,
                                    content_type=content_types)
-        objs = filter.qs
+        # one query for each kind of object, with what its name shows
+        objs = filter.qs.prefetch_related(GenericPrefetch(
+          'content_object', [
+            Issue.objects.select_related('series'),
+            Story.objects.select_related('type')
+                         .prefetch_related('feature_name'),
+            Character.objects.select_related('language', 'universe'),
+            Group.objects.select_related('language', 'universe'),
+            Feature.objects.select_related('language', 'feature_type')]))
         table = KeywordTable(objs,
                              attrs={'class': 'sortable_listing'},
                              template_name=TW_SORT_TABLE_TEMPLATE,
@@ -3354,9 +3403,9 @@ def series_index_status(request, series_id):
     scans = Image.objects.filter(
       object_id=OuterRef('pk'), deleted=False,
       content_type__app_label='gcd', content_type__model='issue')\
-      .values('object_id')\
-      .annotate(types=GroupConcat('type__description', separator=', ',
-                                  ordering='asc'))
+        .values('object_id')\
+        .annotate(types=GroupConcat('type__description', separator=', ',
+                                    ordering='asc'))
     uncertain_credits = Coalesce(Subquery(StoryCredit.objects.filter(
       story__issue=OuterRef('pk'), story__deleted=False, deleted=False,
       uncertain=True).values('story__issue').annotate(count=Count('pk'))
@@ -3461,6 +3510,9 @@ def scans(request, series_id):
 def covers_to_replace(request, starts_with=None):
     """
     Display the covers that are marked for replacement.
+
+    The covers can be filtered by the country, language and publisher of
+    their series, as on the page of the covers uploaded on a day.
     """
 
     covers = Cover.objects.filter(marked=True)
@@ -3473,11 +3525,14 @@ def covers_to_replace(request, starts_with=None):
                              "issue__key_date")
     covers = covers.select_related('issue__series__publisher__country')
 
+    filter, covers = filter_covers(request, covers)
+
     context = {
         'item_name': 'cover',
         'plural_suffix': 's',
         'heading': heading,
         'starts_with': starts_with,
+        'filter_form': filter.form,
         'result_disclaimer': 'A click on the cover leads to the large cover '
                              'view, a click on the issue name to the issue '
                              'data, or one can replace the cover directly.',
@@ -3524,8 +3579,7 @@ def daily_covers(request, show_date=None, user=False):
                              "issue__series__year_began",
                              "issue__sort_code")
 
-    filter = filter_covers(request, covers)
-    covers = filter.qs
+    filter, covers = filter_covers(request, covers)
 
     if request.user.is_authenticated and request.user.indexer.imps > 0:
         link_name = 'all uploaded covers' if user else 'my uploaded covers'
@@ -4152,9 +4206,12 @@ def original_stories(country=None):
     country.
 
     Stories that are themselves a reprint are left out, so that a story and
-    its reprints in the same country are listed once.
+    its reprints are listed once. A reprint that is only linked to its source
+    issue stays in, as the link does not say which sequence it reprints.
+    For example the sequences of a collection of issues that are not indexed.
     """
-    is_a_reprint = Reprint.objects.filter(target=OuterRef('pk'))
+    is_a_reprint = Reprint.objects.filter(target=OuterRef('pk')).filter(
+      origin__isnull=False)
 
     stories = Story.objects.filter(
         deleted=False,
@@ -4185,17 +4242,14 @@ def reprinted_in(language, hops=1):
     """
     Condition for stories with a reprint in a series of the language.
 
-    This covers reprints of the story, and reprints of its whole issue that
-    are recorded between the issues only. With hops=1, a reprint of a
-    reprint counts as well, for example a US story reprinted in a US
-    collection, with the German edition linked to the collection.
+    Only reprint links from the story itself count. With hops=1, a reprint
+    of a reprint counts as well, for example a US story reprinted in a
+    US collection, with the German edition linked to the collection.
     """
     in_language = {'target_issue__deleted': False,
                    'target_issue__series__language__code': language}
 
-    condition = Q(Exists(Reprint.objects.filter(
-        origin__isnull=True, origin_issue=OuterRef('issue_id'),
-        **in_language)))
+    condition = Q()
     for hop in range(hops + 1):
         path = 'target__to_all_reprints__' * hop
         reprints = Reprint.objects.filter(
@@ -4303,6 +4357,8 @@ def _default_reprint_language(request, origin_language):
     for language in languages:
         if language != origin_language:
             return language
+    if len(languages) == 1:
+        return languages[0]
     raise Http404
 
 
@@ -4364,7 +4420,7 @@ def _reprints_in_language_list(request, stories, scope, origin_language,
 
         if list_type == 'sequences':
             items = stories.filter(reprinted=reprinted)\
-                        .select_related('issue__series__publisher')
+                           .select_related('issue__series__publisher')
             if publisher:
                 filter, items = filter_sequences(request, items,
                                                  language_filter=False)
@@ -6575,7 +6631,7 @@ def issue_form(request):
 
 
 def _mark_empty_public_character_panels(request, cover_story, stories,
-                                       not_shown_types):
+                                        not_shown_types):
     """Mark published Name panels with text but no structured links."""
     candidates = [story for story in stories if story.characters]
     if cover_story and cover_story.characters:
