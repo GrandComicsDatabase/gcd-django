@@ -1,10 +1,14 @@
 import json
 import re
+import shutil
+import subprocess
+from pathlib import Path
 from unittest.mock import patch
 from copy import deepcopy
 from decimal import Decimal
 
 import pytest
+from django.conf import settings
 from django.contrib.auth.models import Permission
 from django.db import connection
 from django.test import RequestFactory
@@ -812,6 +816,160 @@ def test_unedited_legacy_row_does_not_block_other_rows(workbench):
     assert response.status_code == 200, response.content
     story.refresh_from_db()
     assert story.title == 'Still saved'
+
+
+SEQUENCE_WORKBENCH_JS = Path(settings.STATICFILES_DIRS[0], 'js',
+                             'sequence_workbench.js')
+NODE = shutil.which('node')
+# loads the script, with no page for its main block, and prints the Range
+# column that pageRanges gives for the arguments read from stdin
+RUN_RANGES = (
+    "const fs = require('fs');"
+    "globalThis.document = {getElementById: () => null};"
+    "require('vm').runInThisContext(fs.readFileSync(process.argv[1], 'utf8'));"
+    "const args = JSON.parse(fs.readFileSync(0, 'utf8'));"
+    "console.log(JSON.stringify(pageRanges(...args)));")
+
+
+def page_ranges(pages, wrap, last):
+    """Run pageRanges of sequence_workbench.js in Node; return its result.
+
+    pages: the page counts of the sequences of an issue in their order
+    (None where unknown); wrap: the first is a wraparound or gatefold
+    cover; last: the last page of the issue, shown in that cover's range.
+    """
+    result = subprocess.run(
+        [NODE, '-e', RUN_RANGES, str(SEQUENCE_WORKBENCH_JS)],
+        input=json.dumps([pages, wrap, last]), capture_output=True,
+        text=True)
+    assert result.returncode == 0, result.stderr
+    return json.loads(result.stdout)
+
+
+@pytest.mark.skipif(NODE is None, reason='the script runs in Node.js')
+def test_range_counts_fractional_sequences_on_shared_pages():
+    """The ranges follow the total of the page counts (wiki Page_Count).
+
+    Dylan Dog #97: three sequences of 0.33, 0.34 and 0.33 pages share
+    page 2, so the last sequence ends on page 100, the page count of the
+    issue; one page shows as "2", a span as "5-98" with an en dash.
+    """
+    pages = [1, 0.33, 0.34, 0.33, 1, 1, 94, 1, 1]
+    assert sum(Decimal(str(count)) for count in pages) == 100
+
+    assert page_ranges(pages, False, 100) == [
+        '1', '2', '2', '2', '3', '4', '5\u201398', '99', '100']
+
+
+@pytest.mark.skipif(NODE is None, reason='the script runs in Node.js')
+@pytest.mark.parametrize('cover, last, shown', [
+    (2, 24, '[1, 24] \u00b7 wraparound'),
+    (2, 'last', '[1, last] \u00b7 wraparound'),
+    (3, 24, '[1, 24] \u00b7 gatefold'),
+])
+def test_range_after_a_wraparound_cover(cover, last, shown):
+    """A wraparound or gatefold cover keeps its range and takes page 1.
+
+    The sequences after it start on page 2 and follow the total of their
+    page counts.
+    """
+    assert page_ranges([cover, 1, 0.5, 0.5, 20], True, last) == [
+        shown, '2', '3', '3', '4\u201323']
+
+
+# runs the top-level function of sequence_workbench.js named in argv on the
+# JSON array of arguments read from stdin, and prints its result as JSON
+RUN_FUNCTION = (
+    "const fs = require('fs');"
+    "globalThis.document = {getElementById: () => null};"
+    "require('vm').runInThisContext(fs.readFileSync(process.argv[1], 'utf8'));"
+    "const args = JSON.parse(fs.readFileSync(0, 'utf8'));"
+    "console.log(JSON.stringify(globalThis[process.argv[2]](...args)));")
+
+
+def run_function(name, *args):
+    """Run the top-level function name of sequence_workbench.js in Node.
+
+    args go to it as JSON (None as null); returns its result read back
+    from JSON. Used by the guard tests of the Range column below.
+    """
+    result = subprocess.run(
+        [NODE, '-e', RUN_FUNCTION, str(SEQUENCE_WORKBENCH_JS), name],
+        input=json.dumps(list(args)), capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
+    return json.loads(result.stdout)
+
+
+@pytest.mark.skipif(NODE is None, reason='the script runs in Node.js')
+def test_range_of_unknown_page_counts():
+    """The first unknown page count shows '? pages', the rows after it none.
+
+    The sequences after a missing count cannot be placed on a page, so
+    their Range cell shows a dash, as calculate() did before the Range
+    logic moved into pageRanges.
+    """
+    assert run_function('pageRanges', [1, None, 2, 1], False, 4) == [
+        '1', '? pages', '\u2014', '\u2014']
+
+
+@pytest.mark.skipif(NODE is None, reason='the script runs in Node.js')
+def test_range_rounds_page_counts_to_thousandths():
+    """Page counts are rounded to thousandths, as the page totals are.
+
+    1.001 pages is 1001 thousandths: the sequence ends on page 2 and the
+    next one of 0.999 pages starts and ends there.
+    """
+    assert run_function('pageRanges', [1.001, 0.999], False, 2) == [
+        '1\u20132', '2']
+
+
+@pytest.mark.skipif(NODE is None, reason='the script runs in Node.js')
+def test_range_of_a_count_under_a_thousandth():
+    """A count that rounds to 0 thousandths still shows the page it is on.
+
+    The range never ends before it starts: 0.0004 pages after one page
+    shows "2", and so does the page that follows it.
+    """
+    assert run_function('pageRanges', [1, 0.0004, 1], False, 2) == [
+        '1', '2', '2']
+
+
+@pytest.mark.skipif(NODE is None, reason='the script runs in Node.js')
+@pytest.mark.parametrize('pages, count', [
+    ('', None), ('0', None), ('-1', None), ('abc', None), (None, None),
+    ('0.33', 0.33), (2, 2),
+])
+def test_page_count_of_a_row(pages, count):
+    """A page count that is missing or not a positive number is unknown.
+
+    pageCount gives null for it, so the Range column and the totals show
+    it as unknown; a positive number is kept as it is.
+    """
+    assert run_function('pageCount', {'pages': pages}) == count
+
+
+@pytest.mark.skipif(NODE is None, reason='the script runs in Node.js')
+@pytest.mark.parametrize('rows, cover, declared, shown', [
+    ([{'pages': 1}, {'pages': 1, 'deleted': True}, {'pages': 1}], None, 3,
+     ['1', '2']),
+    ([{'pages': 2}, {'pages': 1}], 0, None,
+     ['[1, last] \u00b7 wraparound', '2']),
+    ([{'pages': 2}, {'pages': 1}], 0, 23.5,
+     ['[1, 24] \u00b7 wraparound', '2']),
+    ([{'pages': 1}, {'pages': 1}], 0, 2, ['1', '2']),
+    ([{'pages': 2}, {'pages': 1}], None, 3, ['1\u20132', '3']),
+])
+def test_sequence_ranges_of_an_issue(rows, cover, declared, shown):
+    """The Range column of an issue as calculate() shows it.
+
+    Rows marked to delete take no page and get no range; a cover of two
+    pages shows the wraparound range up to the issue page count, rounded
+    up, or "last" when it is not declared; a cover of one page and a
+    first sequence of two pages that is not a cover are ranged like the
+    other rows. cover is the index of the cover row in rows, or None.
+    """
+    cover_row = None if cover is None else rows[cover]
+    assert run_function('sequenceRanges', rows, cover_row, declared) == shown
 
 
 DUPLICATE = '>Duplicate Sequence</button>'
