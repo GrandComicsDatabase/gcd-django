@@ -1147,10 +1147,7 @@ def series_by_name(request, series_name='', sort=ORDER_ALPHA,
     table_relations = ('publisher__country', 'publication_type',
                        'first_issue', 'last_issue')
     if settings.USE_ELASTICSEARCH and series_name:
-        # Do not add joins to the paginated SELECT: they can reorder rows
-        # that tie on the table's existing sort keys.
-        things = Series.objects.filter(id__in=_series_search_ids(series_name)) \
-                               .prefetch_related(*table_relations)
+        things = Series.objects.filter(id__in=_series_search_ids(series_name))
     else:
         things = Series.objects.exclude(deleted=True)
         if series_name:
@@ -1165,7 +1162,14 @@ def series_by_name(request, series_name='', sort=ORDER_ALPHA,
                                        .distinct()
             matching_ids = set(series_ids_by_name) | set(series_ids_by_issue)
             things = things.filter(pk__in=matching_ids)
+    # The series tables sort on a unique order, so neither way reorders
+    # rows. A page prefetches its 100 rows: a join would read every match
+    # before the LIMIT. A download reads every row, and a prefetch of
+    # thousands of issue ids makes MySQL scan gcd_issue, so it joins.
+    if request.GET.get('_export'):
         things = things.select_related(*table_relations)
+    else:
+        things = things.prefetch_related(*table_relations)
     return generic_by_name(request, series_name, None, sort, Series,
                            template=template, things=things,
                            table_inline=table_inline)
