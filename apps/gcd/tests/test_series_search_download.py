@@ -13,7 +13,8 @@ from django.db import connection
 from django.db.models import Count
 from django.test.utils import CaptureQueriesContext
 
-from apps.gcd.models import Issue, Publisher, Series
+from apps.gcd.models import (Issue, Publisher, Series,
+                             SeriesPublicationType)
 from apps.gcd.models.series import (CharacterSeriesTable,
                                     CreatorSeriesTable,
                                     TypedSeriesPublisherTable)
@@ -193,3 +194,100 @@ def test_es_series_page_reads_its_rows_without_joining_issues(
     shown = [row.record.pk for row in
              response.context['table'].paginated_rows]
     assert shown == expected
+
+
+def _series_in_countries(term, rows):
+    """
+    Make rows series that match term, each with its own publisher in its
+    own country and its own publication type, and with a first and a last
+    issue. Return the series ids as the search backend gives them, in an
+    order that is not the order of the table.
+    """
+    language, _ = Language.objects.get_or_create(
+        code='zz', defaults={'name': 'Count Language'})
+    ids = []
+    for i in range(rows):
+        country, _ = Country.objects.get_or_create(
+            code=f'q{i}', defaults={'name': f'Count Country {i}'})
+        publisher = Publisher.objects.create(
+            name=f'Count Publisher {i}', country=country, year_began=1991)
+        publication_type = SeriesPublicationType.objects.create(
+            name=f'Count Type {i}', notes='')
+        series = Series.objects.create(
+            name=f'{term} {i:02d}', sort_name=f'{term} {i:02d}',
+            country=country, language=language, year_began=1991,
+            publisher=publisher, publication_type=publication_type)
+        first = Issue.objects.create(series=series, number='1', sort_code=1,
+                                     publication_date='April 1991')
+        last = Issue.objects.create(series=series, number='2', sort_code=2,
+                                    publication_date='March 1992')
+        Series.objects.filter(pk=series.pk).update(
+            first_issue=first, last_issue=last, issue_count=2)
+        ids.append(str(series.pk))
+    return list(reversed(ids))
+
+
+def _related_queries(captured):
+    """
+    Return the queries that read a publisher, a country or a publication
+    type: the tables that the series search joins or prefetches.
+    """
+    tables = re.compile(r'\bfrom (gcd_publisher|stddata_country'
+                        r'|gcd_series_publication_type)\b')
+    return [query['sql'] for query in captured
+            if tables.search(query['sql'].lower().replace('`', '')
+                             .replace('"', ''))]
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('export', ['csv', 'json'])
+def test_es_series_download_reads_publishers_in_constant_queries(
+        client, settings, monkeypatch, export):
+    """
+    A download of the series search on the Elasticsearch path reads the
+    publishers, their countries and the publication types of the series
+    with the series, not with one query per row: a download of 3 series
+    and one of 8 series, each series with its own publisher, country and
+    publication type, read these tables in the same number of queries.
+    It passes on beta too: it guards the join of the download.
+    """
+    settings.USE_ELASTICSEARCH = True
+    client.force_login(get_user_model().objects.create_user(
+        'download_counter'))
+    related = {}
+    for rows, term in ((3, 'Small Count'), (8, 'Large Count')):
+        ids = _series_in_countries(term, rows)
+        monkeypatch.setattr(search, '_series_search_ids',
+                            lambda name, ids=ids: ids)
+        with CaptureQueriesContext(connection) as captured:
+            response = client.get(f'/series/name/{term}/sort/alpha/',
+                                  {'_export': export})
+        assert response.status_code == 200
+        assert response.content.decode().count('Count Publisher') == rows
+        related[rows] = _related_queries(captured)
+    assert len(related[8]) == len(related[3]), related[8]
+
+
+@pytest.mark.django_db
+def test_es_series_page_reads_its_rows_in_constant_queries(
+        client, settings, monkeypatch):
+    """
+    The series search page on the Elasticsearch path reads the
+    publishers, their countries, the publication types and the issues of
+    its rows in a fixed number of queries: a page of 3 series and a page
+    of 8 series, each series with its own publisher, country and
+    publication type, make the same number of queries. It passes on
+    beta too: it guards the prefetch of the page.
+    """
+    settings.USE_ELASTICSEARCH = True
+    counts = {}
+    for rows, term in ((3, 'Small Count'), (8, 'Large Count')):
+        ids = _series_in_countries(term, rows)
+        monkeypatch.setattr(search, '_series_search_ids',
+                            lambda name, ids=ids: ids)
+        with CaptureQueriesContext(connection) as captured:
+            response = client.get(f'/series/name/{term}/sort/alpha/')
+        assert response.status_code == 200
+        assert len(response.context['table'].paginated_rows) == rows
+        counts[rows] = [query['sql'] for query in captured]
+    assert len(counts[8]) == len(counts[3]), counts[8]
