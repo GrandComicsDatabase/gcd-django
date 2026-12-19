@@ -173,14 +173,14 @@ class Series(GcdData):
         publisher (load_numbering_issues over all the ids). The page
         series_numbering builds only the issues of the rows it shows.
         """
-        ids, bonds, shows_title = self.numbering_order()
-        return self.load_numbering_issues(ids, bonds)
+        ids, bonds, shows_title, series_ids = self.numbering_order()
+        return self.load_numbering_issues(ids, bonds, series_ids)
 
     def numbering_order(self):
         """
         The ids of the issues along the Series Bonds from this series, in
-        order, the bond of the first issue of each stretch, and whether
-        one of these issues shows a title.
+        order, the bond of the first issue of each stretch, whether one
+        of these issues shows a title, and the ids of their series.
 
         Used by the page series_numbering, which builds only the issues of
         the rows it shows, and by numbering_issues. The order needs only
@@ -211,6 +211,8 @@ class Series(GcdData):
         stretch reached by a bond to that bond, for the line before it on
         the page. An issue shows a title when its series has issue titles
         and its title is not empty: only then the page has a Title column.
+        The series ids let load_numbering_issues read all the issues by
+        their series.
         At most three queries for any length of the chain: all bonds of
         these types, the id, series and title flag of the issues of the
         series they lead to, and the bonds followed with what their
@@ -251,6 +253,7 @@ class Series(GcdData):
 
         numbering = []
         given = set()
+        series_ids = set()
         started = set()
         reached_by = {}
         branches = [(self.id, None, None)]
@@ -286,6 +289,7 @@ class Series(GcdData):
                     reached_by[bond[0]] = issue_id
                 given.add(issue_id)
                 numbering.append(issue_id)
+                series_ids.add(series_id)
             else:
                 branches.extend((out[3], out[5], out)
                                 for index, out in reversed(exits))
@@ -298,11 +302,11 @@ class Series(GcdData):
           'target__publisher', 'target__first_issue',
           'target_issue__series__publisher'):
             bonds[reached_by[bond.id]] = bond
-        return numbering, bonds, any(issue_id in titled
-                                     for issue_id in numbering)
+        shows_title = any(issue_id in titled for issue_id in numbering)
+        return numbering, bonds, shows_title, series_ids
 
     @staticmethod
-    def load_numbering_issues(ids, bonds):
+    def load_numbering_issues(ids, bonds, series_ids=None):
         """
         The issues of the ids, in the order of the ids, each with its
         series and publisher; the issue a bond leads to has it as
@@ -314,10 +318,22 @@ class Series(GcdData):
         number of ids: the issues, with only the fields the page shows,
         their series, and the publishers of these series. The order of
         the ids is the order of the rows, so the query does not sort.
+        With series_ids, the ids of the series of all these issues, the
+        issues are read by their series: with thousands of ids in one
+        list MySQL reads the whole issue table (1.5 s for the 4436
+        issues of one chain), while the index on the series reads only
+        the issues of these series. The page rows, at most 501, are read
+        by their ids.
         """
         shown = Issue.objects.order_by().only(
           'id', 'number', 'title', 'publication_date', 'series_id')
-        issues = shown.prefetch_related('series__publisher').in_bulk(ids)
+        if series_ids is None:
+            shown = shown.filter(id__in=ids)
+        else:
+            shown = shown.filter(series_id__in=series_ids, deleted=False,
+                                 variant_of=None)
+        issues = {issue.id: issue
+                  for issue in shown.prefetch_related('series__publisher')}
         rows = [issues[issue_id] for issue_id in ids]
         for issue in rows:
             if issue.id in bonds:

@@ -2588,12 +2588,14 @@ class _SeriesNumberingPageData(TableListData):
     500 of them: the paginator of the table reads a slice (the shown
     rows and one more), which loads only these issues, and so does an
     index; the export iterates over all rows, which loads all issues in
-    one query. The length is the number of ids, for the paginators.
+    one query, by their series. The length is the number of ids, for the
+    paginators.
     """
 
-    def __init__(self, ids, bonds):
+    def __init__(self, ids, bonds, series_ids):
         super().__init__(ids)
         self.bonds = bonds
+        self.series_ids = series_ids
 
     def __getitem__(self, key):
         if isinstance(key, slice):
@@ -2602,7 +2604,8 @@ class _SeriesNumberingPageData(TableListData):
                                             self.bonds)[0]
 
     def __iter__(self):
-        return iter(Series.load_numbering_issues(self.data, self.bonds))
+        return iter(Series.load_numbering_issues(self.data, self.bonds,
+                                                 self.series_ids))
 
 
 def series_numbering(request, series_id):
@@ -2615,10 +2618,10 @@ def series_numbering(request, series_id):
     queryset, so the page offers no raw export.
     """
     series = get_gcd_object(Series, series_id)
-    ids, bonds, shows_title = series.numbering_order()
+    ids, bonds, shows_title, series_ids = series.numbering_order()
     exclude = [] if shows_title else ['title']
     table = SeriesNumberingIssueTable(
-      _SeriesNumberingPageData(ids, bonds),
+      _SeriesNumberingPageData(ids, bonds, series_ids),
       template_name='gcd/bits/tw_series_numbering_table.html',
       exclude=exclude)
     table.no_raw_export = True

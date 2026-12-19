@@ -581,3 +581,36 @@ def test_export_does_not_list_every_issue_id(client, make_series):
     assert response.status_code == 200
     assert len(response.content.decode().splitlines()) == 31
     assert listed and max(listed) <= 11
+
+
+def test_export_builds_no_variant_and_no_deleted_issue(client, make_series):
+    """
+    The export reads the issues of the series of the numbering, but it
+    does not build their variants or deleted issues, which it does not
+    show: a series can have hundreds of variants.
+    """
+    first = make_series('A', ['1'])
+    second = make_series('B', ['1', '2', '3'])
+    _bond(first, second, PUBLISHER, target_issue='2')
+    variant = Issue.objects.create(number='2', series=second, sort_code=10,
+                                   variant_of=_issue(second, '2'),
+                                   variant_name='Variant')
+    deleted = _issue(second, '3')
+    Issue.objects.filter(id=deleted.id).update(deleted=True)
+    client.force_login(User.objects.create_user('numbering_exporter'))
+    url = reverse('series_numbering', kwargs={'series_id': first.id})
+    built = []
+
+    def record(sender, instance, **kwargs):
+        built.append(instance.id)
+
+    post_init.connect(record, sender=Issue)
+    try:
+        response = client.get(url, {'_export': 'csv'})
+    finally:
+        post_init.disconnect(record, sender=Issue)
+
+    assert response.status_code == 200
+    assert len(response.content.decode().splitlines()) == 3
+    assert variant.id not in built
+    assert deleted.id not in built
