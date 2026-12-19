@@ -296,6 +296,24 @@ def test_issue_reprint_link_marks_the_issue(history, other_issue,
 
 
 @pytest.mark.parametrize('prefetched', [False, True])
+def test_issue_reprint_link_as_the_target_marks_the_issue(history,
+                                                          other_issue,
+                                                          prefetched):
+    """
+    A reprint revision that links the issue itself as the target, from a
+    sequence of another issue, marks the issue as changed, and not its
+    sequences, as the check on beta does with the target reprint revisions
+    of the issue.
+    """
+    issue = history[0]
+    other, other_story = other_issue
+    change = _reprint_change(history, origin=other_story, origin_issue=other,
+                             target_issue=issue)
+    assert _marked(change, issue, prefetched) == (
+      True, [False, False, False])
+
+
+@pytest.mark.parametrize('prefetched', [False, True])
 def test_moved_reprint_link_marks_the_issue_it_left(history, other_issue,
                                                     prefetched):
     """
@@ -467,6 +485,28 @@ def _reprint_rows_read(change, issue):
     return counts
 
 
+def _add_other_links(change, history, other_issue, count):
+    """
+    Add to the change count reprint revisions between the other issue and
+    a third issue, each of an existing reprint link and following an
+    earlier reprint revision.
+    """
+    issue, _, indexer, approver = history
+    other, other_story = other_issue
+    third, _ = Issue.objects.get_or_create(
+        series=issue.series, number='3', sort_code=3,
+        defaults={'key_date': '1950-03-00'})
+    for _ in range(count):
+        ReprintRevision.objects.create(
+          changeset=change,
+          reprint=Reprint.objects.create(
+            origin=other_story, origin_issue=other, target_issue=third),
+          previous_revision=ReprintRevision.objects.create(
+            changeset=_approved_change(indexer, approver),
+            origin=other_story, origin_issue=other, target_issue=third),
+          origin=other_story, origin_issue=other, target_issue=third)
+
+
 def test_reprint_check_reads_only_the_links_of_the_revision(history,
                                                             other_issue):
     """
@@ -476,22 +516,37 @@ def test_reprint_check_reads_only_the_links_of_the_revision(history,
     same rows for each revision after 6 reprint revisions between other
     issues come to the change.
     """
-    issue, stories, indexer, approver = history
+    issue, stories, _, _ = history
     other, other_story = other_issue
-    third = Issue.objects.create(
-        series=issue.series, number='3', sort_code=3, key_date='1950-03-00')
     change = _reprint_change(history, origin=stories[1], origin_issue=issue,
                              target=other_story, target_issue=other)
     own = _reprint_rows_read(change, issue)
-    for _ in range(6):
-        ReprintRevision.objects.create(
-          changeset=change,
-          reprint=Reprint.objects.create(
-            origin=other_story, origin_issue=other, target_issue=third),
-          previous_revision=ReprintRevision.objects.create(
-            changeset=_approved_change(indexer, approver),
-            origin=other_story, origin_issue=other, target_issue=third),
-          origin=other_story, origin_issue=other, target_issue=third)
+    _add_other_links(change, history, other_issue, 6)
+    assert _reprint_rows_read(change, issue) == own
+
+
+def test_reprint_check_of_an_added_sequence_reads_only_its_links(
+        history, other_issue):
+    """
+    Outside the change history page, has_reprint_revisions of a sequence
+    added in the change reads only the reprint revisions that link its
+    revision: a change with one reprint revision from the added sequence
+    reads the same rows for each revision after 6 reprint revisions
+    between other issues come to the change. CodeRabbit asked for this on
+    the pull request (discussion_r4985213337).
+    """
+    issue, stories, _, _ = history
+    other, other_story = other_issue
+    change = _reprint_change(history, origin_issue=issue, target=other_story,
+                             target_issue=other)
+    added = StoryRevision.clone(stories[0], change)
+    added.story = None
+    added.sequence_number = SEQUENCES
+    added.save()
+    ReprintRevision.objects.filter(changeset=change).update(
+      origin_revision=added)
+    own = _reprint_rows_read(change, issue)
+    _add_other_links(change, history, other_issue, 6)
     assert _reprint_rows_read(change, issue) == own
 
 
