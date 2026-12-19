@@ -1,7 +1,8 @@
+import re
+from collections import defaultdict
 from html import unescape
 
-from django.shortcuts import get_object_or_404
-from django.http import Http404
+from django.db.models import Prefetch
 
 # Initialize the package before its submodules to avoid circular imports when
 # Django's autoreloader and system checks load Markdown concurrently.
@@ -10,6 +11,7 @@ from markdown.extensions import Extension
 from markdown.treeprocessors import Treeprocessor
 from markdown.inlinepatterns import InlineProcessor
 from markdown.postprocessors import Postprocessor
+from markdown.preprocessors import Preprocessor
 from xml.etree.ElementTree import Element
 
 import nh3
@@ -67,8 +69,95 @@ class SafeHTMLPostprocessor(Postprocessor):
         return HTML_CLEANER.clean(text)
 
 
-GCD_REFERENCE_RE = r'\[gcd_link_([^\]]+)\]\((\d+)\)'
-GCD_REFERENCE_LINK_NAME_RE = r'\[gcd_link_name_([^\]]+)\]\((\d+)\)\{([^\}]+)\}'
+# The link type holds no "[": the search from an unclosed "[gcd_link_"
+# stops at the next "[".
+GCD_REFERENCE_RE = r'\[gcd_link_([^\]\[]+)\]\((\d+)\)'
+GCD_REFERENCE_LINK_NAME_RE = (r'\[gcd_link_name_([^\]\[]+)\]\((\d+)\)'
+                              r'\{([^\}]+)\}')
+# The start of both link forms, with the type and the id.
+# GCDReferencePreprocessor searches the whole text for this start only,
+# never for the {text} of a named link: a start holds no second "[", so
+# one start cannot hide the next one, and the text is searched in a time
+# that grows with its length, not with its square.
+GCD_REFERENCE_START_RE = r'\[gcd_link_(?:name_)?([^\]\[]+)\]\((\d+)\)'
+
+# The link types that add the publication date to the issue name.
+GCD_REFERENCE_WITH_DATE = {'issue_with_date': 'issue',
+                           'story_with_date': 'story'}
+# The rows that the link text of a record reads besides the record, by
+# model name: an issue shows its series with the publisher, and
+# "[unnamed variant]" for a variant; a story the name of its issue; a
+# creator the year of birth; characters and groups their universe, a
+# universe its multiverse; brand groups and indicia publishers their
+# publisher. GCDReferencePreprocessor joins them to the records.
+GCD_REFERENCE_RELATED = {
+    'issue': ('series__publisher', 'variant_of'),
+    'story': ('issue__series__publisher', 'issue__variant_of'),
+    'series': ('publisher',),
+    'creator': ('birth_date',),
+    'character': ('universe',),
+    'group': ('universe',),
+    'universe': ('verse',),
+    'feature': ('language', 'feature_type'),
+    'storyarc': ('language',),
+    'brandgroup': ('parent',),
+    'indiciapublisher': ('parent',),
+}
+# Where the issue of a linked record keeps its publisher code numbers.
+GCD_REFERENCE_CODE_NUMBERS = {'issue': 'code_number',
+                              'story': 'issue__code_number'}
+
+
+def gcd_reference_model(ref_type):
+    """Return the model of a GCD link type, or None for an unknown type."""
+    from apps.oi.views import DISPLAY_CLASSES
+    return DISPLAY_CLASSES.get(GCD_REFERENCE_WITH_DATE.get(ref_type,
+                                                           ref_type))
+
+
+class GCDReferencePreprocessor(Preprocessor):
+    """Read the records of all the GCD links of a text at once.
+
+    GCDReferenceInlineProcessor shows each [gcd_link_<type>](id) and
+    [gcd_link_name_<type>](id){text} with the name of its record. Here the
+    whole text is searched for the start of each (GCD_REFERENCE_START_RE)
+    before Markdown splits it, and the records of each model are read in
+    one query with the rows their names need (GCD_REFERENCE_RELATED), plus
+    one for the publisher code numbers of issues; they are kept in
+    md.gcd_references by (model, id). A note thus costs the same few
+    queries with one link or with many.
+    """
+
+    def run(self, lines):
+        from apps.gcd.models import PublisherCodeNumber
+        text = '\n'.join(lines)
+        ids = defaultdict(set)
+        for match in re.finditer(GCD_REFERENCE_START_RE, text):
+            model = gcd_reference_model(match.group(1))
+            if model:
+                ids[model].add(int(match.group(2)))
+        self.md.gcd_references = {}
+        for model, model_ids in ids.items():
+            name = model._meta.model_name
+            records = model._default_manager.filter(id__in=model_ids)
+            # Only named rows: select_related() without names would join
+            # every non-null foreign key of the model.
+            if name in GCD_REFERENCE_RELATED:
+                records = records.select_related(
+                    *GCD_REFERENCE_RELATED[name])
+            if name in GCD_REFERENCE_CODE_NUMBERS:
+                # Issue._publisher_code_suffix reads this list instead of
+                # counting the code numbers of each issue.
+                records = records.prefetch_related(Prefetch(
+                    GCD_REFERENCE_CODE_NUMBERS[name],
+                    queryset=PublisherCodeNumber.objects.filter(
+                        number_type_id=1, deleted=False)
+                    .only('issue_id', 'number'),
+                    to_attr='_story_search_publisher_codes'))
+            for record in records:
+                self.md.gcd_references[model, record.id] = record
+        return lines
+
 
 # Match candidates only; Django handles URL/email validation and punctuation.
 URL_RE = (r'(?<![\w@])(?:https?://|www\.)[^\s<>\[\]{}*`]+|'
@@ -104,7 +193,12 @@ class URLExtension(Extension):
 
 
 class GCDReferenceInlineProcessor(InlineProcessor):
-    """Process [gcd_link_object](id) references and convert to links."""
+    """Process [gcd_link_object](id) references and convert to links.
+
+    The records come from md.gcd_references, which
+    GCDReferencePreprocessor fills for the whole text.
+    """
+
     def handleMatch(self, m, data):
         from apps.gcd.models import Issue, Story
         from apps.oi.views import DISPLAY_CLASSES
@@ -121,9 +215,8 @@ class GCDReferenceInlineProcessor(InlineProcessor):
         el = Element('a')
 
         if ref_type in ['issue', 'issue_with_date']:
-            try:
-                issue = get_object_or_404(Issue, id=ref_id)
-            except Http404:
+            issue = self.md.gcd_references.get((Issue, int(ref_id)))
+            if issue is None:
                 # If the issue is not found, return the text
                 if ref_type == 'issue_with_date':
                     ref_type = 'issue'
@@ -139,9 +232,8 @@ class GCDReferenceInlineProcessor(InlineProcessor):
                 # append the publication date to the text
                 el.text += f" ({issue.publication_date})"
         elif ref_type in ['story', 'story_with_date']:
-            try:
-                story = get_object_or_404(Story, id=ref_id)
-            except Http404:
+            story = self.md.gcd_references.get((Story, int(ref_id)))
+            if story is None:
                 # If the story is not found, return the text
                 if ref_type == 'story_with_date':
                     ref_type = 'story'
@@ -157,10 +249,9 @@ class GCDReferenceInlineProcessor(InlineProcessor):
                 # append the publication date to the text
                 el.text += f" ({story.issue.publication_date})"
         elif ref_type in DISPLAY_CLASSES:
-            try:
-                object = get_object_or_404(DISPLAY_CLASSES[ref_type],
-                                           id=ref_id)
-            except Http404:
+            object = self.md.gcd_references.get(
+                (DISPLAY_CLASSES[ref_type], int(ref_id)))
+            if object is None:
                 # If the object is not found, return the text
                 el.text = f"No corresponding GCD object found: {ref_type}" \
                           f" with id {ref_id}"
@@ -187,6 +278,8 @@ class GCDFieldExtension(Extension):
     """Add support for [gcd_link_object](id) references."""
 
     def extendMarkdown(self, md):
+        md.preprocessors.register(
+            GCDReferencePreprocessor(md), 'gcd_references', 25)
         md.inlinePatterns.register(
             GCDReferenceInlineProcessor(GCD_REFERENCE_RE, md),
             'object_and_id', 175)
@@ -196,6 +289,8 @@ class GCDFieldLinkNameExtension(Extension):
     """Add support for [gcd_link_name_object](id){link_name} references."""
 
     def extendMarkdown(self, md):
+        md.preprocessors.register(
+            GCDReferencePreprocessor(md), 'gcd_references', 25)
         md.inlinePatterns.register(
             GCDReferenceInlineProcessor(GCD_REFERENCE_LINK_NAME_RE, md),
             'object_and_name_and_id', 175)
