@@ -11,6 +11,7 @@ from django.db import connection
 from django.test import override_settings
 from django.test.utils import CaptureQueriesContext
 from django.urls import include, path, reverse
+from taggit.models import Tag
 
 from apps.gcd.models import Issue, Series
 from apps.gcd.models.issue import CodeNumberType, PublisherCodeNumber
@@ -105,6 +106,35 @@ def test_row_values_of_the_per_item_columns(client, collection):
     assert row['tags'] == (
         '<a href="/keyword/other%20tag%207/story/">other tag 7</a>, '
         '<a href="/keyword/Some%20Tag/story/">Some Tag</a>')
+
+
+def test_tags_with_names_equal_in_the_database_keep_one_order(client,
+                                                              collection):
+    """'b tag' and 'B tag', 'ete' with and without accents compare equal in
+    the collation of the database (the catalogue has 5175 groups of tag
+    names that differ only so): every row writes them as beta's export
+    did, by name and then the older tag first, whatever order the tags
+    were added to the item in. Source: rule D4 of the maintainer, orders
+    are unique, order_by(..., 'id') (#873 r4733182384)."""
+    low = Tag.objects.create(name='b tag', slug='b-tag-1')
+    high = Tag.objects.create(name='B tag', slug='b-tag-2')
+    accent = Tag.objects.create(name='\u00e9t\u00e9', slug='ete-1')
+    plain = Tag.objects.create(name='ete', slug='ete-2')
+    issue = Issue.objects.filter(variant_of__isnull=True).first()
+    for i in range(50):
+        item = CollectionItem.objects.create(issue=issue)
+        item.collections.add(collection)
+        added = [high, low, plain, accent] if i % 2 else \
+            [low, high, accent, plain]
+        for tag in added:
+            item.keywords.add(tag)
+    rows, _ = _export(client, collection)
+    tags = [dict(zip(rows[0], row))['tags'] for row in rows[1:]]
+    assert tags == 50 * [
+        '<a href="/keyword/b%20tag/story/">b tag</a>, '
+        '<a href="/keyword/B%20tag/story/">B tag</a>, '
+        '<a href="/keyword/%C3%A9t%C3%A9/story/">\u00e9t\u00e9</a>, '
+        '<a href="/keyword/ete/story/">ete</a>']
 
 
 def test_issue_without_a_single_code_or_title(client, collection):
