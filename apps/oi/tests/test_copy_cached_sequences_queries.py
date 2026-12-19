@@ -20,7 +20,7 @@ from django.utils import timezone
 from apps.gcd.models import (
     CREDIT_TYPES, STORY_TYPES, BiblioEntry, Creator, CreatorNameDetail,
     CreditType, FeatureLogo, FeatureNameDetail, Issue, Series, Story,
-    StoryType)
+    StoryCharacter, StoryCredit, StoryGroup, StoryType)
 from apps.gcd.models.character import Universe
 from apps.oi import states
 from apps.oi.models import (
@@ -58,12 +58,20 @@ class FormFields(HTMLParser):
     """
 
     def __init__(self, form_id, all_boxes=False, submit=None):
+        """
+        Read the form with the id form_id; all_boxes ticks every checkbox,
+        submit is the name of the submit input that _form sends.
+        """
         super().__init__()
         self.form_id, self.all_boxes = form_id, all_boxes
         self.submit = submit
         self.inside, self.action, self.fields = False, None, []
 
     def handle_starttag(self, tag, attrs):
+        """
+        Note the start of the form and its action; inside it, keep the
+        name and value of each input the browser would submit.
+        """
         attrs = dict(attrs)
         if tag == 'form':
             self.inside = attrs.get('id') == self.form_id
@@ -80,6 +88,7 @@ class FormFields(HTMLParser):
                 self.fields.append((attrs['name'], attrs.get('value', '')))
 
     def handle_endtag(self, tag):
+        """Stop keeping inputs at the end of a form."""
         if tag == 'form':
             self.inside = False
 
@@ -595,3 +604,77 @@ def test_copy_at_the_start_gives_the_moved_sequences_the_time(
     assert [(copy.sequence_number, copy.title) for copy in moved] == [
       (1, 'Existing 0'), (2, 'Existing 1')]
     assert [copy.modified > old for copy in moved] == [True, True]
+
+
+@pytest.mark.django_db
+def test_copy_leaves_out_the_story_arc_only_with_omit_story_details(
+      any_indexer, parts, any_added_story):
+    """
+    Of two sequences copied in one copy into an issue in their language,
+    the one whose options ask for omit_story_details has no story arc and
+    the other keeps the story arc of its source, as one copy per sequence
+    did: story_arc is one of the STORY_DETAIL_FIELDS.
+    """
+    target = _target(any_added_story.issue, any_indexer)
+    base = _elsewhere(any_added_story)
+    stories = [_source(base, parts, n=1)[0] for _ in range(2)]
+
+    copies = StoryRevision.copied_revisions(
+      stories, target.changeset, target,
+      {stories[1].id: {'omit_story_details': True}})
+
+    assert [list(copy.story_arc.all()) for copy in copies] == [
+      list(stories[0].story_arc.all()), []]
+    assert stories[1].story_arc.exists()
+
+
+@pytest.mark.django_db
+def test_copy_gives_each_about_comics_sequence_its_own_bibliography(
+      any_indexer, parts, any_added_story):
+    """
+    Two about comics sequences with different bibliographic entries,
+    copied in one copy, each give their copy the pages, abstract and DOI
+    of their own entry.
+    """
+    Series.objects.filter(id=any_added_story.issue.series_id).update(
+      has_about_comics=True)
+    target = _target(any_added_story.issue, any_indexer)
+    base = _elsewhere(any_added_story)
+    stories = [_source(base, parts, 'about comics', n=1)[0]
+               for _ in range(2)]
+    BiblioEntry.objects.filter(id=stories[1].id).update(
+      page_began=12, page_ended=19, abstract='Other abstract',
+      doi='10.1000/other')
+
+    copies = StoryRevision.copied_revisions(stories, target.changeset,
+                                            target)
+
+    assert [tuple(getattr(BiblioEntryRevision.objects.get(id=copy.id),
+                          field) for field in BIBLIO_FIELDS)
+            for copy in copies] == [
+      (3, 7, 'Some abstract', '10.1000/test'),
+      (12, 19, 'Other abstract', '10.1000/other')]
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('kind, model', [
+    ('credits', StoryCredit), ('characters', StoryCharacter),
+    ('groups', StoryGroup)], ids=['credit', 'character', 'group'])
+def test_copy_leaves_out_the_deleted_items_of_its_source(
+      kind, model, any_indexer, parts, any_added_story):
+    """
+    A sequence with two credits, characters and groups, one of the kind
+    deleted, gives its copy the items that are not deleted only, as one
+    copy per sequence did: deleted rows are filtered out.
+    """
+    target = _target(any_added_story.issue, any_indexer)
+    story, written = _sequence(_elsewhere(any_added_story), 2, parts)
+    last = model.objects.filter(story=story).latest('id')
+    model.objects.filter(id=last.id).update(deleted=True)
+    setattr(written, kind, getattr(written, kind)[:-1])
+
+    [copy] = StoryRevision.copied_revisions(
+      [story], target.changeset, target,
+      {story.id: {'copy_credit_info': True, 'copy_characters': True}})
+
+    _assert_copied(copy, target.changeset, written, SOURCED_BLANK)
