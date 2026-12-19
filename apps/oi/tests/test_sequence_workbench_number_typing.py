@@ -126,3 +126,25 @@ def test_ctrl_s_with_the_same_number_sends_no_save(
 
     assert result['rows'] == _numbered(ids), result['error']
     assert result['requests'] == []
+
+
+@pytest.mark.skipif(NODE is None, reason='the script runs in Node.js')
+def test_leaving_the_number_field_shows_the_new_number(
+        four_sequences):  # noqa: F811
+    """Leaving the number field moves the row and shows its new number.
+
+    The user types 1.5 in the field of the last row and leaves the
+    field: the row goes between 1 and 2 and its field shows 2, not the
+    1.5 that the user typed, as calculate() leaves the field that has
+    the focus.
+    """
+    changeset, issue, user, ids = four_sequences
+    page = _rendered_page(changeset, user)
+    steps = [
+        {'type': 'type', 'selector': _number_field(ids[3]), 'value': '1.5'},
+    ]
+
+    result = _run_page(page, steps, replies={})
+
+    assert result['rows'] == _numbered(ids[:2] + [ids[3]] + ids[2:3]), \
+        result['error']
