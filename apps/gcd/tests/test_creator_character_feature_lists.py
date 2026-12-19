@@ -227,6 +227,33 @@ def test_page_lists_rows_counts_and_language_choices(
 
 
 @pytest.mark.parametrize('kind, make_row, table', PAGES, ids=KINDS)
+@pytest.mark.parametrize('choose_language', [False, True])
+def test_count_is_the_rows_not_the_languages(
+        client, catalog, kind, make_row, table, choose_language):
+    """
+    With 7 rows in 2 languages the page says 7 rows, and 6 with the
+    first language chosen: the count is the number of listed rows, not
+    the number of languages, and each listed row is on the page.
+    """
+    _catalog_rows(catalog, make_row)
+    _more_rows(catalog, make_row, 5)
+    address = '/creator/%d/%s/' % (catalog['creator'].id, kind)
+    params = {'language': catalog['first'].id} if choose_language else {}
+    expected = {'Test Row Alpha'} | {'Test Row Extra %d' % row
+                                     for row in range(5)}
+    if not choose_language:
+        expected.add('Test Row Beta')
+
+    response = _get(client, address, params)[0]
+
+    assert len(expected) == (6 if choose_language else 7)
+    assert response.context['page'].paginator.count == len(expected)
+    rows = [row.record.name
+            for row in response.context['table'].paginated_rows]
+    assert sorted(rows) == sorted(expected)
+
+
+@pytest.mark.parametrize('kind, make_row, table', PAGES, ids=KINDS)
 def test_chosen_language_narrows_rows_count_and_choices(
         client, catalog, kind, make_row, table):
     """
