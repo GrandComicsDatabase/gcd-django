@@ -2882,13 +2882,11 @@ def keyword(request, keyword, model_name=''):
         object_type = 'series'
         plural_suffix = ''
     elif model_name == 'character':
-        objs = objs.select_related('language')
         table = CharacterTable(objs,
                                template_name=TW_SORT_TABLE_TEMPLATE,
                                order_by=('name'))
         object_type = 'character'
     elif model_name == 'group':
-        objs = objs.select_related('language')
         table = CharacterTable(objs,
                                template_name=TW_SORT_TABLE_TEMPLATE,
                                order_by=('name'), group=True)
@@ -3413,7 +3411,7 @@ def daily_changes(request, show_date=None, user=False):
     character_revisions = list(_get_daily_revisions(CharacterRevision, args,
                                                     'character', user=user))
     characters = Character.objects.filter(id__in=character_revisions)\
-                          .distinct().select_related('language',)
+                          .distinct()
     character_table = DailyChangesCharacterTable(
       characters, template_name=TW_SORT_TABLE_TEMPLATE, order_by=('name'))
     character_table.no_export = True
@@ -3424,8 +3422,7 @@ def daily_changes(request, show_date=None, user=False):
 
     group_revisions = list(_get_daily_revisions(GroupRevision, args,
                                                 'group', user=user))
-    groups = Group.objects.filter(id__in=group_revisions).distinct()\
-                          .select_related('language',)
+    groups = Group.objects.filter(id__in=group_revisions).distinct()
     group_table = DailyChangesCharacterTable(
       groups, template_name=TW_SORT_TABLE_TEMPLATE, order_by=('name'),
       group=True)

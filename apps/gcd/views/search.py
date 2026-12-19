@@ -270,7 +270,6 @@ def generic_by_name(request, name, q_obj, sort,
                 template_name='gcd/bits/tw_sortable_table.html',
                 order_by=(order_by))
         elif class_ == Character:
-            things = things.select_related('language')
             order_by = 'name'
             if (sort == ORDER_CHRONO):
                 order_by = 'year_first_published'
@@ -288,7 +287,6 @@ def generic_by_name(request, name, q_obj, sort,
                 template_name='gcd/bits/tw_sortable_table.html',
                 order_by=(order_by))
         elif class_ == Group:
-            things = things.select_related('language')
             order_by = 'name'
             if (sort == ORDER_CHRONO):
                 order_by = 'year_first_published'
