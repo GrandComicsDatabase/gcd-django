@@ -7,6 +7,7 @@ from unittest.mock import MagicMock
 import pytest
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
+from elasticsearch import RequestError, TransportError
 from haystack import connections
 
 from apps.gcd.models import Issue, Publisher, Series, SeriesPublicationType
@@ -68,6 +69,42 @@ def test_series_search_ids_reads_all_hits_in_one_request(monkeypatch, size):
     assert '"django_ct": ["gcd.series"]' in json.dumps(body)
     assert body['_source'] is False
     assert 'suggest' not in body
+
+
+class RefusingElasticsearch:
+    """
+    Refuses every search as Elasticsearch 7 refuses a bad request: with a
+    RequestError, a TransportError of status 400.
+    """
+
+    def search(self, body=None, index=None, **kwargs):
+        """Raises the error that Elasticsearch gives for a bad request."""
+        raise RequestError(400, 'search_phase_execution_exception',
+                           {'error': 'refused request'})
+
+
+@pytest.mark.parametrize('silently_fail', [True, False])
+def test_series_search_ids_of_a_refused_request(monkeypatch, caplog,
+                                                silently_fail):
+    """
+    A request that Elasticsearch refuses gives no ids and logs the error
+    when the backend has SILENTLY_FAIL, and raises the error when not, as
+    the search() of haystack does for the other searches of the site.
+    """
+    backend = connections['default'].get_backend()
+    monkeypatch.setattr(backend, 'conn', RefusingElasticsearch())
+    monkeypatch.setattr(backend, 'setup_complete', True)
+    monkeypatch.setattr(backend, 'silently_fail', silently_fail)
+    sqs = search.SearchQuerySet().filter(name=GcdNameQuery('Batman')) \
+                                 .models(Series)
+
+    if silently_fail:
+        assert search._search_ids(sqs) == []
+        assert "Failed to query Elasticsearch for the ids of" in caplog.text
+    else:
+        with pytest.raises(TransportError):
+            search._search_ids(sqs)
+        assert 'Failed to query Elasticsearch' not in caplog.text
 
 
 @pytest.mark.django_db
