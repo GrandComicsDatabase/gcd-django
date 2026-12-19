@@ -113,11 +113,10 @@ def test_indexed_status_keeps_other_columns(issues):
     variant.variant_of = issues[0]
     variant.is_indexed = 1
     variant.save()
-    early, early_variant = _read_early(issues[0]), _read_early(variant)
+    early = _read_early(issues[0])
+    _read_early(variant)
 
-    with mock.patch.object(Issue, 'active_variants',
-                           return_value=[early_variant]), \
-         mock.patch.object(Issue, 'active_stories') as stories, \
+    with mock.patch.object(Issue, 'active_stories') as stories, \
          mock.patch.object(Issue, 'has_reprints', return_value=False):
         stories.return_value.exclude.return_value.count.return_value = 0
         stories.return_value.filter.return_value.exists.return_value = False
