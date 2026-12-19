@@ -6565,7 +6565,7 @@ def show_issue_modal(request, issue_id):
     image_tag = get_image_tags_per_issue(issue=issue,
                                          zoom_level=ZOOM_MEDIUM,
                                          alt_text=alt_text)
-    cover_story, stories = issue.shown_stories()
+    cover_story, stories = issue.shown_stories(with_credits=False)
     not_shown_types = StoryType.objects.exclude(id__in=CORE_TYPES)\
                                .values_list('id', flat=True)
 
