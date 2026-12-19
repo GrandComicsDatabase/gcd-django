@@ -364,6 +364,47 @@ def test_submit_reads_sequence_links_together(
 
 
 @pytest.mark.django_db
+def test_submit_parent_reads_do_not_grow_with_edited_sequences(
+      client, rf, editor, things, any_added_issue):
+    """More changed sequences do not repeat issue, series or language reads."""
+    request = rf.post('/submit/', {'comments': ''})
+    request.user = editor
+    reads = []
+    for issue, n in ((any_added_issue, 2),
+                     (_another_issue(editor, any_added_issue), 5)):
+        added = _add(client, editor, issue, n, things)
+        changeset = _edit(client, editor, added)
+        changeset.storyrevisions.update(no_script=True, no_pencils=True,
+                                        no_inks=True, no_letters=True)
+        with CaptureQueriesContext(connection) as queries:
+            invalid = validate_changeset_revisions(changeset, request)
+        assert invalid == []
+        tables = _tables(queries)
+        reads.append([tables.count(table) for table in
+                      ('gcd_issue', 'gcd_series', 'stddata_language')])
+    assert reads[0] == reads[1]
+
+
+@pytest.mark.django_db
+def test_submit_checks_sequences_of_a_new_variant(
+      client, rf, editor, things, any_added_issue, story_add_values):
+    """Only the new variant's sequences have the cover-only restriction."""
+    changeset = _variant(client, editor, any_added_issue, things).changeset
+    variant_ids = set(changeset.storyrevisions.values_list('pk', flat=True))
+    base = changeset.storyrevisions.create(**story_add_values)
+    request = rf.post('/submit/', {'comments': ''})
+    request.user = editor
+
+    invalid = validate_changeset_revisions(changeset, request)
+
+    message = 'Sequence type not allowed for this issue or series.'
+    rejected = {rev.pk for rev, errors in invalid
+                if isinstance(rev, StoryRevision) and message in errors}
+    assert rejected == variant_ids
+    assert all(rev != base for rev, errors in invalid)
+
+
+@pytest.mark.django_db
 @pytest.mark.parametrize('field', STORY_LINKS)
 def test_submit_revalidates_link_only_changes(
       rf, any_indexer, any_edit_story_rev, things, field):

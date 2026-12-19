@@ -20,7 +20,7 @@ from django.core.cache import cache
 from django.core.exceptions import ObjectDoesNotExist
 from django.shortcuts import get_object_or_404, render, redirect
 from django.db import transaction, IntegrityError
-from django.db.models import Min, Max, Count, F, Q
+from django.db.models import Min, Max, Count, F, Prefetch, Q
 from django.db.models.fields import Field
 from django.utils.html import (mark_safe, conditional_escape as esc,
                                format_html, format_html_join)
@@ -359,9 +359,12 @@ def validate_changeset_revisions(changeset, request):
     """Return invalid changed issue/story revisions and their errors."""
     invalid = []
     revisions = list(changeset.issuerevisions.filter(deleted=False))
+    # Fetch each issue once rather than joining it to every sequence.
+    issues = Issue.objects.select_related('series__language')
     # Comparison and both forms read the same saved Story links.
     revisions.extend(changeset.storyrevisions.filter(deleted=False)
                      .prefetch_related(
+                       Prefetch('issue', queryset=issues),
                        *StoryRevision.credit_prefetches(),
                        *StoryRevision.many_to_many_prefetches()))
     page_count_sum = 0
