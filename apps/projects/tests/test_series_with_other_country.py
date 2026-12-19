@@ -283,3 +283,22 @@ def test_the_download_shows_the_indexed_issues_of_each_series(
              for row in _download_rows(response, 'csv')}
     assert cells[indexed.name].endswith('(1 indexed)'), cells
     assert cells[skeleton.name].endswith('(0 indexed)'), cells
+
+
+def test_the_list_does_not_count_the_covers_it_does_not_show(
+        db, client, django_user_model):
+    """
+    The list has no Covers column, so neither its page nor its download
+    reads the covers to count them.
+    """
+    _abroad(5)
+    # the ids of the list go into the cache, as on a visit of the page
+    _queries(client)
+    page, page_queries = _queries(client)
+    assert 'Series Abroad 4<' in page.content.decode()
+    client.force_login(django_user_model.objects.create_user(
+        'list_downloader'))
+    download, download_queries = _queries(client, {'_export': 'csv'})
+    assert len(_download_rows(download, 'csv')) == 5
+    for sql in page_queries + download_queries:
+        assert '`gcd_cover`' not in sql, sql
