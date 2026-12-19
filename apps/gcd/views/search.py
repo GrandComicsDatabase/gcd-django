@@ -1167,7 +1167,15 @@ def series_by_name(request, series_name='', sort=ORDER_ALPHA,
     # before the LIMIT. A download reads every row, and a prefetch of
     # thousands of issue ids makes MySQL scan gcd_issue, so it joins.
     if request.GET.get('_export'):
-        things = things.select_related(*table_relations)
+        # Of the first and the last issue, the download shows only the
+        # dates that Series.read_dated_ends and display_publication_dates
+        # read; the other columns, the long notes among them, stay unread.
+        kept = {'id', 'publication_date', 'key_date'}
+        things = things.select_related(*table_relations).defer(*[
+          prefix + field.name
+          for prefix in ('first_issue__', 'last_issue__')
+          for field in Issue._meta.concrete_fields
+          if field.name not in kept])
     else:
         things = things.prefetch_related(*table_relations)
     return generic_by_name(request, series_name, None, sort, Series,
