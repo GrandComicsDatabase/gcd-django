@@ -1,0 +1,128 @@
+"""The export of a My Comics collection reads the same number of queries
+for any number of items, and writes the same values as before."""
+import csv
+from decimal import Decimal
+from io import StringIO
+from runpy import run_path
+
+import pytest
+from django.core.management import call_command
+from django.db import connection
+from django.test import override_settings
+from django.test.utils import CaptureQueriesContext
+from django.urls import include, path, reverse
+
+from apps.gcd.models import Issue, Series
+from apps.gcd.models.issue import CodeNumberType, PublisherCodeNumber
+from apps.mycomics import urls as mycomics_urls
+from apps.mycomics.models import Collection, CollectionItem
+from apps.stddata.models import Currency, Date
+
+# apps.mycomics.urls has the export view only with MYCOMICS = True.
+with override_settings(MYCOMICS=True):
+    urlpatterns = run_path(mycomics_urls.__file__)['urlpatterns']
+urlpatterns += [path('', include('urls'))]
+
+
+@pytest.fixture
+def collection(client, db, settings):
+    """A collection of the seeded owner with every optional field used."""
+    settings.ROOT_URLCONF = __name__
+    call_command('seed_development_data', verbosity=0)
+    owner = Collection.objects.get(pk=1).collector
+    client.force_login(owner.user)
+    return Collection.objects.create(
+        collector=owner, name='Test Export', condition_used=True,
+        acquisition_date_used=True, sell_date_used=True,
+        location_used=True, purchase_location_used=True, own_used=True,
+        was_read_used=True, for_sale_used=True, signed_used=True,
+        price_paid_used=True, market_value_used=True,
+        sell_price_used=True)
+
+
+def _add_items(collection, first, count):
+    """Add count items, each with its own issue, publisher code, dates and
+    keywords, so that every per-item column of the export has a value."""
+    base = Issue.objects.filter(variant_of__isnull=True).first()
+    code_type, _ = CodeNumberType.objects.get_or_create(
+        id=1, defaults={'name': 'Publisher Code'})
+    currency = Currency.objects.first()
+    for i in range(first, first + count):
+        issue = Issue.objects.create(series=base.series, number=str(i),
+                                     sort_code=100 + i, variant_of=base,
+                                     title='Some Title %d' % i)
+        PublisherCodeNumber.objects.create(issue=issue,
+                                           number_type=code_type,
+                                           number='C-%d' % i)
+        item = CollectionItem.objects.create(
+            issue=issue, own=True,
+            acquisition_date=Date.objects.create(year='2020', month='03'),
+            sell_date=Date.objects.create(year='2024'),
+            price_paid=Decimal('3.99'), price_paid_currency=currency,
+            market_value=Decimal('5.00'), market_value_currency=currency,
+            sell_price=Decimal('6.00'), sell_price_currency=currency)
+        item.collections.add(collection)
+        item.keywords.add('Some Tag', 'other tag %d' % i)
+
+
+def _export(client, collection):
+    """The rows of the CSV export of the collection and its query count."""
+    url = reverse('export_collection',
+                  kwargs={'collection_id': collection.id})
+    with CaptureQueriesContext(connection) as queries:
+        response = client.get(url)
+        body = b''.join(response.streaming_content).decode('utf-8-sig')
+    return list(csv.reader(StringIO(body))), len(queries.captured_queries)
+
+
+def test_query_count_does_not_grow_with_the_items(client, collection):
+    """1, 5 and 50 items cost the same queries: few and constant in the
+    items (the speed rule of the site), not some per item."""
+    counts = {}
+    for size, added in [(1, 1), (5, 4), (50, 45)]:
+        _add_items(collection, size - added + 1, added)
+        rows, counts[size] = _export(client, collection)
+        assert len(rows) == size + 1
+    assert counts[5] == counts[1], counts
+    assert counts[50] == counts[1], counts
+
+
+def test_row_values_of_the_per_item_columns(client, collection):
+    """Issue, dates and tags are written as the export wrote them; the
+    tags as the links of the item page, sorted by name as the database
+    sorts them (lower case 'other' before 'Some')."""
+    base = Issue.objects.filter(variant_of__isnull=True).first()
+    Series.objects.filter(id=base.series_id).update(has_issue_title=True)
+    _add_items(collection, 7, 1)
+    issue = Issue.objects.get(number='7', variant_of=base)
+    PublisherCodeNumber.objects.create(
+        issue=issue, number_type_id=1, number='C-7-old', deleted=True)
+    rows, _ = _export(client, collection)
+    row = dict(zip(rows[0], rows[1]))
+    assert row['issue'] == '7 - Some Title 7 [unnamed variant] (C-7)'
+    assert row['acquisition date'] == '2020-03'
+    assert row['sell date'] == '2024'
+    assert row['tags'] == (
+        '<a href="/keyword/other%20tag%207/story/">other tag 7</a>, '
+        '<a href="/keyword/Some%20Tag/story/">Some Tag</a>')
+
+
+def test_issue_without_a_single_code_or_title(client, collection):
+    """Two active publisher codes give no code; no series title flag gives
+    no title; a singleton [nn] issue writes an empty issue column, and an
+    item without keywords an empty tags column."""
+    _add_items(collection, 8, 1)
+    issue = Issue.objects.get(number='8')
+    PublisherCodeNumber.objects.create(
+        issue=issue, number_type_id=1, number='C-8-second')
+    single = Series.objects.create(
+        name='Test Singleton', sort_name='Test Singleton',
+        publisher=issue.series.publisher, country=issue.series.country,
+        language=issue.series.language, year_began=2020,
+        is_singleton=True, is_comics_publication=True)
+    alone = Issue.objects.create(series=single, number='[nn]', sort_code=1)
+    CollectionItem.objects.create(issue=alone).collections.add(collection)
+    rows, _ = _export(client, collection)
+    issues = {(r[0], r[3]): dict(zip(rows[0], r)) for r in rows[1:]}
+    assert (issue.series.name, '8 [unnamed variant]') in issues
+    assert issues[('Test Singleton', '')]['tags'] == ''
