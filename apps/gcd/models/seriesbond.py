@@ -5,6 +5,9 @@ from functools import total_ordering
 from .gcddata import GcdLink
 
 BOND_TRACKING = {1, 2, 3, 4, 5, 6, 7}
+# Bond types after which the numbering (or subnumbering) of the origin
+# goes on in the target: followed by Series.numbering_issues.
+NUMBERING_TRACKING = {1, 2, 3, 4, 5}
 SUBNUMBER_TRACKING = 4
 MERGE_TRACKING = {5, 6}
 REBOOT_TRACKING = {7}

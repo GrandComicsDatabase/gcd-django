@@ -25,6 +25,7 @@ from apps.gcd.models import Publisher, IndiciaPublisher, Brand, BrandGroup, \
                             GroupRelation, GroupMembership, Universe, \
                             INDEXED, SeriesBond, BOND_TRACKING, \
                             SUBNUMBER_TRACKING, MERGE_TRACKING, REBOOT_TRACKING
+from apps.gcd.models.seriesbond import SeriesRelativeBond
 from apps.gcd.views.covers import get_image_tag
 
 register = template.Library()
@@ -212,48 +213,69 @@ def show_series_tracking(series):
             break
 
     for srbond in srbonds:
-        if series == srbond.bond.target:
-            near_issue_preposition = "with"
-            far_issue_preposition = "from"
-            far_preposition = "from"
-        elif series == srbond.bond.origin:
-            near_issue_preposition = "after"
-            far_issue_preposition = "with"
-            far_preposition = "in"
-            if srbond.bond.bond_type.id in MERGE_TRACKING:
-                far_issue_preposition = "into"
-                far_preposition = "into"
-        else:
+        if series not in (srbond.bond.target, srbond.bond.origin):
             # Wait, why are we here?  Should we assert on this?
             continue
-
-        if srbond.bond.bond_type.id == SUBNUMBER_TRACKING:
-            tracking_line += '<li> subnumbering continues '
-        elif srbond.bond.bond_type.id in MERGE_TRACKING:
-            tracking_line += '<li> merges '
-        elif srbond.bond.bond_type.id in REBOOT_TRACKING:
-            tracking_line += '<li> reboots '
-        else:
-            tracking_line += '<li> numbering continues '
-        if (srbond.near_issue != srbond.near_issue_default):
-            tracking_line += '%s %s ' % (
-                near_issue_preposition, srbond.near_issue.display_number)
-        if srbond.has_explicit_far_issue:
-            tracking_line += '%s %s' % (
-                far_issue_preposition, srbond.far_issue.full_name_with_link())
-        else:
-            tracking_line += '%s %s' % (
-                far_preposition, srbond.far_series.full_name_with_link())
-
-        if srbond.bond.notes:
-            tracking_line += (
-                '<dl class="bond_notes"><dt>Note:</dt><dd>%s</dd></dl>' %
-                esc(srbond.bond.notes))
-        elif has_interior_notes:
+        tracking_line += '<li> ' + _series_bond_line(series, srbond)
+        if not srbond.bond.notes and has_interior_notes:
             # Put in a blank dl to make the spacing uniform.
             tracking_line += '<dl></dl>'
 
     return mark_safe(tracking_line)
+
+
+def _series_bond_line(series, srbond):
+    """
+    The line of one Series Bond as the Tracking box of the series shows
+    it, with the bond notes. Used by show_series_tracking and, from the
+    origin series, by show_series_bond on the page of the numbering.
+    """
+    if series == srbond.bond.target:
+        near_issue_preposition = "with"
+        far_issue_preposition = "from"
+        far_preposition = "from"
+    else:
+        near_issue_preposition = "after"
+        far_issue_preposition = "with"
+        far_preposition = "in"
+        if srbond.bond.bond_type.id in MERGE_TRACKING:
+            far_issue_preposition = "into"
+            far_preposition = "into"
+
+    if srbond.bond.bond_type.id == SUBNUMBER_TRACKING:
+        tracking_line = 'subnumbering continues '
+    elif srbond.bond.bond_type.id in MERGE_TRACKING:
+        tracking_line = 'merges '
+    elif srbond.bond.bond_type.id in REBOOT_TRACKING:
+        tracking_line = 'reboots '
+    else:
+        tracking_line = 'numbering continues '
+    if (srbond.near_issue != srbond.near_issue_default):
+        tracking_line += '%s %s ' % (
+            near_issue_preposition, srbond.near_issue.display_number)
+    if srbond.has_explicit_far_issue:
+        tracking_line += '%s %s' % (
+            far_issue_preposition, srbond.far_issue.full_name_with_link())
+    else:
+        tracking_line += '%s %s' % (
+            far_preposition, srbond.far_series.full_name_with_link())
+
+    if srbond.bond.notes:
+        tracking_line += (
+            '<dl class="bond_notes"><dt>Note:</dt><dd>%s</dd></dl>' %
+            esc(srbond.bond.notes))
+    return tracking_line
+
+
+@register.filter
+def show_series_bond(bond):
+    """
+    The Tracking line of a Series Bond as its origin series shows it.
+    Used on the page of the numbering (series_numbering) before the
+    issues the bond leads to.
+    """
+    return mark_safe(_series_bond_line(
+        bond.origin, SeriesRelativeBond(bond.origin, bond)))
 
 
 @register.filter

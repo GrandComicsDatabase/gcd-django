@@ -91,6 +91,7 @@ from apps.gcd.models.issue import IssueTable, BrandGroupIssueTable, \
                                   IssuePublisherTable, PublisherIssueTable, \
                                   SeriesDetailsIssueTable, \
                                   SeriesIndexStatusTable, VCS_Codes, \
+                                  SeriesNumberingIssueTable, \
                                   IssueCoverTable, \
                                   IssueCoverPublisherTable, \
                                   PublisherIssueCoverTable, \
@@ -2575,6 +2576,31 @@ def series_details(request, series_id, by_date=False):
         'rating_present': rating_present,
         'bad_dates': len(bad_key_dates),
       })
+
+
+def series_numbering(request, series_id):
+    """
+    Lists the issues along the Series Bonds from a series, each issue
+    once, in the order Series.numbering_issues gives, with the Tracking
+    line of each bond before the issues it leads to. Linked from the
+    Tracking box of the series page when such a bond leaves the series.
+    The rows are a list, not a queryset, so the page offers no raw
+    export.
+    """
+    series = get_gcd_object(Series, series_id)
+    issues = series.numbering_issues()
+    exclude = []
+    if not any(issue.series.has_issue_title and issue.title
+               for issue in issues):
+        exclude.append('title')
+    table = SeriesNumberingIssueTable(
+      issues, template_name='gcd/bits/tw_series_numbering_table.html',
+      exclude=exclude)
+    table.no_raw_export = True
+    context = {'series': series}
+    template = 'gcd/details/tw_series_numbering.html'
+    return generic_sortable_list(request, issues, table, template, context,
+                                 500)
 
 
 def _annotate_creator_list(creators):
