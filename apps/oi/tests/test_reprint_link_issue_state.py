@@ -11,6 +11,8 @@ CountStats.init_stats), so a link alone never changes it.
 import pytest
 
 from django.contrib.auth.models import User
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
 
 from apps.gcd.models import (
     INDEXED, Issue, Reprint, SeriesPublicationType, Story, StoryType)
@@ -407,3 +409,61 @@ def test_non_comics_issue_past_some_data_keeps_counts(
 
     assert _status(issue) == INDEXED['partial']
     assert _issue_indexes(series) == before
+
+
+def test_deleted_link_takes_issue_out_of_count(storyless, any_indexer,
+                                               approver):
+    """
+    When the deletion of a link sets an issue from above "some data" to
+    skeleton, the "issue indexes" count loses 1, as after a sequence
+    change.  The test puts the stored status above "some data" by hand.
+    """
+    reprint = _existing_link(any_indexer, approver, storyless['origin'],
+                             storyless['target'])
+    Issue.objects.filter(id=storyless['target'].id).update(
+      is_indexed=INDEXED['partial'])
+    before = _issue_indexes(storyless['series'])
+    revision = _change_link(any_indexer, reprint)
+    revision.deleted = True
+    revision.save()
+
+    _approve(revision.changeset, approver)
+
+    assert _status(storyless['target']) == INDEXED['skeleton']
+    assert _issue_indexes(storyless['series']) == tuple(
+      count - 1 for count in before)
+
+
+def _status_queries(issue):
+    """
+    Put the stored status of the issue behind by hand, set it again and
+    return the number of queries that set_indexed_status ran.
+    """
+    Issue.objects.filter(id=issue.id).update(is_indexed=INDEXED['partial'])
+    issue = Issue.objects.get(id=issue.id)
+    with CaptureQueriesContext(connection) as queries:
+        issue.set_indexed_status()
+    return len(queries.captured_queries)
+
+
+def test_variants_follow_in_constant_queries(storyless, any_indexer,
+                                             approver):
+    """
+    The variants follow the status of their base issue with the same
+    number of queries for one variant and for three.
+    """
+    target = storyless['target']
+    one_variant = _status_queries(target)
+    for name in ('Second Variant', 'Third Variant'):
+        _approved(any_indexer, approver, IssueRevision, variant_of=target,
+                  variant_name=name, series=target.series,
+                  indicia_publisher=target.indicia_publisher)
+    variants = Issue.objects.filter(variant_of=target)
+    assert variants.count() == 3
+
+    three_variants = _status_queries(target)
+
+    assert three_variants == one_variant
+    assert _status(target) == INDEXED['skeleton']
+    assert list(variants.values_list('is_indexed', flat=True)) == [
+      INDEXED['skeleton']] * 3
