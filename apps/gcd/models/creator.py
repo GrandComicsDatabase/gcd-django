@@ -24,6 +24,7 @@ NAME_TYPES = {
     'house': 5,
     'studio': 8,
     'ghost': 12,
+    'common_alternative': 11,
     'joint': 13,
     'misspelled': 14,
 }
@@ -133,12 +134,32 @@ class CreatorNameDetail(GcdData):
     in_script = models.ForeignKey(Script, on_delete=models.CASCADE,
                                   default=Script.LATIN_PK)
 
+    @classmethod
+    def latin_names_prefetch(cls, creator_path):
+        """
+        Return the prefetch of the active Latin names of the creators at
+        creator_path (for example 'credits__creator__creator'), for the
+        querysets of displayed credits: Creator.latin_name reads them
+        from there, one query for all the credits of a page.
+        """
+        return Prefetch(
+          creator_path + '__creator_names',
+          queryset=cls.objects.filter(in_script_id=Script.LATIN_PK,
+                                      deleted=False).order_by(),
+          to_attr='latin_names')
+
     def display_credit(self, credit, url=True, compare=False, search=False,
-                       show_sources=False):
+                       show_sources=False, latin_name=True):
         """
         Return the credit with this name as HTML, or as text without url.
         The credit itself is not changed, as the same credit object can be
         shown more than once, for example in rows that share a sequence.
+        A non-Latin official name shown is followed by the Latin name of
+        the creator in brackets, "{native} [{Latin}]" (issue #1240),
+        unless latin_name is False: the text for API v1 and the issue
+        export passes it, as a re-imported "[...]" reads as "[as
+        pseudonym]" (wiki Credits) and the migration of text credits
+        takes it so.
         """
         co_name = ''
         as_name = ''
@@ -149,6 +170,7 @@ class CreatorNameDetail(GcdData):
             url = False
         if self.is_official_name:
             name = self.name
+            show_latin_name = self.in_script_id != Script.LATIN_PK
             if compare and self.creator.disambiguation:
                 name += ' [%s]' % self.creator.disambiguation
             if self.type and self.type_id == NAME_TYPES['house']:
@@ -163,6 +185,7 @@ class CreatorNameDetail(GcdData):
                     credit_name = 'joint name'
         else:
             name = self.creator.gcd_official_name
+            official_name_shown = True
             if compare and self.creator.disambiguation:
                 name += ' [%s]' % self.creator.disambiguation
             if (credit.is_credited and not credit.credited_as) \
@@ -192,6 +215,7 @@ class CreatorNameDetail(GcdData):
                     # show only the name as entered, not also official name
                     as_name = ""
                     name = self.name
+                    official_name_shown = False
                     if credit_name:
                         credit_name += ', house name'
                     else:
@@ -209,6 +233,19 @@ class CreatorNameDetail(GcdData):
                and self.creator_relation.filter(deleted=False).count():
                 co_name = self.creator_relation.filter(deleted=False).get()\
                               .to_creator
+            # a credit under a Latin name of the creator shows it as its
+            # "as" name, or without one it is in the script of the
+            # official name: no Latin name in brackets
+            show_latin_name = official_name_shown and (
+              self.in_script_id != Script.LATIN_PK or (
+                as_name and
+                getattr(as_name, 'creator_id', None) != self.creator_id))
+
+        if show_latin_name and latin_name and not compare:
+            # compare shows the disambiguation in brackets after the name
+            latin_name = self.creator.latin_name()
+            if latin_name:
+                name += ' [%s]' % latin_name.name
 
         if credit.uncertain:
             name += ' ?'
@@ -539,6 +576,32 @@ class Creator(GcdData):
         return self.creator_names.get(is_official_name=True)
 
     official_creator_detail = property(_official_creator_detail)
+
+    def latin_name(self):
+        """
+        Return the Latin name of a creator whose official name is not in
+        Latin script, which credits show in brackets after the official
+        name (CreatorNameDetail.display_credit), or None. It is the only
+        active Latin name; with more, the only one typed Common
+        Alternative Name, as the wiki page Creator_Names asks for the
+        Romanized name. Querysets of displayed credits prefetch the Latin
+        names as latin_names (CreatorNameDetail.latin_names_prefetch).
+        """
+        if hasattr(self, 'latin_names'):
+            names = self.latin_names
+        else:
+            names = list(self.active_names()
+                         .filter(in_script_id=Script.LATIN_PK).order_by())
+        # an official name in Latin script needs no other Latin name
+        if any(name.is_official_name for name in names):
+            return None
+        if len(names) == 1:
+            return names[0]
+        common_names = [name for name in names
+                        if name.type_id == NAME_TYPES['common_alternative']]
+        if len(common_names) == 1:
+            return common_names[0]
+        return None
 
     def active_art_influences(self):
         """

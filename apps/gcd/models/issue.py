@@ -301,7 +301,10 @@ class Issue(GcdData):
         else:
             cover = issue.active_stories()\
                          .filter(type=STORY_TYPES['cover'])\
-                         .prefetch_related('credits__creator__creator')
+                         .prefetch_related(
+                           'credits__creator__creator',
+                           CreatorNameDetail.latin_names_prefetch(
+                             'credits__creator__creator'))
         if cover:
             return cover[0]
         else:
@@ -320,7 +323,9 @@ class Issue(GcdData):
                                      'feature_name',
                                      'feature_logo__feature',
                                      'credits__creator__creator',
-                                     'credits__creator__type'))
+                                     'credits__creator__type',
+                                     CreatorNameDetail.latin_names_prefetch(
+                                       'credits__creator__creator')))
         cover_story = None
         if self.series.is_comics_publication or (
           self.series.has_about_comics is True and

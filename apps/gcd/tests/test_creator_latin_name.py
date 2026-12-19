@@ -1,0 +1,731 @@
+# -*- coding: utf-8 -*-
+"""
+Credits show the one Latin name of a creator after a non-Latin official
+name, as "{native} [{Latin}]" (issue #1240, policy consensus of
+2026-03-16: "Pencils: <native name> [<Latin name>]").
+
+The Latin name is the only active name in Latin script; with more than
+one, the only one typed Common Alternative Name (wiki Creator_Names: "we
+shall require a Romanized transcription of the name as a Common
+Alternative Name for all non-Latin names"); otherwise there is none.
+"""
+
+import csv
+import io
+import json
+import re
+
+import pytest
+from django.contrib.auth.models import Permission, User
+from django.db import connection
+from django.test import RequestFactory
+from django.test.utils import CaptureQueriesContext
+from django.urls import reverse
+from django_tables2.paginators import LazyPaginator
+from haystack.models import SearchResult
+
+from apps.gcd.models import (CreditType, Issue, IssueCredit, Publisher,
+                             Series, Story, StoryCredit, StoryType)
+from apps.gcd.models.cover import CoverIssueStoryTable
+from apps.gcd.models.creator import (Creator, CreatorNameDetail,
+                                     CreatorRelation, NameType,
+                                     RelationType)
+from apps.gcd.search_indexes import StoryIndex
+from apps.gcd.models.story import (STORY_TYPES, HaystackMatchedStoryTable,
+                                   MatchedSearchStoryTable)
+from apps.oi.import_export import ISSUE_EDITING, PENCILS
+from apps.stddata.models import Country, Date, Language, Script
+
+pytestmark = pytest.mark.django_db
+
+NATIVE = '漫画家'
+LATIN = 'Latin Name'
+COMMON_ALTERNATIVE = 11
+PEN_NAME = 7
+HOUSE_NAME = 5
+GHOST_NAME = 12
+
+
+def _latin():
+    """Return the Latin script, with the id the site gives it."""
+    return Script.objects.get_or_create(
+        id=Script.LATIN_PK,
+        defaults={'code': 'Latn', 'number': Script.LATIN_PK,
+                  'name': 'Latin'})[0]
+
+
+def _japanese():
+    """Return a non-Latin script for the native names."""
+    return Script.objects.get_or_create(
+        code='Jpan', defaults={'number': 413, 'name': 'Japanese'})[0]
+
+
+def _name_type(type_id):
+    """Return the name type with type_id, as the migrations load it."""
+    return NameType.objects.get_or_create(
+        id=type_id, defaults={'type': 'Test name type %d' % type_id})[0]
+
+
+def _creator(official=NATIVE, official_script=None, names=()):
+    """
+    Create a creator with its official name in official_script (Japanese
+    when not given) and the other names in names, each a tuple
+    (name, script, type id or None, deleted). Return the official name.
+    """
+    official_script = official_script or _japanese()
+    creator = Creator.objects.create(
+        gcd_official_name=official, sort_name=official,
+        birth_date=Date.objects.create(), death_date=Date.objects.create())
+    official_name = CreatorNameDetail.objects.create(
+        name=official, sort_name=official, creator=creator,
+        is_official_name=True, in_script=official_script)
+    for name, script, type_id, deleted in names:
+        CreatorNameDetail.objects.create(
+            name=name, sort_name=name, creator=creator, in_script=script,
+            type=_name_type(type_id) if type_id else None, deleted=deleted)
+    return official_name
+
+
+def _name(official_name, name):
+    """Return the name of the creator of official_name called name."""
+    return official_name.creator.creator_names.get(name=name)
+
+
+def _story():
+    """Create a comic story in an issue of a comics series."""
+    country = Country.objects.get_or_create(
+        code='zl', defaults={'name': 'Testland L'})[0]
+    language = Language.objects.get_or_create(
+        code='zl', defaults={'name': 'Testish L'})[0]
+    publisher = Publisher.objects.create(
+        name='Test Publisher', country=country, year_began=1990)
+    series = Series.objects.create(
+        name='Test Series', sort_name='Test Series', year_began=1990,
+        country=country, language=language, publisher=publisher,
+        is_comics_publication=True, has_gallery=False,
+        publication_dates='1990')
+    issue = Issue.objects.create(number='1', series=series, sort_code=0,
+                                 publication_date='1990',
+                                 key_date='1990-01-00')
+    story_type = StoryType.objects.get_or_create(
+        name='comic story', defaults={'sort_code': 19})[0]
+    return Story.objects.create(issue=issue, sequence_number=1,
+                                type=story_type, title='Test Story',
+                                page_count=1)
+
+
+def _credit(creator_name, story=None, **fields):
+    """Create a pencils credit of creator_name on story."""
+    credit_type = CreditType.objects.get_or_create(
+        id=2, defaults={'name': 'pencils', 'sort_code': 2})[0]
+    return StoryCredit.objects.create(
+        creator=creator_name, story=story or _story(),
+        credit_type=credit_type, **fields)
+
+
+def _text(creator_name, **options):
+    """Return the credit of creator_name as text, as the search index."""
+    credit = _credit(creator_name)
+    return str(creator_name.display_credit(credit, url=False, **options))
+
+
+def test_one_latin_name_follows_the_native_official_name():
+    """The policy's own form: "<native name> [<Latin name>]"."""
+    official = _creator(names=[(LATIN, _latin(), None, False)])
+
+    assert _text(official).startswith('%s [%s]' % (NATIVE, LATIN))
+
+
+@pytest.mark.parametrize('type_id', [PEN_NAME, COMMON_ALTERNATIVE, 10])
+def test_a_single_latin_name_counts_whatever_its_type(type_id):
+    """A single name in Latin script is the Latin name, of any type."""
+    official = _creator(names=[(LATIN, _latin(), type_id, False)])
+
+    assert _text(official).startswith('%s [%s]' % (NATIVE, LATIN))
+
+
+def test_the_bracket_is_inside_the_link_and_escaped():
+    """In HTML the Latin name is part of the link text, escaped."""
+    official = _creator(names=[('Latin & <Co>', _latin(), None, False)])
+    credit = _credit(official)
+
+    html = str(official.display_credit(credit, url=True))
+
+    link = '<a href="%s">%s [Latin &amp; &lt;Co&gt;]</a>' % (
+        official.creator.get_absolute_url(), NATIVE)
+    assert html.startswith(link)
+    assert '<Co>' not in html
+
+
+def test_of_two_latin_names_the_common_alternative_one_is_shown():
+    """With more Latin names the Romanized Common Alternative Name wins."""
+    official = _creator(names=[
+        ('Pen Example', _latin(), PEN_NAME, False),
+        (LATIN, _latin(), COMMON_ALTERNATIVE, False)])
+
+    text = _text(official)
+
+    assert text.startswith('%s [%s]' % (NATIVE, LATIN))
+    assert 'Pen Example' not in text
+
+
+@pytest.mark.parametrize('types', [(PEN_NAME, None),
+                                   (COMMON_ALTERNATIVE, COMMON_ALTERNATIVE)])
+def test_no_bracket_without_one_common_alternative_name(types):
+    """Two Latin names and none, or two, Common Alternative: no choice."""
+    official = _creator(names=[
+        ('First Example', _latin(), types[0], False),
+        ('Second Example', _latin(), types[1], False)])
+
+    assert _text(official) == NATIVE
+
+
+def test_a_deleted_latin_name_is_not_counted():
+    """One active and one deleted Latin name are one Latin name."""
+    official = _creator(names=[
+        ('Deleted Example', _latin(), PEN_NAME, True),
+        (LATIN, _latin(), PEN_NAME, False)])
+
+    text = _text(official)
+
+    assert text.startswith('%s [%s]' % (NATIVE, LATIN))
+    assert 'Deleted Example' not in text
+
+
+def test_a_deleted_name_alone_gives_no_bracket():
+    """A creator whose only Latin name is deleted has no Latin name."""
+    official = _creator(names=[(LATIN, _latin(), None, True)])
+
+    assert _text(official) == NATIVE
+
+
+def test_without_latin_name_the_credit_is_unchanged():
+    """A non-Latin official name with no Latin name stays as it is."""
+    official = _creator(names=[('別名', _japanese(), PEN_NAME, False)])
+
+    assert _text(official) == NATIVE
+
+
+def test_the_uncertain_mark_follows_the_bracket():
+    """An uncertain credit reads "native [Latin] ?"."""
+    official = _creator(names=[(LATIN, _latin(), None, False)])
+    credit = _credit(official, uncertain=True)
+
+    text = str(official.display_credit(credit, url=False))
+
+    assert text.startswith('%s [%s] ?' % (NATIVE, LATIN))
+
+
+def test_compare_shows_no_bracket():
+    """Compare uses brackets for the disambiguation: no Latin name there."""
+    official = _creator(names=[(LATIN, _latin(), None, False)])
+    official.creator.disambiguation = 'Test Disambiguation'
+    official.creator.save()
+    credit = _credit(official)
+
+    text = str(official.display_credit(credit, url=False, compare=True))
+
+    assert text.startswith('%s [Test Disambiguation]' % NATIVE)
+    assert LATIN not in text
+
+
+def test_search_lists_show_the_latin_name():
+    """The search result lists show the bracket too."""
+    official = _creator(names=[(LATIN, _latin(), None, False)])
+    credit = _credit(official)
+
+    text = str(official.display_credit(credit, search=True))
+
+    assert text.startswith('%s [%s]' % (NATIVE, LATIN))
+
+
+def test_the_bracket_shows_the_name_of_the_latin_name_not_its_sort_name():
+    """The bracket holds the Latin name as written, "Name Surname", and
+    not its sort form, "Surname, Name", which differs from it."""
+    official = _creator(names=[(LATIN, _latin(), None, False)])
+    CreatorNameDetail.objects.filter(name=LATIN).update(
+        sort_name='Name, Latin')
+
+    text = _text(official)
+
+    assert text.startswith('%s [%s]' % (NATIVE, LATIN))
+    assert 'Name, Latin' not in text
+
+
+def test_a_credit_under_the_latin_name_keeps_it_in_parentheses():
+    """Under its non-official Latin name the credit stays "native (Latin)":
+    the reader already sees a Latin name of the creator."""
+    official = _creator(names=[(LATIN, _latin(), PEN_NAME, False)])
+
+    text = _text(_name(official, LATIN))
+
+    assert text.startswith('%s (%s)' % (NATIVE, LATIN))
+    assert '[' not in text
+
+
+def test_a_credit_under_another_native_name_gets_the_bracket():
+    """A credited non-Latin pen name shows the official name, with the
+    Latin name, and "credited as" the pen name."""
+    official = _creator(names=[(LATIN, _latin(), None, False),
+                               ('別名', _japanese(), PEN_NAME, False)])
+    pen_name = _name(official, '別名')
+    credit = _credit(pen_name, is_credited=True)
+
+    text = str(pen_name.display_credit(credit, url=False))
+
+    assert text.startswith('%s [%s] (credited as 別名)' % (NATIVE, LATIN))
+
+
+def test_a_house_name_shown_as_entered_gets_no_bracket():
+    """A house name without a link to a creator shows the name as entered,
+    not the official name: no Latin name after it."""
+    official = _creator(names=[(LATIN, _latin(), None, False),
+                               ('屋号', _japanese(), HOUSE_NAME, False)])
+    house_name = _name(official, '屋号')
+
+    text = _text(house_name)
+
+    assert text.startswith('屋号')
+    assert LATIN not in text
+
+
+def test_a_latin_official_name_is_unchanged():
+    """A creator with a Latin official name shows it alone."""
+    official = _creator(official='Some Writer', official_script=_latin(),
+                        names=[('Other Example', _latin(),
+                                COMMON_ALTERNATIVE, False)])
+
+    assert _text(official) == 'Some Writer'
+
+
+def test_a_native_name_of_a_latin_official_creator_gets_no_bracket():
+    """A credit under a non-Latin name of a creator whose official name is
+    in Latin shows that official name alone: it is the Latin one."""
+    official = _creator(official='Some Writer', official_script=_latin(),
+                        names=[('別名', _japanese(), PEN_NAME, False)])
+    pen_name = _name(official, '別名')
+    credit = _credit(pen_name, is_credited=True)
+
+    text = str(pen_name.display_credit(credit, url=False))
+
+    assert text == 'Some Writer (credited as 別名)'
+
+
+def test_a_latin_ghost_name_for_another_creator_gets_the_bracket():
+    """A ghost credit shows the official name of the ghost, with its Latin
+    name, and the creator it was ghosted for."""
+    official = _creator(names=[
+        (LATIN, _latin(), COMMON_ALTERNATIVE, False),
+        ('Ghost Example', _latin(), GHOST_NAME, False)])
+    ghosted_for = _creator(official='Some Writer',
+                           official_script=_latin()).creator
+    relation = CreatorRelation.objects.create(
+        from_creator=official.creator, to_creator=ghosted_for,
+        relation_type=RelationType.objects.get_or_create(
+            type='Test ghost of', reverse_type='Test ghosted by')[0])
+    ghost_name = _name(official, 'Ghost Example')
+    relation.creator_name.add(ghost_name)
+
+    text = _text(ghost_name)
+
+    assert text.startswith('%s [%s] (ghosted for Some Writer as Ghost '
+                           'Example)' % (NATIVE, LATIN))
+
+
+def _issue_page(client, issue):
+    """Return the issue page and the number of its queries."""
+    with CaptureQueriesContext(connection) as queries:
+        response = client.get(reverse('show_issue', args=[issue.pk]))
+    assert response.status_code == 200
+    return response.content.decode(), len(queries)
+
+
+def test_the_issue_page_shows_the_latin_name(client):
+    """A sequence credit on the issue page reads "native [Latin]"."""
+    official = _creator(names=[(LATIN, _latin(), None, False)])
+    story = _story()
+    _credit(official, story=story)
+
+    content, _ = _issue_page(client, story.issue)
+
+    assert '%s [%s]</a>' % (NATIVE, LATIN) in content
+
+
+def test_the_issue_page_reads_the_latin_names_in_constant_queries(client):
+    """With 1 or 3 such credits the issue page runs as many queries: the
+    Latin names are not read one credit at a time."""
+    story = _story()
+    first = _creator(names=[(LATIN, _latin(), None, False)])
+    _credit(first, story=story)
+    _issue_page(client, story.issue)
+    content, one_credit = _issue_page(client, story.issue)
+    assert '%s [%s]</a>' % (NATIVE, LATIN) in content
+
+    for number in (2, 3):
+        other = _creator(official='%s%d' % (NATIVE, number),
+                         names=[('Latin Example %d' % number, _latin(),
+                                 None, False)])
+        _credit(other, story=story)
+    content, three_credits = _issue_page(client, story.issue)
+
+    shown = re.findall(r'%s\d? \[[^]]+\]</a>' % NATIVE, content)
+    assert sorted(shown) == [
+        '%s [%s]</a>' % (NATIVE, LATIN),
+        '%s2 [Latin Example 2]</a>' % NATIVE,
+        '%s3 [Latin Example 3]</a>' % NATIVE]
+    assert three_credits == one_credit
+
+
+def test_the_issue_page_skips_a_deleted_latin_name(client):
+    """The page reads only the active Latin names: a deleted one beside
+    the active one does not take it away."""
+    official = _creator(names=[('Deleted Example', _latin(), None, True),
+                               (LATIN, _latin(), None, False)])
+    story = _story()
+    _credit(official, story=story)
+
+    content, _ = _issue_page(client, story.issue)
+
+    assert '%s [%s]</a>' % (NATIVE, LATIN) in content
+
+
+def _three_credits(story):
+    """Add credits of three creators with a non-Latin official name and a
+    Latin name to story; return the texts the credits show."""
+    texts = []
+    for number in (1, 2, 3):
+        native = '%s%d' % (NATIVE, number)
+        latin = 'Latin Example %d' % number
+        _credit(_creator(official=native,
+                         names=[(latin, _latin(), None, False)]),
+                story=story)
+        texts.append('%s [%s]' % (native, latin))
+    return texts
+
+
+def _cover_story():
+    """Create a cover sequence in an issue of a comics series."""
+    story = _story()
+    story.type = StoryType.objects.get_or_create(
+        id=STORY_TYPES['cover'], defaults={'name': 'cover',
+                                           'sort_code': 6})[0]
+    story.sequence_number = 0
+    story.save()
+    return story
+
+
+def _shown_without_queries(story):
+    """Return the credits of the loaded story as texts, checking that
+    showing them reads nothing more from the database."""
+    with CaptureQueriesContext(connection) as queries:
+        texts = sorted(str(credit.creator.display_credit(credit, url=False))
+                       for credit in story.credits.all())
+    assert len(queries) == 0
+    return texts
+
+
+def test_the_sequence_modal_reads_the_latin_names_at_once(client):
+    """The sequence modal runs as many queries with 1 or 3 such credits."""
+    story = _story()
+    first = _creator(names=[(LATIN, _latin(), None, False)])
+    _credit(first, story=story)
+    url = reverse('show_story_modal', args=[story.pk])
+    client.get(url)
+    with CaptureQueriesContext(connection) as one_credit:
+        content = client.get(url).content.decode()
+    assert '%s [%s]</a>' % (NATIVE, LATIN) in content
+
+    for number in (2, 3):
+        _credit(_creator(official='%s%d' % (NATIVE, number),
+                         names=[('Latin Example %d' % number, _latin(),
+                                 None, False)]),
+                story=story)
+    with CaptureQueriesContext(connection) as three_credits:
+        content = client.get(url).content.decode()
+
+    assert '%s3 [Latin Example 3]</a>' % NATIVE in content
+    assert len(three_credits) == len(one_credit)
+
+
+def test_the_cover_sequence_of_an_issue_brings_the_latin_names():
+    """Issue.get_cover_sequence loads the Latin names with the credits."""
+    story = _cover_story()
+    expected = _three_credits(story)
+
+    cover = Issue.objects.get(pk=story.issue_id).get_cover_sequence()
+
+    assert _shown_without_queries(cover) == expected
+
+
+def test_the_cover_tables_bring_the_latin_names():
+    """The credits the cover tables load come with the Latin names."""
+    story = _cover_story()
+    expected = _three_credits(story)
+
+    [loaded] = Story.objects.filter(pk=story.pk).prefetch_related(
+        CoverIssueStoryTable._credits())
+
+    assert _shown_without_queries(loaded) == expected
+
+
+def test_the_matched_credits_of_a_search_bring_the_latin_names():
+    """The matched credits of a credit search show the Latin names with
+    no query per credit."""
+    story = _story()
+    expected = _three_credits(story)
+    table = HaystackMatchedStoryTable(
+        [SearchResult('gcd', 'story', str(story.pk), score=1)],
+        target='pencils')
+    table.paginate(paginator_class=LazyPaginator, per_page=2, page=1)
+    table.before_render(RequestFactory().get('/'))
+
+    with CaptureQueriesContext(connection) as queries:
+        [html] = [table.render_matched_search(row.record)
+                  for row in table.paginated_rows]
+
+    assert len(queries) == 0
+    for text in expected:
+        assert text + '</a>' in html
+
+
+def _editing_credit(creator_name, issue):
+    """Create an issue-level editing credit of creator_name on issue."""
+    credit_type = CreditType.objects.get_or_create(
+        id=6, defaults={'name': 'editing', 'sort_code': 6})[0]
+    return IssueCredit.objects.create(creator=creator_name, issue=issue,
+                                      credit_type=credit_type)
+
+
+def test_the_issue_page_reads_the_editors_latin_names_at_once(client):
+    """With 1 or 3 issue-level editing credits the issue page runs as many
+    queries, and each editor shows "native [Latin]"."""
+    issue = _story().issue
+    _editing_credit(_creator(names=[(LATIN, _latin(), None, False)]),
+                    issue)
+    _issue_page(client, issue)
+    content, one_credit = _issue_page(client, issue)
+    assert '%s [%s]</a>' % (NATIVE, LATIN) in content
+
+    for number in (2, 3):
+        other = _creator(official='%s%d' % (NATIVE, number),
+                         names=[('Latin Example %d' % number, _latin(),
+                                 None, False)])
+        _editing_credit(other, issue)
+    content, three_credits = _issue_page(client, issue)
+
+    for number in (2, 3):
+        assert '%s%d [Latin Example %d]</a>' % (NATIVE, number,
+                                                number) in content
+    assert three_credits == one_credit
+
+
+def test_the_matched_issue_editing_of_a_search_brings_the_latin_names():
+    """The issue-level editing credits an editing search matches show the
+    Latin names with no query per credit."""
+    story = _story()
+    expected = []
+    for number in (1, 2, 3):
+        native = '%s%d' % (NATIVE, number)
+        latin = 'Latin Example %d' % number
+        _editing_credit(_creator(official=native,
+                                 names=[(latin, _latin(), None, False)]),
+                        story.issue)
+        expected.append('%s [%s]' % (native, latin))
+    table = HaystackMatchedStoryTable(
+        [SearchResult('gcd', 'story', str(story.pk), score=1)],
+        target='editing_search:Latin Example')
+    table.paginate(paginator_class=LazyPaginator, per_page=2, page=1)
+    table.before_render(RequestFactory().get('/'))
+
+    with CaptureQueriesContext(connection) as queries:
+        [html] = [table.render_matched_search(row.record)
+                  for row in table.paginated_rows]
+
+    assert len(queries) == 0
+    assert 'Issue Editing' in html
+    for text in expected:
+        assert text + '</a>' in html
+
+
+TYPED_NAME = 10
+
+
+def _typed_editors(issue, first, last):
+    """
+    Add to issue the editing credits of the creators first to last, each
+    with a typed non-Latin official name and a Latin name, as many
+    editors are in the catalogue; return the texts the credits show.
+    """
+    texts = []
+    for number in range(first, last + 1):
+        native = '%s%d' % (NATIVE, number)
+        latin = 'Latin Example %d' % number
+        official = _creator(official=native,
+                            names=[(latin, _latin(), None, False)])
+        official.type = _name_type(TYPED_NAME)
+        official.save()
+        _editing_credit(official, issue)
+        texts.append('%s [%s]</a>' % (native, latin))
+    return texts
+
+
+def test_the_issue_page_reads_typed_editors_in_constant_queries(client):
+    """With 1, 5 or 50 editors whose official name has a type the issue
+    page runs as many queries, and each editor shows "native [Latin]"."""
+    issue = _story().issue
+    expected = _typed_editors(issue, 1, 1)
+    _issue_page(client, issue)
+    counts = []
+    for first, last in ((2, 5), (6, 50)):
+        content, number = _issue_page(client, issue)
+        counts.append(number)
+        expected += _typed_editors(issue, first, last)
+    content, number = _issue_page(client, issue)
+    counts.append(number)
+
+    for text in expected:
+        assert text in content
+    assert len(expected) == 50
+    assert counts[0] == counts[1] == counts[2]
+
+
+SEARCHED = 'Example Text'
+
+
+def _matched_rows(rows):
+    """
+    Create rows stories, each in its own issue, with a pencils credit and
+    an issue-level editing credit of creators with a typed non-Latin
+    official name and a Latin name, and SEARCHED in the text credits a
+    name search matches; return the stories and the texts each row shows.
+    """
+    stories = []
+    texts = {}
+    for number in range(rows):
+        story = _story()
+        story.pencils = SEARCHED
+        story.save()
+        story.issue.editing = SEARCHED
+        story.issue.save()
+        penciller = 'Latin Penciller %d' % number
+        editor = 'Latin Editor %d' % number
+        penciller_name = _creator(official='%sP%d' % (NATIVE, number),
+                                  names=[(penciller, _latin(), None, False)])
+        editor_name = _creator(official='%sE%d' % (NATIVE, number),
+                               names=[(editor, _latin(), None, False)])
+        for official in (penciller_name, editor_name):
+            official.type = _name_type(TYPED_NAME)
+            official.save()
+        _credit(penciller_name, story=story)
+        _editing_credit(editor_name, story.issue)
+        stories.append(story)
+        texts[story.pk] = ['%sP%d [%s]</a>' % (NATIVE, number, penciller),
+                           '%sE%d [%s]</a>' % (NATIVE, number, editor)]
+    return stories, texts
+
+
+def _matched_search_queries(target, stories):
+    """
+    Return the cells of the Matched Search column of the stories, as the
+    search by name without the search index shows them, and the number
+    of queries that loading the page of rows and its cells runs.
+    """
+    things = Story.objects.filter(pk__in=[story.pk for story in stories])\
+                          .select_related('issue__series', 'type')
+    table = MatchedSearchStoryTable(things, target=target)
+    table.paginate(per_page=100, page=1)
+    with CaptureQueriesContext(connection) as queries:
+        cells = {row.record.pk: table.render_matched_search(row.record)
+                 for row in table.paginated_rows}
+    return cells, len(queries)
+
+
+@pytest.mark.parametrize('target', ['any:' + SEARCHED, 'pencils'])
+def test_the_name_search_reads_the_credits_in_constant_queries(target):
+    """The Matched Search column of a search by name without the search
+    index runs as many queries with 1, 5 or 50 rows, and each row shows
+    "native [Latin]" for the credits it matches."""
+    counts = []
+    for rows in (1, 5, 50):
+        stories, texts = _matched_rows(rows)
+        cells, number = _matched_search_queries(target, stories)
+        counts.append(number)
+        for pk, (pencils, editing) in texts.items():
+            assert pencils in cells[pk]
+            if target.startswith('any:'):
+                assert editing in cells[pk]
+
+    assert counts[0] == counts[1] == counts[2]
+
+
+def _credits_to_give_out():
+    """
+    Create an issue with a credited pencils credit and an issue-level
+    editing credit of a creator with a non-Latin official name and a
+    Latin name; return the issue.
+    """
+    official = _creator(names=[(LATIN, _latin(), None, False)])
+    story = _story()
+    _credit(official, story=story, is_credited=True)
+    _editing_credit(official, story.issue)
+    return story.issue
+
+
+def _log_in(client, permission=None):
+    """Log a new user in, with the indexer permission given."""
+    user = User.objects.create_user('latin_name_tester')
+    if permission:
+        user.user_permissions.add(Permission.objects.get(
+          codename=permission, content_type__app_label='indexer'))
+    client.force_login(user)
+
+
+def test_the_api_gives_the_credits_as_stored(client):
+    """API v1 gives the names of the credits as stored, without the Latin
+    name in brackets: a reader of the data compares them with the name
+    records."""
+    issue = _credits_to_give_out()
+    _log_in(client)
+
+    response = client.get('/api/issue/%d/?format=json' % issue.pk)
+
+    assert response.status_code == 200
+    data = json.loads(response.content.decode())
+    assert data['editing'] == NATIVE
+    assert data['story_set'][0]['pencils'] == '%s (credited)' % NATIVE
+
+
+def _exported(client, issue, url_name):
+    """Return the issue line and the sequence line of the issue export."""
+    _log_in(client, permission='can_reserve')
+    response = client.get(reverse(url_name, kwargs={'issue_id': issue.pk}))
+    assert response.status_code == 200
+    content = response.content.decode()
+    if url_name == 'export_issue_csv':
+        return list(csv.reader(io.StringIO(content)))
+    return [line.split('\t') for line in content.split('\r\n') if line]
+
+
+@pytest.mark.parametrize('url_name', ['export_issue', 'export_issue_csv'])
+def test_the_issue_export_gives_the_credits_as_stored(client, url_name):
+    """The issue export (TSV and CSV) gives the names as stored: imported
+    again, a name in brackets would read as "[as pseudonym]" (wiki
+    Credits)."""
+    issue = _credits_to_give_out()
+
+    issue_line, sequence_line = _exported(client, issue, url_name)
+
+    assert issue_line[ISSUE_EDITING] == NATIVE
+    assert sequence_line[PENCILS] == '%s (credited)' % NATIVE
+
+
+def test_the_search_index_text_keeps_the_latin_name():
+    """The credit text of the search index keeps "native [Latin]", so a
+    search for the Latin name finds the sequence."""
+    official = _creator(names=[(LATIN, _latin(), None, False)])
+    story = _story()
+    _credit(official, story=story)
+
+    texts = StoryIndex()._prepare_credit(story, 'pencils')
+
+    assert texts == ['%s [%s]' % (NATIVE, LATIN)]
