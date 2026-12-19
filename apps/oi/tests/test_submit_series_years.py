@@ -219,3 +219,32 @@ def test_submit_asks_when_publisher_changes(client, indexer, any_country,
     _assert_asks(response, changeset)
     assert 'Year Began 1985 is before the first year 1990 of the ' \
         'publisher' in response.content.decode()
+
+
+@pytest.mark.django_db
+def test_series_move_asks_on_its_own_page(client, indexer, any_country,
+                                          series):
+    '''The move to a publisher whose years leave the series out asks on
+    the move page; its Confirm submits the change at once.'''
+    series.year_began = 1985
+    series.year_ended = 1988
+    series.is_current = False
+    series.save()
+    other = Publisher.objects.create(
+      name='Other Test Publisher', country=any_country, year_began=1990,
+      year_ended=2000)
+    changeset = _open_change(series, indexer)
+    client.force_login(indexer)
+
+    page = client.get(reverse(
+      'move_series', kwargs={'series_revision_id':
+                             changeset.seriesrevisions.get().id,
+                             'publisher_id': other.id})).content.decode()
+
+    assert 'Year Began 1985 is before the first year 1990 of the ' \
+        'publisher' in page
+    form = _confirm_form(page)
+    response = client.post(form['action'],
+                           {**form['hidden'],
+                            'confirm': form['submit']['confirm']})
+    _assert_submitted(response, changeset)
