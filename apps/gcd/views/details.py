@@ -6,6 +6,7 @@ import re
 from math import ceil
 from urllib.parse import urlencode, quote
 from datetime import date, datetime, time, timedelta
+from itertools import groupby
 from operator import attrgetter
 from random import randint, choice
 
@@ -27,7 +28,7 @@ from django.contrib.contenttypes.prefetch import GenericPrefetch
 from django.template.defaultfilters import pluralize
 from django.template.loader import render_to_string
 from django.views.decorators.clickjacking import xframe_options_sameorigin
-from django.utils.html import format_html
+from django.utils.html import format_html, format_html_join
 from django.utils.safestring import mark_safe
 from django.utils.translation.trans_real import parse_accept_lang_header
 
@@ -127,7 +128,8 @@ from apps.oi.models import IssueRevision, SeriesRevision, PublisherRevision, \
                            Changeset, SeriesBondRevision, CreatorRevision, \
                            FeatureRevision, CharacterRevision, GroupRevision, \
                            RevisionLock, CTYPES
-from apps.select.views import KeywordUsedFilter, filter_series, \
+from apps.select.views import KeywordUsedFilter, CreditTypeFilter, \
+                              filter_series, \
                               filter_issues, filter_covers, filter_sequences, \
                               FilterForLanguage, \
                               process_story_type_filter_from_request, \
@@ -2407,6 +2409,14 @@ def series_covers(request, series_id):
                                  context, 50)
 
 
+def _longest_comic_story():
+    """The id of the longest comic story of an issue, its main story."""
+    stories = Story.objects.filter(
+      issue_id=OuterRef('pk'), type_id=19, deleted=False).order_by(
+      '-page_count', 'sequence_number')
+    return Subquery(stories.values('pk')[:1])
+
+
 def series_overview(request, series_id):
     """
     Display the cover gallery for a series with core sequence info.
@@ -2415,13 +2425,7 @@ def series_overview(request, series_id):
     series = get_gcd_object(Series, series_id)
 
     issues = series.active_issues().filter(variant_of=None)\
-                   .annotate(longest_story_id=Subquery(Story.objects.filter(
-                                              issue_id=OuterRef('pk'),
-                                              type_id=19, deleted=False)
-                                              .values('pk')
-                                              .order_by('-page_count',
-                                                        'sequence_number')[:1])
-                             )
+                   .annotate(longest_story_id=_longest_comic_story())
 
     heading = 'with covers and longest comic story for series %s' % (series)
 
@@ -2714,6 +2718,95 @@ def series_creators(request, series_id, creator_names=False):
                                              resolve_name='series',
                                              object=series)
     return generic_sortable_list(request, creators, table, template, context)
+
+
+class SeriesRunsTable(tables.Table):
+    """Runs of a series: consecutive issues with the same creators."""
+    issues = tables.Column(verbose_name='Issues', orderable=False)
+    no_export = True
+
+    def __init__(self, *args, credit_name, **kwargs):
+        """Name the column of the creators after their credit type."""
+        creators = tables.Column(verbose_name=credit_name, empty_values=(),
+                                 orderable=False)
+        super().__init__(*args, extra_columns=[('creators', creators)],
+                         **kwargs)
+
+    def render_issues(self, value):
+        """Link the first and the last issue of the run."""
+        return format_html_join(' - ', '<a href="{}">{}</a>', (
+          (issue.get_absolute_url(), issue.display_number or issue.number)
+          for issue in dict.fromkeys((value[0], value[-1]))))
+
+    def render_creators(self, value):
+        """Link the creators of the run, or say why there are none."""
+        if value is None:
+            return 'no main story'
+        return format_html_join(', ', '<a href="{}">{}</a>', (
+          (urlresolvers.reverse('show_creator', args=[creator]), name)
+          for creator, name in value.items())) or 'no linked credit'
+
+
+def _creator_runs(issues, credits):
+    """Group consecutive issues by the creators of their main story."""
+    def creators(issue):
+        """The creators of the main story, None without a main story."""
+        if issue.longest_story_id is None:
+            return None
+        return credits.get(issue.longest_story_id, {})
+    return [{'creators': key, 'issues': list(run)}
+            for key, run in groupby(issues, key=creators)]
+
+
+def series_runs(request, series_id):
+    """
+    Display the runs of the creators of one credit type on the main story,
+    the longest comic story, of the issues of a series, 100 runs per page.
+    The credit type is chosen on the page, script by default, from the
+    five credit types of the series Creator List (CreditTypeFilter).
+    The runs are no database rows: a request for the raw database fields
+    (db_csv, db_json of generic_sortable_list) is not found.
+    """
+    if request.GET.get('_export') in ('db_csv', 'db_json'):
+        raise Http404
+    series = get_gcd_object(Series, series_id)
+    # only the fields of the link and the number of an issue
+    issues = list(series.active_issues().filter(variant_of=None)
+                  .order_by('sort_code')
+                  .only('number', 'title', 'volume', 'volume_not_printed',
+                        'display_volume_with_number', 'series_id')
+                  .annotate(longest_story_id=_longest_comic_story()))
+    filter = CreditTypeFilter(request.GET, queryset=StoryCredit.objects
+                              .filter(story_id__in=[issue.longest_story_id
+                                                    for issue in issues],
+                                      deleted=False))
+    # another value would show the credits of every type
+    if not filter.form.is_valid():
+        raise Http404
+    story_credits = filter.qs.order_by(
+      'creator__creator__sort_name', 'creator__creator_id').values_list(
+      'story_id', 'creator__creator_id', 'creator__creator__gcd_official_name')
+    credits = {}
+    for story, creator, name in story_credits:
+        credits.setdefault(story, {})[creator] = name
+    runs = _creator_runs(issues, credits)
+    credit_name = dict(filter.form.fields['credit_type'].choices)[
+      int(filter.form.cleaned_data['credit_type'])]
+    context = {
+        'item_name': 'run',
+        'plural_suffix': 's',
+        'heading': mark_safe('of the %s credits on the main stories of %s'
+                             % (credit_name.lower(),
+                                series.full_name_with_link(publisher=True))),
+        'result_disclaimer': 'A run is a sequence of issues with the same '
+                             'creators on the longest comic story; variants '
+                             'are left out.' + MIGRATE_DISCLAIMER,
+        'filter': filter,
+    }
+    table = SeriesRunsTable(runs, credit_name=credit_name,
+                            template_name=TW_SORT_TABLE_TEMPLATE)
+    return generic_sortable_list(request, runs, table,
+                                 'gcd/search/tw_list_sortable.html', context)
 
 
 def series_characters(request, series_id):

@@ -313,6 +313,8 @@ urlpatterns = [
     path('series/<int:series_id>/details/creator_names/',
       gcd_views.details.series_creators, {'creator_names': True},
       name='series_creator_names'),
+    path('series/<int:series_id>/details/creator_runs/',
+      gcd_views.details.series_runs, name='series_creator_runs'),
     path('series/<int:series_id>/characters/',
       gcd_views.details.series_characters, name='series_characters'),
     path('series/<int:series_id>/reprints_in_language/',
