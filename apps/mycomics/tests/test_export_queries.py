@@ -385,16 +385,26 @@ def _columns_read(queries, table):
                           ' '.join(q['sql'] for q in queries)))
 
 
+def _queries_from(queries, table):
+    """The captured queries whose main table (the first FROM) is the
+    table, so that each read of the export is checked on its own."""
+    return [q for q in queries
+            if q['sql'].split(' FROM ', 1)[-1].startswith('`%s`' % table)]
+
+
 def test_issues_and_series_read_only_the_columns_written(client,
                                                          collection):
-    """The export reads from the issue and series rows only the columns
-    that the file writes: the issue column (number, title, volume, the
-    volume flags, variant name and variant link, the series flags
-    is_singleton and has_issue_title), series name, year and publisher,
-    isbn and barcode. Not the long texts of the rows (issue notes and
-    editing, series notes and tracking notes) or other columns: the speed
-    rule of the site, no column the file does not need (the triage of
-    the queries of the open PRs, S968)."""
+    """Each read of the export takes from the issue and series rows only
+    the columns that it needs. The read of the issues for the issue
+    column takes number, title, volume, the volume flags, variant name
+    and variant link, and the series flags is_singleton and
+    has_issue_title. The read of the rows of the file takes series name,
+    year and publisher, isbn and barcode, and the sort columns that
+    order the rows (CollectionItem.Meta.ordering). No read takes the
+    long texts of the rows (issue notes and editing, series notes and
+    tracking notes) or a column of the other read: the speed rule of
+    the site, no column the file does not need (the triage of the
+    queries of the open PRs, S968)."""
     _add_items(collection, 1, 3)
     url = reverse('export_collection',
                   kwargs={'collection_id': collection.id})
@@ -402,13 +412,23 @@ def test_issues_and_series_read_only_the_columns_written(client,
         response = client.get(url)
         b''.join(response.streaming_content)
     captured = queries.captured_queries
-    assert _columns_read(captured, 'gcd_issue') <= {
+    issue_reads = _queries_from(captured, 'gcd_issue')
+    item_rows = _queries_from(captured, 'mycomics_collection_item')
+    others = [q for q in captured
+              if q not in issue_reads and q not in item_rows]
+    assert issue_reads and item_rows
+    assert _columns_read(issue_reads, 'gcd_issue') <= {
         'id', 'number', 'title', 'volume', 'volume_not_printed',
         'display_volume_with_number', 'variant_name', 'variant_of_id',
-        'series_id', 'isbn', 'barcode'}
-    assert _columns_read(captured, 'gcd_series') <= {
-        'id', 'name', 'year_began', 'publisher_id', 'is_singleton',
-        'has_issue_title'}
+        'series_id'}
+    assert _columns_read(issue_reads, 'gcd_series') <= {
+        'id', 'is_singleton', 'has_issue_title'}
+    assert _columns_read(item_rows, 'gcd_issue') <= {
+        'id', 'series_id', 'isbn', 'barcode', 'sort_code'}
+    assert _columns_read(item_rows, 'gcd_series') <= {
+        'id', 'name', 'year_began', 'publisher_id', 'sort_name'}
+    assert not _columns_read(others, 'gcd_issue') | \
+        _columns_read(others, 'gcd_series')
 
 
 def test_issue_column_of_variants_volumes_and_dual_numbers(client,
@@ -423,14 +443,15 @@ def test_issue_column_of_variants_volumes_and_dual_numbers(client,
     _add_items(collection, 1, 1)
     _, plain_count = _export(client, collection)
     base = Issue.objects.filter(variant_of__isnull=True).first()
-    for fields in [
+    for sort_code, fields in enumerate([
       dict(number='52', volume='2', display_volume_with_number=True),
       dict(number='53', volume='2', display_volume_with_number=True,
            volume_not_printed=True),
       dict(number='69 / 9'),
-      dict(number='70', variant_of=base, variant_name='Newsstand')]:
+      dict(number='70', variant_of=base, variant_name='Newsstand')],
+      start=500):
         issue = Issue.objects.create(series=base.series,
-                                     sort_code=500, **fields)
+                                     sort_code=sort_code, **fields)
         CollectionItem.objects.create(issue=issue).collections.add(
             collection)
     rows, count = _export(client, collection)
