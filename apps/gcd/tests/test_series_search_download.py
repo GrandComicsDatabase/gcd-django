@@ -134,3 +134,62 @@ def test_es_series_download_reads_issues_in_the_series_query(
     assert [(line[0], line[2]) for line in lines[1:]] == [
         (by_id[pk].name, by_id[pk].publisher.name) for pk in expected]
     assert all(line[-1] == 'April 1991 - March 1992' for line in lines[1:])
+
+
+@pytest.mark.django_db
+def test_es_series_page_reads_its_rows_without_joining_issues(
+        client, settings, monkeypatch):
+    """
+    Guards the cost of the series search page on the Elasticsearch path.
+    The paginated query of the series joins no gcd_issue: a join there
+    makes MySQL read and sort every match before the LIMIT (on the full
+    catalogue, "Batman" page +190 ms, " de " page +500 ms), so the page
+    prefetches the issues of its rows instead. The rows still come in
+    the unique order of the table. This test passes on beta too: it is
+    a guard of the page, not the red test of the fix.
+    """
+    settings.USE_ELASTICSEARCH = True
+    country, _ = Country.objects.get_or_create(
+        code='xa', defaults={'name': 'Page Country'})
+    language, _ = Language.objects.get_or_create(
+        code='zz', defaults={'name': 'Page Language'})
+    publishers = [Publisher.objects.create(
+        name=f'Test Publisher {letter}', country=country, year_began=1991)
+        for letter in 'AB']
+    term = 'Page Example'
+    rows = 12
+    # Pairs of series with the same name and year: only the id orders
+    # the two series of a pair.
+    Series.objects.bulk_create([
+        Series(name=f'{term} {i // 2:02d}', sort_name=f'{term} {i // 2:02d}',
+               country=country, language=language, year_began=1991,
+               publisher=publishers[i % 2])
+        for i in range(rows)])
+    all_series = list(Series.objects.filter(name__startswith=term))
+    for series in all_series:
+        first = Issue.objects.create(series=series, number='1', sort_code=1,
+                                     publication_date='April 1991')
+        Series.objects.filter(pk=series.pk).update(
+            first_issue=first, last_issue=first, issue_count=1)
+    expected = [series.pk for series in
+                sorted(all_series, key=lambda s: (s.sort_name, s.pk))]
+    ids = [str(pk) for pk in reversed(expected)]
+    monkeypatch.setattr(search, '_series_search_ids', lambda name: ids)
+
+    with CaptureQueriesContext(connection) as captured:
+        response = client.get('/series/name/Page%20Example/sort/alpha/')
+
+    assert response.status_code == 200
+    paginated = []
+    for query in captured:
+        sql = query['sql'].lower().replace('`', '').replace('"', '')
+        limit = re.search(r'\blimit\s+(\d+)', sql)
+        if re.search(r'\bfrom gcd_series\b', sql) and limit \
+                and int(limit.group(1)) > 1:
+            paginated.append(sql)
+            assert not re.search(r'\bjoin gcd_issue\b', sql), \
+                query['sql'][:300]
+    assert paginated, 'no paginated query of gcd_series'
+    shown = [row.record.pk for row in
+             response.context['table'].paginated_rows]
+    assert shown == expected
