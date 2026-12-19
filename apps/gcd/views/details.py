@@ -4134,7 +4134,9 @@ def story_arc(request, story_arc_id):
 
 
 def show_story_arc(request, story_arc, preview=False):
-
+    """
+    Display the page of a story arc, with its stories and its reprints.
+    """
     query = {'story__story_arc': story_arc,
              'story__deleted': False,
              'cover__isnull': False,
@@ -4151,7 +4153,11 @@ def show_story_arc(request, story_arc, preview=False):
         image_tag = ''
         selected_issue = None
 
-    stories, reprinted_stories = story_arc.stories()
+    # the name of a story shows its type and its feature names: read them
+    # with the two lists, not story by story
+    stories, reprinted_stories = [
+      arc_stories.select_related('type').prefetch_related('feature_name')
+      for arc_stories in story_arc.stories()]
 
     context = {'story_arc': story_arc,
                'error_subject': '%s' % story_arc,
