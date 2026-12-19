@@ -10,9 +10,13 @@ shall require a Romanized transcription of the name as a Common
 Alternative Name for all non-Latin names"); otherwise there is none.
 """
 
+import csv
+import io
+import json
 import re
 
 import pytest
+from django.contrib.auth.models import Permission, User
 from django.db import connection
 from django.test import RequestFactory
 from django.test.utils import CaptureQueriesContext
@@ -26,8 +30,10 @@ from apps.gcd.models.cover import CoverIssueStoryTable
 from apps.gcd.models.creator import (Creator, CreatorNameDetail,
                                      CreatorRelation, NameType,
                                      RelationType)
+from apps.gcd.search_indexes import StoryIndex
 from apps.gcd.models.story import (STORY_TYPES, HaystackMatchedStoryTable,
                                    MatchedSearchStoryTable)
+from apps.oi.import_export import ISSUE_EDITING, PENCILS
 from apps.stddata.models import Country, Date, Language, Script
 
 pytestmark = pytest.mark.django_db
@@ -637,3 +643,76 @@ def test_the_name_search_reads_the_credits_in_constant_queries(target):
                 assert editing in cells[pk]
 
     assert counts[0] == counts[1] == counts[2]
+
+
+def _credits_to_give_out():
+    """
+    Create an issue with a credited pencils credit and an issue-level
+    editing credit of a creator with a non-Latin official name and a
+    Latin name; return the issue.
+    """
+    official = _creator(names=[(LATIN, _latin(), None, False)])
+    story = _story()
+    _credit(official, story=story, is_credited=True)
+    _editing_credit(official, story.issue)
+    return story.issue
+
+
+def _log_in(client, permission=None):
+    """Log a new user in, with the indexer permission given."""
+    user = User.objects.create_user('latin_name_tester')
+    if permission:
+        user.user_permissions.add(Permission.objects.get(
+          codename=permission, content_type__app_label='indexer'))
+    client.force_login(user)
+
+
+def test_the_api_gives_the_credits_as_stored(client):
+    """API v1 gives the names of the credits as stored, without the Latin
+    name in brackets: a reader of the data compares them with the name
+    records."""
+    issue = _credits_to_give_out()
+    _log_in(client)
+
+    response = client.get('/api/issue/%d/?format=json' % issue.pk)
+
+    assert response.status_code == 200
+    data = json.loads(response.content.decode())
+    assert data['editing'] == NATIVE
+    assert data['story_set'][0]['pencils'] == '%s (credited)' % NATIVE
+
+
+def _exported(client, issue, url_name):
+    """Return the issue line and the sequence line of the issue export."""
+    _log_in(client, permission='can_reserve')
+    response = client.get(reverse(url_name, kwargs={'issue_id': issue.pk}))
+    assert response.status_code == 200
+    content = response.content.decode()
+    if url_name == 'export_issue_csv':
+        return list(csv.reader(io.StringIO(content)))
+    return [line.split('\t') for line in content.split('\r\n') if line]
+
+
+@pytest.mark.parametrize('url_name', ['export_issue', 'export_issue_csv'])
+def test_the_issue_export_gives_the_credits_as_stored(client, url_name):
+    """The issue export (TSV and CSV) gives the names as stored: imported
+    again, a name in brackets would read as "[as pseudonym]" (wiki
+    Credits)."""
+    issue = _credits_to_give_out()
+
+    issue_line, sequence_line = _exported(client, issue, url_name)
+
+    assert issue_line[ISSUE_EDITING] == NATIVE
+    assert sequence_line[PENCILS] == '%s (credited)' % NATIVE
+
+
+def test_the_search_index_text_keeps_the_latin_name():
+    """The credit text of the search index keeps "native [Latin]", so a
+    search for the Latin name finds the sequence."""
+    official = _creator(names=[(LATIN, _latin(), None, False)])
+    story = _story()
+    _credit(official, story=story)
+
+    texts = StoryIndex()._prepare_credit(story, 'pencils')
+
+    assert texts == ['%s [%s]' % (NATIVE, LATIN)]
