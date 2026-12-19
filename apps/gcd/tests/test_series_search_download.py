@@ -291,3 +291,115 @@ def test_es_series_page_reads_its_rows_in_constant_queries(
         assert len(response.context['table'].paginated_rows) == rows
         counts[rows] = [query['sql'] for query in captured]
     assert len(counts[8]) == len(counts[3]), counts[8]
+
+
+def _dated_series(term, rows):
+    """
+    Make rows series that match term, each with a first and a last issue
+    of its own years, and return the series ids as the search backend
+    gives them, in an order that is not the order of the table, with the
+    text that the Published column must show for each series.
+    """
+    country, _ = Country.objects.get_or_create(
+        code='xd', defaults={'name': 'Dated Country'})
+    language, _ = Language.objects.get_or_create(
+        code='zz', defaults={'name': 'Dated Language'})
+    publisher = Publisher.objects.create(
+        name='Dated Publisher', country=country, year_began=1950)
+    ids, published = [], {}
+    for i in range(rows):
+        year = 1950 + i
+        series = Series.objects.create(
+            name=f'{term} {i:02d}', sort_name=f'{term} {i:02d}',
+            country=country, language=language, year_began=year,
+            year_ended=year + 1, publisher=publisher)
+        first = Issue.objects.create(
+            series=series, number='1', sort_code=1,
+            publication_date=f'January {year}', key_date=f'{year}-01-00')
+        last = Issue.objects.create(
+            series=series, number='2', sort_code=2,
+            publication_date=f'December {year + 1}',
+            key_date=f'{year + 1}-12-00')
+        Series.objects.filter(pk=series.pk).update(
+            first_issue=first, last_issue=last, issue_count=2)
+        ids.append(str(series.pk))
+        published[series.name] = f'January {year} - December {year + 1}'
+    return list(reversed(ids)), published
+
+
+def _issue_join_aliases(sql):
+    """
+    Return the names under which a query joins gcd_issue: the table name
+    for its first join, an alias such as T5 for the next ones.
+    """
+    return [alias or 'gcd_issue' for alias in
+            re.findall(r'\bjoin gcd_issue(?:\s+(?!on\b)(\w+))?\s+on\b', sql)]
+
+
+@pytest.mark.django_db
+def test_es_series_download_reads_no_wide_issue_column(
+        client, settings, monkeypatch):
+    """
+    The download of a series search reads the first and the last issue
+    of each series in the query of the series, but only the issue columns
+    that its Published column shows: the text columns of the issues, such
+    as gcd_issue.notes, are not read through the join. On the full
+    catalogue, with " de " (9,257 series), they make this query take
+    about 1.1 s.
+    """
+    settings.USE_ELASTICSEARCH = True
+    ids, _ = _dated_series('Wide Column', 3)
+    monkeypatch.setattr(search, '_series_search_ids', lambda name: ids)
+    client.force_login(get_user_model().objects.create_user(
+        'download_reader'))
+    wide = [field.column for field in Issue._meta.concrete_fields
+            if field.get_internal_type() == 'TextField']
+    assert wide
+
+    with CaptureQueriesContext(connection) as captured:
+        response = client.get('/series/name/Wide%20Column/sort/alpha/',
+                              {'_export': 'csv'})
+
+    assert response.status_code == 200
+    joined = 0
+    for query in captured:
+        sql = query['sql'].lower().replace('`', '').replace('"', '')
+        select = sql.split(' from ', 1)[0]
+        for alias in _issue_join_aliases(sql):
+            joined += 1
+            for column in wide:
+                assert f'{alias}.{column}' not in select, query['sql']
+    assert joined, 'no query joins the issues of the series'
+
+
+@pytest.mark.django_db
+def test_es_series_download_reads_dates_in_constant_queries(
+        client, settings, monkeypatch):
+    """
+    The download of a series search shows in its Published column the
+    publication dates of the first and the last issue of each series,
+    and reads them in the same number of queries for 3 and for 30
+    series: an issue column that the dates need and the query of the
+    series does not read would be read again one row at a time. The
+    COUNT queries are left out: they are those of the Issues and
+    Covers columns, not of the dates.
+    """
+    settings.USE_ELASTICSEARCH = True
+    client.force_login(get_user_model().objects.create_user(
+        'download_dates'))
+    counts = {}
+    for rows, term in ((3, 'Few Dated'), (30, 'Many Dated')):
+        ids, published = _dated_series(term, rows)
+        monkeypatch.setattr(search, '_series_search_ids',
+                            lambda name, ids=ids: ids)
+        with CaptureQueriesContext(connection) as captured:
+            response = client.get(f'/series/name/{term}/sort/alpha/',
+                                  {'_export': 'csv'})
+        assert response.status_code == 200
+        lines = list(csv.reader(io.StringIO(response.content.decode())))
+        assert lines[0][-1] == 'Published'
+        assert {line[0]: line[-1] for line in lines[1:]} == published
+        counts[rows] = [query['sql'] for query in captured
+                        if not re.match(r'select count\(',
+                                        query['sql'].lower())]
+    assert len(counts[30]) == len(counts[3]), counts[30]
