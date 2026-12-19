@@ -1,8 +1,10 @@
 # -*- coding: utf-8 -*-
 """
 The issue page runs as many queries for a sequence of 50 credits as for a
-sequence of one, for signed credits and for credits under a name that is
-not the official one, and still shows these credits as before.
+sequence of one, for signed credits, for credits under a name that is
+not the official one and for credits under a ghost, house, joint or studio
+name with a relation to the creator it stands for, and still shows these
+credits as before.
 """
 import io
 from decimal import Decimal
@@ -17,13 +19,16 @@ from PIL import Image as PillowImage
 
 from apps.gcd.models import (CreditType, Issue, Publisher, Series, Story,
                              StoryCredit, StoryType)
-from apps.gcd.models.creator import (Creator, CreatorNameDetail,
-                                     CreatorSignature, NameType)
+from apps.gcd.models.creator import (NAME_TYPES, Creator,
+                                     CreatorNameDetail, CreatorRelation,
+                                     CreatorSignature, NameType,
+                                     RelationType)
 from apps.gcd.models.image import Image, ImageType
 from apps.gcd.models.story import STORY_TYPES
 from apps.stddata.models import Country, Date, Language, Script
 
-KINDS = ['signed', 'other_name', 'other_script']
+RELATION_KINDS = ['ghost', 'house', 'joint', 'studio']
+KINDS = ['signed', 'other_name', 'other_script'] + RELATION_KINDS
 
 
 @pytest.fixture
@@ -59,6 +64,8 @@ def sequence(db):
     return {
       'story': story, 'latin': latin, 'cyrillic': cyrillic,
       'name_type': NameType.objects.create(type='Test Name Type'),
+      'relation_type': RelationType.objects.create(
+        type='Test Relation', reverse_type='Test Relation'),
       'pencils': CreditType.objects.get_or_create(
         id=2, defaults={'name': 'pencils', 'sort_code': 10})[0]}
 
@@ -83,7 +90,10 @@ def _add_credits(sequence, kind, first, last, story=None):
     - other_name: uncredited, under a name that is not the official one,
       in the script of the official name;
     - other_script: uncredited, under a name that is not the official
-      one, in another script than the official name.
+      one, in another script than the official name;
+    - ghost, house, joint or studio: uncredited, under a name of that
+      type, linked by a relation to the creator Name Owner kind n it
+      stands for.
     """
     for n in range(first, last):
         creator = _creator(sequence, 'Pencils Artist %s %d' % (kind, n))
@@ -96,6 +106,16 @@ def _add_credits(sequence, kind, first, last, story=None):
                 content_type=ContentType.objects.get_for_model(signature),
                 object_id=signature.id, type_id=7, image_file='')
             fields = {'is_signed': True, 'signature': signature}
+        elif kind in RELATION_KINDS:
+            name = CreatorNameDetail.objects.create(
+                name='Artist Alias %s %d' % (kind, n), creator=creator,
+                is_official_name=False, type_id=NAME_TYPES[kind],
+                in_script=sequence['latin'])
+            relation = CreatorRelation.objects.create(
+                from_creator=creator, notes='',
+                to_creator=_creator(sequence, 'Name Owner %s %d' % (kind, n)),
+                relation_type=sequence['relation_type'])
+            relation.creator_name.add(name)
         else:
             name = CreatorNameDetail.objects.create(
                 name='Artist Alias %s %d' % (kind, n), creator=creator,
@@ -192,6 +212,23 @@ def test_credit_under_other_name_shows_the_official_name(client, sequence):
 
     assert '>Pencils Artist other_name 0</a>' in html
     assert 'Artist Alias other_name 0' not in html
+
+
+@pytest.mark.parametrize('kind', RELATION_KINDS)
+def test_relation_credit_shows_as_elsewhere(client, sequence, kind):
+    """
+    A credit under a ghost, house, joint or studio name with a relation
+    shows the creator it stands for, as the credit shows on the pages
+    that read its name and relation from the database.
+    """
+    _add_credits(sequence, kind, 0, 1)
+    credit = StoryCredit.objects.get()
+    expected = credit.creator.display_credit(credit)
+
+    html = _get(client, sequence)[0]
+
+    assert 'Name Owner %s 0' % kind in expected
+    assert expected in html
 
 
 def test_credit_in_other_script_shows_both_names(client, sequence):
