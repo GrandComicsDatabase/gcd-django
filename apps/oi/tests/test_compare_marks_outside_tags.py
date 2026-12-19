@@ -166,3 +166,42 @@ def test_character_added_between_close_ids_is_marked_whole():
     _check_cells(old_text, new_text, old_cell, new_cell)
     assert added in ''.join(MARKED.findall(new_cell))
     assert MARKED.findall(old_cell) == []
+
+
+def _marked_letters(cell):
+    """The text that the marks of cell show, without its tags."""
+    return TAG_OR_ENTITY.sub('', ''.join(MARKED.findall(cell)))
+
+
+def test_characters_after_a_group_that_becomes_a_character_have_no_mark():
+    """
+    A group link becomes a character link: the characters after it do not
+    change, and they show no mark.
+    """
+    rest = CHARACTER % (107, 'Hero A') + '<br>' + CHARACTER % (148, 'Solo A')
+    old_text = GROUP % (108, 'Team 12 A') + rest
+    new_text = CHARACTER % (108, 'Team 15 A') + ': ' + rest
+
+    old_cell, new_cell = _cells(_characters(old_text),
+                                _characters(new_text), 'characters')
+
+    _check_cells(old_text, new_text, old_cell, new_cell)
+    assert old_cell.endswith(': ' + rest)
+    assert new_cell.endswith(': ' + rest)
+
+
+def test_signature_that_becomes_a_creator_marks_the_changed_letters():
+    """
+    A signature credit becomes a credit of the creator, and one letter of
+    the name changes: the marks show that letter, not the letters that the
+    two names share.
+    """
+    old_text = SIGNATURE % (101, 'Kit 12 Sr')
+    new_text = CREATOR % (101, 'Kit 15 Sr')
+
+    old_cell, new_cell = _cells(_script(old_text), _script(new_text),
+                                'script')
+
+    _check_cells(old_text, new_text, old_cell, new_cell)
+    assert _marked_letters(old_cell) == '2'
+    assert _marked_letters(new_cell) == '5'
