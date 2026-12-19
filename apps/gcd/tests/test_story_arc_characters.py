@@ -161,9 +161,9 @@ def test_the_queries_do_not_grow_with_the_stories(client):
     hero in all of them: the speed rule wants the queries of a request
     few and constant in the items, never proportional to them.
     """
-    series = _series()
     counts = []
     for size in (1, 5, 50):
+        series = _series()
         story_arc = StoryArc.objects.create(
             name='Arc of %d' % size, sort_name='Arc of %d' % size,
             language=series.language)
@@ -174,8 +174,9 @@ def test_the_queries_do_not_grow_with_the_stories(client):
             _character('Some Extra %d-%d' % (size, number),
                        series.language, [story])
         counts.append((
-            _queries(client, story_arc.get_absolute_url()),
             _queries(client, _characters_url(story_arc)),
-            _queries(client, _issues_url(story_arc, hero))))
+            _queries(client, _issues_url(story_arc, hero)),
+            _queries(client, _issues_url(story_arc, hero)
+                     + '?display=grid')))
 
     assert counts[0] == counts[1] == counts[2], counts

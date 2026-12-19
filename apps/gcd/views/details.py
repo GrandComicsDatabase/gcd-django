@@ -74,6 +74,7 @@ from apps.gcd.models.character import CharacterTable, CreatorCharacterTable, \
                                       UniverseGroupTable, \
                                       SeriesCharacterTable, \
                                       FeatureCharacterTable, \
+                                      StoryArcCharacterTable, \
                                       CharacterCharacterTable, \
                                       CharacterGroupTable, \
                                       GroupCharacterTable, \
@@ -4188,6 +4189,41 @@ def story_arc_creators(request, story_arc_id):
     return generic_sortable_list(request, creators, table, template, context)
 
 
+def story_arc_characters(request, story_arc_id):
+    """
+    List the characters appearing in the stories of a story arc, for its
+    Character List page, as feature_characters does for a feature.
+    """
+    story_arc = get_gcd_object(StoryArc, story_arc_id)
+    characters = Character.objects.filter(
+      character_names__storycharacter__story__story_arc=story_arc,
+      character_names__storycharacter__story__type__id__in=CORE_TYPES,
+      character_names__storycharacter__deleted=False,
+      deleted=False).distinct().select_related('language')
+
+    characters = characters.annotate(issue_count=Count(
+      'character_names__storycharacter__story__issue', distinct=True))
+    characters = characters.annotate(first_appearance=Min(
+      Case(When(character_names__storycharacter__story__issue__key_date='',
+                then=Value('9999-99-99'),
+                ),
+           default=F('character_names__storycharacter__story__issue__key_date')
+           )))
+    context = {
+        'result_disclaimer': CHAR_MIGRATE_DISCLAIMER,
+        'item_name': 'character',
+        'plural_suffix': 's',
+        'heading': 'in story arc %s' % (story_arc)
+    }
+    template = 'gcd/search/tw_list_sortable.html'
+    table = StoryArcCharacterTable(characters,
+                                   attrs={'class': 'sortable_listing'},
+                                   story_arc=story_arc,
+                                   template_name=TW_SORT_TABLE_TEMPLATE,
+                                   order_by=('name'))
+    return generic_sortable_list(request, characters, table, template, context)
+
+
 def story_arc_relation(request, story_arc_relation_id):
     story_arc_relation = get_object_or_404(StoryArcRelation,
                                            id=story_arc_relation_id)
@@ -5227,6 +5263,65 @@ def character_issues_feature(request, character_id, feature_id,
 
     context = {
         'result_disclaimer': result_disclaimer,
+        'item_name': 'issue',
+        'plural_suffix': 's',
+        'heading': heading,
+        'filter_form': filter.form
+    }
+    template = 'gcd/search/tw_list_sortable.html'
+    table = _table_issues_list_or_grid(request, issues, context)
+    return generic_sortable_list(request, issues, table, template, context)
+
+
+def character_issues_story_arc(request, character_id, story_arc_id):
+    """
+    List the issues where a character appears in a story of a story arc,
+    opened from the issue count of the arc's Character List.
+    """
+    character = get_gcd_object(Character, character_id)
+    story_arc = get_gcd_object(StoryArc, story_arc_id)
+    filter_character, universe_id, link_universe_id = \
+        _resolve_character_universe(character, None)
+
+    story_types = process_story_type_filter_from_request(request)
+
+    query = {
+        'story__appearing_characters__character__character':
+            filter_character,
+        'story__appearing_characters__deleted': False,
+        'story__type__id__in': story_types,
+        'story__story_arc': story_arc,
+        'story__deleted': False
+    }
+
+    heading = _build_universe_filter_and_heading(
+      universe_id, link_universe_id, query,
+      'story__appearing_characters__',
+      'for %s in %s with origin %s',
+      'for %s in %s',
+      (character, story_arc))
+
+    # the publisher flag, the variant, the publisher code number and, in
+    # the grid, the covers of the rows are read after the page, in a few
+    # queries, as on the keyword pages and the cover lists
+    publisher_codes = PublisherCodeNumber.objects.filter(
+      number_type_id=1, deleted=False).only('issue_id', 'number')
+    covers = Cover.objects.filter(deleted=False).order_by('position', 'id')
+    issues = Issue.objects.filter(Q(**query)).distinct()\
+                          .select_related('series__publisher')\
+                          .prefetch_related(
+                            'series__publisher__country', 'variant_of',
+                            Prefetch('code_number', queryset=publisher_codes,
+                                     to_attr='_story_search_publisher_codes'),
+                            Prefetch('cover_set', queryset=covers,
+                                     to_attr='active_covers_list'),
+                            Prefetch('variant_of__cover_set', queryset=covers,
+                                     to_attr='active_covers_list'))
+    filter, issues = filter_issues(request, issues, story_type_filter=True,
+                                   language_filter=False)
+
+    context = {
+        'result_disclaimer': CHAR_MIGRATE_DISCLAIMER,
         'item_name': 'issue',
         'plural_suffix': 's',
         'heading': heading,

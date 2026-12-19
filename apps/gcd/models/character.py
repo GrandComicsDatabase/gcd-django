@@ -1002,6 +1002,29 @@ class FeatureCharacterTable(UniverseCharacterTable):
                                                   record.issue_count))
 
 
+class StoryArcCharacterTable(UniverseCharacterTable):
+    """
+    The characters of a story arc, on its Character List page, with the
+    issue count linking to their issues in the arc.
+    """
+    class Meta:
+        model = Character
+        fields = ('name', 'year_first_published', 'first_appearance')
+
+    def __init__(self, *args, **kwargs):
+        self.story_arc = kwargs.pop('story_arc')
+        super(UniverseCharacterTable, self).__init__(*args, **kwargs)
+
+    def render_issue_count(self, record):
+        """Return the issue count as a link to the issues in the arc."""
+        url = urlresolvers.reverse(
+                'story_arc_character_issues',
+                kwargs={'story_arc_id': self.story_arc.id,
+                        'character_id': record.id})
+        return mark_safe('<a href="%s">%s</a>' % (url,
+                                                  record.issue_count))
+
+
 class GroupCharacterTable(UniverseCharacterTable):
     def __init__(self, *args, **kwargs):
         self.group_id = kwargs.pop('group').id

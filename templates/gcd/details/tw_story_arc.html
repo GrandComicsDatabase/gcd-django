@@ -43,8 +43,10 @@ GCD :: Story Arc :: {{ story_arc.name }}
 {% endif %}
           </table>  
 {% url "story_arc_creators" story_arc_id=story_arc.id as creators_url %}
+{% url "story_arc_characters" story_arc_id=story_arc.id as characters_url %}
           <ul class="object-page-link-list">
             <li><a href="{{ creators_url }}">Creator List</a></li>
+            <li><a href="{{ characters_url }}">Character List</a></li>
           </ul>
         </div>
       </div> 
