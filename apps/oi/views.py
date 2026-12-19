@@ -781,8 +781,13 @@ def _display_edit_form(request, changeset, form, revision=None,
     return response
 
 
-def _invalid_revision_response(request, invalid_revisions, instruction):
-    """Render links to revisions that must be corrected before an action."""
+def _invalid_revision_response(request, invalid_revisions, instruction,
+                               back_url):
+    """
+    Render links to revisions that must be corrected before an action.
+
+    back_url is where the Go Back button leads without a referrer.
+    """
     error_items = []
     for revision, messages in invalid_revisions:
         error_items.append((
@@ -799,7 +804,8 @@ def _invalid_revision_response(request, invalid_revisions, instruction):
       {'error_text': format_html(
         '{} {}<ul>{}</ul>',
         _('This change still contains invalid issue or sequence data.'),
-        instruction, errors)})
+        instruction, errors),
+       'back_url': back_url})
 
 
 def _has_changed_revision(changeset):
@@ -831,6 +837,7 @@ def submit(request, id):
 
     # Revalidate saved values because migrations and other non-form code paths
     # can modify a revision after its edit form was last submitted.
+    edit_url = urlresolvers.reverse('edit', kwargs={'id': changeset.id})
     invalid_revisions = validate_changeset_revisions(changeset, request)
     if invalid_revisions:
         instruction = format_html(
@@ -838,7 +845,7 @@ def submit(request, id):
             '<strong>{submit}</strong>. Affected revisions:'),
           submit=SUBMIT_CHANGES_FOR_APPROVAL)
         return _invalid_revision_response(
-          request, invalid_revisions, instruction)
+          request, invalid_revisions, instruction, edit_url)
 
     comment_text = request.POST['comments'].strip()
     if comment_text == '' and changeset.approver is None and \
@@ -847,16 +854,11 @@ def submit(request, id):
         if changeset.imps == 0 and not \
            changeset.characterorderrevisions.exists() and not \
            _has_changed_revision(changeset):
-            edit_url = urlresolvers.reverse('edit', kwargs={'id':
-                                                            changeset.id})
             return oi_render(
               request, 'indexer/error.html',
-              {'error_text': mark_safe('A submission needs to consists of at '
-                                       'least one change to the data or have '
-                                       'a comment. <a href="%s">Go back.</a>'
-                                       % request.META.get('HTTP_REFERER',
-                                                          edit_url))
-               })
+              {'error_text': 'A submission needs to consists of at least '
+                             'one change to the data or have a comment.',
+               'back_url': edit_url})
 
     changeset.submit(notes=comment_text)
     if changeset.approver is not None:
