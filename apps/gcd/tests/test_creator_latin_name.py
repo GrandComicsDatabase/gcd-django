@@ -576,9 +576,9 @@ SEARCHED = 'Example Text'
 def _matched_rows(rows):
     """
     Create rows stories, each in its own issue, with a pencils credit and
-    an issue-level editing credit of creators with a non-Latin official
-    name and a Latin name, and SEARCHED in the text credits a name search
-    matches; return the stories and the texts each row shows.
+    an issue-level editing credit of creators with a typed non-Latin
+    official name and a Latin name, and SEARCHED in the text credits a
+    name search matches; return the stories and the texts each row shows.
     """
     stories = []
     texts = {}
@@ -590,12 +590,15 @@ def _matched_rows(rows):
         story.issue.save()
         penciller = 'Latin Penciller %d' % number
         editor = 'Latin Editor %d' % number
-        _credit(_creator(official='%sP%d' % (NATIVE, number),
-                         names=[(penciller, _latin(), None, False)]),
-                story=story)
-        _editing_credit(_creator(official='%sE%d' % (NATIVE, number),
-                                 names=[(editor, _latin(), None, False)]),
-                        story.issue)
+        penciller_name = _creator(official='%sP%d' % (NATIVE, number),
+                                  names=[(penciller, _latin(), None, False)])
+        editor_name = _creator(official='%sE%d' % (NATIVE, number),
+                               names=[(editor, _latin(), None, False)])
+        for official in (penciller_name, editor_name):
+            official.type = _name_type(TYPED_NAME)
+            official.save()
+        _credit(penciller_name, story=story)
+        _editing_credit(editor_name, story.issue)
         stories.append(story)
         texts[story.pk] = ['%sP%d [%s]</a>' % (NATIVE, number, penciller),
                            '%sE%d [%s]</a>' % (NATIVE, number, editor)]
