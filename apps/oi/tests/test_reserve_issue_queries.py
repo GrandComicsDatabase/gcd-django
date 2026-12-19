@@ -470,6 +470,38 @@ def test_reserve_for_deletion_marks_every_revision_deleted(
                                           for cover in covers}
 
 
+@pytest.mark.django_db
+def test_reserve_leaves_out_the_deleted_items_of_a_sequence(
+      client, reserving, parts, issue, any_added_story):
+    """
+    A credit, a character and a group deleted from a sequence get no
+    revision and no lock in the reservation; the other items of the
+    sequence are reserved as before. A deleted character has no order
+    code, as the approval of its deletion removes it from the order.
+    """
+    written = _shape(issue, any_added_story, 2, 3, parts)
+    sequence = written.sequences[-1]
+    deleted = [sequence.credits.pop(1)[0], sequence.characters.pop(1)[0],
+               sequence.groups.pop(1)[0]]
+    for item in deleted:
+        type(item).objects.filter(id=item.id).update(deleted=True)
+    CharacterThroughOrder.objects.filter(
+      story_character=deleted[1]).delete()
+    del sequence.codes[deleted[1].id]
+
+    changeset = _reserve(client, issue)
+
+    _assert_reserved(changeset, issue, written)
+    for item, revision_class in zip(deleted, (
+          StoryCreditRevision, StoryCharacterRevision, StoryGroupRevision)):
+        assert not revision_class.objects.filter(
+          changeset=changeset,
+          **{revision_class.source_name: item}).exists()
+        assert not RevisionLock.objects.filter(
+          content_type=ContentType.objects.get_for_model(item),
+          object_id=item.id).exists()
+
+
 def _last(written, kind):
     """The last object of a kind, in the issue or in its last sequence."""
     if kind in ('credits', 'code_numbers', 'external_links'):
