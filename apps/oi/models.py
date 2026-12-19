@@ -11,7 +11,7 @@ from datetime import timedelta
 from django import forms
 from django.conf import settings
 from django.db import models, transaction, IntegrityError
-from django.db.models import F, Manager
+from django.db.models import F, Manager, prefetch_related_objects
 from django.db.models.fields import Field, related
 from django.contrib.auth.models import User
 from django.contrib.contenttypes.models import ContentType
@@ -1755,32 +1755,40 @@ class Revision(models.Model):
 
     @classmethod
     def clone_forks(cls, data_objects, changeset, exclude=frozenset(),
-                    **kwargs):
+                    object_kwargs=None, **kwargs):
         """
         Create the revisions of new data objects based on existing ones, as
         clone() with fork=True does for one, but with one INSERT for all.
 
-        Used for the credits, characters and groups of a copied sequence
-        (StoryRevision.copied_revision and clone_revision), so that the
+        Used for the credits, characters and groups of copied sequences
+        (StoryRevision.copied_revisions and clone_revision), so that the
         statements of the copy do not grow with the items. The sources can
         be data objects or revisions: their field names are the same.
 
         Only the single value fields not in exclude are copied, by their
         stored value, so no foreign key is read. Many to many values are
         copied by the revision type that has them, in its override; keywords
-        and _post_m2m_add are not handled. Returns the new revisions; MySQL
+        and _post_m2m_add are not handled. object_kwargs, one dict per data
+        object, adds to kwargs what _pre_initial_save takes for that object
+        alone, such as the story revision of a credit when several
+        sequences are copied together. Returns the new revisions; MySQL
         does not return their ids.
         """
         fields = [field.get_attname() for name, field
                   in cls._get_single_value_fields().items()
                   if name not in exclude]
+        data_objects = list(data_objects)
+        if object_kwargs is None:
+            object_kwargs = [{}] * len(data_objects)
         revisions = []
-        for data_object in data_objects:
+        for data_object, own_kwargs in zip(data_objects, object_kwargs,
+                                           strict=True):
             revision = cls(changeset=changeset,
                            **{field: getattr(data_object, field)
                               for field in fields})
             revision._pre_initial_save(fork=True, fork_source=data_object,
-                                       exclude=exclude, **kwargs)
+                                       exclude=exclude,
+                                       **{**kwargs, **own_kwargs})
             revisions.append(revision)
         cls.objects.bulk_create(revisions)
         return revisions
@@ -5755,11 +5763,14 @@ class StoryCharacterRevision(Revision):
         its characters. The sources come with group and group_name
         prefetched. group_names, one list per source, replaces the group
         names of the sources: the translated names of a copy to another
-        language (StoryRevision.copied_revision).
+        language (StoryRevision.copied_revisions). The story revisions come
+        in kwargs for all sources or in object_kwargs for each one.
         """
         data_objects = list(data_objects)
         revisions = super().clone_forks(data_objects, changeset,
                                         exclude=exclude, **kwargs)
+        story_revision_ids = {revision.story_revision_id
+                              for revision in revisions}
         no_links = [[] for data_object in data_objects]
         if group_names is None:
             group_names = no_links if 'group_name' in exclude else [
@@ -5771,10 +5782,10 @@ class StoryCharacterRevision(Revision):
             return revisions
         # MySQL returns no ids from bulk_create; within one INSERT they rise
         # in the order of the list, and only this copy writes to its new
-        # story revision
-        ids = list(reversed(kwargs['story_revision']
-                            .story_character_revisions.order_by('-id')
-                            .values_list('id', flat=True)[:len(revisions)]))
+        # story revisions
+        ids = list(reversed(cls.objects.filter(
+          story_revision_id__in=story_revision_ids).order_by('-id')
+          .values_list('id', flat=True)[:len(revisions)]))
         name_link = cls.group_name.through
         name_link.objects.bulk_create([
           name_link(storycharacterrevision_id=revision_id,
@@ -6402,109 +6413,314 @@ class StoryRevision(Revision):
         """
         Given an existing story, create a new revision based on it for a
         new story with the copied data. 'fork' is set to true in such a case.
-        With omit_story_details the STORY_DETAIL_FIELDS stay empty.
+        With omit_story_details the STORY_DETAIL_FIELDS stay empty. The
+        copy of one sequence by copied_revisions.
         """
-        revision = StoryRevision.clone(
-          story, changeset, fork=True,
-          exclude=STORY_DETAIL_FIELDS if omit_story_details else frozenset())
-        revision.issue = issue_revision.issue
-        revision.sequence_number = issue_revision.next_sequence_number()
-        if revision.type.id == STORY_TYPES['cover']:
-            if revision.changeset.storyrevisions.filter(
-              issue=revision.issue,
-              type__id=STORY_TYPES['cover'],
-              deleted=False).exists():
-                revision.type = StoryType.objects.get(
-                  name='cover reprint (on interior page)')
-        credits = story.active_credits
+        return cls.copied_revisions(
+          [story], changeset, issue_revision,
+          {story.id: {'copy_credit_info': copy_credit_info,
+                      'copy_characters': copy_characters,
+                      'omit_story_details': omit_story_details}})[0]
+
+    @classmethod
+    def copied_revisions(cls, stories, changeset, issue_revision,
+                         options=None):
+        """
+        Create the revisions of new sequences of the issue of issue_revision
+        copied from the stories, numbered after the sequences of the change
+        in the order of the list, with a number of statements that does not
+        grow with the stories or with their items. options maps a story id
+        to the options of copied_revision for that story: copy_credit_info,
+        copy_characters and omit_story_details, False when missing.
+
+        As one copy per story did: a cover becomes a cover reprint when the
+        change has a cover of the issue or an earlier story of the list is
+        one; a copy into an issue in another language loses its title,
+        first line, letters credits and feature logos, takes the
+        translations of its feature names, story arcs, characters and
+        groups, and names in its characters text the characters without
+        a translation; without copy_characters that text stays empty.
+
+        Returns the new revisions. Raises IntegrityError when fewer new
+        sequence revisions are read back than were written, so that the
+        transaction of the caller writes nothing.
+        """
+        stories = list(stories)
+        if not stories:
+            return []
+        chosen = [{'copy_credit_info': False, 'copy_characters': False,
+                   'omit_story_details': False,
+                   **(options or {}).get(story.id, {})}
+                  for story in stories]
+        excluded = [STORY_DETAIL_FIELDS if own['omit_story_details']
+                    else frozenset() for own in chosen]
         language = issue_revision.series.language
-        if language != story.issue.series.language:
-            if revision.letters:
-                revision.letters = '?'
-            revision.title = ''
-            revision.title_inferred = False
-            revision.first_line = ''
-            credits = credits.exclude(credit_type_id=CREDIT_TYPES['letters'])
-            revision.feature_logo.clear()
-            # the translations of all features and all story arcs are read
-            # at once, so the queries do not grow with their number
-            feature_names = list(revision.feature_name.all())
-            translations = Feature.translated_names_of(
-              {feature_name.feature_id for feature_name in feature_names},
-              language)
-            revision.feature_name.remove(*feature_names)
-            revision.feature_name.add(
-              *[translations[feature_name.feature_id]
-                for feature_name in feature_names
-                if feature_name.feature_id in translations])
-            story_arcs = list(revision.story_arc.all())
-            translations = StoryArc.translations_of(
-              {story_arc.id for story_arc in story_arcs}, language)
-            revision.story_arc.remove(*story_arcs)
-            revision.story_arc.add(*translations.values())
+        foreign = {story_id for story_id, language_id
+                   in Story.objects.filter(
+                     id__in=[story.id for story in stories]).values_list(
+                     'id', 'issue__series__language_id')
+                   if language_id != language.id}
 
-        if not copy_characters:
-            revision.characters = ''
-        revision.save()
-        if copy_credit_info:
-            exclude = {'is_sourced', 'sourced_by'}
-        else:
-            exclude = {'is_credited', 'credited_as', 'is_signed', 'signed_as',
-                       'signature', 'is_sourced', 'sourced_by', 'credit_name'}
-        StoryCreditRevision.clone_forks(credits, revision.changeset,
-                                        exclude=exclude,
-                                        story_revision=revision)
-        if copy_characters:
-            appearances = story.active_characters
-            groups = story.active_groups
-            if language == story.issue.series.language:
-                # one INSERT per kind, whatever the number of items
-                StoryCharacterRevision.clone_forks(
-                  appearances.prefetch_related('group', 'group_name'),
-                  revision.changeset, story_revision=revision)
-                StoryGroupRevision.clone_forks(groups, revision.changeset,
-                                               story_revision=revision)
-                return revision
-            characters = []
-            # read the translations, the roles and the group names at once
-            appearances = appearances.select_related('role').prefetch_related(
-              'group_name')
-            found = StoryCharacterRevision.translated_names(appearances,
-                                                            language)
-            groups = groups.select_related('group_name')
-            found_groups = Group.translated_names_of(
-              {group.group_name.group_id for group in groups}, language)
-            translated, group_names = [], []
-            for character in appearances:
-                names = StoryCharacterRevision.translated_appearance(
-                  character, found)
-                if names is None:
-                    characters.append(character.character.character.name)
-                    if character.role:
-                        characters[-1] += ' (%s)' % character.role.name
-                else:
-                    translated.append(character)
-                    group_names.append(names)
-            # one INSERT per kind, whatever the number of items
-            StoryCharacterRevision.clone_forks(
-              translated, revision.changeset,
-              exclude={'group', 'group_name'}, group_names=group_names,
-              story_revision=revision)
-            if characters:
+        revisions = [cls._copied_single_values(story, changeset, exclude)
+                     for story, exclude in zip(stories, excluded)]
+        cls._copy_keywords(stories, revisions, excluded)
+        number = issue_revision.next_sequence_number()
+        has_cover = None
+        for story, revision, own in zip(stories, revisions, chosen):
+            revision.issue_id = issue_revision.issue_id
+            revision.sequence_number = number
+            number += 1
+            if revision.type_id == STORY_TYPES['cover']:
+                if has_cover is None:
+                    has_cover = changeset.storyrevisions.filter(
+                      issue_id=issue_revision.issue_id,
+                      type_id=STORY_TYPES['cover'], deleted=False).exists()
+                if has_cover:
+                    revision.type_id = STORY_TYPES[
+                      'cover reprint (on interior page)']
+                has_cover = True
+            if story.id in foreign:
+                if revision.letters:
+                    revision.letters = '?'
+                revision.title = ''
+                revision.title_inferred = False
+                revision.first_line = ''
+            if not own['copy_characters']:
+                revision.characters = ''
+        appearances = cls._copied_appearances(stories, revisions, chosen,
+                                              foreign, language)
+
+        cls.objects.bulk_create(revisions)
+        # MySQL returns no ids from bulk_create: the new sequence numbers
+        # are above all others of the issue in the change, so they find
+        # the new rows
+        new_rows = cls.objects.filter(
+          changeset=changeset, issue_id=issue_revision.issue_id,
+          sequence_number__in=[revision.sequence_number
+                               for revision in revisions])
+        ids = dict(new_rows.values_list('sequence_number', 'id'))
+        if len(ids) != len(revisions):
+            raise IntegrityError(
+              'Copied %d sequences, but found %d new sequence revisions.'
+              % (len(revisions), len(ids)))
+        for revision in revisions:
+            revision.pk = ids[revision.sequence_number]
+
+        cls._copy_many_to_many(stories, revisions, excluded, foreign,
+                               language)
+        cls._copy_credits(stories, revisions, chosen, foreign, changeset)
+        for kind, pairs, kwargs in appearances:
+            kind.clone_forks(
+              [item for item, revision in pairs], changeset,
+              object_kwargs=[{'story_revision': revision}
+                             for item, revision in pairs], **kwargs)
+        cls._copy_biblio_entries(stories, revisions)
+        return revisions
+
+    @classmethod
+    def _copied_single_values(cls, story, changeset, exclude):
+        """
+        Return a new revision in memory, not saved, with the stored values
+        of the single value fields of the story not in exclude, as clone()
+        with fork=True takes them, so no foreign key is read.
+        """
+        return cls(changeset=changeset,
+                   **{field.get_attname(): getattr(story, field.get_attname())
+                      for name, field in cls._get_single_value_fields().items()
+                      if name not in exclude})
+
+    @classmethod
+    def _copy_keywords(cls, stories, revisions, excluded):
+        """
+        Give each revision in memory the keywords of its story, as
+        get_keywords() writes them, unless keywords is in its excluded
+        fields; read in one query for all stories.
+        """
+        kept = [story.id for story, exclude in zip(stories, excluded)
+                if 'keywords' not in exclude]
+        if not kept:
+            return
+        names = {story_id: [] for story_id in kept}
+        tagged = Story._meta.get_field('keywords').through
+        for item in tagged.objects.filter(
+              content_type=ContentType.objects.get_for_model(Story),
+              object_id__in=kept).select_related('tag').order_by('tag__name'):
+            names[item.object_id].append(str(item.tag))
+        for story, revision in zip(stories, revisions):
+            if story.id in names:
+                revision.keywords = '; '.join(names[story.id])
+
+    @classmethod
+    def _copied_appearances(cls, stories, revisions, chosen, foreign,
+                            language):
+        """
+        Read the characters and groups of the stories copied with their
+        characters, one query per kind for all, and return the calls of
+        clone_forks that copy them, as tuples of the revision type, the
+        pairs of source and new sequence revision, and the other arguments
+        of clone_forks. A copy into another language takes the
+        translations, and its characters text gets, in front of its own,
+        the names of the characters without one; so this runs before the
+        sequence revisions are written.
+        """
+        story_of = {story.id: revision
+                    for story, revision, own in zip(stories, revisions, chosen)
+                    if own['copy_characters']}
+        if not story_of:
+            return []
+        appearances = StoryCharacter.objects.filter(
+          story_id__in=story_of).exclude(deleted=True).select_related(
+          'character__character', 'role').prefetch_related('group',
+                                                           'group_name')
+        groups = StoryGroup.objects.filter(story_id__in=story_of).exclude(
+          deleted=True).select_related('group_name')
+        kept = [(item, story_of[item.story_id]) for item in appearances
+                if item.story_id not in foreign]
+        translated = [item for item in appearances
+                      if item.story_id in foreign]
+        found = StoryCharacterRevision.translated_names(translated,
+                                                        language) \
+            if translated else ({}, {})
+        moved_groups = {group.group_name.group_id for group in groups
+                        if group.story_id in foreign}
+        found_groups = Group.translated_names_of(moved_groups, language) \
+            if moved_groups else {}
+        untranslated = {story_id: [] for story_id in story_of}
+        moved, group_names = [], []
+        for item in translated:
+            names = StoryCharacterRevision.translated_appearance(item, found)
+            if names is None:
+                untranslated[item.story_id].append(
+                  item.character.character.name)
+                if item.role:
+                    untranslated[item.story_id][-1] += ' (%s)' % \
+                      item.role.name
+            else:
+                moved.append((item, story_of[item.story_id]))
+                group_names.append(names)
+        for story_id, names in untranslated.items():
+            if names:
+                revision = story_of[story_id]
                 if revision.characters:
-                    characters.append(revision.characters)
-                revision.characters = '; '.join(characters)
-                revision.save()
-
-            translated = []
-            for group in groups:
+                    names.append(revision.characters)
+                revision.characters = '; '.join(names)
+        copied_groups = []
+        for group in groups:
+            if group.story_id in foreign:
                 translation = found_groups.get(group.group_name.group_id)
-                if translation is not None:
-                    group.group_name = translation
-                    translated.append(group)
-            StoryGroupRevision.clone_forks(translated, revision.changeset,
-                                           story_revision=revision)
-        return revision
+                if translation is None:
+                    continue
+                group.group_name = translation
+            copied_groups.append((group, story_of[group.story_id]))
+        calls = [(StoryCharacterRevision, kept, {}),
+                 (StoryCharacterRevision, moved,
+                  {'exclude': {'group', 'group_name'},
+                   'group_names': group_names}),
+                 (StoryGroupRevision, copied_groups, {})]
+        return [call for call in calls if call[1]]
+
+    @classmethod
+    def _copy_many_to_many(cls, stories, revisions, excluded, foreign,
+                           language):
+        """
+        Link the saved revisions to the many to many values of their
+        stories not in their excluded fields, with one INSERT per field for
+        all; into another language without the feature logos, and with the
+        translations of the feature names and story arcs, read once for all.
+        """
+        fields = list(cls._get_multi_value_fields())
+        prefetch_related_objects(stories, *fields)
+        moved = [story for story in stories if story.id in foreign]
+        names = {name.feature_id for story in moved
+                 for name in story.feature_name.all()}
+        feature_names = Feature.translated_names_of(names, language) \
+            if names else {}
+        arcs = {arc.id for story in moved for arc in story.story_arc.all()}
+        story_arcs = StoryArc.translations_of(arcs, language) \
+            if arcs else {}
+        for name in fields:
+            field = cls._meta.get_field(name)
+            through = field.remote_field.through
+            own = through._meta.get_field(field.m2m_field_name()).attname
+            other = through._meta.get_field(
+              field.m2m_reverse_field_name()).attname
+            rows = []
+            for story, revision, exclude in zip(stories, revisions,
+                                                excluded):
+                if name in exclude:
+                    continue
+                values = getattr(story, name).all()
+                if story.id in foreign:
+                    if name == 'feature_logo':
+                        values = []
+                    elif name == 'feature_name':
+                        values = [feature_names[value.feature_id]
+                                  for value in values
+                                  if value.feature_id in feature_names]
+                    elif name == 'story_arc':
+                        values = [story_arcs[value.id] for value in values
+                                  if value.id in story_arcs]
+                # a name or an arc translates several only once, as add()
+                for value_id in dict.fromkeys(value.id for value in values):
+                    rows.append(through(**{own: revision.id,
+                                           other: value_id}))
+            if rows:
+                through.objects.bulk_create(rows)
+
+    @classmethod
+    def _copy_credits(cls, stories, revisions, chosen, foreign, changeset):
+        """
+        Copy the credits of the stories to the saved revisions, read in one
+        query and written in one INSERT for each choice of copy_credit_info;
+        into another language without the letters credits.
+        """
+        story_of = dict(zip((story.id for story in stories), revisions))
+        info_of = {story.id: own['copy_credit_info']
+                   for story, own in zip(stories, chosen)}
+        credits = StoryCredit.objects.filter(story_id__in=story_of).exclude(
+          deleted=True).order_by('id')
+        with_info, without_info = [], []
+        for credit in credits:
+            if credit.story_id in foreign and \
+               credit.credit_type_id == CREDIT_TYPES['letters']:
+                continue
+            (with_info if info_of[credit.story_id] else without_info).append(
+              credit)
+        for copied, exclude in (
+              (with_info, {'is_sourced', 'sourced_by'}),
+              (without_info, {'is_credited', 'credited_as', 'is_signed',
+                              'signed_as', 'signature', 'is_sourced',
+                              'sourced_by', 'credit_name'})):
+            if copied:
+                StoryCreditRevision.clone_forks(
+                  copied, changeset, exclude=exclude,
+                  object_kwargs=[{'story_revision': story_of[credit.story_id]}
+                                 for credit in copied])
+
+    @classmethod
+    def _copy_biblio_entries(cls, stories, revisions):
+        """
+        Give the saved revisions of the about comics type the fields of the
+        bibliographic entries of their stories, as _post_m2m_add does for
+        one, with one read and one INSERT for all.
+        """
+        about = [(story, revision)
+                 for story, revision in zip(stories, revisions)
+                 if revision.type_id == STORY_TYPES['about comics']]
+        if not about:
+            return
+        entries = BiblioEntry.objects.in_bulk(
+          [story.id for story, revision in about])
+        fields = BiblioEntryRevision._get_single_value_fields().keys() - \
+            cls._get_single_value_fields().keys()
+        rows = [BiblioEntryRevision(
+                  storyrevision_ptr_id=revision.id,
+                  **{field: getattr(entries[story.id], field)
+                     for field in fields})
+                for story, revision in about]
+        # bulk_create does not write the rows of a child model alone
+        BiblioEntryRevision._base_manager._insert(
+          rows, fields=BiblioEntryRevision._meta.local_concrete_fields)
 
     @classmethod
     def clone_revision(cls, story_revision, changeset, issue_revision,
