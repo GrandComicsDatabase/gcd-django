@@ -24,7 +24,7 @@ from taggit.managers import TaggableManager
 from .gcddata import GcdData
 from .publisher import IndiciaPublisher, Brand, IndiciaPrinter
 from .image import Image
-from .story import StoryType, STORY_TYPES, AD_TYPES, CreditType
+from .story import STORY_TYPES, AD_TYPES, CreditType
 from .creator import CreatorNameDetail
 from .award import ReceivedAward
 from .datasource import ExternalLink
@@ -537,7 +537,7 @@ class Issue(GcdData):
 
             if is_indexed not in [INDEXED['full'], INDEXED['ten_percent']]:
                 if self.active_stories()\
-                       .filter(type=StoryType.objects.get(name='comic story'))\
+                       .filter(type_id=STORY_TYPES['comic story'])\
                        .exists():
                     is_indexed = INDEXED['partial']
                 elif self.active_stories()\

@@ -9428,8 +9428,8 @@ class ReprintRevision(Revision):
 
     def _get_major_changes(self, extra_field_tuples=frozenset()):
         """
-        Add to the changes, as 'old issue-level issues', the issues that
-        the link joins at issue level before this commit.
+        Add to the changes, as 'old issue-level issue ids', the ids of the
+        issues that the link joins at issue level before this commit.
 
         _handle_dependents sets their index status.  They are no field
         tuples: a "changed" flag would make _adjust_stats save the link a
@@ -9437,27 +9437,28 @@ class ReprintRevision(Revision):
         """
         changes = super(ReprintRevision, self)._get_major_changes(
           extra_field_tuples=extra_field_tuples)
-        changes['old issue-level issues'] = (
-          [] if self.added else self._issue_level_issues(self.source))
+        changes['old issue-level issue ids'] = (
+          [] if self.added else self._issue_level_issue_ids(self.source))
         return changes
 
     @staticmethod
-    def _issue_level_issues(link):
+    def _issue_level_issue_ids(link):
         """
-        Return the issues that the link, a Reprint or a ReprintRevision,
-        joins at issue level, that is the ends without a sequence.
+        Return the ids of the issues that the link, a Reprint or a
+        ReprintRevision, joins at issue level, that is the ends without a
+        sequence.
 
         Issue.has_reprints() counts only such links, so only the index
         status of these issues can depend on the link; the issue of a
         sequence end has that sequence.  Used by _get_major_changes and
         _handle_dependents.
         """
-        issues = []
-        for story_id, issue_field in ((link.origin_id, 'origin_issue'),
-                                      (link.target_id, 'target_issue')):
+        issue_ids = []
+        for story_id, issue_id in ((link.origin_id, link.origin_issue_id),
+                                   (link.target_id, link.target_issue_id)):
             if story_id is None:
-                issues.append(getattr(link, issue_field))
-        return issues
+                issue_ids.append(issue_id)
+        return issue_ids
 
     def _handle_dependents(self, changes):
         """
@@ -9469,15 +9470,17 @@ class ReprintRevision(Revision):
         can change that state.  The "issue indexes" count follows the
         returned delta, as in StoryRevision._handle_dependents.  A deleted
         link keeps its fields in the revision, so its issues are the old
-        ones and are set once, now without the link.
+        ones and are set once, now without the link.  The issues are read
+        again with their series in one query, so each has its stored
+        status and no series is read twice.
         """
-        issues = (list(changes['old issue-level issues']) +
-                  self._issue_level_issues(self))
-        done = set()
+        issue_ids = set(changes['old issue-level issue ids'] +
+                        self._issue_level_issue_ids(self))
+        if not issue_ids:
+            return
+        issues = Issue.objects.filter(id__in=issue_ids).select_related(
+          'series__country', 'series__language')
         for issue in issues:
-            if issue.id in done:
-                continue
-            done.add(issue.id)
             delta = issue.set_indexed_status()
             if delta:
                 CountStats.objects.update_all_counts(
