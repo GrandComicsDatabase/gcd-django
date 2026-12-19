@@ -85,16 +85,22 @@ def _legacy(client, issue, params=None):
         return _published(client, issue, params)[0]
 
 
-def test_name_shortcut_needs_sixteen_stories_with_visible_details(
+def test_name_shortcut_skips_row_reads_for_any_number_of_stories(
         client, catalog):
+    """
+    Name panels with text but no linked rows are not read, also for
+    fewer than sixteen of them, and give the same page.
+    """
     issue, story = catalog
     visible = [story(f'Legacy sequence {i}') for i in range(15)]
     ad = story('Hidden ad sequence', characters='Legacy ad marker', kind='ad')
 
     default, rendered = _published(client, issue)
     assert default == _legacy(client, issue)
-    assert rendered == [item.pk for item in visible]
+    assert rendered == []
     assert b'Legacy ad marker' not in default
+    for item in visible:
+        assert f'id="character-tabs-{item.pk}"'.encode() in default
 
     params = {'issue_detail': 2}
     expanded, rendered = _published(client, issue, params)

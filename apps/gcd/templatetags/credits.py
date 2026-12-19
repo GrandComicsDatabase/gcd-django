@@ -228,9 +228,10 @@ def show_credit(story, credit, tailwind=False, bare_value=False):
             return __format_credit(story, credit, tailwind=tailwind)
         return ""
     elif credit == 'show_awards':
-        if story.active_awards().count():
-            display_award = '<ul>%s</ul>' % show_award_list(story
-                                                            .active_awards())
+        # a list on a public Issue page, else a queryset read once here
+        awards = story.active_awards()
+        if awards:
+            display_award = '<ul>%s</ul>' % show_award_list(awards)
             story.show_awards = mark_safe(display_award)
             return __format_credit(story, credit, bare_value=bare_value)
         else:
@@ -326,6 +327,9 @@ def __format_credit(story, credit, computed_value='', tailwind=False,
         model_name = story._meta.model_name
         if model_name == 'issue' and story.series.is_singleton:
             keywords = story.keywords.all() | story.series.keywords.all()
+        elif '_public_keywords' in story.__dict__:
+            # loaded and sorted by _load_public_story_details
+            keywords = story._public_keywords
         else:
             keywords = story.keywords
         credit_value = __format_keywords(keywords,
@@ -510,11 +514,19 @@ register.filter('render_markdown', render_markdown)
 
 
 def __format_keywords(keywords, join_on='; ', model_name='story', url=True):
+    """
+    Format keywords given as a string, a manager or queryset (sorted here
+    by name) or a list already sorted by name (public Issue page).
+    """
     if type(keywords) is str:
         credit_value = keywords
     else:
+        if isinstance(keywords, list):
+            tags = keywords
+        else:
+            tags = keywords.all().order_by('name')
         keyword_list = list()
-        for i in keywords.all().order_by('name'):
+        for i in tags:
             if model_name in ['story', 'issue', 'character', 'group',
                               'feature', 'series'] and url:
                 keyword_list.append('<a href="%s%s/">%s</a>' % (

@@ -59,7 +59,8 @@ from apps.gcd.models import Publisher, Series, Issue, StoryType, Image, \
                             Feature, FeatureNameDetail, FeatureLogo, \
                             FeatureRelation, \
                             Printer, IndiciaPrinter, School, Story, \
-                            Character, CharacterNameDetail, Group, \
+                            Character, CharacterNameDetail, \
+                            CharacterOrder, Group, \
                             GroupNameDetail, Universe, Multiverse, \
                             IssueCredit, \
                             StoryCharacter, StoryGroup, StoryCredit, \
@@ -6294,27 +6295,24 @@ def issue_form(request):
 
 def _mark_empty_public_character_panels(request, cover_story, stories,
                                         not_shown_types):
-    """Mark published Name panels with text but no structured links."""
-    candidates = [story for story in stories if story.characters]
-    if cover_story and cover_story.characters:
-        candidates.append(cover_story)
-    # Two bulk queries aren't worthwhile for a handful of candidates.
-    min_candidates = 16
-    if len(candidates) < min_candidates:
-        return
+    """
+    Mark which published Stories of a public Issue page have characters.
 
-    hidden_types = set(not_shown_types)
-    if hidden_types:
+    Story.has_characters reads _public_has_linked_characters (has_content
+    and tw_single_story.html call it), and process_appearing_characters
+    skips the read of the rows when _public_empty_character_panel is set
+    (Name text, but no linked character or group). Deleted rows do not
+    count. stories are the displayed Stories of the shown types; the
+    interior types the indexer hides are left out, as they are not shown.
+    """
+    if not_shown_types:
         indexer = getattr(request.user, 'indexer', None)
         hidden_interior_types = set(indexer.no_show_sequences.values_list(
             'id', flat=True)) if indexer is not None else set()
-        candidates = [story for story in candidates
-                      if story.type_id not in hidden_types and
-                      (story is cover_story or
-                       story.type_id not in hidden_interior_types)]
-    story_ids = list(dict.fromkeys(story.pk for story in candidates))
-    if len(story_ids) < min_candidates:
-        return
+        stories = [story for story in stories
+                   if story is cover_story or
+                   story.type_id not in hidden_interior_types]
+    story_ids = list(dict.fromkeys(story.pk for story in stories))
 
     linked_story_ids = set()
     for offset in range(0, len(story_ids), 250):
@@ -6324,8 +6322,10 @@ def _mark_empty_public_character_panels(request, cover_story, stories,
                 model.objects.filter(story_id__in=batch, deleted=False)
                 .order_by().values_list('story_id', flat=True).distinct()
             )
-    for story in candidates:
-        if story.pk not in linked_story_ids:
+    for story in stories:
+        linked = story.pk in linked_story_ids
+        story._public_has_linked_characters = linked
+        if story.characters and not linked:
             story._public_empty_character_panel = True
 
 
@@ -6413,6 +6413,50 @@ def _load_public_story_universes(stories):
         prefetch_related_objects(stories[offset:offset + 250], universes)
 
 
+def _load_public_story_details(stories):
+    """
+    Load the details of the Stories displayed on a public Issue page.
+
+    Read in a fixed number of queries per 250 Stories:
+    - _public_keywords, the keywords sorted by name, for Story.has_keywords
+      and the keywords credit of credits.py;
+    - _public_active_awards, the awards not deleted, for
+      Story.active_awards (has_content, the Awards block of
+      tw_single_story.html and the show_awards credit);
+    - the feature of each feature name, for the genre credit, and
+      _public_has_feature_genre for Story.has_content;
+    - the character orders with their types, for the character tabs of
+      tw_single_story.html and Story.has_characters_order_appearance and
+      has_characters_order_importance.
+    """
+    story_type = ContentType.objects.get_for_model(Story)
+    awards = Prefetch(
+        'awards', queryset=ReceivedAward.objects.filter(deleted=False)
+        .select_related('award').order_by('award_year', 'id'),
+        to_attr='_public_active_awards')
+    orders = Prefetch(
+        'character_orders',
+        queryset=CharacterOrder.objects.select_related('type')
+        .order_by('id'))
+    for offset in range(0, len(stories), 250):
+        batch = stories[offset:offset + 250]
+        prefetch_related_objects(batch, awards, orders,
+                                 'feature_name__feature')
+        # Taggit refuses a Prefetch with its own queryset, and the order
+        # must follow the database collation, so read the tags here.
+        keywords = {}
+        tagged = TaggedItem.objects.filter(
+            content_type=story_type,
+            object_id__in=[story.pk for story in batch],
+        ).select_related('tag').order_by('tag__name', 'tag_id')
+        for item in tagged:
+            keywords.setdefault(item.object_id, []).append(item.tag)
+        for story in batch:
+            story._public_keywords = keywords.get(story.pk, [])
+            story._public_has_feature_genre = any(
+                name.feature.genre for name in story.feature_name.all())
+
+
 def show_issue(request, issue, preview=False):
     """
     Helper function to handle the main work of displaying an issue.
@@ -6488,6 +6532,9 @@ def show_issue(request, issue, preview=False):
         _load_public_story_reprints(public_stories)
         _load_public_story_arcs(public_stories)
         _load_public_story_universes(public_stories)
+        _load_public_story_details(public_stories)
+        _mark_empty_public_character_panels(request, cover_story,
+                                            public_stories, not_shown_types)
 
     # get reservations which got approved and make unique for indexers
     oi_indexers = []
@@ -6518,10 +6565,6 @@ def show_issue(request, issue, preview=False):
         list_or_face = request.GET['display']
     else:
         list_or_face = 'list'
-
-    if not preview:
-        _mark_empty_public_character_panels(request, cover_story, stories,
-                                            not_shown_types)
 
     return render(
       request, 'gcd/details/tw_issue.html',
