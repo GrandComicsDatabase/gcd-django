@@ -672,7 +672,10 @@ class SeriesPublisherTable(SeriesTable):
 
 
 class TypedSeriesPublisherTable(SeriesPublisherTable):
-    """Batch the counts used when rendering a typed Series search page."""
+    """
+    Batch the counts used when rendering a typed Series search page and
+    the series of a keyword, which shows them without the publisher.
+    """
 
     class Meta(SeriesPublisherTable.Meta):
         pass
