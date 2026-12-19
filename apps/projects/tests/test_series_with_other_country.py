@@ -3,13 +3,18 @@
 country of their publisher."""
 
 import csv
+import html
 import io
 import json
 import re
+import time
+from unittest import mock
 
 import pytest
 
 from django.core.cache import cache
+from django.core.cache.backends import base as base_cache
+from django.core.cache.backends import locmem as locmem_cache
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
@@ -166,7 +171,8 @@ def test_the_queries_of_a_page_do_not_grow_with_its_rows(db, client,
 def test_the_next_visit_does_not_read_every_series(db, client):
     """
     The series of the list are found with one reading of all series; the
-    next visit reads only those series, found by their ids.
+    next visit reads only those series, found by the ids written in the
+    query, and never reads all series again inside a query.
     """
     _abroad(2)
     _queries(client)
@@ -175,7 +181,8 @@ def test_the_next_visit_does_not_read_every_series(db, client):
     series_reads = [sql for sql in queries if '`gcd_series`' in sql]
     assert series_reads
     for sql in series_reads:
-        assert '`gcd_series`.`id` IN (' in sql, sql
+        assert re.search(r'`gcd_series`\.`id` IN \(\d+(, \d+)*\)', sql), sql
+        assert 'IN (SELECT' not in sql, sql
 
 
 def test_a_corrected_series_leaves_the_list_at_once(db, client):
@@ -302,3 +309,122 @@ def test_the_list_does_not_count_the_covers_it_does_not_show(
     assert len(_download_rows(download, 'csv')) == 5
     for sql in page_queries + download_queries:
         assert '`gcd_cover`' not in sql, sql
+
+
+@pytest.mark.parametrize('export', ['csv', 'json'])
+def test_the_download_of_an_empty_list_has_no_rows(
+        db, client, django_user_model, export):
+    """
+    A list with no series, here with no series of another country, is
+    downloaded with no rows and without an error.
+    """
+    _abroad(0)
+    client.force_login(django_user_model.objects.create_user(
+        'list_downloader'))
+    client.raise_request_exception = False
+    _queries(client)
+    response = client.get(reverse('series_with_other_country'),
+                          {'_export': export})
+    assert response.status_code == 200
+    assert _download_rows(response, export) == []
+
+
+def test_an_empty_list_is_kept_too(db, client):
+    """
+    A list with no series is kept like any other: the next visit does
+    not read all series again.
+    """
+    _abroad(0)
+    first = _queries(client)[1]
+    assert [sql for sql in first if 'NOT EXISTS' in sql]
+    response, queries = _queries(client)
+    assert '0 series' in response.content.decode()
+    assert [sql for sql in queries if 'NOT EXISTS' in sql] == []
+
+
+def test_the_first_visit_does_not_sort_all_series(db, client):
+    """
+    The reading of all series on the first visit only keeps their ids, so
+    it does not sort them.
+    """
+    _abroad(2)
+    queries = _queries(client)[1]
+    scans = [sql for sql in queries if 'NOT EXISTS' in sql and
+             '`gcd_series`.`id` IN (' not in sql]
+    assert len(scans) == 1, scans
+    assert 'ORDER BY' not in scans[0], scans[0]
+
+
+# The arrow of the column a page of the list is sorted by, ascending.
+SORTED_UP = chr(0x25B2)
+
+# The list of series is kept for a day (OTHER_COUNTRY_CACHE_SECONDS).
+DAY = 24 * 60 * 60
+
+
+class Clock:
+    """The time of the cache, moved forward by the tests."""
+
+    def __init__(self):
+        """Start at the time of the test."""
+        self.now = time.time()
+
+    def time(self):
+        """Return the time of the clock, in seconds."""
+        return self.now
+
+
+@pytest.fixture
+def clock():
+    """A clock that the cache of the tests reads in place of the time."""
+    moved = Clock()
+    with mock.patch.object(base_cache, 'time', moved), \
+            mock.patch.object(locmem_cache, 'time', moved):
+        yield moved
+
+
+def test_a_new_series_of_another_country_joins_the_list_after_a_day(
+        db, client, clock):
+    """
+    The list is kept for a day: a series that becomes a series of another
+    country after a visit is listed only when the day is over.
+    """
+    _abroad(1)
+    _queries(client)
+    home = Publisher.objects.get(name='Test Publisher')
+    _series('Series Abroad New', home,
+            Country.objects.get(code='zv'), Language.objects.get(code='zu'))
+    clock.now += DAY - 60
+    assert 'Series Abroad New<' not in \
+        _queries(client)[0].content.decode()
+    clock.now += 61
+    assert 'Series Abroad New<' in _queries(client)[0].content.decode()
+
+
+def _headers(page):
+    """
+    The texts of the column headers of a page of the list, without the
+    arrow of the column the page is sorted by.
+    """
+    texts = [html.unescape(re.sub(r'<[^>]+>', ' ', header)) for header in
+             re.findall(r'<th\b[^>]*>(.*?)</th>', page, re.S)]
+    return [' '.join(text.replace(SORTED_UP, ' ').split())
+            for text in texts]
+
+
+def test_the_list_shows_its_columns_without_covers_and_published(
+        db, client, django_user_model):
+    """
+    The page and the download of the list show each series with its
+    country next to the country of its publisher, without the Covers and
+    Published columns of the series search.
+    """
+    _abroad(1)
+    columns = ['Series', 'Year', 'Country', 'Publisher',
+               "Publisher's Country", 'Issues']
+    page = _queries(client)[0].content.decode()
+    assert _headers(page) == columns
+    client.force_login(django_user_model.objects.create_user(
+        'list_downloader'))
+    download = _queries(client, {'_export': 'csv'})[0]
+    assert download.content.decode().splitlines()[0].split(',') == columns

@@ -98,6 +98,7 @@ class SeriesWithOtherCountryTable(TypedSeriesPublisherTable):
     published = None
 
     class Meta:
+        """The columns of the list and the downloads, in this order."""
         model = Series
         fields = ('name', 'year_began', 'country', 'publisher',
                   'publisher_country', 'issue_count')
