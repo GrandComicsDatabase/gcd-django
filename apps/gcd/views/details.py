@@ -4201,8 +4201,8 @@ def story_arc_characters(request, story_arc_id):
       character_names__storycharacter__story__deleted=False,
       character_names__storycharacter__deleted=False,
       deleted=False).distinct().select_related('language')
-    # the order by id makes the pages of the list unique and stable; the
-    # table sorts the rows it shows by its own columns
+    # an order only for the paginator of the view, which warns on an
+    # unordered list; the rows shown follow the sort columns of the table
     characters = characters.order_by('sort_name', 'id')
 
     characters = characters.annotate(issue_count=Count(
