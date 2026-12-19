@@ -500,7 +500,8 @@ class Issue(GcdData):
         Sets the index status and returns the resulting stat change value.
 
         The return value of this method is intended for use in adjusting
-        the "issue indexes" stat count.  GCD model modules cannot import
+        the "issue indexes" stat count, by StoryRevision and ReprintRevision
+        in apps/oi/models.py.  GCD model modules cannot import
         CountStats and set them directly due to circular dependencies.
         """
         was_indexed = self.is_indexed
@@ -556,12 +557,13 @@ class Issue(GcdData):
                         variant.is_indexed = is_indexed
                         variant.save(update_fields=['is_indexed', 'modified'])
 
+        # Only an issue above "some data" counts as an issue index, as in
+        # stat_counts and in the recount of CountStats.init_stats.
         index_delta = 0
         if self.series.is_comics_publication:
-            if not was_indexed and self.is_indexed:
-                index_delta = 1
-            elif was_indexed and not self.is_indexed:
-                index_delta = -1
+            was_counted = was_indexed > INDEXED['some_data']
+            is_counted = self.is_indexed > INDEXED['some_data']
+            index_delta = int(is_counted) - int(was_counted)
         return index_delta
 
     _update_stats = True

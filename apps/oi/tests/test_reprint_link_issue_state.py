@@ -276,6 +276,21 @@ def test_sequence_counts_only_past_some_data(storyless, any_indexer,
       count + 1 for count in before)
 
 
+def _non_comics_series(indexer, approver, publisher, country, language):
+    """Add a series that is not a comics publication."""
+    changeset = _open_change(indexer, CTYPES['series'])
+    series_revision = SeriesRevision.objects.create(
+      changeset=changeset, name='Some Magazine', year_began=1950,
+      publication_type=SeriesPublicationType.objects.get_or_create(
+        name='magazine')[0],
+      is_comics_publication=False, country=country,
+      language=language, publisher=publisher,
+      has_volume=True, has_issue_title=True, has_indicia_frequency=True,
+      has_barcode=True, has_isbn=True, has_rating=True)
+    _approve(changeset, approver)
+    return SeriesRevision.objects.get(id=series_revision.id).series
+
+
 def test_link_on_non_comics_issue(any_added_issue, any_added_publisher,
                                   any_country, any_language, any_indexer,
                                   approver, language_stats):
@@ -283,17 +298,8 @@ def test_link_on_non_comics_issue(any_added_issue, any_added_publisher,
     A link gives "some data" to an issue without sequences of a series
     that is not a comics publication too, and keeps the counts.
     """
-    changeset = _open_change(any_indexer, CTYPES['series'])
-    series_revision = SeriesRevision.objects.create(
-      changeset=changeset, name='Some Magazine', year_began=1950,
-      publication_type=SeriesPublicationType.objects.get_or_create(
-        name='magazine')[0],
-      is_comics_publication=False, country=any_country,
-      language=any_language, publisher=any_added_publisher,
-      has_volume=True, has_issue_title=True, has_indicia_frequency=True,
-      has_barcode=True, has_isbn=True, has_rating=True)
-    _approve(changeset, approver)
-    series = SeriesRevision.objects.get(id=series_revision.id).series
+    series = _non_comics_series(any_indexer, approver, any_added_publisher,
+                                any_country, any_language)
     issue = _add_issue(any_indexer, approver, series, any_added_issue, '1')
     before = _issue_indexes(series)
 
@@ -301,4 +307,103 @@ def test_link_on_non_comics_issue(any_added_issue, any_added_publisher,
               origin_issue=any_added_issue, target_issue=issue)
 
     assert _status(issue) == INDEXED['some_data']
+    assert _issue_indexes(series) == before
+
+
+def test_count_follows_status_set_by_link(storyless, any_indexer, approver):
+    """
+    When the approval of a link sets an issue with a comic story past
+    "some data", because its stored status was behind its sequences, the
+    "issue indexes" count follows the change, as after a sequence change.
+    The test puts the stored status behind by hand, so the count it starts
+    from already holds the issue: only the added 1 is checked.
+    """
+    _add_sequence(any_indexer, approver, storyless['target'], 'comic story')
+    Issue.objects.filter(id=storyless['target'].id).update(
+      is_indexed=INDEXED['skeleton'])
+    before = _issue_indexes(storyless['series'])
+
+    _approved(any_indexer, approver, ReprintRevision,
+              origin_issue=storyless['origin'],
+              target_issue=storyless['target'])
+
+    assert _status(storyless['target']) == INDEXED['partial']
+    assert _issue_indexes(storyless['series']) == tuple(
+      count + 1 for count in before)
+
+
+def test_link_from_sequence_to_issue(storyless, any_indexer, approver):
+    """
+    A link from a sequence to an issue gives "some data" only to the
+    issue end; an edit that moves that end to a sequence of another issue
+    returns the issue to skeleton.
+    """
+    origin = _add_sequence(any_indexer, approver, storyless['origin'],
+                           'comic story')
+    other = _add_issue(any_indexer, approver, storyless['series'],
+                       storyless['origin'], '44', after=storyless['origin'])
+    other_story = _add_sequence(any_indexer, approver, other, 'comic story')
+    _approved(any_indexer, approver, ReprintRevision, origin=origin,
+              target_issue=storyless['target'])
+
+    assert _status(storyless['target']) == INDEXED['some_data']
+    assert _status(storyless['variant']) == INDEXED['some_data']
+    assert _status(storyless['origin']) == INDEXED['partial']
+
+    reprint = Reprint.objects.get(origin=origin,
+                                  target_issue=storyless['target'])
+    revision = _change_link(any_indexer, reprint)
+    revision.target = other_story
+    revision.target_issue = other
+    revision.save()
+
+    _approve(revision.changeset, approver)
+
+    assert Reprint.objects.get(id=reprint.id).target == other_story
+    assert _status(storyless['target']) == INDEXED['skeleton']
+    assert _status(storyless['variant']) == INDEXED['skeleton']
+    assert _status(other) == INDEXED['partial']
+
+
+def test_edited_link_counts_issue_once(storyless, any_indexer, approver):
+    """
+    An edit of the notes of a link sets the index status of its issues
+    once: an issue whose stored status was behind its comic story adds 1
+    to the "issue indexes" count, not 2.
+    """
+    reprint = _existing_link(any_indexer, approver, storyless['origin'],
+                             storyless['target'])
+    _add_sequence(any_indexer, approver, storyless['target'], 'comic story')
+    Issue.objects.filter(id=storyless['target'].id).update(
+      is_indexed=INDEXED['skeleton'])
+    before = _issue_indexes(storyless['series'])
+    revision = _change_link(any_indexer, reprint)
+    revision.notes = 'Some note'
+    revision.save()
+
+    _approve(revision.changeset, approver)
+
+    assert _status(storyless['target']) == INDEXED['partial']
+    assert _issue_indexes(storyless['series']) == tuple(
+      count + 1 for count in before)
+
+
+def test_non_comics_issue_past_some_data_keeps_counts(
+        any_added_issue, any_added_publisher, any_country, any_language,
+        any_indexer, approver, language_stats):
+    """
+    An issue of a series that is not a comics publication is never an
+    issue index: a link that sets it past "some data" keeps the counts.
+    """
+    series = _non_comics_series(any_indexer, approver, any_added_publisher,
+                                any_country, any_language)
+    issue = _add_issue(any_indexer, approver, series, any_added_issue, '1')
+    _add_sequence(any_indexer, approver, issue, 'comic story')
+    Issue.objects.filter(id=issue.id).update(is_indexed=INDEXED['skeleton'])
+    before = _issue_indexes(series)
+
+    _approved(any_indexer, approver, ReprintRevision,
+              origin_issue=any_added_issue, target_issue=issue)
+
+    assert _status(issue) == INDEXED['partial']
     assert _issue_indexes(series) == before
