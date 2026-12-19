@@ -86,7 +86,7 @@ class SearchError(Exception):
 # Barcode searches look for at the start of an ISBN or barcode: the top
 # search bar (/isbn/<text>/, /barcode/<text>/) and the tabs of
 # /search/name/. On the catalog of 2026-12-01 the 8-digit prefix with the
-# most issues (barcode 07148602, 14263 issues) needs about 0.7 s of
+# most issues (barcode 07148602, 14263 issues) needs about 0.3 s of
 # database time; a 7-digit prefix finds up to 45004 issues, and the page
 # query of the 6-digit prefix 761941 alone takes 1.7 s.
 ISBN_BARCODE_MIN_LENGTH = 8
@@ -94,6 +94,16 @@ ISBN_BARCODE_MIN_LENGTH = 8
 ISBN_BARCODE_SHORT_TEXT = 'Type at least %d digits. The search finds the ' \
                           'ISBNs or barcodes that start with them.' \
                           % ISBN_BARCODE_MIN_LENGTH
+# The long texts of an issue, its series and publisher that the ISBN and
+# Barcode table (top search bar and the tabs of /search/name/) does not
+# show. generic_by_name leaves them out of its issue query: the page
+# query sorts every match before its LIMIT, and MySQL copies every
+# selected column of every match first (catalog 2026-12-01, barcode
+# 07148602, 14263 issues: page query 380-600 ms with them, 180-224 ms
+# without).
+ISSUE_LIST_LONG_TEXTS = ('notes', 'editing', 'series__notes',
+                         'series__tracking_notes',
+                         'series__publisher__notes')
 
 
 def _compact_number(text):
@@ -448,7 +458,8 @@ def generic_by_name(request, name, q_obj, sort,
             things = Issue.objects.none()
         elif things is None:
             things = Issue.objects.exclude(deleted=True).filter(q_obj) \
-                          .select_related('series__publisher')
+                          .select_related('series__publisher') \
+                          .defer(*ISSUE_LIST_LONG_TEXTS)
         heading = "matching your query for '%s' in %s" % (name, credit)
         # query_string for the link to the advanced search
         query_val['target'] = 'issue'
