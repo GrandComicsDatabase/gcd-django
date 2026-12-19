@@ -594,3 +594,70 @@ def test_reserve_keeps_the_order_of_the_credits(client, reserving, parts,
           credit.id for credit in sorted(
             credits, key=lambda credit: (credit.credit_type.sort_code,
                                          credit.id))]
+
+
+@pytest.mark.django_db
+def test_reserve_writes_the_keywords_of_a_sequence_by_name(
+      client, reserving, parts, issue, any_added_story):
+    """
+    The keywords of a reserved sequence are written ordered by name, as
+    get_keywords gives them to clone(), also when a keyword that sorts
+    first was added last and so has the highest id.
+    """
+    written = _shape(issue, any_added_story, 2, 1, parts)
+    story = written.sequences[-1].story
+    number = story.sequence_number
+    story.keywords.add('Another %d' % number)
+
+    changeset = _reserve(client, issue)
+
+    assert changeset.storyrevisions.get(story=story).keywords == \
+        'Another %d; Keyword %d; Theme %d' % (number, number, number)
+
+
+@pytest.mark.django_db
+def test_reserve_fails_for_an_item_with_two_approved_revisions(
+      reserving, parts, issue, any_added_story):
+    """
+    A credit with two approved revisions and no next one is an error, as
+    clone() raises for it, and the reservation does not pick one of them.
+    """
+    written = _shape(issue, any_added_story, 2, 2, parts)
+    sequence = written.sequences[-1]
+    credit, values = sequence.credits[-1]
+    _approved(StoryCreditRevision, credit, parts,
+              story_revision=StoryRevision.objects.get(story=sequence.story),
+              **values)
+
+    with pytest.raises(StoryCreditRevision.MultipleObjectsReturned):
+        _do_reserve(reserving, issue, 'issue')
+
+
+@pytest.mark.django_db
+def test_reserve_fails_for_an_item_without_an_approved_revision(
+      reserving, parts, issue, any_added_story):
+    """
+    A credit without an approved revision is an error of the same kind
+    clone() raises for it.
+    """
+    written = _shape(issue, any_added_story, 2, 2, parts)
+    credit, _ = written.sequences[-1].credits[-1]
+    StoryCreditRevision.objects.filter(story_credit=credit).delete()
+
+    with pytest.raises(StoryCreditRevision.DoesNotExist):
+        _do_reserve(reserving, issue, 'issue')
+
+
+@pytest.mark.django_db
+def test_reserve_fails_for_an_about_comics_sequence_without_its_entry(
+      reserving, parts, issue, any_added_story):
+    """
+    An "about comics" sequence without its bibliographic entry is an
+    error, and its revision is not left without the entry.
+    """
+    written = _shape(issue, any_added_story, 2, 2, parts, about=True)
+    Story.objects.filter(id=written.sequences[-1].story.id).update(
+      type_id=STORY_TYPES['about comics'])
+
+    with pytest.raises(BiblioEntry.DoesNotExist):
+        _do_reserve(reserving, issue, 'issue')
