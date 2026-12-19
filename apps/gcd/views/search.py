@@ -11,11 +11,11 @@ from stdnum import isbn as stdisbn
 from random import randint
 
 from django.db.models import Q, Count, Min, Case, When, Value, F, Exists, \
-                             OuterRef, prefetch_related_objects, \
+                             OuterRef, Prefetch, prefetch_related_objects, \
                              CharField, TextField, Lookup
 from django.conf import settings
 from django.contrib.contenttypes.prefetch import GenericPrefetch
-from django.http import HttpResponseRedirect
+from django.http import HttpResponse, HttpResponseRedirect
 import django.urls as urlresolvers
 from django.shortcuts import render
 from django.utils.safestring import mark_safe
@@ -49,7 +49,8 @@ from apps.gcd.models.creator import CreatorSearchTable
 from apps.gcd.models.feature import FeatureSearchTable
 from apps.gcd.models.issue import INDEXED, IssuePublisherTable, \
                                   BarcodePublisherIssueTable, \
-                                  ISBNPublisherIssueTable
+                                  ISBNPublisherIssueTable, \
+                                  PublisherCodeNumber
 from apps.gcd.models.publisher import PublisherSearchTable, \
                                       BrandGroupSearchTable, \
                                       BrandEmblemSearchTable, \
@@ -79,6 +80,43 @@ from functools import reduce
 
 class SearchError(Exception):
     pass
+
+
+# The fewest characters, hyphens and spaces removed, that the ISBN and
+# Barcode searches look for at the start of an ISBN or barcode: the top
+# search bar (/isbn/<text>/, /barcode/<text>/) and the tabs of
+# /search/name/. On the catalog of 2026-12-01 the 8-digit prefix with the
+# most issues (barcode 07148602, 14263 issues) needs about 0.3 s of
+# database time; a 7-digit prefix finds up to 45004 issues, and the page
+# query of the 6-digit prefix 761941 alone takes 1.7 s.
+ISBN_BARCODE_MIN_LENGTH = 8
+# The line of the top bar page when the text is shorter.
+ISBN_BARCODE_SHORT_TEXT = 'Type at least %d digits. The search finds the ' \
+                          'ISBNs or barcodes that start with them.' \
+                          % ISBN_BARCODE_MIN_LENGTH
+# The long texts of an issue, its series and publisher that the ISBN and
+# Barcode table (top search bar and the tabs of /search/name/) does not
+# show. generic_by_name leaves them out of its issue query: the page
+# query sorts every match before its LIMIT, and MySQL copies every
+# selected column of every match first (catalog 2026-12-01, barcode
+# 07148602, 14263 issues: page query 380-600 ms with them, 180-224 ms
+# without).
+ISSUE_LIST_LONG_TEXTS = ('notes', 'editing', 'series__notes',
+                         'series__tracking_notes',
+                         'series__publisher__notes')
+
+
+def _compact_number(text):
+    """
+    Return the ISBN or barcode `text` without hyphens and spaces.
+
+    valid_isbn and barcode store the number without them (wiki Barcode:
+    "enter them together with no spaces"), and users type or copy the
+    number as printed. issue_by_isbn and issue_by_barcode search for the
+    returned text, and generic_by_name counts its characters against
+    ISBN_BARCODE_MIN_LENGTH.
+    """
+    return text.replace('-', '').replace(' ', '')
 
 
 @CharField.register_lookup
@@ -412,9 +450,16 @@ def generic_by_name(request, name, q_obj, sort,
 
     elif class_ is Issue:
         item_name = 'issue'
-        if things is None:
+        short_number = credit in ('isbn', 'barcode') and \
+            len(_compact_number(name)) < ISBN_BARCODE_MIN_LENGTH and \
+            not stdisbn.is_valid(name)
+        if short_number:
+            # too short a start of an ISBN or barcode: no issue is read
+            things = Issue.objects.none()
+        elif things is None:
             things = Issue.objects.exclude(deleted=True).filter(q_obj) \
-                          .select_related('series__publisher')
+                          .select_related('series__publisher') \
+                          .defer(*ISSUE_LIST_LONG_TEXTS)
         heading = "matching your query for '%s' in %s" % (name, credit)
         # query_string for the link to the advanced search
         query_val['target'] = 'issue'
@@ -432,22 +477,39 @@ def generic_by_name(request, name, q_obj, sort,
             order_by = 'publication_date'
         else:
             order_by = 'issue'
-        if things:
+        # Check for matches without reading them all.
+        if things.exists():
             filter, things = filter_issues(request, things)
             filter_form = filter.form
         else:
             filter_form = None
+        # the rows show the flag of the publisher, the variant and the
+        # publisher code number of the issue: read for the page in a few
+        # queries, not in queries for each row
+        publisher_codes = PublisherCodeNumber.objects.filter(
+          number_type_id=1, deleted=False).only('issue_id', 'number')
+        things = things.prefetch_related(
+          'series__publisher__country', 'variant_of', Prefetch(
+            'code_number', queryset=publisher_codes,
+            to_attr='_story_search_publisher_codes'))
         table = table_format(
           things,
           template_name='gcd/bits/tw_sortable_table.html',
           order_by=(order_by))
         template = 'gcd/search/tw_list_sortable.html'
+        if table_inline:
+            template = 'gcd/bits/tw_render_table.html'
+            table.no_export = True
+            table.orderable = False
         context = {'item_name': item_name,
                    'plural_suffix': plural_suffix,
                    'filter_form': filter_form,
                    'search_term': name,
                    'selected': selected,
                    'heading': heading}
+        if short_number and not table_inline:
+            # the tab of /search/name/ keeps its empty table
+            context['result_disclaimer'] = ISBN_BARCODE_SHORT_TEXT
 
         return generic_sortable_list(request, things, table, template,
                                      context)
@@ -1240,14 +1302,21 @@ def issue_by_isbn_hx(request):
                       {'object_name': 'ISBN',
                        'object_type': 'isbn'})
     isbn = request.POST['search']
-    return issue_by_isbn(request, isbn,
-                         template='gcd/search/issue_base_list.html')
+    return issue_by_isbn(request, isbn, table_inline=True)
 
 
-def issue_by_isbn(request, isbn, sort=ORDER_ALPHA):
-    q_obj = compute_isbn_qobj(isbn, '', 'icontains')
+def issue_by_isbn(request, isbn, sort=ORDER_ALPHA, table_inline=False):
+    """
+    List the issues of an ISBN, for the top search bar (/isbn/<isbn>/) and
+    the ISBN tab of /search/name/ (table_inline), which asks at each
+    keystroke. A valid ISBN is matched whole, as ISBN-10 and ISBN-13. Any
+    other text, hyphens and spaces removed, is looked for at the start of
+    valid_isbn, which its index answers; generic_by_name reads no issue
+    for fewer than ISBN_BARCODE_MIN_LENGTH characters.
+    """
+    q_obj = compute_isbn_qobj(_compact_number(isbn), '', 'istartswith')
     return generic_by_name(request, isbn, q_obj, sort, class_=Issue,
-                           credit="isbn")
+                           credit="isbn", table_inline=table_inline)
 
 
 def issue_by_isbn_name(request, isbn, sort=ORDER_ALPHA):
@@ -1265,14 +1334,22 @@ def issue_by_barcode_hx(request):
                       {'object_name': 'Barcode',
                        'object_type': 'barcode'})
     barcode = request.POST['search']
-    return issue_by_barcode(request, barcode,
-                            template='gcd/search/issue_base_list.html')
+    return issue_by_barcode(request, barcode, table_inline=True)
 
 
-def issue_by_barcode(request, barcode, sort=ORDER_ALPHA):
-    q_obj = Q(barcode__icontains=barcode)
+def issue_by_barcode(request, barcode, sort=ORDER_ALPHA, table_inline=False):
+    """
+    List the issues of a barcode, for the top search bar
+    (/barcode/<barcode>/) and the Barcode tab of /search/name/
+    (table_inline), which asks at each keystroke. The text, hyphens and
+    spaces removed, is looked for at the start of the barcode, which its
+    index answers; so a full barcode also finds the issues stored with
+    an add-on after it. generic_by_name reads no issue for fewer than
+    ISBN_BARCODE_MIN_LENGTH characters.
+    """
+    q_obj = Q(barcode__istartswith=_compact_number(barcode))
     return generic_by_name(request, barcode, q_obj, sort, class_=Issue,
-                           credit="barcode")
+                           credit="barcode", table_inline=table_inline)
 
 
 def issue_by_barcode_name(request, barcode, sort=ORDER_ALPHA):
@@ -1788,6 +1865,10 @@ def process_advanced(request, export_csv=False, *, preview=False):
     """
     Runs advanced searches.
     """
+    if export_csv and not request.user.is_authenticated:
+        return HttpResponse(
+          "Login required to download the search results as CSV file.",
+          status=403)
 
     known_count = None
     try:
@@ -1807,16 +1888,6 @@ def process_advanced(request, export_csv=False, *, preview=False):
             # nullify imposed ordering, use db one
             item = items.order_by()[select]
             return HttpResponseRedirect(item.get_absolute_url())
-
-    if export_csv:
-        fields = [f.name for f in items.model._meta.get_fields()
-                  if f.auto_created is False]
-        fields = [f for f in fields if f not in {'created', 'modified',
-                                                 'deleted', 'keywords',
-                                                 'tagged_items'}]
-        fields.insert(0, 'id')
-        return render_to_csv_response(items.values(*fields),
-                                      append_datestamp=True)
 
     # Store the URL minus the page setting so that we can use
     # it to build the URLs for the links to other pages.
@@ -1841,6 +1912,16 @@ def process_advanced(request, export_csv=False, *, preview=False):
           '<a href="%s?%s">Return to %s</a>' % (
             return_url, query_string, return_label),
           redirect=False, is_safe=True)
+
+    if export_csv:
+        fields = [f.name for f in items.model._meta.get_fields()
+                  if f.auto_created is False]
+        fields = [f for f in fields if f not in {'created', 'modified',
+                                                 'deleted', 'keywords',
+                                                 'tagged_items'}]
+        fields.insert(0, 'id')
+        return render_to_csv_response(items.values(*fields),
+                                      append_datestamp=True)
 
     heading = mark_safe('matching your <a href="#search_terms">query</a>')
 
