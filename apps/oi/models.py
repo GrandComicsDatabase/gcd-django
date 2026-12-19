@@ -14,6 +14,7 @@ from django.db import models, transaction, IntegrityError
 from django.db.models import F, Manager
 from django.db.models.fields import Field, related
 from django.contrib.auth.models import User
+from django.urls import reverse
 from django.contrib.contenttypes.models import ContentType
 from django.contrib.contenttypes.fields import GenericForeignKey, \
                                                GenericRelation
@@ -545,6 +546,21 @@ class Changeset(models.Model):
         """
         return itertools.chain(*self._revision_sets())
 
+    def revisions_for_comparison(self):
+        """Read credits together, using fresh revisions for each pass."""
+        for revisions in self._revision_sets():
+            if revisions.model is StoryRevision:
+                revisions = revisions.prefetch_related(
+                  *StoryRevision.credit_prefetches())
+            elif revisions.model is StoryCreditRevision:
+                # Credits also occur as revisions in their own right.
+                revisions = revisions.select_related(
+                  'creator', 'credit_type', 'signature',
+                  'previous_revision__creator',
+                  'previous_revision__credit_type',
+                  'previous_revision__signature')
+            yield from revisions
+
     @property
     def cached_revisions(self):
         """
@@ -723,7 +739,7 @@ class Changeset(models.Model):
             new_state = states.REVIEWING
         return new_state
 
-    def submit(self, notes='', delete=False):
+    def submit(self, notes='', delete=False, *, imps_calculated=False):
         """
         Submit changes for approval.
         If this is the first such submission or if the prior approver released
@@ -745,9 +761,10 @@ class Changeset(models.Model):
                              new_state=new_state)
         self.state = new_state
 
-        # Since a submission is what puts the changeset in a non-editable
-        # state, calculate the imps now.
-        self.calculate_imps()
+        # The empty-change check may have just calculated the points on
+        # this locked changeset. A fresh total of zero is valid too.
+        if not imps_calculated:
+            self.calculate_imps()
         self.save()
 
     def retract(self, notes=''):
@@ -790,12 +807,17 @@ class Changeset(models.Model):
 
         self.state = states.DISCARDED
         self.save()
-        for revision in self.revisions:
-            if revision.source is not None:
-                _free_revision_lock(revision.source)
-                revision.previous_revision = None
-            revision.committed = False
-            revision.save()
+        # The same statements whatever the size of the change: one for the
+        # locks it holds, two for each kind of revision.
+        self.revision_locks.all().delete()
+        now = timezone.now()
+        for revision_set in self._revision_sets():
+            # an instance, as source_name is a property on some classes
+            source = revision_set.model().source_name
+            revision_set.filter(**{source + '__isnull': False}).update(
+              previous_revision=None, committed=False, modified=now)
+            revision_set.filter(**{source + '__isnull': True}).update(
+              committed=False, modified=now)
 
         if self.approver:
             self.approver.indexer.add_imps(IMP_APPROVER_VALUE)
@@ -972,10 +994,11 @@ class Changeset(models.Model):
                 # the issuerevisions of a series change come from moving the
                 # series, which re-sets the brands and indicia publishers of
                 # the issues automatically, one shouldn't get imps for them
-                revisions = (revision for revision in self.revisions
+                revisions = (revision for revision in
+                             self.revisions_for_comparison()
                              if not isinstance(revision, IssueRevision))
             else:
-                revisions = self.revisions
+                revisions = self.revisions_for_comparison()
 
             for revision in revisions:
                 # Deletions are a bit strange.  Essentially, you get one
@@ -2357,15 +2380,6 @@ class Revision(models.Model):
                                                   StoryRevision]:
             self.is_changed = self.has_reprint_revisions()
 
-    def possible_duplicates(self):
-        """
-        What the compare page of an added object lists as its possible
-        duplicates: a heading, the existing objects and the revisions in
-        the queue that add the same. Derived classes override it; by
-        default there is nothing to list.
-        """
-        return '', [], []
-
     def _start_imp_sum(self):
         """
         Hook for subclasses to initialize state for an IMP calculation.
@@ -2503,11 +2517,20 @@ class Revision(models.Model):
     def objects_to_compare(self):
         """
         Objects that the compare page lists next to this revision, so that
-        the approver can check the change against them: a heading and rows
-        of (object, name, image, note). Derived classes override it; by
-        default there is nothing to list.
+        the approver can check the change against them, such as the
+        possible duplicates of an added object: a heading and rows of
+        (url, name, image, note). Derived classes override it; by default
+        there is nothing to list.
         """
         return '', []
+
+    def queued_compare_row(self):
+        """
+        The row of this revision in the queue for objects_to_compare: a
+        link to its compare page, named with the state of its changeset.
+        """
+        return (reverse('compare', kwargs={'id': self.changeset_id}),
+                '%s, %s' % (self, self.changeset.display_state()), None, '')
 
 
 class OngoingReservation(models.Model):
@@ -2689,6 +2712,7 @@ class PublisherRevision(PublisherRevisionBase):
 
     publisher = models.ForeignKey('gcd.Publisher', on_delete=models.CASCADE,
                                   null=True, related_name='revisions')
+    leading_article = models.BooleanField(default=False)
 
     country = models.ForeignKey('stddata.Country', on_delete=models.CASCADE,
                                 db_index=True)
@@ -2717,6 +2741,24 @@ class PublisherRevision(PublisherRevisionBase):
         self.publisher = value
 
     _update_stats = True
+
+    def _pre_initial_save(self, fork=False, fork_source=None,
+                          exclude=frozenset(), **kwargs):
+        """
+        Tick the box when the publisher sorts by another name.  A publisher
+        saved outside a change, which has no sort name, gets no tick.
+        """
+        if fork is False:
+            sort_name = self.publisher.sort_name
+            self.leading_article = bool(sort_name) and (
+                sort_name != self.publisher.name)
+
+    def _post_assign_fields(self, changes):
+        """Set the name to sort by, without the leading article if any."""
+        if self.leading_article:
+            self.publisher.sort_name = remove_leading_article(self.name)
+        else:
+            self.publisher.sort_name = self.name
 
     def _do_create_dependent_revisions(self, delete=False):
         if delete:
@@ -2766,12 +2808,14 @@ class PublisherRevision(PublisherRevisionBase):
     def _field_list(self):
         fields = []
         fields.extend(PublisherRevisionBase._field_list(self))
+        fields.insert(fields.index('name') + 1, 'leading_article')
         fields.insert(fields.index('url'), 'country')
         fields.extend(('is_master', 'parent'))
         return fields
 
     def _get_blank_values(self):
         blank_values = PublisherRevisionBase._get_blank_values(self)
+        blank_values['leading_article'] = False
         blank_values['country'] = None
         blank_values['is_master'] = True
         blank_values['parent'] = None
@@ -2780,7 +2824,7 @@ class PublisherRevision(PublisherRevisionBase):
     def _imps_for(self, field_name):
         # We don't actually ever change parent and is_master since imprint
         # objects are hidden from direct access by the indexer.
-        if field_name == 'country':
+        if field_name in ['country', 'leading_article']:
             return 1
         return PublisherRevisionBase._imps_for(self, field_name)
 
@@ -3409,6 +3453,9 @@ class CoverRevision(Revision):
                 issue_rev = self.changeset.issuerevisions\
                                           .exclude(issue=old_issue).get()
                 cover.issue = issue_rev.issue
+                # a cover shown first in the old issue comes as uploaded
+                # among the covers of the new one
+                cover.position = 0
                 cover.save()
                 if issue_rev.series != old_issue.series:
                     if (issue_rev.series.language !=
@@ -3711,27 +3758,46 @@ class SeriesRevision(Revision):
             return '%s (%s series)' % (self.name, self.year_began)
         return str(self.series)
 
+    def _queue_name(self):
+        """
+        The name of the series in the rows of the editing, pending and
+        reviews queues (templates/oi/bits/standard_queues.html), with the
+        tag of this revision's publication type after it, "Name [m] (2026
+        series)": series of one name and year differ in their kind. Without
+        a type it is str(self).
+        """
+        from apps.gcd.templatetags.display import short_pub_type
+        tag = short_pub_type(self.publication_type)
+        if not tag:
+            return str(self)
+        name, year_open, year = str(self).rpartition(' (')
+        return '%s %s%s%s' % (name, tag, year_open, year)
+
     def _sort_name(self):
         """The sort name that this revision gives its series."""
         if self.leading_article:
             return remove_leading_article(self.name)
         return self.name
 
-    def possible_duplicates(self):
+    def objects_to_compare(self):
         """
-        The series of the publisher with the sort name of this series, and
-        the new series in the queue with that sort name.
+        For a new series in the queue, its possible duplicates: the series
+        of the publisher with the sort name of this series, and the new
+        series in the queue with that sort name.
         """
+        if not self.added or self.changeset.state not in states.ACTIVE:
+            return '', []
         name = self._sort_name()
         queued = (self.publisher.series_revisions
                   .filter(previous_revision=None,
                           changeset__state__in=states.ACTIVE)
                   .exclude(changeset=self.changeset_id)
                   .select_related('changeset'))
-        return ('Series with the same name at this publisher',
-                self.publisher.active_series().filter(sort_name=name),
-                [series for series in queued
-                 if series._sort_name().casefold() == name.casefold()])
+        return 'Series with the same name at this publisher', [
+          (series.get_absolute_url(), str(series), None, '')
+          for series in self.publisher.active_series().filter(sort_name=name)
+        ] + [series.queued_compare_row() for series in queued
+             if series._sort_name().casefold() == name.casefold()]
 
     ######################################
     # TODO old methods, t.b.c
@@ -4669,6 +4735,15 @@ class IssueRevision(Revision):
                                                cover=cover, deleted=True)
                 cover_revision.save()
 
+    def _adjust_stats(self, changes, old_counts, new_counts):
+        if self.deleted:
+            # The story and cover revisions of this changeset are committed
+            # after this one and remove their own counts. The last story
+            # also removes the issue index count.
+            old_counts = {k: v for k, v in old_counts.items()
+                          if k not in ('stories', 'covers', 'issue indexes')}
+        super()._adjust_stats(changes, old_counts, new_counts)
+
     def _handle_dependents(self, changes):
         # These story revisions will handle their own stats when committed.
         # They will also update the issue's is_indexed field.
@@ -4841,22 +4916,26 @@ class IssueRevision(Revision):
             return "/issue/revision/%i/preview" % self.id
         return self.issue.get_absolute_url()
 
-    def possible_duplicates(self):
+    def objects_to_compare(self):
         """
-        The base issues of the series with a number that the changeset
-        adds, [nn] left out, and such new base issues in the queue.
+        For new issues in the queue, their possible duplicates: the base
+        issues of the series with a number that the changeset adds, [nn]
+        left out, and such new base issues in the queue.
         """
+        if not self.added or self.changeset.state not in states.ACTIVE:
+            return '', []
         numbers = list(self.changeset.issuerevisions.exclude(number='[nn]')
                        .values_list('number', flat=True))
-        return ('Issues of this series with the same number',
-                self.series.active_issues().filter(
-                  variant_of=None, number__in=numbers)
-                .select_related('series'),
-                self.series.issue_revisions.filter(
-                  previous_revision=None, variant_of=None,
-                  number__in=numbers, changeset__state__in=states.ACTIVE)
-                .exclude(changeset=self.changeset_id)
-                .select_related('changeset', 'series'))
+        return 'Issues of this series with the same number', [
+          (issue.get_absolute_url(), str(issue), None, '')
+          for issue in self.series.active_issues().filter(
+            variant_of=None, number__in=numbers).select_related('series')
+        ] + [issue.queued_compare_row()
+             for issue in self.series.issue_revisions.filter(
+               previous_revision=None, variant_of=None,
+               number__in=numbers, changeset__state__in=states.ACTIVE)
+             .exclude(changeset=self.changeset_id)
+             .select_related('changeset', 'series')]
 
     ######################################
     # TODO old methods, t.b.c
@@ -7293,12 +7372,16 @@ class StoryRevision(Revision):
             if not getattr(self, attr) and field_name in (name, no_name):
                 setattr(self, attr, True)
 
-                # Just putting in a question mark isn't worth an IMP.
+                # Just putting in a question mark isn't worth an IMP,
+                # replacing a value with it is.
                 # Note that the input data is already whitespace-stripped.
                 # Changed StoryCredits give also positive is_changed and
                 # therefore corresponding IMP here.
                 if field_name == name and getattr(self, field_name) == '?':
-                    if self.story_credit_revisions.exists() == 0:
+                    previous = self.previous()
+                    if not self.story_credit_revisions.exists() and \
+                       not (previous and
+                            getattr(previous, field_name) not in ('', '?')):
                         return 0
                 return 1
         return 0
@@ -10508,7 +10591,8 @@ class CreatorSignatureRevision(Revision):
               object_id__in=[signature.id for signature in signatures],
               type__name='CreatorSignature', deleted=False)}
         return 'Other signatures of this creator', [
-          (signature, signature.name, images.get(signature.id),
+          (signature.get_absolute_url(), signature.name,
+           images.get(signature.id),
            'generic' if signature.generic else '')
           for signature in signatures]
 
