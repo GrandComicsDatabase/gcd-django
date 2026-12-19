@@ -11,7 +11,7 @@ from django import template
 from django.template.defaultfilters import title
 
 from apps.oi import states
-from apps.oi.models import CTYPES
+from apps.oi.models import CTYPES, Changeset, _prefetched
 from apps.gcd.templatetags.credits import show_page_count
 from apps.gcd.models import Creator, CreatorMembership, ReceivedAward, \
                                     CreatorArtInfluence, CreatorNonComicWork, \
@@ -335,12 +335,28 @@ def show_revision_type(cover):
 
 
 @register.filter
+def history_changesets(object):
+    """
+    The approved changes of object, for its table on the change history
+    page, with the rows that the Changed Fields column reads.
+    """
+    return Changeset.history_of(object)
+
+
+@register.filter
 def changed_fields(changeset, object):
     """
     get a human readable list of fields changed in a given approved changeset
     """
     object_class = type(object)
-    if object_class is Issue:
+    if object_class in [Cover, Image]:
+        return ""
+    # the change history page lists the changes with the revisions of the
+    # object, so that reading them takes no query for each change
+    related_name = object.revisions.model._meta.model_name + 's'
+    if _prefetched(changeset, related_name):
+        [revision] = getattr(changeset, related_name).all()
+    elif object_class is Issue:
         revision = changeset.issuerevisions.get(issue=object.id)
     elif object_class is Series:
         revision = changeset.seriesrevisions.get(series=object.id)
@@ -410,8 +426,6 @@ def changed_fields(changeset, object):
     elif object_class is CreatorSignature:
         revision = changeset.creatorsignaturerevisions\
                             .get(creator_signature=object.id)
-    elif object_class in [Cover, Image]:
-        return ""
 
     changed_list = []
     if revision.added:
@@ -435,34 +449,35 @@ def changed_story_list(changeset):
     """
     get a bulleted list of changes at the sequence level
     """
-    if changeset.issuerevisions.count() and \
-       changeset.change_type not in [CTYPES['series'],
-                                     CTYPES['issue_bulk']]:
+    # sorted in Python, so that the sequence revisions that came with the
+    # list of changes of the change history page are read with no query
+    story_revisions = sorted(changeset.storyrevisions.all(),
+                             key=lambda revision: (revision.sequence_number,
+                                                   revision.id))
+    if not story_revisions or \
+       changeset.change_type in [CTYPES['series'], CTYPES['issue_bulk']] or \
+       not changeset.has_issue_revisions():
         # only relevant for single issue changesets
-        story_revisions = changeset.storyrevisions.all()\
-                                   .order_by('sequence_number')
-    else:
         return ''
 
     output = ''
-    if story_revisions.count() > 0:
-        for story_revision in story_revisions:
-            story_changed_list = []
-            if story_revision.added:
-                story_changed_list = ['Sequence added']
-            elif story_revision.deleted:
-                story_changed_list = ['Sequence deleted']
-            else:
-                story_revision.compare_changes()
-                for field in story_revision._field_list():
-                    if story_revision.changed[field]:
-                        story_changed_list.append(field_name(field))
-            if story_changed_list:
-                output += '<li>Sequence %s : %s' % \
-                          (story_revision.sequence_number,
-                           ", ".join(story_changed_list))
-        if output != '':
-            output = '<ul class="object-page-link-list">%s</ul>' % output
+    for story_revision in story_revisions:
+        story_changed_list = []
+        if story_revision.added:
+            story_changed_list = ['Sequence added']
+        elif story_revision.deleted:
+            story_changed_list = ['Sequence deleted']
+        else:
+            story_revision.compare_changes()
+            for field in story_revision._field_list():
+                if story_revision.changed[field]:
+                    story_changed_list.append(field_name(field))
+        if story_changed_list:
+            output += '<li>Sequence %s : %s' % \
+                      (story_revision.sequence_number,
+                       ", ".join(story_changed_list))
+    if output != '':
+        output = '<ul class="object-page-link-list">%s</ul>' % output
     return mark_safe(output)
 
 

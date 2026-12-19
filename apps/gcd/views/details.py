@@ -124,7 +124,7 @@ from apps.oi import states
 from apps.oi.models import IssueRevision, SeriesRevision, PublisherRevision, \
                            BrandGroupRevision, BrandRevision, CoverRevision, \
                            IndiciaPublisherRevision, ImageRevision, \
-                           Changeset, SeriesBondRevision, CreatorRevision, \
+                           SeriesBondRevision, CreatorRevision, \
                            FeatureRevision, CharacterRevision, GroupRevision, \
                            RevisionLock, CTYPES
 from apps.select.views import KeywordUsedFilter, filter_series, \
@@ -2941,7 +2941,7 @@ def change_history(request, model_name, id):
     Displays the change history of the given object of the type
     specified by model_name.
     """
-    from apps.oi.views import DISPLAY_CLASSES, REVISION_CLASSES
+    from apps.oi.views import DISPLAY_CLASSES
     if model_name not in ['publisher', 'brand_group', 'brand',
                           'indicia_printer', 'printer', 'story_arc',
                           'indicia_publisher', 'series', 'issue', 'cover',
@@ -2970,19 +2970,12 @@ def change_history(request, model_name, id):
 
     if model_name == 'imprint':
         object = get_object_or_404(Publisher, id=id)
-        filter_string = 'publisherrevisions__publisher'
 
     else:
         object = get_object_or_404(DISPLAY_CLASSES[model_name], id=id)
 
-        # filter is publisherrevisions__publisher, seriesrevisions__series, etc
-        filter_string = '%ss__%s' % (
-          REVISION_CLASSES[model_name].__name__.lower(), model_name)
-
-    kwargs = {str(filter_string): object, 'state': states.APPROVED}
-    changesets = Changeset.objects.filter(**kwargs).order_by('-modified',
-                                                             '-id')
-
+    # each table of the page reads its changes with the history_changesets
+    # filter, in a few queries for any number of changes
     if model_name == 'issue':
         [prev_issue, next_issue] = object.get_prev_next_issue()
 
@@ -2991,7 +2984,6 @@ def change_history(request, model_name, id):
       {
         'description': model_name.replace('_', ' ').title(),
         'object': object,
-        'changesets': changesets,
         'prev_issue': prev_issue,
         'next_issue': next_issue,
       })

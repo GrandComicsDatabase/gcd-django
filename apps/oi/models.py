@@ -305,8 +305,9 @@ def _imps_for_years(revision, field_name, year_began, year_ended):
 
 def _prefetched(instance, field_name):
     """
-    Whether the rows of the many-to-many field field_name of instance came
-    with the list of a page, so that walking .all() reads nothing.
+    Whether the rows of the many-to-many or reverse field field_name of
+    instance came with the list of a page, so that walking .all() reads
+    nothing.
     """
     return field_name in getattr(instance, '_prefetched_objects_cache', {})
 
@@ -353,6 +354,104 @@ class Changeset(models.Model):
     def __init__(self, *args, **kwargs):
         models.Model.__init__(self, *args, **kwargs)
         self._inline_revision = None
+
+    # the rows that has_reprint_revisions reads with each reprint revision
+    _reprint_links = ('reprint', 'previous_revision')
+
+    @staticmethod
+    def history_prefetches(related_name, revisions):
+        """
+        The prefetches of the change history page of an object, with
+        revisions the queryset of its revisions and related_name their name
+        on a change. They, and the sequence revisions and reprint revisions
+        of the listed changes, come with the rows that compare_changes
+        reads, so that the Changed Fields column takes the same queries for
+        any number of changes.
+        """
+        return (models.Prefetch(related_name,
+                                queryset=revisions.prefetch_related(
+                                  *revisions.model.history_prefetches())),
+                models.Prefetch('storyrevisions',
+                                queryset=StoryRevision.objects
+                                .prefetch_related(
+                                  *StoryRevision.history_prefetches())),
+                models.Prefetch('reprintrevisions',
+                                queryset=ReprintRevision.objects
+                                .select_related(*Changeset._reprint_links)))
+
+    @staticmethod
+    def history_annotations():
+        """
+        The annotations of the changes listed on a change history page:
+        whether each one has issue revisions and issue credit revisions,
+        which has_issue_revisions and has_issue_credit_revisions then read
+        with no query.
+        """
+        return {'issue_revisions_exist': models.Exists(
+                  IssueRevision.objects.filter(
+                    changeset=models.OuterRef('pk'))),
+                'issue_credit_revisions_exist': models.Exists(
+                  IssueCreditRevision.objects.filter(
+                    changeset=models.OuterRef('pk')))}
+
+    @staticmethod
+    def history_of(object):
+        """
+        The approved changes of object, newest first, for its table on a
+        change history page: the table of the object of the page, and the
+        tables there of the series of a singleton issue, of the scans and
+        of the series bonds. They come with the rows that the Changed
+        Fields column reads, so that a table takes the same queries for
+        any number of changes.
+        """
+        field = object.revisions.field
+        related_name = field.model._meta.model_name + 's'
+        revisions = field.model.objects.filter(**{field.name: object})
+        return Changeset.objects \
+                        .filter(**{related_name + '__' + field.name: object,
+                                   'state': states.APPROVED}) \
+                        .order_by('-modified', '-id') \
+                        .select_related('indexer__indexer',
+                                        'approver__indexer') \
+                        .annotate(**Changeset.history_annotations()) \
+                        .prefetch_related(*Changeset.history_prefetches(
+                                            related_name, revisions))
+
+    def has_issue_revisions(self):
+        """
+        Whether the change has issue revisions, for the changed sequences
+        of a change history page, which show only for a change of an
+        issue: the value that came with the list of changes of that page,
+        else one query.
+        """
+        if hasattr(self, 'issue_revisions_exist'):
+            return self.issue_revisions_exist
+        return self.issuerevisions.exists()
+
+    def has_issue_credit_revisions(self):
+        """
+        Whether the change has issue credit revisions, for compare_changes
+        of the issue revisions of a bulk change: the value that came with
+        the list of changes of the change history page, else one query.
+        """
+        if hasattr(self, 'issue_credit_revisions_exist'):
+            return self.issue_credit_revisions_exist
+        return self.issuecreditrevisions.exists()
+
+    def linked_reprint_revisions(self, linked):
+        """
+        The reprint revisions of the change with their reprint link and
+        previous revision, for has_reprint_revisions of its issue and
+        sequence revisions: all the rows that came with the list of changes
+        of the change history page, else in one query only the rows that
+        match linked, a Q of the links of that issue or sequence, so that
+        a change with many reprint links reads for each revision only its
+        own links.
+        """
+        if _prefetched(self, 'reprintrevisions'):
+            return self.reprintrevisions.all()
+        return self.reprintrevisions.filter(linked) \
+                                    .select_related(*self._reprint_links)
 
     def _revision_sets(self):
         if self.change_type in [CTYPES['issue'], CTYPES['variant_add'],
@@ -2272,6 +2371,21 @@ class Revision(models.Model):
         """
         raise NotImplementedError
 
+    @classmethod
+    def history_prefetches(cls):
+        """
+        The prefetches of the revisions of an object listed on its change
+        history page: the previous revision, and the many-to-many fields
+        and the date rows of both, which compare_changes reads for the
+        Changed Fields column. A class adds the other rows its
+        compare_changes reads.
+        """
+        names = tuple(field.name for field in cls._meta.many_to_many) + \
+            tuple(field.name for field in cls._meta.concrete_fields
+                  if field.related_model is Date)
+        return (('previous_revision',) + names +
+                tuple('previous_revision__' + name for name in names))
+
     def previous(self):
         # We never spontaneously gain a previous revision during normal
         # operation, so it's safe to cache this.
@@ -2335,9 +2449,21 @@ class Revision(models.Model):
         else:
             get_prev_value = lambda field: getattr(prev_rev,  # noqa: E731
                                                    field)
+        # a related row is compared by its id, which reads no other table;
+        # each revision has its own copy of a date row, compared by its text
+        foreign_keys = {field.name: field.attname
+                        for field in self._meta.concrete_fields
+                        if (field.many_to_one or field.one_to_one) and
+                        field.related_model is not Date}
         for field_name in self.field_list():
-            old = get_prev_value(field_name)
-            new = getattr(self, field_name)
+            if field_name in foreign_keys:
+                # the blank value of a related row is None
+                old = prev_values[field_name] if prev_rev is None \
+                      else getattr(prev_rev, foreign_keys[field_name])
+                new = getattr(self, foreign_keys[field_name])
+            else:
+                old = get_prev_value(field_name)
+                new = getattr(self, field_name)
             if type(new) is str:
                 field_changed = old.strip() != new.strip()
             elif isinstance(old, Manager):
@@ -3782,7 +3908,8 @@ class SeriesRevision(Revision):
 
     def _field_list(self):
         fields = get_series_field_list()
-        if self.previous() and (self.previous().publisher != self.publisher):
+        if self.previous() and \
+           (self.previous().publisher_id != self.publisher_id):
             fields = fields[0:2] + ['publisher'] + fields[2:]
         return fields + ['publication_notes']
 
@@ -4371,20 +4498,36 @@ class IssueRevision(Revision):
             ('indicia_printer',),
         })
 
+    @classmethod
+    def history_prefetches(cls):
+        """
+        The prefetches of the issue revisions listed on the change history
+        page of an issue: with those of all revisions, the series and the
+        variants that _field_list reads, and the credits of the revision and
+        of its previous revision that compare_changes reads.
+        """
+        credits = IssueCreditRevision.objects.select_related(
+          'previous_revision')
+        return super().history_prefetches() + (
+          'series', 'issue__variant_set',
+          models.Prefetch('issue_credit_revisions', queryset=credits),
+          'previous_revision__issue_credit_revisions')
+
     def compare_changes(self, compare_revision=None):
         super(IssueRevision, self).compare_changes(
           compare_revision=compare_revision)
         if not self.deleted and not self.changed['editing']:
             if self.changeset.change_type == CTYPES['issue_bulk']:
-                if not self.changeset.issuecreditrevisions.exists():
+                if not self.changeset.has_issue_credit_revisions():
                     return
-            credits = self.issue_credit_revisions.filter(
-                           credit_type__id=6)
+            # .all() uses the credits prefetched with a list of changes
+            credits = [credit for credit in self.issue_credit_revisions.all()
+                       if credit.credit_type_id == 6]
             if not compare_revision:
                 compare_revision = self.previous()
             if not credits and compare_revision and \
-               compare_revision.issue_credit_revisions.filter(
-                  credit_type__id=6).exists():
+               any(credit.credit_type_id == 6 for credit in
+                   compare_revision.issue_credit_revisions.all()):
                 # compare against other issue, either we get it or we fetch it
                 self.changed['editing'] = True
                 self.is_changed = True
@@ -5075,30 +5218,39 @@ class IssueRevision(Revision):
         return self.to_reprints_oi(preview=preview).filter(target=None)
 
     def has_reprint_revisions(self):
-        if self.issue is None:
+        """
+        Whether the change has a reprint revision of an issue-level reprint
+        link of the issue, or of a link whose previous revision named the
+        issue once the change is approved; compare_changes counts it as a
+        change of the issue.
+        """
+        issue_id = self.issue_id
+        if issue_id is None:
             return False
-        if self.issue.target_reprint_revisions\
-               .filter(changeset__id=self.changeset_id)\
-               .filter(target=None, target_revision=None).exists():
-            return True
-        elif self.issue.origin_reprint_revisions\
-                 .filter(changeset__id=self.changeset_id)\
-                 .filter(origin=None, origin_revision=None).exists():
-            return True
-        if self.issue.to_reprints\
-               .filter(revisions__changeset=self.changeset)\
-               .count():
-            return True
-        if self.issue.from_reprints\
-               .filter(revisions__changeset=self.changeset)\
-               .count():
-            return True
-        if self.changeset.state == states.APPROVED:
-            active = ReprintRevision.objects.\
-                filter(next_revision__in=self.changeset.reprintrevisions.all())
-            if active.filter(origin_issue=self.issue):
-                return True
-            if active.filter(target_issue=self.issue):
+        approved = self.changeset.state == states.APPROVED
+        linked = models.Q()
+        for name in ('origin_issue', 'target_issue',
+                     'reprint__origin_issue', 'reprint__target_issue',
+                     'previous_revision__origin_issue',
+                     'previous_revision__target_issue'):
+            linked |= models.Q(**{name: issue_id})
+        for revision in self.changeset.linked_reprint_revisions(linked):
+            reprint = revision.reprint
+            previous = revision.previous_revision
+            if (revision.target_issue_id == issue_id and
+                revision.target_id is None and
+                revision.target_revision_id is None) or \
+               (revision.origin_issue_id == issue_id and
+                revision.origin_id is None and
+                revision.origin_revision_id is None) or \
+               (reprint is not None and
+                (reprint.origin_issue_id == issue_id and
+                 reprint.origin_id is None or
+                 reprint.target_issue_id == issue_id and
+                 reprint.target_id is None)) or \
+               (approved and previous is not None and
+                issue_id in (previous.origin_issue_id,
+                             previous.target_issue_id)):
                 return True
         return False
 
@@ -5152,9 +5304,10 @@ class IssueRevision(Revision):
 
     def _field_list(self):
         fields = get_issue_field_list()
+        # the id of the base issue reads no row of it
         if self.changeset.change_type == CTYPES['issue_add'] or \
            self.changeset.change_type == CTYPES['variant_add'] and \
-           self.variant_of:
+           self.variant_of_id:
             fields = ['after'] + fields
         if not self.series.has_barcode and \
            self.changeset.change_type != CTYPES['issue_bulk']:
@@ -5187,13 +5340,14 @@ class IssueRevision(Revision):
             fields.remove('no_volume')
             fields.remove('volume_not_printed')
             fields.remove('display_volume_with_number')
-        if self.variant_of or (self.issue and self.issue.variant_set.count()) \
+        if self.variant_of_id or \
+           (self.issue and self.issue.variant_set.count()) \
            or self.changeset.change_type == CTYPES['variant_add']:
             fields = fields[0:1] + ['variant_name'] + fields[1:]
-            if self.variant_of:
+            if self.variant_of_id:
                 fields = fields[0:2] + ['variant_cover_status'] + fields[2:]
 
-        if self.previous() and (self.previous().series != self.series):
+        if self.previous() and (self.previous().series_id != self.series_id):
             fields = ['series'] + fields
         return fields
 
@@ -6283,6 +6437,24 @@ class StoryRevision(Revision):
         return tuple(models.Prefetch(prefix + field, queryset=queryset)
                      for prefix in prefixes
                      for field, queryset in shown.items())
+
+    @classmethod
+    def history_prefetches(cls):
+        """
+        The prefetches of the sequence revisions of the changes listed on a
+        change history page: the credits and the many-to-many fields, which
+        bring the previous revision with them, and the characters and
+        groups with the rows their compare_changes reads, for the changed
+        sequences column.
+        """
+        prefetches = cls.credit_prefetches() + cls.many_to_many_prefetches()
+        for name, revision_class in (
+          ('story_character_revisions', StoryCharacterRevision),
+          ('story_group_revisions', StoryGroupRevision)):
+            prefetches += tuple(
+              name + '__' + prefetch
+              for prefetch in revision_class.history_prefetches())
+        return prefetches
 
     @classmethod
     def _get_stats_category_field_tuples(cls):
@@ -7538,29 +7710,32 @@ class StoryRevision(Revision):
         return self.to_issue_reprints_oi(preview=True)
 
     def has_reprint_revisions(self):
-        if self.story is None:
-            if self.target_reprint_revisions\
-                   .filter(changeset__id=self.changeset_id).count():
+        """
+        Whether the change has a reprint revision that links the sequence,
+        or this revision for an added sequence, or that changes a reprint
+        link of the sequence; compare_changes counts it as a change of the
+        sequence.
+        """
+        if self.story_id is None:
+            names = ('target_revision', 'origin_revision')
+            linked_id = self.id
+        else:
+            names = ('target', 'origin', 'reprint__origin', 'reprint__target')
+            linked_id = self.story_id
+        linked = models.Q()
+        for name in names:
+            linked |= models.Q(**{name: linked_id})
+        for revision in self.changeset.linked_reprint_revisions(linked):
+            if self.story_id is None:
+                if self.id in (revision.target_revision_id,
+                               revision.origin_revision_id):
+                    return True
+            elif self.story_id in (revision.target_id, revision.origin_id):
                 return True
-            elif self.origin_reprint_revisions\
-                     .filter(changeset__id=self.changeset_id).count():
+            elif revision.reprint is not None and \
+                self.story_id in (revision.reprint.origin_id,
+                                  revision.reprint.target_id):
                 return True
-            else:
-                return False
-        if self.story.target_reprint_revisions\
-               .filter(changeset__id=self.changeset_id).count():
-            return True
-        if self.story.origin_reprint_revisions\
-               .filter(changeset__id=self.changeset_id).count():
-            return True
-        if self.story.to_reprints\
-               .filter(revisions__changeset=self.changeset)\
-               .count():
-            return True
-        if self.story.from_reprints\
-               .filter(revisions__changeset=self.changeset)\
-               .count():
-            return True
         return False
 
 
