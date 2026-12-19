@@ -13,7 +13,8 @@ from django.urls import reverse
 
 from apps.gcd.models import Publisher
 from apps.oi import states
-from apps.oi.models import Changeset, CTYPES, SeriesRevision
+from apps.oi.models import Changeset, CTYPES, PublisherRevision, \
+                           SeriesRevision
 
 COMMENT = 'Checked on the cover'
 QUESTION = 'Are you sure you want to submit the change for'
@@ -248,3 +249,74 @@ def test_series_move_asks_on_its_own_page(client, indexer, any_country,
                            {**form['hidden'],
                             'confirm': form['submit']['confirm']})
     _assert_submitted(response, changeset)
+
+
+@pytest.mark.django_db
+def test_submit_asks_when_only_uncertain_box_changes(client, indexer,
+                                                     series):
+    '''A series already outside with an uncertain Year Began: a change
+    that only clears the Uncertain box makes the year count, so it asks.'''
+    series.year_began = 1965
+    series.year_began_uncertain = True
+    series.save()
+    changeset = _open_change(series, indexer, year_began_uncertain=False)
+
+    response = _submit(client, indexer, changeset)
+
+    _assert_asks(response, changeset)
+    assert 'Year Began 1965 is before the first year 1970 of the ' \
+        'publisher' in response.content.decode()
+
+
+@pytest.mark.django_db
+def test_submit_names_both_years_outside(client, indexer, series):
+    '''Both years outside: the question names each year, one after the
+    other, separated by a semicolon.'''
+    changeset = _open_change(series, indexer, year_began=1965,
+                             year_ended=2005, is_current=False)
+
+    response = _submit(client, indexer, changeset)
+
+    _assert_asks(response, changeset)
+    assert 'Year Began 1965 is before the first year 1970 of the ' \
+        'publisher; Year Ended 2005 is after the last year 2000 of the ' \
+        'publisher.' in response.content.decode()
+
+
+@pytest.mark.django_db
+def test_series_move_post_does_not_ask_again(client, indexer, any_country,
+                                             series):
+    '''The move page already asked: its POST submits the change at once,
+    also when the POST does not carry the name of the Confirm button.'''
+    series.year_began = 1985
+    series.year_ended = 1988
+    series.is_current = False
+    series.save()
+    other = Publisher.objects.create(
+      name='Other Test Publisher', country=any_country, year_began=1990,
+      year_ended=2000)
+    changeset = _open_change(series, indexer)
+    client.force_login(indexer)
+
+    url = reverse('move_series',
+                  kwargs={'series_revision_id':
+                          changeset.seriesrevisions.get().id,
+                          'publisher_id': other.id})
+
+    response = client.post(url, {'comments': COMMENT})
+
+    _assert_submitted(response, changeset)
+
+
+@pytest.mark.django_db
+def test_submit_at_once_for_other_change_type(client, indexer, series):
+    '''A change of another type, here a publisher change, has no check
+    of its own: it is submitted without a question.'''
+    changeset = Changeset.objects.create(
+      indexer=indexer, state=states.OPEN, change_type=CTYPES['publisher'])
+    revision = PublisherRevision.clone(data_object=series.publisher,
+                                       changeset=changeset)
+    revision.notes = 'Checked on the indicia'
+    revision.save()
+
+    _assert_submitted(_submit(client, indexer, changeset), changeset)
