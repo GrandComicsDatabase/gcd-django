@@ -873,7 +873,10 @@ class CreatorCharacterTable(CharacterSearchTable):
 
 
 class UniverseCharacterTable(CharacterSearchTable):
-    first_appearance = tables.Column(verbose_name='First Appearance')
+    # 9999-99-99 only sorts the issues without a key date last; shown as
+    # the empty value, as the First Credit of CreatorBaseTable
+    first_appearance = tables.Column(verbose_name='First Appearance',
+                                     empty_values=('9999-99-99', None))
 
     class Meta:
         model = Character
