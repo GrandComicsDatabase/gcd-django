@@ -239,6 +239,19 @@ def test_search_lists_show_the_latin_name():
     assert text.startswith('%s [%s]' % (NATIVE, LATIN))
 
 
+def test_the_bracket_shows_the_name_of_the_latin_name_not_its_sort_name():
+    """The bracket holds the Latin name as written, "Name Surname", and
+    not its sort form, "Surname, Name", which differs from it."""
+    official = _creator(names=[(LATIN, _latin(), None, False)])
+    CreatorNameDetail.objects.filter(name=LATIN).update(
+        sort_name='Name, Latin')
+
+    text = _text(official)
+
+    assert text.startswith('%s [%s]' % (NATIVE, LATIN))
+    assert 'Name, Latin' not in text
+
+
 def test_a_credit_under_the_latin_name_keeps_it_in_parentheses():
     """Under its non-official Latin name the credit stays "native (Latin)":
     the reader already sees a Latin name of the creator."""
