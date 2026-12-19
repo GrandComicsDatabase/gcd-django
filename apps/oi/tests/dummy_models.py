@@ -8,7 +8,24 @@ from django.contrib.auth.models import User
 from taggit.managers import TaggableManager
 
 from apps.gcd.models.gcddata import GcdData
-from apps.oi.models import Revision
+from apps.oi.models import Changeset, Revision
+
+
+class TablelessRevision(Revision):
+    """
+    Base of the test revisions below, which have no table.
+
+    Once this module is imported, the models stay in the app registry for
+    the rest of the test run. A cascade from Revision.changeset would make
+    every Changeset.delete() of a later test, such as the one in the
+    reserve view when a lock fails, read the missing table of each test
+    revision. DO_NOTHING leaves these models out of that cascade.
+    """
+    class Meta:
+        abstract = True
+
+    changeset = models.ForeignKey(Changeset, on_delete=models.DO_NOTHING,
+                                  related_name='%(class)ss')
 
 
 # Make a non-abstract classes that act like Revisions, but con be
@@ -54,7 +71,7 @@ class OtherDummy(GcdData):
     name = models.CharField(max_length=255)
 
 
-class DummyRevision(Revision):
+class DummyRevision(TablelessRevision):
     class Meta:
         app_label = 'oi'
         managed = False
@@ -97,7 +114,7 @@ class DummyRevision(Revision):
 
 
 # A revision with a source but no parent / conditional / etc. fields declared.
-class OtherDummyRevision(Revision):
+class OtherDummyRevision(TablelessRevision):
     class Meta:
         app_label = 'oi'
         managed = False
@@ -124,7 +141,7 @@ class SimpleSource(models.Model):
         managed = False
 
 
-class SimpleSourceRevision(Revision):
+class SimpleSourceRevision(TablelessRevision):
     class Meta:
         app_label = 'oi'
         managed = False
@@ -134,7 +151,7 @@ class SimpleSourceRevision(Revision):
 
 # The simplest possible revision, without a source hooked up.
 # Used to test the non-overridden abstract base methods.
-class SimplestRevision(Revision):
+class SimplestRevision(TablelessRevision):
     class Meta:
         app_label = 'oi'
         managed = False

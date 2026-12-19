@@ -10,7 +10,7 @@ from datetime import timedelta
 
 from django import forms
 from django.conf import settings
-from django.db import models, transaction, IntegrityError
+from django.db import connection, models, transaction, IntegrityError
 from django.db.models import F, Manager, prefetch_related_objects
 from django.db.models.fields import Field, related
 from django.contrib.auth.models import User
@@ -1126,6 +1126,32 @@ def _get_revision_lock(object, changeset=None):
     return revision_lock
 
 
+def _get_revision_locks(objects, changeset):
+    """
+    Take the locks of all the objects for the changeset with one INSERT, as
+    _get_revision_lock does for one. Used for the dependent objects of a
+    reservation (Revision._create_dependent_revisions and
+    IssueRevision._do_create_dependent_revisions), so that its statements
+    stay constant in the items (speed rule). The rows go in the order of
+    content type and object, so that two reservations take them in one
+    order. Return the locks, or None when another changeset holds one of
+    them: the database refuses the whole INSERT and no lock is kept.
+    """
+    locks = sorted(
+      (RevisionLock(content_type=ContentType.objects.get_for_model(item),
+                    object_id=item.id, changeset=changeset)
+       for item in objects),
+      key=lambda lock: (lock.content_type_id, lock.object_id))
+    if not locks:
+        return locks
+    try:
+        with transaction.atomic():
+            RevisionLock.objects.bulk_create(locks)
+    except IntegrityError:
+        return None
+    return locks
+
+
 def _free_revision_lock(object):
     with transaction.atomic():
         revision_lock = RevisionLock.objects.get(
@@ -1773,7 +1799,7 @@ class Revision(models.Model):
 
     @classmethod
     def clone_forks(cls, data_objects, changeset, exclude=frozenset(),
-                    object_kwargs=None, **kwargs):
+                    fork=True, deleted=False, object_kwargs=None, **kwargs):
         """
         Create the revisions of new data objects based on existing ones, as
         clone() with fork=True does for one, but with one INSERT for all.
@@ -1784,31 +1810,79 @@ class Revision(models.Model):
         be data objects or revisions: their field names are the same.
 
         Only the single value fields not in exclude are copied, by their
-        stored value, so no foreign key is read. Many to many values are
-        copied by the revision type that has them, in its override; keywords
-        and _post_m2m_add are not handled. object_kwargs, one dict per data
-        object, adds to kwargs what _pre_initial_save takes for that object
-        alone, such as the story revision of a credit when several
-        sequences are copied together. Returns the new revisions; MySQL
-        does not return their ids.
+        stored value, so no foreign key is read; keywords with one read.
+        With fork, many to many values are copied by the revision type that
+        has them, in its override, and _post_m2m_add is not handled; MySQL
+        does not return the ids of the new revisions.
+
+        With fork False it does for all what clone() does for one existing
+        data object, for the reservation of an issue and of the external
+        links of an object (IssueRevision._do_create_dependent_revisions,
+        _create_dependent_revisions): each revision gets its source and the
+        approved revision before it, read once for all, and deleted as its
+        value; after the INSERT the ids are read by the sources, and the
+        many to many values of the sources are copied with one read and one
+        INSERT per field.
+
+        object_kwargs, one dict per data object, adds to kwargs what
+        _pre_initial_save takes for that object alone, such as the story
+        revision of a credit when several sequences are copied together, or
+        the revision of its sequence in a reservation. Returns the new
+        revisions.
         """
+        data_objects = list(data_objects)
+        if not data_objects:
+            return []
+        ids = [data_object.id for data_object in data_objects]
         fields = [field.get_attname() for name, field
                   in cls._get_single_value_fields().items()
                   if name not in exclude]
-        data_objects = list(data_objects)
         if object_kwargs is None:
             object_kwargs = [{}] * len(data_objects)
+        keywords = cls._keywords_of(ids, exclude)
+        if not fork:
+            source = cls._meta.get_field(cls.source_name).get_attname()
+            previous = cls._previous_revisions(source, ids)
         revisions = []
         for data_object, own_kwargs in zip(data_objects, object_kwargs,
                                            strict=True):
-            revision = cls(changeset=changeset,
+            revision = cls(changeset=changeset, deleted=deleted,
                            **{field: getattr(data_object, field)
                               for field in fields})
-            revision._pre_initial_save(fork=True, fork_source=data_object,
+            if keywords is not None:
+                revision.keywords = keywords.get(data_object.id, '')
+            if not fork:
+                setattr(revision, cls.source_name, data_object)
+                revision.previous_revision_id = previous[data_object.id]
+            revision._pre_initial_save(fork=fork, fork_source=data_object,
                                        exclude=exclude,
                                        **{**kwargs, **own_kwargs})
             revisions.append(revision)
         cls.objects.bulk_create(revisions)
+        if fork:
+            return revisions
+
+        # the lock of each source, taken in this transaction, keeps any
+        # other changeset from holding a revision of it
+        created = dict(cls.objects.filter(changeset=changeset,
+                                          **{source + '__in': ids})
+                                  .values_list(source, 'id'))
+        for revision, data_object in zip(revisions, data_objects):
+            revision.id = created[data_object.id]
+        for name in sorted(set(cls._get_multi_value_fields()) - exclude):
+            source_field = cls.source_class._meta.get_field(name)
+            field = cls._meta.get_field(name)
+            link = field.remote_field.through
+            from_name = source_field.m2m_field_name() + '_id'
+            to_name = source_field.m2m_reverse_field_name() + '_id'
+            link.objects.bulk_create([
+              link(**{field.m2m_field_name() + '_id': created[source_id],
+                      field.m2m_reverse_field_name() + '_id': target_id})
+              for source_id, target_id
+              in source_field.remote_field.through.objects
+                             .filter(**{from_name + '__in': ids})
+                             .order_by('id')
+                             .values_list(from_name, to_name)])
         return revisions
 
     @classmethod
@@ -1889,6 +1963,45 @@ class Revision(models.Model):
               deleted=True, modified=timezone.now())
         if added:
             cls.objects.filter(id__in=added).delete()
+
+    @classmethod
+    def _keywords_of(cls, ids, exclude=frozenset()):
+        """
+        The keywords of the data objects with these ids, as get_keywords
+        gives them for one, read for all at once by clone_forks; None when
+        the type has no keywords or they are excluded.
+        """
+        if 'keywords' not in set(cls._get_regular_fields()) - exclude:
+            return None
+        tagged = cls.source_class._meta.get_field('keywords').through
+        names = {}
+        for object_id, name in tagged.objects.filter(
+              content_type=ContentType.objects.get_for_model(
+                cls.source_class),
+              object_id__in=ids).order_by('tag__name', 'tag_id') \
+                                .values_list('object_id', 'tag__name'):
+            names.setdefault(object_id, []).append(name)
+        return {object_id: '; '.join(found)
+                for object_id, found in names.items()}
+
+    @classmethod
+    def _previous_revisions(cls, source, ids):
+        """
+        The id of the approved revision of each source id, read for all at
+        once by clone_forks; it raises as clone() does when a source has
+        none or more than one.
+        """
+        rows = list(cls.objects.filter(next_revision=None,
+                                       changeset__state=states.APPROVED,
+                                       **{source + '__in': ids})
+                               .values_list(source, 'id'))
+        previous = dict(rows)
+        if len(previous) < len(rows):
+            raise cls.MultipleObjectsReturned(
+              'more than one approved revision of a source')
+        if len(previous) < len(set(ids)):
+            raise cls.DoesNotExist('no approved revision of a source')
+        return previous
 
     # ##################################################################
     # Methods for inventorying significant changes to the fields,
@@ -2595,17 +2708,12 @@ class Revision(models.Model):
         creates the corresponding revisions.
         """
         if hasattr(self.source, 'external_link'):
-            for external_link in self.source.external_link.all():
-                external_link_lock = _get_revision_lock(
-                  external_link, changeset=self.changeset)
-                if external_link_lock is None:
-                    raise IntegrityError(
-                      "needed External Link lock not possible")
-                external_link_revision = ExternalLinkRevision.clone(
-                    external_link, self.changeset, object_revision=self)
-                if delete:
-                    external_link_revision.deleted = self.deleted
-                    external_link_revision.save()
+            external_links = list(self.source.external_link.all())
+            if _get_revision_locks(external_links, self.changeset) is None:
+                raise IntegrityError("needed External Link lock not possible")
+            ExternalLinkRevision.clone_forks(
+              external_links, self.changeset, fork=False,
+              deleted=delete and self.deleted, object_revision=self)
         self._do_create_dependent_revisions(delete, **kwargs)
 
     def _create_external_link_formset(self, request):
@@ -4758,101 +4866,78 @@ class IssueRevision(Revision):
             self.source.save()
 
     def _do_create_dependent_revisions(self, delete=False):
-        for credit in self.issue.active_credits:
-            credit_lock = _get_revision_lock(credit,
-                                             changeset=self.changeset)
-            if credit_lock is None:
-                raise IntegrityError("needed Credit lock not possible")
-            credit_revision = IssueCreditRevision.clone(
-                credit, self.changeset, issue_revision=self)
-            if delete:
-                credit_revision.deleted = self.deleted
-                credit_revision.save()
-        for story in self.issue.active_stories():
-            # currently stories cannot be reserved without the issue, but
-            # check anyway
-            # TODO check if transaction rollback works
-            story_lock = _get_revision_lock(story, changeset=self.changeset)
-            if story_lock is None:
-                raise IntegrityError("needed Story lock not possible")
-            story_revision = StoryRevision.clone(story, self.changeset)
-            if delete:
-                story_revision.toggle_deleted()
-            for credit in story.active_credits:
-                credit_lock = _get_revision_lock(credit,
-                                                 changeset=self.changeset)
-                if credit_lock is None:
-                    raise IntegrityError("needed Credit lock not possible")
-                credit_revision = StoryCreditRevision.clone(
-                  credit, self.changeset, story_revision=story_revision)
-                if delete:
-                    credit_revision.deleted = story_revision.deleted
-                    credit_revision.save()
-            for character_order in story.character_orders.all():
-                order_lock = _get_revision_lock(character_order,
-                                                changeset=self.changeset)
-                if order_lock is None:
-                    raise IntegrityError("needed Order lock not possible")
-                order_revision = CharacterOrderRevision.clone(
-                  character_order, self.changeset,
-                  story_revision=story_revision)
-                if delete:
-                    order_revision.deleted = story_revision.deleted
-                    order_revision.save()
-            for character in story.active_characters:
-                character_lock = _get_revision_lock(character,
-                                                    changeset=self.changeset)
-                if character_lock is None:
-                    raise IntegrityError("needed Character lock not possible")
-                character_revision = StoryCharacterRevision.clone(
-                  character, self.changeset, story_revision=story_revision)
-                if delete:
-                    character_revision.deleted = story_revision.deleted
-                    character_revision.save()
-                for order in character.characterorder_set.all():
-                    order_code = character\
-                      .characterthroughorder_set.get(order=order).order_code
-                    order_revision = order.revisions.get(
-                      changeset=self.changeset)
-                    order_revision.character_revisions.add(
-                      character_revision,
-                      through_defaults={'order_code': order_code})
-            for group in story.active_groups:
-                group_lock = _get_revision_lock(group,
-                                                changeset=self.changeset)
-                if group_lock is None:
-                    raise IntegrityError("needed Group lock not possible")
-                group_revision = StoryGroupRevision.clone(
-                  group, self.changeset, story_revision=story_revision)
-                if delete:
-                    group_revision.deleted = story_revision.deleted
-                    group_revision.save()
-        for code_number in self.issue.active_code_numbers():
-            code_number_lock = _get_revision_lock(code_number,
-                                                  changeset=self.changeset)
-            if code_number_lock is None:
-                raise IntegrityError("needed Code Number lock not possible")
-            code_number_revision = PublisherCodeNumberRevision.clone(
-                code_number, self.changeset, issue_revision=self)
-            if delete:
-                code_number_revision.deleted = self.deleted
-                code_number_revision.save()
+        """
+        Lock the credits, code numbers and sequences of the issue with the
+        credits, character orders, characters and groups of the sequences,
+        for a deletion also the covers, and create their revisions in the
+        changeset. A few statements for each kind of object, never one for
+        each object, so that reserving an issue stays quick for any size
+        (speed rule). A lock held by another changeset raises IntegrityError
+        and _do_reserve undoes the whole reservation.
+        """
+        issue_objects = [
+          list(self.issue.active_credits.order_by('id')),
+          list(self.issue.active_code_numbers().order_by('id'))]
+        stories = list(self.issue.active_stories()
+                                 .order_by('sequence_number', 'id'))
+        # the new revisions rise with the ids of their sources, which keeps
+        # the order of two credits of one credit type
+        story_objects = [
+          list(model.objects.filter(story__in=stories, **active)
+                            .order_by('id'))
+          for model, active in ((StoryCredit, {'deleted': False}),
+                                (CharacterOrder, {}),
+                                (StoryCharacter, {'deleted': False}),
+                                (StoryGroup, {'deleted': False}))]
+        # active_covers() gives the covers of the base issue for a
+        # variant with the same image, and those stay.
+        covers = list(self.issue._active_covers()) if delete else []
+        if _get_revision_locks(
+              [item for kind in issue_objects + [stories] + story_objects
+               for item in kind] + covers, self.changeset) is None:
+            raise IntegrityError("needed lock not possible")
 
-        if delete:
-            # active_covers() gives the covers of the base issue for a
-            # variant with the same image, and those stay.
-            for cover in self.issue._active_covers():
-                # cover can be reserved, so this can fail
-                # TODO check if transaction rollback works
-                cover_lock = _get_revision_lock(cover,
-                                                changeset=self.changeset)
-                if cover_lock is None:
-                    raise IntegrityError("needed Cover lock not possible")
-                # TODO change CoverRevision handling to normal one
-                cover_revision = CoverRevision(changeset=self.changeset,
-                                               issue=cover.issue,
-                                               cover=cover, deleted=True)
-                cover_revision.save()
+        # deletions mark the dependent revisions as deleted, those of the
+        # issue only when the issue revision is deleted, as before
+        for revision_class, data_objects in zip(
+              (IssueCreditRevision, PublisherCodeNumberRevision),
+              issue_objects):
+            revision_class.clone_forks(data_objects, self.changeset,
+                                       fork=False,
+                                       deleted=delete and self.deleted,
+                                       issue_revision=self)
+        story_revisions = {
+          revision.story_id: revision for revision in
+          StoryRevision.clone_forks(stories, self.changeset,
+                                    deleted=delete)}
+        created = {}
+        for revision_class, data_objects in zip(
+              (StoryCreditRevision, CharacterOrderRevision,
+               StoryCharacterRevision, StoryGroupRevision), story_objects):
+            created[revision_class] = {
+              revision.source.id: revision.id for revision in
+              revision_class.clone_forks(
+                data_objects, self.changeset, fork=False, deleted=delete,
+                object_kwargs=[
+                  {'story_revision': story_revisions[item.story_id]}
+                  for item in data_objects])}
+        orders = created[CharacterOrderRevision]
+        characters = created[StoryCharacterRevision]
+        codes = CharacterThroughOrder.objects.filter(
+          story_character_id__in=characters).order_by('id').values_list(
+          'order_id', 'story_character_id', 'order_code')
+        CharacterThroughOrderRevision.objects.bulk_create([
+          CharacterThroughOrderRevision(
+            order_id=orders[order_id],
+            story_character_id=characters[character_id],
+            order_code=order_code)
+          for order_id, character_id, order_code in codes])
+
+        # TODO change CoverRevision handling to normal one
+        CoverRevision.objects.bulk_create([
+          CoverRevision(changeset=self.changeset, issue_id=cover.issue_id,
+                        cover=cover, deleted=True)
+          for cover in covers])
 
     def _adjust_stats(self, changes, old_counts, new_counts):
         if self.deleted:
@@ -5860,7 +5945,7 @@ class StoryCharacterRevision(Revision):
 
     @classmethod
     def clone_forks(cls, data_objects, changeset, exclude=frozenset(),
-                    group_names=None, **kwargs):
+                    group_names=None, fork=True, **kwargs):
         """
         Create the revisions of new appearances with Revision.clone_forks,
         then link them to the groups and group names of their sources with
@@ -5870,7 +5955,13 @@ class StoryCharacterRevision(Revision):
         names of the sources: the translated names of a copy to another
         language (StoryRevision.copied_revisions). The story revisions come
         in kwargs for all sources or in object_kwargs for each one.
+
+        Without fork (reservation of an issue) Revision.clone_forks does
+        all, links included.
         """
+        if not fork:
+            return super().clone_forks(data_objects, changeset,
+                                       exclude=exclude, fork=False, **kwargs)
         data_objects = list(data_objects)
         revisions = super().clone_forks(data_objects, changeset,
                                         exclude=exclude, **kwargs)
@@ -7059,6 +7150,48 @@ class StoryRevision(Revision):
             self.job_number = self.story.job_number
             self.sequence_number = self.story.sequence_number
             self.save()
+
+    @classmethod
+    def clone_forks(cls, data_objects, changeset, exclude=frozenset(),
+                    **kwargs):
+        """
+        Create the revisions of existing sequences with Revision.clone_forks
+        without fork, for the reservation of an issue
+        (IssueRevision._do_create_dependent_revisions), the only caller; a
+        copy of a sequence goes through copied_revision and clone_revision.
+        It then writes the bibliographic entry of the "about comics"
+        sequences, as _post_m2m_add does for one, with one read and one
+        INSERT for all: Django writes no rows of a child model in bulk, so
+        the INSERT goes to the child table directly.
+        """
+        revisions = super().clone_forks(data_objects, changeset,
+                                        exclude=exclude, fork=False,
+                                        **kwargs)
+        about = {revision.story_id: revision for revision in revisions
+                 if revision.type_id == STORY_TYPES['about comics']}
+        if not about:
+            return revisions
+        fields = sorted(
+          BiblioEntryRevision._get_single_value_fields().keys() -
+          cls._get_single_value_fields().keys())
+        entries = list(BiblioEntry.objects.filter(story_ptr_id__in=about)
+                                          .values_list('story_ptr_id',
+                                                       *fields))
+        if len(entries) < len(about):
+            raise BiblioEntry.DoesNotExist(
+              'an "about comics" sequence has no bibliographic entry')
+        meta = BiblioEntryRevision._meta
+        columns = [meta.get_field('storyrevision_ptr').column] + [
+          meta.get_field(field).column for field in fields]
+        quote = connection.ops.quote_name
+        with connection.cursor() as cursor:
+            cursor.executemany(
+              'INSERT INTO %s (%s) VALUES (%s)' % (
+                quote(meta.db_table),
+                ', '.join(quote(column) for column in columns),
+                ', '.join(['%s'] * len(columns))),
+              [(about[entry[0]].id,) + entry[1:] for entry in entries])
+        return revisions
 
     def _post_m2m_add(self, fork=False, fork_source=None, exclude=frozenset()):
         # fields of BiblioEntry need to be handled separately
