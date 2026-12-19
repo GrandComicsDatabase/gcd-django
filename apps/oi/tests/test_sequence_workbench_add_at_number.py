@@ -259,12 +259,13 @@ def _quick_add_reply(changeset, issue, user):
     return url, json.loads(response.content)
 
 
-def _run_page(page, steps, report=(), replies=None):
+def _run_page(page, steps, report=(), replies=None, wait=()):
     """Run sequence_workbench.js in Node on the rendered page.
 
     steps: what the user does (see sequence_workbench_page.js); report:
     the selectors whose value is printed; replies: the server's answers
-    by address, as (status, body). Returns the rows of the table, as
+    by address, as (status, body); wait: the addresses whose answer
+    comes only at the step "answer". Returns the rows of the table, as
     [id, value of its number field] in their order, the values of
     report, the error line of the page and the requests of the script.
     """
@@ -276,7 +277,8 @@ def _run_page(page, steps, report=(), replies=None):
                 _Tree(body['row_html']).root)
     payload = {
         'page': _json_tree(_Tree(page).root), 'fragments': fragments,
-        'replies': {url: {'status': status, 'body': body}
+        'replies': {url: {'status': status, 'body': body,
+                          'wait': url in wait}
                     for url, (status, body) in replies.items()},
         'steps': steps, 'report': list(report)}
     result = subprocess.run(

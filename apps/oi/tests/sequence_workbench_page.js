@@ -8,12 +8,19 @@
    - fragments: the trees of the HTML strings the script puts into a
      template (the row_html of the server), by their text;
    - replies: what the server answers, by address: {status, body};
+     with wait: true the answer comes only at the step "answer";
    - steps: what the user does, in order: {type: "type", selector,
      value} types value into a field (input, then change, then the
-     field loses the focus); {type: "click", selector} clicks;
-     {type: "submit", selector} sends a form as a browser does, from
-     the button of selector (its submitter, which may stand outside
-     the form and name it with form=) or from the form itself;
+     field loses the focus); {type: "edit", selector, value} types
+     value into a field and stays there (input only); {type: "leave"}
+     leaves the field that has the focus (change if its value is not
+     the one it had at the focus, then the focus goes); {type: "key",
+     key, ctrlKey} presses a key in the field that has the focus;
+     {type: "answer"} gives the answers that wait; {type: "click",
+     selector} clicks; {type: "submit", selector} sends a form as a
+     browser does, from the button of selector (its submitter, which
+     may stand outside the form and name it with form=) or from the
+     form itself;
    - report: the selectors whose value is printed at the end.
    Printed on stdout, as JSON: rows, the [data-row] ids of the first
    table with the value of their [data-sequence] field, in the order
@@ -291,7 +298,8 @@ class Element {
     this.listeners = this.listeners.filter(
       entry => entry.type !== type || entry.listener !== listener);
   }
-  focus() { document.activeElement = this; }
+  // focused: the value at the focus, which the step "leave" compares.
+  focus() { document.activeElement = this; this.focused = this.value; }
   blur() {
     if (document.activeElement === this) document.activeElement = null;
   }
@@ -374,10 +382,13 @@ globalThis.localStorage = {
   key: index => [...storage.keys()][index] ?? null,
   get length() { return storage.size; },
 };
+// The requests whose answer waits for the step "answer".
+const waiting = [];
 globalThis.fetch = async (url, options) => {
   requests.push({url, body: options && options.body});
   const reply = input.replies[url];
   if (!reply) throw new Error('no reply given for ' + url);
+  if (reply.wait) await new Promise(resolve => waiting.push(resolve));
   return {ok: reply.status < 400, status: reply.status,
           json: async () => reply.body};
 };
@@ -424,8 +435,32 @@ function one(selector) {
   vm.runInThisContext(fs.readFileSync(process.argv[2], 'utf8'));
   await settle();
   for (const step of input.steps) {
+    const focused = document.activeElement;
+    if (step.type === 'leave') {
+      if (focused && focused.value !== focused.focused) {
+        dispatch(focused, 'change');
+      }
+      if (focused) focused.blur();
+      await settle();
+      continue;
+    }
+    if (step.type === 'key') {
+      dispatch(focused || page, 'keydown',
+               {key: step.key, ctrlKey: !!step.ctrlKey});
+      await settle();
+      continue;
+    }
+    if (step.type === 'answer') {
+      waiting.splice(0).forEach(resolve => resolve());
+      await settle();
+      continue;
+    }
     const element = one(step.selector);
-    if (step.type === 'type') {
+    if (step.type === 'edit') {
+      element.focus();
+      element.value = step.value;
+      dispatch(element, 'input');
+    } else if (step.type === 'type') {
       element.focus();
       element.value = step.value;
       dispatch(element, 'input');
