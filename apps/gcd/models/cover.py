@@ -4,6 +4,7 @@ from django.db import models
 from django.utils.html import format_html
 from django.db.models import OuterRef, Prefetch, Subquery
 from django.utils.safestring import mark_safe
+from django.utils.translation import gettext as _
 import django.urls as urlresolvers
 from django.template import engines
 
@@ -261,7 +262,7 @@ class CoverToReplaceTable(CoverIssuePublisherEditTable):
         """A button that uploads the replacement of this cover."""
         return format_html('<a class="btn-blue-editing" href="{}">{}</a>',
                            record.get_status_url(),
-                           'Upload Replacement Cover')
+                           _('Upload Replacement Cover'))
 
 
 class CoverIssueStoryTable(IssueTable):
