@@ -4801,7 +4801,7 @@ class IssueRevision(Revision):
                                        issue_revision=self)
         story_revisions = {
           revision.story_id: revision for revision in
-          StoryRevision.clone_forks(stories, self.changeset, fork=False,
+          StoryRevision.clone_forks(stories, self.changeset,
                                     deleted=delete)}
         created = {}
         for revision_class, data_objects in zip(
@@ -6784,21 +6784,23 @@ class StoryRevision(Revision):
 
     @classmethod
     def clone_forks(cls, data_objects, changeset, exclude=frozenset(),
-                    fork=True, **kwargs):
+                    **kwargs):
         """
-        Create the revisions with Revision.clone_forks. Without fork, for
-        the reservation of an issue (in IssueRevision), it then writes the
-        bibliographic entry of the "about comics" sequences, as
-        _post_m2m_add does for one, with one read and one INSERT for all:
-        Django writes no rows of a child model in bulk, so the INSERT goes
-        to the child table directly.
+        Create the revisions of existing sequences with Revision.clone_forks
+        without fork, for the reservation of an issue
+        (IssueRevision._do_create_dependent_revisions), the only caller; a
+        copy of a sequence goes through copied_revision and clone_revision.
+        It then writes the bibliographic entry of the "about comics"
+        sequences, as _post_m2m_add does for one, with one read and one
+        INSERT for all: Django writes no rows of a child model in bulk, so
+        the INSERT goes to the child table directly.
         """
-        data_objects = list(data_objects)
         revisions = super().clone_forks(data_objects, changeset,
-                                        exclude=exclude, fork=fork, **kwargs)
+                                        exclude=exclude, fork=False,
+                                        **kwargs)
         about = {revision.story_id: revision for revision in revisions
                  if revision.type_id == STORY_TYPES['about comics']}
-        if fork or not about:
+        if not about:
             return revisions
         fields = sorted(
           BiblioEntryRevision._get_single_value_fields().keys() -
