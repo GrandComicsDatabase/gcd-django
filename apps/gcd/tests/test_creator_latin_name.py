@@ -389,6 +389,50 @@ def test_the_issue_page_skips_a_deleted_latin_name(client):
     assert '%s [%s]</a>' % (NATIVE, LATIN) in content
 
 
+def _grid_page(client, issue):
+    """Return the issue page in its grid view (?display=grid, a portrait
+    and the credit of each creator) and the number of its queries."""
+    with CaptureQueriesContext(connection) as queries:
+        response = client.get(reverse('show_issue', args=[issue.pk]),
+                              {'display': 'grid'})
+    assert response.status_code == 200
+    return response.content.decode(), len(queries)
+
+
+@pytest.mark.parametrize('credits', [1, 5])
+def test_the_grid_view_reads_the_latin_names_at_once(client, credits):
+    """
+    The grid view of an issue whose credits show "native [Latin]" runs as
+    many queries as the grid view of as many credits by creators with a
+    Latin official name, which show no bracket: the Latin names are not
+    read one credit at a time. Both sides have the same number of
+    credits, as the grid view reads other data of each credit.
+    """
+    native_story = _story()
+    latin_story = _story()
+    expected = []
+    for number in range(1, credits + 1):
+        native = '%s%d' % (NATIVE, number)
+        latin = 'Latin Example %d' % number
+        _credit(_creator(official=native,
+                         names=[(latin, _latin(), None, False)]),
+                story=native_story)
+        _credit(_creator(official='Latin Official %d' % number,
+                         official_script=_latin()),
+                story=latin_story)
+        expected.append('%s [%s]</a>' % (native, latin))
+    _grid_page(client, latin_story.issue)
+    _grid_page(client, native_story.issue)
+
+    _, latin_queries = _grid_page(client, latin_story.issue)
+    content, native_queries = _grid_page(client, native_story.issue)
+
+    grid = content[content.index('flex flex-wrap gap-x-2'):]
+    for text in expected:
+        assert text in grid
+    assert native_queries == latin_queries
+
+
 def _three_credits(story):
     """Add credits of three creators with a non-Latin official name and a
     Latin name to story; return the texts the credits show."""
