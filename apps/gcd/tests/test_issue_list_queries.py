@@ -233,3 +233,36 @@ def test_issue_list_shows_every_row(client, settings, issue_sets, page,
                 assert content.count(_cover_src(group['cover'])) == 2
                 assert '/%d.jpg' % group['deleted_cover'].id \
                     not in content
+
+
+@pytest.mark.parametrize('display', DISPLAYS)
+@pytest.mark.parametrize('page', PAGES)
+def test_issue_list_other_code_type_and_cover_order(client, settings, db,
+                                                    page, display):
+    """
+    A code number of another type does not hide the one type-1 code
+    number of the unnamed variant, and the grid shows the cover of the
+    base issue with the lowest position, for the base issue and its
+    variant, even when it was made after the other cover.
+    """
+    settings.FAKE_IMAGES = False
+    urls, groups = _issue_rows('Other', 1, shared_series=True)
+    group = groups[0]
+    base_issue = group['cover'].issue
+    variant = Issue.objects.get(variant_of=base_issue)
+    other_type = CodeNumberType.objects.get_or_create(
+        id=2, defaults={'name': 'Other Test Code'})[0]
+    PublisherCodeNumber.objects.create(issue=variant, number_type=other_type,
+                                       number='Other type code')
+    # the cover made later comes first by its position
+    Cover.objects.filter(id=group['cover'].id).update(position=1)
+    first_cover = Cover.objects.create(issue=base_issue, position=0)
+
+    content, _ = _get(client, urls[page], display)
+
+    assert group['code'] in content
+    if display == 'grid':
+        # the grid shows the first cover of the issue, for the base
+        # issue and for its variant
+        assert content.count(_cover_src(first_cover)) == 2
+        assert '/%d.jpg' % group['cover'].id not in content
