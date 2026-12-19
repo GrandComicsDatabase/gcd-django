@@ -19,7 +19,8 @@ from apps.gcd.models.story import NO_FEATURE_TYPES, STORY_TYPES
 from apps.oi import states
 from apps.oi.forms.story import (get_story_revision_form,
                                  validate_sequence_type_fields,
-                                 validate_sequence_page_count)
+                                 validate_sequence_page_count,
+                                 validate_unofficial_title)
 from apps.oi.models import Changeset, StoryRevision, CTYPES
 
 NOT_EDITABLE = 'This changeset is not editable by you.'
@@ -208,6 +209,7 @@ def sequence_snapshot(changeset):
                                                  for f in names + logos)
             rows.append({
                 'id': story.pk, 'title': story.title,
+                'title_inferred': story.title_inferred,
                 'feature': feature,
                 'selected_features': [{'id': f.pk, 'text': str(f)}
                                       for f in names],
@@ -298,8 +300,9 @@ def sequence_changes(issue, rows, types):
     """Compare the rows of one issue with the database, without writing.
 
     Returns (story, values) for each row that differs, with ``values``
-    holding the type, number, title, pages and, when edited, the features
-    to save.
+    holding the type, number, title, unofficial title mark, pages and,
+    when edited, the features to save. The first line is not read: it is
+    edited only in the full editor.
     """
     stories = {story.pk: story for story in
                issue.ordered_story_revisions()
@@ -327,6 +330,16 @@ def sequence_changes(issue, rows, types):
         sequence += 1
         title = StoryRevision._meta.get_field('title').clean(row['title'],
                                                              story)
+        inferred = row['title_inferred']
+        if (title, inferred) != (story.title, story.title_inferred):
+            try:
+                # Judged on the stripped title, as the full form strips it
+                # first.
+                validate_unofficial_title({'title': title.strip(),
+                                           'title_inferred': inferred})
+            except ValidationError as exc:
+                raise ValueError('Sequence %s: %s' % (
+                    number, ' '.join(exc.messages))) from exc
         pages = story.page_count
         if row['pages'] != page_text(story.page_count):
             if row['pages'] == '':
@@ -348,11 +361,12 @@ def sequence_changes(issue, rows, types):
             if ids != names or text != story.feature:
                 features = (text.strip(), ids)
         stored = (story.type_id, story.sequence_number, story.title,
-                  story.page_count)
-        if (type_id, number, title, pages) != stored or \
+                  story.title_inferred, story.page_count)
+        if (type_id, number, title, inferred, pages) != stored or \
            features is not None:
             changes.append((story, {'issue': issue.pk, 'type': type_id,
                                     'number': number, 'title': title,
+                                    'title_inferred': inferred,
                                     'pages': pages, 'features': features}))
     return changes
 
@@ -406,6 +420,7 @@ def save_sequence_change(changeset, story, values):
     story.type_id = type_id
     story.sequence_number = values['number']
     story.title = values['title']
+    story.title_inferred = values['title_inferred']
     story.page_count = values['pages']
     if values['features'] is not None:
         text, ids = values['features']

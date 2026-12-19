@@ -126,6 +126,20 @@ function withDeletedInPlace(rows, placed) {
   return rows.map(row => (row.deleted ? row : placed[next++]));
 }
 
+// Whether a title has a character other than white space; the "[ ]"
+// toggle of a row and its unofficial title mark need one, as the full
+// editor strips the title before its rule. False for null and undefined.
+function hasTitle(title) {
+  return typeof title === 'string' && title.trim() !== '';
+}
+// The values of a row that the server saves and that tell an unsaved edit
+// of it: compared between the page and its last saved state.
+function savedFields(row) {
+  return [row.id, row.title, Number(row.type),
+    row.pages === '' ? '' : Number(row.pages), row.feature_text,
+    (row.selected_features || []).map(item => Number(item.id)),
+    !!row.title_inferred];
+}
 (() => {
   'use strict';
   const root = document.getElementById('sequence-workbench');
@@ -201,6 +215,7 @@ function withDeletedInPlace(rows, placed) {
       if (noFeature) { row.feature = ''; row.feature_text = ''; row.selected_features = []; }
       feature.placeholder = noFeature ? 'No feature' : 'Type to search';
       renderFeatures(row, element);
+      renderInferred(row, element);
       for (const field of ['title', 'type', 'pages']) {
         const input = element.querySelector(`[data-field="${field}"]`);
         // Do not reformat the field being typed into, or a page count that
@@ -244,9 +259,8 @@ function withDeletedInPlace(rows, placed) {
   // The rows of each issue, and the fields the server saves: a draft applies
   // only to the same rows, and a draft equal to the saved data is not restored.
   const rowIds = issues => JSON.stringify(issues.map(issue => [issue.id, issue.rows.map(row => row.id).sort((a, b) => a - b)]));
-  const editable = issues => JSON.stringify(issues.map(issue => issue.rows.map(row => [
-    row.id, row.title, Number(row.type), row.pages === '' ? '' : Number(row.pages), row.feature_text,
-    (row.selected_features || []).map(item => Number(item.id))])));
+  const editable = issues => JSON.stringify(
+    issues.map(issue => issue.rows.map(savedFields)));
   try {
     const draft = JSON.parse(localStorage.getItem(draftKey));
     if (draft?.issues) {
@@ -517,6 +531,30 @@ function withDeletedInPlace(rows, placed) {
       button.className = 'max-w-full break-words rounded bg-blue-100 px-1 text-xs'; tokens.append(button);
     }
   }
+  // The "[ ]" toggle of a row shows its unofficial title mark: pressed and
+  // highlighted when on, unavailable without a title.
+  function renderInferred(row, element) {
+    const toggle = element.querySelector('[data-title-inferred]');
+    const on = !!row.title_inferred;
+    toggle.setAttribute('aria-pressed', String(on));
+    for (const name of ['bg-blue-100', 'hover:bg-blue-100', 'font-semibold',
+      'text-blue-800']) {
+      toggle.classList.toggle(name, on);
+    }
+    // The off colour also on hover, so that a tap on a touch screen, where
+    // the hover stays, does not show the darker hover of btn-blue-editing.
+    toggle.classList.toggle('hover:bg-stone-200', !on);
+    toggle.disabled = !hasTitle(row.title);
+    toggle.classList.toggle('opacity-50', toggle.disabled);
+  }
+  // A tap, click or key on "[ ]" switches the mark of its row.
+  root.addEventListener('click', event => {
+    const toggle = event.target.closest('[data-title-inferred]');
+    if (!toggle) return;
+    const {issue, row} = rowContext(toggle);
+    row.title_inferred = !row.title_inferred;
+    calculate(issue); persist();
+  });
   root.addEventListener('toggle', event => {
     if (!event.target.matches('[data-feature-editor]') || !event.target.open) return;
     root.querySelectorAll('[data-feature-editor]').forEach(editor => {
@@ -543,6 +581,12 @@ function withDeletedInPlace(rows, placed) {
     if (input.dataset.field === 'feature') {
       if (!row.selected_features?.length) { row.feature_text = input.value; row.feature = input.value; }
     } else row[input.dataset.field] = input.dataset.field === 'type' ? Number(input.value) : input.value;
+    // Emptying a title takes its unofficial mark off, as the full
+    // editor refuses an empty unofficial title; a stored row with
+    // both, left as it is, keeps them until it is edited.
+    if (input.dataset.field === 'title' && !hasTitle(row.title)) {
+      row.title_inferred = false;
+    }
     calculate(issue);
     persist();
     if (input.dataset.field !== 'feature') { hideFeatures(); return; }
