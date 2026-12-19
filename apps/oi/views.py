@@ -783,9 +783,13 @@ def _has_changed_revision(changeset):
 
 
 @permission_required('indexer.can_reserve')
-def submit(request, id):
+def submit(request, id, confirmed=False):
     """
     Submit a change and go to the reservations queue.
+
+    When the revision of an inline change gives submit_warnings, a page
+    asks the indexer to confirm the submission first; confirmed is True
+    when the calling view asked the same question on its own page.
     """
     if request.method != 'POST':
         return _cant_get(request)
@@ -796,6 +800,11 @@ def submit(request, id):
         return oi_render(
           request, 'indexer/error.html',
           {'error_text': 'A change may only be submitted by its author.'})
+
+    if 'cancel' in request.POST:
+        # from the confirmation page below: the change stays open
+        return HttpResponseRedirect(urlresolvers.reverse(
+          'edit', kwargs={'id': changeset.id}))
 
     # Revalidate saved values because migrations and other non-form code paths
     # can modify a revision after its edit form was last submitted.
@@ -826,6 +835,22 @@ def submit(request, id):
                                        % request.META.get('HTTP_REFERER',
                                                           edit_url))
                })
+
+    if changeset.inline() and not confirmed and \
+       'confirm' not in request.POST:
+        warnings = changeset.inline_revision().submit_warnings()
+        if warnings:
+            return oi_render(
+              request, 'oi/edit/confirm.html',
+              {'type': 'Submission',
+               'header_text': 'Are you sure you want to submit the change '
+                              'for %s?' % changeset,
+               'warning': ' '.join(warnings),
+               'url': urlresolvers.reverse('submit',
+                                           kwargs={'id': changeset.id}),
+               'comments': request.POST['comments'],
+               'confirm_button': 'Submission',
+               'cancel_button': 'Cancel'})
 
     changeset.submit(notes=comment_text, imps_calculated=check_empty)
     if changeset.approver is not None:
@@ -5882,10 +5907,14 @@ def move_series(request, series_revision_id, publisher_id):
         cancel_button = "Cancel"
         confirm_button = "move of series %s to publisher %s" % \
                          (series_revision.series, publisher)
+        # the move submits the change: ask here what submit would ask
+        series_revision.publisher = publisher
         return oi_render(request, 'oi/edit/confirm.html',
                          {
                               'type': 'Series Move',
                               'header_text': mark_safe(header_text),
+                              'warning': ' '.join(
+                                series_revision.submit_warnings()),
                               'url': url,
                               'cancel_button': cancel_button,
                               'confirm_button': confirm_button,
@@ -5933,7 +5962,8 @@ def move_series(request, series_revision_id, publisher_id):
             series_revision.publisher = publisher
             series_revision.imprint = None
             series_revision.save()
-            return submit(request, series_revision.changeset.id)
+            return submit(request, series_revision.changeset.id,
+                          confirmed=True)
 
 
 def _fields_hidden_by_series(issue_revision, old_series, new_series):

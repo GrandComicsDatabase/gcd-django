@@ -1,0 +1,322 @@
+"""
+Submit of a series change whose years are outside the years of its
+publisher: the indexer confirms the submission on a page first (issue
+#1289). The indexer can still submit, since the publisher years may be
+wrong.
+"""
+from html.parser import HTMLParser
+
+import pytest
+
+from django.contrib.auth.models import Permission
+from django.urls import reverse
+
+from apps.gcd.models import Publisher
+from apps.oi import states
+from apps.oi.models import Changeset, CTYPES, PublisherRevision, \
+                           SeriesRevision
+
+COMMENT = 'Checked on the cover'
+QUESTION = 'Are you sure you want to submit the change for'
+
+
+class _ConfirmForms(HTMLParser):
+    """Collects each POST form of a page: its action, the values of its
+    hidden inputs and the names and values of its submit inputs."""
+
+    def __init__(self):
+        """Starts with no forms."""
+        super().__init__()
+        self.forms = []
+
+    def handle_starttag(self, tag, attrs):
+        """Keeps the action and the inputs of each POST form."""
+        attrs = dict(attrs)
+        if tag == 'form' and attrs.get('method', '').upper() == 'POST':
+            self.forms.append({'action': attrs.get('action'), 'hidden': {},
+                               'submit': {}})
+        elif tag == 'input' and self.forms and 'name' in attrs:
+            kind = attrs.get('type', 'text')
+            if kind == 'hidden':
+                self.forms[-1]['hidden'][attrs['name']] = \
+                  attrs.get('value') or ''
+            elif kind == 'submit':
+                self.forms[-1]['submit'][attrs['name']] = \
+                  attrs.get('value') or ''
+
+
+def _confirm_form(content):
+    """The form of the confirmation page, with its Confirm button."""
+    parser = _ConfirmForms()
+    parser.feed(content)
+    forms = [form for form in parser.forms if 'confirm' in form['submit']]
+    assert len(forms) == 1
+    return forms[0]
+
+
+@pytest.fixture
+def indexer(any_indexer):
+    """An indexer who may reserve and submit changes."""
+    any_indexer.user_permissions.add(
+      Permission.objects.get(codename='can_reserve'))
+    return any_indexer
+
+
+@pytest.fixture
+def series(any_added_series):
+    """A series from 1990 (current) under a publisher from 1970 to 2000."""
+    publisher = any_added_series.publisher
+    publisher.year_began = 1970
+    publisher.year_began_uncertain = False
+    publisher.year_ended = 2000
+    publisher.year_ended_uncertain = False
+    publisher.save()
+    return any_added_series
+
+
+def _open_change(series, indexer, **values):
+    """An open edit of the series with the values set in the revision."""
+    changeset = Changeset.objects.create(
+      indexer=indexer, state=states.OPEN, change_type=CTYPES['series'])
+    revision = SeriesRevision.clone(data_object=series, changeset=changeset)
+    for field, value in values.items():
+        setattr(revision, field, value)
+    revision.save()
+    return changeset
+
+
+def _submit(client, indexer, changeset, **extra):
+    """Posts the submit of the changeset with a comment."""
+    client.force_login(indexer)
+    return client.post(reverse('submit', kwargs={'id': changeset.id}),
+                       {'comments': COMMENT, **extra})
+
+
+def _assert_asks(response, changeset):
+    """The confirmation page is shown and nothing is submitted."""
+    assert response.status_code == 200
+    assert QUESTION in response.content.decode()
+    changeset.refresh_from_db()
+    assert changeset.state == states.OPEN
+
+
+def _assert_submitted(response, changeset):
+    """The change is submitted at once, without a question."""
+    assert response.status_code == 302
+    assert response.url == reverse('editing')
+    changeset.refresh_from_db()
+    assert changeset.state == states.PENDING
+
+
+@pytest.mark.django_db
+def test_submit_asks_when_year_began_before_publisher(client, indexer,
+                                                      series):
+    '''A Year Began before the publisher's first year needs a confirm.'''
+    changeset = _open_change(series, indexer, year_began=1965)
+
+    response = _submit(client, indexer, changeset)
+
+    _assert_asks(response, changeset)
+    content = response.content.decode()
+    assert 'Year Began 1965 is before the first year 1970 of the ' \
+        'publisher' in content
+    assert _confirm_form(content)['hidden']['comments'] == COMMENT
+
+
+@pytest.mark.django_db
+def test_confirm_submits_with_the_comment(client, indexer, series):
+    '''Confirm on the page submits the change with the typed comment.'''
+    changeset = _open_change(series, indexer, year_began=1965)
+    page = _submit(client, indexer, changeset).content.decode()
+    form = _confirm_form(page)
+
+    response = client.post(form['action'],
+                           {**form['hidden'],
+                            'confirm': form['submit']['confirm']})
+
+    _assert_submitted(response, changeset)
+    assert changeset.comments.latest('id').text == COMMENT
+
+
+@pytest.mark.django_db
+def test_cancel_goes_back_to_the_change(client, indexer, series):
+    '''Cancel on the page submits nothing and opens the change again.'''
+    changeset = _open_change(series, indexer, year_began=1965)
+    page = _submit(client, indexer, changeset).content.decode()
+    form = _confirm_form(page)
+
+    response = client.post(form['action'],
+                           {**form['hidden'],
+                            'cancel': form['submit']['cancel']})
+
+    assert response.status_code == 302
+    assert response.url == reverse('edit', kwargs={'id': changeset.id})
+    changeset.refresh_from_db()
+    assert changeset.state == states.OPEN
+
+
+@pytest.mark.django_db
+def test_submit_at_once_when_years_inside(client, indexer, series):
+    '''Years inside the publisher years: no question.'''
+    changeset = _open_change(series, indexer, year_began=1975)
+
+    _assert_submitted(_submit(client, indexer, changeset), changeset)
+
+
+@pytest.mark.django_db
+def test_no_question_when_change_leaves_years_alone(client, indexer,
+                                                    series):
+    '''A series already outside, whose change edits only the name.'''
+    series.year_began = 1965
+    series.save()
+    changeset = _open_change(series, indexer, name='A Renamed Series')
+
+    _assert_submitted(_submit(client, indexer, changeset), changeset)
+
+
+@pytest.mark.django_db
+def test_no_question_for_uncertain_year(client, indexer, series):
+    '''An uncertain Year Began is a best guess: no question.'''
+    changeset = _open_change(series, indexer, year_began=1965,
+                             year_began_uncertain=True)
+
+    _assert_submitted(_submit(client, indexer, changeset), changeset)
+
+
+@pytest.mark.django_db
+def test_submit_asks_for_added_series(client, indexer, series_add_values,
+                                      series):
+    '''An added series with a Year Ended after the publisher's last year.'''
+    changeset = Changeset.objects.create(
+      indexer=indexer, state=states.OPEN, change_type=CTYPES['series'])
+    values = dict(series_add_values, year_ended=2005, is_current=False)
+    publisher = values.pop('publisher')
+    values.pop('keywords')
+    revision = SeriesRevision(**values)
+    revision.save_added_revision(changeset=changeset, publisher=publisher)
+
+    response = _submit(client, indexer, changeset)
+
+    _assert_asks(response, changeset)
+    assert 'Year Ended 2005 is after the last year 2000 of the ' \
+        'publisher' in response.content.decode()
+
+
+@pytest.mark.django_db
+def test_submit_asks_when_publisher_changes(client, indexer, any_country,
+                                            series):
+    '''The series moves to a publisher whose years leave its years out.'''
+    series.year_began = 1985
+    series.year_ended = 1988
+    series.is_current = False
+    series.save()
+    other = Publisher.objects.create(
+      name='Other Test Publisher', country=any_country, year_began=1990,
+      year_ended=2000)
+    changeset = _open_change(series, indexer, publisher=other)
+
+    response = _submit(client, indexer, changeset)
+
+    _assert_asks(response, changeset)
+    assert 'Year Began 1985 is before the first year 1990 of the ' \
+        'publisher' in response.content.decode()
+
+
+@pytest.mark.django_db
+def test_series_move_asks_on_its_own_page(client, indexer, any_country,
+                                          series):
+    '''The move to a publisher whose years leave the series out asks on
+    the move page; its Confirm submits the change at once.'''
+    series.year_began = 1985
+    series.year_ended = 1988
+    series.is_current = False
+    series.save()
+    other = Publisher.objects.create(
+      name='Other Test Publisher', country=any_country, year_began=1990,
+      year_ended=2000)
+    changeset = _open_change(series, indexer)
+    client.force_login(indexer)
+
+    page = client.get(reverse(
+      'move_series', kwargs={'series_revision_id':
+                             changeset.seriesrevisions.get().id,
+                             'publisher_id': other.id})).content.decode()
+
+    assert 'Year Began 1985 is before the first year 1990 of the ' \
+        'publisher' in page
+    form = _confirm_form(page)
+    response = client.post(form['action'],
+                           {**form['hidden'],
+                            'confirm': form['submit']['confirm']})
+    _assert_submitted(response, changeset)
+
+
+@pytest.mark.django_db
+def test_submit_asks_when_only_uncertain_box_changes(client, indexer,
+                                                     series):
+    '''A series already outside with an uncertain Year Began: a change
+    that only clears the Uncertain box makes the year count, so it asks.'''
+    series.year_began = 1965
+    series.year_began_uncertain = True
+    series.save()
+    changeset = _open_change(series, indexer, year_began_uncertain=False)
+
+    response = _submit(client, indexer, changeset)
+
+    _assert_asks(response, changeset)
+    assert 'Year Began 1965 is before the first year 1970 of the ' \
+        'publisher' in response.content.decode()
+
+
+@pytest.mark.django_db
+def test_submit_names_both_years_outside(client, indexer, series):
+    '''Both years outside: the question names each year, one after the
+    other, separated by a semicolon.'''
+    changeset = _open_change(series, indexer, year_began=1965,
+                             year_ended=2005, is_current=False)
+
+    response = _submit(client, indexer, changeset)
+
+    _assert_asks(response, changeset)
+    assert 'Year Began 1965 is before the first year 1970 of the ' \
+        'publisher; Year Ended 2005 is after the last year 2000 of the ' \
+        'publisher.' in response.content.decode()
+
+
+@pytest.mark.django_db
+def test_series_move_post_does_not_ask_again(client, indexer, any_country,
+                                             series):
+    '''The move page already asked: its POST submits the change at once,
+    also when the POST does not carry the name of the Confirm button.'''
+    series.year_began = 1985
+    series.year_ended = 1988
+    series.is_current = False
+    series.save()
+    other = Publisher.objects.create(
+      name='Other Test Publisher', country=any_country, year_began=1990,
+      year_ended=2000)
+    changeset = _open_change(series, indexer)
+    client.force_login(indexer)
+
+    url = reverse('move_series',
+                  kwargs={'series_revision_id':
+                          changeset.seriesrevisions.get().id,
+                          'publisher_id': other.id})
+
+    response = client.post(url, {'comments': COMMENT})
+
+    _assert_submitted(response, changeset)
+
+
+@pytest.mark.django_db
+def test_submit_at_once_for_other_change_type(client, indexer, series):
+    '''A change of another type, here a publisher change, has no check
+    of its own: it is submitted without a question.'''
+    changeset = Changeset.objects.create(
+      indexer=indexer, state=states.OPEN, change_type=CTYPES['publisher'])
+    revision = PublisherRevision.clone(data_object=series.publisher,
+                                       changeset=changeset)
+    revision.notes = 'Checked on the indicia'
+    revision.save()
+
+    _assert_submitted(_submit(client, indexer, changeset), changeset)
