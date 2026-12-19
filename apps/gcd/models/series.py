@@ -673,26 +673,64 @@ class SeriesPublisherTable(SeriesTable):
 
 class TypedSeriesPublisherTable(SeriesPublisherTable):
     """
-    Batch the counts used when rendering a typed Series search page and
-    the series of a keyword, which shows them without the publisher.
+    Batch the counts used by a typed Series search page and the series of
+    a keyword, which shows them without the publisher. The rendered page
+    and the .csv and .json downloads count them in one query each.
     """
 
     class Meta(SeriesPublisherTable.Meta):
         pass
 
     def before_render(self, request):
+        """Seed the counts of the rows of the page, after sorting and
+        pagination."""
         super().before_render(request)
         if not hasattr(self, 'page'):
             return
-        # Use the actual table page after sorting and pagination. Export
-        # paths do not render the table and retain their original behavior.
         records = [row.record for row in self.paginated_rows]
         if not records:
             return
+        self._seed_counts(records)
+
+    def as_values(self, exclude_columns=None):
+        """
+        Seed the counts of all rows, then yield the rows of the table.
+        django-tables2 TableExport writes the .csv and .json downloads
+        with this method, over all rows and without before_render.
+        """
+        records = [row.record for row in self.rows]
+        if records:
+            self._seed_counts(records)
+        yield from super().as_values(exclude_columns)
+
+    def _seed_counts(self, records):
+        """
+        Seed issue_indexed_count on the records, used by the Issues column,
+        and, only when the table shows the Covers column, scan_count and
+        scan_needed_count, used by that column, with one query per count:
+        a table without the Covers column reads no covers. Called by
+        before_render for the rows of the page and by as_values for all
+        rows of a download.
+        """
         series_ids = [record.pk for record in records]
+        database = records[0]._state.db
+        issues = Issue.objects.using(database).filter(deleted=False).order_by()
+        indexed_counts = dict(
+            issues.filter(series_id__in=series_ids,
+                          is_indexed__gt=INDEXED['some_data'])
+            # An issue is a base for this Series if it is not a variant or
+            # if its base issue belongs to a different Series.
+            .exclude(variant_of__series_id=F('series_id'))
+            .values('series_id').annotate(total=Count('pk'))
+            .values_list('series_id', 'total')
+        )
+        for record in records:
+            record.issue_indexed_count = indexed_counts.get(record.pk, 0)
+        if 'covers' not in self.columns:
+            return
+
         cover_status_ids = {record.pk for record in records
                             if record.issue_count and record.is_comics_publication}
-        database = records[0]._state.db
 
         # Match scan_count and marked_scans_count: a cover's own deletion
         # flag controls the scan count, while marked covers are counted as-is.
@@ -704,29 +742,18 @@ class TypedSeriesPublisherTable(SeriesPublisherTable):
         cover_counts = {series_id: (scans, marked)
                         for series_id, scans, marked in
                         covers.values_list('issue__series_id', 'scans', 'marked')}
-        issues = Issue.objects.using(database).filter(deleted=False).order_by()
         missing_counts = dict(
             issues.filter(series_id__in=cover_status_ids)
             .exclude(cover__isnull=False, cover__deleted=False)
             .values('series_id').annotate(total=Count('pk', distinct=True))
             .values_list('series_id', 'total')
         )
-        indexed_counts = dict(
-            issues.filter(series_id__in=series_ids,
-                          is_indexed__gt=INDEXED['some_data'])
-            # An issue is a base for this Series if it is not a variant or
-            # if its base issue belongs to a different Series.
-            .exclude(variant_of__series_id=F('series_id'))
-            .values('series_id').annotate(total=Count('pk'))
-            .values_list('series_id', 'total')
-        )
 
-        # Seed the existing cached properties on these page instances only.
+        # Seed the existing cached properties on these instances only.
         for record in records:
             record.scan_count, marked = cover_counts.get(record.pk, (0, 0))
             if record.pk in cover_status_ids:
                 record.scan_needed_count = missing_counts.get(record.pk, 0) + marked
-            record.issue_indexed_count = indexed_counts.get(record.pk, 0)
 
 
 class CharacterSeriesTable(SeriesPublisherTable):
