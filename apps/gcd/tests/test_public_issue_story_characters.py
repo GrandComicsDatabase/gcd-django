@@ -24,7 +24,7 @@ from apps.gcd.models import (Character, CharacterNameDetail,
                              Multiverse, Publisher, Series, Story,
                              StoryCharacter, StoryGroup, StoryType,
                              Universe)
-from apps.gcd.models.story import STORY_TYPES
+from apps.gcd.models.story import STORY_TYPES, show_characters
 from apps.gcd.views import details
 from apps.indexer.models import Indexer
 from apps.oi import states
@@ -235,6 +235,27 @@ def test_character_reads_do_not_grow_with_the_appearances(client, world):
 
     reads = [_character_reads(_published(client, issue)[1])
              for issue in (one, three)]
+
+    assert len(reads[1]) == len(reads[0]), reads
+
+
+def test_sequence_reads_do_not_grow_with_the_appearances(world):
+    """
+    Outside the issue page (the text for the search index and the API,
+    the compare page), a sequence reads the characters tables as often
+    for three teams, members, heroes and civilian identities as for one:
+    the names, universes, multiverses and roles come with the
+    appearances.
+    """
+    stories = [world.sequence(world.issue(), units=units)
+               for units in (1, 3)]
+    reads = []
+    for story in stories:
+        story = Story.objects.get(id=story.id)
+        with CaptureQueriesContext(connection) as queries:
+            show_characters(story, compare=True)
+            story.process_appearing_characters()
+        reads.append(_character_reads(queries))
 
     assert len(reads[1]) == len(reads[0]), reads
 
