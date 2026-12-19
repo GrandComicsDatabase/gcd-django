@@ -424,7 +424,7 @@ def test_keyword_page_queries_with_and_without_a_topic(client, catalog,
     _queries(client, with_topic)
 
     assert _queries(client, with_topic) == \
-        _queries(client, without_topic) == 8
+        _queries(client, without_topic) == 7
 
 
 # markup in a keyword, a topic name and a disambiguation
