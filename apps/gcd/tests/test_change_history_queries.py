@@ -1381,3 +1381,26 @@ def test_tables_of_the_page_do_not_grow_with_the_changes(client, request,
         # a scan shows no changed fields
         assert rows == [''] * 20
     assert (five, twenty) == (one, one)
+
+
+@pytest.mark.parametrize('table, revisions', [
+  ('cover_table', CoverRevision), ('indicia_table', ImageRevision)])
+def test_scan_tables_read_no_revisions_of_the_scan(client, request, table,
+                                                   revisions):
+    """
+    The Changed Fields column of a cover scan or an indicia scan is
+    empty (changed_fields returns '' for a Cover or an Image), so the
+    change history page does not read the revisions of the scan, nor
+    their previous revisions, for its table: no query the page does not
+    need (the speed rule of the site; the triage of the queries of the
+    open PRs, S968).
+    """
+    url, heading, add = request.getfixturevalue(table)
+    add(0, 3)
+    with CaptureQueriesContext(connection) as queries:
+        response = client.get(url)
+    assert response.status_code == 200
+    assert _table_rows(response.content.decode(), heading) == [''] * 3
+    table_name = '`%s`' % revisions._meta.db_table
+    assert not [query['sql'] for query in queries.captured_queries
+                if 'FROM ' + table_name in query['sql']]
