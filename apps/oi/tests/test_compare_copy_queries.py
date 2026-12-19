@@ -10,13 +10,15 @@ from django.contrib.auth.models import Permission
 from django.urls import reverse
 
 from apps.gcd.models import (
-    CreditType, Issue, Series, StoryCharacter, StoryCredit, StoryGroup)
+    CharacterOrderType, CreditType, Issue, Series, StoryCharacter,
+    StoryCredit, StoryGroup)
 from apps.gcd.models.story import CREDIT_TYPES
 from apps.gcd.models.character import Character, Group
 from apps.oi import states
 from apps.oi.models import (
-    CTYPES, Changeset, StoryCharacterRevision, StoryCreditRevision,
-    StoryGroupRevision, StoryRevision)
+    CTYPES, Changeset, CharacterOrderRevision, CharacterThroughOrderRevision,
+    StoryCharacterRevision, StoryCreditRevision, StoryGroupRevision,
+    StoryRevision)
 from apps.oi.tests import test_copy_sequence_queries
 from apps.oi.tests.test_copy_sequence_queries import (
     INFO_BLANK, SIZES, SOURCED_BLANK, WARM_UP, Written, _assert_copied,
@@ -37,6 +39,9 @@ QUALIFIERS = pytest.mark.parametrize('qualifiers', [True, False],
                                      ids=['with qualifiers',
                                           'without qualifiers'])
 MODELS = (StoryCreditRevision, StoryCharacterRevision, StoryGroupRevision)
+# more added items of each kind than the 100 ids delete() of Django deletes
+# with one statement
+REMOVED = 150
 # the creator names, credit types, universes and role the items name
 parts = test_copy_sequence_queries.parts
 
@@ -472,3 +477,143 @@ def test_copy_to_another_language_runs_the_same_statements(
 
     assert first[1:] == [first[1]] * len(SIZES)
     assert second[1:] == [second[1]] * len(SIZES)
+
+
+def _replaced_in_the_same_language(client, changeset, base, n, parts):
+    """
+    Copy with the qualifiers one credit, character and group into a
+    sequence with, of each kind, n changes of existing items, n added items
+    and one deleted item. Check that the added items are gone, that the
+    changes and the deleted item are marked deleted and that the copy is
+    there; return the statements of the copy.
+    """
+    source, _ = _revision_sequence(changeset, base, 1, parts, ALL)
+    target, ids = _unmatched(changeset, base, n, parts)
+
+    _, count = _statements(lambda: _post(client, target, source,
+                                         _form(True)))
+
+    for model, (changes, added, deleted) in zip(MODELS, ids):
+        rows = dict(model.objects.filter(story_revision=target)
+                    .values_list('id', 'deleted'))
+        assert {id: rows.get(id) for id in changes + added + deleted} == \
+            dict([(id, True) for id in changes + deleted] +
+                 [(id, None) for id in added])
+    assert [(sum(not deleted for _, deleted in rows),
+             sum(deleted for _, deleted in rows))
+            for rows in _rows(target)] == [(1, n + 1)] * 3
+    return count
+
+
+def _replaced_in_another_language(client, changeset, base, n, parts,
+                                  language, german):
+    """
+    Copy one character in a group and one group, with German names, into
+    a German sequence with n added characters, each with a group name, and
+    n added groups. Check that the added items are gone and that the
+    German copy is there; return the statements of the copy.
+    """
+    target = _german_target(changeset, base, german)
+    number = next(parts.numbers)
+    lone = new(Character, 'Einzeln %d' % number, german).official_name()
+    alone = new(Group, 'Allein %d' % number, german).official_name()
+    for _ in range(n):
+        appearance = StoryCharacterRevision.objects.create(
+          changeset=changeset, story_revision=target, character=lone,
+          notes='')
+        appearance.group_name.add(alone)
+        StoryGroupRevision.objects.create(
+          changeset=changeset, story_revision=target, group_name=alone,
+          notes='')
+    added = [list(model.objects.filter(story_revision=target)
+                  .values_list('id', flat=True)) for model in MODELS[1:]]
+    source = _empty(changeset, base)
+    spider, team = translated_pairs(number, language, german)
+    appearance = StoryCharacterRevision.objects.create(
+      changeset=changeset, story_revision=source, character=spider,
+      universe=parts.universes[0], role=parts.role, notes='')
+    appearance.group_name.add(team)
+    StoryGroupRevision.objects.create(
+      changeset=changeset, story_revision=source, group_name=team,
+      universe=parts.universes[1], notes='')
+
+    _, count = _statements(lambda: _post(
+      client, target, source,
+      {'copy_select': 'Copy', 'field_to_copy': ['characters']}))
+
+    assert [len(ids) for ids in added] == [n, n]
+    assert [model.objects.filter(id__in=ids).count()
+            for model, ids in zip(MODELS[1:], added)] == [0, 0]
+    assert copied_characters(target) == [
+      ('Spinne %d' % number, ['Mannschaft %d' % number])]
+    assert [group.group_name.name for group
+            in target.story_group_revisions.all()] == [
+      'Mannschaft %d' % number]
+    return count
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('same_language', [True, False],
+                         ids=['same language', 'another language'])
+def test_removing_over_a_hundred_added_items_runs_the_same_statements(
+      same_language, client, changeset, parts, any_added_story,
+      any_language):
+    """
+    A copy that removes 150 added items of each kind runs as many
+    statements as one that removes one added item of each kind, in the
+    same language and to another language: remove_uncopied removes them
+    "with one statement for each kind of removal" (its docstring), and the
+    queries of a request stay few and constant in the items (speed rule).
+    150 is more than the 100 ids that delete() of Django deletes with one
+    statement.
+    """
+    german = Language.objects.create(code='XZG', name='Test German')
+    counts = []
+    for n in (WARM_UP, 1, REMOVED):
+        if same_language:
+            counts.append(_replaced_in_the_same_language(
+              client, changeset, any_added_story, n, parts))
+        else:
+            counts.append(_replaced_in_another_language(
+              client, changeset, any_added_story, n, parts, any_language,
+              german))
+
+    assert counts[1:] == [counts[1]] * 2
+
+
+@pytest.mark.django_db
+def test_removed_added_characters_leave_no_links_or_order_places(
+      client, changeset, parts, any_added_story):
+    """
+    The added characters that a copy removes leave no link to a group or
+    to a group name and no place in a character order of the sequence, as
+    when delete() removed them with their links. The changes of existing
+    characters, marked deleted, keep their places, and the character order
+    stays.
+    """
+    target, (_, (changes, added, _), _) = _unmatched(
+      changeset, any_added_story, 2, parts)
+    order = CharacterOrderRevision.objects.create(
+      changeset=changeset, story_revision=target,
+      type=CharacterOrderType.objects.get_or_create(name='Test order')[0])
+    for code, id in enumerate(changes + added):
+        CharacterThroughOrderRevision.objects.create(
+          order=order, story_character_id=id, order_code=code)
+    links = (StoryCharacterRevision.group.through,
+             StoryCharacterRevision.group_name.through)
+    assert [link.objects.filter(storycharacterrevision_id__in=added)
+            .count() for link in links] == [2, 2]
+    source, _ = _revision_sequence(changeset, any_added_story, 1, parts,
+                                   ALL)
+
+    _post(client, target, source, _form(True))
+
+    assert not StoryCharacterRevision.objects.filter(id__in=added).exists()
+    assert [link.objects.filter(storycharacterrevision_id__in=added)
+            .count() for link in links] == [0, 0]
+    assert sorted(CharacterThroughOrderRevision.objects.filter(order=order)
+                  .values_list('story_character_id', flat=True)) == \
+        sorted(changes)
+    assert list(StoryCharacterRevision.objects.filter(id__in=changes)
+                .values_list('deleted', flat=True)) == [True, True]
+    assert CharacterOrderRevision.objects.filter(id=order.id).exists()
