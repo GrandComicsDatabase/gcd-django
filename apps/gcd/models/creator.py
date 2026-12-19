@@ -463,6 +463,25 @@ class Creator(GcdData):
     def full_name(self):
         return str(self)
 
+    def meta_description(self):
+        """
+        Return one sentence on the creator for link previews and search
+        engines: country of birth and the known years of birth and death.
+        It does not say comics: the record has no comics flag, only a
+        series has one.
+        """
+        text = 'Creator'
+        if self.birth_country:
+            text += ' (%s%s)' % (self.birth_country, '?' if
+                                 self.birth_country_uncertain else '')
+        for event, date in (('born', self.birth_date),
+                            ('died', self.death_date)):
+            if date and date.year:
+                text += ', %s %s%s' % (event, date.year, '?' if
+                                       date.year_uncertain and
+                                       '?' not in date.year else '')
+        return text + '.'
+
     def display_birthday(self):
         return _display_day(self.birth_date)
 
