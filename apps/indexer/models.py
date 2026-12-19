@@ -49,6 +49,10 @@ class Indexer(models.Model):
 
     max_reservations = models.IntegerField(default=1)
     max_ongoing = models.IntegerField(default=0)
+    is_away = models.BooleanField(
+      default=False,
+      help_text='If checked, changes that would go to this editor go to '
+                'the general queue.')
 
     mentor = models.ForeignKey(User, related_name='mentees', null=True,
                                on_delete=models.CASCADE, blank=True)
