@@ -34,9 +34,9 @@ def _folded_name(name):
     """
     Return name in lower case and without accents. display_credit uses it
     to find the name of the creator behind a house name that matches the
-    house name. It compares the names as the case and accent insensitive
-    collation of the name column (utf8mb4_0900_ai_ci) compared them when
-    a database query found that name.
+    house name. It ignores case and accents. The collation of the name
+    column (utf8mb4_0900_ai_ci) also ignores them, and a database query
+    used it to find that name before.
     """
     return ''.join(char for char in unicodedata.normalize('NFKD', name)
                    if not unicodedata.combining(char)).casefold()
