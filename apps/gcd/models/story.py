@@ -1559,9 +1559,13 @@ class HaystackMatchedStoryTable(HaystackStoryTable):
             return queryset
 
         creator_fields = ('creator__creator', 'creator__type', 'creator__in_script')
+        latin_names = CreatorNameDetail.latin_names_prefetch(
+            'creator__creator')
         story_credits = StoryCredit.objects.filter(
             deleted=False, credit_type_id__in=credit_types,
-        ).select_related(*creator_fields, 'signature').order_by('pk')
+        ).select_related(*creator_fields, 'signature').prefetch_related(
+            latin_names,
+        ).order_by('pk')
         # These filtered lists are only for the matched cell, not the
         # regular related manager used by other renderers.
         queryset = queryset.prefetch_related(models.Prefetch(
@@ -1571,7 +1575,9 @@ class HaystackMatchedStoryTable(HaystackStoryTable):
             from .issue import IssueCredit
             issue_credits = IssueCredit.objects.filter(
                 deleted=False, credit_type_id=CREDIT_TYPES['editing'],
-            ).select_related(*creator_fields).order_by('pk')
+            ).select_related(*creator_fields).prefetch_related(
+                latin_names,
+            ).order_by('pk')
             queryset = queryset.prefetch_related(models.Prefetch(
                 'issue__credits', queryset=issue_credits,
                 to_attr='_matched_search_credits',

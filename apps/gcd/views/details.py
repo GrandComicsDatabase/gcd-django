@@ -6327,8 +6327,17 @@ def issue(request, issue_id):
     """
     Display the issue details page, including story details.
     """
+    # the issue-level credits come with their creators and Latin names,
+    # read by issue|show_creator_credit, one query for all of them
+    issue_credits = Prefetch('credits', queryset=IssueCredit.objects
+                             .select_related('creator__creator',
+                                             'creator__type'))
     issue = get_object_or_404(
-              Issue.objects.select_related('series__publisher'),
+              Issue.objects.select_related('series__publisher')
+                           .prefetch_related(
+                             issue_credits,
+                             CreatorNameDetail.latin_names_prefetch(
+                               'credits__creator__creator')),
               id=issue_id)
 
     if issue.deleted:
@@ -6562,7 +6571,9 @@ def show_story_modal(request, story_id):
                               'feature_name',
                               'feature_logo__feature',
                               'credits__creator__creator',
-                              'credits__creator__type'),
+                              'credits__creator__type',
+                              CreatorNameDetail.latin_names_prefetch(
+                                'credits__creator__creator')),
                               id=story_id)
 
     if story.deleted:
