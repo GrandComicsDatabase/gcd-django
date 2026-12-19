@@ -14,6 +14,7 @@ from django.test import Client
 from django.test.utils import CaptureQueriesContext
 
 from apps.gcd.models import Issue, Publisher, Series
+from apps.gcd.models.issue import CodeNumberType, PublisherCodeNumber
 from apps.stddata.models import Country, Language
 
 # A valid ISBN-13, as a user types it, and as the issue stores it.
@@ -164,3 +165,74 @@ def test_queries_do_not_grow_with_the_issues(series, path, field):
 
     assert _queries(path, '97811112', one) == \
         _queries(path, '97833334', thirty)
+
+
+def _variant(series, base, number, field, value):
+    """Add an unnamed variant of `base` with a publisher code number."""
+    variant = _issue(series, number, **{field: value})
+    variant.variant_of = base
+    variant.save()
+    PublisherCodeNumber.objects.create(
+        issue=variant, number='C-%d' % number,
+        number_type=CodeNumberType.objects.get_or_create(
+            id=1, defaults={'name': 'Test Code'})[0])
+    return variant
+
+
+def _get_queries(url, issues):
+    """Return the number of queries of the page that lists the issues."""
+    with CaptureQueriesContext(connection) as context:
+        response = Client().get(url)
+    assert response.status_code == 200
+    body = response.content.decode()
+    for issue in issues:
+        assert 'href="%s"' % issue.get_absolute_url() in body
+    return len(context.captured_queries)
+
+
+@pytest.mark.parametrize('field', ('isbn', 'barcode'))
+@pytest.mark.parametrize('route', ('tab', 'top_bar'))
+def test_variants_and_codes_do_not_add_queries(series, field, route):
+    """The variants and publisher codes of 30 rows add no query per row.
+
+    The rows show the flag of the publisher, '[unnamed variant]' and the
+    publisher code number of each issue; the top search bar lists the
+    issues of an ISBN or a barcode in the same table as the tabs.
+    """
+    base = _issue(series, 1, **{field: '978111122220'})
+    one = [_variant(series, base, 2, field, '978777788880')]
+    thirty = [_variant(series, base, number, field,
+                       '97855556666%02d' % number)
+              for number in range(3, 33)]
+
+    if route == 'tab':
+        path = '/%s/search/' % field
+        counts = [_queries(path, '97877778', one),
+                  _queries(path, '97855556', thirty)]
+    else:
+        counts = [_get_queries('/%s/97877778/' % field, one),
+                  _get_queries('/%s/97855556/' % field, thirty)]
+
+    assert counts[0] == counts[1]
+    page = Client().get('/%s/97877778/' % field).content.decode()
+    assert '[unnamed variant] (C-2)' in page
+
+
+@pytest.mark.parametrize('field', ('isbn', 'barcode'))
+def test_the_tab_reads_the_issue_rows_of_its_page_only(series, field):
+    """The tab reads the rows of the issues found for its page only.
+
+    Whether there are matches is asked without reading them; the issue
+    rows of the search are read only for the page, with a LIMIT.
+    """
+    issues = [_issue(series, number, **{field: '97833334444%02d' % number})
+              for number in range(1, 4)]
+
+    with CaptureQueriesContext(connection) as context:
+        _queries('/%s/search/' % field, '97833334', issues)
+
+    row_reads = [query['sql'] for query in context.captured_queries
+                 if query['sql'].startswith('SELECT `gcd_issue`.`id`')
+                 and "LIKE '97833334%'" in query['sql']]
+    assert row_reads
+    assert all(' LIMIT ' in sql for sql in row_reads)

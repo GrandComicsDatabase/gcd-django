@@ -11,7 +11,7 @@ from stdnum import isbn as stdisbn
 from random import randint
 
 from django.db.models import Q, Count, Min, Case, When, Value, F, Exists, \
-                             OuterRef, prefetch_related_objects, \
+                             OuterRef, Prefetch, prefetch_related_objects, \
                              CharField, TextField, Lookup
 from django.conf import settings
 from django.contrib.contenttypes.prefetch import GenericPrefetch
@@ -49,7 +49,8 @@ from apps.gcd.models.creator import CreatorSearchTable
 from apps.gcd.models.feature import FeatureSearchTable
 from apps.gcd.models.issue import INDEXED, IssuePublisherTable, \
                                   BarcodePublisherIssueTable, \
-                                  ISBNPublisherIssueTable
+                                  ISBNPublisherIssueTable, \
+                                  PublisherCodeNumber
 from apps.gcd.models.publisher import PublisherSearchTable, \
                                       BrandGroupSearchTable, \
                                       BrandEmblemSearchTable, \
@@ -79,6 +80,12 @@ from functools import reduce
 
 class SearchError(Exception):
     pass
+
+
+# The fewest characters, hyphens removed, that the ISBN and Barcode tabs of
+# /search/name/ look for at the start of an ISBN or barcode; on the catalog
+# a shorter prefix reads too many issues to answer a keystroke within 1 s.
+ISSUE_TAB_MIN_LENGTH = 8
 
 
 @CharField.register_lookup
@@ -412,7 +419,11 @@ def generic_by_name(request, name, q_obj, sort,
 
     elif class_ is Issue:
         item_name = 'issue'
-        if things is None:
+        if table_inline and \
+           len(name.replace('-', '')) < ISSUE_TAB_MIN_LENGTH:
+            # a keystroke of the ISBN or Barcode tab of /search/name/
+            things = Issue.objects.none()
+        elif things is None:
             things = Issue.objects.exclude(deleted=True).filter(q_obj) \
                           .select_related('series__publisher')
         heading = "matching your query for '%s' in %s" % (name, credit)
@@ -432,16 +443,30 @@ def generic_by_name(request, name, q_obj, sort,
             order_by = 'publication_date'
         else:
             order_by = 'issue'
-        if things:
+        # Check for matches without reading them all.
+        if things.exists():
             filter, things = filter_issues(request, things)
             filter_form = filter.form
         else:
             filter_form = None
+        # the rows show the flag of the publisher, the variant and the
+        # publisher code number of the issue: read for the page in a few
+        # queries, not in queries for each row
+        publisher_codes = PublisherCodeNumber.objects.filter(
+          number_type_id=1, deleted=False).only('issue_id', 'number')
+        things = things.prefetch_related(
+          'series__publisher__country', 'variant_of', Prefetch(
+            'code_number', queryset=publisher_codes,
+            to_attr='_story_search_publisher_codes'))
         table = table_format(
           things,
           template_name='gcd/bits/tw_sortable_table.html',
           order_by=(order_by))
         template = 'gcd/search/tw_list_sortable.html'
+        if table_inline:
+            template = 'gcd/bits/tw_render_table.html'
+            table.no_export = True
+            table.orderable = False
         context = {'item_name': item_name,
                    'plural_suffix': plural_suffix,
                    'filter_form': filter_form,
@@ -1240,14 +1265,20 @@ def issue_by_isbn_hx(request):
                       {'object_name': 'ISBN',
                        'object_type': 'isbn'})
     isbn = request.POST['search']
-    return issue_by_isbn(request, isbn,
-                         template='gcd/search/issue_base_list.html')
+    return issue_by_isbn(request, isbn, table_inline=True)
 
 
-def issue_by_isbn(request, isbn, sort=ORDER_ALPHA):
-    q_obj = compute_isbn_qobj(isbn, '', 'icontains')
+def issue_by_isbn(request, isbn, sort=ORDER_ALPHA, table_inline=False):
+    """
+    List the issues of an ISBN. The top search bar looks for it anywhere
+    in the ISBN; the ISBN tab of /search/name/ (table_inline), which asks
+    at each keystroke, only at its start, which the index of valid_isbn
+    answers. A valid ISBN is matched whole in both.
+    """
+    op = 'istartswith' if table_inline else 'icontains'
+    q_obj = compute_isbn_qobj(isbn, '', op)
     return generic_by_name(request, isbn, q_obj, sort, class_=Issue,
-                           credit="isbn")
+                           credit="isbn", table_inline=table_inline)
 
 
 def issue_by_isbn_name(request, isbn, sort=ORDER_ALPHA):
@@ -1265,14 +1296,22 @@ def issue_by_barcode_hx(request):
                       {'object_name': 'Barcode',
                        'object_type': 'barcode'})
     barcode = request.POST['search']
-    return issue_by_barcode(request, barcode,
-                            template='gcd/search/issue_base_list.html')
+    return issue_by_barcode(request, barcode, table_inline=True)
 
 
-def issue_by_barcode(request, barcode, sort=ORDER_ALPHA):
-    q_obj = Q(barcode__icontains=barcode)
+def issue_by_barcode(request, barcode, sort=ORDER_ALPHA, table_inline=False):
+    """
+    List the issues of a barcode. The top search bar looks for it anywhere
+    in the barcode; the Barcode tab of /search/name/ (table_inline), which
+    asks at each keystroke, only at its start, which the index of barcode
+    answers.
+    """
+    if table_inline:
+        q_obj = Q(barcode__istartswith=barcode)
+    else:
+        q_obj = Q(barcode__icontains=barcode)
     return generic_by_name(request, barcode, q_obj, sort, class_=Issue,
-                           credit="barcode")
+                           credit="barcode", table_inline=table_inline)
 
 
 def issue_by_barcode_name(request, barcode, sort=ORDER_ALPHA):
