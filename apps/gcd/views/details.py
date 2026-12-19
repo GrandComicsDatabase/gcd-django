@@ -918,10 +918,52 @@ def checklist_by_id(request, creator_id, series_id=None, character_id=None,
     return generic_sortable_list(request, issues, table, template, context)
 
 
+def _prefetch_issue_rows(issues, covers=False):
+    """
+    Return the issues with what the rows of an issue list show, read
+    after the page in a few queries for all its rows, not per row.
+
+    The Publisher column shows the country of the publisher; the issue
+    name shows the base issue of an unnamed variant and the publisher
+    code number when exactly one active type-1 code number exists; with
+    covers, the cover column of the grid shows the active covers of the
+    issue, or of its base issue for a variant without an image of its
+    own, and the series of the base issue says if it can have a cover.
+    Used by _table_issues_list_or_grid for the issue lists of creators,
+    characters, groups, features and series, and by the issue page of a
+    keyword. Read after the page, not joined to its query: joined, the
+    columns make its sorting of all the rows slower.
+    """
+    publisher_codes = PublisherCodeNumber.objects.filter(
+      number_type_id=1, deleted=False).only('issue_id', 'number')
+    lookups = ['series__publisher__country', 'variant_of',
+               Prefetch('code_number', queryset=publisher_codes,
+                        to_attr='_story_search_publisher_codes')]
+    if covers:
+        active_covers = Cover.objects.filter(deleted=False)\
+                                     .order_by('position', 'id')
+        lookups += ['variant_of__series',
+                    Prefetch('cover_set', queryset=active_covers,
+                             to_attr='active_covers_list'),
+                    Prefetch('variant_of__cover_set',
+                             queryset=active_covers,
+                             to_attr='active_covers_list')]
+    return issues.prefetch_related(*lookups)
+
+
 def _table_issues_list_or_grid(request, issues, context, publisher=True):
+    """
+    Return the table of an issue list, as a list or, with display=grid
+    in the address, as a grid of covers; with publisher, the table has
+    the Publisher column. The table reads the issues with what its rows
+    show (_prefetch_issue_rows), so a page runs the same queries for any
+    number of rows; the callers keep the plain issues for the count and
+    the downloads of generic_sortable_list.
+    """
     context['list_grid'] = True
 
     if 'display' not in request.GET or request.GET['display'] == 'list':
+        issues = _prefetch_issue_rows(issues)
         if publisher:
             table = IssuePublisherTable(issues,
                                         template_name=TW_SORT_TABLE_TEMPLATE,
@@ -931,6 +973,7 @@ def _table_issues_list_or_grid(request, issues, context, publisher=True):
                                template_name=TW_SORT_TABLE_TEMPLATE,
                                order_by=('publication_date'))
     else:
+        issues = _prefetch_issue_rows(issues, covers=True)
         if publisher:
             table = IssueCoverPublisherTable(
               issues,
@@ -2862,11 +2905,7 @@ def keyword(request, keyword, model_name=''):
                            order_by=('issue'))
         object_type = 'sequence'
     elif model_name == 'issue':
-        # read after the page, as for the sequences
-        objs = objs.prefetch_related(
-          'series__publisher__country', 'variant_of', Prefetch(
-            'code_number', queryset=publisher_codes,
-            to_attr='_story_search_publisher_codes'))
+        objs = _prefetch_issue_rows(objs)
         table = IssuePublisherTable(objs,
                                     template_name=TW_SORT_TABLE_TEMPLATE,
                                     order_by=('issue'))
@@ -5311,24 +5350,8 @@ def character_issues_story_arc(request, character_id, story_arc_id):
       'for %s in %s',
       (character, story_arc))
 
-    # the base issue of a variant and its series come with the rows; the
-    # publisher flag, the publisher code number and, in the grid, the
-    # covers of the rows and of their base issues are read after the
-    # page, in a few queries, as on the keyword pages and the cover lists
-    publisher_codes = PublisherCodeNumber.objects.filter(
-      number_type_id=1, deleted=False).only('issue_id', 'number')
-    covers = Cover.objects.filter(deleted=False).order_by('position', 'id')
     issues = Issue.objects.filter(Q(**query)).distinct()\
-                          .select_related('series__publisher',
-                                          'variant_of__series')\
-                          .prefetch_related(
-                            'series__publisher__country',
-                            Prefetch('code_number', queryset=publisher_codes,
-                                     to_attr='_story_search_publisher_codes'),
-                            Prefetch('cover_set', queryset=covers,
-                                     to_attr='active_covers_list'),
-                            Prefetch('variant_of__cover_set', queryset=covers,
-                                     to_attr='active_covers_list'))
+                          .select_related('series__publisher')
     filter, issues = filter_issues(request, issues, story_type_filter=True,
                                    language_filter=False)
 
