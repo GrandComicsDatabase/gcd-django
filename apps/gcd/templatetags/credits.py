@@ -510,18 +510,11 @@ register.filter('render_markdown', render_markdown)
 
 
 def __format_keywords(keywords, join_on='; ', model_name='story', url=True):
-    """
-    The keywords as text: a str as it is; a list of tags already sorted by
-    name (the My Comics export reads those of all its items in one query);
-    else the tags of the keywords manager, sorted by name.
-    """
     if type(keywords) is str:
         credit_value = keywords
     else:
-        if not isinstance(keywords, list):
-            keywords = keywords.all().order_by('name')
         keyword_list = list()
-        for i in keywords:
+        for i in keywords.all().order_by('name'):
             if model_name in ['story', 'issue', 'character', 'group',
                               'feature', 'series'] and url:
                 keyword_list.append('<a href="%s%s/">%s</a>' % (
@@ -546,13 +539,6 @@ def show_keywords_as_text(object):
 
 @register.filter
 def show_keywords_comma(object):
-    """
-    The keywords of a collection item as links joined by commas, on the
-    item page; for the export of a collection, object is the list of the
-    item's tags already sorted by name.
-    """
-    if isinstance(object, list):
-        return __format_keywords(object, ', ')
     return __format_keywords(object.keywords, ', ')
 
 

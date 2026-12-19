@@ -31,7 +31,6 @@ from apps.gcd.models.issue import CollectionItemCoverTable, \
 from apps.gcd.views import ResponsePaginator, paginate_response
 from apps.gcd.views.details import TW_SORT_GRID_TEMPLATE
 from apps.gcd.views.details import configure_table
-from apps.gcd.templatetags.credits import show_keywords_comma
 from apps.gcd.views.search_haystack import PaginatedFacetedSearchView, \
     GcdSearchQuerySet
 
@@ -47,7 +46,7 @@ from apps.stddata.forms import DateForm
 from apps.mycomics.models import Collection, CollectionItem, Subscription, \
                                  Location, PurchaseLocation, \
                                  ReadingOrder, ReadingOrderItem, \
-                                 CollectionItemFilter
+                                 CollectionItemFilter, ConditionGrade
 from django.utils.translation import gettext as _
 
 INDEX_TEMPLATE = 'mycomics/index.html'
@@ -312,7 +311,8 @@ def delete_collection(request, collection_id):
 @login_required
 def export_collection(request, collection_id):
     """
-    Export of collections in csv-format. Only used fields are exported.
+    Export of collections in csv-format. Only used fields are exported;
+    grade, locations and tags as text, as the item page shows them.
     """
     collection = get_object_or_404(Collection, id=collection_id,
                                    collector=request.user.collector)
@@ -355,7 +355,7 @@ def export_collection(request, collection_id):
                             (lambda x: "%s" % descriptors[x]),
                             'id':
                             (lambda x:
-                             "%s" % show_keywords_comma(tags.get(x, []))),
+                             ", ".join(str(tag) for tag in tags.get(x, []))),
                             "own":
                             (lambda x:
                              "%s" % EXPORT_OWN_VALUES[x]),
@@ -363,6 +363,18 @@ def export_collection(request, collection_id):
                             (lambda x: "%s" % dates[x]),
                             "sell_date":
                             (lambda x: "%s" % dates[x]), }
+    # The grade and the locations are written by name, as the item page
+    # shows them, not as the ids of their rows: one query each for all
+    # the items, only when the collection uses the field.
+    for field, model, used in [
+      ('grade', ConditionGrade, collection.condition_used),
+      ('location', Location, collection.location_used),
+      ('purchase_location', PurchaseLocation,
+       collection.purchase_location_used)]:
+        if used:
+            names = {row.id: str(row) for row in model.objects.filter(
+              id__in=items.values(field))}
+            field_serializer_map[field] = names.__getitem__
     if collection.condition_used:
         export_data.append("grade")
     if collection.own_used:
