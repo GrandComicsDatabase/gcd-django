@@ -85,12 +85,17 @@ def _cover_url(issue):
 def _hmac_sign_url(url, secret):
     """Sign the url with HMAC token expected by Cloudflare.
 
+    The token carries the start of the current window of
+    ``settings.URL_SIGN_WINDOW`` seconds, so a url signed again inside
+    the same window stays the same.
+
     Implementation guide:
     https://developers.cloudflare.com/waf/custom-rules/use-cases/configure-token-authentication/
     """
     message = urllib.parse.urlsplit(url).path
     separator = 'verify'
-    timestamp = str(int(time.time()))
+    now = int(time.time())
+    timestamp = str(now - now % settings.URL_SIGN_WINDOW)
     digest = hmac.new(
         (secret).encode('utf8'), f'{message}{timestamp}'.encode(), sha256
     )
