@@ -1008,10 +1008,16 @@ class StoryArcCharacterTable(UniverseCharacterTable):
     issue count linking to their issues in the arc.
     """
     class Meta:
+        """The columns of the Character List of a story arc, before the
+        issue count."""
         model = Character
         fields = ('name', 'year_first_published', 'first_appearance')
 
     def __init__(self, *args, **kwargs):
+        """
+        Take the story arc of the list as `story_arc`, used for the links
+        of the issue counts, and skip the universe of the parent table.
+        """
         self.story_arc = kwargs.pop('story_arc')
         super(UniverseCharacterTable, self).__init__(*args, **kwargs)
 

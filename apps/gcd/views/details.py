@@ -4198,8 +4198,12 @@ def story_arc_characters(request, story_arc_id):
     characters = Character.objects.filter(
       character_names__storycharacter__story__story_arc=story_arc,
       character_names__storycharacter__story__type__id__in=CORE_TYPES,
+      character_names__storycharacter__story__deleted=False,
       character_names__storycharacter__deleted=False,
       deleted=False).distinct().select_related('language')
+    # the order by id makes the pages of the list unique and stable; the
+    # table sorts the rows it shows by its own columns
+    characters = characters.order_by('sort_name', 'id')
 
     characters = characters.annotate(issue_count=Count(
       'character_names__storycharacter__story__issue', distinct=True))
@@ -5301,16 +5305,18 @@ def character_issues_story_arc(request, character_id, story_arc_id):
       'for %s in %s',
       (character, story_arc))
 
-    # the publisher flag, the variant, the publisher code number and, in
-    # the grid, the covers of the rows are read after the page, in a few
-    # queries, as on the keyword pages and the cover lists
+    # the base issue of a variant and its series come with the rows; the
+    # publisher flag, the publisher code number and, in the grid, the
+    # covers of the rows and of their base issues are read after the
+    # page, in a few queries, as on the keyword pages and the cover lists
     publisher_codes = PublisherCodeNumber.objects.filter(
       number_type_id=1, deleted=False).only('issue_id', 'number')
     covers = Cover.objects.filter(deleted=False).order_by('position', 'id')
     issues = Issue.objects.filter(Q(**query)).distinct()\
-                          .select_related('series__publisher')\
+                          .select_related('series__publisher',
+                                          'variant_of__series')\
                           .prefetch_related(
-                            'series__publisher__country', 'variant_of',
+                            'series__publisher__country',
                             Prefetch('code_number', queryset=publisher_codes,
                                      to_attr='_story_search_publisher_codes'),
                             Prefetch('cover_set', queryset=covers,

@@ -2,12 +2,13 @@
 """Tests of the list of the characters of a story arc."""
 
 import re
+import warnings
 from types import SimpleNamespace
 
 import pytest
+from django.core.paginator import UnorderedObjectListWarning
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
-from django.urls import reverse
 
 from apps.gcd.models import (Character, CharacterNameDetail, Issue,
                              Publisher, Series, Story, StoryArc,
@@ -31,20 +32,34 @@ def _series():
         publication_dates='1985')
 
 
-def _issue(series, number):
-    """Return issue `number` of `series`."""
+def _issue(series, number, variant_of=None):
+    """
+    Return issue `number` of `series`, with the key date month
+    `number` % 12 + 1 of 1985; a variant of `variant_of` if given, with
+    no cover difference, so that its grid shows the covers of that issue.
+    """
+    if variant_of:
+        return Issue.objects.create(
+            number=str(number), series=series, sort_code=number,
+            publication_date='1985', variant_of=variant_of,
+            variant_name='Variant', variant_cover_status=1,
+            key_date='1985-%02d-00' % (number % 12 + 1))
     return Issue.objects.create(
         number=str(number), series=series, sort_code=number,
         publication_date='1985', key_date='1985-%02d-00' % (number % 12 + 1))
 
 
-def _story(issue, story_arc=None):
-    """Return a new comic story of `issue`, in `story_arc` if given."""
+def _story(issue, story_arc=None, type_name='comic story', deleted=False):
+    """
+    Return a new story of `issue` of the type `type_name`, in `story_arc`
+    if given, deleted if `deleted`.
+    """
     story_type = StoryType.objects.get_or_create(
-        id=STORY_TYPES['comic story'],
-        defaults={'name': 'arc-characters-story', 'sort_code': 99080})[0]
+        id=STORY_TYPES[type_name],
+        defaults={'name': 'arc-characters-%s' % type_name,
+                  'sort_code': 99080 + STORY_TYPES[type_name]})[0]
     story = Story.objects.create(issue=issue, type=story_type,
-                                 sequence_number=0)
+                                 sequence_number=0, deleted=deleted)
     if story_arc:
         story.story_arc.add(story_arc)
     return story
@@ -70,80 +85,123 @@ def _character(name, language, appearances, deleted=False):
 @pytest.fixture
 def arc(db):
     """
-    A story arc with two stories in the first of two issues. The hero
-    appears in both of them and in the second issue, outside the arc; the
-    others do not appear in the arc, or only by a deleted appearance, or
-    are deleted.
+    A story arc with stories in four issues. The hero appears in two
+    comic stories of the first issue (key date 1985-02-00) and in one of
+    the issue `later` (1985-04-00), both in the arc; outside the arc in
+    the earlier issue `outside` (1985-01-00); in the arc only by a
+    deleted story in the issue `gone` and by a deleted appearance in the
+    issue `dropped`. A second hero, created after the first but first by
+    name, appears in the arc too. The others appear only outside the
+    arc, in an ad of the arc, in the deleted story, by a deleted
+    appearance, or are deleted.
     """
     series = _series()
-    in_arc, outside = _issue(series, 1), _issue(series, 2)
-    story_arc = StoryArc.objects.create(
-        name='Test Arc', sort_name='Test Arc', language=series.language)
-    first, second = _story(in_arc, story_arc), _story(in_arc, story_arc)
-    other = _story(outside)
     language = series.language
+    in_arc, later = _issue(series, 1), _issue(series, 3)
+    outside, gone, dropped = (_issue(series, 0), _issue(series, 4),
+                              _issue(series, 5))
+    story_arc = StoryArc.objects.create(
+        name='Test Arc', sort_name='Test Arc', language=language)
+    first, second = _story(in_arc, story_arc), _story(in_arc, story_arc)
+    third, other = _story(later, story_arc), _story(outside)
+    ad = _story(in_arc, story_arc, type_name='ad')
+    deleted_story = _story(gone, story_arc, deleted=True)
+    fourth = _story(dropped, story_arc)
+    hero = _character('Some Hero', language,
+                      [first, second, third, other, deleted_story,
+                       (fourth, True)])
     return SimpleNamespace(
-      story_arc=story_arc, in_arc=in_arc, outside=outside,
-      hero=_character('Some Hero', language, [first, second, other]),
+      story_arc=story_arc, in_arc=in_arc, later=later, outside=outside,
+      gone=gone, dropped=dropped, hero=hero,
+      second_hero=_character('Another Hero', language, [second]),
       others=[_character('Some Villain', language, [other]),
+              _character('Some Model', language, [ad]),
+              _character('Some Phantom', language, [deleted_story]),
               _character('Some Sidekick', language, [(first, True)]),
               _character('Some Ghost', language, [first], deleted=True)])
 
 
 def _page(client, url):
-    """Return the page at `url`."""
+    """Return the page at `url`, which must open (status 200)."""
     response = client.get(url)
-    assert response.status_code == 200
+    assert response.status_code == 200, (url, response.status_code)
     return response.content.decode()
 
 
 def _characters_url(story_arc):
     """Return the address of the character list of `story_arc`."""
-    return reverse('story_arc_characters',
-                   kwargs={'story_arc_id': story_arc.id})
+    return '/story_arc/%d/characters/' % story_arc.id
 
 
 def _issues_url(story_arc, character):
     """Return the address of the issues of `character` in `story_arc`."""
-    return reverse('story_arc_character_issues',
-                   kwargs={'story_arc_id': story_arc.id,
-                           'character_id': character.id})
+    return '/story_arc/%d/character/%d/issues/' % (story_arc.id,
+                                                   character.id)
+
+
+def _rows(page):
+    """Return the cells of each row of the table body of `page`."""
+    body = re.search(r'<tbody.*?</tbody>', page, re.S).group(0)
+    return [[cell.strip()
+             for cell in re.findall(r'<td[^>]*>(.*?)</td>', row, re.S)]
+            for row in re.findall(r'<tr>(.*?)</tr>', body, re.S)]
 
 
 def test_the_story_arc_page_links_to_its_character_list(client, arc):
     """
-    The story arc page keeps its Creator List link and has one Character
-    List link, which opens the list.
+    The story arc page has one Character List link, after the Creator
+    List link in the same list of links, and it opens the list.
     """
     page = _page(client, arc.story_arc.get_absolute_url())
 
     links = re.findall(r'<a href="([^"]+)">Character List</a>', page)
+    link_list = re.search(r'<ul class="object-page-link-list">(.*?)</ul>',
+                          page, re.S).group(1)
 
     assert links == [_characters_url(arc.story_arc)]
-    assert len(re.findall(r'>Creator List</a>', page)) == 1
+    assert re.findall(r'<a href="[^"]+">([^<]+)</a>', link_list) == [
+        'Creator List', 'Character List']
     assert arc.hero.get_absolute_url() in _page(client, links[0])
 
 
 def test_the_character_list_shows_the_appearances_in_the_arc(client, arc):
     """
-    Only a character with an appearance in the arc is listed, with the
-    number of its issues in the arc leading to those issues.
+    Only a character with an appearance in a comic story of the arc is
+    listed, sorted by name, with its first appearance in the arc and the
+    number of its issues in the arc leading to those issues; the page is
+    paginated over a list in a fixed order.
     """
-    page = _page(client, _characters_url(arc.story_arc))
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter('always')
+        page = _page(client, _characters_url(arc.story_arc))
 
-    assert arc.hero.get_absolute_url() in page
-    assert ('<a href="%s">1</a>' % _issues_url(arc.story_arc, arc.hero)
-            in page)
-    for character in arc.others:
-        assert character.get_absolute_url() not in page
+    rows = _rows(page)
+    names = [re.search(r'href="([^"]+)"', row[0]).group(1) for row in rows]
+    hero = rows[names.index(arc.hero.get_absolute_url())]
+
+    assert names == [arc.second_hero.get_absolute_url(),
+                     arc.hero.get_absolute_url()]
+    assert 'href="?sort=-name"' in page
+    assert hero[2] == '1985-02-00'
+    assert hero[3] == '<a href="%s">2</a>' % _issues_url(arc.story_arc,
+                                                         arc.hero)
+    assert not [w for w in caught
+                if issubclass(w.category, UnorderedObjectListWarning)]
 
 
 def test_the_issue_count_opens_the_issues_in_the_arc(client, arc):
-    """The issues of the count are those of the character in the arc."""
+    """
+    The issues of the count are those of the character in the arc, each
+    once, under a heading that names the character and the arc.
+    """
     page = _page(client, _issues_url(arc.story_arc, arc.hero))
+    title = re.search(r'<title>(.*?)</title>', page, re.S).group(1)
 
-    assert arc.in_arc.get_absolute_url() in page
-    assert arc.outside.get_absolute_url() not in page
+    assert 'for Some Hero' in title and 'in Test Arc' in title
+    assert page.count('href="%s"' % arc.in_arc.get_absolute_url()) == 1
+    assert page.count('href="%s"' % arc.later.get_absolute_url()) == 1
+    for issue in (arc.outside, arc.gone, arc.dropped):
+        assert 'href="%s"' % issue.get_absolute_url() not in page
 
 
 def _queries(client, url):
@@ -158,8 +216,9 @@ def test_the_queries_do_not_grow_with_the_stories(client):
     """
     The pages make the same number of queries for an arc of 1, 5 and 50
     stories, each story in its own issue with its own character and the
-    hero in all of them: the speed rule wants the queries of a request
-    few and constant in the items, never proportional to them.
+    hero in all of them, every odd issue a variant that shows the
+    covers of its base issue: the speed rule wants the queries of a
+    request few and constant in the items, never proportional to them.
     """
     counts = []
     for size in (1, 5, 50):
@@ -167,8 +226,12 @@ def test_the_queries_do_not_grow_with_the_stories(client):
         story_arc = StoryArc.objects.create(
             name='Arc of %d' % size, sort_name='Arc of %d' % size,
             language=series.language)
-        stories = [_story(_issue(series, number), story_arc)
-                   for number in range(1, size + 1)]
+        stories = [
+            _story(_issue(series, number,
+                          variant_of=(_issue(series, number + 1000)
+                                      if number % 2 else None)),
+                   story_arc)
+            for number in range(1, size + 1)]
         hero = _character('Some Hero %d' % size, series.language, stories)
         for number, story in enumerate(stories):
             _character('Some Extra %d-%d' % (size, number),
