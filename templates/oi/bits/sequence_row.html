@@ -1,15 +1,44 @@
 {% load compare credits %}
 <tr data-row="{{ story.id }}" class="flex flex-wrap items-start border-b border-gray-200 py-2 lg:table-row [&>td]:align-top hover:bg-gray-50 {% if story.deleted %}bg-red-50 text-gray-500{% endif %}">
   <td class="w-full min-w-0 p-1 lg:w-auto">
-    <div class="flex items-center gap-1">
+    <div class="flex flex-wrap items-center gap-1">
       <span data-handle draggable="{% if story.deleted %}false{% else %}true{% endif %}" tabindex="0" role="button" aria-label="Drag to reorder sequence {{ story.sequence_number }}" title="Drag to reorder, or Alt + Up / Down" class="inline-flex shrink-0 cursor-grab items-center gap-1 rounded border border-dashed border-gray-300 px-2 py-2 text-xs text-gray-600 hover:bg-gray-100 focus:ring-2 focus:ring-blue-500 active:cursor-grabbing">
-        <span aria-hidden="true">&#8597;</span> Drag</span>
-      <span data-sequence class="min-w-0 px-1 font-semibold tabular-nums" aria-label="Sequence number">{{ story.sequence_number }}</span>
+        <span aria-hidden="true">&#8942;&#8942;</span></span>
+      <input data-sequence type="text" inputmode="decimal"
+             enterkeyhint="done" autocomplete="off"
+             {% if not story.deleted %}
+             value="{{ story.sequence_number }}"
+             {% endif %}
+             aria-label="Sequence number"
+             title="Type a number to move the sequence, 1.5 between 1 and 2"
+             class="w-10 rounded border border-gray-300 px-1 text-center
+                    font-semibold tabular-nums"
+             {% if story.deleted %}disabled{% endif %}>
+      <button type="button" data-step="-1" aria-label="Move sequence up"
+              title="Move sequence up"
+              class="rounded border border-gray-300 px-2 py-2
+                     hover:bg-gray-100 focus:ring-2 focus:ring-blue-500"
+              {% if story.deleted %}disabled{% endif %}>&#9650;</button>
+      <button type="button" data-step="1" aria-label="Move sequence down"
+              title="Move sequence down"
+              class="rounded border border-gray-300 px-2 py-2
+                     hover:bg-gray-100 focus:ring-2 focus:ring-blue-500"
+              {% if story.deleted %}disabled{% endif %}>&#9660;</button>
       {% if not story.deleted %}
       <a class="btn-blue-editing visited:text-black" href="{% url 'edit_revision' model_name='story' id=story.id %}">Edit</a>
       {% endif %}
       <div class="relative">
-        <button type="button" data-menu-toggle aria-label="Sequence actions{% if not story.deleted and story.old_credits %}: credits to migrate{% endif %}" {% if not story.deleted and story.old_credits %}title="Credits to migrate — open Actions"{% endif %} aria-expanded="false" aria-controls="sequence-menu-{{ story.id }}" class="btn-blue-editing whitespace-nowrap focus:ring-2 focus:ring-blue-500">Actions <span aria-hidden="true">&#9662;</span>
+        <button type="button" data-menu-toggle
+                {% if not story.deleted and story.old_credits %}
+                aria-label="Sequence actions: credits to migrate"
+                title="Credits to migrate — open the menu"
+                {% else %}
+                aria-label="Sequence actions"
+                {% endif %}
+                aria-expanded="false"
+                aria-controls="sequence-menu-{{ story.id }}"
+                class="btn-blue-editing whitespace-nowrap focus:ring-2
+                       focus:ring-blue-500">&#8943;
           {% if not story.deleted and story.old_credits %}<span data-migration-needed aria-hidden="true" class="absolute -right-1 -top-1 rounded bg-blue-100 px-1 text-xs font-semibold text-blue-800">M</span>{% endif %}
         </button>
         {% include "oi/bits/sequence_menu.html" %}
