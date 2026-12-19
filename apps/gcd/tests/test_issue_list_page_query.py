@@ -1,0 +1,336 @@
+# -*- coding: utf-8 -*-
+"""
+The queries of an issue list read only what the page needs: one join
+of the stories, the sorted ids of the page before its rows, a count of
+the ids and the choices of the filter without a sort. The lists still
+show the same issues in the same order: under every sort, as list and
+as grid, with a page past the end, a smaller page, a story type chosen
+in the filter and in the download of the table; a feature list still
+leaves out an issue whose sequences are not of the core types.
+"""
+import re
+
+import pytest
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
+from django.urls import reverse
+
+from apps.gcd.models import (CharacterNameDetail, Issue, Publisher, Series,
+                             Story, StoryCharacter, StoryType)
+from apps.gcd.models.character import Character
+from apps.gcd.models.feature import Feature, FeatureNameDetail, FeatureType
+from apps.gcd.models.story import STORY_TYPES
+from apps.stddata.models import Country, Language
+
+DISPLAYS = ['list', 'grid']
+# each issue: series, sort code, key date, on-sale date
+ISSUES = {
+    'first': ('Alpha', 0, '1960-01-00', '1964-01-01'),
+    'second': ('Alpha', 1, '1950-01-00', '1962-01-01'),
+    'third': ('Beta', 0, '1970-01-00', '1955-01-01'),
+    'fourth': ('Gamma', 0, '1940-01-00', '1963-01-01'),
+}
+# the publisher of each series: the names sort in another order
+PUBLISHERS = {'Alpha': 'Publisher C', 'Beta': 'Publisher A',
+              'Gamma': 'Publisher B'}
+# the order of the issues for each sort of the table, from the values
+# above; no sort is the Publication Date of the table
+ORDERS = {
+    '': ['fourth', 'second', 'first', 'third'],
+    'issue': ['first', 'second', 'third', 'fourth'],
+    '-issue': ['fourth', 'third', 'second', 'first'],
+    'publisher': ['third', 'fourth', 'first', 'second'],
+    '-publisher': ['second', 'first', 'fourth', 'third'],
+    'publication_date': ['fourth', 'second', 'first', 'third'],
+    '-publication_date': ['third', 'first', 'second', 'fourth'],
+    'on_sale_date': ['third', 'second', 'fourth', 'first'],
+    '-on_sale_date': ['first', 'fourth', 'second', 'third'],
+}
+ISSUE_LINK = re.compile(r'href="/issue/(\d+)/"')
+ID_LIST = re.compile(r'`gcd_issue`\.`id` IN \(([\d, ]+)\)')
+COUNT_COLUMNS = re.compile(
+    r'SELECT COUNT\(\*\)(?: AS `__count`)? FROM '
+    r'\(SELECT DISTINCT (.+?) FROM ')
+
+
+def _story(issue, story_type, character_name=None, feature_name=None,
+           feature=''):
+    """
+    Create a sequence of the type in the issue, with the character, the
+    feature name and the feature text when given.
+    """
+    story = Story.objects.create(
+        issue=issue, sequence_number=issue.story_set.count(),
+        type=StoryType.objects.get(id=STORY_TYPES[story_type]),
+        title='Story of %s' % issue.number, feature=feature)
+    if character_name:
+        StoryCharacter.objects.create(story=story, character=character_name)
+    if feature_name:
+        story.feature_name.add(feature_name)
+    return story
+
+
+@pytest.fixture
+def catalog(db):
+    """
+    Return a character, its issues by name and a series for more issues.
+
+    The four issues are in three series of three publishers, with
+    values that give another order for each sort of the table; each
+    issue has two comic sequences with the character, so that a join of
+    the sequences finds each issue twice.
+    """
+    language = Language.objects.create(code='qx', name='Language Query')
+    country = Country.objects.create(code='qx', name='Country Query')
+    character = Character.objects.create(
+        name='Query Hero', sort_name='Query Hero', language=language)
+    character_name = CharacterNameDetail.objects.create(
+        name=character.name, sort_name=character.name, character=character)
+    series = {}
+    for name, publisher_name in PUBLISHERS.items():
+        publisher = Publisher.objects.create(
+            name=publisher_name, country=country, year_began=1950)
+        series[name] = Series.objects.create(
+            name='Series %s' % name, sort_name='Series %s' % name,
+            year_began=1950, country=country, language=language,
+            publisher=publisher, is_comics_publication=True,
+            has_gallery=False, publication_dates='1950')
+    issues = {}
+    for number, (label, values) in enumerate(ISSUES.items()):
+        name, sort_code, key_date, on_sale_date = values
+        issue = Issue.objects.create(
+            number=str(number + 1), series=series[name], sort_code=sort_code,
+            key_date=key_date, publication_date=key_date[:4],
+            on_sale_date=on_sale_date)
+        for _ in range(2):
+            _story(issue, 'comic story', character_name)
+        issues[label] = issue
+    return {'character': character, 'character_name': character_name,
+            'issues': issues, 'series': series['Beta']}
+
+
+def _character_url(catalog):
+    """Return the address of the issue list of the character."""
+    return reverse('character_issues',
+                   kwargs={'character_id': catalog['character'].id})
+
+
+def _shown_ids(content):
+    """Return the ids of the issues the page links to, in page order."""
+    shown = []
+    for issue_id in ISSUE_LINK.findall(content):
+        if int(issue_id) not in shown:
+            shown.append(int(issue_id))
+    return shown
+
+
+def _ids(catalog, labels):
+    """Return the ids of the issues of the catalog with these names."""
+    return [catalog['issues'][label].id for label in labels]
+
+
+def _page(client, url, params=None):
+    """Return the text of the page and the SQL of its queries."""
+    with CaptureQueriesContext(connection) as queries:
+        response = client.get(url, params or {})
+    assert response.status_code == 200
+    return response.content.decode(), [query['sql'] for query in queries]
+
+
+def _ordered_page_query(sqls):
+    """Return the one query that sorts the issues of the page."""
+    ordered = [sql for sql in sqls if 'FROM `gcd_issue`' in sql
+               and 'ORDER BY' in sql and 'LIMIT' in sql]
+    assert len(ordered) == 1, ordered
+    return ordered[0]
+
+
+@pytest.mark.parametrize('display', DISPLAYS)
+def test_issue_list_joins_the_stories_once(client, catalog, display):
+    """
+    No query of the issue list of a character joins the sequences a
+    second time: the view already keeps the chosen story types on the
+    sequence that has the character.
+    """
+    _, sqls = _page(client, _character_url(catalog), {'display': display})
+
+    for sql in sqls:
+        assert sql.count('JOIN `gcd_story` ') <= 1, sql
+
+
+@pytest.mark.parametrize('display', DISPLAYS)
+def test_issue_list_sorts_ids_and_reads_rows_by_id(client, catalog,
+                                                   display):
+    """
+    The query that sorts the issues of the page does not read the notes
+    of the issues; the shown issues are then read by their ids, without
+    a join of the sequences.
+    """
+    content, sqls = _page(client, _character_url(catalog),
+                          {'display': display})
+
+    assert '`gcd_issue`.`notes`' not in _ordered_page_query(sqls)
+    shown = set(_shown_ids(content))
+    assert shown == set(_ids(catalog, ISSUES))
+    row_queries = []
+    for sql in sqls:
+        if 'FROM `gcd_issue`' not in sql or '`gcd_story`' in sql:
+            continue
+        for id_list in ID_LIST.findall(sql):
+            if shown <= {int(item) for item in id_list.split(',')}:
+                row_queries.append(sql)
+    assert len(row_queries) == 1, sqls
+
+
+@pytest.mark.parametrize('display', DISPLAYS)
+def test_issue_list_counts_only_ids(client, catalog, display):
+    """
+    The count of the issues of the list de-duplicates only the ids of
+    the issues, not all their columns.
+    """
+    _, sqls = _page(client, _character_url(catalog), {'display': display})
+
+    columns = [match for sql in sqls
+               for match in COUNT_COLUMNS.findall(sql)]
+    assert columns, [sql for sql in sqls if 'COUNT' in sql]
+    for selected in columns:
+        assert re.fullmatch(r'`gcd_issue`\.`id`( AS `\w+`)?', selected), \
+            selected
+
+
+def test_issue_list_filter_choices_are_not_sorted(client, catalog):
+    """
+    The query that reads the countries and publishers for the choices of
+    the filter has no sort: the choices are collected in a set.
+    """
+    _, sqls = _page(client, _character_url(catalog))
+
+    choices = [sql for sql in sqls if 'FROM `gcd_issue`' in sql
+               and '`gcd_series`.`country_id`' in sql
+               and '`gcd_series`.`publisher_id`' in sql]
+    assert choices, sqls
+    for sql in choices:
+        assert 'ORDER BY' not in sql, sql
+
+
+@pytest.mark.parametrize('display', DISPLAYS)
+@pytest.mark.parametrize('sort', ORDERS)
+def test_issue_list_order_under_every_sort(client, catalog, sort, display):
+    """
+    Each sort of the table, ascending and descending, and the default
+    show each issue once in the order of its values, as list and as
+    grid.
+    """
+    params = {'display': display}
+    if sort:
+        params['sort'] = sort
+    content, _ = _page(client, _character_url(catalog), params)
+
+    assert _shown_ids(content) == _ids(catalog, ORDERS[sort])
+    for issue_id in _ids(catalog, ORDERS[sort]):
+        assert content.count('href="/issue/%d/"' % issue_id) \
+            == (2 if display == 'grid' else 1)
+
+
+@pytest.mark.parametrize('display', DISPLAYS)
+def test_issue_list_page_past_the_end_and_smaller_page(client, catalog,
+                                                       display):
+    """
+    A page number past the end shows the last page, here the only one,
+    and a smaller page in the address shows the first issues of the
+    order.
+    """
+    url = _character_url(catalog)
+    content, _ = _page(client, url, {'display': display, 'page': 99})
+    assert _shown_ids(content) == _ids(catalog, ORDERS[''])
+
+    content, _ = _page(client, url, {'display': display, 'per_page': 2})
+    assert _shown_ids(content) == _ids(catalog, ORDERS[''][:2])
+
+
+@pytest.mark.parametrize('display', DISPLAYS)
+def test_issue_list_without_issues(client, db, display):
+    """The issue list of a character without issues shows no issue."""
+    language = Language.objects.create(code='qy', name='Language Empty')
+    character = Character.objects.create(
+        name='Empty Hero', sort_name='Empty Hero', language=language)
+
+    content, _ = _page(client, reverse(
+      'character_issues', kwargs={'character_id': character.id}),
+      {'display': display})
+
+    assert _shown_ids(content) == []
+
+
+def test_issue_list_story_type_choice(client, catalog):
+    """
+    The issue list shows the issues with comic sequences of the
+    character, and with the type ad chosen in the filter only the issue
+    whose ad sequence has the character.
+    """
+    ad_issue = Issue.objects.create(
+        number='9', series=catalog['series'], sort_code=9,
+        key_date='1980-01-00', publication_date='1980')
+    _story(ad_issue, 'ad', catalog['character_name'])
+    url = _character_url(catalog)
+
+    content, _ = _page(client, url)
+    assert set(_shown_ids(content)) == set(_ids(catalog, ISSUES))
+
+    content, _ = _page(client, url, {'story_type': STORY_TYPES['ad']})
+    assert _shown_ids(content) == [ad_issue.id]
+
+
+@pytest.mark.parametrize('feature_type, to_migrate', [
+    (1, False), (2, False), (2, True)])
+def test_feature_list_leaves_out_other_story_types(client, catalog,
+                                                   feature_type,
+                                                   to_migrate):
+    """
+    The issue list of a feature of type 1, of another type, and of the
+    feature text still to migrate, shows an issue with a comic sequence
+    of the feature and leaves out an issue whose only sequence of the
+    feature is an ad.
+    """
+    language = Language.objects.get(code='qx')
+    feature = Feature.objects.create(
+        name='Query Feature', sort_name='Query Feature', genre='',
+        language=language, notes='',
+        feature_type=FeatureType.objects.get_or_create(
+            id=feature_type, defaults={'name': 'type %d' % feature_type})[0])
+    feature_name = FeatureNameDetail.objects.create(
+        feature=feature, name=feature.name, sort_name=feature.name,
+        is_official_name=True)
+    comic, ad = [Issue.objects.create(
+        number=number, series=catalog['series'], sort_code=sort_code,
+        key_date='1980-01-00', publication_date='1980')
+        for number, sort_code in [('20', 20), ('21', 21)]]
+    for issue, story_type in [(comic, 'comic story'), (ad, 'ad')]:
+        if to_migrate:
+            _story(issue, story_type, feature=feature.name)
+        else:
+            _story(issue, story_type, feature_name=feature_name)
+    name = 'feature_issues_to_migrate' if to_migrate else 'feature_issues'
+
+    content, _ = _page(client, reverse(name,
+                                       kwargs={'feature_id': feature.id}))
+
+    assert _shown_ids(content) == [comic.id]
+
+
+def test_issue_list_download_has_every_issue(client, django_user_model,
+                                             catalog):
+    """
+    The download of the table of the issue list has each issue once, in
+    the order of the page.
+    """
+    client.force_login(django_user_model.objects.create_user(
+        'issue_list_download_user'))
+
+    response = client.get(_character_url(catalog), {'_export': 'csv'})
+
+    assert response.status_code == 200
+    lines = response.content.decode().strip().splitlines()
+    assert len(lines) == 1 + len(ISSUES)
+    for line, label in zip(lines[1:], ORDERS['']):
+        assert str(catalog['issues'][label]) in line
