@@ -255,9 +255,11 @@ def generic_sortable_list(request, items, table, template, context,
             )
         # One row for each object: a many-to-many field, such as the
         # external links of a series or the brand emblems of an issue,
+        # or a generic relation, such as image_resources of an issue,
         # would give one row for each linked object.
         fields = [f.name for f in items.model._meta.get_fields()
-                  if f.auto_created is False and not f.many_to_many]
+                  if f.auto_created is False
+                  and not f.many_to_many and not f.one_to_many]
         fields = [f for f in fields if f not in {'created', 'modified',
                                                  'deleted', 'keywords',
                                                  'tagged_items', 'awards',
