@@ -249,10 +249,10 @@ def generic_by_name(request, name, q_obj, sort,
         if related:
             things = things.select_related(*related)
         things = things.distinct()
-        # the search loads the languages, types, birth dates and countries
-        # that the rows show
+        # the search loads the birth dates and countries that the rows of
+        # creators show; the tables of the other kinds load what their
+        # rows show
         if class_ == Feature:
-            things = things.select_related('language', 'feature_type')
             things = things.annotate(issue_count=Count(
                     'story__issue',
                     filter=Q(story__deleted=False),

@@ -2892,7 +2892,6 @@ def keyword(request, keyword, model_name=''):
                                order_by=('name'), group=True)
         object_type = 'group'
     elif model_name == 'feature':
-        objs = objs.select_related('language', 'feature_type')
         table = FeatureTable(objs,
                              template_name=TW_SORT_TABLE_TEMPLATE,
                              order_by=('name'))
@@ -3398,8 +3397,7 @@ def daily_changes(request, show_date=None, user=False):
 
     feature_revisions = list(_get_daily_revisions(FeatureRevision, args,
                                                   'feature', user=user))
-    features = Feature.objects.filter(id__in=feature_revisions).distinct()\
-                      .select_related('language',)
+    features = Feature.objects.filter(id__in=feature_revisions).distinct()
     feature_table = DailyChangesFeatureTable(
       features, template_name=TW_SORT_TABLE_TEMPLATE, order_by=('name'))
     feature_table.no_export = True
