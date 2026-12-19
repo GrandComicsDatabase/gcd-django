@@ -653,7 +653,7 @@ def test_reserve_fails_for_an_about_comics_sequence_without_its_entry(
       reserving, parts, issue, any_added_story):
     """
     An "about comics" sequence without its bibliographic entry is an
-    error, and its revision is not left without the entry.
+    error: the reservation raises BiblioEntry.DoesNotExist.
     """
     written = _shape(issue, any_added_story, 2, 2, parts, about=True)
     Story.objects.filter(id=written.sequences[-1].story.id).update(
