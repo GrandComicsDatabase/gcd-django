@@ -694,9 +694,8 @@ def test_reorder_button_comes_before_the_reprint_links(workbench):
     """Reorder, the reprint links, Add Reprint, in this order.
 
     The classic page on beta, templates/oi/edit/issue_changeset.html:
-    Reorder, then the reprint links; the web design decision after the
-    maintainer's comment on the pull request (2026-12-19, "for above /
-    below see main poll"): the three go in the band above the table,
+    Reorder, then the reprint links; the three go in the band above
+    the table,
     Copy Sequences stays under it with the buttons that add rows
     (test_sequence_workbench_add_buttons.py checks the bands). Only the
     order among the three is checked here.

@@ -10,15 +10,12 @@ band of its own right before it, the actions on the whole issue or on
 every sequence: Reorder Issue Sequences, Edit Issue & Sequence Reprint
 Links, Add Reprint and Migrate All Credits. No button is shown twice.
 
-Sources: the user's request, point 8 ("Sotto la tabella, in
-quest'ordine: + Quick Add Sequence ... Add Sequence & Edit"); the
-maintainer on the pull request (2026-12-19: "for above / below see main
-poll") and the web design decision that followed: the add loop stays
-under the table, where Quick Add puts the new row; the issue-wide
-actions go above the table, "near the top of the page" as the OI
-Tutorial of the wiki says for Reorder and the reprint links, and no
-button the page already has is added a second time. The variant notice
-goes down with the add band, and Copy sends the number.
+Why: the add buttons stay under the table, because Quick Add puts the
+new row at the end of it; the issue-wide actions go above the table,
+"near the top of the page" as the OI Tutorial of the wiki says for
+Reorder and the reprint links, and no button the page already has is
+added a second time. The variant notice goes down with the add band,
+and Copy sends the number.
 """
 
 from html.parser import HTMLParser
@@ -263,9 +260,8 @@ def _totals(tree):
 def test_band_comes_after_the_totals_and_before_the_import(workbench):
     """Every button that adds rows is under the totals, above the import.
 
-    Request, point 8: "Sotto la tabella"; the design of the page: the
-    add band follows the totals bar and comes before the import part and
-    the Move to Series form.
+    The add band follows the totals bar and comes before the import
+    part and the Move to Series form.
     """
     changeset, issue, user = workbench
     assert issue.can_add_reprints()
@@ -291,8 +287,8 @@ def test_band_comes_after_the_totals_and_before_the_import(workbench):
 def test_nothing_of_the_band_above_the_table(workbench):
     """Above the table: no Quick Add, no add_story form, no Copy.
 
-    Request, point 8: the buttons that add sequences are "Sotto la
-    tabella".
+    The buttons that add sequences are under the table, never above
+    it.
     """
     changeset, issue, user = workbench
     page = _page(changeset, user)
@@ -308,8 +304,8 @@ def test_nothing_of_the_band_above_the_table(workbench):
 def test_add_buttons_have_their_new_names(workbench):
     """The empty row button and the full form button, by their names.
 
-    Request, point 8: "+ Quick Add Sequence" adds an empty row on the
-    page, "Add Sequence & Edit" opens the full form (view add_story).
+    "+ Quick Add Sequence" adds an empty row on the page, "Add Sequence
+    & Edit" opens the full form (view add_story).
     """
     changeset, issue, user = workbench
     tree = _Tree(_page(changeset, user))
@@ -325,10 +321,10 @@ def test_add_buttons_have_their_new_names(workbench):
 def test_band_keeps_the_order_of_the_sources(workbench):
     """Each button once, each band in the order of the sources.
 
-    Request, point 8: Quick Add, Add Sequence & Edit, then on the right
-    Copy Sequences; the design of the page: above the table Reorder
-    Issue Sequences, Edit Issue & Sequence Reprint Links, Add Reprint,
-    Migrate All Credits last.
+    Under the table: Quick Add, Add Sequence & Edit, then on the right
+    Copy Sequences. Above the table: Reorder Issue Sequences, Edit
+    Issue & Sequence Reprint Links, Add Reprint, Migrate All Credits
+    last.
     """
     changeset, issue, user = workbench
     assert issue.can_add_reprints()
@@ -344,9 +340,8 @@ def test_band_keeps_the_order_of_the_sources(workbench):
 def test_issue_wide_buttons_are_one_band_right_before_the_table(workbench):
     """The four issue-wide buttons share one band just above the table.
 
-    The maintainer, 2026-12-19: "for above / below see main poll"; the
-    web design decision: Reorder Issue Sequences, Edit Issue & Sequence
-    Reprint Links, Add Reprint and Migrate All Credits go in a band
+    Reorder Issue Sequences, Edit Issue & Sequence Reprint Links, Add
+    Reprint and Migrate All Credits go in a band
     between the heading (and the compare links) and the table, each
     shown once (_only); no copy is left under the table. The band is the
     element that comes right before the one that holds the table.
