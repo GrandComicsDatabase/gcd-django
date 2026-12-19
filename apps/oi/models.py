@@ -7155,12 +7155,14 @@ class StoryRevision(Revision):
         (oi/edit/issue_changeset.html, through _display_edit_form in
         apps/oi/views.py) to choose between Remove New Sequence and Mark
         To Delete; calling the two methods there costs queries for every
-        row. The answers are those of the two methods, which stay for the
-        other pages: a reprint revision of the changeset counts even when
-        it is marked deleted, a link to a whole issue (no target story)
-        counts as a reprint, and a reprint of a saved story in an ad
-        counts only when the saved story is a preview or a comics-form ad
-        (Story.has_reprints).
+        row. Also used by submit in apps/oi/views.py, which compares every
+        sequence two or three times; has_reprint_revisions() reads the
+        stored answers there. The answers are those of the two methods,
+        which stay for the other pages: a reprint revision of the
+        changeset counts even when it is marked deleted, a link to a whole
+        issue (no target story) counts as a reprint, and a reprint of a
+        saved story in an ad counts only when the saved story is a preview
+        or a comics-form ad (Story.has_reprints).
 
         Returns a dict of two sets of revision ids: 'has_revisions', the
         rows whose has_reprint_revisions() is true, and 'deletable', the
@@ -7631,6 +7633,21 @@ class StoryRevision(Revision):
         return self.to_issue_reprints_oi(preview=True)
 
     def has_reprint_revisions(self):
+        """
+        Whether the changeset adds, edits or deletes a reprint link of this
+        sequence.
+
+        Used by Revision.compare_changes, where such a link makes an
+        otherwise unchanged sequence a changed one, and by the pages that
+        show or list the sequence revisions of a change. Submit Changes
+        for Approval (submit in apps/oi/views.py) compares every sequence
+        two or three times; it stores the answers for all sequences of the
+        change, from reprint_checks(), on the changeset as
+        sequence_reprint_checks, and they are read from there.
+        """
+        checks = getattr(self.changeset, 'sequence_reprint_checks', None)
+        if checks is not None:
+            return self.id in checks['has_revisions']
         if self.story is None:
             if self.target_reprint_revisions\
                    .filter(changeset__id=self.changeset_id).count():

@@ -803,6 +803,11 @@ def submit(request, id):
           request, 'indexer/error.html',
           {'error_text': 'A change may only be submitted by its author.'})
 
+    # Submit compares every sequence two or three times; the reprint links
+    # of all of them are checked once (StoryRevision.has_reprint_revisions).
+    changeset.sequence_reprint_checks = StoryRevision.reprint_checks(
+      changeset)
+
     # Revalidate saved values because migrations and other non-form code paths
     # can modify a revision after its edit form was last submitted.
     invalid_revisions = validate_changeset_revisions(changeset, request)
