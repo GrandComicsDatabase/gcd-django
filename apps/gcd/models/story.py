@@ -234,21 +234,27 @@ def _build_character_identity_cache(appearing_characters):
         appearances_by_universe.setdefault(appearance.universe_id, []).append(
             appearance)
 
+    # the characters of each universe, built once for all its appearances
+    character_ids_by_universe = {
+        universe_id: {item.character.character_id for item in same_universe}
+        for universe_id, same_universe in appearances_by_universe.items()
+    }
+
     civilian_appearances = {}
     has_alias = {}
     for appearance in appearances:
         same_universe = appearances_by_universe[appearance.universe_id]
         character_id = appearance.character.character_id
-        same_universe_ids = {
-            item.character.character_id for item in same_universe
-        }
+        civilians = civilian_ids.get(character_id)
+        # the appearances of the universe are looked at only for the
+        # characters with civilian identities
         civilian_appearances[appearance.id] = [
             item for item in same_universe
-            if item.character.character_id in
-            civilian_ids.get(character_id, set())
-        ]
+            if item.character.character_id in civilians
+        ] if civilians else []
         has_alias[appearance.id] = bool(
-            alias_ids.get(character_id, set()).intersection(same_universe_ids)
+            alias_ids.get(character_id, set()).intersection(
+                character_ids_by_universe[appearance.universe_id])
         )
     return civilian_appearances, has_alias
 
@@ -266,12 +272,26 @@ def _listed_appearances(story):
     return characters, list(story.active_groups)
 
 
-def _members(appearing_characters, group):
-    """The characters of the list that appear in the group as members."""
-    return [character for character in appearing_characters
-            if character.group_universe_id == group.universe_id and
-            group.group_name_id in {name.id for name in
-                                    character.group_name.all()}]
+def _members_index(appearing_characters):
+    """
+    The characters of the list that appear in a group as members, by the
+    universe and the group name of the group, each list in the order of
+    the characters: built once for a sequence, then read for each of its
+    groups by process_appearing_characters,
+    process_ordered_appearing_characters and show_characters.
+    """
+    index = {}
+    for character in appearing_characters:
+        for group_name_id in {name.id for name in
+                              character.group_name.all()}:
+            index.setdefault((character.group_universe_id, group_name_id),
+                             []).append(character)
+    return index
+
+
+def _members(members_index, group):
+    """The characters of the group, from the index of _members_index."""
+    return members_index.get((group.universe_id, group.group_name_id), [])
 
 
 def _process_single_character(character, reference_universe_id,
@@ -297,6 +317,7 @@ def process_appearing_characters(story):
     Ordering is by groups first, then by character sort name.
     """
     all_appearing_characters, groups = _listed_appearances(story)
+    members_index = _members_index(all_appearing_characters)
 
     reference_universe_id = _get_reference_universe(story)
     civilian_identity_cache, has_alias = _build_character_identity_cache(
@@ -310,7 +331,7 @@ def process_appearing_characters(story):
             if group.universe_id != reference_universe_id:
                 group_universe = group.universe
         character_list = []
-        for member in _members(all_appearing_characters, group):
+        for member in _members(members_index, group):
             character_list.append(_process_single_character(
               member, reference_universe_id,
               civilian_identity_cache))
@@ -338,6 +359,7 @@ def process_ordered_appearing_characters(character_order):
     """
     story = character_order.story
     all_appearing_characters, groups = _listed_appearances(story)
+    members_index = _members_index(all_appearing_characters)
     if hasattr(character_order, 'character_revisions'):
         field = 'character_revisions'
     else:
@@ -369,7 +391,7 @@ def process_ordered_appearing_characters(character_order):
                 group_universe = group.universe
         character_list = []
         ordered_character_list = []
-        for member in _members(all_appearing_characters, group):
+        for member in _members(members_index, group):
             if member.id in in_character_order_ids:
                 ordered_character_list.append((
                     order_codes[member.id], member))
@@ -423,6 +445,7 @@ def show_characters(story, url=True, css_style=True, compare=False,
     disambiguation = ''
 
     all_appearing_characters, groups = _listed_appearances(story)
+    members_index = _members_index(all_appearing_characters)
     civilian_identity_cache, has_alias = _build_character_identity_cache(
         all_appearing_characters)
 
@@ -449,7 +472,7 @@ def show_characters(story, url=True, css_style=True, compare=False,
                                         group_universe_name else '',
                                         ' (%s)' %
                                         group.notes if group.notes else '')
-        for member in _members(all_appearing_characters, group):
+        for member in _members(members_index, group):
             if first_member:
                 first_member = False
                 if url:

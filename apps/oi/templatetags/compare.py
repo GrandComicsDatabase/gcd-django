@@ -1,3 +1,5 @@
+import re
+
 from django import template
 from django.db.models import Sum
 from diff_match_patch import diff_match_patch
@@ -430,13 +432,217 @@ def _compare_string_genre(revision):
     return genres
 
 
+# a piece of a field with links, for _diff_by_pieces: a whole link, any
+# other tag, or the text between them
+LINKED_FIELD_PIECE = re.compile(r'(<a [^>]*>.*?</a>|<[^>]*>)', re.S)
+
+
+def _diff_by_pieces(old_text, new_text):
+    """
+    The diff of the old and the new text of a field with links (the
+    credits and the characters of a sequence), for diff_list: the marks
+    of a diff letter by letter of the whole texts, in a time that grows
+    with the items of the field and not with their square.
+
+    The texts are cut into pieces: a whole link, any other tag and the
+    text between them. The pieces that both texts have are aligned by
+    diff_main on one character for each piece, as the library aligns
+    lines (diff_linesToChars). Between two aligned pieces, a run with as
+    many pieces on each side is diffed piece by piece, letter by letter,
+    so that a renamed character is marked in its letters; another run is
+    deleted and added whole.
+    """
+    dmp = diff_match_patch()
+    old_pieces = [piece for piece in LINKED_FIELD_PIECE.split(old_text)
+                  if piece]
+    new_pieces = [piece for piece in LINKED_FIELD_PIECE.split(new_text)
+                  if piece]
+    shared = set(old_pieces).intersection(new_pieces)
+    codes = {}
+    for piece in old_pieces:
+        if piece in shared and piece not in codes:
+            codes[piece] = chr(len(codes) + 1)
+    old_places = [place for place, piece in enumerate(old_pieces)
+                  if piece in shared]
+    new_places = [place for place, piece in enumerate(new_pieces)
+                  if piece in shared]
+    aligned = []
+    old_seen = new_seen = 0
+    for op, run in dmp.diff_main(
+            ''.join(codes[old_pieces[place]] for place in old_places),
+            ''.join(codes[new_pieces[place]] for place in new_places),
+            False):
+        if op == dmp.DIFF_EQUAL:
+            aligned.extend(zip(old_places[old_seen:old_seen + len(run)],
+                               new_places[new_seen:new_seen + len(run)]))
+        if op != dmp.DIFF_INSERT:
+            old_seen += len(run)
+        if op != dmp.DIFF_DELETE:
+            new_seen += len(run)
+    aligned.append((len(old_pieces), len(new_pieces)))
+    diff = []
+    old_start = new_start = 0
+    for old_end, new_end in aligned:
+        old_run = old_pieces[old_start:old_end]
+        new_run = new_pieces[new_start:new_end]
+        if len(old_run) == len(new_run):
+            for old_piece, new_piece in zip(old_run, new_run):
+                diff.extend(dmp.diff_main(old_piece, new_piece, False))
+        else:
+            if old_run:
+                diff.append((dmp.DIFF_DELETE, ''.join(old_run)))
+            if new_run:
+                diff.append((dmp.DIFF_INSERT, ''.join(new_run)))
+        if old_end < len(old_pieces):
+            diff.append((dmp.DIFF_EQUAL, old_pieces[old_end]))
+        old_start, new_start = old_end + 1, new_end + 1
+    dmp.diff_cleanupMerge(diff)
+    dmp.diff_cleanupSemantic(diff)
+    return _keep_tags_whole(diff)
+
+
+# the start of a link whose address the split-link marking of diff_list
+# repairs, when a diff boundary falls in the address after the kind
+SPLIT_LINK_START = re.compile(
+    r'<a href="/(?:creator|creator_signature|character|group)/')
+
+
+def _ends_in_tag(text, inside):
+    """
+    For _keep_tags_whole: True when a part of a field with links ends
+    inside a tag or an entity ('&amp;'). inside says it for the text
+    before the part; it holds for a part with no '<', '>', '&' or ';'.
+    """
+    opened = max(text.rfind('<'), text.rfind('&'))
+    closed = max(text.rfind('>'), text.rfind(';'))
+    if opened == closed:
+        return inside
+    return opened > closed
+
+
+def _equals_and_edits(diff):
+    """
+    For _keep_tags_whole: the diff as its equal texts and, between two of
+    them, the deleted and the added text, [deleted, added]. There is one
+    equal text more than edits: the first or the last equal text is ''
+    when the diff starts or ends with a deleted or an added text.
+    """
+    equals, edits = [''], []
+    for op, text in diff:
+        if op == diff_match_patch.DIFF_EQUAL:
+            if len(equals) == len(edits):
+                equals.append('')
+            equals[-1] += text
+        else:
+            if len(edits) < len(equals):
+                edits.append(['', ''])
+            edits[-1][op == diff_match_patch.DIFF_INSERT] += text
+    if len(equals) == len(edits):
+        equals.append('')
+    return equals, edits
+
+
+def _diff_of_equals_and_edits(equals, edits):
+    """
+    For _keep_tags_whole: the diff of the equal texts and the edits of
+    _equals_and_edits, for diff_list. The edits on the two sides of an
+    equal text that became '' join. No text in the diff is '', and a
+    deleted text comes before the added text, as diff_cleanupMerge gives.
+    """
+    diff = []
+    deleted = added = ''
+    for place, text in enumerate(equals):
+        if place:
+            deleted += edits[place - 1][0]
+            added += edits[place - 1][1]
+        if text or place == len(edits):
+            if deleted:
+                diff.append((diff_match_patch.DIFF_DELETE, deleted))
+            if added:
+                diff.append((diff_match_patch.DIFF_INSERT, added))
+            if text:
+                diff.append((diff_match_patch.DIFF_EQUAL, text))
+            deleted = added = ''
+    return diff
+
+
+def _keep_tags_whole(diff):
+    """
+    The diff of _diff_by_pieces with no boundary inside a tag or an
+    entity of the old or the new text, for diff_list: a mark there
+    breaks the page, as a link to a page that does not exist or a part
+    of a tag shown as text.
+
+    The letter diff of two links and the cleanups of the library can put
+    a boundary there. The diff is read as equal texts with the deleted
+    and the added text between them (_equals_and_edits). A text only
+    added or only deleted that ends with the part of a tag at the end of
+    the equal text before it moves before that part, so its mark holds
+    whole links. Else the part of a tag at the end or at the start of an
+    equal text goes to the deleted and to the added text next to it, so
+    the mark holds the whole tag. A boundary in an address after the kind
+    of the record (SPLIT_LINK_START) stays: there the split-link marking
+    of diff_list puts the mark after the tag, as for the letter diff of
+    the page. A mark can still open before a link and close inside its
+    text, or the reverse: the tags of the mark and of the link then do
+    not nest, but no tag is cut.
+    """
+    equals, edits = _equals_and_edits(diff)
+    # inside: for the old and the new text, True when the text up to here
+    # ends inside a tag or an entity; split_link: the equal text ends in
+    # an address after the kind of the record, left to diff_list
+    inside = [False, False]
+    split_link = False
+    for place, text in enumerate(equals):
+        if place:
+            # the start of the equal text that closes a tag or an entity
+            # which an edit before it opens goes to the edit
+            edit = edits[place - 1]
+            inside = [_ends_in_tag(edit[side], inside[side])
+                      for side in (0, 1)]
+            in_address = split_link and not any(
+                mark in ''.join(edit) for mark in '<>&;')
+            if any(inside) and not in_address:
+                closers = [at for at in (text.find('>'), text.find(';'))
+                           if at >= 0]
+                end = min(closers) + 1 if closers else len(text)
+                edit[0] += text[:end]
+                edit[1] += text[:end]
+                text = text[end:]
+                if text:
+                    inside = [False, False]
+            split_link = in_address and '>' not in text
+        # the end of the equal text that opens a tag or an entity goes to
+        # the edit after it, or moves after a text only added or deleted
+        inside = [_ends_in_tag(text, side) for side in inside]
+        start = max(text.rfind('<'), text.rfind('&'))
+        if any(inside) and start >= 0 and place < len(edits):
+            tail = text[start:]
+            deleted, added = edits[place]
+            split_link = False
+            if not (deleted and added) and (deleted + added).endswith(tail):
+                side = 0 if deleted else 1
+                edits[place][side] = tail + edits[place][side][:-len(tail)]
+                equals[place + 1] = tail + equals[place + 1]
+            elif SPLIT_LINK_START.match(tail):
+                split_link = True
+            else:
+                edits[place] = [tail + deleted, tail + added]
+            if not split_link:
+                text = text[:start]
+                inside = [False, False]
+        equals[place] = text
+    return _diff_of_equals_and_edits(equals, edits)
+
+
 @register.simple_tag
 def diff_list(prev_rev, revision, field):
     """
     Generates an array which describes the change in text fields.
 
     Uses the diff-match-patch library to compute differences between field
-    values of a previous revision and a current revision.
+    values of a previous revision and a current revision. The fields with
+    links are diffed by _diff_by_pieces, link by link.
 
     diff_match_patch() returns an instance of the DiffMatchPatch class from
     the diff-match-patch library. This class provides methods for computing
@@ -461,7 +667,8 @@ def diff_list(prev_rev, revision, field):
             -3: text inside a split HTML link in a deleted segment
              3: text inside a split HTML link in an inserted segment
         Op codes 2, 3, -2, and -3 arise when a diff boundary falls inside
-        an <a href="..."> tag (e.g. for creator or character links), splitting
+        an <a href="..."> tag (creator, signature, character or group
+        links), splitting
         the HTML across multiple diff tuples. These extended codes allow the
         template to render the link HTML without escaping while still marking
         the visible link text as added or deleted.
@@ -485,9 +692,8 @@ def diff_list(prev_rev, revision, field):
     """
     if field in ['script', 'pencils', 'inks', 'colors', 'letters', 'editing',
                  'characters']:
-        diff = diff_match_patch().diff_main(field_value(prev_rev, field),
-                                            field_value(revision, field))
-        diff_match_patch().diff_cleanupSemantic(diff)
+        diff = _diff_by_pieces(field_value(prev_rev, field),
+                               field_value(revision, field))
         new_diff = []
         splitted_link = False
         splitted_signature_link = False
@@ -518,6 +724,9 @@ def diff_list(prev_rev, revision, field):
                 splitted_signature_link = True
             elif (di[1].find('<a href="/character/') >= 0 and
                   di[1].find('/">', di[1].rfind('<a href="/character/')) < 0):
+                splitted_link = True
+            elif (di[1].find('<a href="/group/') >= 0 and
+                  di[1].find('/">', di[1].rfind('<a href="/group/')) < 0):
                 splitted_link = True
             new_diff.append((di[0], mark_safe(di[1])))
         return new_diff

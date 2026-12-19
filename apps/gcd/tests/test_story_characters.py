@@ -546,3 +546,36 @@ def test_civilian_identity_only_in_a_team_is_not_shown_with_the_hero(cast):
     story = Story.objects.get(id=story.id)
     assert story.show_characters_as_text() == (
       'Some Team [Some Person]; Some Hero')
+
+
+@pytest.mark.django_db
+def test_member_of_two_teams_is_shown_in_both(cast):
+    """
+    A character is a member of two teams of the sequence: each team shows
+    the character, as on beta, where the members of a team are the
+    appearances with its group name.
+    """
+    story = _bare_sequence(cast)
+    _appear(story, cast.first, cast.universe, group_universe=cast.universe,
+            groups=[cast.team, cast.further])
+    for team in (cast.team, cast.further):
+        StoryGroup.objects.create(story=story, group_name=team,
+                                  universe=cast.universe, notes='')
+    text = Story.objects.get(id=story.id).show_characters_as_text()
+    assert 'Some Team [First Member]' in text
+    assert 'Further Team [First Member]' in text
+
+
+@pytest.mark.django_db
+def test_civilian_identity_in_another_universe_is_shown(cast):
+    """
+    The hero appears in one universe and his civilian identity in another:
+    the civilian identity is still shown, as on beta, where a civilian
+    identity is left out only when its hero appears in the same universe.
+    """
+    story = _bare_sequence(cast)
+    _appear(story, cast.hero, cast.universe)
+    _appear(story, cast.person, cast.other_universe)
+    text = Story.objects.get(id=story.id).show_characters_as_text()
+    assert 'Some Hero' in text
+    assert 'Some Person (Other Universe - Earth-2)' in text

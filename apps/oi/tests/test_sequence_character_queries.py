@@ -453,10 +453,12 @@ EXPECTED_CELLS = {
         '1950.')),
       ('changed',
        COMPARED,
+       # beta cuts the link tags of New Character and Other Hero here and
+       # shows 'href="/character/id/">' as text: no mark cuts a tag now
        ('Some Team (Another team note.) : First Member ; Second Member '
-        '(flashback) (Some Role) (A note.) href="/character/id/">New Character'
-        ' (Other Universe - Earth-2) ; href="/character/id/">Other Hero (Other'
-        ' Universe - Earth-2) ; Some Hero [ Some Person ] For information, '
+        '(flashback) (Some Role) (A note.) New Character (Other Universe - '
+        'Earth-2) ; Other Hero (Other Universe - Earth-2) ; Some Hero [ Some '
+        'Person ] For information, '
         'linked characters with disambiguation and universe: Some Team - Some '
         'Universe: First Member - Some Multiverse : Some Universe Second '
         'Member - Some Multiverse : Some Universe New Character - Other '

@@ -5,6 +5,7 @@ and those of the previous revision of the target, together: its statements
 do not grow with them, and it still shows each of them.
 """
 
+import importlib
 import re
 from html import unescape
 
@@ -217,3 +218,171 @@ def test_compare_and_copy_shows_every_item(client, editor, any_added_issue,
                    for number in range(size) for label in LABELS
                    if label % (number, side) not in text]
         assert missing == []
+
+
+# the module of the diff library, whose clock gives each diff of a field
+# one second
+DIFF_MODULE = importlib.import_module('diff_match_patch.diff_match_patch')
+# the old and the new value of a field in its row of the page
+CELLS = re.compile(r'<td class="pe-1">(.*?)</td>\s*'
+                   r'<td class="pe-1">(.*?)</td>', re.S)
+# a mark of the page, its kind and what it holds
+MARK = re.compile(r"<span class='(added|deleted)'>((?:(?!</span>).)*)"
+                  r"</span>", re.S)
+
+
+class _SlowClock:
+    """
+    A clock for the diff library that moves on 0.01 s at each look, so
+    that its limit of one second for a diff is reached after 100 looks,
+    on a fast machine as on a slow one.
+    """
+
+    def __init__(self):
+        """Start the clock at zero."""
+        self.now = 0.0
+
+    def time(self):
+        """The time of the clock, 0.01 s later than at the last look."""
+        self.now += 0.01
+        return self.now
+
+
+class _CountedReads:
+    """
+    A field of StoryCharacterRevision that counts how often the field is
+    read on an appearance, and gives the reads to the field itself.
+    """
+
+    def __init__(self, descriptor):
+        """Count the reads of the field of descriptor."""
+        self.descriptor = descriptor
+        self.reads = 0
+
+    def __get__(self, instance, owner=None):
+        """Count a read on an appearance, then read the field."""
+        if instance is not None:
+            self.reads += 1
+        return self.descriptor.__get__(instance, owner)
+
+    def __set__(self, instance, value):
+        """Set the field, as the field itself does."""
+        self.descriptor.__set__(instance, value)
+
+    def __getattr__(self, name):
+        """The other attributes of the field, used by the prefetches."""
+        return getattr(self.descriptor, name)
+
+
+def _cells(content, field):
+    """The old and the new value of field in the Compare & Copy page."""
+    row = re.search(r'value="%s">(.*?)</tr>' % field, content, re.S)
+    return CELLS.search(row.group(1)).groups()
+
+
+@pytest.mark.django_db
+def test_compare_and_copy_marks_each_name(client, editor, any_added_issue,
+                                          any_language, monkeypatch):
+    """
+    The Compare & Copy page of two sequences with 50 credits, characters
+    and groups of other names marks the names one by one in the script
+    credits and in the characters, also where the diff library takes all
+    of its one second for a field: each name keeps its unchanged words
+    outside the marks, and no mark holds a whole link.
+    """
+    pages = _pages(editor, any_added_issue, any_language, 'add', 'story',
+                   sizes=(50,))
+    client.force_login(editor)
+    monkeypatch.setattr(DIFF_MODULE, 'time', _SlowClock())
+    content = client.get(pages[0][0]).content.decode()
+    for field, labels in (('script', ('Writer %d of',)),
+                          ('characters', ('Hero %d of', 'Solo %d of',
+                                          'Group %d of'))):
+        old, new = _cells(content, field)
+        for value in (old, new):
+            assert [mark for kind, mark in MARK.findall(value)
+                    if '<a ' in mark] == []
+            unmarked = MARK.sub('', value)
+            missing = [label % number for label in labels
+                       for number in range(50)
+                       if label % number not in unmarked]
+            assert missing == []
+
+
+@pytest.mark.django_db
+def test_compare_and_copy_marks_a_renamed_character(
+        client, editor, any_added_issue, any_language):
+    """
+    A character of a sequence with 50 characters, given another name of
+    it in the open change, is marked letter by letter as before: the
+    letters of the old name that went, and those of the new name that
+    came, and nothing else of the characters.
+    """
+    changeset = _do_reserve(editor, any_added_issue, 'issue')
+    _sequence(changeset, any_added_issue, 0, 'Source', 50, any_language)
+    _approve(changeset, editor)
+    changeset = _do_reserve(editor, any_added_issue, 'issue')
+    target = changeset.storyrevisions.get(sequence_number=0)
+    appearance = target.story_character_revisions.get(
+      character__name='Hero 7 of Source')
+    appearance.character = CharacterNameDetail.objects.create(
+      name='Hero 7 of Sauce', sort_name='Hero 7 of Sauce',
+      is_official_name=False, character=appearance.character.character)
+    appearance.save()
+    source = Story.objects.get(issue=any_added_issue, sequence_number=0)
+    client.force_login(editor)
+    url = reverse('compare_stories_copy',
+                  kwargs={'story_revision_id': target.id,
+                          'story_id': source.id})
+    content = client.get(url).content.decode()
+    old, new = _cells(content, 'characters')
+    assert MARK.findall(old) == [('deleted', 'our')]
+    assert 'Hero 7 of S<span class=\'deleted\'>our</span>ce' in old
+    assert MARK.findall(new) == [('added', 'au')]
+    assert 'Hero 7 of S<span class=\'added\'>au</span>ce' in new
+
+
+def _reads_on_pages(client, editor, issue, language, monkeypatch, field):
+    """
+    The reads of field on the appearances of the two sequences while the
+    Compare & Copy page of sequences with 5 and with 50 credits,
+    characters and groups is made, for each of the two sizes.
+    """
+    pages = _pages(editor, issue, language, 'add', 'story', sizes=(5, 50))
+    client.force_login(editor)
+    counted = _CountedReads(vars(StoryCharacterRevision)[field])
+    monkeypatch.setattr(StoryCharacterRevision, field, counted)
+    reads = []
+    for url, size in pages:
+        counted.reads = 0
+        assert client.get(url).status_code == 200
+        reads.append(counted.reads)
+    return reads
+
+
+@pytest.mark.django_db
+def test_compare_and_copy_reads_group_names_once(
+        client, editor, any_added_issue, any_language, monkeypatch):
+    """
+    The group names of each appearance are read a few times for the
+    page, not again for each group of the sequence: with ten times the
+    groups and characters, the page reads them at most twelve times as
+    often.
+    """
+    few, many = _reads_on_pages(client, editor, any_added_issue,
+                                any_language, monkeypatch, 'group_name')
+    assert many <= 12 * few
+
+
+@pytest.mark.django_db
+def test_compare_and_copy_reads_characters_once(
+        client, editor, any_added_issue, any_language, monkeypatch):
+    """
+    The character of each appearance is read a few times for the page,
+    not again for each other appearance of its universe when its civilian
+    identities are looked for: with ten times the characters, the page
+    reads them at most twelve times as often.
+    """
+    few, many = _reads_on_pages(client, editor, any_added_issue,
+                                any_language, monkeypatch, 'character')
+    assert many <= 12 * few
