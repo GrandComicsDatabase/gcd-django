@@ -106,7 +106,8 @@ from apps.gcd.models.series import SeriesTable, CreatorSeriesTable, \
                                    DailyChangesSeriesTable, \
                                    TypedSeriesPublisherTable
 from apps.gcd.models.story import CREDIT_TYPES, CORE_TYPES, AD_TYPES, \
-                                  STORY_TYPES, StoryTable
+                                  STORY_TYPES, StoryTable, \
+                                  SEQUENCE_LIST_UNSHOWN_FIELDS
 from apps.gcd.views import paginate_response, ORDER_CHRONO, \
                            ResponsePaginator
 from apps.gcd.views.covers import get_image_tag, get_generic_image_tag, \
@@ -417,9 +418,14 @@ def creator_sequences(request, creator_id, series_id=None,
         creator = get_gcd_object(Creator, creator_id)
         creator_names = _get_creator_names_for_checklist(creator)
 
-    stories = Story.objects.filter(credits__creator__in=creator_names,
-                                   credits__deleted=False).distinct()\
-                           .select_related('issue__series__publisher')
+    # The credits go in a subquery and not in a join, so each story comes
+    # once without a DISTINCT. The rows of the list never show the long
+    # text fields, and StoryTable reads the issue, series and publisher
+    # of the shown rows only, so MySQL sorts narrow rows.
+    credits = StoryCredit.objects.filter(creator__in=creator_names,
+                                         deleted=False)
+    stories = Story.objects.filter(id__in=credits.values('story_id'))\
+                           .defer(*SEQUENCE_LIST_UNSHOWN_FIELDS)
     if country:
         country = get_object_or_404(Country, code=country)
         stories = stories.filter(issue__series__country=country)
@@ -435,8 +441,9 @@ def creator_sequences(request, creator_id, series_id=None,
         heading = 'for Name %s of creator %s' % (creator,
                                                  creator.creator)
     elif signature:
-        stories = stories.filter(credits__signature=signature,
-                                 credits__deleted=False)
+        signed = StoryCredit.objects.filter(signature=signature,
+                                            deleted=False)
+        stories = stories.filter(id__in=signed.values('story_id'))
         heading = 'for signature %s of creator %s' % (signature,
                                                       creator)
     else:

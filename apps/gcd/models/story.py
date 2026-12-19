@@ -1348,6 +1348,37 @@ class IssueColumn(tables.TemplateColumn):
         return str(record.issue)
 
 
+# The long text fields of a story. The rows of the sequence lists of
+# StoryTable never show them, so a list query can defer them.
+SEQUENCE_LIST_UNSHOWN_FIELDS = ('script', 'pencils', 'inks', 'colors',
+                                'letters', 'editing', 'characters',
+                                'synopsis', 'reprint_notes', 'notes')
+
+# The relations that a row of a sequence list shows: the type of the
+# story, and the publisher of its issue with the flag of its country.
+STORY_ROW_RELATIONS = ('type', 'issue__series__publisher__country')
+
+
+def story_row_prefetches():
+    """
+    Return the prefetch lookups for the rows of a page of a sequence list.
+
+    StoryTable and HaystackStoryTable use them for the shown rows: the
+    feature names for show_feature and has_feature, and the active type-1
+    publisher codes for Issue._publisher_code_suffix, which shows a code
+    only when an issue has exactly one.
+    """
+    from .issue import PublisherCodeNumber
+
+    publisher_codes = PublisherCodeNumber.objects.filter(
+        number_type_id=1, deleted=False,
+    ).only('issue_id', 'number')
+    return ['feature_name', models.Prefetch(
+        'issue__code_number', queryset=publisher_codes,
+        to_attr='_story_search_publisher_codes',
+    )]
+
+
 class StoryTable(tables.Table):
     story = StoryColumn(accessor='id', verbose_name='Story',
                         template_name='gcd/bits/sortable_sequence_entry.html')
@@ -1363,6 +1394,21 @@ class StoryTable(tables.Table):
     class Meta:
         model = Story
         fields = ('story',)
+
+    def before_render(self, request):
+        """
+        Read the values that the rows of the shown page display, for all
+        of its rows together: the type, the issue with its variant base
+        and publisher codes, the series, the publisher with its country,
+        and the feature names. Levels that the list query already read
+        cost no query.
+        """
+        super().before_render(request)
+        if hasattr(self, 'page'):
+            models.prefetch_related_objects(
+                [row.record for row in self.paginated_rows],
+                *STORY_ROW_RELATIONS, 'issue__variant_of',
+                *story_row_prefetches())
 
     def order_publication_date(self, query_set, is_descending):
         if is_descending:
@@ -1442,19 +1488,8 @@ class HaystackStoryTable(tables.Table):
                                      empty_values=('9999-99-99'))
 
     def _story_queryset_for_page(self, queryset):
-        from .issue import PublisherCodeNumber
-
-        # Match Issue._descriptor_addon: only active type-1 codes count
-        # toward the exactly-one rule for the issue label.
-        publisher_codes = PublisherCodeNumber.objects.filter(
-            number_type_id=1, deleted=False,
-        ).only('issue_id', 'number')
-        return queryset.select_related(
-            'type', 'issue__series__publisher__country',
-        ).prefetch_related('feature_name', models.Prefetch(
-            'issue__code_number', queryset=publisher_codes,
-            to_attr='_story_search_publisher_codes',
-        ))
+        return queryset.select_related(*STORY_ROW_RELATIONS)\
+                       .prefetch_related(*story_row_prefetches())
 
     def before_render(self, request):
         super().before_render(request)

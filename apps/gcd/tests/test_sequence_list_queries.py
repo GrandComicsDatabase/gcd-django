@@ -251,3 +251,25 @@ def test_row_shows_what_it_showed(client, creator):
     assert '#%s [unnamed variant]' % (
         group['variant_story'].issue.number) in variant_cells[1]
     assert group['type'].name in variant_cells[0]
+
+
+@pytest.mark.django_db
+def test_deleted_credit_is_not_listed(client, creator):
+    """
+    A sequence whose only credit for the creator is deleted is not in the
+    list of the creator, nor in the list of that name.
+    """
+    official, other = _names(creator)
+    groups = _add_rows(creator, 1, 2)
+    kept = groups[0]['story']
+    removed = groups[1]['story']
+    StoryCredit.objects.filter(story=removed).update(deleted=True)
+
+    for url in (reverse('creator_sequences',
+                        kwargs={'creator_id': creator.id}),
+                reverse('creator_name_sequences',
+                        kwargs={'creator_id': official.id})):
+        response, rows, queries = _list(client, url)
+        ids = [row.record.id for row in rows]
+        assert kept.id in ids
+        assert removed.id not in ids
