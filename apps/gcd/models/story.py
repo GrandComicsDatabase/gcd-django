@@ -234,21 +234,27 @@ def _build_character_identity_cache(appearing_characters):
         appearances_by_universe.setdefault(appearance.universe_id, []).append(
             appearance)
 
+    # the characters of each universe, built once for all its appearances
+    character_ids_by_universe = {
+        universe_id: {item.character.character_id for item in same_universe}
+        for universe_id, same_universe in appearances_by_universe.items()
+    }
+
     civilian_appearances = {}
     has_alias = {}
     for appearance in appearances:
         same_universe = appearances_by_universe[appearance.universe_id]
         character_id = appearance.character.character_id
-        same_universe_ids = {
-            item.character.character_id for item in same_universe
-        }
+        civilians = civilian_ids.get(character_id)
+        # the appearances of the universe are looked at only for the
+        # characters with civilian identities
         civilian_appearances[appearance.id] = [
             item for item in same_universe
-            if item.character.character_id in
-            civilian_ids.get(character_id, set())
-        ]
+            if item.character.character_id in civilians
+        ] if civilians else []
         has_alias[appearance.id] = bool(
-            alias_ids.get(character_id, set()).intersection(same_universe_ids)
+            alias_ids.get(character_id, set()).intersection(
+                character_ids_by_universe[appearance.universe_id])
         )
     return civilian_appearances, has_alias
 
