@@ -8,6 +8,9 @@ that other code walks whole, and the pages that list the sequences with
 their feature names read no other field. A sequence shown alone reads
 its feature names as before, and comparing an issue revision reads the
 ids of its many-to-many fields, not their rows.
+
+Submission reads the same sequence links together for comparison and
+form initialization, but still validates each changed sequence.
 """
 
 import re
@@ -22,13 +25,15 @@ from django.urls import reverse
 
 from apps.gcd.models import (Feature, FeatureLogo, FeatureNameDetail,
                              FeatureType, Multiverse, StoryArc, StoryType,
-                             Universe)
+                             Universe, STORY_TYPES)
 from apps.oi import states
 from apps.oi.models import (Changeset, CTYPES, IssueRevision, PreviewIssue,
                             PreviewStory, ReprintRevision, StoryRevision)
 from apps.oi.templatetags.compare import field_value
+from apps.oi.views import validate_changeset_revisions
 
 PAGES = ('compare', 'preview', 'edit page')
+STORY_LINKS = ('feature_name', 'feature_logo', 'story_arc', 'universe')
 # the rows of the fields, the feature and its type, the multiverse of a
 # universe, and the tables that tie the fields to the sequences
 FIELD_TABLES = ('gcd_feature_detail_name', 'gcd_feature_logo',
@@ -113,6 +118,14 @@ def _field_cells(response, page):
         cells.extend(' '.join(line.split()) for line in text.splitlines()
                      if PREVIEW_LINE.search(line))
     return cells
+
+
+@pytest.fixture(autouse=True)
+def comic_story_type():
+    """A prior transaction test may have flushed the reference data."""
+    StoryType.objects.get_or_create(
+      id=STORY_TYPES['comic story'],
+      defaults={'name': 'comic story', 'sort_code': 19})
 
 
 @pytest.fixture
@@ -318,6 +331,61 @@ def test_field_reads_do_not_grow_with_the_sequences(
             changeset = _edit(client, editor, changeset)
         reads.append(_field_reads(client, editor, changeset))
     assert reads[0] == reads[1]
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('edit', [False, True])
+def test_submit_reads_sequence_links_together(
+      client, rf, editor, things, any_added_issue, edit):
+    """Read each link table once per set of current or prior revisions."""
+    changeset = _add(client, editor, any_added_issue, 3, things)
+    if edit:
+        changeset = _edit(client, editor, changeset)
+    else:
+        # The second feature is not allowed on a comic story.
+        first = changeset.storyrevisions.get(sequence_number=0)
+        features, *_ = things
+        _, other_name = features[1]
+        first.feature_name.remove(other_name)
+    changeset.storyrevisions.update(no_script=True, no_pencils=True,
+                                    no_inks=True, no_letters=True)
+    request = rf.post('/submit/', {'comments': ''})
+    request.user = editor
+
+    with CaptureQueriesContext(connection) as queries:
+        invalid = validate_changeset_revisions(changeset, request)
+
+    assert invalid == []
+    # The bound fields still check the selected objects independently.
+    for field in STORY_LINKS:
+        table = connection.ops.quote_name('oi_story_revision_' + field)
+        reads = sum(table in query['sql'] for query in queries)
+        assert reads == (2 if edit else 1), field
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('field', STORY_LINKS)
+def test_submit_revalidates_link_only_changes(
+      rf, any_indexer, any_edit_story_rev, things, field):
+    """Only a changed sequence needs its legacy mixed feature data fixed."""
+    revision = any_edit_story_rev
+    features, _, logo, arc, universe = things
+    for story in (revision, revision.previous()):
+        story.feature_name.add(features[0][1])
+        story.feature_logo.add(logo)
+        story.story_arc.add(arc)
+        story.universe.add(universe)
+    request = rf.post('/submit/', {'comments': ''})
+    request.user = any_indexer
+    assert validate_changeset_revisions(revision.changeset, request) == []
+
+    getattr(revision, field).clear()
+    invalid = validate_changeset_revisions(revision.changeset, request)
+
+    assert len(invalid) == 1
+    assert invalid[0][0] == revision
+    assert 'Either use the text feature field or the database objects.' \
+           in invalid[0][1]
 
 
 # The fields as the pages showed them before they were read together.

@@ -359,8 +359,11 @@ def validate_changeset_revisions(changeset, request):
     """Return invalid changed issue/story revisions and their errors."""
     invalid = []
     revisions = list(changeset.issuerevisions.filter(deleted=False))
+    # Comparison and both forms read the same saved Story links.
     revisions.extend(changeset.storyrevisions.filter(deleted=False)
-                     .prefetch_related(*StoryRevision.credit_prefetches()))
+                     .prefetch_related(
+                       *StoryRevision.credit_prefetches(),
+                       *StoryRevision.many_to_many_prefetches()))
     page_count_sum = 0
     page_count_uncertain = False
     page_count_changed = False
