@@ -364,10 +364,12 @@ def validate_changeset_revisions(changeset, request):
     issues = Issue.objects.select_related('series__language')
     # Comparison and both forms read the same saved Story links.
     revisions.extend(changeset.storyrevisions.filter(deleted=False)
+                     .select_related('type', 'previous_revision__type')
                      .prefetch_related(
                        Prefetch('issue', queryset=issues),
                        *StoryRevision.credit_prefetches(),
-                       *StoryRevision.many_to_many_prefetches()))
+                       *StoryRevision.many_to_many_prefetches(),
+                       *StoryRevision.character_prefetches()))
     page_count_sum = 0
     page_count_uncertain = False
     page_count_changed = False
@@ -385,6 +387,12 @@ def validate_changeset_revisions(changeset, request):
         elif type(revision) in [StoryRevision, IssueRevision]:
             if revision.changed['page_count'] or revision.changed['page_count_uncertain']:
                 page_count_changed = True
+        if type(revision) is StoryRevision:
+            # The forms filter the characters of the sequence again; on
+            # the prefetched list that filter would run every lookup of
+            # its prefetch once more, so the forms read them anew.
+            revision._prefetched_objects_cache.pop(
+              'story_character_revisions', None)
         messages = validate_revision_for_transition(revision, request)
         if messages:
             invalid.append((revision, messages))

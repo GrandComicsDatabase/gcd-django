@@ -559,11 +559,34 @@ class Changeset(models.Model):
         return itertools.chain(*self._revision_sets())
 
     def revisions_for_comparison(self):
-        """Read credits together, using fresh revisions for each pass."""
+        """
+        The revisions of the change, fresh for each pass, for comparing
+        them with their previous revisions when the IMPs are counted: the
+        credits, characters, groups, feature names, logos, story arcs,
+        universes, bibliographic entry and story type of the sequences, and
+        the rows that comparing the credits, characters and groups as
+        revisions of their own reads, come with the lists, not one by one.
+        """
         for revisions in self._revision_sets():
             if revisions.model is StoryRevision:
-                revisions = revisions.prefetch_related(
-                  *StoryRevision.credit_prefetches())
+                revisions = revisions.select_related(
+                  'biblioentryrevision', 'type',
+                  'previous_revision__type').prefetch_related(
+                  *StoryRevision.credit_prefetches(),
+                  *StoryRevision.many_to_many_prefetches(),
+                  *StoryRevision.character_prefetches())
+            elif revisions.model is StoryCharacterRevision:
+                revisions = revisions.select_related(
+                  'character', 'universe', 'group_universe', 'role',
+                  'previous_revision__character',
+                  'previous_revision__role',
+                  'previous_revision__universe',
+                  'previous_revision__group_universe').prefetch_related(
+                  'group_name', 'previous_revision__group_name')
+            elif revisions.model is StoryGroupRevision:
+                revisions = revisions.select_related(
+                  'group_name', 'universe', 'previous_revision__group_name',
+                  'previous_revision__universe')
             elif revisions.model is StoryCreditRevision:
                 # Credits also occur as revisions in their own right.
                 revisions = revisions.select_related(
