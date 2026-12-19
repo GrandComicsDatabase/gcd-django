@@ -74,6 +74,7 @@ from apps.gcd.models.character import CharacterTable, CreatorCharacterTable, \
                                       UniverseGroupTable, \
                                       SeriesCharacterTable, \
                                       FeatureCharacterTable, \
+                                      StoryArcCharacterTable, \
                                       CharacterCharacterTable, \
                                       CharacterGroupTable, \
                                       GroupCharacterTable, \
@@ -917,10 +918,52 @@ def checklist_by_id(request, creator_id, series_id=None, character_id=None,
     return generic_sortable_list(request, issues, table, template, context)
 
 
+def _prefetch_issue_rows(issues, covers=False):
+    """
+    Return the issues with what the rows of an issue list show, read
+    after the page in a few queries for all its rows, not per row.
+
+    The Publisher column shows the country of the publisher; the issue
+    name shows the base issue of an unnamed variant and the publisher
+    code number when exactly one active type-1 code number exists; with
+    covers, the cover column of the grid shows the active covers of the
+    issue, or of its base issue for a variant without an image of its
+    own, and the series of the base issue says if it can have a cover.
+    Used by _table_issues_list_or_grid for the issue lists of creators,
+    characters, groups, features and series, and by the issue page of a
+    keyword. Read after the page, not joined to its query: joined, the
+    columns make its sorting of all the rows slower.
+    """
+    publisher_codes = PublisherCodeNumber.objects.filter(
+      number_type_id=1, deleted=False).only('issue_id', 'number')
+    lookups = ['series__publisher__country', 'variant_of',
+               Prefetch('code_number', queryset=publisher_codes,
+                        to_attr='_story_search_publisher_codes')]
+    if covers:
+        active_covers = Cover.objects.filter(deleted=False)\
+                                     .order_by('position', 'id')
+        lookups += ['variant_of__series',
+                    Prefetch('cover_set', queryset=active_covers,
+                             to_attr='active_covers_list'),
+                    Prefetch('variant_of__cover_set',
+                             queryset=active_covers,
+                             to_attr='active_covers_list')]
+    return issues.prefetch_related(*lookups)
+
+
 def _table_issues_list_or_grid(request, issues, context, publisher=True):
+    """
+    Return the table of an issue list, as a list or, with display=grid
+    in the address, as a grid of covers; with publisher, the table has
+    the Publisher column. The table reads the issues with what its rows
+    show (_prefetch_issue_rows), so a page runs the same queries for any
+    number of rows; the callers keep the plain issues for the count and
+    the downloads of generic_sortable_list.
+    """
     context['list_grid'] = True
 
     if 'display' not in request.GET or request.GET['display'] == 'list':
+        issues = _prefetch_issue_rows(issues)
         if publisher:
             table = IssuePublisherTable(issues,
                                         template_name=TW_SORT_TABLE_TEMPLATE,
@@ -930,6 +973,7 @@ def _table_issues_list_or_grid(request, issues, context, publisher=True):
                                template_name=TW_SORT_TABLE_TEMPLATE,
                                order_by=('publication_date'))
     else:
+        issues = _prefetch_issue_rows(issues, covers=True)
         if publisher:
             table = IssueCoverPublisherTable(
               issues,
@@ -2861,11 +2905,7 @@ def keyword(request, keyword, model_name=''):
                            order_by=('issue'))
         object_type = 'sequence'
     elif model_name == 'issue':
-        # read after the page, as for the sequences
-        objs = objs.prefetch_related(
-          'series__publisher__country', 'variant_of', Prefetch(
-            'code_number', queryset=publisher_codes,
-            to_attr='_story_search_publisher_codes'))
+        objs = _prefetch_issue_rows(objs)
         table = IssuePublisherTable(objs,
                                     template_name=TW_SORT_TABLE_TEMPLATE,
                                     order_by=('issue'))
@@ -4194,6 +4234,45 @@ def story_arc_creators(request, story_arc_id):
     return generic_sortable_list(request, creators, table, template, context)
 
 
+def story_arc_characters(request, story_arc_id):
+    """
+    List the characters appearing in the stories of a story arc, for its
+    Character List page, as feature_characters does for a feature.
+    """
+    story_arc = get_gcd_object(StoryArc, story_arc_id)
+    characters = Character.objects.filter(
+      character_names__storycharacter__story__story_arc=story_arc,
+      character_names__storycharacter__story__type__id__in=CORE_TYPES,
+      character_names__storycharacter__story__deleted=False,
+      character_names__storycharacter__deleted=False,
+      deleted=False).distinct().select_related('language')
+    # an order only for the paginator of the view, which warns on an
+    # unordered list; the rows shown follow the sort columns of the table
+    characters = characters.order_by('sort_name', 'id')
+
+    characters = characters.annotate(issue_count=Count(
+      'character_names__storycharacter__story__issue', distinct=True))
+    characters = characters.annotate(first_appearance=Min(
+      Case(When(character_names__storycharacter__story__issue__key_date='',
+                then=Value('9999-99-99'),
+                ),
+           default=F('character_names__storycharacter__story__issue__key_date')
+           )))
+    context = {
+        'result_disclaimer': CHAR_MIGRATE_DISCLAIMER,
+        'item_name': 'character',
+        'plural_suffix': 's',
+        'heading': 'in story arc %s' % (story_arc)
+    }
+    template = 'gcd/search/tw_list_sortable.html'
+    table = StoryArcCharacterTable(characters,
+                                   attrs={'class': 'sortable_listing'},
+                                   story_arc=story_arc,
+                                   template_name=TW_SORT_TABLE_TEMPLATE,
+                                   order_by=('name'))
+    return generic_sortable_list(request, characters, table, template, context)
+
+
 def story_arc_relation(request, story_arc_relation_id):
     story_arc_relation = get_object_or_404(StoryArcRelation,
                                            id=story_arc_relation_id)
@@ -5233,6 +5312,51 @@ def character_issues_feature(request, character_id, feature_id,
 
     context = {
         'result_disclaimer': result_disclaimer,
+        'item_name': 'issue',
+        'plural_suffix': 's',
+        'heading': heading,
+        'filter_form': filter.form
+    }
+    template = 'gcd/search/tw_list_sortable.html'
+    table = _table_issues_list_or_grid(request, issues, context)
+    return generic_sortable_list(request, issues, table, template, context)
+
+
+def character_issues_story_arc(request, character_id, story_arc_id):
+    """
+    List the issues where a character appears in a story of a story arc,
+    opened from the issue count of the arc's Character List.
+    """
+    character = get_gcd_object(Character, character_id)
+    story_arc = get_gcd_object(StoryArc, story_arc_id)
+    filter_character, universe_id, link_universe_id = \
+        _resolve_character_universe(character, None)
+
+    story_types = process_story_type_filter_from_request(request)
+
+    query = {
+        'story__appearing_characters__character__character':
+            filter_character,
+        'story__appearing_characters__deleted': False,
+        'story__type__id__in': story_types,
+        'story__story_arc': story_arc,
+        'story__deleted': False
+    }
+
+    heading = _build_universe_filter_and_heading(
+      universe_id, link_universe_id, query,
+      'story__appearing_characters__',
+      'for %s in %s with origin %s',
+      'for %s in %s',
+      (character, story_arc))
+
+    issues = Issue.objects.filter(Q(**query)).distinct()\
+                          .select_related('series__publisher')
+    filter, issues = filter_issues(request, issues, story_type_filter=True,
+                                   language_filter=False)
+
+    context = {
+        'result_disclaimer': CHAR_MIGRATE_DISCLAIMER,
         'item_name': 'issue',
         'plural_suffix': 's',
         'heading': heading,

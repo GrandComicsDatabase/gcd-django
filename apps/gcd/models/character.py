@@ -873,7 +873,10 @@ class CreatorCharacterTable(CharacterSearchTable):
 
 
 class UniverseCharacterTable(CharacterSearchTable):
-    first_appearance = tables.Column(verbose_name='First Appearance')
+    # 9999-99-99 only sorts the issues without a key date last; shown as
+    # the empty value, as the First Credit of CreatorBaseTable
+    first_appearance = tables.Column(verbose_name='First Appearance',
+                                     empty_values=('9999-99-99', None))
 
     class Meta:
         model = Character
@@ -997,6 +1000,35 @@ class FeatureCharacterTable(UniverseCharacterTable):
         url = urlresolvers.reverse(
                 'character_issues_per_feature',
                 kwargs={'feature_id': self.feature.id,
+                        'character_id': record.id})
+        return mark_safe('<a href="%s">%s</a>' % (url,
+                                                  record.issue_count))
+
+
+class StoryArcCharacterTable(UniverseCharacterTable):
+    """
+    The characters of a story arc, on its Character List page, with the
+    issue count linking to their issues in the arc.
+    """
+    class Meta:
+        """The columns of the Character List of a story arc, before the
+        issue count."""
+        model = Character
+        fields = ('name', 'year_first_published', 'first_appearance')
+
+    def __init__(self, *args, **kwargs):
+        """
+        Take the story arc of the list as `story_arc`, used for the links
+        of the issue counts, and skip the universe of the parent table.
+        """
+        self.story_arc = kwargs.pop('story_arc')
+        super(UniverseCharacterTable, self).__init__(*args, **kwargs)
+
+    def render_issue_count(self, record):
+        """Return the issue count as a link to the issues in the arc."""
+        url = urlresolvers.reverse(
+                'story_arc_character_issues',
+                kwargs={'story_arc_id': self.story_arc.id,
                         'character_id': record.id})
         return mark_safe('<a href="%s">%s</a>' % (url,
                                                   record.issue_count))
