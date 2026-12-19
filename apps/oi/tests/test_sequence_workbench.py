@@ -762,9 +762,9 @@ def test_reorder_save_writes_numbers_and_a_new_version(workbench):
 
 
 def test_changed_unofficial_title_mark_is_not_a_plain_change(workbench):
-    """A row whose unofficial title mark changes goes to the full save,
-    which stores the mark; the one-query write saves only number, title
-    and modified. Values without the mark keep the stored one.
+    """A row whose unofficial title mark changes is not a plain change:
+    the one-query write saves only number, title and modified. Values
+    without the mark keep the stored one.
     """
     changeset, issue, story, user = workbench
     values = {'sequence_number': story.sequence_number + 1,
