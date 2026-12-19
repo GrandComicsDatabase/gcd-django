@@ -30,12 +30,6 @@ GCD :: Cover upload for {{ issue.series.name }} {{ issue.display_number }}
 </div>
 {% endif %}
 
-{% if not perms.indexer.can_vote %}
-<div class="cover_guidelines my-3 rounded-lg border border-amber-200 bg-amber-50 p-3">
-{% include "oi/bits/cover_guidelines.html" %}
-</div>
-{% endif %}
-
 {% if upload_type == 'replacement' %}
   <form class="mt-3" action="{% url 'replace_cover' cover_id=cover.id %}" method="post" enctype="multipart/form-data">
 {% elif upload_type == 'variant' %}
@@ -53,7 +47,9 @@ GCD :: Cover upload for {{ issue.series.name }} {{ issue.display_number }}
       </div>
       <div class="p-4">
         {{ form.scan.errors }}
+        {% with editor=1 %}
         {% include "oi/bits/image_upload_card.html" with field=form.scan prompt="Upload a scan" min_side=400 %}
+        {% endwith %}
   {% if replace_cover %}
         <div class="mt-4 border-t border-gray-200 pt-4">
           <h3 class="text-gray-900">Cover to replace</h3>
@@ -132,6 +128,12 @@ GCD :: Cover upload for {{ issue.series.name }} {{ issue.display_number }}
       </div>
     </section>
     </div>
+  {% if not perms.indexer.can_vote %}
+    <div class="cover_guidelines mt-4 rounded-lg border border-amber-200
+                bg-amber-50 p-3">
+    {% include "oi/bits/cover_guidelines.html" %}
+    </div>
+  {% endif %}
   {% with field=form.comments %}
     <div class="mt-4">
       <label for="{{ field.id_for_label }}" class="block font-medium text-gray-900">{{ field.label }}</label>
@@ -192,10 +194,14 @@ GCD :: Cover upload for {{ issue.series.name }} {{ issue.display_number }}
 </ul>
 {% endif %}
 
+{# Users who cannot vote see them before Comments. #}
+{% if perms.indexer.can_vote %}
 <div id="guidelines">
 {% include "oi/bits/cover_guidelines.html" %}
 </div>
+{% endif %}
 </div>
+{% include "oi/bits/image_editor.html" %}
 
 {% include 'oi/bits/jquery.html' %}
 {% compress js %}
