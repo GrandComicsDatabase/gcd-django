@@ -337,3 +337,41 @@ def test_signed_credit_shows_the_scan_of_its_signature(client, sequence,
     assert '<img src="%s"></span>' % scans[0].thumbnail_url in html
     assert '>Scanned Signature 1</a>' in html
     assert scans[1].thumbnail_url not in html
+
+
+@pytest.mark.parametrize('variant', [False, True])
+def test_issue_popup_does_not_read_the_credits(client, sequence, variant):
+    """
+    The popup of an issue (show_issue_modal) shows only the titles and
+    features of the sequences, so it reads no credits, signatures or
+    names of creators, also for a variant with its own cover sequence.
+    """
+    issue = sequence['story'].issue
+    _add_credits(sequence, 'signed', 0, 2)
+    _add_credits(sequence, 'house', 2, 4)
+    if variant:
+        issue = Issue.objects.create(
+            number='1', series=issue.series, sort_code=2,
+            key_date='1950-01-00', variant_of=issue,
+            variant_name='Test Variant', variant_cover_status=3)
+        cover_type = StoryType.objects.get_or_create(
+            id=STORY_TYPES['cover'],
+            defaults={'name': 'cover', 'sort_code': 6})[0]
+        cover = Story.objects.create(
+            issue=issue, sequence_number=0, type=cover_type,
+            page_count=Decimal(1), title='Test Variant Cover')
+        _add_credits(sequence, 'signed', 4, 6, story=cover)
+
+    with CaptureQueriesContext(connection) as queries:
+        response = client.get(reverse('show_issue_modal',
+                                      kwargs={'issue_id': issue.id}))
+
+    assert response.status_code == 200
+    html = response.content.decode()
+    assert 'Test Story' in html
+    if variant:
+        assert 'Test Variant Cover' in html
+    read = [query['sql'] for query in queries.captured_queries
+            if 'gcd_story_credit' in query['sql'] or
+            'gcd_creator' in query['sql']]
+    assert read == []
