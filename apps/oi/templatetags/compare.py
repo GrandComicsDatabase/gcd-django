@@ -22,7 +22,7 @@ from apps.gcd.views import ResponsePaginator
 from apps.oi import states
 from apps.oi.models import remove_leading_article, validated_isbn, CTYPES, \
                            ReprintRevision, StoryRevision, IssueRevision, \
-                           IssueCreditRevision
+                           IssueCreditRevision, publisher_year_side
 from apps.gcd.models import CREDIT_TYPES, VARIANT_COVER_STATUS
 from apps.oi.templatetags.editing import is_locked
 
@@ -77,26 +77,19 @@ def key_date_years_note(revision, item, label):
 
 def publisher_years_note(revision, field):
     '''
-    Note when a year of an indicia publisher, brand group or brand use
-    revision is outside the years of its publisher. The year is compared
-    with both years of the publisher. A missing or uncertain year cannot
-    show a problem, so that side is not compared.
+    Note when a year of an indicia publisher, brand group, brand use or
+    series revision is outside the years of its publisher. The year is
+    compared with both years of the publisher. A missing or uncertain year
+    cannot show a problem, so that side is not compared.
     '''
-    year = getattr(revision, field)
-    if revision.source_name == 'brand_use':
+    if revision.source_name in ('brand_use', 'series'):
         publisher = revision.publisher
     else:
         publisher = revision.parent
-    if not year or not publisher or getattr(revision, field + '_uncertain'):
-        return ''
-    if publisher.year_began and not publisher.year_began_uncertain \
-       and year < publisher.year_began:
-        return ' (note: before the first year %d of the publisher)' % \
-               publisher.year_began
-    if publisher.year_ended and not publisher.year_ended_uncertain \
-       and year > publisher.year_ended:
-        return ' (note: after the last year %d of the publisher)' % \
-               publisher.year_ended
+    side = publisher_year_side(publisher, getattr(revision, field),
+                               getattr(revision, field + '_uncertain'))
+    if side:
+        return ' (note: %s)' % side
     return ''
 
 
@@ -205,7 +198,7 @@ def field_value(revision, field):
         return yesno(value, 'Yes,No') + res_holder_display
     elif field in ['year_began', 'year_ended'] and \
             revision.source_name in ['indicia_publisher', 'brand_group',
-                                     'brand_use', 'publisher']:
+                                     'brand_use', 'series', 'publisher']:
         if revision.source_name == 'publisher':
             note = children_years_note(revision, field)
         else:

@@ -235,6 +235,29 @@ def remove_leading_article(name):
         return name
 
 
+def publisher_year_side(publisher, year, uncertain):
+    '''
+    Returns where a year is outside the years of a publisher, as
+    'before the first year 1970 of the publisher' or 'after the last year
+    2000 of the publisher', or '' when it is inside. A missing (blank or
+    0) or uncertain year cannot show a problem, so that side is not
+    compared. Used by the notes on the compare page
+    (publisher_years_note in templatetags/compare.py) and by the question
+    on submit (SeriesRevision.submit_warnings).
+    '''
+    if not publisher or not year or uncertain:
+        return ''
+    if publisher.year_began and not publisher.year_began_uncertain \
+       and year < publisher.year_began:
+        return 'before the first year %d of the publisher' % \
+               publisher.year_began
+    if publisher.year_ended and not publisher.year_ended_uncertain \
+       and year > publisher.year_ended:
+        return 'after the last year %d of the publisher' % \
+               publisher.year_ended
+    return ''
+
+
 def on_sale_date_as_string(issue):
     date = ''
     if issue.year_on_sale:
@@ -2015,6 +2038,15 @@ class Revision(models.Model):
         """
         pass
 
+    def submit_warnings(self):
+        """
+        Returns the texts the indexer confirms before the submit view
+        submits the change, for data the site cannot refuse because it may
+        be right. Empty by default; a revision type with such a check
+        overrides it.
+        """
+        return []
+
     # #####################################################################
     # Methods for saving the Revision back to the data object, including
     # hook methods for customizing that process.
@@ -3685,6 +3717,35 @@ class SeriesRevision(Revision):
         if self.is_singleton:
             self.year_ended = self.year_began
             self.year_ended_uncertain = self.year_began_uncertain
+
+    def submit_warnings(self):
+        """
+        Returns the question on submit when the years of the series are
+        outside the years of its publisher. Only an added series, or a
+        change of the years, their uncertain flags or the publisher is
+        checked: the indexer is asked about the data they entered. An added
+        series has no series record yet.
+        """
+        fields = ('year_began', 'year_ended', 'year_began_uncertain',
+                  'year_ended_uncertain', 'publisher_id')
+        series = self.series
+        if series and all(getattr(self, field) == getattr(series, field)
+                          for field in fields):
+            return []
+        sides = []
+        for name, field in (('Year Began', 'year_began'),
+                            ('Year Ended', 'year_ended')):
+            year = getattr(self, field)
+            side = publisher_year_side(self.publisher, year,
+                                       getattr(self, field + '_uncertain'))
+            if side:
+                sides.append('%s %d is %s' % (name, year, side))
+        if not sides:
+            return []
+        return ['The years of the series are outside the years of the '
+                'publisher %s: %s. The years of the publisher may be wrong: '
+                'you can still submit the change.' % (self.publisher,
+                                                      '; '.join(sides))]
 
     def _TODO_handle_prerequisites(self, changes):
         # Handle deletion of the singleton issue before getting the
