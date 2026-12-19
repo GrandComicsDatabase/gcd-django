@@ -315,7 +315,7 @@ def _scan(signature, deleted=False):
 
 
 def test_signed_credit_shows_the_scan_of_its_signature(client, sequence,
-                                                        real_images):
+                                                       real_images):
     """
     With the images shown, a signed credit shows the scan of its signature
     in a popup on its link; the scan of a deleted image does not show.
