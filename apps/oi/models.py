@@ -6979,26 +6979,46 @@ class StoryRevision(Revision):
     def _copy_biblio_entries(cls, stories, revisions):
         """
         Give the saved revisions of the about comics type the fields of the
-        bibliographic entries of their stories, as _post_m2m_add does for
-        one, with one read and one INSERT for all.
+        bibliographic entries of their stories with _insert_biblio_entries.
         """
-        about = [(story, revision)
+        about = {story.id: revision
                  for story, revision in zip(stories, revisions)
-                 if revision.type_id == STORY_TYPES['about comics']]
-        if not about:
-            return
-        entries = BiblioEntry.objects.in_bulk(
-          [story.id for story, revision in about])
-        fields = BiblioEntryRevision._get_single_value_fields().keys() - \
-            cls._get_single_value_fields().keys()
-        rows = [BiblioEntryRevision(
-                  storyrevision_ptr_id=revision.id,
-                  **{field: getattr(entries[story.id], field)
-                     for field in fields})
-                for story, revision in about]
-        # bulk_create does not write the rows of a child model alone
-        BiblioEntryRevision._base_manager._insert(
-          rows, fields=BiblioEntryRevision._meta.local_concrete_fields)
+                 if revision.type_id == STORY_TYPES['about comics']}
+        if about:
+            cls._insert_biblio_entries(about)
+
+    @classmethod
+    def _insert_biblio_entries(cls, about):
+        """
+        Write the bibliographic entries of new "about comics" sequence
+        revisions, as _post_m2m_add does for one, with one read and one
+        INSERT for all: used by the copy of sequences (copied_revisions,
+        through _copy_biblio_entries) and by the reservation of an issue
+        (clone_forks). about maps the id of each story to its new saved
+        revision. Django writes no rows of a child model in bulk, so the
+        INSERT goes to the child table directly. Raises
+        BiblioEntry.DoesNotExist when a story has no entry.
+        """
+        fields = sorted(
+          BiblioEntryRevision._get_single_value_fields().keys() -
+          cls._get_single_value_fields().keys())
+        entries = list(BiblioEntry.objects.filter(story_ptr_id__in=about)
+                                          .values_list('story_ptr_id',
+                                                       *fields))
+        if len(entries) < len(about):
+            raise BiblioEntry.DoesNotExist(
+              'an "about comics" sequence has no bibliographic entry')
+        meta = BiblioEntryRevision._meta
+        columns = [meta.get_field('storyrevision_ptr').column] + [
+          meta.get_field(field).column for field in fields]
+        quote = connection.ops.quote_name
+        with connection.cursor() as cursor:
+            cursor.executemany(
+              'INSERT INTO %s (%s) VALUES (%s)' % (
+                quote(meta.db_table),
+                ', '.join(quote(column) for column in columns),
+                ', '.join(['%s'] * len(columns))),
+              [(about[entry[0]].id,) + entry[1:] for entry in entries])
 
     @classmethod
     def clone_revision(cls, story_revision, changeset, issue_revision,
@@ -7192,38 +7212,16 @@ class StoryRevision(Revision):
         without fork, for the reservation of an issue
         (IssueRevision._do_create_dependent_revisions), the only caller; a
         copy of a sequence goes through copied_revision and clone_revision.
-        It then writes the bibliographic entry of the "about comics"
-        sequences, as _post_m2m_add does for one, with one read and one
-        INSERT for all: Django writes no rows of a child model in bulk, so
-        the INSERT goes to the child table directly.
+        It then writes the bibliographic entries of the "about comics"
+        sequences with _insert_biblio_entries.
         """
         revisions = super().clone_forks(data_objects, changeset,
                                         exclude=exclude, fork=False,
                                         **kwargs)
         about = {revision.story_id: revision for revision in revisions
                  if revision.type_id == STORY_TYPES['about comics']}
-        if not about:
-            return revisions
-        fields = sorted(
-          BiblioEntryRevision._get_single_value_fields().keys() -
-          cls._get_single_value_fields().keys())
-        entries = list(BiblioEntry.objects.filter(story_ptr_id__in=about)
-                                          .values_list('story_ptr_id',
-                                                       *fields))
-        if len(entries) < len(about):
-            raise BiblioEntry.DoesNotExist(
-              'an "about comics" sequence has no bibliographic entry')
-        meta = BiblioEntryRevision._meta
-        columns = [meta.get_field('storyrevision_ptr').column] + [
-          meta.get_field(field).column for field in fields]
-        quote = connection.ops.quote_name
-        with connection.cursor() as cursor:
-            cursor.executemany(
-              'INSERT INTO %s (%s) VALUES (%s)' % (
-                quote(meta.db_table),
-                ', '.join(quote(column) for column in columns),
-                ', '.join(['%s'] * len(columns))),
-              [(about[entry[0]].id,) + entry[1:] for entry in entries])
+        if about:
+            cls._insert_biblio_entries(about)
         return revisions
 
     def _post_m2m_add(self, fork=False, fork_source=None, exclude=frozenset()):
