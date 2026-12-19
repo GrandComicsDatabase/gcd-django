@@ -382,6 +382,29 @@ def test_drag_handle_shows_only_its_icon(workbench):
         '\u22ee\u22ee'
 
 
+def test_number_buttons_and_menu_stay_on_one_line(workbench):
+    """The number, the arrows, Edit and the menu share one line.
+
+    The maintainer on #1256 (issuecomment-7865679006): "on medium /
+    large screens each sequence now has two rows, the menu is on its
+    own line". The first cell has a fixed width in the table, so a
+    line that may wrap puts the menu under the number when the
+    controls are a few pixels wider than the cell (another font).
+    """
+    changeset, issue, story, user = workbench
+    tree, cell = _first_cell(_page(changeset, user), story)
+    number = cell.find_all(lambda e: 'data-sequence' in e.attrs)[0]
+    menu = cell.find_all(lambda e: 'data-menu-toggle' in e.attrs)[0]
+
+    line = number.parent
+    assert 'flex' in line.classes()
+    assert line.find_all(lambda e: e is menu), \
+        'the menu is not on the line of the number'
+    wraps = [name for name in line.classes()
+             if name.split(':')[-1] in ('flex-wrap', 'flex-wrap-reverse')]
+    assert not wraps, 'the line of the number may wrap: %s' % wraps
+
+
 def test_reorder_button_follows_the_condition_of_before(workbench):
     """The button to the classic reorder page, under its old condition.
 
