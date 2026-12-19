@@ -12,6 +12,7 @@ import csv
 import pytest
 from django.contrib.auth.models import User
 from django.db import connection, reset_queries
+from django.db.models.signals import post_init
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
@@ -422,4 +423,138 @@ def test_queries_do_not_grow_with_the_chain(client, make_series):
     long_queries = _page_queries(client, long[0])
 
     assert len(long[0].numbering_issues()) == 30
+    assert long_queries == short_queries
+
+
+def _chain_of_two(make_series, first_count, second_count, **bond):
+    """Add series A and B with numbered issues and a MINOR bond A -> B."""
+    first = make_series('A', ['A%d' % n for n in range(1, first_count + 1)])
+    second = make_series('B', ['B%d' % n
+                               for n in range(1, second_count + 1)])
+    return first, second, _bond(first, second, MINOR, **bond)
+
+
+def _page(client, series, **params):
+    """Return the response of the page of the numbering of the series."""
+    response = client.get(reverse('series_numbering',
+                                  kwargs={'series_id': series.id}), params)
+    assert response.status_code == 200
+    return response
+
+
+def test_page_builds_only_the_issues_it_shows(client, make_series):
+    """
+    A request builds the issues of the rows it shows, not every issue of
+    the chain: the page of a long numbering (thousands of issues) must
+    stay fast. Besides the 10 shown rows, the table reads one row ahead
+    to know if a next page exists, and the bond line before B 1 reads
+    the last issue of A and the first issue of B.
+    """
+    first, second, bond = _chain_of_two(make_series, 25, 5)
+    ordered = [issue.id for issue in first.numbering_issues()]
+    allowed = set(ordered[:11]) | {first.last_issue_id,
+                                   second.first_issue_id}
+    built = []
+
+    def record(sender, instance, **kwargs):
+        built.append(instance.id)
+
+    post_init.connect(record, sender=Issue)
+    try:
+        response = _page(client, first, per_page=10)
+    finally:
+        post_init.disconnect(record, sender=Issue)
+
+    assert len(ordered) == 30
+    assert len(response.context['table'].paginated_rows) == 10
+    assert set(built) & set(ordered) <= allowed
+
+
+def test_every_page_gives_the_numbering_in_order(client, make_series):
+    """
+    Each slice of the rows of the table, and all of them, are the
+    numbering in order, with the bond line before the first issue of B.
+    """
+    first, second, bond = _chain_of_two(make_series, 20, 20,
+                                        origin_issue='A18',
+                                        target_issue='B9')
+    numbering = first.numbering_issues()
+    expected = [issue.id for issue in numbering]
+    data = _page(client, first, per_page=10).context['table'].data
+
+    slices = [data[start:start + 10] for start in (0, 10, 20)]
+
+    assert len(expected) == 30
+    assert [issue.id for part in slices for issue in part] == expected
+    assert [issue.id for issue in data] == expected
+    # B 9 is the 19th row: on the second slice, after the bond line
+    arrived = slices[1][8]
+    assert arrived.id == _issue(second, 'B9').id
+    assert arrived.numbering_bond == bond
+    assert not getattr(slices[1][7], 'numbering_bond', None)
+
+
+def test_title_column_follows_every_shown_issue(client, make_series):
+    """
+    The Title column is there when an issue of the numbering shows a
+    title, also when that issue is on a later page.
+    """
+    series = make_series('T', [str(n) for n in range(1, 31)])
+    series.has_issue_title = True
+    series.save()
+    last = _issue(series, '30')
+    last.title = 'The Last Title'
+    last.save()
+
+    def columns():
+        table = _page(client, series, per_page=10).context['table']
+        return [column.name for column in table.columns]
+
+    assert 'title' in columns()
+    series.has_issue_title = False
+    series.save()
+    assert 'title' not in columns()
+    series.has_issue_title = True
+    series.save()
+    last.title = ''
+    last.save()
+    assert 'title' not in columns()
+
+
+def _export_queries(client, series):
+    """Return the number of queries and the rows of the CSV export."""
+    url = reverse('series_numbering', kwargs={'series_id': series.id})
+    reset_queries()
+    with CaptureQueriesContext(connection) as context:
+        response = client.get(url, {'_export': 'csv'})
+    assert response.status_code == 200
+    rows = list(csv.reader(response.content.decode().splitlines()))
+    return len(context.captured_queries), rows
+
+
+def test_export_queries_do_not_grow_with_the_chain(client, make_series):
+    """
+    The export of a chain of 30 issues runs the queries of a chain of 2,
+    and gives every issue in order: no field is read one row at a time.
+    """
+    short = [make_series('S%d' % index, ['1']) for index in range(2)]
+    _bond(short[0], short[1], MINOR)
+    long = [make_series('L%d' % index, [str(n) for n in range(5)])
+            for index in range(6)]
+    for origin, target, bond_type in zip(
+      long, long[1:],
+      (MINOR, MAJOR, PUBLISHER, SUBNUMBERING, MERGE_NUMBERING)):
+        _bond(origin, target, bond_type)
+    client.force_login(User.objects.create_user('numbering_counter'))
+    # the first export also fills the caches of the site
+    _export_queries(client, short[0])
+
+    short_queries = _export_queries(client, short[0])[0]
+    long_queries, rows = _export_queries(client, long[0])
+
+    named, numbered = rows[0].index('Series'), rows[0].index('Issue')
+    assert [(row[named], row[numbered]) for row in rows[1:]] == [
+      (issue.series.full_name(), issue.number)
+      for issue in long[0].numbering_issues()]
+    assert len(rows) == 31
     assert long_queries == short_queries
