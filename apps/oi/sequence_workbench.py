@@ -363,9 +363,10 @@ def plain_change(story, values):
 
     save_sequences writes these rows together with save_plain_changes:
     they need none of the checks of save_sequence_change, which are for a
-    new type, page count or feature. A row whose unofficial title mark
-    changes goes to save_sequence_change, which saves the mark; values
-    without the mark keep the stored one.
+    new type, page count or feature. save_plain_changes does not write
+    the unofficial title mark, so values with a changed mark are not
+    plain. The workbench does not send the mark (sequence_changes puts
+    no mark in values), so every row keeps the stored mark.
     """
     return values['type'] == story.type_id and \
         values['pages'] == story.page_count and \
