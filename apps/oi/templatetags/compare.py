@@ -1,3 +1,5 @@
+import re
+
 from django import template
 from django.db.models import Sum
 from diff_match_patch import diff_match_patch
@@ -431,13 +433,126 @@ def _compare_string_genre(revision):
     return genres
 
 
+# a piece of a field with links, for _diff_by_pieces: a whole link, any
+# other tag, or the text between them
+LINKED_FIELD_PIECE = re.compile(r'(<a [^>]*>.*?</a>|<[^>]*>)', re.S)
+
+
+def _diff_by_pieces(old_text, new_text):
+    """
+    The diff of the old and the new text of a field with links (the
+    credits and the characters of a sequence), for diff_list: the marks
+    of a diff letter by letter of the whole texts, in a time that grows
+    with the items of the field and not with their square.
+
+    The texts are cut into pieces: a whole link, any other tag and the
+    text between them. The pieces that both texts have are aligned by
+    diff_main on one character for each piece, as the library aligns
+    lines (diff_linesToChars). Between two aligned pieces, a run with as
+    many pieces on each side is diffed piece by piece, letter by letter,
+    so that a renamed character is marked in its letters; another run is
+    deleted and added whole.
+    """
+    dmp = diff_match_patch()
+    old_pieces = [piece for piece in LINKED_FIELD_PIECE.split(old_text)
+                  if piece]
+    new_pieces = [piece for piece in LINKED_FIELD_PIECE.split(new_text)
+                  if piece]
+    shared = set(old_pieces).intersection(new_pieces)
+    codes = {}
+    for piece in old_pieces:
+        if piece in shared and piece not in codes:
+            codes[piece] = chr(len(codes) + 1)
+    old_places = [place for place, piece in enumerate(old_pieces)
+                  if piece in shared]
+    new_places = [place for place, piece in enumerate(new_pieces)
+                  if piece in shared]
+    aligned = []
+    old_seen = new_seen = 0
+    for op, run in dmp.diff_main(
+            ''.join(codes[old_pieces[place]] for place in old_places),
+            ''.join(codes[new_pieces[place]] for place in new_places),
+            False):
+        if op == dmp.DIFF_EQUAL:
+            aligned.extend(zip(old_places[old_seen:old_seen + len(run)],
+                               new_places[new_seen:new_seen + len(run)]))
+        if op != dmp.DIFF_INSERT:
+            old_seen += len(run)
+        if op != dmp.DIFF_DELETE:
+            new_seen += len(run)
+    aligned.append((len(old_pieces), len(new_pieces)))
+    diff = []
+    old_start = new_start = 0
+    for old_end, new_end in aligned:
+        old_run = old_pieces[old_start:old_end]
+        new_run = new_pieces[new_start:new_end]
+        if len(old_run) == len(new_run):
+            for old_piece, new_piece in zip(old_run, new_run):
+                diff.extend(dmp.diff_main(old_piece, new_piece, False))
+        else:
+            if old_run:
+                diff.append((dmp.DIFF_DELETE, ''.join(old_run)))
+            if new_run:
+                diff.append((dmp.DIFF_INSERT, ''.join(new_run)))
+        if old_end < len(old_pieces):
+            diff.append((dmp.DIFF_EQUAL, old_pieces[old_end]))
+        old_start, new_start = old_end + 1, new_end + 1
+    dmp.diff_cleanupMerge(diff)
+    dmp.diff_cleanupSemantic(diff)
+    return _keep_tags_whole(diff)
+
+
+# the start of each link of a field, up to the kind of the linked record
+LINK_START = '<a href="/'
+
+
+def _open_tag(text):
+    """
+    The end of text from its last '<' when it is a part of a link start
+    before the kind of the record ('<a ', '<a href="/'); else ''. The
+    split-link marking of diff_list cannot repair a diff boundary there.
+    """
+    start = text.rfind('<')
+    if start < 0 or not LINK_START.startswith(text[start:]):
+        return ''
+    return text[start:]
+
+
+def _keep_tags_whole(diff):
+    """
+    The diff of _diff_by_pieces with no boundary inside a link start
+    before the kind of the record, where diff_list cannot repair it.
+
+    A run of pieces deleted whole and a run added whole can start with
+    the same letters, and diff_cleanupMerge moves them into the equal
+    text before them, also when they are a part of two links of other
+    kinds, as '<a href="/' of a deleted group link and an added character
+    link. Such a part at the end of an equal text goes back to the start
+    of the deleted and of the added text after it (diff_cleanupMerge puts
+    a deleted text before an added one). A text only deleted or only
+    added is left as diff_main and the cleanups give it.
+    """
+    diff = list(diff)
+    for place in range(len(diff) - 2):
+        (op, text), (next_op, deleted), (last_op, added) = \
+            diff[place:place + 3]
+        tail = _open_tag(text) if op == diff_match_patch.DIFF_EQUAL else ''
+        if tail and next_op == diff_match_patch.DIFF_DELETE and \
+           last_op == diff_match_patch.DIFF_INSERT:
+            diff[place:place + 3] = [
+                (op, text[:-len(tail)]),
+                (next_op, tail + deleted), (last_op, tail + added)]
+    return [(op, text) for op, text in diff if text]
+
+
 @register.simple_tag
 def diff_list(prev_rev, revision, field):
     """
     Generates an array which describes the change in text fields.
 
     Uses the diff-match-patch library to compute differences between field
-    values of a previous revision and a current revision.
+    values of a previous revision and a current revision. The fields with
+    links are diffed by _diff_by_pieces, link by link.
 
     diff_match_patch() returns an instance of the DiffMatchPatch class from
     the diff-match-patch library. This class provides methods for computing
@@ -486,9 +601,8 @@ def diff_list(prev_rev, revision, field):
     """
     if field in ['script', 'pencils', 'inks', 'colors', 'letters', 'editing',
                  'characters']:
-        diff = diff_match_patch().diff_main(field_value(prev_rev, field),
-                                            field_value(revision, field))
-        diff_match_patch().diff_cleanupSemantic(diff)
+        diff = _diff_by_pieces(field_value(prev_rev, field),
+                               field_value(revision, field))
         new_diff = []
         splitted_link = False
         splitted_signature_link = False
