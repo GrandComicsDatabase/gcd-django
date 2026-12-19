@@ -2,6 +2,7 @@
 for any number of items, and writes the names of grade, locations and
 tags, not the ids of their rows or HTML links."""
 import csv
+import re
 from decimal import Decimal
 from io import StringIO
 from runpy import run_path
@@ -376,3 +377,64 @@ def test_grade_and_locations_not_used_are_not_read(client, collection):
               for model in (ConditionGrade, Location, PurchaseLocation)]
     assert not [q['sql'] for q in queries.captured_queries
                 if any(table in q['sql'] for table in tables)]
+
+
+def _columns_read(queries, table):
+    """The columns of the table that the captured queries name."""
+    return set(re.findall(r'`%s`\.`(\w+)`' % table,
+                          ' '.join(q['sql'] for q in queries)))
+
+
+def test_issues_and_series_read_only_the_columns_written(client,
+                                                         collection):
+    """The export reads from the issue and series rows only the columns
+    that the file writes: the issue column (number, title, volume, the
+    volume flags, variant name and variant link, the series flags
+    is_singleton and has_issue_title), series name, year and publisher,
+    isbn and barcode. Not the long texts of the rows (issue notes and
+    editing, series notes and tracking notes) or other columns: the speed
+    rule of the site, no column the file does not need (the triage of
+    the queries of the open PRs, S968)."""
+    _add_items(collection, 1, 3)
+    url = reverse('export_collection',
+                  kwargs={'collection_id': collection.id})
+    with CaptureQueriesContext(connection) as queries:
+        response = client.get(url)
+        b''.join(response.streaming_content)
+    captured = queries.captured_queries
+    assert _columns_read(captured, 'gcd_issue') <= {
+        'id', 'number', 'title', 'volume', 'volume_not_printed',
+        'display_volume_with_number', 'variant_name', 'variant_of_id',
+        'series_id', 'isbn', 'barcode'}
+    assert _columns_read(captured, 'gcd_series') <= {
+        'id', 'name', 'year_began', 'publisher_id', 'is_singleton',
+        'has_issue_title'}
+
+
+def test_issue_column_of_variants_volumes_and_dual_numbers(client,
+                                                           collection):
+    """The issue column is written as the export wrote it before: the
+    volume with the number when the flag is set (v2#52; in brackets when
+    the volume is not printed, as for numbers not printed in the wiki
+    page Issue_Numbers), dual indicia numbers as entered ('69 / 9'), the
+    variant name or '[unnamed variant]', the one publisher code. The
+    added issues cost no added query: a column left out of the issues
+    read would cost one query per item."""
+    _add_items(collection, 1, 1)
+    _, plain_count = _export(client, collection)
+    base = Issue.objects.filter(variant_of__isnull=True).first()
+    for fields in [
+      dict(number='52', volume='2', display_volume_with_number=True),
+      dict(number='53', volume='2', display_volume_with_number=True,
+           volume_not_printed=True),
+      dict(number='69 / 9'),
+      dict(number='70', variant_of=base, variant_name='Newsstand')]:
+        issue = Issue.objects.create(series=base.series,
+                                     sort_code=500, **fields)
+        CollectionItem.objects.create(issue=issue).collections.add(
+            collection)
+    rows, count = _export(client, collection)
+    written = sorted(dict(zip(rows[0], row))['issue'] for row in rows[1:])
+    assert written == ['1 [unnamed variant] (C-1)', '69 / 9',
+                       '70 [Newsstand]', '[v2]#53', 'v2#52']
+    assert count == plain_count, (plain_count, count)
