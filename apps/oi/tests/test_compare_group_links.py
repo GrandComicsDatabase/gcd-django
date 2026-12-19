@@ -23,11 +23,11 @@ def _group_name(name, language):
     group = Group.objects.create(name=name, disambiguation='',
                                  language=language, description='',
                                  notes='')
-    return GroupNameDetail.objects.create(name=name, is_official_name=True,
-                                          group=group)
+    return GroupNameDetail.objects.create(name=name, sort_name=name,
+                                          is_official_name=True, group=group)
 
 
-def _sequence(indexer, issue, group_name):
+def _sequence(indexer, issue, group_name, notes=''):
     """Return a sequence revision whose characters are only that group."""
     changeset = Changeset.objects.create(indexer=indexer, state=states.OPEN,
                                          change_type=CTYPES['issue'])
@@ -36,14 +36,14 @@ def _sequence(indexer, issue, group_name):
       type=StoryType.objects.get(name='comic story'), sequence_number=1)
     StoryGroupRevision.objects.create(
       changeset=changeset, story_revision=revision, group_name=group_name,
-      group=group_name.group)
+      group=group_name.group, notes=notes)
     return revision
 
 
-def _compare(indexer, issue, old_name, new_name):
+def _compare(indexer, issue, old_name, new_name, old_notes='', new_notes=''):
     """Return the old and new Characters cells of the compare page."""
-    old = _sequence(indexer, issue, old_name)
-    new = _sequence(indexer, issue, new_name)
+    old = _sequence(indexer, issue, old_name, old_notes)
+    new = _sequence(indexer, issue, new_name, new_notes)
     diff = diff_list(old, new, 'characters')
     return show_diff(diff, 'orig'), show_diff(diff, 'new')
 
@@ -80,3 +80,39 @@ def test_new_group_name_is_marked_as_added(any_indexer, any_added_issue,
     assert "Team</b></a>" in new_cell[link_text:]
     link_text = old_cell.index('/">') + len('/">')
     assert old_cell.find("<span class='deleted'>") >= link_text
+
+
+def test_text_after_a_whole_group_link_stays_marked(any_indexer,
+                                                    any_added_issue,
+                                                    any_language):
+    """Other group notes after the same group link get the usual marks."""
+    group_name = _group_name('Test Group', any_language)
+
+    old_cell, new_cell = _compare(any_indexer, any_added_issue, group_name,
+                                  group_name, 'first notes', 'other notes')
+
+    assert "<span class='deleted'>first</span>" in old_cell
+    assert "<span class='added'>other</span>" in new_cell
+    assert _addresses(new_cell) == [group_name.group.get_absolute_url()]
+
+
+def test_marks_stay_out_of_the_second_group_link(any_indexer,
+                                                 any_added_issue,
+                                                 any_language):
+    """Another second group keeps its link whole after a same first one."""
+    first = _group_name('Alpha Team', any_language)
+    old_second = _group_name('Test Group', any_language)
+    new_second = _group_name('Test Group', any_language)
+    old = _sequence(any_indexer, any_added_issue, first)
+    new = _sequence(any_indexer, any_added_issue, first)
+    for revision, group_name in ((old, old_second), (new, new_second)):
+        StoryGroupRevision.objects.create(
+          changeset=revision.changeset, story_revision=revision,
+          group_name=group_name, group=group_name.group)
+
+    diff = diff_list(old, new, 'characters')
+
+    assert _addresses(show_diff(diff, 'orig')) == [
+      first.group.get_absolute_url(), old_second.group.get_absolute_url()]
+    assert _addresses(show_diff(diff, 'new')) == [
+      first.group.get_absolute_url(), new_second.group.get_absolute_url()]

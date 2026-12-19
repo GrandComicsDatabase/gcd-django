@@ -462,7 +462,8 @@ def diff_list(prev_rev, revision, field):
             -3: text inside a split HTML link in a deleted segment
              3: text inside a split HTML link in an inserted segment
         Op codes 2, 3, -2, and -3 arise when a diff boundary falls inside
-        an <a href="..."> tag (e.g. for creator or character links), splitting
+        an <a href="..."> tag (creator, signature, character or group
+        links), splitting
         the HTML across multiple diff tuples. These extended codes allow the
         template to render the link HTML without escaping while still marking
         the visible link text as added or deleted.
@@ -519,6 +520,9 @@ def diff_list(prev_rev, revision, field):
                 splitted_signature_link = True
             elif (di[1].find('<a href="/character/') >= 0 and
                   di[1].find('/">', di[1].rfind('<a href="/character/')) < 0):
+                splitted_link = True
+            elif (di[1].find('<a href="/group/') >= 0 and
+                  di[1].find('/">', di[1].rfind('<a href="/group/')) < 0):
                 splitted_link = True
             new_diff.append((di[0], mark_safe(di[1])))
         return new_diff
