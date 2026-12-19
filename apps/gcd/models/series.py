@@ -673,22 +673,43 @@ class SeriesPublisherTable(SeriesTable):
 
 class TypedSeriesPublisherTable(SeriesPublisherTable):
     """
-    Batch the counts used when rendering a typed Series search page and
-    the series of a keyword, which shows them without the publisher.
+    Batch the counts used by a typed Series search page and the series of
+    a keyword, which shows them without the publisher. The rendered page
+    and the .csv and .json downloads count them in one query each.
     """
 
     class Meta(SeriesPublisherTable.Meta):
         pass
 
     def before_render(self, request):
+        """Seed the counts of the rows of the page, after sorting and
+        pagination."""
         super().before_render(request)
         if not hasattr(self, 'page'):
             return
-        # Use the actual table page after sorting and pagination. Export
-        # paths do not render the table and retain their original behavior.
         records = [row.record for row in self.paginated_rows]
         if not records:
             return
+        self._seed_counts(records)
+
+    def as_values(self, exclude_columns=None):
+        """
+        Seed the counts of all rows, then yield the rows of the table.
+        django-tables2 TableExport writes the .csv and .json downloads
+        with this method, over all rows and without before_render.
+        """
+        records = [row.record for row in self.rows]
+        if records:
+            self._seed_counts(records)
+        yield from super().as_values(exclude_columns)
+
+    def _seed_counts(self, records):
+        """
+        Seed scan_count, scan_needed_count and issue_indexed_count on the
+        records, used by the Covers and Issues columns, with one query per
+        count. Called by before_render for the rows of the page and by
+        as_values for all rows of a download.
+        """
         series_ids = [record.pk for record in records]
         cover_status_ids = {record.pk for record in records
                             if record.issue_count and record.is_comics_publication}
@@ -721,7 +742,7 @@ class TypedSeriesPublisherTable(SeriesPublisherTable):
             .values_list('series_id', 'total')
         )
 
-        # Seed the existing cached properties on these page instances only.
+        # Seed the existing cached properties on these instances only.
         for record in records:
             record.scan_count, marked = cover_counts.get(record.pk, (0, 0))
             if record.pk in cover_status_ids:

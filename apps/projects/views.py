@@ -1,6 +1,6 @@
 from django.core.cache import cache
 from django.db.models import Count, Sum
-from django.db.models import F
+from django.db.models import Exists, F, OuterRef
 from django.utils.html import format_html
 
 import django_tables2 as tables
@@ -86,7 +86,8 @@ class CountryColumn(tables.Column):
 class SeriesWithOtherCountryTable(TypedSeriesPublisherTable):
     """
     Series with their country next to the country of their publisher. The
-    base counts the indexed issues of the rows of a page in one query.
+    base counts the indexed issues of the rows of a page, and of all rows
+    of a download, in one query.
     """
     country = CountryColumn(verbose_name='Country',
                             order_by=('country__name', 'sort_name'))
@@ -111,16 +112,27 @@ def _series_with_other_country():
     No index serves this condition, so finding these series reads every
     series. Their ids stay in the cache for OTHER_COUNTRY_CACHE_SECONDS,
     and each call checks the condition again on those ids only: a series
-    corrected since then leaves the list at once, a series that has
-    become such a series joins it when the cache expires.
+    corrected or deleted since then leaves the list at once, a series
+    that has become such a series joins it when the cache expires.
+
+    The condition is a NOT EXISTS on the publishers: MySQL reads the ids
+    and countries of the publishers once and checks each series against
+    them, where a join looks up the publisher of each series. The read of
+    every series has no condition on deleted: with it, MySQL reads every
+    series through the index on deleted, which is slower than reading the
+    table in order; the read on the cached ids drops the deleted series.
+    On the catalog of 2026-12-01 (234,689 series) the read of every
+    series took 0.17 to 0.25 s, the join through the deleted index 0.83
+    to 0.88 s.
     """
-    series = Series.objects.filter(deleted=False)\
-                           .exclude(country=F('publisher__country'))
+    same_country = Publisher.objects.filter(pk=OuterRef('publisher_id'),
+                                            country=OuterRef('country_id'))
+    other_country = Series.objects.filter(~Exists(same_country))
     ids = cache.get(OTHER_COUNTRY_CACHE_KEY)
     if ids is None:
-        ids = list(series.order_by().values_list('id', flat=True))
+        ids = list(other_country.order_by().values_list('id', flat=True))
         cache.set(OTHER_COUNTRY_CACHE_KEY, ids, OTHER_COUNTRY_CACHE_SECONDS)
-    return series.filter(id__in=ids)
+    return other_country.filter(deleted=False, id__in=ids)
 
 
 def series_with_other_country(request):
