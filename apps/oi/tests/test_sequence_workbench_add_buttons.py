@@ -1,21 +1,24 @@
 # -*- coding: utf-8 -*-
 """The buttons that add sequences sit under the sequence table.
 
-On the issue change page the band with the buttons that add, copy and
-reorder sequences comes after the row of the totals, not above the
-table: "+ Quick Add Sequence" (an empty row on the page), "Add Sequence
-& Edit" (the full sequence form), then on the right Copy Sequences (or
-Copy Cover Sequence for a variant), Reorder Issue Sequences, Edit Issue
-& Sequence Reprint Links, Add Reprint and Migrate All Credits. Above
-the table stay only the heading and the compare links.
+On the issue change page the buttons are split by what they act on.
+Under the table, after the row of the totals, the band that adds rows:
+"+ Quick Add Sequence" (an empty row on the page), "Add Sequence &
+Edit" (the full sequence form), At Number, then on the right Copy
+Sequences (or Copy Cover Sequence for a variant). Above the table, in a
+band of its own right before it, the actions on the whole issue or on
+every sequence: Reorder Issue Sequences, Edit Issue & Sequence Reprint
+Links, Add Reprint and Migrate All Credits. No button is shown twice.
 
 Sources: the user's request, point 8 ("Sotto la tabella, in
-quest'ordine: + Quick Add Sequence ... Add Sequence & Edit ... Sulla
-stessa fascia, a destra: Copy Sequences, Reorder Issue Sequences, Edit
-Issue & Sequence Reprint Links, Add Reprint"); the design of the page:
-Migrate All Credits stays at the end of the same band ("Migrate All
-Credits resta in fondo alla stessa fascia"), the variant notice goes
-down with the band, and Copy sends the number.
+quest'ordine: + Quick Add Sequence ... Add Sequence & Edit"); the
+maintainer on the pull request (2026-12-19: "for above / below see main
+poll") and the web design decision that followed: the add loop stays
+under the table, where Quick Add puts the new row; the issue-wide
+actions go above the table, "near the top of the page" as the OI
+Tutorial of the wiki says for Reorder and the reprint links, and no
+button the page already has is added a second time. The variant notice
+goes down with the add band, and Copy sends the number.
 """
 
 from html.parser import HTMLParser
@@ -203,18 +206,28 @@ def _add_and_edit(tree, form):
         'Add Sequence & Edit control')
 
 
-def _band(tree, changeset, issue, edit=True):
-    """The buttons of the band in the order the sources give them.
+def _add_band(tree, changeset, issue, edit=True):
+    """The buttons that add rows, in the order the sources give them.
 
     edit=False gives the form of add_story in place of its Add Sequence
     & Edit control, for where the band is whatever the names.
-
-    Each is found by its address or its name, not by its text: "Add
-    Reprint" is also in the menu of every row; Migrate All Credits by
-    the action of its form, since the menu of a row with credits to
-    migrate holds the same address in data-migrate-url.
     """
     form = _add_story_form(tree, changeset, issue)
+    return [('+ Quick Add Sequence', _quick_add(tree)),
+            ('Add Sequence & Edit',
+             _add_and_edit(tree, form) if edit else form),
+            ('Copy Sequences', _only(tree.root.find_all(
+                lambda e: e.attrs.get('name') == 'copy'), 'Copy'))]
+
+
+def _issue_band(tree, changeset, issue):
+    """The issue-wide buttons, in the order the sources give them.
+
+    Each is found by its address, not by its text: "Add Reprint" is
+    also in the menu of every row; Migrate All Credits by the action of
+    its form, since the menu of a row with credits to migrate holds the
+    same address in data-migrate-url. _only fails if one is shown twice.
+    """
     links = [
         ('Reorder Issue Sequences', reverse('reorder_stories', kwargs={
             'issue_id': issue.source.id, 'changeset_id': changeset.id})),
@@ -225,11 +238,7 @@ def _band(tree, changeset, issue, edit=True):
     ]
     migrate = reverse('migrate_all_sequence_credits',
                       kwargs={'id': changeset.id})
-    band = [('+ Quick Add Sequence', _quick_add(tree)),
-            ('Add Sequence & Edit',
-             _add_and_edit(tree, form) if edit else form),
-            ('Copy Sequences', _only(tree.root.find_all(
-                lambda e: e.attrs.get('name') == 'copy'), 'Copy'))]
+    band = []
     for name, url in links:
         band.append((name, _only(tree.root.find_all(
             lambda e, url=url: e.tag == 'a'
@@ -240,6 +249,11 @@ def _band(tree, changeset, issue, edit=True):
     return band
 
 
+def _table(tree):
+    """The table of the sequences."""
+    return _only(tree.root.find_all(lambda e: e.tag == 'table'), 'table')
+
+
 def _totals(tree):
     """The element of the row of the totals that shows the total."""
     return _only(tree.root.find_all(lambda e: 'data-total' in e.attrs),
@@ -247,11 +261,11 @@ def _totals(tree):
 
 
 def test_band_comes_after_the_totals_and_before_the_import(workbench):
-    """Every button of the band is under the totals, above the import.
+    """Every button that adds rows is under the totals, above the import.
 
     Request, point 8: "Sotto la tabella"; the design of the page: the
-    band follows the totals bar and comes before the import part and the
-    Move to Series form.
+    add band follows the totals bar and comes before the import part and
+    the Move to Series form.
     """
     changeset, issue, user = workbench
     assert issue.can_add_reprints()
@@ -267,7 +281,7 @@ def test_band_comes_after_the_totals_and_before_the_import(workbench):
     assert imports, 'no import form'
     end = min([move_form.order] + [form.order for form in imports])
 
-    for name, element in _band(tree, changeset, issue, edit=False):
+    for name, element in _add_band(tree, changeset, issue, edit=False):
         assert element.order > total.order, \
             '%s is not under the totals' % name
         assert element.order < end, \
@@ -309,21 +323,51 @@ def test_add_buttons_have_their_new_names(workbench):
 
 
 def test_band_keeps_the_order_of_the_sources(workbench):
-    """Each button once, in the order of the request, Migrate last.
+    """Each button once, each band in the order of the sources.
 
     Request, point 8: Quick Add, Add Sequence & Edit, then on the right
-    Copy Sequences, Reorder Issue Sequences, Edit Issue & Sequence
-    Reprint Links, Add Reprint; the design of the page: Migrate All
-    Credits at the end of the same band.
+    Copy Sequences; the design of the page: above the table Reorder
+    Issue Sequences, Edit Issue & Sequence Reprint Links, Add Reprint,
+    Migrate All Credits last.
     """
     changeset, issue, user = workbench
     assert issue.can_add_reprints()
     tree = _Tree(_page(changeset, user))
-    band = _band(tree, changeset, issue)
 
-    places = [element.order for name, element in band]
-    assert places == sorted(places), \
-        'not in this order: %s' % ', '.join(name for name, _ in band)
+    for band in (_add_band(tree, changeset, issue),
+                 _issue_band(tree, changeset, issue)):
+        places = [element.order for name, element in band]
+        assert places == sorted(places), \
+            'not in this order: %s' % ', '.join(name for name, _ in band)
+
+
+def test_issue_wide_buttons_are_one_band_right_before_the_table(workbench):
+    """The four issue-wide buttons share one band just above the table.
+
+    The maintainer, 2026-12-19: "for above / below see main poll"; the
+    web design decision: Reorder Issue Sequences, Edit Issue & Sequence
+    Reprint Links, Add Reprint and Migrate All Credits go in a band
+    between the heading (and the compare links) and the table, each
+    shown once (_only); no copy is left under the table. The band is the
+    element that comes right before the one that holds the table.
+    """
+    changeset, issue, user = workbench
+    assert issue.can_add_reprints()
+    tree = _Tree(_page(changeset, user))
+    table = _table(tree)
+    band = _issue_band(tree, changeset, issue)
+    holder = table.parent
+    siblings = [child for child in holder.parent.children
+                if isinstance(child, _Element)]
+    place = siblings.index(holder)
+    assert place > 0, 'nothing comes before the table'
+    before = siblings[place - 1]
+
+    for name, element in band:
+        assert element.order < table.order, \
+            '%s is not above the table' % name
+        assert before.contains(element), \
+            '%s is not in the band right before the table' % name
 
 
 def test_copy_sends_the_number_of_the_add_story_form(workbench):
