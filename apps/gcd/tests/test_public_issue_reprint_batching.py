@@ -6,12 +6,16 @@ from unittest.mock import patch
 
 import pytest
 from django.contrib.auth import get_user_model
+from django.contrib.auth.models import AnonymousUser
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
-from apps.gcd.models import Issue, Publisher, Reprint, Series, Story, StoryType
+from apps.gcd.models import (
+    CodeNumberType, Issue, Publisher, PublisherCodeNumber, Reprint, Series,
+    Story, StoryType)
 from apps.gcd.models.story import STORY_TYPES
+from apps.gcd.views import details
 from apps.indexer.models import Indexer
 from apps.stddata.models import Country, Language
 
@@ -169,3 +173,178 @@ def test_public_reprint_batch_preserves_full_issue_html(
     else:
         assert b'Base cover reprint note' in optimized
         assert b'Variant cover reprint note' not in optimized
+
+
+def _code_reads(queries):
+    table = PublisherCodeNumber._meta.db_table
+    return sum(table in query['sql'] for query in queries)
+
+
+@pytest.fixture
+def reprint_chains(catalog):
+    """Return a factory of reprint chains around a displayed sequence.
+
+    Each call links one displayed sequence both ways, three levels deep.
+    "From": two sequences of one Issue (the page order ties on them) are
+    reprinted in the displayed sequence; the first is a reprint of an
+    older cover, itself a reprint of an even older cover and of a whole
+    Issue of another series; the second is a reprint of a deleted
+    sequence.  "In": the displayed sequence is reprinted in a later
+    sequence, which is reprinted in three covers of the same series:
+    the first is reprinted again, the other two are shown together with
+    only the number of the second one.  Every linked Issue has one
+    active type-1 publisher code (one Issue also a deleted one), which
+    the page shows after the number of a cover or of a whole Issue.
+    """
+    make_issue, story = catalog
+    code_type = CodeNumberType.objects.get_or_create(
+        id=1, defaults={'name': 'Public reprint test code'})[0]
+
+    def coded_issue(key_date, label, series=None):
+        """Make an Issue with one active type-1 publisher code."""
+        if series is None:
+            issue = make_issue(key_date, publication_date=key_date[:4])
+        else:
+            issue = Issue.objects.create(
+                series=series, number='1', sort_code=1, key_date=key_date,
+                publication_date=key_date[:4])
+        PublisherCodeNumber.objects.create(
+            issue=issue, number_type=code_type, number=f'C-{label}')
+        return issue
+
+    def cover(key_date, label):
+        """Make a cover sequence in a new Issue with a code."""
+        return story(coded_issue(key_date, label), label, kind='cover',
+                     sequence=0)
+
+    def link(displayed, label):
+        """Link the displayed sequence; return the notes the page shows."""
+        tied = coded_issue('1941-01-00', f'{label} tied')
+        first = story(tied, f'{label} first')
+        second = story(tied, f'{label} second')
+        older = cover('1935-01-00', f'{label} older')
+        PublisherCodeNumber.objects.create(
+            issue=older.issue, number_type=code_type, number=f'D-{label}',
+            deleted=True)
+        oldest = cover('1930-01-00', f'{label} oldest')
+        name = f'{label} whole series'
+        whole = coded_issue('1931-01-00', f'{label} whole', Series.objects
+                            .create(name=name, sort_name=name,
+                                    publisher=tied.series.publisher,
+                                    country=tied.series.country,
+                                    language=tied.series.language,
+                                    year_began=1940,
+                                    is_comics_publication=True))
+        gone = story(coded_issue('1936-01-00', f'{label} gone'),
+                     f'{label} gone', deleted=True)
+        later = story(coded_issue('1960-01-00', f'{label} later'),
+                      f'{label} later')
+        latest = cover('1970-01-00', f'{label} latest')
+        also = cover('1971-01-00', f'{label} also')
+        again = cover('1972-01-00', f'{label} again')
+        last = story(coded_issue('1980-01-00', f'{label} last'),
+                     f'{label} last')
+        notes = []
+        for origin, target in (
+            (first, displayed), (second, displayed), (older, first),
+            (oldest, older), (gone, second), (displayed, later),
+            (later, latest), (later, also), (later, again), (latest, last),
+        ):
+            note = f'{label}: {origin.title} to {target.title}'
+            Reprint.objects.create(origin=origin, target=target, notes=note)
+            notes.append(note.encode())
+        note = f'{label}: whole Issue to {older.title}'
+        Reprint.objects.create(origin_issue=whole, target=older, notes=note)
+        notes.append(note.encode())
+        return notes
+
+    return link
+
+
+def test_reprint_chains_add_no_queries_per_reprinted_sequence(
+        client, catalog, reprint_chains):
+    """The queries of an Issue page stay the same for more reprints.
+
+    The page shows four sequences.  First two of them have reprint
+    chains, then all four: the page must read the reprints, the
+    reprints of the sequences they link to, level by level, and the
+    publisher codes for all sequences together, so the second page
+    needs no more queries than the first, and both show the same HTML
+    as the reprints read one sequence and one level at a time.
+    """
+    make_issue, story = catalog
+    issue = make_issue('1950-01-00')
+    shown = [story(issue, f'Reprinted sequence {index}')
+             for index in range(1, 5)]
+    notes = []
+    for index, sequence in enumerate(shown[:2], start=1):
+        notes += reprint_chains(sequence, f'Link {index}')
+    two, two_queries = _published(client, issue)
+    assert two == _without_batching(client, issue)[0]
+    for index, sequence in enumerate(shown[2:], start=3):
+        notes += reprint_chains(sequence, f'Link {index}')
+    four, four_queries = _published(client, issue)
+
+    assert four == _without_batching(client, issue)[0]
+    for note in notes:
+        assert note in four
+    assert b'(C-Link 4 oldest)' in four
+    assert b'(C-Link 4 whole)' in four
+    assert b'D-Link' not in four
+    assert len(four_queries) == len(two_queries)
+
+
+def test_reprint_cycle_is_read_once(client, catalog):
+    """A sequence reprinted from and in the same sequence ends the page.
+
+    The page shows the same HTML as the reprints read one level at a
+    time, and reads the reprint table no more often than for a sequence
+    whose two links lead nowhere further.
+    """
+    make_issue, story = catalog
+    issue = make_issue('1950-01-00')
+    shown = story(issue, 'Sequence in a cycle')
+    other = story(make_issue('1940-01-00'), 'Other side of the cycle')
+    Reprint.objects.create(origin=other, target=shown, notes='Cycle in')
+    Reprint.objects.create(origin=shown, target=other, notes='Cycle out')
+    cycle, cycle_queries = _published(client, issue)
+    assert cycle == _without_batching(client, issue)[0]
+    assert b'Cycle in' in cycle
+    assert b'Cycle out' in cycle
+
+    plain_issue = make_issue('1951-01-00')
+    plain = story(plain_issue, 'Sequence without a cycle')
+    Reprint.objects.create(
+        origin=story(make_issue('1941-01-00'), 'Plain source'), target=plain)
+    Reprint.objects.create(
+        origin=plain, target=story(make_issue('1961-01-00'), 'Plain target'))
+    _, plain_queries = _published(client, plain_issue)
+    assert _reprint_reads(cycle_queries) <= _reprint_reads(plain_queries)
+
+
+def test_reprint_publisher_codes_are_read_with_the_reprints(
+        client, catalog, reprint_chains):
+    """The codes of all Issues of the reprint lines come in one read."""
+    make_issue, story = catalog
+    issue = make_issue('1950-01-00')
+    shown = [story(issue, f'Coded sequence {index}') for index in (1, 2)]
+    _, bare_queries = _published(client, issue)
+    for index, sequence in enumerate(shown, start=1):
+        reprint_chains(sequence, f'Code {index}')
+    linked, linked_queries = _published(client, issue)
+
+    assert b'(C-Code 2 whole)' in linked
+    assert _code_reads(linked_queries) <= _code_reads(bare_queries) + 1
+
+
+def test_issue_preview_does_not_load_public_reprints(rf, catalog):
+    """An OI preview keeps its own reads: the public loader is not used."""
+    make_issue, story = catalog
+    issue = make_issue('1950-01-00')
+    story(issue, 'Previewed sequence')
+    request = rf.get('/')
+    request.user = AnonymousUser()
+    with patch.object(details, '_load_public_story_reprints') as loader:
+        response = details.show_issue(request, issue, preview=True)
+    assert response.status_code == 200
+    loader.assert_not_called()
