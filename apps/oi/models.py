@@ -723,7 +723,7 @@ class Changeset(models.Model):
             new_state = states.REVIEWING
         return new_state
 
-    def submit(self, notes='', delete=False):
+    def submit(self, notes='', delete=False, *, imps_calculated=False):
         """
         Submit changes for approval.
         If this is the first such submission or if the prior approver released
@@ -745,9 +745,10 @@ class Changeset(models.Model):
                              new_state=new_state)
         self.state = new_state
 
-        # Since a submission is what puts the changeset in a non-editable
-        # state, calculate the imps now.
-        self.calculate_imps()
+        # The empty-change check may have just calculated the points on
+        # this locked changeset. A fresh total of zero is valid too.
+        if not imps_calculated:
+            self.calculate_imps()
         self.save()
 
     def retract(self, notes=''):

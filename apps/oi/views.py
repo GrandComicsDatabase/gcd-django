@@ -802,8 +802,9 @@ def submit(request, id):
           request, invalid_revisions, instruction)
 
     comment_text = request.POST['comments'].strip()
-    if comment_text == '' and changeset.approver is None and \
-       changeset.comments.count() == 1:
+    check_empty = (not comment_text and changeset.approver is None and
+                   changeset.comments.count() == 1)
+    if check_empty:
         changeset.calculate_imps()
         if changeset.imps == 0 and not \
            changeset.characterorderrevisions.exists() and not \
@@ -819,7 +820,7 @@ def submit(request, id):
                                                           edit_url))
                })
 
-    changeset.submit(notes=comment_text)
+    changeset.submit(notes=comment_text, imps_calculated=check_empty)
     if changeset.approver is not None:
         if comment_text:
             comment = 'The submission includes the comment:\n"%s"' % \
