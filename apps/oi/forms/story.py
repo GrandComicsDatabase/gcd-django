@@ -665,6 +665,16 @@ def validate_sequence_page_count(cd):
              'is not filled in.'])
 
 
+def validate_unofficial_title(cd):
+    """Unofficial title rule shared by the full editor and the inline
+    editor: only a title that is filled in can be marked unofficial
+    (``title_inferred``, shown in square brackets on the issue page).
+    """
+    if cd['title_inferred'] and cd['title'] == "":
+        raise forms.ValidationError(
+            ['Empty titles cannot be unofficial.'])
+
+
 def validate_sequence_type_fields(cd):
     """Feature, logo, genre and story-arc rules of the sequence type."""
     if (cd['feature'] or cd['feature_name'] or cd['feature_logo']) and \
@@ -1312,9 +1322,7 @@ class StoryRevisionForm(KeywordBaseForm):
         else:
             cd['genre'] = ''
 
-        if cd['title_inferred'] and cd['title'] == "":
-            raise forms.ValidationError(
-                ['Empty titles cannot be unofficial.'])
+        validate_unofficial_title(cd)
 
         if cd['title'].startswith('[') and cd['title'].endswith(']'):
             raise forms.ValidationError(
