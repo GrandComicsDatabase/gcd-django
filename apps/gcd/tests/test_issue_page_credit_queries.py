@@ -254,6 +254,29 @@ def test_house_credit_skips_a_deleted_name_of_the_creator(client, sequence):
     assert 'Artist Alias house 0' not in html
 
 
+@pytest.mark.parametrize('match', ['ARTIST ALIAS HOUSE 0',
+                                   'Artist Al\xedas house 0'])
+def test_house_credit_matches_a_name_without_case_or_accents(
+        client, sequence, match):
+    """
+    A credit under a house name shows the name of the creator behind the
+    house name that matches the house name when the two differ only in
+    case or accents, as the database query of display_credit matched it
+    with the case and accent insensitive collation of the name column
+    (utf8mb4_0900_ai_ci in the GCD data dump).
+    """
+    _add_credits(sequence, 'house', 0, 1)
+    owner = Creator.objects.get(gcd_official_name='Name Owner house 0')
+    matching = CreatorNameDetail.objects.create(
+        name=match, creator=owner, is_official_name=False,
+        type=sequence['name_type'], in_script=sequence['latin'])
+
+    html = _get(client, sequence)[0]
+
+    assert '(under house name <a href="%s">%s</a>)' \
+        % (matching.get_absolute_url(), match) in html
+
+
 def test_credit_in_other_script_shows_both_names(client, sequence):
     """
     An uncredited credit under a name in another script than the official
