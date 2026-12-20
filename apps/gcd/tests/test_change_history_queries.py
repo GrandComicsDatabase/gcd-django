@@ -7,6 +7,7 @@ with the number of changes it lists.
 """
 
 import re
+from datetime import timedelta
 
 import pytest
 from django.contrib.auth import get_user_model
@@ -1469,4 +1470,72 @@ def test_cover_tables_do_not_grow_with_the_covers(client, history):
     content, five = _page(client, url)
     assert [len(rows) for rows in expected] == [2, 3, 3, 4, 5]
     assert _cover_tables(content) == expected
+    assert five == one
+
+
+def _cover_page_of_a_member(client, history):
+    """
+    Log a member in, who sees the cover scan tables, and return the
+    address of the change history page of the issue of history.
+    """
+    issue, _, indexer, _ = history
+    member = _user('history_member', 'Member', indexer.indexer.country)
+    member.user_permissions.add(Permission.objects.get(
+      codename='can_vote', content_type__app_label='indexer'))
+    client.force_login(member)
+    return _history_url('issue', issue)
+
+
+def _cover_change(history, cover):
+    """Add an approved change of the cover and return its compare address."""
+    issue, _, indexer, approver = history
+    change = Changeset.objects.create(
+      indexer=indexer, approver=approver, state=states.APPROVED,
+      change_type=CTYPES['cover'])
+    CoverRevision.objects.create(changeset=change, cover=cover,
+                                 issue=issue, committed=True)
+    return change, reverse('compare', kwargs={'id': change.id})
+
+
+def test_cover_changes_of_one_time_come_newest_first(client, history):
+    """
+    Changes of a cover approved in the same second, as a bulk approval
+    leaves them, come in its table in one order, the newest change first:
+    the order of a list is unique, order_by(..., 'id') (the maintainer on
+    #873; the S987 review, F1). A newer change with an older date still
+    comes after them.
+    """
+    url = _cover_page_of_a_member(client, history)
+    cover = Cover.objects.create(issue=history[0])
+    tied = [_cover_change(history, cover) for _ in range(4)]
+    older, older_url = _cover_change(history, cover)
+    when = tied[0][0].modified
+    Changeset.objects.filter(id__in=[change.id for change, _ in tied]) \
+                     .update(modified=when)
+    Changeset.objects.filter(id=older.id) \
+                     .update(modified=when - timedelta(days=1))
+    content, _ = _page(client, url)
+    assert _cover_tables(content) == [
+      [address for _, address in reversed(tied)] + [older_url]]
+
+
+def test_covers_with_no_change_add_no_queries(client, history):
+    """
+    A cover scan with no approved change shows an empty table, and its
+    changes are read with those of the other covers: the page takes the
+    same queries with 1 or 5 such covers, as the queries of a request are
+    few and constant in the items (the speed rule of the site; the S987
+    review, F2).
+    """
+    url = _cover_page_of_a_member(client, history)
+    cover = Cover.objects.create(issue=history[0])
+    changes = [_cover_change(history, cover)[1] for _ in range(2)]
+    Cover.objects.create(issue=history[0])
+    _page(client, url)
+    content, one = _page(client, url)
+    assert _cover_tables(content) == [changes[::-1], []]
+    for _ in range(4):
+        Cover.objects.create(issue=history[0])
+    content, five = _page(client, url)
+    assert _cover_tables(content) == [changes[::-1]] + [[]] * 5
     assert five == one
