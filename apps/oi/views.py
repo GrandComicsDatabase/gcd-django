@@ -20,7 +20,7 @@ from django.core.cache import cache
 from django.core.exceptions import ObjectDoesNotExist
 from django.shortcuts import get_object_or_404, render, redirect
 from django.db import transaction, IntegrityError
-from django.db.models import Min, Max, Count, F, Q
+from django.db.models import Min, Max, Count, F, Prefetch, Q
 from django.db.models.fields import Field
 from django.utils.html import (mark_safe, conditional_escape as esc,
                                format_html, format_html_join)
@@ -359,7 +359,14 @@ def validate_changeset_revisions(changeset, request):
     """Return invalid changed issue/story revisions and their errors."""
     invalid = []
     revisions = list(changeset.issuerevisions.filter(deleted=False))
-    revisions.extend(changeset.storyrevisions.filter(deleted=False))
+    # Fetch each issue once rather than joining it to every sequence.
+    issues = Issue.objects.select_related('series__language')
+    # Comparison and both forms read the same saved Story links.
+    revisions.extend(changeset.storyrevisions.filter(deleted=False)
+                     .prefetch_related(
+                       Prefetch('issue', queryset=issues),
+                       *StoryRevision.credit_prefetches(),
+                       *StoryRevision.many_to_many_prefetches()))
     page_count_sum = 0
     page_count_uncertain = False
     page_count_changed = False
@@ -768,7 +775,7 @@ def _has_changed_revision(changeset):
     Whether a revision changes data, also if the change gives no IMPs,
     e.g. a new order of the sequences.
     """
-    for revision in changeset.revisions:
+    for revision in changeset.revisions_for_comparison():
         revision.compare_changes()
         if revision.is_changed:
             return True
@@ -802,8 +809,9 @@ def submit(request, id):
           request, invalid_revisions, instruction)
 
     comment_text = request.POST['comments'].strip()
-    if comment_text == '' and changeset.approver is None and \
-       changeset.comments.count() == 1:
+    check_empty = (not comment_text and changeset.approver is None and
+                   changeset.comments.count() == 1)
+    if check_empty:
         changeset.calculate_imps()
         if changeset.imps == 0 and not \
            changeset.characterorderrevisions.exists() and not \
@@ -819,7 +827,7 @@ def submit(request, id):
                                                           edit_url))
                })
 
-    changeset.submit(notes=comment_text)
+    changeset.submit(notes=comment_text, imps_calculated=check_empty)
     if changeset.approver is not None:
         if comment_text:
             comment = 'The submission includes the comment:\n"%s"' % \
@@ -862,7 +870,7 @@ thanks,
     # we can skip the reviewing and commit.
     if changeset.imps == 0 and changeset.characterorderrevisions.exists():
         is_changed = False
-        for c in changeset.revisions:
+        for c in changeset.revisions_for_comparison():
             c.compare_changes()
             if c.is_changed and type(c) is not CharacterOrderRevision:
                 is_changed = True
@@ -2125,18 +2133,25 @@ def edit_issues_in_bulk(request):
     if editing_credits and 'editing' not in remove_fields and 'no_editing' \
        not in remove_fields:
         reference_issue = items[0]
-        editing_credits = reference_issue.credits.filter(deleted=False)
+        # the rows of the page, in the order the credits are taken below
+        editing_credits = reference_issue.credits.filter(
+          deleted=False).order_by(*data_fields, 'creator_id')
         issue_count = 1
         for issue in items[1:]:
             if issue.credits.filter(deleted=False).count() == editing_credits\
                                                               .count():
                 count = 0
+                # a credit of the first issue matches one credit only
+                matched = []
                 for credit in issue.credits.filter(deleted=False):
                     query = Q(**{'%s' % ('creator_id'): getattr(credit,
                                                                 'creator_id')})
                     for field in data_fields:
                         query &= Q(**{'%s' % (field): getattr(credit, field)})
-                    if editing_credits.filter(query).exists():
+                    match = editing_credits.filter(query).exclude(
+                      id__in=matched).first()
+                    if match:
+                        matched.append(match.id)
                         count += 1
                     else:
                         break
@@ -2219,8 +2234,11 @@ def edit_issues_in_bulk(request):
     if credits_formset:
         cd_credits = []
         for form in credits_formset:
-            # a removed credit is left out, so it gets deleted below
-            if form.is_valid() and not form.cleaned_data.get('DELETE'):
+            # a removed row takes its credit also when the form rejects
+            # its other fields: it needs only its creator. A row left
+            # untouched is valid without a creator and takes no credit.
+            if (form.is_valid() or form.cleaned_data.get('DELETE')) and \
+               form.cleaned_data.get('creator'):
                 cd_credits.append(form.cleaned_data)
     for issue in items:
         revision_lock = _lock_current(issue, changeset)
@@ -2238,14 +2256,21 @@ def edit_issues_in_bulk(request):
             revision.save()
 
             if credits_formset:
-                existing_credits = issue.credits.filter(deleted=False)
+                # each row, kept or removed, takes a credit of its creator
+                # that no earlier row took, in the order of the rows
+                existing_credits = issue.credits.filter(
+                  deleted=False).order_by(*data_fields)
+                taken = []
                 for cd_credit in cd_credits:
-                    if existing_credits.filter(
-                       creator__creator__id=cd_credit['creator'].creator_id)\
-                       .exists():
-                        credit = existing_credits.filter(
-                          creator__creator__id=cd_credit['creator'].creator_id
-                          ).first()
+                    credit = existing_credits.filter(
+                      creator__creator__id=cd_credit['creator'].creator_id
+                      ).exclude(id__in=taken).first()
+                    if credit:
+                        taken.append(credit.id)
+                    if cd_credit.get('DELETE'):
+                        # a removed credit stays unlocked: deleted below
+                        continue
+                    if credit:
                         revision_lock = _get_revision_lock(credit, changeset)
                         if not revision_lock:
                             raise ValueError('could not lock credit')
@@ -3243,6 +3268,8 @@ def _build_issue(form, revision_sort_code, number,
       page_count_uncertain=cd['page_count_uncertain'],
       editing=cd['editing'],
       no_editing=cd['no_editing'],
+      indicia_printer_not_printed=cd['indicia_printer_not_printed'],
+      indicia_printer_sourced_by=cd['indicia_printer_sourced_by'],
       no_isbn=cd['no_isbn'],
       no_barcode=cd['no_barcode'],
       rating=cd['rating'],
@@ -3779,7 +3806,7 @@ def add_group_member(request, group_id):
                        'group_membership',
                        initial=initial,
                        object_url=object_url,
-                       object_name='a Member to a Group',
+                       object_name='Group Member',
                        cancel=cancel)
 
 
@@ -4751,7 +4778,6 @@ def edit_reprint(request, id, which_side=None):
                                kwargs={'reprint_revision_id': id,
                                        'story_id': story.id,
                                        'issue_id': issue.id}))
-        raise ValueError
     elif which_side.startswith('edit_note'):
         if which_side == 'edit_note_origin':
             which_side = 'target'
@@ -6917,7 +6943,9 @@ def show_queue(request, queue_name):
           section('Indicia Printers', 'indicia_printer',
                   country_path='indiciaprinterrevisions__country__id'),
           section('Series', 'series', country_path='seriesrevisions__country__id',
-                  prefetch=('seriesrevisions__series',)),
+                  prefetch=('seriesrevisions__series',
+                            'seriesrevisions__previous_revision',
+                            'seriesrevisions__publication_type')),
           section('Features', 'feature'),
           section('Feature Logos', 'feature_logo'),
           section('Story Arcs', 'story_arc'),
