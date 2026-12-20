@@ -18,15 +18,19 @@ from django.test import RequestFactory
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
-from apps.gcd.models import (Creator, CreatorNameDetail, CreditType,
-                             Feature, FeatureNameDetail, FeatureType,
-                             GroupMembership, GroupMembershipType)
+from apps.gcd.models import (Creator, CreatorNameDetail, CreatorSignature,
+                             CreditType, Feature, FeatureNameDetail,
+                             FeatureType, GroupMembership,
+                             GroupMembershipType, StoryType)
 from apps.gcd.models.story import CREDIT_TYPES
 from apps.oi import states
-from apps.oi.models import Changeset, StoryCreditRevision, StoryRevision
+from apps.oi.models import (Changeset, CharacterOrderRevision,
+                            CharacterThroughOrderRevision,
+                            StoryCreditRevision, StoryRevision)
 from apps.oi.tests.test_sequence_character_queries import (
   Cast, _add, _another_issue, _reserve)
-from apps.oi.views import validate_revision_for_transition
+from apps.oi.views import (validate_changeset_revisions,
+                           validate_revision_for_transition)
 from apps.stddata.models import Date, Script
 
 # the tables that comparing a sequence reads besides its credits: the
@@ -41,6 +45,19 @@ COMPARED_TABLES = re.compile(
   r'|gcd_feature\w*|gcd_story_arc|oi_biblio_entry_revision'
   r'|gcd_biblio_entry|gcd_story_type)$')
 FROM = re.compile(r'\bFROM `(\w+)`')
+# the tables that the forms of a changed sequence read besides the checks
+# of their values: the credits, characters and groups of the sequence, the
+# groups of each character, the character orders and the characters in
+# them, the relations of the characters and the story types
+FORM_TABLES = re.compile(
+  r'^(oi_story_credit_revision|oi_story_character_revision\w*'
+  r'|oi_story_group_revision|oi_character_order_revision\w*'
+  r'|gcd_character_relation|gcd_story_type)$')
+TABLES = re.compile(r'\b(?:FROM|JOIN) `(\w+)`')
+# a check of a value reads the one row of that value by its id: a field
+# takes it with get (LIMIT 21), the model checks a foreign key with
+# exists (LIMIT 1)
+BY_ID = r'`%s`\.`id` = \d+\)? LIMIT (?:1|21)$'
 # the hero and the team are shown with their language and disambiguation
 MEMBER_ERROR = re.compile(rb'Some Hero[^<]* is not member of the group '
                           rb'Some Team')
@@ -276,3 +293,138 @@ def test_unchanged_legacy_sequence_does_not_block(client, editor, cast,
     assert not MEMBER_ERROR.search(response.content)
     assert response.status_code == 302
     assert changeset.state == states.PENDING
+
+
+def _form_reads(queries):
+    """
+    The statements on FORM_TABLES, by the first of them that each one
+    reads, without the checks of the values, which read one row by its id.
+    """
+    reads = {}
+    for query in queries.captured_queries:
+        sql = query['sql']
+        tables = [table for table in TABLES.findall(sql)
+                  if FORM_TABLES.match(table)]
+        if tables and not re.search(BY_ID % tables[0], sql):
+            reads[tables[0]] = reads.get(tables[0], 0) + 1
+    return reads
+
+
+def _signed_and_ordered(changeset, cast):
+    """
+    Sign the pencils of each sequence of changeset with a signature of the
+    artist, and order the first member before the hero by importance in
+    the second sequence; the first one keeps its order by appearance.
+    """
+    signature = CreatorSignature.objects.create(
+      name='Some Artist', creator=cast.artist.creator, notes='')
+    pencils = StoryCreditRevision.objects.filter(
+      changeset=changeset, credit_type_id=CREDIT_TYPES['pencils'])
+    pencils.update(is_signed=True, signature=signature)
+    second = _sequence(changeset, 1)
+    order = CharacterOrderRevision.objects.create(
+      changeset=changeset, story_revision=second, type=cast.by_importance)
+    for code, name in enumerate((cast.first, cast.hero)):
+        CharacterThroughOrderRevision.objects.create(
+          order=order, order_code=code,
+          story_character=second.story_character_revisions.get(
+            character=name))
+
+
+def _check(changeset, editor):
+    """The sequence numbers and messages of the invalid revisions."""
+    request = RequestFactory().post('/')
+    request.user = editor
+    return [(revision.sequence_number, messages) for revision, messages
+            in validate_changeset_revisions(changeset, request)]
+
+
+@pytest.mark.django_db
+def test_form_check_reads_do_not_grow(client, editor, cast,
+                                      any_added_issue):
+    """
+    Three more changed sequences cost the check of their forms no more
+    statements on the rows of their credits, characters, groups and
+    character orders, on the relations of the characters and on the story
+    types: the forms take the rows that the submit read for all the
+    sequences together. Only the checks of the values, each one row read
+    by its id, grow with the sequences. The IMPs are those that the
+    revisions read one by one give.
+    """
+    reads = []
+    for issue, n in ((any_added_issue, 2),
+                     (_another_issue(editor, any_added_issue), 5)):
+        changeset = _approved(client, editor, issue, n, cast)
+        _signed_and_ordered(changeset, cast)
+        for number in range(n):
+            _change_title(changeset, number)
+        expected = 0
+        for revision in Changeset.objects.get(id=changeset.id).revisions:
+            revision.compare_changes()
+            expected += revision.calculate_imps()
+
+        response, queries = _submit(client, editor, changeset)
+        assert response.status_code == 302
+        assert changeset.state == states.PENDING
+        assert changeset.imps == expected > 0
+        reads.append(_form_reads(queries))
+    assert reads[0] == reads[1]
+
+
+@pytest.mark.django_db
+def test_form_check_messages(client, editor, cast, any_added_issue):
+    """
+    The forms check the rows that the submit read as they check the rows
+    of a sequence alone: a credited name equal to the name of the creator
+    and a hero in a team he is not a member of give their messages on
+    their sequences; the unchanged sequence is not checked.
+    """
+    changeset = _approved(client, editor, any_added_issue, 3, cast)
+    _signed_and_ordered(changeset, cast)
+    _sequence(changeset, 0).story_credit_revisions.filter(
+      credit_type_id=CREDIT_TYPES['pencils']).update(
+      is_credited=True, credited_as='Some Artist')
+    _sequence(changeset, 1).story_character_revisions.get(
+      character=cast.hero).group_name.set([cast.team])
+
+    assert _check(changeset, editor) == [
+      (1, ['Some Hero [golden age] (Test Language) is not member of the '
+           'group Some Team (Test Language)']),
+      (0, ['Name entered as "credited as" is identical to the creator '
+           'name.'])]
+
+
+@pytest.mark.django_db
+def test_saved_filler_passes_the_check(client, editor, cast,
+                                       any_added_issue):
+    """
+    A sequence saved as a filler, a type that a new sequence of a comics
+    publication cannot take, keeps it: the check of its form allows the
+    type the sequence has.
+    """
+    changeset = _approved(client, editor, any_added_issue, 2, cast)
+    StoryRevision.objects.filter(id=_sequence(changeset, 1).id).update(
+      type=StoryType.objects.get(name='filler'))
+
+    assert _check(changeset, editor) == []
+
+
+@pytest.mark.django_db
+def test_order_notice_on_the_edit_page(client, editor, cast,
+                                       any_added_issue):
+    """
+    The edit page of a sequence with an order of its characters, by
+    appearance or by importance, says that orders exist; the page of a
+    sequence without one does not.
+    """
+    changeset = _approved(client, editor, any_added_issue, 3, cast)
+    _signed_and_ordered(changeset, cast)
+    client.force_login(editor)
+    notices = []
+    for number in range(3):
+        response = client.get(reverse(
+          'edit_revision', kwargs={'model_name': 'story',
+                                   'id': _sequence(changeset, number).id}))
+        assert response.status_code == 200
+        notices.append(b'Character orders exist.' in response.content)
+    assert notices == [True, True, False]
