@@ -428,3 +428,26 @@ def test_order_notice_on_the_edit_page(client, editor, cast,
         assert response.status_code == 200
         notices.append(b'Character orders exist.' in response.content)
     assert notices == [True, True, False]
+
+
+@pytest.mark.django_db
+def test_civilian_after_alias_on_the_edit_page(client, editor, cast,
+                                               any_added_issue):
+    """
+    The edit page of a sequence lists the civilian identity of the hero
+    after the hero, also when its name sorts first, and the other
+    characters by their names.
+    """
+    cast.person.sort_name = 'Aaa Person'
+    cast.person.save()
+    changeset = _approved(client, editor, any_added_issue, 1, cast)
+    client.force_login(editor)
+    response = client.get(reverse(
+      'edit_revision', kwargs={'model_name': 'story',
+                               'id': _sequence(changeset, 0).id}))
+    assert response.status_code == 200
+    names = [form.instance.character.name
+             for form in response.context['characters_formset'].forms
+             if form.instance.id]
+    assert names == ['First Member', 'Other Hero', 'Second Member',
+                     'Some Hero', 'Some Person']
