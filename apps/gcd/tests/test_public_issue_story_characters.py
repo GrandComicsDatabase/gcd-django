@@ -311,3 +311,60 @@ def test_issue_preview_does_not_load_the_page_characters(client, world):
 
     load.assert_not_called()
     assert response.status_code == 200
+
+
+def _same_sort_name(world, name):
+    """A new character whose official name sorts as 'Twin'."""
+    character = Character.objects.create(
+        name=name, sort_name='Twin', disambiguation='',
+        language=world.language, description='', notes='')
+    return CharacterNameDetail.objects.create(
+        name=name, sort_name='Twin', character=character,
+        is_official_name=True)
+
+
+def test_sequence_appearances_are_ordered_up_to_their_id(world):
+    """
+    Outside the issue page, a sequence reads its appearances of
+    characters and of groups in an order that ends with the id of the
+    appearance, so that appearances with the same sort name come in one
+    defined order, the order of the issue page.
+    """
+    story = Story.objects.get(id=world.sequence(world.issue()).id)
+    tables = {}
+    for model, appearances in (
+            (StoryCharacter, lambda: list(story.active_characters)),
+            (StoryGroup, lambda: list(story.active_groups))):
+        with CaptureQueriesContext(connection) as queries:
+            appearances()
+        table = model._meta.db_table
+        reads = [query['sql'] for query in queries
+                 if TABLE.findall(query['sql'])[:1] == [table]]
+        assert len(reads) == 1, reads
+        tables[table] = reads[0].rsplit(' ORDER BY ', 1)[-1].strip()
+
+    for table, order in tables.items():
+        assert order.endswith('`%s`.`id` ASC' % table), order
+
+
+def test_same_sort_names_are_shown_in_appearance_order(client, world):
+    """
+    Two appearances in one sequence whose characters have the same sort
+    name are shown in the order of the appearances, as each sequence
+    read them alone: the first appearance names the character created
+    last, so neither the name nor its id gives this order.
+    """
+    issue = world.issue()
+    story = Story.objects.create(
+        issue=issue, type=world.comic, page_count=1,
+        sequence_number=next(world.numbers), characters='a crowd')
+    first_name = _same_sort_name(world, 'Twin Alpha')
+    last_name = _same_sort_name(world, 'Twin Beta')
+    for name in (last_name, first_name):
+        StoryCharacter.objects.create(story=story, character=name,
+                                      notes='')
+
+    html = _published(client, issue)[0]
+
+    assert html.index(b'Twin Beta') < html.index(b'Twin Alpha')
+    assert html == _unbatched(client, issue)[0]
