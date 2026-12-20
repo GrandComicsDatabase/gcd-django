@@ -20,6 +20,7 @@ from django.urls import clear_url_caches, reverse
 from django.utils import timezone
 
 from apps.gcd.models import Issue, Publisher, Series
+from apps.gcd.models.issue import CodeNumberType, PublisherCodeNumber
 from apps.indexer.models import Indexer
 from apps.mycomics import urls as mycomics_urls
 from apps.mycomics.models import Collection, CollectionItem, Collector, \
@@ -409,6 +410,137 @@ def test_item_notice_queries_do_not_grow_with_unnamed_variants(client,
             _created_after(variant, item_time)
         page, count = _count(client, url)
         notice = _notice(page, ITEM_NOTICE)
+        assert notice.count('[unnamed variant]') == new
+        counts.append(count)
+    assert counts[0] == counts[1], counts
+
+
+def test_an_invalid_save_keeps_the_notice(client, site):
+    """The owner sends the Edit form with an issue that is not the base
+    issue or one of its variants: the form is refused, and both notices
+    stay, as only a valid save ends them.
+    Source: decision S258 section 2 (clearing: "on a valid save")."""
+    base = _issue(site)
+    variant = _variant(site, base, 'Newsstand')
+    stranger = _issue(site, number='2')
+    item, item_time = _add_item(site, base)
+    added = _created_after(variant, item_time)
+
+    _clock_past(added)
+    response = client.post(_item_url(site, item, 'edit_item'),
+                           {'issue': stranger.id, 'notes': 'Some notes',
+                            'own': 'False', 'submit': 'Submit'})
+    assert response.status_code == 200
+    item.refresh_from_db()
+    assert item.issue == base
+    assert COLLECTION_NOTICE in _collection_page(client, site)
+    notice = _notice(_get(client, _item_url(site, item)), ITEM_NOTICE)
+    assert 'href="%s"' % variant.get_absolute_url() in notice
+
+
+def test_opening_the_edit_form_keeps_the_notice(client, site):
+    """The owner opens the Edit form, as a page and as the dialog of the
+    item page, and saves nothing: both notices stay.
+    Source: decision S258 section 2 (clearing: "Nothing else resets
+    it")."""
+    base = _issue(site)
+    variant = _variant(site, base, 'Newsstand')
+    item, item_time = _add_item(site, base)
+    added = _created_after(variant, item_time)
+
+    _clock_past(added)
+    edit_url = _item_url(site, item, 'edit_item')
+    _get(client, edit_url)
+    assert client.get(edit_url, HTTP_HX_REQUEST='true').status_code == 200
+    assert COLLECTION_NOTICE in _collection_page(client, site)
+    notice = _notice(_get(client, _item_url(site, item)), ITEM_NOTICE)
+    assert 'href="%s"' % variant.get_absolute_url() in notice
+
+
+def test_item_notice_lists_the_variants_of_a_series_in_issue_order(
+      client, site):
+    """In one series the item page lists the new variants in the order
+    of the series' issues (their sort codes), not in the order they were
+    entered: the later entered variant that comes first in the series is
+    listed first, as in the Issue list of the Edit form.
+    Source: regole-maintainer D4 (a unique order) and D5 (like cases
+    alike: the issue order of the series and of the Edit form)."""
+    base = _issue(site)
+    site.sort_codes[0] += 5
+    entered_first = _variant(site, base, 'Newsstand')
+    entered_later = Issue.objects.create(
+      number=base.number, series=site.series,
+      sort_code=entered_first.sort_code - 2, publication_date='1990',
+      key_date='1990-01-00', variant_of=base, variant_name='Direct')
+    assert entered_first.id < entered_later.id
+    item, item_time = _add_item(site, base)
+    added = _created_after(entered_first, item_time)
+    _created_at(entered_later, added)
+
+    notice = _notice(_get(client, _item_url(site, item)), ITEM_NOTICE)
+    first = notice.index('href="%s"' % entered_later.get_absolute_url())
+    second = notice.index('href="%s"' % entered_first.get_absolute_url())
+    assert first < second
+
+
+def _code(issue, number_type, number, deleted=False):
+    """Gives the issue a publisher code number."""
+    PublisherCodeNumber.objects.create(issue=issue, number_type=number_type,
+                                       number=number, deleted=deleted)
+
+
+def test_the_notices_name_the_one_live_publisher_code(client, site):
+    """The names in both notices carry the issue's publisher code when it
+    has one live code of that type, as issue names do on the site; a
+    deleted code and a code of another type are not counted or shown.
+    Source: decision S258 section 2 (the notices name the issues by
+    their full names), regole-maintainer D3 (deleted rows filtered
+    out)."""
+    publisher_code = CodeNumberType.objects.get_or_create(
+      pk=1, defaults={'name': 'Publisher code'})[0]
+    other_type = CodeNumberType.objects.create(name='Another code type')
+    base = _issue(site)
+    _code(base, publisher_code, 'TP-101')
+    _code(base, publisher_code, 'TP-OLD-1', deleted=True)
+    variant = _variant(site, base, 'Newsstand')
+    _code(variant, publisher_code, 'TP-102')
+    _code(variant, publisher_code, 'TP-OLD-2', deleted=True)
+    _code(variant, other_type, 'XX-9')
+    item, item_time = _add_item(site, base)
+    _created_after(variant, item_time)
+
+    notice = _notice(_collection_page(client, site), COLLECTION_NOTICE)
+    assert '#1 (TP-101)</a>' in notice
+    notice = _notice(_get(client, _item_url(site, item)), ITEM_NOTICE)
+    assert '#1 [Newsstand] (TP-102)</a>' in notice
+    assert 'TP-OLD' not in notice
+    assert 'XX-9' not in notice
+
+
+def test_collection_notice_queries_do_not_grow_with_unnamed_variants(
+      client, site):
+    """The collection page sends as many queries when one of its five
+    items on unnamed variants has a new sibling as when all five have
+    one; the name of an unnamed variant reads its base issue ("[unnamed
+    variant]"). A first request fills the caches and is not compared.
+    Source: decision S258 section 2 (queries) and section 4 test 10."""
+    trios = []
+    for number in range(1, 6):
+        base = _issue(site, number=str(number))
+        trios.append((_variant(site, base, ''),
+                      _variant(site, base, 'Newsstand')))
+    times = [_add_item(site, unnamed) for unnamed, sibling in trios]
+    last = max(item_time for item, item_time in times)
+    url = reverse('view_collection',
+                  kwargs={'collection_id': site.collection.id})
+    _get(client, url)
+
+    counts = []
+    for new in (1, 5):
+        for unnamed, sibling in trios[:new]:
+            _created_after(sibling, last)
+        page, count = _count(client, url)
+        notice = _notice(page, COLLECTION_NOTICE)
         assert notice.count('[unnamed variant]') == new
         counts.append(count)
     assert counts[0] == counts[1], counts
