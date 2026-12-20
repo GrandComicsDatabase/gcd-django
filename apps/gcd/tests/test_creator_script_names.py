@@ -378,6 +378,41 @@ def test_without_a_name_in_the_readers_script_the_latin_one_is_shown(
     assert '%s [%s]</a>' % (JAPANESE, OFFICIAL) in content
 
 
+@pytest.mark.parametrize('header, first, other', [
+    ('ru, ja', CYRILLIC, JAPANESE),
+    ('ja, ru', JAPANESE, CYRILLIC),
+])
+def test_of_two_reader_scripts_the_first_is_in_brackets(client, header,
+                                                        first, other):
+    """
+    A credit set to the Latin official name of a creator with a Cyrillic
+    and a Japanese name, to a reader of Russian and Japanese and no
+    Latin language: the name in the reader's first script is in
+    brackets, the name in the other script is not shown.
+    """
+    creator = _creator(OFFICIAL, 'Latn', [
+        (CYRILLIC, 'Cyrl', False, False),
+        (JAPANESE, 'Jpan', False, False)])
+
+    content = _issue_page(client, creator, OFFICIAL, header)
+
+    assert '%s [%s]</a>' % (OFFICIAL, first) in content
+    assert other not in content
+
+
+def test_no_bracket_repeats_the_name_shown(client):
+    """
+    A credit set to the only Latin name of a Japanese official creator
+    with no Cyrillic name, to a reader of Russian: the Latin fallback of
+    the bracket is the name shown, so the name shows alone, with no
+    "<Latin> [<Latin>]".
+    """
+    content = _issue_page(client, _japanese_creator(), OFFICIAL, 'ru')
+
+    assert '%s</a>' % OFFICIAL in content
+    assert '%s [' % OFFICIAL not in content
+
+
 def test_of_two_latin_names_the_marked_one_is_in_brackets(client):
     """With two Latin names, the one marked "Official Name for Script" is
     the one in brackets."""
