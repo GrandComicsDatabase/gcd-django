@@ -1810,15 +1810,34 @@ def filter_covers(request, covers):
     return filter, covers
 
 
-def filter_sequences(request, sequences, language_filter=True):
+def filter_sequences(request, sequences, language_filter=True,
+                     count_items=False):
+    """
+    The Country, Language, Publisher and Story Type filter of a list of
+    sequences, by the series of the issue of each sequence, for the
+    sequence lists of creators, characters, features, keywords and the
+    search results. Returns the filter, whose form the page shows, and
+    the filtered sequences; with no sequence left the form offers no
+    country, language or publisher choices.
+
+    With count_items=True the filter counts the filtered sequences with
+    the query that reads the choices (CommonFilter), into filter.count:
+    the view gives it to generic_sortable_list as known_count, and the
+    test for an empty list reads it and needs no query of its own.
+    """
     filter = SequenceFilter(request.GET,
                             queryset=sequences,
                             country='issue__series__country',
                             language='issue__series__language',
                             publisher='issue__series__publisher',
-                            language_filter=language_filter)
+                            language_filter=language_filter,
+                            count_items=count_items)
     sequences = filter.qs
-    if not sequences.exists():
+    if count_items:
+        empty = filter.count == 0
+    else:
+        empty = not sequences.exists()
+    if empty:
         filter.form.fields.pop('publisher', None)
         filter.form.fields.pop('country', None)
         filter.form.fields.pop('language', None)

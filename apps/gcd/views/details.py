@@ -444,16 +444,20 @@ def creator_sequences(request, creator_id, series_id=None,
         signed = StoryCredit.objects.filter(signature=signature,
                                             deleted=False)
         stories = stories.filter(id__in=signed.values('story_id'))
-        credits = credits.filter(story_id__in=signed.values('story_id'))
         heading = 'for signature %s of creator %s' % (signature,
                                                       creator)
     else:
         heading = 'for creator %s' % (creator)
 
+    # The query of the filter choices also counts the filtered stories,
+    # for the paginator and for the test of an empty list.
     if not series_id:
-        filter, stories = filter_sequences(request, stories)
+        filter, stories = filter_sequences(request, stories,
+                                           count_items=True)
+        known_count = filter.count
     else:
         filter = None
+        known_count = None
 
     context = {
         'result_disclaimer': MIGRATE_DISCLAIMER,
@@ -466,14 +470,6 @@ def creator_sequences(request, creator_id, series_id=None,
     table = StoryTable(stories, attrs={'class': 'sortable_listing'},
                        template_name=TW_SORT_TABLE_TEMPLATE,
                        order_by=('issue'))
-    # With no country, language, series or form filter, the list holds
-    # each story of the credits, so the count reads the credits only and
-    # not the stories. The request values are read and not the form,
-    # because the form drops its fields when no story is left.
-    known_count = None
-    if not (country or language or series_id) and \
-       not any(request.GET.getlist(name) for name in filter.filters):
-        known_count = credits.values('story_id').distinct().count()
     return generic_sortable_list(request, stories, table, template, context,
                                  known_count=known_count)
 
