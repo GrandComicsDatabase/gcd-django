@@ -206,22 +206,51 @@ def test_one_name_as_rendered_is_saved(client, adder, any_language, page,
 
 @pytest.mark.django_db
 @pytest.mark.parametrize('page, name_model, fields', ADD_PAGES)
-def test_first_name_box_is_ticked_on_add(client, adder, page, name_model,
-                                         fields):
-    """The add page shows the first name as the official one."""
+def test_first_name_box_is_unticked_on_add(client, adder, page,
+                                           name_model, fields):
+    """The add page shows the box of the first name unticked.
+
+    Issue #1295: the box of the first name, ticked on the add page, can
+    be wrong when several names are added; a single name is set to
+    official on save instead.
+    """
     response = client.get(reverse(page))
 
-    assert official_box(response, 0) in rendered_form(response)
+    assert official_box(response, 0) not in rendered_form(response)
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('page, name_model, fields', ADD_PAGES)
+def test_one_unticked_name_is_saved_as_official(client, adder,
+                                                any_language, page,
+                                                name_model, fields):
+    """One name with its box unticked is saved as the official name.
+
+    Issue #1295: "if only one name is added, it should be set to
+    official on save".
+    """
+    response = client.get(reverse(page))
+    data = typed_values(rendered_form(response), any_language, **fields)
+    data.pop(official_box(response, 0), None)
+
+    response = client.post(reverse(page), data)
+
+    assert response.status_code == 302, form_errors(response)
+    assert name_model.objects.get(name='Some Name').is_official_name
 
 
 @pytest.mark.django_db
 @pytest.mark.parametrize('page, name_model, fields', ADD_PAGES)
 def test_unticked_name_shows_a_clear_message(client, adder, any_language,
                                              page, name_model, fields):
-    """A name with the box unticked is refused with the box's label."""
+    """Two names with their boxes unticked are refused with the box's
+    label: with several names the user picks the official one."""
     response = client.get(reverse(page))
     data = typed_values(rendered_form(response), any_language, **fields)
     data.pop(official_box(response, 0), None)
+    add_another(data, names_prefix(response),
+                **first_row_choices(response, name='Other Name',
+                                    sort_name='Name, Other'))
 
     response = client.post(reverse(page), data)
 
@@ -310,44 +339,74 @@ def names_prefix(response):
     return official_box(response, 0)[:-len('-0-is_official_name')]
 
 
-def name_in_second_row(response, any_language, fields, first_ticked):
+def first_row_choices(response, **values):
+    """Return the values of a row added with 'Add Another'.
+
+    The added row takes the choices of the first row as rendered (name
+    type, script), then the given values.
+    """
+    data = rendered_form(response)
+    first = '%s-0-' % names_prefix(response)
+    choices = {name[len(first):]: value for name, value in data.items()
+               if name.startswith(first)}
+    for field in ('id', 'DELETE', 'is_official_name', 'name', 'sort_name'):
+        choices.pop(field, None)
+    choices.update(values)
+    return choices
+
+
+def name_in_second_row(response, any_language, fields):
     """Return the POST of a name typed in a row added with 'Add Another'.
 
-    The first row stays empty, its box as rendered (ticked) or unticked
-    by the user. The added row has the choices of the first row, the
-    typed name and its box ticked.
+    The first row stays empty, as rendered. The added row has the
+    choices of the first row, the typed name and its box ticked.
     """
     data = rendered_form(response)
     data['language'] = str(any_language.id)
     data.update(fields)
     data['add'] = 'Submit'
-    prefix = names_prefix(response)
-    first = '%s-0-' % prefix
-    values = {name[len(first):]: value for name, value in data.items()
-              if name.startswith(first)}
-    for field in ('id', 'DELETE', 'is_official_name'):
-        values.pop(field, None)
-    values.update(name='Some Name', sort_name='Name, Some',
-                  is_official_name='on')
-    if not first_ticked:
-        data.pop(official_box(response, 0), None)
-    add_another(data, prefix, **values)
+    add_another(data, names_prefix(response),
+                **first_row_choices(response, name='Some Name',
+                                    sort_name='Name, Some',
+                                    is_official_name='on'))
     return data
 
 
 @pytest.mark.django_db
-@pytest.mark.parametrize('first_ticked', [True, False])
 @pytest.mark.parametrize('page, name_model, fields', ADD_PAGES)
-def test_name_in_added_row_is_saved(client, adder, any_language, page,
-                                    name_model, fields, first_ticked):
-    """A name typed only in an added row adds the record.
+def test_second_ticked_name_is_the_official_one(client, adder,
+                                                any_language, page,
+                                                name_model, fields):
+    """Of two names, the one the user ticks is the official name.
 
-    The empty first row is left out, whether its box stays ticked as
-    the page shows it or the user unticks it, as on beta, where the box
-    of the first row was unticked.
+    Issue #1295: setting the first added name as official "can be wrong
+    if several are added". The form is sent as rendered, with a second
+    name added and its box ticked.
     """
     response = client.get(reverse(page))
-    data = name_in_second_row(response, any_language, fields, first_ticked)
+    data = typed_values(rendered_form(response), any_language, **fields)
+    add_another(data, names_prefix(response),
+                **first_row_choices(response, name='Other Name',
+                                    sort_name='Name, Other',
+                                    is_official_name='on'))
+
+    response = client.post(reverse(page), data)
+
+    assert response.status_code == 302, form_errors(response)
+    assert name_model.objects.get(name='Other Name').is_official_name
+    assert not name_model.objects.get(name='Some Name').is_official_name
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('page, name_model, fields', ADD_PAGES)
+def test_name_in_added_row_is_saved(client, adder, any_language, page,
+                                    name_model, fields):
+    """A name typed only in an added row adds the record.
+
+    The empty first row, as the page shows it, is left out.
+    """
+    response = client.get(reverse(page))
+    data = name_in_second_row(response, any_language, fields)
 
     response = client.post(reverse(page), data)
 
