@@ -22,6 +22,7 @@ from urllib.parse import quote, unquote_plus
 
 from djqscsv import render_to_csv_response
 from django_tables2.data import TableQuerysetData
+from django_tables2.utils import segment
 from haystack.query import SearchQuerySet
 
 from apps.gcd.views.search_haystack import GcdNameQuery, \
@@ -1153,9 +1154,8 @@ def _series_table_relations(request, things):
     A page prefetches these rows for its 100 series: a join would read
     them for every match before the LIMIT. A download reads every row,
     and a prefetch of thousands of issue ids makes MySQL scan gcd_issue,
-    so it joins the publisher and the two issues. It joins only what it
-    writes: the Advanced Query order can tie, and on the catalogue a join
-    of the country and the publication type too moved tied rows.
+    so it joins the publisher and the two issues: only what the
+    download writes, so that it reads no row it does not use.
     """
     if request.GET.get('_export'):
         # Of the first and the last issue, the download shows only the
@@ -1740,7 +1740,36 @@ def _advanced_result_count(items, target):
     return items.count()
 
 
-class _AdvancedIssuePageData(TableQuerysetData):
+class _AdvancedQueryTableData(TableQuerysetData):
+    """
+    The rows of every results table of process_advanced.
+
+    compute_order ends the order with the id, so that no two rows tie
+    (#873). The id is no column of the table, so django-tables2 found
+    no column order in it: the headers lost their sort arrows and their
+    links sorted up again. This reads the order without the id, and
+    keeps the id last after the table sorts the rows by its columns.
+    """
+
+    @property
+    def ordering(self):
+        """Return the column order of the rows, without the final id."""
+        order = self.data.query.order_by
+        if order and order[-1] == 'id':
+            order = order[:-1]
+        aliases = {column.order_by_alias: column.order_by
+                   for column in self.table.columns}
+        return next(segment(order, aliases), None)
+
+    def order_by(self, aliases):
+        """Sort the rows by the columns of aliases, then by the id."""
+        super().order_by(aliases)
+        order = self.data.query.order_by
+        if order and order[-1] != 'id':
+            self.data = self.data.order_by(*order, 'id')
+
+
+class _AdvancedIssuePageData(_AdvancedQueryTableData):
     def __getitem__(self, key):
         items = self.data
         # Keep the default 100-row page plus one lookahead row bounded.
@@ -1873,19 +1902,21 @@ def process_advanced(request, export_csv=False, *, preview=False):
         if target == 'issue_cover':
             context['item_name'] = 'covers for issue'
         table = CoverIssuePublisherEditTable(
-          items, template_name=TW_SORT_GRID_TEMPLATE)
+          _AdvancedQueryTableData(items),
+          template_name=TW_SORT_GRID_TEMPLATE)
         return generic_sortable_list(request, items, table, template, context,
                                      50, known_count=total_results)
 
     if target == 'sequence':
-        table = StoryTable(items, template_name=TW_SORT_TABLE_TEMPLATE)
+        table = StoryTable(_AdvancedQueryTableData(items),
+                           template_name=TW_SORT_TABLE_TEMPLATE)
         if preview:
             context.update(item_name='stor', plural_suffix='y,ies')
         else:
             context['item_name'] = 'sequence'
 
     if target == 'issue':
-        table_items = items
+        table_items = _AdvancedQueryTableData(items)
         if '_export' not in request.GET and 'random_search' not in request.GET:
             table_items = _AdvancedIssuePageData(items)
         table = AdvancedSearchIssueTable(table_items,
@@ -1898,29 +1929,32 @@ def process_advanced(request, export_csv=False, *, preview=False):
 
     if target == 'series':
         items = _series_table_relations(request, items)
-        table = SeriesPublisherTable(items,
+        table = SeriesPublisherTable(_AdvancedQueryTableData(items),
                                      template_name=TW_SORT_TABLE_TEMPLATE)
         context['item_name'] = 'series'
         context['plural_suffix'] = ''
 
     if target == 'publisher':
-        table = PublisherSearchTable(items,
+        table = PublisherSearchTable(_AdvancedQueryTableData(items),
                                      template_name=TW_SORT_TABLE_TEMPLATE)
         context['item_name'] = 'publisher'
 
     if target == 'indicia_publisher':
         table = IndiciaPublisherSearchTable(
-          items, template_name=TW_SORT_TABLE_TEMPLATE)
+          _AdvancedQueryTableData(items),
+          template_name=TW_SORT_TABLE_TEMPLATE)
         context['item_name'] = 'indicia publisher'
 
     if target == 'brand_group':
         table = BrandGroupSearchTable(
-          items, template_name=TW_SORT_TABLE_TEMPLATE)
+          _AdvancedQueryTableData(items),
+          template_name=TW_SORT_TABLE_TEMPLATE)
         context['item_name'] = 'brand group'
 
     if target == 'brand_emblem':
         table = BrandEmblemSearchTable(
-          items, template_name=TW_SORT_TABLE_TEMPLATE)
+          _AdvancedQueryTableData(items),
+          template_name=TW_SORT_TABLE_TEMPLATE)
         context['item_name'] = 'brand emblem'
 
     return generic_sortable_list(request, items, table, template, context,
