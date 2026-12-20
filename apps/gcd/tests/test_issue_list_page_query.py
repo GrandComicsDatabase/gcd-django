@@ -43,7 +43,11 @@ two more issues add no query; it runs no separate count and sorts the
 ids of its page before it reads their rows. The list of a name of a
 letter column shows its letters pages with that story type chosen, and
 the list of a name of a feature of type 1 says that it shows stories,
-covers and cartoons.
+covers and cartoons. The list of a name of a letter column, an ad or an
+in-house column shows the issues with the name and a sequence of the
+chosen story types anywhere in the issue, as the list of the feature,
+says that the text features are being migrated, reads the sequences in
+one query, and two more issues add no query.
 """
 import re
 
@@ -1529,6 +1533,99 @@ def test_feature_name_issue_list_of_a_strip_has_the_core_types_text(
 
     assert CORE_TYPES_TEXT in content
     assert FEATURE_TEXT not in content
+
+
+# the feature types other than 1 and, for each, a sequence type that the
+# sequence form allows for it: letter column on a letters page, ad on an
+# ad, in-house column on an in-house column
+OTHER_FEATURE_TYPES = [(2, 'letters_page'), (3, 'ad'),
+                       (4, 'in-house column')]
+
+
+@pytest.mark.parametrize('feature_type, story_type', OTHER_FEATURE_TYPES)
+def test_feature_name_list_of_other_feature_types_shows_its_issues(
+        client, db, feature_type, story_type):
+    """
+    The issue list of a name of a letter column, an ad or an in-house
+    column shows each issue with the name in a sequence that is not
+    deleted, when the issue has a sequence of the chosen story types,
+    by default the core types: as on the issue list of the feature, the
+    story types are asked of any sequence of the issue, not of the
+    sequence of the name. An issue with only the sequence of the name,
+    or with the name only in a deleted sequence, is not listed; an issue
+    with only the additional name is on the list of that name. The issue
+    list of the feature shows the issues of both names.
+    """
+    named = _named_feature(feature_type, story_type)
+    issues = named['issues']
+
+    content, _, _ = _feature_name_page(client, named['names']['official'])
+
+    assert _shown_ids(content) == [issues['beside_comic'].id]
+    assert ' of 1 issue' in content
+
+    content, _, _ = _feature_name_page(client, named['names']['additional'])
+
+    assert _shown_ids(content) == [issues['additional'].id]
+
+    content, _ = _page(client, reverse(
+        'feature_issues', kwargs={'feature_id': named['feature'].id}))
+
+    assert set(_shown_ids(content)) == {issues['beside_comic'].id,
+                                        issues['additional'].id}
+
+
+@pytest.mark.parametrize('feature_type, story_type', OTHER_FEATURE_TYPES)
+def test_feature_name_list_of_other_feature_types_has_the_feature_disclaimer(
+        client, db, feature_type, story_type):
+    """
+    The issue list of a name of a letter column, an ad or an in-house
+    column does not say that it shows stories, covers and cartoons, as
+    it lists the issues of letters pages, ads or in-house columns; as
+    the issue list of the feature, it says that the text features are
+    being migrated to links.
+    """
+    named = _named_feature(feature_type, story_type)
+
+    content, _, _ = _feature_name_page(client, named['names']['official'])
+
+    assert CORE_TYPES_TEXT not in content
+    assert FEATURE_TEXT in content
+
+
+@pytest.mark.parametrize('feature_type, story_type', OTHER_FEATURE_TYPES)
+def test_feature_name_list_of_other_feature_types_reads_the_sequences_once(
+        client, db, feature_type, story_type):
+    """
+    The issue list of a name of a letter column, an ad or an in-house
+    column reads the sequences in one query; no query of the issues
+    joins the sequences or de-duplicates the rows of the issues, and two
+    more issues add no query.
+    """
+    named = _named_feature(feature_type, story_type)
+    official = named['names']['official']
+
+    content, sqls, _ = _feature_name_page(client, official)
+
+    assert _shown_ids(content) == [named['issues']['beside_comic'].id]
+    sequences = [sql for sql in sqls if '`gcd_story`' in sql]
+    assert len(sequences) == 1, sequences
+    for sql in sqls:
+        if 'FROM `gcd_issue`' in sql:
+            assert '`gcd_story`' not in sql, sql
+            assert not sql.startswith('SELECT DISTINCT'), sql
+
+    for number in [91, 92]:
+        issue = Issue.objects.create(
+            number=str(number),
+            series=named['issues']['beside_comic'].series,
+            sort_code=number, key_date='1970-01-00', publication_date='1970')
+        _story(issue, 'comic story')
+        _story(issue, story_type, feature_name=official)
+    more_content, more_sqls, _ = _feature_name_page(client, official)
+
+    assert len(_shown_ids(more_content)) == 3
+    assert len(more_sqls) == len(sqls)
 
 
 # the issues of the credited catalog: each sequence as its story type,
