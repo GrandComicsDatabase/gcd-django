@@ -9,26 +9,32 @@ as grid, with a page past the end, a smaller page, a story type chosen
 in the filter and in the download of the table; a feature list still
 leaves out an issue whose sequences are not of the core types. Each
 sort ends with the id of the issue, so issues with the same sort values
-come in the order of their ids. The issue lists of a character, a
-feature and a creator read the number of their issues with the choices
-of the filter, without a separate count, and show the right number and
-choices with a country, a publisher or a story type chosen; the filter
-counts each issue once also when the issues come with their own sort.
+come in the order of their ids. The twelve issue lists that read the
+number of their issues with the choices of the filter (of a character,
+a feature, a creator, a feature logo, a group, a creator name in the
+text of the credits, and of a character with another character, a
+group, a feature or a story arc) run no separate count, and show the
+right number and choices with a country, a publisher or a story type
+chosen; the filter counts each issue once also when the issues come
+with their own sort.
 """
 import re
 
 import pytest
+from django.contrib.auth import get_user_model
 from django.contrib.auth.models import AnonymousUser
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
 from apps.gcd.models import (CharacterNameDetail, CreditType, Issue,
-                             Publisher, Series, Story, StoryCharacter,
-                             StoryCredit, StoryType)
-from apps.gcd.models.character import Character
+                             Publisher, Series, Story, StoryArc,
+                             StoryCharacter, StoryCredit, StoryGroup,
+                             StoryType)
+from apps.gcd.models.character import Character, Group, GroupNameDetail
 from apps.gcd.models.creator import Creator, CreatorNameDetail
-from apps.gcd.models.feature import Feature, FeatureNameDetail, FeatureType
+from apps.gcd.models.feature import (Feature, FeatureLogo,
+                                     FeatureNameDetail, FeatureType)
 from apps.gcd.models.story import STORY_TYPES
 from apps.select.views import filter_issues
 from apps.stddata.models import Country, Date, Language, Script
@@ -67,15 +73,33 @@ COUNT_COLUMNS = re.compile(
 TIE_SORTS = ['', 'publisher', '-publisher', 'publication_date',
              '-publication_date', 'on_sale_date', '-on_sale_date']
 # each issue of the counted lists: country and publisher, and the types
-# of its sequences of the character, the feature and the creator
+# of its sequences; each sequence has everything the counted lists look
+# for: the character with the other character and in the group, the
+# group, the feature and its logo, the story arc, and the creator in a
+# credit and in the text of the script
 COUNTED = {
     'first': ('one', ['comic story', 'comic story']),
     'second': ('one', ['comic story']),
     'third': ('two', ['comic story']),
     'fourth': ('two', ['ad']),
 }
-# the issue lists of the counted catalog, by URL name
-COUNTED_PAGES = ['character_issues', 'feature_issues', 'creator_issues']
+# the issue lists of the counted catalog, by URL name: the twelve
+# views that show the number the filter reads; creator_issues is the
+# view checklist_by_id, creator_migrate_checklist checklist_by_name
+COUNTED_PAGES = ['character_issues', 'feature_issues', 'creator_issues',
+                 'creator_migrate_checklist', 'feature_logo_issues',
+                 'feature_logo_feature_issues', 'character_issues_character',
+                 'character_issues_group', 'character_issues_per_feature',
+                 'story_arc_character_issues', 'group_issues',
+                 'group_issues_per_feature']
+# the counted lists of the issues with a sequence of any type, the
+# others list the issues with a comic sequence
+ANY_TYPE_PAGES = ['creator_migrate_checklist']
+# the counted lists whose filter has no story type
+NO_STORY_TYPE_PAGES = ['creator_migrate_checklist', 'feature_logo_issues',
+                       'feature_logo_feature_issues']
+# the counted list that only signed-in users see
+SIGNED_IN_PAGES = ['creator_migrate_checklist']
 
 
 def _story(issue, story_type, character_name=None, feature_name=None,
@@ -418,13 +442,15 @@ def test_issue_list_issues_with_same_sort_values_in_id_order(client,
 @pytest.fixture
 def counted(db):
     """
-    Return the issue lists of a character, a feature and a creator, and
-    the issues, countries and publishers of COUNTED.
+    Return the issue lists of COUNTED_PAGES and of the creator name
+    checklist, and the issues, countries and publishers of COUNTED.
 
     The issues are in two series of two publishers in two countries;
-    each sequence of COUNTED has the character, the feature and a script
-    credit of the creator, so that the first issue is twice in a join of
-    the sequences.
+    each sequence of COUNTED has the character, with the other character
+    and in the group, the group, the feature, its logo, the story arc, a
+    script credit of the creator and the creator's name in the script
+    text, so
+    that the first issue is twice in a join of the sequences.
     """
     language = Language.objects.create(code='qz', name='Language Count')
     character = Character.objects.create(
@@ -451,6 +477,20 @@ def counted(db):
         is_official_name=True)
     credit_type = CreditType.objects.get_or_create(
         id=1, defaults={'name': 'script', 'sort_code': 1})[0]
+    pal = Character.objects.create(
+        name='Count Pal', sort_name='Count Pal', language=language)
+    pal_name = CharacterNameDetail.objects.create(
+        name=pal.name, sort_name=pal.name, character=pal)
+    group = Group.objects.create(name='Count Team', sort_name='Count Team',
+                                 language=language)
+    group_name = GroupNameDetail.objects.create(
+        name=group.name, sort_name=group.name, group=group)
+    logo = FeatureLogo.objects.create(
+        name='Count Logo', sort_name='Count Logo', notes='')
+    logo.feature.add(feature)
+    logo.feature_name.add(feature_name)
+    story_arc = StoryArc.objects.create(
+        name='Count Arc', sort_name='Count Arc', language=language)
     countries, publishers, series = {}, {}, {}
     for key in ['one', 'two']:
         countries[key] = Country.objects.create(
@@ -472,6 +512,13 @@ def counted(db):
             story = _story(issue, story_type, character_name, feature_name)
             StoryCredit.objects.create(creator=creator_name, story=story,
                                        credit_type=credit_type)
+            story.script = creator.gcd_official_name
+            story.save()
+            story.appearing_characters.get().group_name.add(group_name)
+            StoryCharacter.objects.create(story=story, character=pal_name)
+            StoryGroup.objects.create(story=story, group_name=group_name)
+            story.feature_logo.add(logo)
+            story.story_arc.add(story_arc)
         issues[label] = issue
     urls = {
         'character_issues': reverse('character_issues', kwargs={
@@ -482,6 +529,30 @@ def counted(db):
           'creator_id': creator.id}),
         'creator_name_checklist': reverse('creator_name_checklist', kwargs={
           'creator_name_id': creator_name.id, 'feature_id': feature.id}),
+        'creator_migrate_checklist': reverse(
+          'creator_migrate_checklist', kwargs={
+            'creator': creator.gcd_official_name}),
+        'feature_logo_issues': reverse('feature_logo_issues', kwargs={
+          'feature_logo_id': logo.id}),
+        'feature_logo_feature_issues': reverse(
+          'feature_logo_feature_issues', kwargs={
+            'feature_logo_id': logo.id, 'feature_id': feature.id}),
+        'character_issues_character': reverse(
+          'character_issues_character', kwargs={
+            'character_id': character.id, 'character_with_id': pal.id}),
+        'character_issues_group': reverse('character_issues_group', kwargs={
+          'character_id': character.id, 'group_id': group.id}),
+        'character_issues_per_feature': reverse(
+          'character_issues_per_feature', kwargs={
+            'character_id': character.id, 'feature_id': feature.id}),
+        'story_arc_character_issues': reverse(
+          'story_arc_character_issues', kwargs={
+            'story_arc_id': story_arc.id, 'character_id': character.id}),
+        'group_issues': reverse('group_issues', kwargs={
+          'group_id': group.id}),
+        'group_issues_per_feature': reverse(
+          'group_issues_per_feature', kwargs={
+            'group_id': group.id, 'feature_id': feature.id}),
     }
     return {'urls': urls, 'issues': issues, 'countries': countries,
             'publishers': publishers}
@@ -490,8 +561,12 @@ def counted(db):
 def _counted_page(client, counted, page, params=None):
     """
     Return the text, the SQL of the queries and the filter form of an
-    issue list of the counted catalog.
+    issue list of the counted catalog, signed in for a list of
+    SIGNED_IN_PAGES.
     """
+    if page in SIGNED_IN_PAGES:
+        client.force_login(get_user_model().objects.create_user(
+            'counted_list_user'))
     with CaptureQueriesContext(connection) as queries:
         response = client.get(counted['urls'][page], params or {})
     assert response.status_code == 200
@@ -502,10 +577,20 @@ def _counted_page(client, counted, page, params=None):
 def _counted_left(story_type='comic story', key=None):
     """
     Return the names of the issues of COUNTED with a sequence of the
-    story type, of the country and publisher key when given.
+    story type, or of any type for None, of the country and publisher
+    key when given.
     """
     return [label for label, (issue_key, story_types) in COUNTED.items()
-            if story_type in story_types and key in (None, issue_key)]
+            if story_type in story_types + [None]
+            and key in (None, issue_key)]
+
+
+def _page_type(page):
+    """
+    Return the story type of the sequences an issue of the counted list
+    needs to be listed: None for any type on ANY_TYPE_PAGES.
+    """
+    return None if page in ANY_TYPE_PAGES else 'comic story'
 
 
 @pytest.mark.parametrize('page', COUNTED_PAGES)
@@ -521,20 +606,24 @@ def test_issue_list_runs_no_separate_count(client, counted, page):
     counts = [sql for sql in sqls if sql.startswith('SELECT COUNT(*)')
               and '`gcd_issue`' in sql]
     assert counts == []
-    left = _counted_left()
+    left = _counted_left(_page_type(page))
     assert set(_shown_ids(content)) \
         == {counted['issues'][label].id for label in left}
     assert ' of %d issues' % len(left) in content
 
 
-@pytest.mark.parametrize('page', COUNTED_PAGES)
-@pytest.mark.parametrize('choice', ['country', 'publisher', 'story_type'])
+@pytest.mark.parametrize('page, choice', [
+    (page, choice) for choice in ['country', 'publisher', 'story_type']
+    for page in COUNTED_PAGES
+    if choice != 'story_type' or page not in NO_STORY_TYPE_PAGES])
 def test_issue_list_count_and_choices_with_a_filter(client, counted, page,
                                                     choice):
     """
     With a country, a publisher or a story type chosen in the filter,
     the issue list shows the number of the issues left, and the filter
-    offers the countries and publishers of these issues.
+    offers the countries and publishers of these issues; the lists of
+    NO_STORY_TYPE_PAGES, whose filter has no story type, are not asked
+    for one.
     """
     if choice == 'story_type':
         params = {'story_type': STORY_TYPES['ad']}
@@ -543,7 +632,7 @@ def test_issue_list_count_and_choices_with_a_filter(client, counted, page,
         chosen = {'country': counted['countries'],
                   'publisher': counted['publishers']}[choice]['two']
         params = {choice: chosen.id}
-        left = _counted_left(key='two')
+        left = _counted_left(_page_type(page), key='two')
 
     content, _, form = _counted_page(client, counted, page, params)
 
