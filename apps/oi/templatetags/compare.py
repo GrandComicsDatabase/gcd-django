@@ -873,8 +873,8 @@ def sequences_page(context, revision):
     The many-to-many fields that the page compares are read for its own
     sequences only.
     The sequences of the page share the changeset object of the issue
-    revision, with the stored reprint checks of all its sequences
-    (StoryRevision.reprint_checks), and get the reprint links that
+    revision, with the stored reprint links of all its sequences
+    (StoryRevision.reprint_links), and get the reprint links that
     compare_current_reprints lists (StoryRevision.compare_reprints), so
     that the page reads them once and not for each sequence.
     '''
@@ -889,8 +889,8 @@ def sequences_page(context, revision):
                                   per_page=COMPARE_SEQUENCES_PER_PAGE)
     page = paginator.paginate(context['request'])
     changeset = revision.changeset
-    if getattr(changeset, 'sequence_reprint_checks', None) is None:
-        changeset.sequence_reprint_checks = StoryRevision.reprint_checks(
+    if getattr(changeset, 'sequence_reprint_links', None) is None:
+        changeset.sequence_reprint_links = StoryRevision.reprint_links(
           changeset)
     story_revisions = list(page.object_list)
     for story_revision in story_revisions:

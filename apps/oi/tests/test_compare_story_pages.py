@@ -86,10 +86,10 @@ def test_a_page_has_at_most_one_hundred_sequences(count, shown, more):
     """Up to one hundred sequences nothing changes on the page."""
     from apps.oi.templatetags.compare import sequences_page
     # sequences of another change, with no reprint links to read, and the
-    # stored reprint checks of the change, so that the tag reads nothing
+    # stored reprint links of the change, so that the tag reads nothing
     changeset = SimpleNamespace(
-      id=1, sequence_reprint_checks={'has_revisions': set(),
-                                     'deletable': set()})
+      id=1, sequence_reprint_links={'origins': set(), 'targets': set(),
+                                    'stories': set(), 'revisions': set()})
     revision = SimpleNamespace(
       changeset=changeset,
       ordered_story_revisions=lambda: _Sequences(

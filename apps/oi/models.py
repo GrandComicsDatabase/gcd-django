@@ -7148,6 +7148,53 @@ class StoryRevision(Revision):
             return True
 
     @classmethod
+    def reprint_links(cls, changeset):
+        """
+        What the reprint revisions of changeset name, read with one query
+        for all of them.
+
+        Used by reprint_checks() for the change page, and by submit in
+        apps/oi/views.py and sequences_page in
+        apps/oi/templatetags/compare.py, which compare many sequences:
+        they store the result on the changeset as sequence_reprint_links,
+        and has_reprint_revisions() reads it there instead of the links of
+        each sequence. A reprint revision marked deleted counts too, as in
+        has_reprint_revisions() and deletable().
+
+        Returns a dict of four sets: 'origins' and 'targets', the origin
+        and target story ids of the reprint revisions, with None for a
+        link from or to a new sequence or a whole issue, as the filters of
+        deletable() match it; 'stories', the ids of the saved stories that
+        a reprint revision or the saved reprint it edits names;
+        'revisions', the ids of the new sequence revisions that a reprint
+        revision names.
+        """
+        links = list(changeset.reprintrevisions.values_list(
+            'origin_id', 'target_id', 'origin_revision_id',
+            'target_revision_id', 'reprint__origin_id', 'reprint__target_id'))
+        return {
+            'origins': {link[0] for link in links},
+            'targets': {link[1] for link in links},
+            'stories': {story_id for link in links
+                        for story_id in (link[0], link[1], link[4], link[5])
+                        if story_id is not None},
+            'revisions': {revision_id for link in links
+                          for revision_id in (link[2], link[3])
+                          if revision_id is not None}}
+
+    @staticmethod
+    def _named_in_reprint_links(links, revision_id, story_id):
+        """
+        Whether links, the result of reprint_links(), name the sequence
+        revision revision_id of the saved story story_id (None for a new
+        sequence): the answer of has_reprint_revisions(), used by it and
+        by reprint_checks().
+        """
+        if story_id is None:
+            return revision_id in links['revisions']
+        return story_id in links['stories']
+
+    @classmethod
     def reprint_checks(cls, changeset):
         """
         The sequences of the changeset for which has_reprint_revisions()
@@ -7157,33 +7204,20 @@ class StoryRevision(Revision):
         (oi/edit/issue_changeset.html, through _display_edit_form in
         apps/oi/views.py) to choose between Remove New Sequence and Mark
         To Delete; calling the two methods there costs queries for every
-        row. Also used by submit in apps/oi/views.py, which compares every
-        sequence two or three times; has_reprint_revisions() reads the
-        stored answers there. The answers are those of the two methods,
-        which stay for the other pages: a reprint revision of the
-        changeset counts even when it is marked deleted, a link to a whole
-        issue (no target story) counts as a reprint, and a reprint of a
-        saved story in an ad counts only when the saved story is a preview
-        or a comics-form ad (Story.has_reprints).
+        row. The reprint links come from reprint_links(). The answers are
+        those of the two methods, which stay for the other pages: a
+        reprint revision of the changeset counts even when it is marked
+        deleted, a link to a whole issue (no target story) counts as a
+        reprint, and a reprint of a saved story in an ad counts only when
+        the saved story is a preview or a comics-form ad
+        (Story.has_reprints).
 
         Returns a dict of two sets of revision ids: 'has_revisions', the
         rows whose has_reprint_revisions() is true, and 'deletable', the
         rows whose deletable() is true.
         """
         rows = list(changeset.storyrevisions.values_list('id', 'story_id'))
-        links = list(changeset.reprintrevisions.values_list(
-            'origin_id', 'target_id', 'origin_revision_id',
-            'target_revision_id', 'reprint__origin_id', 'reprint__target_id'))
-        # filter(origin=None) of deletable() matches the links without an
-        # origin story, so None stays in these two sets.
-        origins = {link[0] for link in links}
-        targets = {link[1] for link in links}
-        linked_stories = {story_id for link in links
-                          for story_id in (link[0], link[1], link[4], link[5])
-                          if story_id is not None}
-        linked_revisions = {revision_id for link in links
-                            for revision_id in (link[2], link[3])
-                            if revision_id is not None}
+        links = cls.reprint_links(changeset)
         story_ids = {story_id for _, story_id in rows if story_id is not None}
         reprinted = set()
         if story_ids:
@@ -7205,12 +7239,10 @@ class StoryRevision(Revision):
         reprint_revisions = set()
         deletable = set()
         for revision_id, story_id in rows:
-            if story_id is None:
-                if revision_id in linked_revisions:
-                    reprint_revisions.add(revision_id)
-            elif story_id in linked_stories:
+            if cls._named_in_reprint_links(links, revision_id, story_id):
                 reprint_revisions.add(revision_id)
-            if story_id not in origins and story_id not in targets and \
+            if story_id not in links['origins'] and \
+               story_id not in links['targets'] and \
                story_id not in reprinted:
                 deletable.add(revision_id)
         return {'has_revisions': reprint_revisions,
@@ -7739,13 +7771,15 @@ class StoryRevision(Revision):
         otherwise unchanged sequence a changed one, and by the pages that
         show or list the sequence revisions of a change. Submit Changes
         for Approval (submit in apps/oi/views.py) compares every sequence
-        two or three times; it stores the answers for all sequences of the
-        change, from reprint_checks(), on the changeset as
-        sequence_reprint_checks, and they are read from there.
+        two or three times, and the Compare Changes page compares a page of
+        sequences; they store the reprint links of all sequences of the
+        change, from reprint_links(), on the changeset as
+        sequence_reprint_links, and the answer is read from there.
         """
-        checks = getattr(self.changeset, 'sequence_reprint_checks', None)
-        if checks is not None:
-            return self.id in checks['has_revisions']
+        links = getattr(self.changeset, 'sequence_reprint_links', None)
+        if links is not None:
+            return self._named_in_reprint_links(links, self.id,
+                                                self.story_id)
         if self.story is None:
             if self.target_reprint_revisions\
                    .filter(changeset__id=self.changeset_id).count():
