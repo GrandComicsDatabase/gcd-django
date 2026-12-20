@@ -2880,13 +2880,9 @@ def keyword(request, keyword, model_name=''):
       number_type_id=1, deleted=False).only('issue_id', 'number')
     plural_suffix = 's'
     if model_name == 'story':
-        # the issues are read after the page: joined to the query of the
-        # page, their columns make its sorting of all the rows slower
-        objs = objs.select_related('type').prefetch_related(
-          'feature_name', 'issue__series__publisher__country',
-          'issue__variant_of', Prefetch(
-            'issue__code_number', queryset=publisher_codes,
-            to_attr='_story_search_publisher_codes'))
+        # StoryTable reads the issue, type, feature names and publisher
+        # codes of the shown rows after the page, and of all the rows of
+        # an export, so the sorting of all the rows stays narrow
         table = StoryTable(objs,
                            template_name=TW_SORT_TABLE_TEMPLATE,
                            order_by=('issue'))
