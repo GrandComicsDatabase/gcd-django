@@ -71,8 +71,10 @@ class FakeDataTransfer {
  * @param {string} quality the value of Quality
  * @param {string} trim the value of Trim Edges
  * @param {string[]} kinds the kinds of device the browser lists
+ * @param {function(): Promise} play what video.play() of each modal gives;
+ *     by default it starts at once
  */
-function page(quality, trim, kinds) {
+function page(quality, trim, kinds, play = () => Promise.resolve()) {
   const encoded = [];
   // The size of each canvas when it was encoded.
   const sizes = [];
@@ -105,41 +107,60 @@ function page(quality, trim, kinds) {
   const button = element({dataset: {cameraFor: 'id_scan'}});
   button.classList.add('hidden');
 
-  // The modal: the buttons and steps of cover_camera.html.
-  const buttons = ['take', 'use', 'retake', 'cancel'].map(
-    (name) => element({dataset: {camera: name}, tagName: 'BUTTON'}));
-  const steps = ['starting', 'denied', 'failed'].map(
-    (when) => element({dataset: {when}}));
-  buttons.slice(0, 3).forEach((node, index) => {
-    node.dataset.when = ['live', 'taken', 'taken'][index];
-  });
-  const video = element({
-    videoWidth: 64,
-    videoHeight: 48,
-    play: () => Promise.resolve(),
-    pause() {},
-  });
-  const modal = element({
-    querySelector(selector) {
-      if (selector === 'video') {
-        return video;
+  // The modals opened, the last one on top.
+  const modals = [];
+  let buttons = [];
+
+  /**
+   * A new modal of cover_camera.html, as each open clones the template:
+   * its buttons and steps, only "starting" shown.
+   * @return {Object} the modal
+   */
+  function cloneModal() {
+    const own = ['take', 'use', 'retake', 'cancel'].map(
+      (name) => element({dataset: {camera: name}, tagName: 'BUTTON'}));
+    const steps = ['starting', 'denied', 'failed'].map(
+      (when) => element({dataset: {when}}));
+    own.slice(0, 3).forEach((node, index) => {
+      node.dataset.when = ['live', 'taken', 'taken'][index];
+    });
+    steps.concat(own).forEach((node) => {
+      if (node.dataset.when && node.dataset.when !== 'starting') {
+        node.classList.add('hidden');
       }
-      return buttons.find((node) => selector === 'button[data-camera=' +
-                          node.dataset.camera + ']') || null;
-    },
-    querySelectorAll(selector) {
-      if (selector === '[data-when]') {
-        return steps.concat(buttons).filter((node) => node.dataset.when);
-      }
-      const name = /^\[data-camera=(\w+)\]$/.exec(selector);
-      return buttons.filter((node) => name && node.dataset.camera ===
-                            name[1]);
-    },
-    remove() {
-      this.removed = true;
-    },
-  });
-  const template = {content: {firstElementChild: {cloneNode: () => modal}}};
+    });
+    const video = element({
+      videoWidth: 64,
+      videoHeight: 48,
+      play,
+      pause() {},
+    });
+    const modal = element({
+      steps: steps.concat(own),
+      querySelector(selector) {
+        if (selector === 'video') {
+          return video;
+        }
+        return own.find((node) => selector === 'button[data-camera=' +
+                        node.dataset.camera + ']') || null;
+      },
+      querySelectorAll(selector) {
+        if (selector === '[data-when]') {
+          return steps.concat(own).filter((node) => node.dataset.when);
+        }
+        const name = /^\[data-camera=(\w+)\]$/.exec(selector);
+        return own.filter((node) => name && node.dataset.camera ===
+                          name[1]);
+      },
+      remove() {
+        this.removed = true;
+      },
+    });
+    modals.push(modal);
+    buttons = own;
+    return modal;
+  }
+  const template = {content: {firstElementChild: {cloneNode: cloneModal}}};
 
   const loaded = [];
   const document = {
@@ -199,7 +220,8 @@ function page(quality, trim, kinds) {
   const tap = (name) => buttons.find(
     (node) => node.dataset.camera === name).click();
   reported.length = 0;
-  return {context, input, button, fields, encoded, sizes, changes, tap};
+  return {context, input, button, fields, encoded, sizes, changes, tap,
+          modals};
 }
 
 /** Lets the promises of the page settle. */
@@ -321,4 +343,39 @@ test('handOverPhoto: the file is named and typed as the output', () => {
   assert.strictEqual(current.input.files[0].name, 'cover-photo.jpg');
   assert.strictEqual(current.input.files[0].type, 'image/jpeg');
   assert.strictEqual(current.changes.length, 2);
+});
+
+/**
+ * The steps a modal shows: the data-when of its elements not hidden.
+ * @param {Object} modal a modal of the page
+ * @return {string[]}
+ */
+function shownSteps(modal) {
+  return modal.steps.filter((node) => node.dataset.when &&
+                            !node.classList.contains('hidden'))
+    .map((node) => node.dataset.when);
+}
+
+// Proves that a camera which starts to play only after Cancel does not
+// change the next modal: its video.play() ends while the second modal still
+// waits for its own camera, and the second modal keeps "Starting the
+// camera...", with no Take Photo and no camera behind it.
+test('open: a late play() of a closed modal leaves the next one', async () => {
+  let firstPlays;
+  const plays = [new Promise((resolve) => {
+    firstPlays = resolve;
+  }), new Promise(() => {})];
+  const current = page('lossless', '0', ['videoinput'], () => plays.shift());
+  current.button.click();
+  await settle();
+  current.tap('cancel');
+  current.button.click();
+  await settle();
+
+  firstPlays();
+  await settle();
+
+  assert.deepStrictEqual(reported, []);
+  assert.strictEqual(current.modals.length, 2);
+  assert.deepStrictEqual(shownSteps(current.modals[1]), ['starting']);
 });
