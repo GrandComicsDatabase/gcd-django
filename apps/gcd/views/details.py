@@ -826,14 +826,7 @@ def checklist_by_id(request, creator_id, series_id=None, character_id=None,
               type__id__in=story_types,
               credits__deleted=False,
               credits__credit_type__id__lt=6)
-            if publisher_id:
-                # the ids are read only in the series of the publisher,
-                # so a small publisher gives few ids; a join of the
-                # issues would instead read the many issues of a large
-                # publisher
-                stories = stories.filter(
-                  issue__series__publisher__id=publisher_id)
-            issues = _issues_of_stories(stories)
+            issues = _issues_of_stories(stories, publisher_id)
     if country:
         country = get_object_or_404(Country, code=country)
         issues = issues.filter(series__country=country)
@@ -846,8 +839,8 @@ def checklist_by_id(request, creator_id, series_id=None, character_id=None,
         heading = 'for creator %s in series %s' % (creator,
                                                    series)
     elif publisher_id:
+        # the ids of the issues are already only those of the publisher
         publisher = get_gcd_object(Publisher, publisher_id)
-        issues = issues.filter(series__publisher__id=publisher_id)
         heading = 'for creator %s for publisher %s' % (creator,
                                                        publisher)
     elif character_id:
@@ -998,10 +991,10 @@ def _read_issue_rows(ids, covers=False):
       covers=covers)
 
 
-def _issues_of_stories(stories):
+def _issues_of_stories(stories, publisher_id=None):
     """
     Return the issues of these sequences, each once, with their series
-    and publishers.
+    and publishers; with publisher_id, only the issues of this publisher.
 
     Used by character_issues, character_issues_story_arc,
     feature_issues and checklist_by_id (the list of a creator, also in a
@@ -1013,9 +1006,22 @@ def _issues_of_stories(stories):
     query of the list joins the sequences or de-duplicates all the
     columns of the issues: the filter, the count and the sort of the list
     read the issues by their primary key.
+    With publisher_id (the list of a creator for a publisher), the same
+    query also reads the publisher of each issue, and only the ids of
+    this publisher are kept here. The query has no filter on the
+    publisher, so MySQL starts from the credits of the creator: its
+    time depends on the size of the creator, as for the whole list of
+    the creator, and never on the number of issues of the publisher.
     """
-    issue_ids = list(stories.order_by().values_list('issue_id', flat=True)
-                            .distinct())
+    if publisher_id is None:
+        issue_ids = list(stories.order_by()
+                                .values_list('issue_id', flat=True)
+                                .distinct())
+    else:
+        rows = stories.order_by().values_list(
+          'issue_id', 'issue__series__publisher_id').distinct()
+        issue_ids = [issue_id for issue_id, publisher in rows
+                     if publisher == publisher_id]
     return Issue.objects.filter(id__in=issue_ids)\
                         .select_related('series__publisher')
 
