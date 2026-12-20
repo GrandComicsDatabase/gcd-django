@@ -228,6 +228,53 @@ def configure_table(request, table, page):
                    page=min(page.number, last_page))
 
 
+# The fields that the raw downloads leave out: the dates and the deleted
+# flag of a record, and fields that hold several values.
+RAW_EXPORT_LEFT_OUT = {'created', 'modified', 'deleted', 'keywords',
+                       'tagged_items', 'awards', 'portrait', 'sample_scan'}
+
+
+def raw_export_response(items, export_format):
+    """
+    Return the raw database download of the rows of items, in their
+    order: a CSV file for export_format 'db_csv', else a JSON list.
+
+    Used by generic_sortable_list for ?_export=db_csv and db_json (the
+    links "Download the raw database fields ... as .csv or .json" under
+    a sortable table) and by process_advanced for the CSV download of an
+    Advanced Query.
+
+    - Many-to-many and reverse relations are left out, as the note
+      beside the links says: values() gave one row per linked record
+      (an issue with two brand emblems came twice).
+    - A ForeignKey is selected by its column (series_id), and the CSV
+      header and the JSON keys keep the field name (series). Django
+      sorts by a selected column of the same name as an order term
+      ('series') rather than by the ordering of the related model, so
+      the rows did not follow the order of the result pages.
+    """
+    fields = ['id']
+    names = {}
+    for field in items.model._meta.get_fields():
+        if (field.auto_created or field.name in RAW_EXPORT_LEFT_OUT
+                or field.many_to_many or field.one_to_many):
+            continue
+        if field.is_relation and field.concrete:
+            fields.append(field.attname)
+            names[field.attname] = field.name
+        else:
+            fields.append(field.name)
+    rows = items.values(*fields)
+    if export_format == 'db_csv':
+        headers = {attname: items.model._meta.get_field(name).verbose_name
+                   for attname, name in names.items()}
+        return render_to_csv_response(rows, append_datestamp=True,
+                                      field_header_map=headers)
+    data = [{names.get(key, key): value for key, value in row.items()}
+            for row in rows]
+    return JsonResponse(data, safe=False)
+
+
 def generic_sortable_list(request, items, table, template, context,
                           per_page=100, *, known_count=None):
     """
@@ -254,19 +301,7 @@ def generic_sortable_list(request, items, table, template, context,
                 "Login required to download the shown data as JSON/YAML file.",
                 status=403
             )
-        fields = [f.name for f in items.model._meta.get_fields()
-                  if f.auto_created is False]
-        fields = [f for f in fields if f not in {'created', 'modified',
-                                                 'deleted', 'keywords',
-                                                 'tagged_items', 'awards',
-                                                 'portrait', 'sample_scan'}]
-        fields.insert(0, 'id')
-        if export_format == 'db_csv':
-            return render_to_csv_response(items.values(*fields),
-                                          append_datestamp=True)
-        if export_format == 'db_json':
-            data = list(items.values(*fields))
-            return JsonResponse(data, safe=False)
+        return raw_export_response(items, export_format)
 
     paginator = ResponsePaginator(items, per_page=per_page, vars=context,
                                   known_count=known_count)

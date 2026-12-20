@@ -112,7 +112,6 @@ def test_a_member_gets_the_file(client, member, found_series):
                                % found_series.id)
 
 
-
 # The three raw downloads of an Advanced Query: the links "as .csv or
 # .json" under the result table (?_export=db_csv, db_json) and the
 # CSV route.

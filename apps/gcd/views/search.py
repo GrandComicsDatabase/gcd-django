@@ -20,7 +20,6 @@ from django.shortcuts import render
 from django.utils.safestring import mark_safe
 from urllib.parse import quote, unquote_plus
 
-from djqscsv import render_to_csv_response
 from django_tables2.data import TableQuerysetData
 from django_tables2.utils import segment
 from haystack.query import SearchQuerySet
@@ -64,6 +63,7 @@ from apps.gcd.forms.search import AdvancedSearch, \
                                   PAGE_RANGE_REGEXP, COUNT_RANGE_REGEXP
 from apps.gcd.views.details import issue, IS_EMPTY, \
                                    IS_NONE, generic_sortable_list, \
+                                   raw_export_response, \
                                    TW_SORT_TABLE_TEMPLATE, \
                                    TW_SORT_GRID_TEMPLATE
 
@@ -1897,14 +1897,7 @@ def process_advanced(request, export_csv=False, *, preview=False):
           redirect=False, is_safe=True)
 
     if export_csv:
-        fields = [f.name for f in items.model._meta.get_fields()
-                  if f.auto_created is False]
-        fields = [f for f in fields if f not in {'created', 'modified',
-                                                 'deleted', 'keywords',
-                                                 'tagged_items'}]
-        fields.insert(0, 'id')
-        return render_to_csv_response(items.values(*fields),
-                                      append_datestamp=True)
+        return raw_export_response(items, 'db_csv')
 
     heading = mark_safe('matching your <a href="#search_terms">query</a>')
 

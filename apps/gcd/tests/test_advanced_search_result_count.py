@@ -313,7 +313,7 @@ def test_dedicated_csv_counts_issues_once(monkeypatch, count, allowed):
     render_error = MagicMock(return_value=HttpResponse('too many'))
     monkeypatch.setattr(search, 'do_advanced_search',
                         lambda req: (items, 'issue'))
-    monkeypatch.setattr(search, 'render_to_csv_response', render_csv)
+    monkeypatch.setattr(search, 'raw_export_response', render_csv)
     monkeypatch.setattr(search, 'render_error', render_error)
 
     response = search.process_advanced(request, export_csv=True)
@@ -329,9 +329,7 @@ def test_dedicated_csv_counts_issues_once(monkeypatch, count, allowed):
 
     assert response is render_csv.return_value
     render_error.assert_not_called()
-    assert items.values.call_args.args[0] == 'id'
-    render_csv.assert_called_once_with(items.values.return_value,
-                                       append_datestamp=True)
+    render_csv.assert_called_once_with(items, 'db_csv')
 
 
 def test_random_result_still_redirects_before_rendering(monkeypatch):
