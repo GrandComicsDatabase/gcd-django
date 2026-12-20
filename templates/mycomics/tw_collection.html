@@ -55,6 +55,14 @@
   <a href="{{ url }}{{ key_query }}">{{ item.issue.full_name }}</a>{% endfor %}
 </div>
   {% endif %}
+  {% if new_variant_items %}
+<div class="bg-red-100 rounded px-1 mt-1">
+  {% trans "These issues of the collection have new variants in the GCD:" %}
+    {% for item in new_variant_items %}{% if not forloop.first %};{% endif %}
+      {% url "view_item" item.id collection.id as url %}
+  <a href="{{ url }}">{{ item.issue.full_name }}</a>{% endfor %}
+</div>
+  {% endif %}
 <div class="flex">
   <div class="max-sm:hidden flex-none w-48 pe-2">
     <h3>{% trans "Filters" %}:</h3>

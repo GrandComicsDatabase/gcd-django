@@ -88,6 +88,16 @@
     >{% trans "See its change history." %}</a>
 </div>
 {% endif %}
+{% if new_variants %}
+<div class="bg-red-100 rounded px-1 mt-1">
+  {% blocktrans trimmed %}Variants of this issue were added to the GCD after
+  it was added to the collection:{% endblocktrans %}
+  {% for variant in new_variants %}{% if not forloop.first %};{% endif %}
+  <a href="{{ variant.get_absolute_url }}"
+    >{{ variant.full_name }}</a>{% endfor %}.
+  {% trans "Use Edit to choose the issue you have." %}
+</div>
+{% endif %}
 <div class="flex flex-wrap mt-1">
   <div class="border border-gray-200 rounded p-1">
     <a href="{{ item.issue.get_absolute_url }}"

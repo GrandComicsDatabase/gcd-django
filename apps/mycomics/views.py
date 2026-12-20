@@ -14,6 +14,7 @@ from django.http import HttpResponseRedirect, Http404, HttpResponse
 from django.core.exceptions import PermissionDenied
 from django.conf import settings
 from django.middleware import csrf
+from django.utils import timezone
 from django.utils.cache import patch_vary_headers
 from django.utils.html import conditional_escape as esc
 from django.utils.html import mark_safe
@@ -206,6 +207,8 @@ def view_collection(request, collection_id):
         locations = request.user.collector.location_set.all()
         purchase_locations = request.user.collector.purchaselocation_set.all()
         csrf_token = csrf.get_token(request)
+        # only the owner can check the copy and end the notice
+        vars['new_variant_items'] = CollectionItem.with_new_variants(items)
     else:
         # the locations of the items, which their pages show; None would
         # list the locations of every user
@@ -674,9 +677,11 @@ def view_item(request, item_id, collection_id):
         collection_form = CollectionSelectForm(
           collector, excluded_collections=item.collections.all())
         other_collections = item.collections.exclude(id=collection.id)
+        new_variants = item.new_variants()
     else:
         collection_form = None
         other_collections = None
+        new_variants = None
 
     # TODO with django1.6 use first/last here
     item_before = collection.items.filter(
@@ -720,6 +725,7 @@ def view_item(request, item_id, collection_id):
                    'page_query': page_query,
                    'collection': collection,
                    'other_collections': other_collections,
+                   'new_variants': new_variants,
                    'collection_form': collection_form})
 
 
@@ -785,6 +791,8 @@ def edit_item(request, item_id, collection_id):
             item = item_form.save(commit=False)
             item.acquisition_date = acquisition_date
             item.sell_date = sell_date
+            # the owner has seen the variants of the issue in the form
+            item.variants_checked = timezone.now()
             item.save()
             item_form.save_m2m()
 
