@@ -6,8 +6,8 @@ results and reads the rows of a results page.
   exclude of its deleted rows; a table reached through a chain of
   required ForeignKeys (the series of an issue, the publisher of a
   series) is filtered with "not deleted"; every other joined table
-  keeps "deleted = False", which there means "a not deleted row
-  matches".
+  is filtered with "deleted < True", which there means "a not deleted
+  row matches", as "deleted = False" did.
 - The count reads only the id of each result.
 - The series, issue and story pages read the ids of their rows first,
   then the rows by id, so the paginated query carries no long text
@@ -108,7 +108,7 @@ def test_each_searched_table_filters_its_deleted_rows_once(target, table):
     ("NOT (deleted = True)"). A searched table reached through required
     ForeignKeys only is filtered with "NOT (deleted = True)", in the same
     query, with no subquery and no "IS NULL". Every other searched table
-    keeps "deleted = False".
+    is filtered with "deleted < True": no "deleted = False" is left.
     """
     own = TARGET_MODELS[target]._meta.db_table
     items, _ = search.do_advanced_search(
@@ -116,20 +116,22 @@ def test_each_searched_table_filters_its_deleted_rows_once(target, table):
     sql = _flat(str(items.query))
     equal = re.findall(r'(\w+)\.deleted = false', sql)
     negated = re.findall(r'not \((\w+)\.deleted = true\)', sql)
+    ranged = re.findall(r'(\w+)\.deleted < true', sql)
 
     assert own not in equal, sql
     assert sql.count('select ') == 1, sql
     assert 'deleted is null' not in sql, sql
+    joined = TARGET_MODELS[table]._meta.db_table
+    assert equal == [], sql
     if (target, table) in NOT_DELETED:
-        joined = TARGET_MODELS[table]._meta.db_table
-        assert equal == [], sql
         assert sorted(negated) == sorted([own, joined]), sql
+        assert ranged == [], sql
     elif search.compute_prefix(target, table) == '':
-        assert equal == [], sql
         assert negated == [own], sql
+        assert ranged == [], sql
     else:
-        assert len(equal) == 1, sql
         assert negated == [own], sql
+        assert ranged == [joined], sql
 
 
 @pytest.fixture
@@ -235,6 +237,61 @@ def test_an_issue_of_a_deleted_indicia_publisher_is_not_found(client,
 
     response, _ = _page(client, target='issue',
                         indicia_publisher='Fixture Imprint')
+
+    assert response.context['page'].paginator.count == 1
+    assert [row.pk for row in _rows(response)] == [kept.pk]
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('target', ['issue', 'cover', 'issue_cover'])
+def test_an_issue_whose_matching_story_is_deleted_is_not_found(
+        client, place, target):
+    """
+    Guard: an issue or cover search by story title lists the issue (or
+    its cover) with a live story of that title, not the issue whose only
+    story of that title is deleted.
+    """
+    publisher = _publisher(place, 'Deleted Story Publisher')
+    series = _series(place, publisher, 'Deleted Story Series')
+    story_type = StoryType.objects.get(name='cover')
+    kept, gone = [Issue.objects.create(series=series, number=str(number),
+                                       sort_code=number)
+                  for number in (1, 2)]
+    for issue, deleted in ((kept, False), (gone, True)):
+        Cover.objects.create(issue=issue)
+        Story.objects.create(issue=issue, type=story_type,
+                             sequence_number=0, deleted=deleted,
+                             title='Fixture Matching Story')
+
+    response, _ = _page(client, target=target,
+                        title='Fixture Matching Story')
+
+    rows = _rows(response)
+    if target != 'issue':
+        rows = [cover.issue for cover in rows]
+    assert response.context['page'].paginator.count == 1
+    assert [row.pk for row in rows] == [kept.pk]
+
+
+@pytest.mark.django_db
+def test_a_series_whose_matching_issue_is_deleted_is_not_found(client,
+                                                               place):
+    """
+    Guard: a series search by issue notes lists the series with a live
+    issue of those notes, not the series whose only issue of those notes
+    is deleted (its other issue is live, without the notes).
+    """
+    publisher = _publisher(place, 'Deleted Issue Publisher')
+    kept, gone = [_series(place, publisher, name)
+                  for name in ('Kept Notes Series', 'Gone Notes Series')]
+    Issue.objects.create(series=kept, number='1', sort_code=1,
+                         notes='Fixture Matching Note')
+    Issue.objects.create(series=gone, number='1', sort_code=1,
+                         notes='Fixture Matching Note', deleted=True)
+    Issue.objects.create(series=gone, number='2', sort_code=2)
+
+    response, _ = _page(client, target='series',
+                        issue_notes='Fixture Matching Note')
 
     assert response.context['page'].paginator.count == 1
     assert [row.pk for row in _rows(response)] == [kept.pk]
