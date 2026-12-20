@@ -21,7 +21,14 @@ chosen; the filter counts each issue once also when the issues come
 with their own sort. The issue lists of a character, also with its
 relatives, an origin universe, a story universe or a story arc, read
 the appearances in one query and then the issues by their ids, and
-still show their issues.
+still show their issues. The issue lists of a feature, of the feature
+text to migrate and of a creator, also in a country or a language,
+read the sequences in one query and then the issues by their ids; with
+these lists, those of another story type and that of a creator with a
+co-creator still show their issues; the list of a creator with a
+co-creator still reads the sequences only in its queries of the issues.
+An issue list offers the Country and Publisher choices only when it
+has issues.
 """
 import re
 
@@ -894,4 +901,271 @@ def test_character_issue_lists_read_the_appearances_once(client, kin,
     for sql in sqls:
         if 'FROM `gcd_issue`' in sql:
             assert '`gcd_story_character`' not in sql, sql
+            assert not sql.startswith('SELECT DISTINCT'), sql
+
+
+# the issues of the listed catalog: each sequence as its story type, what
+# it has, and True when it is deleted; what it has is the strip (feature
+# of type 1), the letters (feature of type 2), the letters in the feature
+# text, a credit of the creator by its official name or its second name
+# with the credit type and True when the credit is deleted, or None
+LISTED_ISSUES = {
+    'strip_twice': [('comic story', 'strip', False),
+                    ('comic story', 'strip', False)],
+    'strip_in_ad': [('ad', 'strip', False)],
+    'strip_in_ad_beside_comic': [('ad', 'strip', False),
+                                 ('comic story', None, False)],
+    'strip_deleted': [('comic story', 'strip', True)],
+    'letters_in_ad_beside_comic': [('ad', 'letters', False),
+                                   ('comic story', None, False)],
+    'letters_deleted': [('comic story', 'letters', True)],
+    'text': [('comic story', 'text', False)],
+    'text_deleted_issue': [('comic story', 'text', False)],
+    'second_name': [('comic story', ('second', 1, False), False)],
+    'credit_type_six': [('comic story', ('official', 6, False), False)],
+    'credit_deleted': [('comic story', ('official', 1, True), False)],
+    'credits_split': [('comic story', ('official', 1, True), False)],
+    'not_core': [('ad', ('official', 1, False), False)],
+    'away': [('comic story', ('official', 1, False), False)],
+}
+# the issue lists of the listed catalog: the URL name, the arguments of
+# the URL from the catalog, the query and the issues of the list
+LISTED_LISTS = {
+    'feature': (
+        'feature_issues', lambda listed: {'feature_id': listed['strip'].id},
+        {}, ['strip_twice']),
+    'feature_ad': (
+        'feature_issues', lambda listed: {'feature_id': listed['strip'].id},
+        {'story_type': STORY_TYPES['ad']},
+        ['strip_in_ad', 'strip_in_ad_beside_comic']),
+    'feature_other_type': (
+        'feature_issues',
+        lambda listed: {'feature_id': listed['letters'].id},
+        {}, ['letters_in_ad_beside_comic']),
+    'feature_to_migrate': (
+        'feature_issues_to_migrate',
+        lambda listed: {'feature_id': listed['letters'].id},
+        {}, ['text']),
+    'creator': (
+        'creator_issues',
+        lambda listed: {'creator_id': listed['creator'].id},
+        {}, ['second_name', 'away']),
+    'creator_ad': (
+        'creator_issues',
+        lambda listed: {'creator_id': listed['creator'].id},
+        {'story_type': STORY_TYPES['ad']}, ['not_core']),
+    'creator_country': (
+        'checklist_by_id',
+        lambda listed: {'creator_id': listed['creator'].id,
+                        'country': 'qh'},
+        {}, ['second_name']),
+    'creator_language': (
+        'checklist_by_id',
+        lambda listed: {'creator_id': listed['creator'].id,
+                        'language': 'qv'},
+        {}, ['away']),
+    'co_creator': (
+        'co_creator_creator_issues',
+        lambda listed: {'creator_id': listed['creator'].id,
+                        'co_creator_id': listed['co_creator'].id},
+        {}, ['second_name']),
+}
+
+
+def _listed_creator(name, script):
+    """Return a new creator with its official name."""
+    creator = Creator.objects.create(
+        gcd_official_name=name, sort_name=name,
+        birth_date=Date.objects.create(), death_date=Date.objects.create())
+    CreatorNameDetail.objects.create(name=name, creator=creator,
+                                     in_script=script, is_official_name=True)
+    return creator
+
+
+@pytest.fixture
+def listed(db):
+    """
+    Return the strip, the letters, the creator, its co-creator, a
+    creator without credits and the issues of LISTED_ISSUES by name.
+
+    The strip is a feature of type 1, the letters a feature of type 2,
+    each with its name; the creator has its official name and a second
+    name. The issue away is in a series of another country and language,
+    the others in one series; the issue text_deleted_issue is deleted.
+    In credits_split one more credit of the creator is active, but of
+    credit type 6; the co-creator has a script credit in second_name.
+    """
+    series = {}
+    for key, code in [('home', 'qh'), ('away', 'qv')]:
+        language = Language.objects.create(code=code,
+                                           name='Language %s' % key)
+        country = Country.objects.create(code=code, name='Country %s' % key)
+        publisher = Publisher.objects.create(
+            name='Publisher %s' % key, country=country, year_began=1950)
+        series[key] = Series.objects.create(
+            name='Series %s' % key, sort_name='Series %s' % key,
+            year_began=1950, country=country, language=language,
+            publisher=publisher, is_comics_publication=True,
+            has_gallery=False, publication_dates='1950')
+    features, feature_names = {}, {}
+    for key, name in [('strip', 'Listed Strip'),
+                      ('letters', 'Listed Letters')]:
+        feature_type = 1 if key == 'strip' else 2
+        features[key] = Feature.objects.create(
+            name=name, sort_name=name, genre='',
+            language=series['home'].language, notes='',
+            feature_type=FeatureType.objects.get_or_create(
+                id=feature_type,
+                defaults={'name': 'type %d' % feature_type})[0])
+        feature_names[key] = FeatureNameDetail.objects.create(
+            feature=features[key], name=name, sort_name=name,
+            is_official_name=True)
+    script = Script.objects.get_or_create(
+        id=Script.LATIN_PK, defaults={'code': 'Latn',
+                                      'number': Script.LATIN_PK,
+                                      'name': 'Latin'})[0]
+    creator = _listed_creator('Listed Creator', script)
+    names = {'official': creator.creator_names.get(),
+             'second': CreatorNameDetail.objects.create(
+               name='Listed Second Name', creator=creator,
+               in_script=script, is_official_name=False)}
+    co_creator = _listed_creator('Listed Co-Creator', script)
+    idle = _listed_creator('Listed Idle Creator', script)
+    credit_types = {}
+    for credit_type in [1, 6]:
+        credit_types[credit_type] = CreditType.objects.get_or_create(
+            id=credit_type, defaults={'name': 'type %d' % credit_type,
+                                      'sort_code': credit_type})[0]
+    issues = {}
+    for number, (label, sequences) in enumerate(LISTED_ISSUES.items()):
+        issue = Issue.objects.create(
+            number=str(number + 1),
+            series=series['away' if label == 'away' else 'home'],
+            sort_code=number, key_date='1960-01-00', publication_date='1960',
+            deleted=label == 'text_deleted_issue')
+        for story_type, what, deleted in sequences:
+            story = _story(
+                issue, story_type, feature_name=feature_names.get(what),
+                feature=features['letters'].name if what == 'text' else '')
+            if isinstance(what, tuple):
+                name, credit_type, credit_deleted = what
+                StoryCredit.objects.create(
+                    creator=names[name], story=story,
+                    credit_type=credit_types[credit_type],
+                    deleted=credit_deleted)
+            if label == 'credits_split':
+                StoryCredit.objects.create(
+                    creator=names['official'], story=story,
+                    credit_type=credit_types[6])
+            if label == 'second_name':
+                StoryCredit.objects.create(
+                    creator=co_creator.creator_names.get(), story=story,
+                    credit_type=credit_types[1])
+            if deleted:
+                story.deleted = True
+                story.save()
+        issues[label] = issue
+    return {'strip': features['strip'], 'letters': features['letters'],
+            'creator': creator, 'co_creator': co_creator, 'idle': idle,
+            'issues': issues}
+
+
+def _listed_page(client, listed, listed_list):
+    """
+    Return the text, the SQL of the queries and the filter form of the
+    issue list of LISTED_LISTS named listed_list, and the issues the
+    list must show.
+    """
+    url_name, arguments, params, labels = LISTED_LISTS[listed_list]
+    with CaptureQueriesContext(connection) as queries:
+        response = client.get(reverse(url_name, kwargs=arguments(listed)),
+                              params)
+    assert response.status_code == 200
+    return (response.content.decode(), [query['sql'] for query in queries],
+            response.context['filter_form'],
+            {listed['issues'][label].id for label in labels})
+
+
+@pytest.mark.parametrize('listed_list', LISTED_LISTS)
+def test_feature_and_creator_issue_lists_show_their_issues(client, listed,
+                                                           listed_list):
+    """
+    Each issue list of a feature or a creator shows its issues once and
+    their number. A feature of type 1 lists an issue for a sequence of
+    the feature of the chosen story types, by default the core types,
+    and of no other type: a sequence of another type without the
+    feature does not count; a feature of another type lists an issue
+    with the feature in any sequence and a sequence of these types in
+    the same issue. The list of the feature text to migrate leaves out
+    a deleted issue. A creator list has the issues of an active credit
+    of the creator, by any of its names, of a credit type under 6, in a
+    sequence of these types: a deleted credit and an active credit of
+    type 6 of the same sequence give no issue together. The country and
+    the language of the address keep only their issues; the list of a
+    creator with a co-creator shows the issue of their shared sequence.
+    A deleted sequence never lists its issue.
+    """
+    content, _, _, expected = _listed_page(client, listed, listed_list)
+
+    assert set(_shown_ids(content)) == expected
+    assert len(_shown_ids(content)) == len(expected)
+    assert ' of %d issue%s' % (len(expected),
+                               '' if len(expected) == 1 else 's') in content
+
+
+@pytest.mark.parametrize('creator, choices', [('creator', True),
+                                              ('idle', False)])
+def test_issue_list_choices_only_with_issues(client, listed, creator,
+                                             choices):
+    """
+    The filter of the issue list of a creator offers the Country and
+    Publisher choices when the list has issues, and leaves them out
+    when it has none.
+    """
+    response = client.get(reverse('creator_issues', kwargs={
+      'creator_id': listed[creator].id}))
+
+    assert response.status_code == 200
+    fields = response.context['filter_form'].fields
+    assert ('country' in fields) is choices
+    assert ('publisher' in fields) is choices
+    assert bool(_shown_ids(response.content.decode())) is choices
+
+
+def test_co_creator_issue_list_reads_the_sequences_in_its_issues(client,
+                                                                 listed):
+    """
+    The issue list of a creator with a co-creator reads the sequences
+    only in its queries of the issues, as before, never in a query of
+    the sequences alone, and shows the issue of their shared sequence.
+    """
+    content, sqls, _, expected = _listed_page(client, listed, 'co_creator')
+
+    assert set(_shown_ids(content)) == expected
+    sequences = [sql for sql in sqls if '`gcd_story`' in sql]
+    assert sequences, sqls
+    for sql in sequences:
+        assert '`gcd_issue`' in sql, sql
+
+
+@pytest.mark.parametrize('listed_list', [
+    'feature', 'feature_other_type', 'feature_to_migrate', 'creator',
+    'creator_country', 'creator_language'])
+def test_feature_and_creator_issue_lists_read_the_sequences_once(
+        client, listed, listed_list):
+    """
+    The issue lists of a feature, also of another type or of the feature
+    text to migrate, and of a creator, also in a country or a language,
+    read the sequences in one query; no query of the issues joins the
+    sequences or de-duplicates the rows of the issues: the issues are
+    read by their ids.
+    """
+    content, sqls, _, expected = _listed_page(client, listed, listed_list)
+
+    assert set(_shown_ids(content)) == expected
+    sequences = [sql for sql in sqls if '`gcd_story`' in sql]
+    assert len(sequences) == 1, sequences
+    for sql in sqls:
+        if 'FROM `gcd_issue`' in sql:
+            assert '`gcd_story`' not in sql, sql
             assert not sql.startswith('SELECT DISTINCT'), sql
