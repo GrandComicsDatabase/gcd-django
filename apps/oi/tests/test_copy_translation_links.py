@@ -2,7 +2,7 @@
 import pytest
 
 from django.contrib.auth.models import Permission
-from django.db import connection
+from django.db import IntegrityError, connection, transaction
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
@@ -650,3 +650,61 @@ def test_copy_takes_the_official_name(any_adding_changeset, story_add_values,
 
     assert copied.character.name == 'Spinne'
     assert [name.name for name in copied.group_name.all()] == ['Mannschaft']
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('route', ['copy', 'compare page'])
+def test_two_names_of_one_group_give_one_translated_name(
+      route, client, any_indexer, any_adding_changeset, story_add_values,
+      any_added_story, any_added_variant_rev, any_language, german,
+      reprint):
+    """
+    A character with two names of one group (the character form accepts
+    them: it checks only that the character is a member of the group),
+    copied to German, gets the German name of that group once, on the
+    Copy Sequence route (copied_revision) and on the compare page.
+    """
+    series = Series.objects.get(id=any_added_variant_rev.series_id)
+    series.pk = None
+    series.language = german
+    series.save()
+    any_added_variant_rev.series = series
+    any_added_variant_rev.save()
+    spider, team = translated_pairs(0, any_language, german)
+    other_name = GroupNameDetail.objects.create(
+      name='The Team', is_official_name=False, group=team.group)
+    try:
+        with transaction.atomic():
+            if route == 'copy':
+                appearance = StoryCharacter.objects.create(
+                  story=any_added_story, character=spider, notes='')
+                appearance.group_name.add(team, other_name)
+                revision = StoryRevision.copied_revision(
+                  Story.objects.get(id=any_added_story.id),
+                  any_added_variant_rev.changeset,
+                  issue_revision=any_added_variant_rev,
+                  copy_characters=True)
+            else:
+                any_indexer.user_permissions.add(
+                  Permission.objects.get(codename='can_reserve'))
+                client.force_login(any_indexer)
+                source = StoryRevision(changeset=any_adding_changeset,
+                                       **story_add_values)
+                source.save()
+                appearance = StoryCharacterRevision.objects.create(
+                  changeset=any_adding_changeset, story_revision=source,
+                  character=spider, notes='')
+                appearance.group_name.add(team, other_name)
+                revision = german_revision(any_adding_changeset,
+                                           story_add_values,
+                                           reprint.issue)
+                response = client.post(
+                  reverse('compare_revisions_copy',
+                          kwargs={'story_revision_id': revision.id,
+                                  'other_revision_id': source.id}),
+                  {'field_to_copy': ['characters'], 'copy_select': 'Copy'})
+                assert response.status_code == 302
+    except IntegrityError as error:
+        pytest.fail('The copy wrote the German group name twice: %s' % error)
+
+    assert copied_characters(revision) == [('Spinne 0', ['Mannschaft 0'])]
