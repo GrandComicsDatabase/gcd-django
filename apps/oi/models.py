@@ -403,37 +403,42 @@ class Changeset(models.Model):
         tables there of the series of a singleton issue, of the scans and
         of the series bonds. They come with the rows that the Changed
         Fields column reads, so that a table takes the same queries for
-        any number of changes. A cover scan of an issue page has its
-        changes already, from keep_scan_histories.
+        any number of changes. A cover scan of an issue page and a series
+        bond of a series page have their changes already, from
+        keep_histories.
         """
         if hasattr(object, 'history_changes'):
             return object.history_changes
         return Changeset._history([object])
 
     @staticmethod
-    def keep_scan_histories(scans):
+    def keep_histories(objects):
         """
-        Read the approved changes of scans, the cover scans of the change
-        history page of an issue, in the queries of one table, and keep on
-        each scan its own changes for history_of, so that the page takes
-        the same queries for any number of covers.
+        Read the approved changes of objects of one class, in the queries
+        of one table, and keep on each object its own changes for
+        history_of, so that the page takes the same queries for any number
+        of objects. The objects are the cover scans of the change history
+        page of an issue, or the series bonds of the change history page
+        of a series.
         """
-        scans = list(scans)
-        changes = {scan.id: [] for scan in scans}
-        if scans:
-            for change in Changeset._history(scans):
+        objects = list(objects)
+        changes = {object.id: [] for object in objects}
+        if objects:
+            for change in Changeset._history(objects):
                 changes[change.history_object_id].append(change)
-        for scan in scans:
-            scan.history_changes = changes[scan.id]
+        for object in objects:
+            object.history_changes = changes[object.id]
 
     @staticmethod
     def _history(objects):
         """
         The approved changes of objects, newest first, for history_of and
-        keep_scan_histories: one object, or scans of one class, whose
-        Changed Fields column reads no revision of the scan. A change
-        comes once for each revision of one of the objects that it has,
-        with history_object_id the id of the object of that revision.
+        keep_histories: one object, or objects of one class. The Changed
+        Fields column reads no revision of a scan. A change comes once for
+        each revision of one of the objects that it has, with
+        history_object_id the id of the object of that revision; its
+        revisions of the objects come with it, all of them, for each of
+        its rows.
         """
         field = objects[0].revisions.field
         related_name = field.model._meta.model_name + 's'

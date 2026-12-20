@@ -355,7 +355,11 @@ def changed_fields(changeset, object):
     # object, so that reading them takes no query for each change
     related_name = object.revisions.model._meta.model_name + 's'
     if _prefetched(changeset, related_name):
-        [revision] = getattr(changeset, related_name).all()
+        # the bonds of a series read their changes together, so a change
+        # of two of them comes with the revisions of both
+        field = object.revisions.field
+        [revision] = [row for row in getattr(changeset, related_name).all()
+                      if getattr(row, field.attname) == object.pk]
     elif object_class is Issue:
         revision = changeset.issuerevisions.get(issue=object.id)
     elif object_class is Series:

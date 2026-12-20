@@ -2936,6 +2936,24 @@ def keyword(request, keyword, model_name=''):
                                  'gcd/search/tw_list_sortable.html', context)
 
 
+def _keep_series_bond_histories(series):
+    """
+    Read the series bonds of the change history page of a series, to and
+    from other series, with what their headings show, and the approved
+    changes of all of them together, so that the page takes the same
+    queries for any number of bonds. The template then reads the bonds,
+    and has_series_bonds whether there are any, from what is kept here.
+    """
+    bonds = SeriesBond.objects.select_related(
+      'origin', 'target', 'origin_issue__series',
+      'target_issue__series').order_by('id')
+    prefetch_related_objects([series],
+                             Prefetch('to_series_bond', queryset=bonds),
+                             Prefetch('from_series_bond', queryset=bonds))
+    Changeset.keep_histories(list(series.to_series_bond.all()) +
+                             list(series.from_series_bond.all()))
+
+
 def change_history(request, model_name, id):
     """
     Displays the change history of the given object of the type
@@ -2983,7 +3001,9 @@ def change_history(request, model_name, id):
             # their changes together, in the same queries for any number
             # of covers
             prefetch_related_objects([object], 'cover_set')
-            Changeset.keep_scan_histories(object.cover_set.all())
+            Changeset.keep_histories(object.cover_set.all())
+    elif model_name == 'series':
+        _keep_series_bond_histories(object)
 
     return render(
       request, template,
