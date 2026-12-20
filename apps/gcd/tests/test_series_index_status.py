@@ -1,6 +1,10 @@
+from collections import Counter
+
 import pytest
 
+from django.contrib.auth.models import AnonymousUser
 from django.db import connection
+from django.db.models.signals import post_init
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
@@ -8,6 +12,7 @@ from apps.gcd.models import (
   Cover, Creator, CreatorNameDetail, CreditType, Image, Issue, Publisher,
   Series, Story, StoryCredit)
 from apps.gcd.models.story import CREDIT_TYPES, STORY_TYPES
+from apps.gcd.views.details import show_series
 from apps.stddata.models import Country, Language, Script
 
 
@@ -210,3 +215,154 @@ def test_index_status_leaves_empty_what_does_not_apply_to_a_variant(client):
                           table.default)
     assert page.count(aligned_dash) == 3 + 3 + 3
     assert page.count(_right(table.default)) == 1 + 1
+
+
+def _comics_series(issue_count):
+    """
+    Return a comics series with a cover gallery and `issue_count` issues.
+
+    Only such a series shows the Cover Status grid and a random cover of
+    the gallery on its page.
+    """
+    series = _series(issue_count)
+    Series.objects.filter(id=series.id).update(is_comics_publication=True,
+                                               has_gallery=True)
+    return Series.objects.get(id=series.id)
+
+
+def _series_page(client, series):
+    """Return the response of the page of the series."""
+    return client.get(reverse('show_series',
+                              kwargs={'series_id': series.id}))
+
+
+def _issues_built(client, series):
+    """
+    Return the series page and the ids of the Issue objects it builds.
+
+    Django builds an Issue object for each issue row that a query reads,
+    and again for each later read of a field left out of the query, so
+    an id twice means that the page read that issue twice.
+    """
+    built = []
+
+    def record(sender, instance, **kwargs):
+        """Keep the id of each Issue object that Django builds."""
+        built.append(instance.pk)
+
+    post_init.connect(record, sender=Issue)
+    try:
+        response = _series_page(client, series)
+    finally:
+        post_init.disconnect(record, sender=Issue)
+    return response, built
+
+
+@pytest.mark.django_db
+def test_series_page_reads_each_issue_once(client):
+    """
+    The series page reads each issue once for all its grids.
+
+    Index Status, Cover Status and Image Resources Status show the same
+    issues, and the gallery shows the date of the issue of a random
+    cover. A long series has thousands of issues: each request must stay
+    within 1 s, with queries few and constant in the issues, so one read
+    serves all of them.
+    """
+    series = _comics_series(6)
+    issues = list(series.active_issues().order_by('sort_code'))
+    Issue.objects.filter(series=series).update(publication_date='May 2020')
+    Cover.objects.bulk_create(Cover(issue=issue) for issue in issues[:3])
+    Image.objects.create(object=issues[0], type_id=1)
+
+    response, built = _issues_built(client, series)
+
+    assert response.status_code == 200
+    assert 'May 2020<br>' in response.content.decode()
+    assert Counter(built) == Counter(issue.id for issue in issues)
+
+
+def _add_series_rows(series):
+    """
+    Give the issues of the series what each grid reads about an issue.
+
+    Every other issue gets a cover, every third an indicia scan, and each
+    issue two variants with no cover: one with a cover of its own to
+    come, one that shows the cover of its base. So each grid and the
+    labels and colors of Cover Status have rows of every kind.
+    """
+    issues = list(series.active_issues().order_by('sort_code'))
+    Cover.objects.bulk_create(Cover(issue=issue) for issue in issues[::2])
+    Image.objects.bulk_create(Image(object=issue, type_id=1)
+                              for issue in issues[::3])
+    Issue.objects.bulk_create(
+      Issue(series=series, number=issue.number,
+            sort_code=100 + 2 * index + status // 3, variant_of=issue,
+            variant_name='Some Variant', variant_cover_status=status)
+      for index, issue in enumerate(issues) for status in (1, 3))
+
+
+@pytest.mark.django_db
+def test_series_page_queries_do_not_grow_with_the_issues(client):
+    """
+    The series page runs as many queries for 12 issues as for 2.
+
+    Each request must stay within 1 s with queries few and constant in
+    the issues; a query for each issue would make a long series slow.
+    """
+    small, large = _comics_series(2), _comics_series(12)
+    _add_series_rows(small)
+    _add_series_rows(large)
+    _series_page(client, small)
+
+    with CaptureQueriesContext(connection) as small_queries:
+        _series_page(client, small)
+    with CaptureQueriesContext(connection) as large_queries:
+        response = _series_page(client, large)
+
+    assert response.status_code == 200
+    assert response.content.decode().count('Some Variant') == 2 * 12
+    assert len(large_queries) == len(small_queries)
+
+
+@pytest.mark.django_db
+def test_series_page_of_a_non_comics_series_has_no_cover_grid(client):
+    """
+    A series that is not a comics publication has no Cover Status grid.
+
+    Its page shows one cell for each issue in Index Status and in Image
+    Resources Status, and reads no covers, as the scans are not accepted.
+    """
+    series = _series(2)
+
+    with CaptureQueriesContext(connection) as queries:
+        response = _series_page(client, series)
+
+    page = response.content.decode()
+    assert '<a name="cover_status"></a>' not in page
+    assert "We don't accept cover scans" in page
+    assert page.count('hover:bg-blue-400') == 2 + 2
+    assert not [query for query in queries
+                if 'FROM `gcd_cover`' in query['sql']]
+
+
+@pytest.mark.django_db
+def test_series_preview_shows_the_issue_parts(rf):
+    """
+    The preview of a series change shows the parts that need issues.
+
+    The editing queue shows a change to a series with the page of the
+    series: the Indicia Publishers list and the status grids show only
+    when the series has issues.
+    """
+    with_issues, without_issues = _series(2), _series(0)
+    pages = {}
+    for series in (with_issues, without_issues):
+        request = rf.get('/')
+        request.user = AnonymousUser()
+        pages[series] = show_series(request, series,
+                                    preview=True).content.decode()
+
+    for part in ('Indicia Publishers:', '<a name="index_status"></a>'):
+        assert part in pages[with_issues]
+        assert part not in pages[without_issues]

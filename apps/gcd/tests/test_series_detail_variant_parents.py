@@ -5,10 +5,12 @@ from html.parser import HTMLParser
 
 import pytest
 from django.db import connection
+from django.test import override_settings
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
 from apps.gcd.models import Cover, Issue, Publisher, Series
+from apps.gcd.models.cover import ZOOM_LARGE
 from apps.gcd.models.issue import VCS_Codes
 from apps.stddata.models import Country, Language
 
@@ -168,4 +170,56 @@ def test_cover_status_preserves_inherited_scan_chain(client, scan_catalog):
 
     assert _cover_status_rows(response) == [
         ('', '3 [unnamed variant]', 'bg-green-300'),
+    ]
+
+
+def test_cover_status_on_my_comics_links_to_the_site(client, scan_catalog):
+    """
+    On my.comics.org the Cover Status cells lead to www.comics.org.
+
+    My.comics.org takes no uploads, so the cell of an issue with no scan
+    links to the upload page of www.comics.org, and a cover marked for
+    replacement links to its cover page, not to the replacement form.
+    """
+    series, outside, issue = scan_catalog
+    marked = issue(1)
+    Cover.objects.create(issue=marked, marked=True)
+    missing = issue(2)
+
+    with override_settings(MYCOMICS=True):
+        response = client.get(reverse('show_series', args=[series.pk]))
+
+    assert _cover_status_rows(response) == [
+        (reverse('issue_cover_view', kwargs={'issue_id': marked.pk,
+                                             'size': ZOOM_LARGE}),
+         '1', 'bg-green-300'),
+        ('https://www.comics.org/'
+         + reverse('upload_cover', args=[missing.pk]),
+         '2', None),
+    ]
+
+
+def test_cover_status_keeps_the_cover_of_a_deleted_issue(client,
+                                                         scan_catalog):
+    """
+    Cover Status lists every active cover of the series in issue order.
+
+    A deleted issue whose cover is still active keeps its cell between
+    the issues around it, as before the page read the issues once.
+    """
+    series, outside, issue = scan_catalog
+    first = issue(1)
+    deleted = issue(2, deleted=True)
+    Cover.objects.create(issue=deleted)
+    last = issue(3, variant_of=deleted)
+
+    response = client.get(reverse('show_series', args=[series.pk]))
+
+    assert _cover_status_rows(response) == [
+        (reverse('upload_cover', args=[first.pk]), '1', None),
+        (reverse('issue_cover_view', kwargs={'issue_id': deleted.pk,
+                                             'size': ZOOM_LARGE}),
+         '2', 'bg-green-600'),
+        (reverse('upload_cover', args=[last.pk]), '3 [unnamed variant]',
+         None),
     ]
