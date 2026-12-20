@@ -262,7 +262,8 @@ def test_cover_status_queries_do_not_grow_with_titled_deleted_issues(
     In a series with issue titles, Cover Status labels each cell with the
     issue title, which issue_descriptor() reads with the series of the
     issue. The series of a deleted issue with an active cover is the
-    series of the page, so its label reads no row of gcd_series.
+    series of the page, so its label reads no row of gcd_series and
+    still shows the issue title.
     """
     series, outside, issue = scan_catalog
     series.has_issue_title = True
@@ -286,3 +287,8 @@ def test_cover_status_queries_do_not_grow_with_titled_deleted_issues(
     many = page_queries(4)
 
     assert many == few
+    # The fewer queries keep the labels: each deleted issue's cell shows
+    # its number and title, as the series of the page has issue titles.
+    labels = [label for _, label, _ in _cover_status_rows(client.get(path))]
+    assert labels == ['1 - Active title', *(
+        f'{number} - Deleted title {number}' for number in range(2, 7))]
