@@ -1,0 +1,316 @@
+"""
+Checks that an Advanced Query of stories reads the matching stories
+once for its count and its page.
+
+The story table has no index for a text condition such as a title that
+contains a word (LIKE '%word%'), so each read of it with that condition
+scans the whole table (S1056). The count and the ids of the page were
+two such reads. The ids of the matching stories, at most one more than
+the 50,000 results limit, are read once, as the Query Preview of issues
+does (search_preview.project_issues); the count is their number and the
+page is read among them. Over the limit the refusal page comes after
+reading the first 50,001 ids, not after counting every match.
+
+The guards pin what the results show: the count, the rows and their
+order on each page and sort, the refusal over the limit and the CSV
+download. Their expected values come from the fixture data, not from
+the code under test.
+"""
+
+import csv
+import io
+import re
+
+import pytest
+from django.contrib.auth.models import User
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
+from django.urls import reverse
+
+from apps.gcd.models import Issue, Publisher, Series, Story, StoryType
+from apps.gcd.views import search_preview
+from apps.indexer.models import Indexer
+from apps.mycomics.models import Collector, ConditionGradeScale
+from apps.stddata.models import Country, Language
+
+PROCESS = reverse('process_advanced_search')
+WORDS = 'Fold Story'
+QUERY = {'target': 'sequence', 'method': 'icontains', 'logic': 'False',
+         'title': WORDS}
+
+# More matching stories than the 100 rows of a page, so that the
+# results have a second and last page.
+MATCHING_PER_ISSUE = 10
+ISSUES = 13
+
+# The pages and sorts of the results that each read the matching
+# stories: the default order, a click on the Story header both ways,
+# a click on the Publication Date header, the second page and a page
+# past the end, which shows the last page.
+PAGES = [
+    {},
+    {'sort': 'story'},
+    {'sort': '-story'},
+    {'sort': '-publication_date'},
+    {'page': 2},
+    {'page': 99},
+]
+PAGE_IDS = ['default', 'sort-story', 'sort-minus-story',
+            'sort-minus-publication-date', 'page-2', 'last-page']
+
+
+@pytest.fixture
+def country(db):
+    """A country for the publisher, the series and the user."""
+    return Country.objects.get_or_create(
+        code='zf', defaults={'name': 'Testland F'})[0]
+
+
+@pytest.fixture
+def language(db):
+    """A language for the series and the user."""
+    return Language.objects.get_or_create(
+        code='zf', defaults={'name': 'Testish F'})[0]
+
+
+@pytest.fixture
+def stories(country, language):
+    """
+    Make the stories of the tests and return the matching ones, each
+    with the values its rows are sorted by.
+
+    ISSUES issues in two series, with key dates that tie between
+    issues and two empty ones, each with MATCHING_PER_ISSUE stories
+    whose title holds WORDS; each title comes once in every issue, so
+    the Story sort goes on to the series, issue and sequence number.
+    The stories are made issue by issue in an order that differs from
+    every sort, so only a correct sort gives the expected order.
+    Unrelated and deleted stories with or without WORDS must not be
+    counted or shown.
+    """
+    publisher = Publisher.objects.create(
+        name='Test Publisher', country=country, year_began=1950)
+    series = [Series.objects.create(
+        name=name, sort_name=name, year_began=1960, country=country,
+        language=language, publisher=publisher,
+        is_comics_publication=True, has_gallery=False,
+        publication_dates='1960')
+        for name in ('Fold Series B', 'Fold Series A')]
+    story_type = StoryType.objects.get_or_create(
+        name='Fold Test Story Type', defaults={'sort_code': 99056})[0]
+    key_dates = ['1975-01-00', '', '1971-01-00', '1975-01-00',
+                 '1973-01-00', '', '1971-01-00', '1979-01-00',
+                 '1975-01-00', '1973-01-00', '1977-01-00', '1971-01-00',
+                 '1979-01-00']
+    matching = []
+    for number in range(ISSUES):
+        issue = Issue.objects.create(
+            series=series[number % 2], number=str(number + 1),
+            sort_code=(number * 7) % ISSUES, key_date=key_dates[number])
+        for sequence in range(MATCHING_PER_ISSUE):
+            story = Story.objects.create(
+                issue=issue, type=story_type,
+                sequence_number=MATCHING_PER_ISSUE - sequence,
+                title='%s %02d' % (WORDS,
+                                   (sequence * 3) % MATCHING_PER_ISSUE))
+            matching.append({
+                'id': story.id,
+                'title': story.title,
+                'sequence_number': story.sequence_number,
+                'key_date': issue.key_date or None,
+                'sort_name': issue.series.sort_name,
+                'sort_code': issue.sort_code,
+            })
+        Story.objects.create(issue=issue, type=story_type,
+                             sequence_number=20, title='Unrelated Tale')
+        Story.objects.create(issue=issue, type=story_type,
+                             sequence_number=21, deleted=True,
+                             title='%s deleted' % WORDS)
+    return matching
+
+
+def _expected_ids(stories, options):
+    """
+    Return the ids of the matching stories in the order of the results
+    for the sort of options: no sort orders by the id; the Story column
+    by the title, the series sort name, the issue sort code and the
+    sequence number (StoryColumn.order), each descending for -story;
+    the Publication Date column descending by the key date with empty
+    dates last, the series sort name, the issue sort code descending;
+    every order ends with the id ascending (#873).
+    """
+    rows = sorted(stories, key=lambda row: row['id'])
+    sort = options.get('sort')
+    if sort in ('story', '-story'):
+        rows.sort(key=lambda row: (row['title'], row['sort_name'],
+                                   row['sort_code'],
+                                   row['sequence_number']),
+                  reverse=(sort == '-story'))
+    elif sort == '-publication_date':
+        rows.sort(key=lambda row: row['sort_code'], reverse=True)
+        rows.sort(key=lambda row: row['sort_name'])
+        rows.sort(key=lambda row: row['key_date'] or '', reverse=True)
+        rows.sort(key=lambda row: row['key_date'] is None)
+    return [row['id'] for row in rows]
+
+
+def _page_slice(options, total):
+    """Return the slice of the ordered ids that the page of options shows."""
+    last_page = (total - 1) // 100 + 1
+    page = min(int(options.get('page', 1)), last_page)
+    return slice((page - 1) * 100, page * 100)
+
+
+def _unrestricted_story_reads(captured):
+    """
+    Return the queries of captured that read the story table with the
+    title condition of QUERY and without a restriction to listed ids:
+    each of them scans the whole table on the real catalog.
+    """
+    reads = []
+    for stat in captured:
+        sql = stat['sql'].lower().replace('`', '').replace('"', '')
+        if (WORDS.lower() in sql and 'from gcd_story' in sql
+                and 'gcd_story.id in (' not in sql):
+            reads.append(sql)
+    return reads
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('options', PAGES, ids=PAGE_IDS)
+def test_a_story_page_reads_the_matching_stories_once(client, stories,
+                                                      options):
+    """
+    A results page of stories found by title reads the story table with
+    the title condition once: the count and the page take the same read
+    of the matching ids, on every sort and page.
+    """
+    with CaptureQueriesContext(connection) as captured:
+        response = client.get(PROCESS, dict(QUERY, **options))
+
+    assert response.status_code == 200
+    assert len(_unrestricted_story_reads(captured)) == 1
+
+
+@pytest.mark.django_db
+def test_over_the_limit_the_refusal_reads_one_id_past_the_limit(
+        client, stories, monkeypatch):
+    """
+    Over the results limit the refusal page comes after reading one id
+    past the limit, not after counting every matching story: on the
+    real catalog a common word stops at the 50,001st id.
+    """
+    limit = 5
+    monkeypatch.setattr(search_preview, 'ISSUE_RESULT_LIMIT', limit)
+
+    with CaptureQueriesContext(connection) as captured:
+        response = client.get(PROCESS, QUERY)
+
+    assert 'More than 50,000 results' in response.content.decode()
+    reads = _unrestricted_story_reads(captured)
+    assert len(reads) == 1
+    assert re.search(r'\blimit %d\s*$' % (limit + 1), reads[0])
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('options', PAGES, ids=PAGE_IDS)
+def test_each_story_page_keeps_its_count_rows_and_order(client, stories,
+                                                        options):
+    """
+    Each page and sort of the results shows the count of the matching
+    stories in the header and their rows of the page in the order of
+    the sort; unrelated and deleted stories are neither counted nor
+    shown.
+    """
+    response = client.get(PROCESS, dict(QUERY, **options))
+
+    assert response.status_code == 200
+    assert response.context['page'].paginator.count == len(stories)
+    expected = _expected_ids(stories, options)
+    shown = [row.record.pk
+             for row in response.context['table'].paginated_rows]
+    assert shown == expected[_page_slice(options, len(stories))]
+
+
+@pytest.mark.django_db
+def test_a_story_found_twice_by_its_keywords_counts_once(client, stories):
+    """
+    A story whose two keywords both match the keyword condition is found
+    twice by the joined keyword rows, yet counts and shows once.
+    """
+    twice, once = (Story.objects.get(pk=row['id']) for row in stories[:2])
+    twice.keywords.add('foldkw-first', 'foldkw-second')
+    once.keywords.add('foldkw-third')
+
+    response = client.get(PROCESS, dict(QUERY, keywords='foldkw'))
+
+    assert response.status_code == 200
+    assert response.context['page'].paginator.count == 2
+    assert [row.record.pk
+            for row in response.context['table'].paginated_rows] == sorted(
+        [twice.pk, once.pk])
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(('extra', 'refused'), [(0, False), (1, True)],
+                         ids=['at-the-limit', 'one-over-the-limit'])
+def test_the_limit_refuses_one_story_over_it(client, stories, monkeypatch,
+                                             extra, refused):
+    """
+    As many matching stories as the limit give the results; one more
+    gives the refusal page and no table.
+    """
+    limit = len(stories) - extra
+    monkeypatch.setattr(search_preview, 'ISSUE_RESULT_LIMIT', limit)
+
+    response = client.get(PROCESS, QUERY)
+
+    body = response.content.decode()
+    assert ('More than 50,000 results' in body) is refused
+    if refused:
+        assert 'table' not in (response.context or {})
+    else:
+        assert response.context['page'].paginator.count == len(stories)
+
+
+@pytest.fixture
+def member(country, language):
+    """A signed-in user with a collection, who may download the results."""
+    user = User.objects.create_user('aq_story_ids_once_member')
+    Indexer.objects.create(user=user, country=country)
+    Collector.objects.create_collector(
+        user, grade_system=ConditionGradeScale.objects.create(
+            name='Test scale'), default_language=language)
+    return user
+
+
+@pytest.mark.django_db
+def test_the_csv_download_of_a_story_query_holds_every_match(
+        client, member, stories):
+    """
+    The CSV download of a story query lists every matching story once,
+    in the order of the pages, and no other story.
+    """
+    client.force_login(member)
+
+    response = client.get(reverse('process_advanced_search_csv'), QUERY)
+
+    assert response.status_code == 200
+    lines = list(csv.reader(io.StringIO(
+        response.getvalue().decode('utf-8-sig'))))
+    assert lines[0][0].lower() == 'id'
+    assert [int(line[0]) for line in lines[1:]] == _expected_ids(stories,
+                                                                 {})
+
+
+@pytest.mark.django_db
+def test_a_title_that_matches_no_story_shows_no_results(client, stories):
+    """
+    A title that no story holds gives the results page with a count of
+    zero and no rows, not an error: the page is read among no ids.
+    """
+    response = client.get(PROCESS, dict(QUERY, title='Absent Words'))
+
+    assert response.status_code == 200
+    assert response.context['page'].paginator.count == 0
+    assert list(response.context['table'].paginated_rows) == []
