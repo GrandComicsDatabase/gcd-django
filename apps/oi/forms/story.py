@@ -799,10 +799,12 @@ class StoryRevisionForm(KeywordBaseForm):
         has_importance_order = False
         if 'instance' in kwargs and kwargs['instance'] and \
            kwargs['instance'].id:
-            if kwargs['instance'].character_order_revisions.filter(type__id=1):
-                has_appearance_order = True
-            if kwargs['instance'].character_order_revisions.filter(type__id=2):
-                has_importance_order = True
+            # one walk of the orders, which the check of Submit Changes for
+            # Approval reads for all the sequences together
+            order_types = {order.type_id for order in
+                           kwargs['instance'].character_order_revisions.all()}
+            has_appearance_order = 1 in order_types
+            has_importance_order = 2 in order_types
         if has_appearance_order or has_importance_order:
             field_list.append(HTML(
               '<tr><th></th><td>Character orders exist. To edit an order, '
