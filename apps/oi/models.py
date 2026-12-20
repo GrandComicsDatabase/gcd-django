@@ -403,23 +403,57 @@ class Changeset(models.Model):
         tables there of the series of a singleton issue, of the scans and
         of the series bonds. They come with the rows that the Changed
         Fields column reads, so that a table takes the same queries for
-        any number of changes.
+        any number of changes. A cover scan of an issue page has its
+        changes already, from keep_scan_histories.
         """
-        field = object.revisions.field
+        if hasattr(object, 'history_changes'):
+            return object.history_changes
+        return Changeset._history([object])
+
+    @staticmethod
+    def keep_scan_histories(scans):
+        """
+        Read the approved changes of scans, the cover scans of the change
+        history page of an issue, in the queries of one table, and keep on
+        each scan its own changes for history_of, so that the page takes
+        the same queries for any number of covers.
+        """
+        scans = list(scans)
+        changes = {scan.id: [] for scan in scans}
+        if scans:
+            for change in Changeset._history(scans):
+                changes[change.history_object_id].append(change)
+        for scan in scans:
+            scan.history_changes = changes[scan.id]
+
+    @staticmethod
+    def _history(objects):
+        """
+        The approved changes of objects, newest first, for history_of and
+        keep_scan_histories: one object, or scans of one class, whose
+        Changed Fields column reads no revision of the scan. A change
+        comes once for each revision of one of the objects that it has,
+        with history_object_id the id of the object of that revision.
+        """
+        field = objects[0].revisions.field
         related_name = field.model._meta.model_name + 's'
-        revisions = field.model.objects.filter(**{field.name: object})
+        path = related_name + '__' + field.name
+        revisions = field.model.objects.filter(
+          **{field.name + '__in': objects})
         prefetches = Changeset.history_prefetches(related_name, revisions)
-        if isinstance(object, (Cover, Image)):
+        if isinstance(objects[0], (Cover, Image)):
             # changed_fields shows no fields for a scan and reads none of
             # its revisions
             prefetches = prefetches[1:]
+        # the id of the object comes from the join of the filter
         return Changeset.objects \
-                        .filter(**{related_name + '__' + field.name: object,
+                        .filter(**{path + '__in': objects,
                                    'state': states.APPROVED}) \
                         .order_by('-modified', '-id') \
                         .select_related('indexer__indexer',
                                         'approver__indexer') \
-                        .annotate(**Changeset.history_annotations()) \
+                        .annotate(history_object_id=F(path),
+                                  **Changeset.history_annotations()) \
                         .prefetch_related(*prefetches)
 
     def has_issue_revisions(self):

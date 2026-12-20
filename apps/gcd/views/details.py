@@ -124,7 +124,7 @@ from apps.oi import states
 from apps.oi.models import IssueRevision, SeriesRevision, PublisherRevision, \
                            BrandGroupRevision, BrandRevision, CoverRevision, \
                            IndiciaPublisherRevision, ImageRevision, \
-                           SeriesBondRevision, CreatorRevision, \
+                           Changeset, SeriesBondRevision, CreatorRevision, \
                            FeatureRevision, CharacterRevision, GroupRevision, \
                            RevisionLock, CTYPES
 from apps.select.views import KeywordUsedFilter, filter_series, \
@@ -2978,6 +2978,12 @@ def change_history(request, model_name, id):
     # filter, in a few queries for any number of changes
     if model_name == 'issue':
         [prev_issue, next_issue] = object.get_prev_next_issue()
+        if request.user.has_perm('indexer.can_vote'):
+            # the tables of the cover scans, which only members see, read
+            # their changes together, in the same queries for any number
+            # of covers
+            prefetch_related_objects([object], 'cover_set')
+            Changeset.keep_scan_histories(object.cover_set.all())
 
     return render(
       request, template,
