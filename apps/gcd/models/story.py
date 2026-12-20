@@ -20,6 +20,7 @@ from .character import CharacterNameDetail, CharacterRelation, Group, \
                        GroupNameDetail, Universe, Multiverse
 from .creator import CreatorNameDetail, CreatorSignature
 from .feature import Feature, FeatureLogo, FeatureNameDetail
+from .publisher import Publisher
 from .support_tables import render_publisher
 
 # TODO rename STORY_TYPES to SEQUENCE_TYPES
@@ -1479,9 +1480,22 @@ class StoryTable(tables.Table):
         return (query_set, True)
 
     def order_publisher(self, query_set, is_descending):
+        """
+        Sort the rows by the name of the publisher of their series, the
+        sort name of the series and the sort code of the issue, then by
+        STORY_ORDER_TAIL; django-tables2 calls it for ?sort=publisher and
+        ?sort=-publisher on every list of a StoryTable. The name is read in a subquery on the publisher
+        of each row, not in a join of the publishers: with the join and
+        the credits of the Sequence List in a subquery, MySQL joined every
+        publisher before the series of the rows, and the list of a creator
+        with tens of thousands of credits ran for over a minute.
+        """
         direction = '-' if is_descending else ''
-        query_set = query_set.order_by(direction +
-                                       'issue__series__publisher__name',
+        publisher_name = models.Subquery(Publisher.objects.filter(
+            id=models.OuterRef('issue__series__publisher_id'),
+        ).order_by().values('name'))
+        query_set = query_set.order_by(publisher_name.desc() if is_descending
+                                       else publisher_name.asc(),
                                        direction + 'issue__series__sort_name',
                                        direction + 'issue__sort_code',
                                        *STORY_ORDER_TAIL)
