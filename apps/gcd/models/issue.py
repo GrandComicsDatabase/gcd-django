@@ -1193,13 +1193,21 @@ class BrandEmblemIssueTable(IssueTable):
         return (query_set, True)
 
     def render_indicia_publisher(self, record):
-        from apps.gcd.templatetags.display import absolute_url, \
-                                                  show_indicia_pub
+        """
+        Show the indicia publisher of the issue and, when the publisher
+        of its series is not the parent of a brand group of its emblems,
+        that publisher with its country flag. Reads the emblems and their
+        groups that the views of the brand emblem and brand use pages
+        prefetch for the rows.
+        """
+        from apps.gcd.templatetags.display import absolute_url
+        from apps.gcd.templatetags.display import show_indicia_pub
         from apps.gcd.templatetags.credits import get_country_flag
         return_val = show_indicia_pub(record)
         # TODO is this the right check?
-        brand_groups = record.brand_emblem.all()\
-                             .values_list('group__parent', flat=True)
+        brand_groups = [group.parent_id
+                        for brand_emblem in record.brand_emblem.all()
+                        for group in brand_emblem.group.all()]
         if record.series.publisher_id not in brand_groups:
             return_val += " (%s%s)" % (get_country_flag(record.series.publisher
                                                                      .country),
