@@ -20,6 +20,23 @@ BAD_GROUP = {'story_group_revisions-0-group_name': BAD_ID}
 # fields of the form itself on the first and the last tab
 BAD_FIRST_TAB_FIELD = {'page_count': 'many'}
 BAD_LAST_TAB_FIELD = {'universe': BAD_ID}
+# the credit fields that clean() of the form checks with their No checkbox
+CREDITS = ('script', 'pencils', 'inks', 'colors', 'letters', 'editing')
+
+
+def _missing_credit(credit):
+    """Neither the credit field nor its No checkbox is filled in."""
+    return {credit: '', 'no_' + credit: None}
+
+
+def _credit_and_no_credit(credit):
+    """Both the credit field and its No checkbox are filled in."""
+    return {credit: 'Some Creator', 'no_' + credit: 'on'}
+
+
+# errors of the form as a whole, raised in its clean()
+MISSING_SCRIPT = _missing_credit('script')
+NO_PAGE_COUNT = {'page_count': '', 'page_count_uncertain': None}
 
 
 def _open_tabs(response):
@@ -30,6 +47,7 @@ def _open_tabs(response):
 
 
 def _edit_page_data(revision, indexer, values):
+    """The data of the saved edit page, with values changed; None unsets."""
     form_class = get_story_revision_form(revision=revision, user=indexer)
     data = _post_data(form_class(instance=revision))
     # the add form does not offer the additional genre of the fixture
@@ -38,7 +56,10 @@ def _edit_page_data(revision, indexer, values):
         data[prefix + '-TOTAL_FORMS'] = '1'
         data[prefix + '-INITIAL_FORMS'] = '0'
     for name, value in values.items():
-        data[name] = value
+        if value is None:
+            data.pop(name, None)
+        else:
+            data[name] = value
     data['save'] = 'Save And Continue Editing'
     return dict(data.lists())
 
@@ -70,6 +91,9 @@ def story_revision(any_edit_story_rev):
     ({**BAD_CREDIT, **BAD_FIRST_TAB_FIELD}, 'sequence-details'),
     (BAD_FIRST_TAB_FIELD, 'sequence-details'),
     (BAD_LAST_TAB_FIELD, 'characters'),
+    (MISSING_SCRIPT, 'creator-credits'),
+    ({**MISSING_SCRIPT, **BAD_CHARACTER}, 'creator-credits'),
+    (NO_PAGE_COUNT, 'sequence-details'),
 ])
 def test_save_with_errors_opens_first_tab_with_error(
         indexer_client, any_indexer, story_revision, bad_values, expected):
@@ -80,6 +104,30 @@ def test_save_with_errors_opens_first_tab_with_error(
 
     assert response.status_code == 200
     assert _open_tabs(response) == [expected]
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('credit', CREDITS)
+@pytest.mark.parametrize('bad_values, message', [
+    (_missing_credit, '%s field or No %s checkbox must be filled in.'),
+    (_credit_and_no_credit,
+     '%s field and No %s checkbox cannot both be filled in.'),
+], ids=['missing', 'both'])
+def test_credit_error_of_the_form_opens_creator_credits(
+        indexer_client, any_indexer, story_revision, credit, bad_values,
+        message):
+    """Each check of a credit and its No checkbox opens Creator Credits."""
+    url = reverse('process_revision', kwargs={'model_name': 'story',
+                                              'id': story_revision.id})
+    response = indexer_client.post(url, _edit_page_data(
+      story_revision, any_indexer, bad_values(credit)))
+
+    assert response.status_code == 200
+    name = credit.capitalize()
+    # the message stays one of the form as a whole, shown above the tabs
+    assert response.context['form'].non_field_errors() == [
+      message % (name, name)]
+    assert _open_tabs(response) == ['creator-credits']
 
 
 @pytest.mark.django_db
