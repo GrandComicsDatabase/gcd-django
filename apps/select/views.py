@@ -1678,8 +1678,10 @@ class IssueFilter(CommonFilter):
         CommonFilter does, and keep in issue_count the number of the
         distinct issues of the filtered list.
 
-        filter_issues builds this filter; its callers that give the
-        issues to _table_issues_list_or_grid pass issue_count to
+        filter_issues builds this filter and reads issue_count to leave
+        out the Country, Language and Publisher choices of an empty
+        list; its callers that give the issues to
+        _table_issues_list_or_grid pass issue_count to
         generic_sortable_list as known_count. Each issue has one series,
         so it is in one group of country, language and publisher: the
         sum of the counts of the groups is the number of the issues of
@@ -1817,7 +1819,9 @@ def filter_issues(request, issues, story_type_filter=False,
                          language_filter=language_filter
                          )
     issues = filter.qs
-    if not issues.exists():
+    # the filter counted the same issues for its choices: no count, no
+    # issue, so no separate query asks if the list has an issue
+    if not filter.issue_count:
         filter.form.fields.pop('publisher', None)
         filter.form.fields.pop('country', None)
         filter.form.fields.pop('language', None)
