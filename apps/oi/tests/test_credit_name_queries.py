@@ -23,7 +23,9 @@ from django.urls import reverse
 from apps.gcd.models import (Creator, CreatorNameDetail, CreditType, Story,
                              StoryCredit, StoryType)
 from apps.gcd.models.story import CREDIT_TYPES
-from apps.oi.models import StoryCreditRevision, StoryRevision
+from apps.oi import states
+from apps.oi.models import (Changeset, CTYPES, IssueRevision,
+                            StoryCreditRevision, StoryRevision)
 from apps.oi.tests.test_compare_added_row import _approve
 from apps.oi.tests.test_sequence_credit_queries import (CREDIT_TABLES,
                                                         _another_issue,
@@ -268,3 +270,94 @@ def test_the_variant_preview_grid_reads_the_names_in_constant_queries(
                                     'gcd_creator')})
 
     assert reads[1] == reads[0]
+
+
+def _variant_with_base_in_change(editor, issue, credits, offset):
+    """
+    Open a variant-add change of issue that also changes issue itself:
+    one sequence of issue with credits credited pencils credits, set to
+    the Cyrillic names of creators offset and on. Return the revision of
+    the variant and the texts the credits show to a reader of English.
+    """
+    comic = StoryType.objects.get(name='comic story')
+    changeset = Changeset.objects.create(
+      state=states.OPEN, indexer=editor, change_type=CTYPES['variant_add'])
+    IssueRevision.objects.create(
+      changeset=changeset, issue=issue, series=issue.series,
+      number=issue.number, indicia_publisher=issue.indicia_publisher)
+    revision = StoryRevision.objects.create(
+      changeset=changeset, issue=issue, type=comic, sequence_number=1,
+      page_count=1, no_script=True, no_inks=True, no_colors=True,
+      no_letters=True, no_editing=True)
+    texts = []
+    for credit in range(credits):
+        number = offset + credit
+        StoryCreditRevision.objects.create(
+          changeset=changeset, story_revision=revision,
+          creator=_cyrillic_name(number), is_credited=True,
+          credit_type=CreditType.objects.get(id=CREDIT_TYPES['pencils']))
+        texts.append('%s %d [%s %d]</a> (credited)' % (
+            CYRILLIC, number, OFFICIAL, number))
+    variant = IssueRevision.objects.create(
+      changeset=changeset, variant_of=issue, variant_name='Shiny',
+      series=issue.series, indicia_publisher=issue.indicia_publisher)
+    return variant, texts
+
+
+@pytest.mark.django_db
+def test_the_variant_preview_with_its_base_reads_the_names_at_once(
+      client, editor, any_added_issue):
+    """
+    The preview of a variant-add change that also changes its base
+    issue, whose sequence has three credited credits set to the Cyrillic
+    name of Latin official creators, to a reader of English, reads the
+    name table as often as with one such credit, and shows every credit
+    as "<Cyrillic> [<Latin>] (credited)".
+    """
+    client.force_login(editor)
+    reads = []
+    for issue, credits, offset in ((any_added_issue, 1, 0),
+                                   (_another_issue(editor, any_added_issue),
+                                    3, 10)):
+        variant, texts = _variant_with_base_in_change(editor, issue,
+                                                      credits, offset)
+        url = reverse('preview_revision',
+                      kwargs={'model_name': 'issue', 'id': variant.id})
+        client.get(url, HTTP_ACCEPT_LANGUAGE='en')
+        with CaptureQueriesContext(connection) as queries:
+            response = client.get(url, HTTP_ACCEPT_LANGUAGE='en')
+        assert response.status_code == 200
+        content = response.content.decode()
+        for text in texts:
+            assert text in content
+        reads.append(len(_statements(queries, 'gcd_creator_name_detail')))
+
+    assert reads[1] == reads[0]
+
+
+@pytest.mark.django_db
+def test_the_credit_history_starts_with_the_first_revision(
+      client, editor, any_added_issue):
+    """
+    The credit history of the pencils of a sequence approved twice, first
+    with a credited credit of one creator, then changed to a credited
+    credit of another creator, starts with a row of the first approved
+    change: its link to that change and the first creator's credit as
+    "<Cyrillic> [<Latin>] (credited)", not the second creator's credit.
+    """
+    changeset, texts = _add_credited(client, editor, any_added_issue, 1, 1)
+    _approve(changeset)
+    second = _reserve(client, editor, any_added_issue)
+    credit = StoryCreditRevision.objects.get(changeset=second)
+    credit.creator = _cyrillic_name(1)
+    credit.save()
+    _approve(second)
+    story = any_added_issue.active_stories().get()
+    content, _ = _counted(client, reverse(
+        'credit_type_history',
+        kwargs={'story_id': story.id, 'credit_type': 'pencils'}))
+
+    first_row = content.split('</th>')[-1].split('</tr>')[1]
+    assert reverse('compare', kwargs={'id': changeset.id}) in first_row
+    assert texts[0] in first_row
+    assert '%s 1 [' % CYRILLIC not in first_row
