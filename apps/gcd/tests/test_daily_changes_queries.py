@@ -46,8 +46,8 @@ def build_day(set_name, rows, editor):
     Create one publisher and `rows` features, characters and groups, each
     with its own language (each feature also with its own feature type),
     and for each of them a changeset of the editor approved on the day of
-    the set. The page shows its list of features only on a day with a
-    changed publisher, hence the publisher. Return the rows.
+    the set. The publisher puts the list of publishers on the page too,
+    so that its queries count as well. Return the rows.
     """
     day = DAYS[set_name]
     country = Country.objects.create(code='r%s' % set_name[0].lower(),
@@ -130,3 +130,30 @@ def test_daily_changes_shows_every_row(client, days):
             record = row[kind]
             assert '%s</a> (%s)' % (record.name, record.language.name) \
                 in content
+
+
+def test_daily_changes_shows_features_without_publishers(client, db):
+    """
+    On a day with a changed feature and no changed publisher, the page
+    shows its list of features, which the link "Features (1)" at the top
+    points to, with the name of the feature.
+    """
+    User.objects.get_or_create(username=settings.ANON_USER_NAME)
+    editor = User.objects.create_user('daily_feature_editor')
+    day = date(2025, 3, 16)
+    feature, _ = _feature('Day Alone', FeatureType.objects.create(
+        name='Type Day Alone'))
+    _change(editor, day, FeatureRevision, 'feature', feature=feature,
+            name=feature.name, language=feature.language, genre='',
+            feature_type=feature.feature_type)
+
+    response = client.get(reverse('changes_by_date',
+                                  kwargs={'show_date': day.isoformat()}))
+
+    assert response.status_code == 200
+    content = response.content.decode()
+    assert 'href="#Features"' in content
+    assert '<a id="Features"></a>' in content
+    assert '>%s (%s) [%s]</a>' % (feature.name, feature.language.name,
+                                  feature.feature_type.name[0]) in content
+    assert '<a id="Publishers"></a>' not in content
