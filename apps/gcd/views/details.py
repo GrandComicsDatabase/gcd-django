@@ -975,6 +975,25 @@ def _read_issue_rows(ids, covers=False):
       covers=covers)
 
 
+def _issues_of_stories(stories):
+    """
+    Return the issues of these sequences, each once, with their series
+    and publishers.
+
+    Used by character_issues and character_issues_story_arc for the
+    issues they give to filter_issues and _table_issues_list_or_grid.
+    The ids of the issues are read once, in one query of the sequences
+    and their appearances; the issues are then read by these ids. So no
+    query of the list joins the sequences or de-duplicates all the
+    columns of the issues: the filter, the count and the sort of the list
+    read the issues by their primary key.
+    """
+    issue_ids = list(stories.order_by().values_list('issue_id', flat=True)
+                            .distinct())
+    return Issue.objects.filter(id__in=issue_ids)\
+                        .select_related('series__publisher')
+
+
 def _table_issues_list_or_grid(request, issues, context, publisher=True):
     """
     Return the table of an issue list, as a list or, with display=grid
@@ -5116,60 +5135,49 @@ def character_issues(request, character_id, layer=None, universe_id=None,
 
     story_types = process_story_type_filter_from_request(request)
 
-    query = {'story__appearing_characters__character__character':
+    query = {'appearing_characters__character__character':
              filter_character,
-             'story__appearing_characters__deleted': False,
-             'story__type__id__in': story_types,
-             'story__deleted': False}
+             'appearing_characters__deleted': False,
+             'type__id__in': story_types,
+             'deleted': False}
 
-    issues = Issue.objects.filter(Q(**query)).distinct()\
-                          .select_related('series__publisher')
     story_universe_heading = ''
     universe_name = None
+    characters = []
     if layer == -1 and character.active_specifications().exists():
-        characters = character.active_specifications()\
-                              .values_list('to_character_id', flat=True)
-        issues |= Issue.objects.filter(
-          story__appearing_characters__character__character_id__in=list(
-            characters),
-          story__appearing_characters__deleted=False,
-          story__type__id__in=story_types,
-          story__deleted=False).distinct()\
-                               .select_related('series__publisher')
+        characters = list(character.active_specifications()
+                          .values_list('to_character_id', flat=True))
     elif layer == 1 and character.active_generalisations().exists():
-        characters = character.active_generalisations()\
-                              .values_list('from_character_id', flat=True)
-        issues |= Issue.objects.filter(
-          story__appearing_characters__character__character_id__in=list(
-            characters),
-          story__appearing_characters__deleted=False,
-          story__type__id__in=story_types,
-          story__deleted=False).distinct()\
-                               .select_related('series__publisher')
+        characters = list(character.active_generalisations()
+                          .values_list('from_character_id', flat=True))
     else:
         if universe_id:
             if universe_id == '-1':
                 universe_name = WITHOUT_UNIVERSE_NAME
-                query['story__appearing_characters__universe_id__isnull'] = \
-                    True
+                query['appearing_characters__universe_id__isnull'] = True
             else:
                 universe_obj = get_gcd_object(Universe, universe_id)
                 universe_name = universe_obj.universe_name()
-                query['story__appearing_characters__universe_id'] = universe_id
+                query['appearing_characters__universe_id'] = universe_id
         if story_universe_id:
             if story_universe_id == '-1':
-                query['story__universe__isnull'] = True
+                query['universe__isnull'] = True
                 story_universe_heading = (
                   ' appearing %s' % WITHOUT_UNIVERSE_NAME)
             else:
                 story_universe_obj = get_gcd_object(Universe,
                                                     story_universe_id)
                 story_universe_name = story_universe_obj.universe_name()
-                query['story__universe__in'] = [story_universe_id,]
+                query['universe__in'] = [story_universe_id,]
                 story_universe_heading = (
                   ' appearing in %s' % story_universe_name)
-        issues = Issue.objects.filter(Q(**query)).distinct()\
-                              .select_related('series__publisher')
+    if characters:
+        # the layers down and up: the issues of the character and of its
+        # specifications or generalisations
+        del query['appearing_characters__character__character']
+        query['appearing_characters__character__character_id__in'] = [
+          filter_character.id, *characters]
+    issues = _issues_of_stories(Story.objects.filter(Q(**query)))
 
     result_disclaimer = ISSUE_CHECKLIST_DISCLAIMER + CHAR_MIGRATE_DISCLAIMER
     filter, issues = filter_issues(request, issues, story_type_filter=True,
@@ -5407,23 +5415,21 @@ def character_issues_story_arc(request, character_id, story_arc_id):
     story_types = process_story_type_filter_from_request(request)
 
     query = {
-        'story__appearing_characters__character__character':
-            filter_character,
-        'story__appearing_characters__deleted': False,
-        'story__type__id__in': story_types,
-        'story__story_arc': story_arc,
-        'story__deleted': False
+        'appearing_characters__character__character': filter_character,
+        'appearing_characters__deleted': False,
+        'type__id__in': story_types,
+        'story_arc': story_arc,
+        'deleted': False
     }
 
     heading = _build_universe_filter_and_heading(
       universe_id, link_universe_id, query,
-      'story__appearing_characters__',
+      'appearing_characters__',
       'for %s in %s with origin %s',
       'for %s in %s',
       (character, story_arc))
 
-    issues = Issue.objects.filter(Q(**query)).distinct()\
-                          .select_related('series__publisher')
+    issues = _issues_of_stories(Story.objects.filter(Q(**query)))
     filter, issues = filter_issues(request, issues, story_type_filter=True,
                                    language_filter=False)
 
