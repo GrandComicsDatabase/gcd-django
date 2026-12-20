@@ -1154,7 +1154,7 @@ class IndiciaPublisherIssueTable(IssueTable):
         query_set = query_set.order_by(
                 direction + 'sorted_brand_emblem_name',
                 direction + 'series__sort_name',
-                direction + 'sort_code')
+                direction + 'sort_code', 'id')
         return (query_set, True)
 
     def render_brand_emblem(self, value):
@@ -1189,7 +1189,7 @@ class BrandEmblemIssueTable(IssueTable):
         direction = '-' if is_descending else ''
         query_set = query_set.order_by(direction + 'indicia_publisher',
                                        direction + 'series__sort_name',
-                                       direction + 'sort_code')
+                                       direction + 'sort_code', 'id')
         return (query_set, True)
 
     def render_indicia_publisher(self, record):
@@ -1230,6 +1230,21 @@ class BrandGroupIssueTable(IndiciaPublisherIssueTable, BrandEmblemIssueTable):
     def __init__(self, *args, **kwargs):
         self.brand = kwargs.pop('brand')
         super().__init__(*args, **kwargs)
+
+    def order_brand_emblem(self, query_set, is_descending):
+        """
+        Sort by the names of the emblems of the group on each issue, as
+        IndiciaPublisherIssueTable does for all its emblems.
+
+        BrandGroup.active_issues reads the emblems in a subquery, not in a
+        join; the filter here joins them, and the GroupConcat of the
+        sort uses this join, so it concatenates only the emblems of the
+        group, not the other emblems of the issue.
+        """
+        emblems_id = list(self.brand.active_emblems()
+                          .values_list('id', flat=True))
+        query_set = query_set.filter(brand_emblem__in=emblems_id)
+        return super().order_brand_emblem(query_set, is_descending)
 
     def render_indicia_publisher(self, record):
         from apps.gcd.templatetags.display import absolute_url, \

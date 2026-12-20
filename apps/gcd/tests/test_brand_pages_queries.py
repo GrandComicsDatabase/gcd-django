@@ -497,3 +497,33 @@ def test_brand_use_page_count_and_random_cover(client, db):
         assert re.search(r'Number of Issues:</span>\s*3\s*</li>', content)
         random_issue = re.search(r'href="/issue/(\d+)/cover/4/"', content)
         assert int(random_issue.group(1)) in covered
+
+
+@pytest.mark.parametrize('sort', ['brand_emblem', '-brand_emblem'])
+def test_brand_group_sorts_by_the_emblems_of_the_group(client, db, sort):
+    """
+    The brand group page sorts by the names of the emblems of the group
+    on each issue, not by an emblem of the issue outside the group: an
+    issue with the group emblem "Emblem M" and the other emblem "Emblem
+    A" comes after an issue with the group emblem "Emblem B".
+    """
+    publisher = _publisher('Group Sort')
+    group = BrandGroup.objects.create(name='Group Sort', parent=publisher,
+                                      year_began=1950)
+    emblems = {}
+    for letter in 'ABM':
+        emblems[letter] = Brand.objects.create(name='Emblem %s' % letter,
+                                               year_began=1950)
+    emblems['B'].group.add(group)
+    emblems['M'].group.add(group)
+    series = _series(publisher, 'Group Sort')
+    two_emblems = _issue(series, '1990-01-00', emblems['M'])
+    two_emblems.brand_emblem.add(emblems['A'])
+    group_emblem = _issue(series, '1990-02-00', emblems['B'])
+
+    content, _, _ = _page(client, group.get_absolute_url(), {'sort': sort})
+
+    expected = [group_emblem.id, two_emblems.id]
+    if sort.startswith('-'):
+        expected.reverse()
+    assert _shown_ids(content) == expected
