@@ -6,7 +6,9 @@ issue #193 ("The least the system should do is notify the collector that
 there has been a change of this sort in one of the issues in their
 collection.").
 """
+import html
 import importlib
+import re
 from datetime import timedelta
 from types import SimpleNamespace
 
@@ -544,3 +546,72 @@ def test_collection_notice_queries_do_not_grow_with_unnamed_variants(
         assert notice.count('[unnamed variant]') == new
         counts.append(count)
     assert counts[0] == counts[1], counts
+
+
+def _hidden_inputs(page):
+    """The hidden inputs of the Edit form in the page, by name, as the
+    browser sends them back with the form."""
+    return {name: html.unescape(value) for name, value in re.findall(
+      r'<input type="hidden" name="([^"]+)" value="([^"]*)"', page)}
+
+
+def _open_edit_form(client, site, item, dialog):
+    """Opens the Edit form of the item, as a page or as the dialog of the
+    item page; returns its address and the hidden inputs it holds."""
+    edit_url = _item_url(site, item, 'edit_item')
+    headers = {'HTTP_HX_REQUEST': 'true'} if dialog else {}
+    response = client.get(edit_url, **headers)
+    assert response.status_code == 200
+    return edit_url, _hidden_inputs(response.content.decode())
+
+
+def _send_edit_form(client, edit_url, hidden, issue):
+    """Sends the opened Edit form back with the issue kept, as the
+    browser does: its hidden inputs with the fields."""
+    data = dict(hidden, issue=issue.id, notes='Some notes', own='False',
+                submit='Submit')
+    response = client.post(edit_url, data)
+    assert response.status_code == 302
+
+
+@pytest.mark.parametrize('dialog', [False, True])
+def test_a_variant_added_while_the_edit_form_is_open_stays_named(
+      client, site, dialog):
+    """The owner opens the Edit form; a variant is added to the GCD while
+    the form is open; the owner then saves the form. The Issue list of
+    the form did not offer that variant, so both notices still name it,
+    and not the variant the form offered.
+    Source: decision S258 section 2 (clearing: saving the dialog is the
+    collector's "checked") and review comment r4995080776 on #1004."""
+    base = _issue(site)
+    offered = _variant(site, base, 'Newsstand')
+    item, item_time = _add_item(site, base)
+    _created_after(offered, item_time)
+    edit_url, hidden = _open_edit_form(client, site, item, dialog)
+    late = _variant(site, base, 'Direct')
+    added = _created_after(late, timezone.now())
+
+    _clock_past(added)
+    _send_edit_form(client, edit_url, hidden, base)
+    assert COLLECTION_NOTICE in _collection_page(client, site)
+    notice = _notice(_get(client, _item_url(site, item)), ITEM_NOTICE)
+    assert 'href="%s"' % late.get_absolute_url() in notice
+    assert 'href="%s"' % offered.get_absolute_url() not in notice
+
+
+@pytest.mark.parametrize('dialog', [False, True])
+def test_saving_the_edit_form_opened_after_the_variant_ends_the_notice(
+      client, site, dialog):
+    """The owner opens the Edit form after the variant was added, and
+    saves it as the browser sends it: both notices are gone.
+    Source: decision S258 section 2 (clearing) and section 4 test 8."""
+    base = _issue(site)
+    variant = _variant(site, base, 'Newsstand')
+    item, item_time = _add_item(site, base)
+    added = _created_after(variant, item_time)
+
+    _clock_past(added)
+    edit_url, hidden = _open_edit_form(client, site, item, dialog)
+    _send_edit_form(client, edit_url, hidden, base)
+    assert COLLECTION_NOTICE not in _collection_page(client, site)
+    assert ITEM_NOTICE not in _get(client, _item_url(site, item))
