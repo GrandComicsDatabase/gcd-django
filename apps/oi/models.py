@@ -6805,15 +6805,22 @@ class StoryRevision(Revision):
                 RecentIndexedIssue.objects.update_recents(issue)
 
     def extra_forms(self, request):
+        """
+        The formsets of the credits, characters and groups of the sequence,
+        for its edit page and for the check of Submit Changes for Approval
+        (validate_revision_for_transition). The check reads the rows of all
+        the sequences together, and the formsets take them as lists from
+        there; the edit page gives them as queries.
+        """
         from apps.oi.forms.story import StoryRevisionFormSet, \
                                         StoryCharacterRevisionFormSet, \
                                         StoryGroupRevisionFormSet
         credits_formset = StoryRevisionFormSet(
           request.POST or None,
           instance=self,
-          queryset=self.story_credit_revisions.filter(deleted=False))
+          rows=_active(self, 'story_credit_revisions'))
 
-        story_characters = self.story_character_revisions.filter(deleted=False)
+        story_characters = self.active_characters
         character_list = _order_civilian_after_alias(story_characters)
         order = 0
         # Create a dict to store order by character id
@@ -6825,17 +6832,16 @@ class StoryRevision(Revision):
                 for ci in character[1]:
                     order_map[ci.id] = order
                     order += 1
-        story_characters.order_map = order_map
 
         characters_formset = StoryCharacterRevisionFormSet(
           request.POST or None,
           instance=self,
-          queryset=story_characters)
+          rows=story_characters, order_map=order_map)
 
         groups_formset = StoryGroupRevisionFormSet(
           request.POST or None,
           instance=self,
-          queryset=self.story_group_revisions.filter(deleted=False))
+          rows=self.active_groups)
         return {'credits_formset': credits_formset,
                 'characters_formset': characters_formset,
                 'groups_formset': groups_formset}

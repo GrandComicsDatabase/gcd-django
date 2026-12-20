@@ -458,9 +458,33 @@ class StoryFormSetHelper(FormHelper):
         self.disable_csrf = True
 
 
+class BaseStoryRowFormSet(forms.models.BaseInlineFormSet):
+    """
+    The formset of the credits, characters or groups of a sequence, used by
+    StoryRevision.extra_forms for the edit page of a sequence and for the
+    check of Submit Changes for Approval. rows is the not deleted rows, a
+    query or a list: the check gives the list that it read for all the
+    sequences together, and the formset builds and checks its forms on
+    that list without reading the rows again.
+    """
+
+    def __init__(self, *args, rows=None, **kwargs):
+        """Keep rows when it is a list, else use it as the queryset."""
+        self.rows = rows if isinstance(rows, list) else None
+        if self.rows is None and rows is not None:
+            kwargs['queryset'] = rows
+        super().__init__(*args, **kwargs)
+
+    def get_queryset(self):
+        """The rows of the forms: the list when one was given."""
+        if self.rows is None:
+            return super().get_queryset()
+        return self.rows
+
+
 StoryRevisionFormSet = inlineformset_factory(
     StoryRevision, StoryCreditRevision, form=StoryCreditRevisionForm,
-    can_delete=True, extra=1)
+    formset=BaseStoryRowFormSet, can_delete=True, extra=1)
 
 
 class StoryCharacterRevisionForm(forms.ModelForm):
@@ -587,16 +611,20 @@ class StoryCharacterRevisionForm(forms.ModelForm):
                     )
 
 
-class BaseStoryCharacterRevisionFormSet(forms.models.BaseInlineFormSet):
-    def __init__(self, *args, **kwargs):
+class BaseStoryCharacterRevisionFormSet(BaseStoryRowFormSet):
+    """
+    The formset of the characters of a sequence: with saved characters, the
+    forms follow order_map, the position of each character by its id, with
+    each civilian identity after its alias (StoryRevision.extra_forms).
+    """
+
+    def __init__(self, *args, order_map=None, **kwargs):
+        """Sort the forms by order_map when there are saved characters."""
         super().__init__(*args, **kwargs)
-        queryset = kwargs.get('queryset')
-        if queryset:
-            order_map = queryset.order_map
+        if order_map is not None and self.get_queryset():
             for form in self.forms:
                 form.order = order_map.get(form.instance.id, 99999)
-            if self.queryset:
-                self.forms.sort(key=lambda form: form.order)
+            self.forms.sort(key=lambda form: form.order)
 
 
 StoryCharacterRevisionFormSet = inlineformset_factory(
@@ -653,7 +681,7 @@ class StoryGroupRevisionForm(forms.ModelForm):
 
 StoryGroupRevisionFormSet = inlineformset_factory(
     StoryRevision, StoryGroupRevision, form=StoryGroupRevisionForm,
-    can_delete=True, extra=1)
+    formset=BaseStoryRowFormSet, can_delete=True, extra=1)
 
 
 # TODO check with crispy 2.0, why here and in custom_layout ?
