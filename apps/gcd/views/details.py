@@ -4431,6 +4431,9 @@ def feature_characters(request, feature_id):
                 ),
            default=F('character_names__storycharacter__story__issue__key_date')
            )))
+    # an order only for the paginator of the view, which warns on an
+    # unordered list; the rows shown follow the sort columns of the table
+    characters = characters.order_by('sort_name', 'id')
     context = {
         'result_disclaimer': CHAR_MIGRATE_DISCLAIMER,
         'item_name': 'character',
