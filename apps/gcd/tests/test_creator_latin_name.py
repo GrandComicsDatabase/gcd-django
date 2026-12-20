@@ -433,6 +433,78 @@ def test_the_grid_view_reads_the_latin_names_at_once(client, credits):
     assert native_queries == latin_queries
 
 
+def _issue_of_sequences(sequences, latin_official):
+    """
+    Create an issue with sequences comic stories, each with one pencils
+    credit under the official name of its own creator: a Latin official
+    name, or a non-Latin one with a Latin name. Return the issue and the
+    texts the credits show.
+    """
+    first = _story()
+    texts = []
+    for number in range(1, sequences + 1):
+        if number == 1:
+            story = first
+        else:
+            story = Story.objects.create(
+                issue=first.issue, sequence_number=number,
+                type=first.type, title='Test Story %d' % number,
+                page_count=1)
+        if latin_official:
+            official = _creator(official='Latin Official %d' % number,
+                                official_script=_latin())
+            texts.append('Latin Official %d</a>' % number)
+        else:
+            native = '%s%d' % (NATIVE, number)
+            latin = 'Latin Example %d' % number
+            official = _creator(official=native,
+                                names=[(latin, _latin(), None, False)])
+            texts.append('%s [%s]</a>' % (native, latin))
+        _credit(official, story=story)
+    return first.issue, texts
+
+
+def _grid_credit_queries(client, issue):
+    """Return the grid view of issue and the number of its queries that
+    read the story credits or the creator names."""
+    with CaptureQueriesContext(connection) as queries:
+        response = client.get(reverse('show_issue', args=[issue.pk]),
+                              {'display': 'grid'})
+    assert response.status_code == 200
+    read = [query['sql'] for query in queries.captured_queries
+            if 'gcd_story_credit' in query['sql'] or
+            'gcd_creator_name_detail' in query['sql']]
+    return response.content.decode(), len(read)
+
+
+@pytest.mark.parametrize('latin_official', [True, False])
+def test_the_grid_view_reads_the_credits_of_all_sequences_at_once(
+        client, latin_official):
+    """
+    The grid view of an issue with 5 sequences reads the story credits
+    and the creator names in as many queries as the grid view of an issue
+    with 1 sequence: it uses the credits that the issue page loads with
+    its sequences, and does not read them again for each sequence. The
+    speed rule asks for queries constant in the items; on a large issue
+    a query per sequence adds up to seconds. Both a Latin official name
+    and a non-Latin one with its Latin name count, since the grid reads
+    the Latin names too.
+    """
+    one_issue, one_texts = _issue_of_sequences(1, latin_official)
+    five_issue, five_texts = _issue_of_sequences(5, latin_official)
+    _grid_credit_queries(client, one_issue)
+    _grid_credit_queries(client, five_issue)
+
+    content, one_sequence = _grid_credit_queries(client, one_issue)
+    grid = content[content.index('flex flex-wrap gap-x-2'):]
+    assert one_texts[0] in grid
+    content, five_sequences = _grid_credit_queries(client, five_issue)
+    grid = content[content.index('flex flex-wrap gap-x-2'):]
+    for text in five_texts:
+        assert text in grid
+    assert five_sequences == one_sequence
+
+
 def _three_credits(story):
     """Add credits of three creators with a non-Latin official name and a
     Latin name to story; return the texts the credits show."""
