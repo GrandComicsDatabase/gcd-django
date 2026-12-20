@@ -44,7 +44,7 @@ DETAIL_TABLES = (
     'gcd_feature', 'gcd_character_order', 'gcd_character_order_type',
 )
 # Tables of the appearances; only their counts belong to the details.
-APPEARANCE_TABLES = ('gcd_story_character', 'gcd_story_group')
+APPEARANCE_TABLES = ('gcd_story_character', 'gcd_group_character')
 
 
 @pytest.fixture
@@ -191,11 +191,11 @@ def _section(html, sequence):
 def test_detail_reads_do_not_grow_with_the_sequences(client, catalog):
     """Two and four full sequences read the details in the same queries."""
     story = catalog['story']
-    story('First full sequence')
-    story('Second full sequence')
+    for title in ('First full sequence', 'Second full sequence'):
+        _group_appearance(story(title))
     _, small = _published(client, catalog['issue'])
-    story('Third full sequence')
-    story('Fourth full sequence')
+    for title in ('Third full sequence', 'Fourth full sequence'):
+        _group_appearance(story(title))
     _, large = _published(client, catalog['issue'])
 
     assert len(_detail_reads(large)) == len(_detail_reads(small))
