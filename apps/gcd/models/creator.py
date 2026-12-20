@@ -1207,11 +1207,19 @@ class CreatorBaseTable(tables.Table):
                                  empty_values=('9999-99-99', None))
 
     def order_creator(self, query_set, is_descending):
+        """
+        Order by the Creator Name column: by sort name, equal names by id,
+        so that each row of the list shows on exactly one page.
+        """
         direction = '-' if is_descending else ''
         query_set = query_set.order_by(direction + 'sort_name', 'id')
         return (query_set, True)
 
     def order_first_credit(self, query_set, is_descending):
+        """
+        Order by the First Credit column, equal dates by name and then by
+        id, so that each row of the list shows on exactly one page.
+        """
         direction = '-' if is_descending else ''
         query_set = query_set.order_by(direction + 'first_credit',
                                        'sort_name', 'id')
@@ -1260,6 +1268,11 @@ class CreatorSearchTable(CreatorBaseTable):
                   'issue_count',)
 
     def order_date_of_birth(self, query_set, is_descending):
+        """
+        Order by the Date of Birth column of the creator search, equal
+        dates by name and then by id, so that each row of the list shows
+        on exactly one page.
+        """
         direction = '-' if is_descending else ''
         query_set = query_set.order_by(direction + 'birth_date',
                                        'sort_name', 'id')
@@ -1349,12 +1362,22 @@ class CreatorNameTable(CreatorTable):
             self.resolve_name = 'creator_name'
 
     def order_creator(self, query_set, is_descending):
+        """
+        Order the used names by the sort name of their creator, the names
+        of one creator by id, so that each row of the list shows on
+        exactly one page.
+        """
         direction = '-' if is_descending else ''
         query_set = query_set.order_by(direction + 'creator__sort_name',
                                        'id')
         return (query_set, True)
 
     def order_detail_name(self, query_set, is_descending):
+        """
+        Order by the Used Name column: by the sort name of the used name,
+        equal names by id, so that each row of the list shows on exactly
+        one page.
+        """
         direction = '-' if is_descending else ''
         query_set = query_set.order_by(direction + 'sort_name', 'id')
         return (query_set, True)

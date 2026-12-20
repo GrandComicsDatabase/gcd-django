@@ -2581,6 +2581,14 @@ def series_details(request, series_id, by_date=False):
 
 
 def _annotate_creator_list(creators):
+    """
+    Annotate the creators of a creator list (publisher, series, story arc,
+    feature, character, group) with the first credit, the issue count and
+    the issue counts per credit type, which the columns of the creator
+    tables show and sort by. Order them by name and id only for the
+    paginator of the view, which warns on an unordered list; the rows
+    shown follow the sort columns of the table.
+    """
     creators = creators.annotate(
       first_credit=Min(Case(When(
         creator_names__storycredit__story__issue__key_date='',
@@ -2610,10 +2618,18 @@ def _annotate_creator_list(creators):
       inks=inks,
       colors=colors,
       letters=letters)
-    return creators
+    return creators.order_by('sort_name', 'id')
 
 
 def _annotate_creator_name_detail_list(creator_names):
+    """
+    Annotate the creator names of a Used Name list (publisher, series,
+    feature, character, group) with the first credit, the issue count and
+    the issue counts per credit type, which the columns of the creator
+    name tables show and sort by. Order them by name and id only for the
+    paginator of the view, which warns on an unordered list; the rows
+    shown follow the sort columns of the table.
+    """
     creators = creator_names.annotate(
       first_credit=Min(Case(When(storycredit__story__issue__key_date='',
                        then=Value('9999-99-99'),
@@ -2636,7 +2652,7 @@ def _annotate_creator_name_detail_list(creator_names):
       inks=inks,
       colors=colors,
       letters=letters)
-    return creators
+    return creators.order_by('sort_name', 'id')
 
 
 def publisher_creators(request, publisher_id, creator_names=False):
@@ -2660,9 +2676,6 @@ def publisher_creators(request, publisher_id, creator_names=False):
           creator_names__storycredit__credit_type__id__lt=6).distinct()
         creators = _annotate_creator_list(creators)
 
-    # an order only for the paginator of the view, which warns on an
-    # unordered list; the rows shown follow the sort columns of the table
-    creators = creators.order_by('sort_name', 'id')
     context = {
         'result_disclaimer': ISSUE_CHECKLIST_DISCLAIMER + MIGRATE_DISCLAIMER,
         'item_name': 'creator',
@@ -2702,9 +2715,6 @@ def series_creators(request, series_id, creator_names=False):
           creator_names__storycredit__deleted=False,
           creator_names__storycredit__credit_type__id__lt=6).distinct()
         creators = _annotate_creator_list(creators)
-    # an order only for the paginator of the view, which warns on an
-    # unordered list; the rows shown follow the sort columns of the table
-    creators = creators.order_by('sort_name', 'id')
     context = {
         'result_disclaimer': ISSUE_CHECKLIST_DISCLAIMER + MIGRATE_DISCLAIMER,
         'item_name': 'creator',
@@ -4190,9 +4200,6 @@ def story_arc_creators(request, story_arc_id):
       creator_names__storycredit__credit_type__id__lt=6).distinct()
     creators = _annotate_creator_list(creators)
 
-    # an order only for the paginator of the view, which warns on an
-    # unordered list; the rows shown follow the sort columns of the table
-    creators = creators.order_by('sort_name', 'id')
     context = {
         'result_disclaimer': MIGRATE_DISCLAIMER,
         'item_name': 'creator',
@@ -4483,9 +4490,6 @@ def feature_creators(request, feature_id, creator_names=False):
             result_disclaimer = MIGRATE_DISCLAIMER
         creators = _annotate_creator_list(creators)
 
-    # an order only for the paginator of the view, which warns on an
-    # unordered list; the rows shown follow the sort columns of the table
-    creators = creators.order_by('sort_name', 'id')
     context = {
         'result_disclaimer': result_disclaimer,
         'item_name': 'creator',
@@ -5391,9 +5395,6 @@ def character_creators(request, character_id, creator_names=False,
           creator_names__storycredit__credit_type__id__lt=6)
         creators = _annotate_creator_list(creators)
 
-    # an order only for the paginator of the view, which warns on an
-    # unordered list; the rows shown follow the sort columns of the table
-    creators = creators.order_by('sort_name', 'id')
     result_disclaimer = MIGRATE_DISCLAIMER + CHAR_MIGRATE_DISCLAIMER
 
     context = {
@@ -6080,9 +6081,6 @@ def group_creators(request, group_id, creator_names=False, universe_id=None):
 
     result_disclaimer = ISSUE_CHECKLIST_DISCLAIMER + MIGRATE_DISCLAIMER
 
-    # an order only for the paginator of the view, which warns on an
-    # unordered list; the rows shown follow the sort columns of the table
-    creators = creators.order_by('sort_name', 'id')
     context = {
         'result_disclaimer': result_disclaimer,
         'item_name': 'creator',
