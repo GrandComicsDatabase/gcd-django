@@ -11,6 +11,7 @@ import re
 from itertools import count
 
 import pytest
+from django.contrib.auth import get_user_model
 from django.contrib.contenttypes.models import ContentType
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
@@ -18,6 +19,9 @@ from django.urls import reverse
 
 from apps.gcd.models import Cover, Issue, Publisher, Series
 from apps.gcd.models.issue import CodeNumberType, PublisherCodeNumber
+from apps.indexer.models import Indexer
+from apps.oi import states
+from apps.oi.models import Changeset, CTYPES, IssueRevision
 from apps.stddata.models import Country, Language
 
 
@@ -133,3 +137,108 @@ def test_a_variant_page_reads_the_same_queries_for_2_and_8_others(
     # the scans of the 8 other variants and of the base issue
     assert '9 variant cover scans' in many_html
     assert many_queries == few_queries
+
+
+# The names as the model gives them, written out by hand: the number, the
+# title after it when the series has issue titles, the variant name or
+# "[unnamed variant]", and the publisher code number only when the
+# variant has exactly one active code of the first type. The order is
+# the one of the page today: by series, then by sort code, so the
+# variant of the titled series comes last.
+LISTED = [
+    (0, '#1 [Direct Market Variant]'),
+    (1, '#1 [unnamed variant] (12345)'),
+    (3, '#1 [Newsstand] (54321)'),
+    (4, '#1 [Two Codes]'),
+    (5, '#1 [Deleted Code] (71111)'),
+    (6, '#1 [Other Type]'),
+    (7, '#1 [unnamed variant]'),
+    (2, '#1 - Second Printing Title [Second Printing]'),
+]
+# The scan text: the series as str() gives it, the number, and the
+# variant name when there is one (no code, no "[unnamed variant]").
+SCAN_SERIES = 'Variant test series (1950 series)'
+SCAN_ALTS = {
+    0: SCAN_SERIES + ' #1 [Direct Market Variant]',
+    1: SCAN_SERIES + ' #1',
+    2: 'Variant titled series (1951 series) #1 - Second Printing Title'
+       ' [Second Printing]',
+    3: SCAN_SERIES + ' #1 [Newsstand]',
+    4: SCAN_SERIES + ' #1 [Two Codes]',
+    5: SCAN_SERIES + ' #1 [Deleted Code]',
+    6: SCAN_SERIES + ' #1 [Other Type]',
+    7: SCAN_SERIES + ' #1',
+}
+
+
+def _positions(html, texts):
+    """Return the place of each text in the page; each must be there."""
+    for text in texts:
+        assert text in html
+    return [html.index(text) for text in texts]
+
+
+def test_guard_the_issue_page_names_each_variant_in_its_list(
+        client, catalog):
+    base, variants = catalog(KINDS)
+
+    html, _ = _page(client, base)
+
+    listed = ['href="%s">%s</a>' % (variants[kind].get_absolute_url(), name)
+              for kind, name in LISTED]
+    positions = _positions(html, listed)
+    assert positions == sorted(positions)
+
+
+def test_guard_the_issue_page_names_each_variant_scan(client, catalog):
+    base, variants = catalog(KINDS)
+
+    html, _ = _page(client, base)
+
+    scans = ['title="%s" alt="Cover Thumbnail for %s"' % (name,
+                                                          SCAN_ALTS[kind])
+             for kind, name in LISTED]
+    positions = _positions(html, scans)
+    assert positions == sorted(positions)
+
+
+def test_guard_a_variant_page_names_the_others_and_the_base_scan(
+        client, catalog):
+    base, variants = catalog(KINDS)
+
+    html, _ = _page(client, variants[0])
+
+    listed = ['href="%s">%s</a>' % (variants[kind].get_absolute_url(), name)
+              for kind, name in LISTED if kind != 0]
+    positions = _positions(html, listed)
+    assert positions == sorted(positions)
+    assert 'href="%s">#1 [Direct Market Variant]</a>' % (
+      variants[0].get_absolute_url()) not in html
+    assert 'title="#1" alt="Cover Thumbnail for %s #1"' % SCAN_SERIES in html
+
+
+def test_guard_a_preview_lists_the_variant_its_changeset_adds(
+        client, catalog):
+    base, _ = catalog(KINDS[:2])
+    editor = get_user_model().objects.create_user('variant-preview-editor')
+    Indexer.objects.create(user=editor, country=base.series.country,
+                           seen_privacy_policy=True)
+    change = Changeset.objects.create(
+        state=states.OPEN, indexer=editor, change_type=CTYPES['issue'])
+    revision = IssueRevision.objects.create(
+        changeset=change, issue=base, series=base.series,
+        number=base.number, key_date=base.key_date)
+    IssueRevision.objects.create(
+        changeset=change, series=base.series, number=base.number,
+        key_date=base.key_date, variant_of=base,
+        variant_name='Staged Variant')
+    client.force_login(editor)
+
+    response = client.get(reverse('preview_revision', kwargs={
+        'model_name': 'issue', 'id': revision.pk}))
+
+    assert response.status_code == 200
+    html = response.content.decode()
+    assert 'This issue has 3 variants' in html
+    assert '>#1 [Direct Market Variant]</a>' in html
+    assert '>#1 [unnamed variant] (12345)</a>' in html
