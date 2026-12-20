@@ -14,7 +14,7 @@ import pytest
 from django.contrib.auth.models import Group as UserGroup
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
-from django.urls import reverse
+from django.urls import resolve, reverse
 
 from apps.gcd.models import (Character, CharacterNameDetail, Creator,
                              CreatorNameDetail, CreditType, Feature,
@@ -386,3 +386,45 @@ def test_compare_and_copy_reads_characters_once(
     few, many = _reads_on_pages(client, editor, any_added_issue,
                                 any_language, monkeypatch, 'character')
     assert many <= 12 * few
+
+
+# a statement that reads the rows of some sequence revisions in the table
+# of their characters or groups, or of their feature logos, story arcs or
+# universes: the table and the ids of the revisions
+LIST_READ = re.compile(
+  r'`(oi_story_character_revision|oi_story_group_revision)`'
+  r'\.`story_revision_id` IN \(([^)]*)\)'
+  r'|`(oi_story_revision_(?:feature_logo|story_arc|universe))`'
+  r'\.`storyrevision_id` IN \(([^)]*)\)')
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('route', ['story', 'revision'])
+def test_compare_and_copy_skips_lists_of_previous_revisions(
+        client, editor, any_added_issue, any_language, route):
+    """
+    The Compare & Copy page compares the target with the source, not with
+    the previous revisions of the two, so it does not read the characters,
+    groups, feature logos, story arcs and universes of those previous
+    revisions; of them it reads the feature names, for the comparison of
+    the genre, and the previous revision of each appearance.
+    """
+    url = _pages(editor, any_added_issue, any_language, 'edit', route,
+                 sizes=(5,))[0][0]
+    kwargs = resolve(url).kwargs
+    compared = [StoryRevision.objects.get(id=kwargs['story_revision_id'])]
+    if 'other_revision_id' in kwargs:
+        compared.append(
+          StoryRevision.objects.get(id=kwargs['other_revision_id']))
+    previous = {str(revision.previous_revision_id) for revision in compared}
+    assert 'None' not in previous
+    client.force_login(editor)
+    with CaptureQueriesContext(connection) as queries:
+        response = client.get(url)
+    assert response.status_code == 200
+    reads = [match.group(1) or match.group(3)
+             for query in queries
+             for match in LIST_READ.finditer(query['sql'])
+             if previous & {value.strip() for value in
+                            (match.group(2) or match.group(4)).split(',')}]
+    assert reads == []
