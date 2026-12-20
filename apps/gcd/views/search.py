@@ -495,7 +495,6 @@ def generic_by_name(request, name, q_obj, sort,
             if credit in ['title', 'feature']:
                 query_val[credit] = name
                 credit = None
-                things = things.prefetch_related('feature_object')
                 filter, things = filter_sequences(request, things)
                 table = StoryTable(
                   things,
