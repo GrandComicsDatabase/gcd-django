@@ -24,8 +24,10 @@ from apps.gcd.models import Creator, CreatorNameDetail, CreditType, StoryType
 from apps.gcd.models.story import CREDIT_TYPES
 from apps.oi.models import StoryCreditRevision, StoryRevision
 from apps.oi.tests.test_compare_added_row import _approve
-from apps.oi.tests.test_sequence_credit_queries import (_another_issue,
-                                                        _reserve)
+from apps.oi.tests.test_sequence_credit_queries import (CREDIT_TABLES,
+                                                        _another_issue,
+                                                        _reserve,
+                                                        _statements)
 from apps.stddata.models import Date, Script
 
 OFFICIAL = 'Some Writer'
@@ -135,6 +137,36 @@ def test_the_preview_reads_the_names_in_constant_queries(
         pages.append(count)
 
     assert pages[1] == pages[0]
+
+
+@pytest.mark.django_db
+def test_the_preview_reads_the_names_of_more_sequences_at_once(
+      client, editor, any_added_issue):
+    """
+    The preview of an issue change of two sequences, each with a credited
+    credit set to the Cyrillic name of a Latin official creator, to a
+    reader of English, reads the credit and name tables (CREDIT_TABLES)
+    as often as the preview of a change of one such sequence, and shows
+    every credit as "<Cyrillic> [<Latin>] (credited)". The other reads
+    of each sequence on the page are not counted here.
+    """
+    reads = []
+    for issue, sequences in ((any_added_issue, 1),
+                             (_another_issue(editor, any_added_issue), 2)):
+        changeset, texts = _add_credited(client, editor, issue, sequences,
+                                         1)
+        url = _preview_url(changeset)
+        client.get(url, HTTP_ACCEPT_LANGUAGE='en')
+        with CaptureQueriesContext(connection) as queries:
+            response = client.get(url, HTTP_ACCEPT_LANGUAGE='en')
+        assert response.status_code == 200
+        content = response.content.decode()
+        for text in texts:
+            assert text in content
+        reads.append({table: len(_statements(queries, table))
+                      for table in CREDIT_TABLES})
+
+    assert reads[1] == reads[0]
 
 
 @pytest.mark.django_db
