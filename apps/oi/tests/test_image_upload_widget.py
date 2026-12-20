@@ -129,3 +129,38 @@ def test_generic_brand_keeps_hidden_input(any_indexer, any_added_brand,
     html = str(form['brand_emblem_image'])
     assert 'type="hidden"' in html
     assert 'data-image-upload' not in html
+
+
+def _name_at(html, name):
+    """Return where the input of the field name is printed in the html."""
+    position = html.find('name="%s"' % name)
+    assert position >= 0, name
+    return position
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('form_class, name', IMAGE_FIELDS)
+def test_image_field_is_last_before_comments(form_class, name):
+    """
+    The upload comes after every data field of the form, just before the
+    comments of the change that close every edit form: the maintainer on
+    #1023, "It should be at the end of the form."
+    """
+    form = form_class()
+    html = form.as_table()
+    image_at = _name_at(html, name)
+
+    for other in form.fields:
+        if other in (name, 'comments'):
+            continue
+        assert _name_at(html, other) < image_at, other
+    assert image_at < _name_at(html, 'comments')
+
+
+@pytest.mark.django_db
+def test_add_brand_page_shows_card_after_keywords(client, add_url):
+    """On the page to add a brand emblem the card follows the keywords."""
+    html = client.get(add_url).content.decode()
+
+    assert (_name_at(html, 'keywords') < _name_at(html, 'brand_emblem_image')
+            < _name_at(html, 'comments'))
