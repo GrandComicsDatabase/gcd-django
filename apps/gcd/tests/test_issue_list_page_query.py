@@ -36,7 +36,11 @@ issue lists of a creator with a character, a group, a feature or a
 story arc show their issues, from either side and with an origin
 universe, and offer no choice without issues; they read the sequences
 in two queries with a character or a group, in one with a feature or a
-story arc, and then the issues by their ids.
+story arc, and then the issues by their ids. The issue list of a
+feature name shows its issues, with no Language choice and no grid,
+reads the sequences in one query, then the issues by their ids, and
+two more issues add no query; it runs no separate count and sorts the
+ids of its page before it reads their rows.
 """
 import re
 
@@ -1290,6 +1294,148 @@ def test_issue_list_asks_no_separate_exists(client, listed, kin, page):
     assert set(_shown_ids(content)) == expected
     for sql in sqls:
         assert not re.match(r'SELECT (DISTINCT )?1 AS ', sql), sql
+
+
+# the issue lists of the names of the strip of the listed catalog: the
+# name, the query and the issues of the list; again is the issue whose
+# one comic sequence has only the other name of the strip
+FEATURE_NAME_LISTS = {
+    'official': ('official', {}, ['strip_twice']),
+    'official_ad': ('official', {'story_type': STORY_TYPES['ad']},
+                    ['strip_in_ad', 'strip_in_ad_beside_comic']),
+    'other': ('other', {}, ['again']),
+}
+
+
+def _strip_names(listed):
+    """
+    Return the official name of the strip and a new other name of it;
+    a new issue again in the series of the listed catalog has one comic
+    sequence with only the other name, and joins the issues of listed.
+    """
+    other = FeatureNameDetail.objects.create(
+        feature=listed['strip'], name='Listed Strip Again',
+        sort_name='Listed Strip Again', is_official_name=False)
+    issue = Issue.objects.create(
+        number='80', series=listed['issues']['strip_twice'].series,
+        sort_code=80, key_date='1960-01-00', publication_date='1960')
+    _story(issue, 'comic story', feature_name=other)
+    listed['issues']['again'] = issue
+    return {'official': FeatureNameDetail.objects.get(
+              feature=listed['strip'], is_official_name=True),
+            'other': other}
+
+
+def _feature_name_page(client, name, params=None):
+    """
+    Return the text, the SQL of the queries and the filter form of the
+    issue list of the feature name.
+    """
+    with CaptureQueriesContext(connection) as queries:
+        response = client.get(
+          reverse('feature_name_issues',
+                  kwargs={'feature_name_id': name.id}), params or {})
+    assert response.status_code == 200
+    return (response.content.decode(), [query['sql'] for query in queries],
+            response.context['filter_form'])
+
+
+@pytest.mark.parametrize('name_list', FEATURE_NAME_LISTS)
+def test_feature_name_issue_list_shows_its_issues(client, listed,
+                                                  name_list):
+    """
+    The issue list of a name of a feature of type 1 shows once each
+    issue with the name in a sequence of the chosen story types, by
+    default the core types, and their number: the name in two comic
+    sequences lists its issue once; the name only in an ad lists its
+    issue only with the ad story type, also beside a comic sequence
+    without the name; the name only in a deleted sequence never lists
+    its issue; an issue with only another name of the feature is on the
+    list of that name, not on this one. The filter has no Language
+    choice and the list has no switch to a grid of covers.
+    """
+    names = _strip_names(listed)
+    name, params, labels = FEATURE_NAME_LISTS[name_list]
+    expected = {listed['issues'][label].id for label in labels}
+
+    content, _, filter_form = _feature_name_page(client, names[name],
+                                                 params)
+
+    assert set(_shown_ids(content)) == expected
+    assert len(_shown_ids(content)) == len(expected)
+    assert ' of %d issue%s' % (len(expected),
+                               '' if len(expected) == 1 else 's') in content
+    assert 'language' not in filter_form.fields
+    assert 'Show as a grid' not in content
+
+
+def test_feature_name_issue_list_reads_the_sequences_once(client, listed):
+    """
+    The issue list of a feature name reads the sequences in one query;
+    no query of the issues joins the sequences or de-duplicates the rows
+    of the issues: the issues are read by their ids, and what their rows
+    show is read for all the rows of the page at once, so two more
+    issues add no query.
+    """
+    official = _strip_names(listed)['official']
+
+    content, sqls, _ = _feature_name_page(client, official)
+
+    assert set(_shown_ids(content)) == {listed['issues']['strip_twice'].id}
+    sequences = [sql for sql in sqls if '`gcd_story`' in sql]
+    assert len(sequences) == 1, sequences
+    for sql in sqls:
+        if 'FROM `gcd_issue`' in sql:
+            assert '`gcd_story`' not in sql, sql
+            assert not sql.startswith('SELECT DISTINCT'), sql
+
+    for number in [91, 92]:
+        issue = Issue.objects.create(
+            number=str(number),
+            series=listed['issues']['strip_twice'].series,
+            sort_code=number, key_date='1960-01-00', publication_date='1960')
+        _story(issue, 'comic story', feature_name=official)
+    more_content, more_sqls, _ = _feature_name_page(client, official)
+
+    assert len(_shown_ids(more_content)) == 3
+    assert len(more_sqls) == len(sqls)
+
+
+def test_feature_name_issue_list_sorts_ids_and_counts_with_the_filter(
+        client, listed):
+    """
+    The issue list of a feature name runs no separate count query of its
+    issues, as the filter counts them for its choices; the query that
+    sorts the issues of the page does not read the notes of the issues,
+    and the shown issues are then read with all their columns once, by
+    their ids.
+    """
+    official = _strip_names(listed)['official']
+    for number in [91, 92]:
+        issue = Issue.objects.create(
+            number=str(number),
+            series=listed['issues']['strip_twice'].series,
+            sort_code=number, key_date='1960-01-00', publication_date='1960')
+        _story(issue, 'comic story', feature_name=official)
+
+    content, sqls, _ = _feature_name_page(client, official)
+
+    shown = set(_shown_ids(content))
+    assert len(shown) == 3
+    assert ' of 3 issues' in content
+    counts = [sql for sql in sqls if sql.startswith('SELECT COUNT(*)')
+              and '`gcd_issue`' in sql]
+    assert counts == []
+    assert '`gcd_issue`.`notes`' not in _ordered_page_query(sqls)
+    row_queries = []
+    for sql in sqls:
+        if 'FROM `gcd_issue`' not in sql or '`gcd_story`' in sql \
+                or '`gcd_issue`.`notes`' not in sql:
+            continue
+        for id_list in ID_LIST.findall(sql):
+            if shown <= {int(item) for item in id_list.split(',')}:
+                row_queries.append(sql)
+    assert len(row_queries) == 1, sqls
 
 
 # the issues of the credited catalog: each sequence as its story type,
