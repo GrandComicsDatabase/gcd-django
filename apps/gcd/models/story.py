@@ -206,21 +206,28 @@ def _build_character_identity_cache(appearing_characters,
     are the (from, to) character ids of the alias relations of their
     characters, read by the issue page for all its sequences
     (_load_public_story_characters); else they are read here.
+
+    The character of each appearance is read once, and the time grows
+    with the appearances and their civilian identities, not with the
+    square of the appearances of a universe. The civilian identities of
+    an appearance are the appearances of the same universe, in the
+    order of the list.
     """
     if isinstance(appearing_characters, list):
         appearances = appearing_characters
     else:
         appearances = list(appearing_characters.select_related(
             'character__character', 'universe'))
+    character_ids = [
+        appearance.character.character_id for appearance in appearances
+    ]
     if relation_rows is None:
-        character_ids = {
-            appearance.character.character_id for appearance in appearances
-        }
+        listed_ids = set(character_ids)
         relation_rows = CharacterRelation.objects.filter(
             relation_type_id=2,
         ).filter(
-            Q(from_character_id__in=character_ids)
-            | Q(to_character_id__in=character_ids)
+            Q(from_character_id__in=listed_ids)
+            | Q(to_character_id__in=listed_ids)
         ).values_list('from_character_id', 'to_character_id')
     civilian_ids = {}
     alias_ids = {}
@@ -228,26 +235,24 @@ def _build_character_identity_cache(appearing_characters,
         civilian_ids.setdefault(from_id, set()).add(to_id)
         alias_ids.setdefault(to_id, set()).add(from_id)
 
-    appearances_by_universe = {}
-    for appearance in appearances:
-        appearances_by_universe.setdefault(appearance.universe_id, []).append(
-            appearance)
+    # for each universe, the places in the list of the appearances of
+    # each character
+    places_by_universe = {}
+    for place, appearance in enumerate(appearances):
+        places_by_universe.setdefault(appearance.universe_id, {}).setdefault(
+            character_ids[place], []).append(place)
 
     civilian_appearances = {}
     has_alias = {}
-    for appearance in appearances:
-        same_universe = appearances_by_universe[appearance.universe_id]
-        character_id = appearance.character.character_id
-        same_universe_ids = {
-            item.character.character_id for item in same_universe
-        }
+    for appearance, character_id in zip(appearances, character_ids):
+        places = places_by_universe[appearance.universe_id]
         civilian_appearances[appearance.id] = [
-            item for item in same_universe
-            if item.character.character_id in
-            civilian_ids.get(character_id, set())
+            appearances[place] for place in sorted(
+                place for civilian_id in civilian_ids.get(character_id, ())
+                for place in places.get(civilian_id, ()))
         ]
-        has_alias[appearance.id] = bool(
-            alias_ids.get(character_id, set()).intersection(same_universe_ids)
+        has_alias[appearance.id] = any(
+            alias_id in places for alias_id in alias_ids.get(character_id, ())
         )
     return civilian_appearances, has_alias
 
