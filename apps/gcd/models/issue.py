@@ -858,12 +858,12 @@ class IssueTable(tables.Table):
             query_set = query_set.order_by(NullIf('key_date', Value(''))
                                            .desc(nulls_last=True),
                                            'series__sort_name',
-                                           '-sort_code')
+                                           '-sort_code', 'id')
         else:
             query_set = query_set.order_by(NullIf('key_date', Value(''))
                                            .asc(nulls_last=True),
                                            'series__sort_name',
-                                           'sort_code')
+                                           'sort_code', 'id')
         return (query_set, True)
 
     def order_on_sale_date(self, query_set, is_descending):
@@ -873,14 +873,14 @@ class IssueTable(tables.Table):
                                            NullIf('key_date', Value(''))
                                            .desc(nulls_last=True),
                                            'series__sort_name',
-                                           '-sort_code')
+                                           '-sort_code', 'id')
         else:
             query_set = query_set.order_by(NullIf('on_sale_date', Value(''))
                                            .asc(nulls_last=True),
                                            NullIf('key_date', Value(''))
                                            .asc(nulls_last=True),
                                            'series__sort_name',
-                                           'sort_code')
+                                           'sort_code', 'id')
         return (query_set, True)
 
 
@@ -1091,7 +1091,7 @@ class IssuePublisherTable(IssueTable):
         direction = '-' if is_descending else ''
         query_set = query_set.order_by(direction + 'series__publisher__name',
                                        direction + 'series__sort_name',
-                                       direction + 'sort_code')
+                                       direction + 'sort_code', 'id')
         return (query_set, True)
 
     def render_publisher(self, value):
