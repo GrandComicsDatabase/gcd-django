@@ -471,6 +471,56 @@ def test_preview_shows_published_links_locked_by_another_change(
     assert body.count(b'old link note') == 1
 
 
+def test_preview_counts_the_ad_links_of_a_comics_form_ad(client, change):
+    """
+    A comics-form ad sequence counts its link to an ad, as
+    Story.reprint_count does; a comic story does not count its link to
+    the same ad.
+    """
+    ad_issue = change.other_issue('1952-01-00')
+    ad = change.story('Ad destination', issue=ad_issue, kind='ad')
+    for title, kind in (('Comics-form ad sequence', 'comics-form ad'),
+                        ('Comic story sequence', 'comic story')):
+        story = change.story(title, kind=kind)
+        change.approved_link(origin=story, origin_issue=change.issue,
+                             target=ad, target_issue=ad_issue,
+                             notes='%s ad note' % kind)
+        change.sequence(story)
+
+    body, _ = _get(client, change.url)
+    legacy, _ = _legacy(client, change.url)
+
+    assert body == legacy
+    assert b'comics-form ad ad note' in body
+    assert body.count(b'Reprints (1)') == 1
+
+
+def test_preview_gives_every_sequence_its_links_in_batches(change):
+    """
+    prepare_reprints reads the sequences in batches of
+    reprint_batch_size. With batches of 2, each of 5 sequences gets the
+    links that from_reprints_oi and to_reprints_oi give it with
+    preview=True.
+    """
+    _fill(change, 'edit, links', range(5))
+    revisions = list(StoryRevision.objects.filter(
+      changeset=change.changeset).order_by('id'))
+    stories = [PreviewStory.init(revision) for revision in revisions]
+    assert hasattr(PreviewStory, 'reprint_batch_size')
+
+    with patch.object(PreviewStory, 'reprint_batch_size', 2):
+        PreviewStory.prepare_reprints(stories)
+
+    assert len(stories) == 5
+    for story, revision in zip(stories, revisions):
+        rows = story.__dict__.get('_preview_reprint_rows')
+        assert rows is not None, revision.title
+        assert [list(rows[0]), list(rows[1])] == [
+          list(revision.from_reprints_oi(preview=True)),
+          list(revision.to_reprints_oi(preview=True))], revision.title
+        assert rows[0][0].notes.startswith('edited note'), revision.title
+
+
 def _award(story, name):
     """An award named name received by story."""
     award = Award.objects.get_or_create(name='Test Award', notes='')[0]
@@ -527,10 +577,15 @@ def test_preview_shows_no_award_for_a_new_sequence(client, change):
 def test_preview_hides_the_deleted_awards_of_the_story(client, change):
     """
     The preview shows the awards of the story of a sequence that are not
-    deleted, as Story.active_awards does.
+    deleted, as Story.active_awards does. The revision has another id
+    than the story, so the awards of a story whose id is the id of the
+    revision cannot pass for them.
     """
     story = change.story('Story with a deleted award')
-    change.sequence(story)
+    revision = change.sequence(story)
+    while revision.id == story.id:
+        revision.delete()
+        revision = change.sequence(story)
     _award(story, 'Kept Award Marker')
     _award(story, 'Deleted Award Marker')
     ReceivedAward.objects.filter(award_name='Deleted Award Marker')\
