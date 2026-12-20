@@ -24,7 +24,8 @@ from apps.stddata.forms import DateForm
 from apps.stddata.models import Country
 
 from .custom_layout_object import Formset, FormAsField, BaseField
-from .support import (GENERIC_ERROR_MESSAGE, CREATOR_MEMBERSHIP_HELP_TEXTS,
+from .support import (GENERIC_ERROR_MESSAGE, OFFICIAL_NAME_MESSAGE,
+                      OfficialNameFormSetMixin, CREATOR_MEMBERSHIP_HELP_TEXTS,
                       CREATOR_HELP_TEXTS, CREATOR_ARTINFLUENCE_HELP_TEXTS,
                       CREATOR_NONCOMICWORK_HELP_TEXTS,
                       CREATOR_RELATION_HELP_TEXTS, CREATOR_HELP_LINKS,
@@ -135,7 +136,7 @@ class CreatorNameDetailRevisionForm(forms.ModelForm):
               "'changed name', or 'common alternate name'.")
 
 
-class CustomInlineFormSet(forms.BaseInlineFormSet):
+class CustomInlineFormSet(OfficialNameFormSetMixin, forms.BaseInlineFormSet):
     def _should_delete_form(self, form):
         # TODO workaround, better to not allow the removal, see above
         if form.instance.creator_name_detail:
@@ -173,8 +174,7 @@ class CustomInlineFormSet(forms.BaseInlineFormSet):
             if 'name' in cd and 'DELETE' in cd and not cd['DELETE']:
                 names.append(remove_diacritics(cd['name']))
         if gcd_official_count != 1:
-            raise forms.ValidationError(
-              "Exactly one name needs to selected as the gcd_official_name.")
+            raise forms.ValidationError(OFFICIAL_NAME_MESSAGE)
 
 
 CreatorRevisionFormSet = inlineformset_factory(

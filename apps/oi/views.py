@@ -20,7 +20,7 @@ from django.core.cache import cache
 from django.core.exceptions import ObjectDoesNotExist
 from django.shortcuts import get_object_or_404, render, redirect
 from django.db import transaction, IntegrityError
-from django.db.models import Min, Max, Count, F, Q
+from django.db.models import Min, Max, Count, F, Prefetch, Q
 from django.db.models.fields import Field
 from django.utils.html import (mark_safe, conditional_escape as esc,
                                format_html, format_html_join)
@@ -361,7 +361,14 @@ def validate_changeset_revisions(changeset, request):
     revisions = list(changeset.issuerevisions.filter(deleted=False))
     # one read of the issue credits for the compares of the loop
     IssueRevision.read_credits_for_compare(revisions)
-    revisions.extend(changeset.storyrevisions.filter(deleted=False))
+    # Fetch each issue once rather than joining it to every sequence.
+    issues = Issue.objects.select_related('series__language')
+    # Comparison and both forms read the same saved Story links.
+    revisions.extend(changeset.storyrevisions.filter(deleted=False)
+                     .prefetch_related(
+                       Prefetch('issue', queryset=issues),
+                       *StoryRevision.credit_prefetches(),
+                       *StoryRevision.many_to_many_prefetches()))
     page_count_sum = 0
     page_count_uncertain = False
     page_count_changed = False
@@ -770,7 +777,7 @@ def _has_changed_revision(changeset):
     Whether a revision changes data, also if the change gives no IMPs,
     e.g. a new order of the sequences.
     """
-    for revision in changeset.revisions:
+    for revision in changeset.revisions_for_comparison():
         revision.compare_changes()
         if revision.is_changed:
             return True
@@ -804,8 +811,9 @@ def submit(request, id):
           request, invalid_revisions, instruction)
 
     comment_text = request.POST['comments'].strip()
-    if comment_text == '' and changeset.approver is None and \
-       changeset.comments.count() == 1:
+    check_empty = (not comment_text and changeset.approver is None and
+                   changeset.comments.count() == 1)
+    if check_empty:
         changeset.calculate_imps()
         if changeset.imps == 0 and not \
            changeset.characterorderrevisions.exists() and not \
@@ -821,7 +829,7 @@ def submit(request, id):
                                                           edit_url))
                })
 
-    changeset.submit(notes=comment_text)
+    changeset.submit(notes=comment_text, imps_calculated=check_empty)
     if changeset.approver is not None:
         if comment_text:
             comment = 'The submission includes the comment:\n"%s"' % \
@@ -864,7 +872,7 @@ thanks,
     # we can skip the reviewing and commit.
     if changeset.imps == 0 and changeset.characterorderrevisions.exists():
         is_changed = False
-        for c in changeset.revisions:
+        for c in changeset.revisions_for_comparison():
             c.compare_changes()
             if c.is_changed and type(c) is not CharacterOrderRevision:
                 is_changed = True
@@ -3807,7 +3815,7 @@ def add_group_member(request, group_id):
                        'group_membership',
                        initial=initial,
                        object_url=object_url,
-                       object_name='a Member to a Group',
+                       object_name='Group Member',
                        cancel=cancel)
 
 

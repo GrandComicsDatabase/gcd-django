@@ -566,12 +566,20 @@ class StoryCharacterRevisionForm(forms.ModelForm):
     )
 
     def clean(self):
+        """
+        Check the group fields of a character row against each other and
+        against the group memberships of the character. A field that
+        failed its own check (e.g. a group no longer in the database) is
+        not in cleaned_data and already shows its error, so the checks
+        that need it are left out.
+        """
         cd = self.cleaned_data
-        if cd['group_universe'] and not cd['group_name']:
+        if cd.get('group_universe') and 'group_name' in cd and \
+           not cd['group_name']:
             raise forms.ValidationError(
               ['Cannot select a group universe without a group.'])
 
-        if cd['group_name'] and 'character' in cd and cd['character']:
+        if cd.get('group_name') and 'character' in cd and cd['character']:
             character_groups = cd['character'].character.active_memberships()
             character_groups = character_groups.values_list('group', flat=True)
             for group in cd['group_name']:
