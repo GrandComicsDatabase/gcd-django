@@ -288,6 +288,16 @@ def generic_by_name(request, name, q_obj, sort,
         if related:
             things = things.select_related(*related)
         things = things.distinct()
+        known_count = None
+        if class_ in [Character, Group, Feature]:
+            # The language choices of the filter and the total are read
+            # from the records alone, before the issue counts: only the
+            # query of the rows of the page joins the stories.
+            filter = FilterForLanguage(request.GET, things,
+                                       language='language')
+            things = filter.qs
+            context['filter_form'] = filter.form
+            known_count = things.count()
         # the search loads the languages, types, birth dates and countries
         # that the rows show
         if class_ == Feature:
@@ -299,10 +309,6 @@ def generic_by_name(request, name, q_obj, sort,
             order_by = 'name'
             if sort == ORDER_CHRONO:
                 order_by = 'year_first_published'
-            filter = FilterForLanguage(request.GET, things,
-                                       language='language')
-            things = filter.qs
-            context['filter_form'] = filter.form
 
             table = FeatureSearchTable(
                 things,
@@ -318,10 +324,6 @@ def generic_by_name(request, name, q_obj, sort,
                 'character_names__storycharacter__story__issue',
                 filter=Q(character_names__storycharacter__deleted=False),
                 distinct=True))
-            filter = FilterForLanguage(request.GET, things,
-                                       language='language')
-            things = filter.qs
-            context['filter_form'] = filter.form
             table = CharacterSearchTable(
                 things,
                 template_name='gcd/bits/tw_sortable_table.html',
@@ -334,10 +336,6 @@ def generic_by_name(request, name, q_obj, sort,
             things = things.distinct()
             things = things.annotate(issue_count=Count(
                 'group_names__storycharacter__story__issue', distinct=True))
-            filter = FilterForLanguage(request.GET, things,
-                                       language='language')
-            things = filter.qs
-            context['filter_form'] = filter.form
 
             table = CharacterSearchTable(
                 things,
@@ -370,7 +368,7 @@ def generic_by_name(request, name, q_obj, sort,
             table.no_export = True
             table.orderable = False
         return generic_sortable_list(request, things, table, template,
-                                     context)
+                                     context, known_count=known_count)
     elif class_ in [Universe,]:
         if sqs is None:
             sort_name = "name"
