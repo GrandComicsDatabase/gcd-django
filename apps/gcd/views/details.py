@@ -389,7 +389,11 @@ def _get_random_cover_image(request, object, object_filter, object_name,
             covers = Cover.objects.filter(
               **{'issue__%s' % object_filter: object})
         else:
-            drawn = series.filter(has_gallery=True, issue_count__gt=0)\
+            # exclude, not filter(has_gallery=True): MySQL cannot
+            # intersect indexes on a <> condition, so it reads the
+            # publisher's series by their publisher index only.
+            drawn = series.exclude(has_gallery=False)\
+                          .filter(issue_count__gt=0)\
                           .values_list('id', 'issue_count')
             if drawn:
                 ids, counts = zip(*drawn)
@@ -1454,16 +1458,18 @@ def show_publisher(request, publisher, preview=False):
       request, publisher, 'series__publisher', 'Publisher',
       series=publisher_series)
 
+    # exclude, not filter(is_current=True): MySQL cannot intersect
+    # indexes on a <> condition, so it counts the publisher's series by
+    # their publisher index only.
     context = {'publisher': publisher,
-               'current': publisher.series_set.filter(deleted=False,
-                                                      is_current=True),
+               'current': publisher_series.exclude(is_current=False),
                'error_subject': publisher,
                'image_tag': image_tag,
                'image_issue': selected_issue,
                'preview': preview}
     paginator = ResponsePaginator(publisher_series, per_page=100, vars=context,
                                   alpha=True)
-    page_number = paginator.paginate(request).number
+    paginator.paginate(request)
     # The issues and publication types are read for the rows of the page
     # only: joined, the database would read them for every series it
     # sorts, as for the Covers sort, before it keeps the page.
@@ -1483,13 +1489,14 @@ def show_publisher(request, publisher, preview=False):
     table = SeriesTable(publisher_series,
                         template_name=TW_SORT_TABLE_TEMPLATE,
                         order_by=('name'))
-    RequestConfig(request, paginate={'per_page': 100,
-                                     'page': page_number}).configure(table)
     context['table'] = table
     context['extra_string'] = extra_string
 
+    # generic_sortable_list orders and paginates the table; the count of
+    # the series comes from the letter read of the paginator above.
     return generic_sortable_list(request, publisher_series, table,
-                                 'gcd/details/tw_publisher.html', context)
+                                 'gcd/details/tw_publisher.html', context,
+                                 known_count=paginator.p.count)
 
 
 def show_publisher_issues(request, publisher_id):
@@ -1522,8 +1529,9 @@ def show_publisher_issues(request, publisher_id):
 
 def show_publisher_current_series(request, publisher_id):
     publisher = get_gcd_object(Publisher, publisher_id)
-    current_series = publisher.active_series().filter(deleted=False,
-                                                      is_current=True)
+    # exclude, not filter(is_current=True), as for the number of current
+    # series on the publisher page.
+    current_series = publisher.active_series().exclude(is_current=False)
 
     context = {'object': publisher,
                'description': 'showing current series',
