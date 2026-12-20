@@ -293,7 +293,8 @@ def test_house_credit_matches_a_name_with_letters_the_collation_folds(
     that have no accent to remove: o and l with a stroke, d and h with a
     bar, the ligatures ae and oe, hiragana against katakana, and a left
     to right mark. The GCD data has names of one creator that differ in
-    each of these ways.
+    all of these ways but d and h with a bar. These two letters are in
+    the test because the collation finds them equal to d and h.
     """
     _add_credits(sequence, 'house', 0, 1)
     CreatorNameDetail.objects.filter(name='Artist Alias house 0')\

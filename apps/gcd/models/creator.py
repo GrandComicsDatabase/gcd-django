@@ -30,16 +30,31 @@ NAME_TYPES = {
 }
 
 
+# Letters that NFKD does not split into a base letter and an accent, with
+# the letters that the collation utf8mb4_0900_ai_ci finds equal to them:
+# o and l with a stroke, d and h with a bar, the ligatures ae and oe, and
+# katakana, equal to hiragana. Names in the GCD data differ in o and l
+# with a stroke, ae, oe, katakana and the mark. The collation finds d and
+# h with a bar equal to d and h, but no such pair is in the data.
+_BASE_LETTERS = str.maketrans(
+  {'\u00f8': 'o', '\u0142': 'l', '\u0111': 'd', '\u0127': 'h',
+   '\u00e6': 'ae', '\u0153': 'oe',
+   **{chr(code): chr(code - 0x60) for code in range(0x30a1, 0x30f7)}})
+
+
 def _folded_name(name):
     """
-    Return name in lower case and without accents. display_credit uses it
-    to find the name of the creator behind a house name that matches the
-    house name. It ignores case and accents. The collation of the name
-    column (utf8mb4_0900_ai_ci) also ignores them, and a database query
-    used it to find that name before.
+    Return name in lower case, without accents, format marks (such as a
+    left to right mark) and the letters of _BASE_LETTERS. display_credit
+    uses it to find the name of the creator behind a house name that
+    matches the house name. The collation of the name column
+    (utf8mb4_0900_ai_ci) ignores the same differences, and a database
+    query used it to find that name before.
     """
     return ''.join(char for char in unicodedata.normalize('NFKD', name)
-                   if not unicodedata.combining(char)).casefold()
+                   if not unicodedata.combining(char)
+                   and unicodedata.category(char) != 'Cf')\
+        .casefold().translate(_BASE_LETTERS)
 
 
 def _display_day(date, table=False):
