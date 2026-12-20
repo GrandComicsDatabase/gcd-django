@@ -527,3 +527,58 @@ def test_brand_group_sorts_by_the_emblems_of_the_group(client, db, sort):
     if sort.startswith('-'):
         expected.reverse()
     assert _shown_ids(content) == expected
+
+
+def test_brand_group_lists_active_issues_of_active_emblems(client, db):
+    """
+    The brand group page lists and counts only the issues that are not
+    deleted and that have an emblem of the group that is not deleted: of
+    an active issue with the active emblem, a deleted issue with the
+    active emblem and an active issue with only the deleted emblem, the
+    page shows and counts the first issue only.
+    """
+    publisher = _publisher('Group Deleted')
+    group = BrandGroup.objects.create(name='Group Deleted', parent=publisher,
+                                      year_began=1950)
+    active = Brand.objects.create(name='Emblem Active', year_began=1950)
+    deleted = Brand.objects.create(name='Emblem Deleted', year_began=1950,
+                                   deleted=True)
+    active.group.add(group)
+    deleted.group.add(group)
+    series = _series(publisher, 'Group Deleted')
+    shown = _issue(series, '1990-01-00', active)
+    _issue(series, '1990-02-00', active, deleted=True)
+    _issue(series, '1990-03-00', deleted)
+
+    content, _, context = _page(client, group.get_absolute_url())
+
+    assert context['page'].paginator.count == 1
+    assert _shown_ids(content) == [shown.id]
+
+
+def test_brand_page_orders_the_uses_by_publisher_and_year(client, db):
+    """
+    The uses of the brand emblem page come in the order of the name of
+    their publisher, then of their first year: the uses of publisher "A"
+    from 1980 and from 2000, then the use of publisher "B" from 1990. The
+    uses are made in another order, so that the order of their ids is
+    not the order of the page.
+    """
+    emblem = Brand.objects.create(name='Emblem Use Order', year_began=1950)
+    publisher_a = _publisher('A')
+    publisher_b = _publisher('B')
+    uses = {}
+    for label, publisher, year in [('B 1990', publisher_b, 1990),
+                                   ('A 2000', publisher_a, 2000),
+                                   ('A 1980', publisher_a, 1980)]:
+        uses[label] = BrandUse.objects.create(publisher=publisher,
+                                              emblem=emblem,
+                                              year_began=year)
+
+    content, _, _ = _page(client, emblem.get_absolute_url())
+
+    urls = [uses[label].get_absolute_url()
+            for label in ['A 1980', 'A 2000', 'B 1990']]
+    positions = [content.find('href="%s"' % url) for url in urls]
+    assert -1 not in positions
+    assert positions == sorted(positions)
