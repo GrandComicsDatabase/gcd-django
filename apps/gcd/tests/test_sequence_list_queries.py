@@ -13,6 +13,7 @@ import pytest
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
+from django_tables2 import RequestConfig
 
 from apps.gcd.models import (CodeNumberType, CreditType, Feature,
                              FeatureNameDetail, FeatureType, Issue,
@@ -20,6 +21,7 @@ from apps.gcd.models import (CodeNumberType, CreditType, Feature,
                              StoryCredit, StoryType)
 from apps.gcd.models.creator import (Creator, CreatorNameDetail,
                                      CreatorSignature)
+from apps.gcd.models.story import StoryTable
 from apps.stddata.models import Country, Date, Language, Script
 
 SCRIPT = 1
@@ -330,3 +332,91 @@ def test_each_sort_has_one_order(client, creator):
                  'on_sale_date'):
         response, rows, queries = _list(client, '%s?sort=%s' % (url, sort))
         assert [row.record.id for row in rows] == expected, sort
+
+
+@pytest.mark.django_db
+def test_export_queries_do_not_grow_with_the_rows(client, creator,
+                                                  django_user_model):
+    """
+    The CSV export of the Sequence List of a creator, which a logged-in
+    user downloads, runs the same number of queries for three times the
+    rows, each row with the sequence, its issue and its publisher.
+    """
+    client.force_login(django_user_model.objects.create_user(
+        username='test_exporter', password='test-password'))
+    url = reverse('creator_sequences',
+                  kwargs={'creator_id': creator.id}) + '?_export=csv'
+    _add_rows(creator, 1, 2)
+    client.get(url)
+
+    with CaptureQueriesContext(connection) as context:
+        response = client.get(url)
+    assert response.status_code == 200
+    few = len(context.captured_queries)
+    assert len(response.content.decode().splitlines()) == 1 + 4
+
+    groups = _add_rows(creator, 3, 4)
+    with CaptureQueriesContext(connection) as context:
+        response = client.get(url)
+    assert response.status_code == 200
+    more = len(context.captured_queries)
+    lines = response.content.decode().splitlines()
+    assert len(lines) == 1 + 12
+    exported = '\n'.join(lines)
+    for group in groups:
+        assert group['feature_name'].name in exported
+        assert group['series'].publisher.name in exported
+
+    assert more == few
+
+
+@pytest.mark.django_db
+def test_filter_form_offers_the_values_of_the_rows(client, creator):
+    """
+    The filter form of the list offers the countries, the language and
+    the publishers of the listed sequences. With a Story Type filter that
+    keeps no sequence, the form offers no country, language or
+    publisher.
+    """
+    groups = _add_rows(creator, 1, 2)
+    unused = StoryType.objects.create(name='unused type', sort_code=9002)
+    url = reverse('creator_sequences', kwargs={'creator_id': creator.id})
+
+    response, rows, queries = _list(client, url)
+    form = response.context['filter_form']
+    for name in ('country', 'language', 'publisher'):
+        assert name in form.fields
+    series = [group['series'] for group in groups]
+    assert set(form['country'].field.queryset) == {
+        one.country for one in series}
+    assert set(form['language'].field.queryset) == {
+        one.language for one in series}
+    assert set(form['publisher'].field.queryset) == {
+        one.publisher for one in series}
+
+    response, rows, queries = _list(client,
+                                    '%s?story_type=%d' % (url, unused.id))
+    assert rows == []
+    form = response.context['filter_form']
+    for name in ('country', 'language', 'publisher'):
+        assert name not in form.fields
+
+
+def test_each_sort_ends_with_the_story_id(rf):
+    """
+    Each sort of StoryTable, ascending and descending, ends with the id
+    of the sequence, so no two rows tie and each sequence is on one page
+    only. The maintainer's rule: "Orders are unique: order_by(..., 'id')"
+    (#873 r4733182384).
+    """
+    columns = [column.name for column in StoryTable(Story.objects.none())
+               .columns if column.orderable]
+    assert {'story', 'issue', 'publisher', 'publication_date',
+            'on_sale_date'} <= set(columns)
+    for name in columns:
+        for sort in (name, '-' + name):
+            table = StoryTable(Story.objects.none())
+            RequestConfig(rf.get('/', {'sort': sort}),
+                          paginate=False).configure(table)
+            order = table.data.data.query.order_by
+            assert str(order[-1]).lstrip('-') == 'id', sort
