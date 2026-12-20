@@ -22,8 +22,9 @@ from taggit.models import Tag
 
 from apps.gcd.models import (
     Award, Character, CharacterNameDetail, CharacterOrder,
-    CharacterOrderType, Feature, FeatureNameDetail, FeatureType, Issue,
-    Publisher, ReceivedAward, Series, Story, StoryCharacter, StoryType,
+    CharacterOrderType, Feature, FeatureNameDetail, FeatureType, Group,
+    GroupNameDetail, Issue, Publisher, ReceivedAward, Series, Story,
+    StoryCharacter, StoryGroup, StoryType,
 )
 from apps.gcd.models.story import STORY_TYPES
 from apps.gcd.views import details
@@ -159,6 +160,25 @@ def _detail_reads(queries):
     return reads
 
 
+def _modal(client, sequence):
+    """Return the HTML of the sequence modal (show_story_modal)."""
+    response = client.get(reverse('show_story_modal', args=[sequence.pk]))
+    assert response.status_code == 200
+    return response.content
+
+
+def _group_appearance(sequence, *, deleted=False):
+    """Link a new group to the sequence, deleted or not."""
+    name = f'Detail group of sequence {sequence.pk}'
+    group = Group.objects.create(
+        name=name, sort_name=name, disambiguation='',
+        language=sequence.issue.series.language, description='', notes='')
+    group_name = GroupNameDetail.objects.create(
+        name=name, sort_name=name, group=group, is_official_name=True)
+    return StoryGroup.objects.create(story=sequence, group_name=group_name,
+                                     notes='', deleted=deleted)
+
+
 def _section(html, sequence):
     """Return the part of the page that shows one sequence."""
     start = html.index(f'id="character-tabs-{sequence.pk}"'.encode())
@@ -246,6 +266,61 @@ def test_deleted_appearances_show_no_characters_label(client, catalog):
     assert f'id="character-tabs-{shown.pk}"'.encode() in html
     assert f'id="character-tabs-{hidden.pk}"'.encode() not in html
     assert b'Synopsis keeps the content block' in html
+
+
+def test_deleted_group_shows_no_characters_label(client, catalog):
+    """A deleted group alone does not open the Characters panel.
+
+    Guard: the issue page leaves the deleted groups out already; the
+    sequence modal is checked by the test below.
+    """
+    story = catalog['story']
+    shown = story('Sequence with a group', full=False)
+    _group_appearance(shown)
+    hidden = story('Sequence with a deleted group', full=False)
+    _group_appearance(hidden, deleted=True)
+    hidden.synopsis = 'Synopsis keeps the content block'
+    hidden.save()
+
+    html, _ = _published(client, catalog['issue'])
+
+    assert f'id="character-tabs-{shown.pk}"'.encode() in html
+    assert f'Detail group of sequence {shown.pk}'.encode() in html
+    assert f'id="character-tabs-{hidden.pk}"'.encode() not in html
+    assert f'Detail group of sequence {hidden.pk}'.encode() not in html
+    assert b'Synopsis keeps the content block' in html
+
+
+@pytest.mark.parametrize('kind', ['character', 'group'])
+def test_modal_shows_no_characters_label_for_deleted_ones(client, catalog,
+                                                          kind):
+    """The sequence modal leaves deleted appearances out, as the issue page.
+
+    An editor who removes every character or group of a sequence soft
+    deletes the rows (deleted=True); the preview of the change and the
+    issue page then show no Characters label, and the modal must agree
+    (the maintainer: "filter for deleted=False in all relevant places",
+    #1112 r4759430289). A sequence with a live appearance still shows
+    the label, so the check cannot pass on a broken modal.
+    """
+    link = catalog['appearance'] if kind == 'character' else \
+        _group_appearance
+    story = catalog['story']
+    shown = story(f'Sequence with a live {kind}', full=False)
+    link(shown)
+    hidden = story(f'Sequence with only a deleted {kind}', full=False)
+    link(hidden, deleted=True)
+    hidden.synopsis = 'Synopsis of the sequence without appearances'
+    hidden.save()
+
+    shown_modal = _modal(client, shown)
+    hidden_modal = _modal(client, hidden)
+
+    assert f'id="character-tabs-{shown.pk}"'.encode() in shown_modal
+    assert b'Characters:' in shown_modal
+    assert f'id="character-tabs-{hidden.pk}"'.encode() not in hidden_modal
+    assert b'Characters:' not in hidden_modal
+    assert b'Synopsis of the sequence without appearances' in hidden_modal
 
 
 def test_issue_preview_does_not_load_the_details(client, catalog):
