@@ -2880,9 +2880,10 @@ def keyword(request, keyword, model_name=''):
       number_type_id=1, deleted=False).only('issue_id', 'number')
     plural_suffix = 's'
     if model_name == 'story':
-        # StoryTable reads the issue, type, feature names and publisher
-        # codes of the shown rows after the page, and of all the rows of
-        # an export, so the sorting of all the rows stays narrow
+        # the type is joined to the query of the page; StoryTable reads the
+        # issue, feature names and publisher codes of the shown rows after
+        # the page, and of all the rows of an export
+        objs = objs.select_related('type')
         table = StoryTable(objs,
                            template_name=TW_SORT_TABLE_TEMPLATE,
                            order_by=('issue'))
