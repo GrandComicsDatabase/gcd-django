@@ -6433,12 +6433,10 @@ def show_issue(request, issue, preview=False):
     else:
         issue_detail = 1
     # gcd/details/tw_issue.html reads the sequence types the user hides
-    # for each sequence; read them once. A user without an indexer has
-    # none, as the template sees it.
-    indexer = getattr(request.user, 'indexer', None) \
-        if request.user.is_authenticated else None
-    if indexer is not None:
-        prefetch_related_objects([indexer], 'no_show_sequences')
+    # for each sequence; read them once. Each user who logs in has an
+    # indexer, as the issue_detail line above assumes.
+    if request.user.is_authenticated:
+        prefetch_related_objects([request.user.indexer], 'no_show_sequences')
     if issue_detail == 0:
         not_shown_types = StoryType.objects.exclude(id__in=CORE_TYPES)\
                             .values_list('id', flat=True)
