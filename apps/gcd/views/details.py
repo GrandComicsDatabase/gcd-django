@@ -806,12 +806,12 @@ def checklist_by_id(request, creator_id, series_id=None, character_id=None,
         story_types = process_story_type_filter_from_request(request)
 
         if character_id or group_id or feature_id or story_arc_id \
-           or co_creator_id:
+           or co_creator_id or series_id:
             # the join of the sequences stays: the co-creator list
             # replaces this query with its own, so it would not use ids
-            # read first, and with a small character, group, feature or
-            # story arc the join costs less than reading first the ids
-            # of all the issues of the creator
+            # read first, and with a small character, group, feature,
+            # story arc or series the join costs less than reading first
+            # the ids of all the issues of the creator
             issues = Issue.objects.filter(
               story__credits__creator__in=creator_names,
               story__type__id__in=story_types,
@@ -821,11 +821,19 @@ def checklist_by_id(request, creator_id, series_id=None, character_id=None,
         else:
             # one filter() call: the name, the deleted flag and the
             # credit type are of the same credit
-            issues = _issues_of_stories(Story.objects.filter(
+            stories = Story.objects.filter(
               credits__creator__in=creator_names,
               type__id__in=story_types,
               credits__deleted=False,
-              credits__credit_type__id__lt=6))
+              credits__credit_type__id__lt=6)
+            if publisher_id:
+                # the ids are read only in the series of the publisher,
+                # so a small publisher gives few ids; a join of the
+                # issues would instead read the many issues of a large
+                # publisher
+                stories = stories.filter(
+                  issue__series__publisher__id=publisher_id)
+            issues = _issues_of_stories(stories)
     if country:
         country = get_object_or_404(Country, code=country)
         issues = issues.filter(series__country=country)
@@ -997,8 +1005,8 @@ def _issues_of_stories(stories):
 
     Used by character_issues, character_issues_story_arc,
     feature_issues and checklist_by_id (the list of a creator, also in a
-    country or a language) for the issues they give to filter_issues and
-    _table_issues_list_or_grid.
+    country, a language or for a publisher) for the issues they give to
+    filter_issues and _table_issues_list_or_grid.
     The ids of the issues are read once, in one query of the sequences
     and their appearances, feature names or credits; the issues are then
     read by these ids. So no
