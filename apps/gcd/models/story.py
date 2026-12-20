@@ -1159,7 +1159,14 @@ class Story(GcdData):
     def has_content(self):
         """
         Simplifies UI checks for conditionals.  Content fields
+        On a public Issue page the feature genres were checked by
+        _load_public_story_details (views/details.py).
         """
+        if '_public_has_feature_genre' in self.__dict__:
+            has_feature_genre = self._public_has_feature_genre
+        else:
+            has_feature_genre = self.feature_name.exclude(feature__genre='')\
+                                    .exists()
         return self.job_number != '' or \
             self.genre != '' or \
             self.has_characters() or \
@@ -1167,15 +1174,32 @@ class Story(GcdData):
             self.synopsis != '' or \
             self.has_keywords() or \
             self.has_reprints() or \
-            self.feature_name.exclude(feature__genre='').exists() or \
+            has_feature_genre or \
             self.feature_logo.count() > 0 or \
             self.story_arc.count() > 0 or \
-            self.active_awards().count() > 0
+            bool(self.active_awards())
+
+    def has_keywords(self):
+        """
+        UI check for keywords, used by has_content.
+        On a public Issue page the keywords were loaded by
+        _load_public_story_details (views/details.py).
+        """
+        if '_public_keywords' in self.__dict__:
+            return bool(self._public_keywords)
+        return super().has_keywords()
 
     def has_characters(self):
         """
-        UI check for characters.
+        UI check for characters, used by has_content and
+        tw_single_story.html.
+        On a public Issue page the linked characters and groups were
+        checked by _mark_empty_public_character_panels (views/details.py),
+        without the deleted ones.
         """
+        if '_public_has_linked_characters' in self.__dict__:
+            return self.characters != '' or \
+                self._public_has_linked_characters
         return self.characters != '' or \
             self.appearing_characters.count() > 0 or \
             self.appearing_groups.count() > 0
@@ -1183,14 +1207,20 @@ class Story(GcdData):
     def has_characters_order_appearance(self):
         """
         UI check for characters in order of appearances.
+        Reads character_orders.all(), so that a prefetch of them (public
+        Issue page) serves this check without a query.
         """
-        return self.character_orders.filter(type__id=1).exists()
+        return any(order.type_id == 1
+                   for order in self.character_orders.all())
 
     def has_characters_order_importance(self):
         """
         UI check for characters in order of importance.
+        Reads character_orders.all(), so that a prefetch of them (public
+        Issue page) serves this check without a query.
         """
-        return self.character_orders.filter(type__id=2).exists()
+        return any(order.type_id == 2
+                   for order in self.character_orders.all())
 
     def has_feature(self):
         """
@@ -1235,7 +1265,15 @@ class Story(GcdData):
         return self.has_credits() or self.has_content() or self.notes != ''
 
     def active_awards(self):
-        return self.awards.exclude(deleted=True)
+        """
+        Awards of the story that are not deleted, for has_content, the
+        Awards block of tw_single_story.html and the show_awards credit.
+        On a public Issue page they were loaded as a list by
+        _load_public_story_details (views/details.py).
+        """
+        if '_public_active_awards' in self.__dict__:
+            return self._public_active_awards
+        return self.awards.exclude(deleted=True).order_by('award_year', 'id')
 
     def process_appearing_characters(self):
         if getattr(self, '_public_empty_character_panel', False):

@@ -1,0 +1,278 @@
+"""Read the details of the sequences of a public Issue page once.
+
+The details are the keywords, the awards, the genre of the features, the
+character orders and the check for linked characters. The page must read
+each of them in a fixed number of queries, whatever the number of
+sequences, and show the same HTML as the reads per sequence did. The
+reads of the appearances themselves (the character panel) are a separate
+part of the page and are not counted here.
+"""
+
+import re
+from itertools import count
+from unittest.mock import patch
+
+import pytest
+from django.contrib.auth import get_user_model
+from django.contrib.contenttypes.models import ContentType
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
+from django.urls import reverse
+from taggit.models import Tag
+
+from apps.gcd.models import (
+    Award, Character, CharacterNameDetail, CharacterOrder,
+    CharacterOrderType, Feature, FeatureNameDetail, FeatureType, Issue,
+    Publisher, ReceivedAward, Series, Story, StoryCharacter, StoryType,
+)
+from apps.gcd.models.story import STORY_TYPES
+from apps.gcd.views import details
+from apps.indexer.models import Indexer
+from apps.oi import states
+from apps.oi.models import Changeset, CTYPES, IssueRevision, StoryRevision
+from apps.stddata.models import Country, Language
+
+
+pytestmark = pytest.mark.django_db
+
+# Tables read only for the sequence details of this module.
+DETAIL_TABLES = (
+    'taggit_taggeditem', 'taggit_tag', 'gcd_received_award', 'gcd_award',
+    'gcd_feature', 'gcd_character_order', 'gcd_character_order_type',
+)
+# Tables of the appearances; only their counts belong to the details.
+APPEARANCE_TABLES = ('gcd_story_character', 'gcd_story_group')
+
+
+@pytest.fixture
+def catalog():
+    """Return a maker of sequences with every detail of this module."""
+    country, _ = Country.objects.get_or_create(
+        code='xy', defaults={'name': 'Sequence detail test country'})
+    language, _ = Language.objects.get_or_create(
+        code='xsd', defaults={'name': 'Sequence detail test language'})
+    publisher = Publisher.objects.create(
+        name='Sequence detail test publisher', country=country,
+        year_began=1940)
+    series = Series.objects.create(
+        name='Sequence detail test series',
+        sort_name='Sequence detail test series',
+        publisher=publisher, country=country, language=language,
+        year_began=1940, is_comics_publication=True)
+    issue = Issue.objects.create(series=series, number='1', sort_code=1,
+                                 key_date='1950-01-00')
+    story_type, _ = StoryType.objects.get_or_create(
+        pk=STORY_TYPES['comic story'],
+        defaults={'name': 'comic story', 'sort_code': 1019})
+    # The tag made first sorts last, so an order by id is visible.
+    zebra = Tag.objects.create(name='Zebra detail keyword')
+    aardvark = Tag.objects.create(name='Aardvark detail keyword')
+    award = Award.objects.create(name='Sequence detail award', notes='')
+    feature_type = FeatureType.objects.create(name='Sequence detail type')
+    feature = Feature.objects.create(
+        name='Sequence detail feature', sort_name='Sequence detail feature',
+        genre='western', language=language, feature_type=feature_type,
+        notes='', description='')
+    feature_name = FeatureNameDetail.objects.create(
+        feature=feature, name='Sequence detail feature',
+        sort_name='Sequence detail feature', is_official_name=True)
+    appearance_order, _ = CharacterOrderType.objects.get_or_create(
+        pk=1, defaults={'name': 'appearance'})
+    importance_order, _ = CharacterOrderType.objects.get_or_create(
+        pk=2, defaults={'name': 'importance'})
+    sequences = count(1)
+    names = count(1)
+
+    def received_award(sequence, name, *, deleted=False):
+        return ReceivedAward.objects.create(
+            content_type=ContentType.objects.get_for_model(Story),
+            object_id=sequence.pk, award=award, award_name=name,
+            award_year=1990, notes='', deleted=deleted)
+
+    def appearance(sequence, *, deleted=False):
+        number = next(names)
+        character = Character.objects.create(
+            name=f'Detail character {number}',
+            sort_name=f'Detail character {number}', language=language)
+        name = CharacterNameDetail.objects.create(
+            name=character.name, sort_name=character.name,
+            character=character)
+        return StoryCharacter.objects.create(story=sequence, character=name,
+                                             deleted=deleted)
+
+    def story(title, *, full=True, characters=''):
+        sequence = Story.objects.create(
+            issue=issue, title=title, type=story_type, page_count=1,
+            sequence_number=next(sequences), characters=characters)
+        if full:
+            sequence.keywords.add(zebra, aardvark)
+            received_award(sequence, f'Active award of {title}')
+            received_award(sequence, f'Deleted award of {title}',
+                           deleted=True)
+            CharacterOrder.objects.create(story=sequence,
+                                          type=appearance_order)
+            CharacterOrder.objects.create(story=sequence,
+                                          type=importance_order)
+            sequence.feature_name.add(feature_name)
+            appearance(sequence)
+        return sequence
+
+    helpers = {'issue': issue, 'story': story, 'appearance': appearance,
+               'received_award': received_award, 'zebra': zebra,
+               'aardvark': aardvark, 'importance_order': importance_order}
+    return helpers
+
+
+def _published(client, issue):
+    """Return the HTML of the public page and its queries."""
+    with CaptureQueriesContext(connection) as queries:
+        response = client.get(reverse('show_issue', args=[issue.pk]),
+                              {'issue_detail': 2})
+    assert response.status_code == 200
+    html = re.sub(
+        rb'(name="csrfmiddlewaretoken"\s+value="|"X-CSRFToken"\s*:\s*")[^"]+',
+        rb'\1TOKEN', response.content)
+    return html, list(queries)
+
+
+def _legacy(client, issue):
+    """Return the page as the reads per sequence give it."""
+    with patch.object(details, '_load_public_story_details',
+                      return_value=None, create=True), \
+            patch.object(details, '_mark_empty_public_character_panels',
+                         return_value=None):
+        return _published(client, issue)
+
+
+def _detail_reads(queries):
+    """Return the SELECTs of the details, not of the character panel."""
+    reads = []
+    for query in queries:
+        sql = query['sql']
+        if not sql.lstrip().upper().startswith('SELECT'):
+            continue
+        if any(f'`{table}`' in sql for table in DETAIL_TABLES):
+            reads.append(sql)
+        elif 'COUNT(' in sql.upper() and any(
+                f'`{table}`' in sql for table in APPEARANCE_TABLES):
+            reads.append(sql)
+    return reads
+
+
+def _section(html, sequence):
+    """Return the part of the page that shows one sequence."""
+    start = html.index(f'id="character-tabs-{sequence.pk}"'.encode())
+    end = html.find(b'id="character-tabs-', start + 1)
+    return html[start:] if end == -1 else html[start:end]
+
+
+def test_detail_reads_do_not_grow_with_the_sequences(client, catalog):
+    """Two and four full sequences read the details in the same queries."""
+    story = catalog['story']
+    story('First full sequence')
+    story('Second full sequence')
+    _, small = _published(client, catalog['issue'])
+    story('Third full sequence')
+    story('Fourth full sequence')
+    _, large = _published(client, catalog['issue'])
+
+    assert len(_detail_reads(large)) == len(_detail_reads(small))
+
+
+def test_page_reads_do_not_grow_without_appearances(client, catalog):
+    """Sequences with no appearances: the whole page is constant."""
+    story = catalog['story']
+    for number in range(2):
+        sequence = story(f'Plain sequence {number}', full=False)
+        sequence.keywords.add(catalog['zebra'])
+        catalog['received_award'](sequence, f'Plain award {number}')
+    _, small = _published(client, catalog['issue'])
+    for number in range(2, 4):
+        sequence = story(f'Plain sequence {number}', full=False)
+        sequence.keywords.add(catalog['zebra'])
+        catalog['received_award'](sequence, f'Plain award {number}')
+    _, large = _published(client, catalog['issue'])
+
+    assert len(large) == len(small)
+
+
+def test_details_show_as_the_reads_per_sequence(client, catalog):
+    """The loaded details give the same HTML as the old reads."""
+    story = catalog['story']
+    full = [story('First full sequence'), story('Second full sequence')]
+    keyword_only = story('Sequence with only a keyword', full=False)
+    keyword_only.keywords.add(catalog['aardvark'])
+    deleted_award = story('Sequence with only a deleted award', full=False)
+    catalog['received_award'](deleted_award, 'Only deleted award',
+                              deleted=True)
+    importance_only = story('Sequence with only an importance order',
+                            full=False, characters='Text characters')
+    CharacterOrder.objects.create(story=importance_only,
+                                  type=catalog['importance_order'])
+
+    html, _ = _published(client, catalog['issue'])
+    legacy, _ = _legacy(client, catalog['issue'])
+
+    assert html == legacy
+    for sequence in full:
+        assert f'Active award of {sequence.title}'.encode() in html
+        assert f'Deleted award of {sequence.title}'.encode() not in html
+        panel = _section(html, sequence)
+        assert f'character-tab-2-{sequence.pk}'.encode() in panel
+        assert f'character-tab-3-{sequence.pk}'.encode() in panel
+    assert html.count(b'Awards:') == len(full)
+    assert b'Only deleted award' not in html
+    assert html.count(b'western') == len(full)
+    first = html.index(b'Aardvark detail keyword')
+    assert first < html.index(b'Zebra detail keyword')
+    assert html.count(b'Aardvark detail keyword') == len(full) + 1
+    panel = _section(html, importance_only)
+    assert f'character-tab-2-{importance_only.pk}'.encode() not in panel
+    assert f'character-tab-3-{importance_only.pk}'.encode() in panel
+
+
+def test_deleted_appearances_show_no_characters_label(client, catalog):
+    """Deleted appearances alone do not open the Characters panel."""
+    story = catalog['story']
+    shown = story('Sequence with an appearance', full=False)
+    catalog['appearance'](shown)
+    hidden = story('Sequence with a deleted appearance', full=False)
+    catalog['appearance'](hidden, deleted=True)
+    hidden.synopsis = 'Synopsis keeps the content block'
+    hidden.save()
+
+    html, _ = _published(client, catalog['issue'])
+
+    assert f'id="character-tabs-{shown.pk}"'.encode() in html
+    assert f'id="character-tabs-{hidden.pk}"'.encode() not in html
+    assert b'Synopsis keeps the content block' in html
+
+
+def test_issue_preview_does_not_load_the_details(client, catalog):
+    """The OI preview keeps its own reads of the staged sequences."""
+    sequence = catalog['story']('Published sequence')
+    issue = catalog['issue']
+    editor = get_user_model().objects.create_user('sequence-detail-editor')
+    Indexer.objects.create(user=editor, country=issue.series.country,
+                           seen_privacy_policy=True)
+    change = Changeset.objects.create(
+        state=states.OPEN, indexer=editor, change_type=CTYPES['issue'])
+    revision = IssueRevision.objects.create(
+        changeset=change, issue=issue, series=issue.series,
+        number=issue.number, key_date=issue.key_date)
+    StoryRevision.objects.create(
+        changeset=change, issue=issue, story=sequence, type=sequence.type,
+        title=sequence.title, sequence_number=sequence.sequence_number,
+        page_count=sequence.page_count, synopsis='Staged synopsis')
+    client.force_login(editor)
+    url = reverse('preview_revision', kwargs={
+        'model_name': 'issue', 'id': revision.pk,
+    })
+
+    with patch.object(details, '_load_public_story_details',
+                      create=True) as load:
+        response = client.get(url)
+
+    load.assert_not_called()
+    assert response.status_code == 200
+    assert b'Staged synopsis' in response.content
