@@ -252,3 +252,37 @@ def test_cover_status_queries_do_not_grow_with_deleted_issues(client,
     many = page_queries(4)
 
     assert many == few
+
+
+def test_cover_status_queries_do_not_grow_with_titled_deleted_issues(
+        client, scan_catalog):
+    """
+    The active covers of titled deleted issues add no query per cover.
+
+    In a series with issue titles, Cover Status labels each cell with the
+    issue title, which issue_descriptor() reads with the series of the
+    issue. The series of a deleted issue with an active cover is the
+    series of the page, so its label reads no row of gcd_series.
+    """
+    series, outside, issue = scan_catalog
+    series.has_issue_title = True
+    series.save()
+    path = reverse('show_series', args=[series.pk])
+
+    def page_queries(count):
+        """Add `count` titled deleted issues with a cover, count queries."""
+        start = Issue.objects.filter(series=series).count() + 1
+        for number in range(start, start + count):
+            Cover.objects.create(issue=issue(
+                number, deleted=True, title=f'Deleted title {number}'))
+        client.get(path)
+        with CaptureQueriesContext(connection) as queries:
+            response = client.get(path)
+        assert response.status_code == 200
+        return len(queries)
+
+    issue(1, title='Active title')
+    few = page_queries(1)
+    many = page_queries(4)
+
+    assert many == few
