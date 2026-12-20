@@ -175,12 +175,17 @@ def test_preview_preserves_issue_only_links_and_notes_without_links(
     assert body.count(b'Reprints (0)') == 1
 
 
-def test_preview_falls_back_for_new_moved_edited_or_locked_reprints(
+def test_preview_batches_new_moved_edited_or_locked_reprints(
         client, preview_data):
+    """
+    The batch of the preview also reads the links of new, moved, edited
+    and locked sequences, and shows them as the reads of each sequence
+    do; no sequence reads its links alone.
+    """
     issue, change, url, other_issue, story, sequence = preview_data
     other = other_issue('1950-01-00')
     target = story('Target sequence', obj=other)
-    plain = sequence(story('No overlay'))
+    sequence(story('No overlay'))
     edited = sequence(story('Edited live link'))
     removed = sequence(story('Removed live link'))
     locked = sequence(story('Locked live link'))
@@ -248,7 +253,4 @@ def test_preview_falls_back_for_new_moved_edited_or_locked_reprints(
     assert b'deleted revision preview note' not in body
     assert b'foreign live preview note' not in body
     assert b'foreign pending preview note' not in body
-    expected_fallback = {rev.pk for rev in (edited, removed, added, moved,
-                                            locked, foreign)}
-    assert observed == {'from': expected_fallback, 'to': expected_fallback}
-    assert all(plain.pk not in seen for seen in observed.values())
+    assert observed == {'from': set(), 'to': set()}
