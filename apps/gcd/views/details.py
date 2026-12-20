@@ -1874,9 +1874,24 @@ def indicia_publisher(request, indicia_publisher_id):
 
 
 def show_indicia_publisher(request, indicia_publisher, preview=False):
-    indicia_publisher_issues = indicia_publisher.active_issues()\
-                                                .prefetch_related(
-                                                  'series', 'brand_emblem',)
+    """
+    Show an indicia publisher with its issues as a list or as a grid of
+    covers. What the rows show is read for all the rows of the page at
+    once, not per row: the name of an issue reads its publisher code
+    number and, for an unnamed variant, its base issue; a grid cell reads
+    the covers of the issue or, for a variant without its own cover, of
+    its base issue.
+    """
+    # read after the page: joined to the query of the page, the columns
+    # make its sorting of all the issues of the indicia publisher slower
+    indicia_publisher_issues = indicia_publisher.active_issues()
+    indicia_publisher_issues = indicia_publisher_issues.prefetch_related(
+      'series', 'brand_emblem', 'variant_of',
+      Prefetch('code_number',
+               queryset=PublisherCodeNumber.objects.filter(
+                 number_type_id=1, deleted=False)
+               .only('issue_id', 'number'),
+               to_attr='_story_search_publisher_codes'))
     image_tag, selected_issue = _get_random_cover_image(request,
                                                         indicia_publisher,
                                                         'indicia_publisher',
@@ -1895,6 +1910,16 @@ def show_indicia_publisher(request, indicia_publisher, preview=False):
           template_name=TW_SORT_TABLE_TEMPLATE,
           order_by=('issue'))
     else:
+        # the active covers of the issue and of its base issue; the alt
+        # text of a cover names the publisher of the series
+        covers = Cover.objects.filter(deleted=False).order_by('position',
+                                                              'id')
+        indicia_publisher_issues = indicia_publisher_issues.prefetch_related(
+          'series__publisher', 'variant_of__series',
+          Prefetch('cover_set', queryset=covers,
+                   to_attr='active_covers_list'),
+          Prefetch('variant_of__cover_set', queryset=covers,
+                   to_attr='active_covers_list'))
         table = IndiciaPublisherIssueCoverTable(
           indicia_publisher_issues,
           template_name=TW_SORT_GRID_TEMPLATE,
@@ -1914,10 +1939,26 @@ def brand_group(request, brand_group_id):
 
 
 def show_brand_group(request, brand_group, preview=False):
+    """
+    Show a brand group with its issues as a list or as a grid of covers.
+    What the rows show is read for all the rows of the page at once, not
+    per row: the name of an issue reads its publisher code number and,
+    for an unnamed variant, its base issue; the Indicia Publisher column
+    reads the publisher of the series and its country; a grid cell reads
+    the covers of the issue or, for a variant without its own cover, of
+    its base issue.
+    """
+    # read after the page: joined to the query of the page, the columns
+    # make its sorting of all the issues of the brand group slower
     brand_issues = brand_group.active_issues().order_by(
-      'series__sort_name', 'sort_code').prefetch_related('series',
-                                                         'brand_emblem',
-                                                         'indicia_publisher')
+      'series__sort_name', 'sort_code').prefetch_related(
+        'series__publisher__country', 'brand_emblem', 'indicia_publisher',
+        'variant_of',
+        Prefetch('code_number',
+                 queryset=PublisherCodeNumber.objects.filter(
+                   number_type_id=1, deleted=False)
+                 .only('issue_id', 'number'),
+                 to_attr='_story_search_publisher_codes'))
     image_tag, selected_issue = _get_random_cover_image(request,
                                                         brand_group,
                                                         'brand_emblem__group',
@@ -1946,6 +1987,15 @@ def show_brand_group(request, brand_group, preview=False):
                                      template_name=TW_SORT_TABLE_TEMPLATE,
                                      order_by=('issue'))
     else:
+        # the active covers of the issue and of its base issue
+        covers = Cover.objects.filter(deleted=False).order_by('position',
+                                                              'id')
+        brand_issues = brand_issues.prefetch_related(
+          'variant_of__series',
+          Prefetch('cover_set', queryset=covers,
+                   to_attr='active_covers_list'),
+          Prefetch('variant_of__cover_set', queryset=covers,
+                   to_attr='active_covers_list'))
         table = BrandGroupIssueCoverTable(
           brand_issues,
           brand=brand_group,
@@ -1965,9 +2015,26 @@ def brand(request, brand_id):
 
 
 def show_brand(request, brand, preview=False):
+    """
+    Show a brand emblem with its issues as a list or as a grid of covers.
+    What the rows show is read for all the rows of the page at once, not
+    per row: the name of an issue reads its publisher code number and,
+    for an unnamed variant, its base issue; the Indicia Publisher column
+    reads the brand groups of the emblems of the issue and the publisher
+    of the series with its country; a grid cell reads the covers of the
+    issue or, for a variant without its own cover, of its base issue.
+    """
+    # read after the page: joined to the query of the page, the columns
+    # make its sorting of all the issues of the brand emblem slower
     brand_issues = brand.active_issues().order_by(
-      'series__sort_name', 'sort_code').prefetch_related('series',
-                                                         'indicia_publisher')
+      'series__sort_name', 'sort_code').prefetch_related(
+        'series__publisher__country', 'indicia_publisher',
+        'brand_emblem__group', 'variant_of',
+        Prefetch('code_number',
+                 queryset=PublisherCodeNumber.objects.filter(
+                   number_type_id=1, deleted=False)
+                 .only('issue_id', 'number'),
+                 to_attr='_story_search_publisher_codes'))
     image_tag, selected_issue = _get_random_cover_image(request,
                                                         brand,
                                                         'brand_emblem',
@@ -2003,6 +2070,15 @@ def show_brand(request, brand, preview=False):
                                       template_name=TW_SORT_TABLE_TEMPLATE,
                                       order_by=('issue'))
     else:
+        # the active covers of the issue and of its base issue
+        covers = Cover.objects.filter(deleted=False).order_by('position',
+                                                              'id')
+        brand_issues = brand_issues.prefetch_related(
+          'variant_of__series',
+          Prefetch('cover_set', queryset=covers,
+                   to_attr='active_covers_list'),
+          Prefetch('variant_of__cover_set', queryset=covers,
+                   to_attr='active_covers_list'))
         table = BrandEmblemIssueCoverTable(
           brand_issues,
           template_name=TW_SORT_GRID_TEMPLATE,
@@ -2013,18 +2089,28 @@ def show_brand(request, brand, preview=False):
 
 def show_brand_use(request, brand_use_id):
     """
-    Display the details page for a Brand Usage.
+    Display the details page for a Brand Usage. Its issues show as for a
+    brand emblem (show_brand), with what the rows show read for all the
+    rows of the page at once.
     """
     brand_use = get_gcd_object(BrandUse, brand_use_id)
 
+    # read after the page: joined to the query of the page, the columns
+    # make its sorting of all the issues of the brand use slower
     brand_issues = brand_use.emblem.active_issues().filter(Q(
                                 series__publisher=brand_use.publisher,
                                 key_date__gte=Coalesce(
                                   brand_use.year_began, 0),
                                 key_date__lte=Coalesce(
                                   brand_use.year_ended, 9999))).order_by(
-      'series__sort_name', 'sort_code').prefetch_related('series',
-                                                         'indicia_publisher')
+      'series__sort_name', 'sort_code').prefetch_related(
+        'series__publisher__country', 'indicia_publisher',
+        'brand_emblem__group', 'variant_of',
+        Prefetch('code_number',
+                 queryset=PublisherCodeNumber.objects.filter(
+                   number_type_id=1, deleted=False)
+                 .only('issue_id', 'number'),
+                 to_attr='_story_search_publisher_codes'))
     issues_with_cover = brand_issues.filter(cover__isnull=False)
 
     image_tag = ''
@@ -2049,6 +2135,15 @@ def show_brand_use(request, brand_use_id):
                                       template_name=TW_SORT_TABLE_TEMPLATE,
                                       order_by=('issue'))
     else:
+        # the active covers of the issue and of its base issue
+        covers = Cover.objects.filter(deleted=False).order_by('position',
+                                                              'id')
+        brand_issues = brand_issues.prefetch_related(
+          'variant_of__series',
+          Prefetch('cover_set', queryset=covers,
+                   to_attr='active_covers_list'),
+          Prefetch('variant_of__cover_set', queryset=covers,
+                   to_attr='active_covers_list'))
         table = BrandEmblemIssueCoverTable(
           brand_issues,
           template_name=TW_SORT_GRID_TEMPLATE,
