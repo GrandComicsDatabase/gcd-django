@@ -6104,7 +6104,9 @@ class StoryCharacterRevision(Revision):
         the character has no translation or its translation is in kept, a
         set of pairs of character id and universe id; the appearance stays
         as it was then. A group name without a translation is left out and
-        clears the group universe. Used by copied_translation for one
+        clears the group universe. Two names of one group give its
+        translated name once, as clone_forks writes each name with one
+        INSERT for all appearances. Used by copied_translation for one
         appearance and by StoryRevision.copied_revision for all of a copy.
         """
         characters, groups = found
@@ -6117,7 +6119,8 @@ class StoryCharacterRevision(Revision):
         character.character = translation
         if None in group_names:
             character.group_universe = None
-        return [name for name in group_names if name is not None]
+        return list({name.id: name for name in group_names
+                     if name is not None}.values())
 
     @classmethod
     def copied_translation(cls, character, story_revision, kept=frozenset(),
