@@ -94,6 +94,34 @@ def test_a_rolled_back_save_queues_nothing(
     queue.enqueue.assert_not_called()
 
 
+def test_linked_change_queues_the_job_after_the_commit(
+        db, queue, processor, django_capture_on_commit_callbacks):
+    # Any indexed object: the receiver only queues its identifier.
+    school = School.objects.create(school_name='Kubert School')
+    with django_capture_on_commit_callbacks(execute=True) as callbacks:
+        search_signals.linked_data_changed.send(sender=School,
+                                                instance=school)
+        queue.enqueue.assert_not_called()
+
+    assert len(callbacks) == 1
+    queue.enqueue.assert_called_once_with(search_signals.index_update_linked,
+                                          'gcd.school.%d' % school.id)
+
+
+def test_a_rolled_back_linked_change_queues_nothing(
+        db, queue, processor, django_capture_on_commit_callbacks):
+    school = School.objects.create(school_name='Kubert School')
+    with django_capture_on_commit_callbacks(execute=True) as callbacks:
+        with pytest.raises(RuntimeError):
+            with transaction.atomic():
+                search_signals.linked_data_changed.send(sender=School,
+                                                        instance=school)
+                raise RuntimeError
+
+    assert callbacks == []
+    queue.enqueue.assert_not_called()
+
+
 def test_teardown_disconnects_the_signals(
         db, queue, processor, django_capture_on_commit_callbacks):
     processor.teardown()

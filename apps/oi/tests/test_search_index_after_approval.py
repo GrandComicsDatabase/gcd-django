@@ -217,6 +217,42 @@ def linked_jobs(queue):
 
 
 @pytest.mark.django_db
+def test_publisher_notes_edit_reindexes_only_the_publisher(
+        any_added_story, any_editing_changeset, processor, queue, backend,
+        django_capture_on_commit_callbacks):
+    # For a big publisher, a linked job queues hundreds of jobs.
+    publisher = any_added_story.issue.series.publisher
+    revision = PublisherRevision.clone(data_object=publisher,
+                                       changeset=any_editing_changeset)
+    revision.notes = 'Some other notes'
+
+    approve(revision, django_capture_on_commit_callbacks)
+
+    assert indexed(backend) == [publisher]
+    assert linked_jobs(queue) == []
+
+
+@pytest.mark.django_db
+def test_linked_batches_follow_the_ids(
+        any_added_story, any_editing_changeset, processor, queue, backend,
+        django_capture_on_commit_callbacks):
+    issue = any_added_story.issue
+    # Sorts before the first issue in its series, with a higher id.
+    earlier_issue = Issue.objects.create(series=issue.series, number='0',
+                                         sort_code=issue.sort_code - 1)
+    revision = series_edit(issue.series, any_editing_changeset)
+    revision.name = 'Renamed Series'
+
+    with mock.patch.object(search_signals, 'BATCH_SIZE', 1):
+        approve(revision, django_capture_on_commit_callbacks)
+
+    issue_batches = [list(call.args[1])
+                     for call in backend.update.call_args_list
+                     if call.args[0].get_model() is Issue]
+    assert issue_batches == [[issue], [earlier_issue]]
+
+
+@pytest.mark.django_db
 def test_added_series_queues_no_linked_job(
         any_adding_changeset, series_add_values, processor, queue, backend,
         django_capture_on_commit_callbacks):
