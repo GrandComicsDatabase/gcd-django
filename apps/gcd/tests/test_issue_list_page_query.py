@@ -1589,3 +1589,26 @@ def test_creator_subject_issue_lists_read_the_sequences_once(
 
     assert len(_shown_ids(more_content)) == len(expected) + 2
     assert len(more_sqls) == len(sqls)
+
+
+@pytest.mark.parametrize('credited_list', ['creator_character',
+                                           'creator_group'])
+def test_creator_subject_issue_list_needs_a_credit_of_the_story_types(
+        client, credited, credited_list):
+    """
+    The list of a creator with a character or a group leaves out an
+    issue where the subject is in a comic sequence with an editing
+    credit of the creator, and the only pencils credit of the creator is
+    in an ad: the active credit of a credit type under 6 must be in a
+    sequence of the chosen story types.
+    """
+    issue = _credited_issue(
+        credited, 'pencils_in_ad', 93,
+        [('comic story', 'cg', ('official', 6, False), ''),
+         ('ad', '', ('official', 2, False), '')])
+
+    content, _, _, expected = _credited_page(client, credited,
+                                             credited_list)
+
+    assert issue.id not in _shown_ids(content)
+    assert set(_shown_ids(content)) == expected
