@@ -335,6 +335,44 @@ def test_each_sort_has_one_order(client, creator):
 
 
 @pytest.mark.django_db
+def test_publisher_sort_reads_the_name_without_a_join(client, creator):
+    """
+    The sort by publisher orders the sequences by the name of the
+    publisher, ascending and descending, and the list query reads that
+    name in a subquery, not in a join of the publishers. With the join
+    and the credits in a subquery, MySQL joined every publisher before
+    the series of the rows: on the whole catalog the list of a creator
+    with tens of thousands of credits ran for over a minute.
+    """
+    official, other = _names(creator)
+    script = _credit_type(SCRIPT, 'script')
+    comic_story = StoryType.objects.get(name='comic story')
+    later_name, earlier_name = _series(1), _series(2)
+    later_name.publisher.name = 'Test Publisher Z'
+    later_name.publisher.save()
+    stories = []
+    for series in (later_name, earlier_name):
+        issue = Issue.objects.create(
+            number='1', series=series, sort_code=1,
+            publication_date='1950', key_date='1950-01-00')
+        story = Story.objects.create(
+            issue=issue, sequence_number=1, type=comic_story,
+            title='Same Title')
+        StoryCredit.objects.create(creator=official, story=story,
+                                   credit_type=script)
+        stories.append(story.id)
+    url = reverse('creator_sequences', kwargs={'creator_id': creator.id})
+
+    for sort, expected in (('publisher', stories[::-1]),
+                           ('-publisher', stories)):
+        response, rows, queries = _list(client, '%s?sort=%s' % (url, sort))
+        assert [row.record.id for row in rows] == expected, sort
+        query = str(response.context['table'].data.data.query)
+        tables = query.split(' WHERE ')[0]
+        assert 'gcd_publisher' not in tables, sort
+
+
+@pytest.mark.django_db
 def test_export_queries_do_not_grow_with_the_rows(client, creator,
                                                   django_user_model):
     """
