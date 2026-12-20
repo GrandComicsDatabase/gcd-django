@@ -1,11 +1,20 @@
 # -*- coding: utf-8 -*-
-"""Tests of the CSV download of the advanced search results."""
+"""
+Tests of the CSV download of the advanced search results, and of the
+raw database downloads (db_csv, db_json) of its result page, which the
+CSV download shares.
+"""
+
+import csv
+import io
+import json
 
 import pytest
 from django.contrib.auth.models import User
 from django.urls import reverse
 
-from apps.gcd.models import Publisher, Series
+from apps.gcd.models import (Brand, IndiciaPrinter, Issue, Printer,
+                             Publisher, Series)
 from apps.gcd.views import search
 from apps.indexer.models import Indexer
 from apps.mycomics.models import Collector, ConditionGradeScale
@@ -102,3 +111,159 @@ def test_a_member_gets_the_file(client, member, found_series):
     assert lines[1].startswith('%d,CSV Test Series,CSV Test Series,'
                                % found_series.id)
 
+
+
+# The three raw downloads of an Advanced Query: the links "as .csv or
+# .json" under the result table (?_export=db_csv, db_json) and the
+# CSV route.
+RAW_DOWNLOADS = ['db_csv', 'db_json', 'csv_route']
+
+
+def _raw(client, download, query):
+    """
+    Return the header (CSV) or the keys of the first row (JSON) and the
+    rows of a raw download of the query, each row a dict by column.
+    """
+    if download == 'csv_route':
+        response = client.get(reverse('process_advanced_search_csv'), query)
+    else:
+        response = client.get(reverse('process_advanced_search'),
+                              dict(query, _export=download))
+    assert response.status_code == 200
+    text = response.getvalue().decode('utf-8-sig')
+    if download == 'db_json':
+        rows = json.loads(text)
+        return list(rows[0]) if rows else [], rows
+    reader = csv.DictReader(io.StringIO(text))
+    rows = list(reader)
+    return reader.fieldnames, rows
+
+
+def _ids(rows):
+    """Return the ids of the rows; the CSV header names the id "ID"."""
+    return [int(row['ID'] if 'ID' in row else row['id']) for row in rows]
+
+
+@pytest.fixture
+def linked_issues(country, language):
+    """
+    Three issues of one series: one with two brand emblems, one with two
+    indicia printers, one with neither.
+    """
+    publisher = Publisher.objects.create(name='Raw Test Publisher',
+                                         country=country, year_began=1950)
+    series = Series.objects.create(
+        name='Raw Test Series', sort_name='Raw Test Series',
+        year_began=1950, country=country, language=language,
+        publisher=publisher)
+    printer = Printer.objects.create(name='Raw Test Printer',
+                                     country=country)
+    emblems, issue, printers = [
+        [Brand.objects.create(name='Raw Test Emblem %d' % number)
+         for number in (1, 2)],
+        [Issue.objects.create(series=series, number=str(number),
+                              sort_code=number) for number in (1, 2, 3)],
+        [IndiciaPrinter.objects.create(
+            name='Raw Test Indicia Printer %d' % number, parent=printer,
+            country=country) for number in (1, 2)]]
+    issue[0].brand_emblem.set(emblems)
+    issue[1].indicia_printer.set(printers)
+    return issue
+
+
+@pytest.mark.parametrize('download', RAW_DOWNLOADS)
+def test_each_issue_comes_once_in_a_raw_download(client, member,
+                                                 linked_issues, download):
+    """
+    The page note promises a raw download that "contains no
+    many-to-many relationships": an issue with two brand emblems or two
+    indicia printers is one row, as on the result page.
+    """
+    client.force_login(member)
+    query = {'target': 'issue', 'method': 'icontains', 'logic': 'False',
+             'series': 'Raw Test Series'}
+
+    _, rows = _raw(client, download, query)
+
+    assert sorted(_ids(rows)) == sorted(
+        issue.id for issue in linked_issues)
+
+
+@pytest.mark.parametrize('download', RAW_DOWNLOADS)
+def test_issues_by_series_follow_the_series_names(client, member, country,
+                                                  language, download):
+    """
+    An issue search ordered First By Series lists the issues in the
+    order of the names of their series, as the result pages do, not in
+    the order of the series ids. The series are made in the reverse
+    order of their names, and so are their issues.
+    """
+    publisher = Publisher.objects.create(name='Raw Order Publisher',
+                                         country=country, year_began=1950)
+    names = ['Raw Order Series B', 'Raw Order Series A']
+    series = [Series.objects.create(
+        name=name, sort_name=name, year_began=1950, country=country,
+        language=language, publisher=publisher) for name in names]
+    issue_of = {one.name: Issue.objects.create(series=one, number='1',
+                                               sort_code=1)
+                for one in series}
+    client.force_login(member)
+    query = {'target': 'issue', 'method': 'icontains', 'logic': 'False',
+             'series': 'Raw Order Series', 'order1': 'series'}
+
+    _, rows = _raw(client, download, query)
+
+    assert _ids(rows) == [
+        issue_of[name].id for name in sorted(names)]
+
+
+@pytest.mark.parametrize('download', RAW_DOWNLOADS)
+def test_series_by_publisher_follow_the_publisher_names(
+        client, member, country, language, download):
+    """
+    A series search ordered First By Publisher lists the series in the
+    order of the names of their publishers, as the result pages do, not
+    in the order of the publisher ids. The publishers are made in the
+    reverse order of their names, and so are their series.
+    """
+    names = ['Raw Order Publisher B', 'Raw Order Publisher A']
+    series_of = {}
+    for name in names:
+        publisher = Publisher.objects.create(
+            name=name, sort_name=name, country=country, year_began=1950)
+        series_of[name] = Series.objects.create(
+            name='Raw Publisher Order Series',
+            sort_name='Raw Publisher Order Series', year_began=1950,
+            country=country, language=language, publisher=publisher)
+    client.force_login(member)
+    query = {'target': 'series', 'method': 'icontains', 'logic': 'False',
+             'series': 'Raw Publisher Order Series', 'order1': 'publisher'}
+
+    _, rows = _raw(client, download, query)
+
+    assert _ids(rows) == [
+        series_of[name].id for name in sorted(names)]
+
+
+@pytest.mark.parametrize('download', RAW_DOWNLOADS)
+def test_a_raw_download_names_a_relation_by_its_field(client, member,
+                                                      linked_issues,
+                                                      download):
+    """
+    Guard: the column of the series of an issue is named "series" and
+    holds the id of the series, as the downloads did; there is no
+    "series_id" column, and no column of brand emblems or indicia
+    printers, which are many-to-many relations.
+    """
+    client.force_login(member)
+    query = {'target': 'issue', 'method': 'icontains', 'logic': 'False',
+             'series': 'Raw Test Series'}
+
+    header, rows = _raw(client, download, query)
+
+    assert 'series' in header
+    assert 'series_id' not in header
+    assert {int(row['series']) for row in rows} == {
+        linked_issues[0].series_id}
+    assert not {'brand_emblem', 'brand emblem', 'indicia_printer',
+                'indicia printer'} & set(header)
