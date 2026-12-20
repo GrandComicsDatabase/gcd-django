@@ -277,6 +277,38 @@ def test_house_credit_matches_a_name_without_case_or_accents(
         % (matching.get_absolute_url(), match) in html
 
 
+@pytest.mark.parametrize('house, match', [
+  ('S\u00f8ren \u0141ukasz', 'Soren Lukasz'),
+  ('Ragne N\u00e6ss Man\u0153uvre', 'Ragne Naess Manoeuvre'),
+  ('\u0110or\u0111e \u0126al', 'Dorde Hal'),
+  ('\u4e45\u5bff\u5ddd\u306a\u308b\u304a',
+   '\u4e45\u5bff\u5ddd\u30ca\u30eb\u30aa'),
+  ('Jean Roba\u200e', 'Jean Roba')])
+def test_house_credit_matches_a_name_with_letters_the_collation_folds(
+        client, sequence, house, match):
+    """
+    A credit under a house name shows the name of the creator behind the
+    house name that the collation of the name column (utf8mb4_0900_ai_ci)
+    finds equal to the house name, also where the two differ in letters
+    that have no accent to remove: o and l with a stroke, d and h with a
+    bar, the ligatures ae and oe, hiragana against katakana, and a left
+    to right mark. The GCD data has names of one creator that differ in
+    each of these ways.
+    """
+    _add_credits(sequence, 'house', 0, 1)
+    CreatorNameDetail.objects.filter(name='Artist Alias house 0')\
+        .update(name=house)
+    owner = Creator.objects.get(gcd_official_name='Name Owner house 0')
+    matching = CreatorNameDetail.objects.create(
+        name=match, creator=owner, is_official_name=False,
+        type=sequence['name_type'], in_script=sequence['latin'])
+
+    html = _get(client, sequence)[0]
+
+    assert '(under house name <a href="%s">%s</a>)' \
+        % (matching.get_absolute_url(), match) in html
+
+
 def test_credit_in_other_script_shows_both_names(client, sequence):
     """
     An uncredited credit under a name in another script than the official
