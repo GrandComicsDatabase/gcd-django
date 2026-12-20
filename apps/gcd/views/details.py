@@ -6465,8 +6465,25 @@ def show_issue(request, issue, preview=False):
                                       deleted=False)
         cover_page = int(covers.count()/COVERS_PER_GALLERY_PAGE) + 1
 
+    # The names of the other variants, in their list and as the titles of
+    # their cover scans, show their series and publisher code number: read
+    # them once for all variants. A preview also lists the variants its
+    # changeset adds, as revisions, which have no such relations.
+    publisher_codes = Prefetch(
+      'code_number', queryset=PublisherCodeNumber.objects.filter(
+        number_type_id=1, deleted=False).only('issue_id', 'number'),
+      to_attr='_story_search_publisher_codes')
+    other_variants = issue.other_variants()
+    prefetch_related_objects(
+      [variant for variant in other_variants if isinstance(variant, Issue)],
+      'series', publisher_codes)
+    variant_covers = list(issue.variant_covers().select_related(
+      'issue__series', 'issue__variant_of'))
+    prefetch_related_objects([cover.issue for cover in variant_covers],
+                             publisher_codes)
+
     variant_image_tags = []
-    for variant_cover in issue.variant_covers():
+    for variant_cover in variant_covers:
         variant_image_tags.append(
           [variant_cover.issue,
            get_image_tag(variant_cover, zoom_level=ZOOM_SMALL,
@@ -6540,6 +6557,7 @@ def show_issue(request, issue, preview=False):
        'indexed_pages': indexed_pages,
        'oi_indexers': oi_indexers,
        'image_tag': image_tag,
+       'other_variants': other_variants,
        'variant_image_tags': variant_image_tags,
        'images_count': images_count,
        'cover_page': cover_page,
