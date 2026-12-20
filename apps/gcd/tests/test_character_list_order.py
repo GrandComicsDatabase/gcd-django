@@ -4,13 +4,17 @@ The Character Lists and Group Lists not covered by
 test_feature_character_order.py have a stable order too: in every
 sorting the rows that are equal in all the sort columns are listed by
 id, so each row shows on exactly one page, and the views give their
-paginator an ordered list, so Django gives no UnorderedObjectListWarning.
+paginator an ordered list, so Django gives no UnorderedObjectListWarning
+and their database downloads list the equal rows by id.
 
 The lists are those of a keyword (characters and groups), the Character
 List of a creator, the Group List of a universe and of a character, and
 for the warning the Character and Group Lists of a series, universe,
 character, group and creator.
 """
+import csv
+import io
+import json
 import warnings
 
 import pytest
@@ -280,3 +284,51 @@ def test_list_gives_no_unordered_warning(client, lists, url_name, argument,
 
     assert not [w for w in caught
                 if issubclass(w.category, UnorderedObjectListWarning)]
+
+
+# the same views, with the record whose list holds the equal rows of a
+# name set: URL name, URL argument, record in the fixture, name set
+DOWNLOAD_PAGES = [
+    ('series_characters', 'series_id', ('series',), 'characters'),
+    ('universe_characters', 'universe_id', ('universe',), 'characters'),
+    ('universe_groups', 'universe_id', ('universe',), 'groups'),
+    ('character_characters', 'character_id', ('characters', 'first'),
+     'characters'),
+    ('character_groups', 'character_id', ('hero',), 'groups'),
+    ('group_characters', 'group_id', ('team',), 'characters'),
+    ('creator_characters', 'creator_id', ('creator',), 'characters')]
+
+
+@pytest.mark.parametrize('export', ['db_csv', 'db_json'])
+@pytest.mark.parametrize(('url_name', 'argument', 'path', 'key'),
+                         DOWNLOAD_PAGES)
+def test_download_lists_equal_rows_by_id(client, lists, django_user_model,
+                                         url_name, argument, path, key,
+                                         export):
+    """
+    The database download of the list (db_csv, db_json) follows the
+    order that the view gives its paginator: it holds each equal row of
+    the name set, and the equal rows follow each other by id.
+    """
+    record = lists
+    for step in path:
+        record = record[step]
+    client.force_login(django_user_model.objects.create_user(
+        username='test_downloader', password='test-password'))
+    url = reverse(url_name, kwargs={argument: record.id})
+    response = client.get(url, {'_export': export})
+    assert response.status_code == 200
+    content = b''.join(response.streaming_content) \
+        if response.streaming else response.content
+    if export == 'db_json':
+        ids = [row['id'] for row in json.loads(content)]
+    else:
+        # the file starts with a byte order mark, and its header holds
+        # the verbose names of the fields ('ID' for the id)
+        lines = csv.reader(io.StringIO(content.decode('utf-8-sig')))
+        column = [name.lower() for name in next(lines)].index('id')
+        ids = [int(line[column]) for line in lines]
+    twins = lists[key]['twins']
+
+    assert sorted(set(ids) & set(twins)) == twins
+    assert [row for row in ids if row in twins] == twins
