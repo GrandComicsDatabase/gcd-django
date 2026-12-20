@@ -416,6 +416,44 @@ def test_publisher_sort_reads_the_name_without_a_join(client, creator):
 
 
 @pytest.mark.django_db
+def test_publisher_sort_reverses_series_and_issue(client, creator):
+    """
+    Under the sort by publisher, the sequences of one publisher come in
+    the order of the sort name of their series, then of the sort code of
+    their issue. The descending sort reverses both keys, as it reverses
+    the name of the publisher.
+    """
+    official, other = _names(creator)
+    script = _credit_type(SCRIPT, 'script')
+    comic_story = StoryType.objects.get(name='comic story')
+    series_a = _series(1)
+    series_a.sort_name = 'Test Series A'
+    series_a.save()
+    series_b = Series.objects.create(
+        name='Test Series B', sort_name='Test Series B', year_began=1950,
+        country=series_a.country, language=series_a.language,
+        publisher=series_a.publisher, is_comics_publication=True,
+        has_gallery=False, publication_dates='1950')
+    stories = []
+    for series, sort_code in ((series_a, 1), (series_a, 2), (series_b, 1)):
+        issue = Issue.objects.create(
+            number='%d' % sort_code, series=series, sort_code=sort_code,
+            publication_date='1950', key_date='1950-01-00')
+        story = Story.objects.create(
+            issue=issue, sequence_number=1, type=comic_story,
+            title='Same Title')
+        StoryCredit.objects.create(creator=official, story=story,
+                                   credit_type=script)
+        stories.append(story.id)
+    url = reverse('creator_sequences', kwargs={'creator_id': creator.id})
+
+    for sort, expected in (('publisher', stories),
+                           ('-publisher', stories[::-1])):
+        response, rows, queries = _list(client, '%s?sort=%s' % (url, sort))
+        assert [row.record.id for row in rows] == expected, sort
+
+
+@pytest.mark.django_db
 def test_export_queries_do_not_grow_with_the_rows(client, creator,
                                                   django_user_model):
     """
