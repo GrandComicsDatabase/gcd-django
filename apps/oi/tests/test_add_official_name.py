@@ -259,6 +259,31 @@ def test_unticked_name_shows_a_clear_message(client, adder, any_language,
     assert not name_model.objects.filter(name='Some Name').exists()
 
 
+@pytest.mark.django_db
+@pytest.mark.parametrize('page, name_model, fields', ADD_PAGES)
+def test_two_names_as_rendered_are_refused(client, adder, any_language,
+                                           page, name_model, fields):
+    """Two names sent as the add page shows them, no box touched, are
+    refused: the user picks which one is official.
+
+    Issue #1295: setting the first added name as official "can be wrong
+    if several are added". No name is saved, not even the first one.
+    """
+    response = client.get(reverse(page))
+    data = typed_values(rendered_form(response), any_language, **fields)
+    add_another(data, names_prefix(response),
+                **first_row_choices(response, name='Other Name',
+                                    sort_name='Name, Other'))
+
+    response = client.post(reverse(page), data)
+
+    assert response.status_code == 200, (
+      name_model.objects.filter(is_official_name=True)
+      .values_list('name', flat=True))
+    assert MESSAGE in response.content.decode().replace('&#x27;', "'")
+    assert not name_model.objects.exists()
+
+
 def add_another(data, prefix, **values):
     """Add a name row as 'Add Another' does: empty, box unticked."""
     total = '%s-TOTAL_FORMS' % prefix
