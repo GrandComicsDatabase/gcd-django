@@ -1322,7 +1322,8 @@ class StoryColumn(tables.TemplateColumn):
         query_set = query_set.order_by(direction + 'title',
                                        direction + 'issue__series__sort_name',
                                        direction + 'issue__sort_code',
-                                       direction + 'sequence_number')
+                                       direction + 'sequence_number',
+                                       direction + 'id')
         return (query_set, True)
 
     def value(self, record):
@@ -1337,7 +1338,7 @@ class IssueColumn(tables.TemplateColumn):
                                        direction + 'issue__series__year_began',
                                        direction + 'issue__series_id',
                                        direction + 'issue__sort_code',
-                                       'sequence_number')
+                                       'sequence_number', 'id')
         return (query_set, True)
 
     def render(self, record, **kwargs):
@@ -1357,6 +1358,12 @@ SEQUENCE_LIST_UNSHOWN_FIELDS = ('script', 'pencils', 'inks', 'colors',
 # The relations that a row of a sequence list shows: the type of the
 # story, and the publisher of its issue with the flag of its country.
 STORY_ROW_RELATIONS = ('type', 'issue__series__publisher__country')
+
+# The last keys of the sorts of StoryTable by publisher and by date: the
+# sequences of one issue stay together in the order of their sequence
+# numbers. The id makes the order unique, so each sequence is on one page
+# only; the Story and Issue columns end with the id too.
+STORY_ORDER_TAIL = ('issue_id', 'sequence_number', 'id')
 
 
 def story_row_prefetches():
@@ -1415,12 +1422,14 @@ class StoryTable(tables.Table):
             query_set = query_set.order_by(NullIf('issue__key_date', Value(''))
                                            .desc(nulls_last=True),
                                            'issue__series__sort_name',
-                                           '-issue__sort_code')
+                                           '-issue__sort_code',
+                                           *STORY_ORDER_TAIL)
         else:
             query_set = query_set.order_by(NullIf('issue__key_date', Value(''))
                                            .asc(nulls_last=True),
                                            'issue__series__sort_name',
-                                           'issue__sort_code')
+                                           'issue__sort_code',
+                                           *STORY_ORDER_TAIL)
         return (query_set, True)
 
     def order_on_sale_date(self, query_set, is_descending):
@@ -1431,7 +1440,8 @@ class StoryTable(tables.Table):
                                            NullIf('issue__key_date', Value(''))
                                            .desc(nulls_last=True),
                                            'issue__series__sort_name',
-                                           '-issue__sort_code')
+                                           '-issue__sort_code',
+                                           *STORY_ORDER_TAIL)
         else:
             query_set = query_set.order_by(NullIf('issue__on_sale_date',
                                                   Value(''))
@@ -1439,7 +1449,8 @@ class StoryTable(tables.Table):
                                            NullIf('issue__key_date', Value(''))
                                            .asc(nulls_last=True),
                                            'issue__series__sort_name',
-                                           'issue__sort_code')
+                                           'issue__sort_code',
+                                           *STORY_ORDER_TAIL)
         return (query_set, True)
 
     def order_publisher(self, query_set, is_descending):
@@ -1447,7 +1458,8 @@ class StoryTable(tables.Table):
         query_set = query_set.order_by(direction +
                                        'issue__series__publisher__name',
                                        direction + 'issue__series__sort_name',
-                                       direction + 'issue__sort_code')
+                                       direction + 'issue__sort_code',
+                                       *STORY_ORDER_TAIL)
         return (query_set, True)
 
     def render_publisher(self, value):

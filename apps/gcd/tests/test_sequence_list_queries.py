@@ -297,3 +297,36 @@ def test_shown_count_is_the_number_of_rows(client, creator):
         response, rows, queries = _list(client, url + query)
         assert len(rows) == expected
         assert response.context['page'].paginator.count == expected
+
+
+@pytest.mark.django_db
+def test_each_sort_has_one_order(client, creator):
+    """
+    Under each sort of the list, the sequences of one issue come in the
+    order of their sequence numbers, and a tie in the sequence number in
+    the order of the records. So each order is unique, and each sequence
+    is on one page only.
+    """
+    official, other = _names(creator)
+    script = _credit_type(SCRIPT, 'script')
+    comic_story = StoryType.objects.get(name='comic story')
+    issue = Issue.objects.create(
+        number='1', series=_series(1), sort_code=1,
+        publication_date='1950', key_date='1950-01-00',
+        on_sale_date='1950-01-00')
+    stories = []
+    for sequence_number in (4, 3, 2, 2, 1, 0):
+        story = Story.objects.create(
+            issue=issue, sequence_number=sequence_number, type=comic_story,
+            title='Same Title')
+        StoryCredit.objects.create(creator=official, story=story,
+                                   credit_type=script)
+        stories.append(story)
+    expected = [story.id for story in sorted(
+        stories, key=lambda story: (story.sequence_number, story.id))]
+    url = reverse('creator_sequences', kwargs={'creator_id': creator.id})
+
+    for sort in ('issue', 'story', 'publisher', 'publication_date',
+                 'on_sale_date'):
+        response, rows, queries = _list(client, '%s?sort=%s' % (url, sort))
+        assert [row.record.id for row in rows] == expected, sort
