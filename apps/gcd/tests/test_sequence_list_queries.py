@@ -335,6 +335,49 @@ def test_each_sort_has_one_order(client, creator):
 
 
 @pytest.mark.django_db
+def test_sequences_of_one_issue_stay_together(client, creator):
+    """
+    Two series of one publisher with the same sort name, each with an
+    issue of the same sort code and dates, tie on every key of the sorts
+    by publisher and by date before their last keys. Under each of these
+    sorts, ascending and descending, the sequences of one issue still
+    come together, in the order of their sequence numbers, and the issue
+    of the older record first.
+    """
+    official, other = _names(creator)
+    script = _credit_type(SCRIPT, 'script')
+    comic_story = StoryType.objects.get(name='comic story')
+    first_series = _series(1)
+    second_series = Series.objects.create(
+        name=first_series.name, sort_name=first_series.sort_name,
+        year_began=1960, country=first_series.country,
+        language=first_series.language, publisher=first_series.publisher,
+        is_comics_publication=True, has_gallery=False,
+        publication_dates='1960')
+    expected = []
+    for series in (first_series, second_series):
+        issue = Issue.objects.create(
+            number='1', series=series, sort_code=1,
+            publication_date='1950', key_date='1950-01-00',
+            on_sale_date='1950-01-00')
+        for sequence_number in (0, 1):
+            story = Story.objects.create(
+                issue=issue, sequence_number=sequence_number,
+                type=comic_story, title='Same Title')
+            StoryCredit.objects.create(creator=official, story=story,
+                                       credit_type=script)
+            expected.append(story.id)
+    url = reverse('creator_sequences', kwargs={'creator_id': creator.id})
+
+    for sort in ('publisher', 'publication_date', 'on_sale_date'):
+        for direction in ('', '-'):
+            response, rows, queries = _list(
+                client, '%s?sort=%s%s' % (url, direction, sort))
+            assert [row.record.id for row in rows] == expected, \
+                direction + sort
+
+
+@pytest.mark.django_db
 def test_publisher_sort_reads_the_name_without_a_join(client, creator):
     """
     The sort by publisher orders the sequences by the name of the
