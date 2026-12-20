@@ -112,8 +112,8 @@ class CreatorNameDetailRevisionForm(forms.ModelForm):
                                                                         9])
         self.fields['sort_name'].help_text = "In the Western culture usually "\
                                              " 'family name, given name'."
-        self.fields['is_script_official_name'].help_text = \
-          SCRIPT_OFFICIAL_NAME_HELP_TEXT
+        script_official_name = self.fields['is_script_official_name']
+        script_official_name.help_text = SCRIPT_OFFICIAL_NAME_HELP_TEXT
         if self.instance.creator_name_detail:
             if self.instance.creator_name_detail.type and \
                self.instance.creator_name_detail.type.id in [1, 3, 4, 6, 9]:

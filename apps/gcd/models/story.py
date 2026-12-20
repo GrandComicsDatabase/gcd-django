@@ -1026,14 +1026,14 @@ class Story(GcdData):
         """
         Return the active credits of the story by creator, for the grid
         view of the issue page (tw_single_story.html), with their creators
-        and Latin names: display_credit reads them, no query per credit.
+        and names: display_credit reads them, no query per credit.
 
         It reads the credits that Issue.shown_stories loaded with their
-        creators and Latin names, and works on copies of them, since it
+        creators and names, and works on copies of them, since it
         writes credit_name and credit_type_name and the rest of the page
         reads the same credits. A story loaded alone (the cover of a
         variant with its own cover) reads its credits in one query and
-        their Latin names in another.
+        their names in another.
         """
         # credits loaded with the story by prefetch_related
         if 'credits' in getattr(self, '_prefetched_objects_cache', {}):
@@ -1046,7 +1046,7 @@ class Story(GcdData):
                                   .select_related('creator__creator',
                                                   'creator__type')\
                                   .prefetch_related(
-                                    CreatorNameDetail.latin_names_prefetch(
+                                    CreatorNameDetail.active_names_prefetch(
                                       'creator__creator'))\
                                   .order_by('credit_type__sort_code',
                                             'id')
@@ -1441,7 +1441,7 @@ def matched_credits_prefetches(target):
     story search tables shows for target (show_credit), loaded as
     _matched_search_credits of the sequences and, for the editing and
     any-credit searches, of their issues, with the creators and their
-    Latin names: a few queries for a page of rows, whatever its length.
+    names: a few queries for a page of rows, whatever its length.
     A target that is not a credit search needs none.
     """
     any_credit = target.startswith('any:')
@@ -1457,12 +1457,12 @@ def matched_credits_prefetches(target):
 
     creator_fields = ('creator__creator', 'creator__type',
                       'creator__in_script')
-    latin_names = CreatorNameDetail.latin_names_prefetch(
+    active_names = CreatorNameDetail.active_names_prefetch(
         'creator__creator')
     story_credits = StoryCredit.objects.filter(
         deleted=False, credit_type_id__in=credit_types,
     ).select_related(*creator_fields, 'signature').prefetch_related(
-        latin_names,
+        active_names,
     ).order_by('pk')
     # These filtered lists are only for the matched cell, not the
     # regular related manager used by other renderers.
@@ -1474,7 +1474,7 @@ def matched_credits_prefetches(target):
         issue_credits = IssueCredit.objects.filter(
             deleted=False, credit_type_id=CREDIT_TYPES['editing'],
         ).select_related(*creator_fields).prefetch_related(
-            latin_names,
+            active_names,
         ).order_by('pk')
         prefetches.append(models.Prefetch(
             'issue__credits', queryset=issue_credits,

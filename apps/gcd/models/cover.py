@@ -321,7 +321,7 @@ class CoverIssueStoryTable(IssueTable):
         """
         Return the prefetch of the credits of sequences, with what the
         credits show: creator names, signatures with their scans and the
-        official and Latin names of the creators.
+        official and other names of the creators.
         """
         from .creator import CreatorNameDetail
         from .image import Image
@@ -342,7 +342,7 @@ class CoverIssueStoryTable(IssueTable):
                                         'signature')
                         .prefetch_related(
                           signature_images, official_names,
-                          CreatorNameDetail.latin_names_prefetch(
+                          CreatorNameDetail.active_names_prefetch(
                             'creator__creator')))
 
     def _longest_story(self, record, rows):

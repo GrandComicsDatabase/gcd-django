@@ -397,10 +397,8 @@ def __credit_value(story, credit_type, url, show_sources=False, use_div=False):
                 # House/joint name formatting mutates credit_name. A page
                 # can reuse the same prefetched IssueCredit across stories.
                 credit = copy(credit)
-            # text without links goes to API v1, the issue export and the
-            # revision compare: the names stay as stored there
             displayed_credit = credit.creator.display_credit(
-              credit, url=url, show_sources=show_sources, latin_name=url)
+              credit, url=url, show_sources=show_sources)
             if use_div:
                 credit_value += '<div>' + displayed_credit + '</div>'
             elif credit_value:

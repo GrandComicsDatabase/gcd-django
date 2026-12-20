@@ -303,7 +303,7 @@ class Issue(GcdData):
                          .filter(type=STORY_TYPES['cover'])\
                          .prefetch_related(
                            'credits__creator__creator',
-                           CreatorNameDetail.latin_names_prefetch(
+                           CreatorNameDetail.active_names_prefetch(
                              'credits__creator__creator'))
         if cover:
             return cover[0]
@@ -318,7 +318,7 @@ class Issue(GcdData):
             stories_from = self
         name_prefetches = ('credits__creator__creator',
                            'credits__creator__type',
-                           CreatorNameDetail.latin_names_prefetch(
+                           CreatorNameDetail.active_names_prefetch(
                              'credits__creator__creator'))
         stories = list(stories_from.active_stories()
                                    .order_by('sequence_number')
