@@ -449,3 +449,28 @@ def test_content_check_stops_at_a_filled_first_field(
     sequence = Story.objects.get(pk=sequence.pk)
     with django_assert_num_queries(0):
         assert sequence.has_content()
+
+
+def test_content_check_uses_the_genres_read_for_the_page(catalog):
+    """
+    A sequence whose feature genres the public Issue page read has
+    content from that read, without a query on the features, when no
+    earlier field is filled.
+    """
+    sequence = Story.objects.get(
+        pk=catalog['story']('Page read', full=False).pk)
+    sequence._public_has_feature_genre = True
+    with CaptureQueriesContext(connection) as queries:
+        assert sequence.has_content()
+    assert not [query for query in queries.captured_queries
+                if 'gcd_feature' in query['sql']]
+
+
+def test_content_check_reads_the_feature_genres_elsewhere(catalog):
+    """
+    Outside the public Issue page, a sequence with only a feature that
+    has a genre has content: the check still reads the feature genres.
+    """
+    sequence = catalog['story']('Feature only', full=False)
+    sequence.feature_name.add(catalog['story']('Full').feature_name.get())
+    assert Story.objects.get(pk=sequence.pk).has_content()
