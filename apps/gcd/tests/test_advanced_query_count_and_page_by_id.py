@@ -71,10 +71,32 @@ def _request(**values):
     return request
 
 
+# The pairs that the form refuses: an indicia publisher has no brand
+# and a brand no indicia publisher.
+REFUSED = {
+    ('brand_group', 'indicia_publisher'),
+    ('brand_emblem', 'indicia_publisher'),
+    ('indicia_publisher', 'brand_group'),
+    ('indicia_publisher', 'brand_emblem'),
+}
+
+
 def _pairs():
-    """Return every (target, searched table) pair of the form."""
+    """Return every (target, searched table) pair that the form runs."""
     return [(target, table) for target in TARGET_MODELS
-            for table in FIELD_OF_TABLE]
+            for table in FIELD_OF_TABLE if (target, table) not in REFUSED]
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(('target', 'table'), sorted(REFUSED))
+def test_the_form_refuses_the_brand_and_indicia_pairs(target, table):
+    """
+    The pairs left out of the next test run no query: the form refuses
+    them.
+    """
+    with pytest.raises(search.ViewTerminationError):
+        search.do_advanced_search(
+            _request(target=target, **{FIELD_OF_TABLE[table]: 'Fixture'}))
 
 
 @pytest.mark.django_db
@@ -86,14 +108,11 @@ def test_each_searched_table_filters_its_deleted_rows_once(target, table):
     ("NOT (deleted = True)"). A searched table reached through required
     ForeignKeys only is filtered with "NOT (deleted = True)", in the same
     query, with no subquery and no "IS NULL". Every other searched table
-    keeps "deleted = False". Pairs that the form refuses are skipped.
+    keeps "deleted = False".
     """
     own = TARGET_MODELS[target]._meta.db_table
-    try:
-        items, _ = search.do_advanced_search(
-            _request(target=target, **{FIELD_OF_TABLE[table]: 'Fixture'}))
-    except search.ViewTerminationError:
-        pytest.skip('the form refuses this pair')
+    items, _ = search.do_advanced_search(
+        _request(target=target, **{FIELD_OF_TABLE[table]: 'Fixture'}))
     sql = _flat(str(items.query))
     equal = re.findall(r'(\w+)\.deleted = false', sql)
     negated = re.findall(r'not \((\w+)\.deleted = true\)', sql)
