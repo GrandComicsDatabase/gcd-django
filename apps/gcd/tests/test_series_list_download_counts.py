@@ -11,11 +11,14 @@ import json
 
 import pytest
 from django.db import connection
+from django.db.models import Count, Min
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
 from apps.gcd.models import Cover, Issue, Publisher, Series
+from apps.gcd.models.character import Character
 from apps.gcd.models.issue import INDEXED
+from apps.gcd.models.series import CharacterSeriesTable
 from apps.indexer.models import Indexer
 from apps.mycomics.models import Collector, ConditionGradeScale
 from apps.stddata.models import Country, Language
@@ -23,6 +26,24 @@ from apps.stddata.models import Country, Language
 FEW = 'Download Few'
 MANY = 'Download Many'
 SIZES = {FEW: 2, MANY: 20}
+
+
+def _counts_issues_without_covers(sql):
+    """
+    Tell whether a query counts the issues without a cover of several
+    series, the count the Covers column of a page shows and a download
+    does not write: it counts distinct issues and reads the covers.
+    """
+    return 'COUNT(DISTINCT `gcd_issue`.`id`)' in sql and '`gcd_cover`' in sql
+
+
+def _counts_by_series(sql):
+    """
+    Tell whether a query counts the issues or covers of several series at
+    once: it selects the series of the issues and groups by it.
+    """
+    return sql.startswith('SELECT `gcd_issue`.`series_id`') and \
+        'GROUP BY' in sql
 
 
 def _make_series(prefix, size, country, language):
@@ -186,3 +207,55 @@ def test_a_series_list_download_counts_no_series_one_by_one(
     assert len(many_rows) == SIZES[MANY]
     assert _written_counts(few_rows) == series_lists[FEW][1]
     assert _written_counts(many_rows) == series_lists[MANY][1]
+
+
+@pytest.mark.parametrize('route', ['publisher', 'advanced'])
+def test_a_series_list_download_reads_no_issues_without_covers(
+        client, django_user_model, series_lists, route):
+    """
+    Guard: a download writes the count of the covers of each series,
+    never the issues without a cover that the Covers column of the page
+    shows, so it does not count them.
+
+    It also passes on the code before the change, which counts nothing
+    for a download in one query; it keeps the batched download from
+    reading that count.
+    """
+    _login(client, django_user_model, series_lists,
+           'series_cover_status_user')
+
+    rows, queries = _download(client, route, MANY, series_lists, 'csv')
+
+    assert len(rows) == SIZES[MANY]
+    assert not [query['sql'] for query in queries
+                if _counts_issues_without_covers(query['sql'])]
+
+
+def test_a_series_list_without_counts_columns_downloads_no_counts(
+        series_lists):
+    """
+    Guard: the series of a character have no Issues and Covers columns
+    of the series, so their download reads no issue or cover count of
+    the series.
+
+    It also passes on the code before the change, where this table has
+    no download of its own; it keeps the batched download of the other
+    series lists from counting for this table.
+    """
+    publisher = series_lists[MANY][0]
+    character = Character.objects.create(
+        name='Test Character', sort_name='Test Character',
+        language=publisher.series_set.first().language)
+    series = (Series.objects.filter(publisher=publisher)
+              .select_related('publisher')
+              .annotate(appearances_count=Count('issue', distinct=True),
+                        first_appearance=Min('issue__key_date')))
+    table = CharacterSeriesTable(series, character=character)
+
+    with CaptureQueriesContext(connection) as queries:
+        rows = list(table.as_values())
+
+    # the header and one row for each series
+    assert len(rows) == 1 + SIZES[MANY]
+    assert not [query['sql'] for query in queries.captured_queries
+                if _counts_by_series(query['sql'])]
