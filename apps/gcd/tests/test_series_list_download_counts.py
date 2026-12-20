@@ -50,9 +50,13 @@ def _make_series(prefix, size, country, language):
     """
     Create a publisher with `size` series named after `prefix`, each with
     two issues. A series with an even index has its first issue indexed,
-    one cover on its first issue and one deleted cover on its second; a
-    series with an odd index has no indexed issue and no cover. Return
-    the publisher and, by series name, the Issues and Covers values a
+    one cover on its first issue and one deleted cover on its second,
+    a second live cover on its second issue when the index is a multiple
+    of four, and two issues that a download does not count: a deleted
+    indexed issue and an indexed variant of its first issue. A series
+    with an odd index has no cover and no indexed issue: its first issue
+    has some data (index 1, 5, 9, ...) or is a skeleton. Return the
+    publisher and, by series name, the Issues and Covers values a
     download writes for it.
     """
     publisher = Publisher.objects.create(name='Publisher %s' % prefix,
@@ -69,7 +73,9 @@ def _make_series(prefix, size, country, language):
         first = Issue.objects.create(
             number='1', series=series, sort_code=0, publication_date='1950',
             key_date='1950-01-00',
-            is_indexed=INDEXED['full'] if even else INDEXED['skeleton'])
+            is_indexed=(INDEXED['full'] if even else
+                        INDEXED['some_data'] if index % 4 == 1 else
+                        INDEXED['skeleton']))
         second = Issue.objects.create(
             number='2', series=series, sort_code=1, publication_date='1950',
             key_date='1950-02-00')
@@ -78,7 +84,18 @@ def _make_series(prefix, size, country, language):
         if even:
             Cover.objects.create(issue=first)
             Cover.objects.create(issue=second, deleted=True)
-            expected[name] = ('2 issues (1 indexed)', '1')
+            covers = 1
+            if index % 4 == 0:
+                Cover.objects.create(issue=second)
+                covers = 2
+            Issue.objects.create(
+                number='3', series=series, sort_code=2, deleted=True,
+                is_indexed=INDEXED['full'], key_date='1950-03-00')
+            Issue.objects.create(
+                number='1', series=series, sort_code=3, variant_of=first,
+                variant_name='v', is_indexed=INDEXED['full'],
+                key_date='1950-01-00')
+            expected[name] = ('2 issues (1 indexed)', str(covers))
         else:
             expected[name] = ('2 issues (0 indexed)', '0')
     return publisher, expected
@@ -259,3 +276,32 @@ def test_a_series_list_without_counts_columns_downloads_no_counts(
     assert len(rows) == 1 + SIZES[MANY]
     assert not [query['sql'] for query in queries.captured_queries
                 if _counts_by_series(query['sql'])]
+
+
+@pytest.mark.parametrize('export', ['csv', 'json'])
+def test_the_download_of_a_publisher_without_series_has_no_rows(
+        client, django_user_model, series_lists, export):
+    """
+    The series download of a publisher without series answers with an
+    empty list: the csv has the header line only and the json has no
+    row. With no row there is nothing to count.
+    """
+    _login(client, django_user_model, series_lists,
+           'empty_series_download_user')
+    publisher = Publisher.objects.create(
+        name='Publisher Without Series', country=series_lists['country'],
+        year_began=1950)
+
+    response = client.get(reverse('show_publisher',
+                                  kwargs={'publisher_id': publisher.id}),
+                          {'_export': export})
+
+    assert response.status_code == 200
+    content = (b''.join(response.streaming_content) if response.streaming
+               else response.content).decode()
+    if export == 'json':
+        assert json.loads(content) == []
+    else:
+        lines = content.splitlines()
+        assert len(lines) == 1
+        assert 'Series' in lines[0]
