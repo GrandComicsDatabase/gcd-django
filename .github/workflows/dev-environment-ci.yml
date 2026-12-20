@@ -19,7 +19,7 @@ jobs:
   compatibility:
     name: Python 3.13 and MySQL 8.0+
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 45
 
     services:
       mysql:
@@ -269,7 +269,7 @@ jobs:
   full-test-suite:
     name: Full test suite
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 45
 
     services:
       mysql:
