@@ -942,12 +942,13 @@ class Changeset(models.Model):
             # We might have saved other revision due to dependencies.
             # Other types, later in the itertools.chain, are fresh,
             # but revision of the same type can became stale
-            # in self.revisions, so refresh_from_db. Could do a
-            # check for type, i.e. same as before, to reduce db calls.
+            # in self.revisions, so refresh_from_db, unless the commits
+            # of its type change no other revision of the type.
             # save the source status before the refresh for locks ?
             source = revision.source
 
-            revision.refresh_from_db()
+            if revision.refresh_before_commit:
+                revision.refresh_from_db()
 
             # For adds we might generate additional revisions, and call
             # commit_to_display when generating these approvals. Check
@@ -1339,6 +1340,12 @@ class Revision(models.Model):
     modified = models.DateTimeField(auto_now=True, db_index=True)
 
     is_changed = False
+
+    # Changeset.approve reads the revision again just before its commit,
+    # as the commit of another revision of the same type can have changed
+    # it. A type whose commit changes no other revision of its type sets
+    # this to False, and is committed as it was read with its set.
+    refresh_before_commit = True
 
     # These are initialized on first use- see the corresponding classmethods.
     # Set to None as an empty iterable is a valid possible value.
@@ -4139,6 +4146,11 @@ class IssueCreditRevision(Revision):
     source_name = 'issue_credit'
     source_class = IssueCredit
 
+    # Read for Changeset.approve: its commit changes no other credit
+    # revision of the issue, and _revision_sets puts the issues before
+    # their credits, which approve reads after the issues are committed.
+    refresh_before_commit = False
+
     @property
     def source(self):
         return self.issue_credit
@@ -5637,6 +5649,12 @@ class StoryCreditRevision(Revision):
     source_name = 'story_credit'
     source_class = StoryCredit
 
+    # Read for Changeset.approve: its commit changes no other credit
+    # revision. The commit of a deleted sequence does change its credit
+    # revisions, but _revision_sets puts the sequences before the
+    # credits, which approve reads after the sequences are committed.
+    refresh_before_commit = False
+
     @property
     def source(self):
         return self.story_credit
@@ -5758,6 +5776,9 @@ class StoryCharacterRevision(Revision):
 
     source_name = 'story_character'
     source_class = StoryCharacter
+
+    # Read for Changeset.approve, as for StoryCreditRevision.
+    refresh_before_commit = False
 
     @property
     def source(self):
@@ -6024,6 +6045,9 @@ class StoryGroupRevision(Revision):
 
     source_name = 'story_group'
     source_class = StoryGroup
+
+    # Read for Changeset.approve, as for StoryCreditRevision.
+    refresh_before_commit = False
 
     @property
     def source(self):
