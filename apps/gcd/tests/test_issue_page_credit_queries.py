@@ -4,7 +4,8 @@ The issue page runs as many queries for a sequence of 50 credits as for a
 sequence of one, for signed credits, for credits under a name that is
 not the official one and for credits under a ghost, house, joint or studio
 name with a relation to the creator it stands for, and still shows these
-credits as before.
+credits as before. The same holds for the credits of the issue itself
+(the Editing credits shown above the sequences).
 """
 import io
 from decimal import Decimal
@@ -17,8 +18,8 @@ from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from PIL import Image as PillowImage
 
-from apps.gcd.models import (CreditType, Issue, Publisher, Series, Story,
-                             StoryCredit, StoryType)
+from apps.gcd.models import (CreditType, Issue, IssueCredit, Publisher,
+                             Series, Story, StoryCredit, StoryType)
 from apps.gcd.models.creator import (NAME_TYPES, Creator,
                                      CreatorNameDetail, CreatorRelation,
                                      CreatorSignature, NameType,
@@ -408,3 +409,90 @@ def test_issue_popup_does_not_read_the_credits(client, sequence, variant):
             if 'gcd_story_credit' in query['sql'] or
             'gcd_creator' in query['sql']]
     assert read == []
+
+
+ISSUE_KINDS = ['house', 'other_name', 'other_script', 'ghost']
+
+
+def _add_issue_credits(sequence, kinds):
+    """
+    Add to the issue of the sequence an editing credit for each of kinds,
+    each by a creator of its own and under a name that is not the official
+    one, as _add_credits makes it for a story credit of that kind:
+    - other_name: uncredited, in the script of the official name;
+    - other_script: uncredited, in another script than the official name;
+    - house or ghost: uncredited, a name of that type linked by a
+      relation to the creator Editing Owner kind it stands for.
+    """
+    editing = CreditType.objects.get_or_create(
+        id=6, defaults={'name': 'editing', 'sort_code': 60})[0]
+    for kind in kinds:
+        creator = _creator(sequence, 'Issue Editor %s' % kind)
+        if kind in RELATION_KINDS:
+            name = CreatorNameDetail.objects.create(
+                name='Editor Alias %s' % kind, creator=creator,
+                is_official_name=False, type_id=NAME_TYPES[kind],
+                in_script=sequence['latin'])
+            relation = CreatorRelation.objects.create(
+                from_creator=creator, notes='',
+                to_creator=_creator(sequence, 'Editing Owner %s' % kind),
+                relation_type=sequence['relation_type'])
+            relation.creator_name.add(name)
+        else:
+            name = CreatorNameDetail.objects.create(
+                name='Editor Alias %s' % kind, creator=creator,
+                is_official_name=False, type=sequence['name_type'],
+                in_script=sequence['cyrillic' if kind == 'other_script'
+                                   else 'latin'])
+        IssueCredit.objects.create(creator=name,
+                                   issue=sequence['story'].issue,
+                                   credit_type=editing)
+
+
+def test_issue_credit_queries_do_not_grow(client, sequence):
+    """
+    The issue page runs as many queries with four credits of the issue,
+    under a house name with a relation, a name that is not the official
+    one, a name in another script and a ghost name with a relation, as
+    with the first of them alone. The first one has a relation, so that
+    the page reads each kind of data (names, official names, relations
+    and the names of the creators they lead to) with one credit too.
+    """
+    _add_issue_credits(sequence, ISSUE_KINDS[:1])
+    # The first request fills the caches of the process.
+    _get(client, sequence)
+    one = _get(client, sequence)[1]
+    _add_issue_credits(sequence, ISSUE_KINDS[1:])
+    html, four = _get(client, sequence)
+
+    for kind in ISSUE_KINDS:
+        assert '>Issue Editor %s</a>' % kind in html
+    assert four == one
+
+
+def test_issue_credits_show_as_elsewhere(client, sequence):
+    """
+    Guard: each credit of the issue shows on the issue page as
+    display_credit shows it with its name and relation read from the
+    database: credited as, the name in another script, under house name
+    and ghosted for.
+    """
+    _add_issue_credits(sequence, ISSUE_KINDS)
+    IssueCredit.objects.filter(creator__name='Editor Alias other_name')\
+        .update(is_credited=True, credited_as='Some Credited Name')
+
+    html = _get(client, sequence)[0]
+
+    shown = []
+    for credit in IssueCredit.objects.all():
+        expected = credit.creator.display_credit(credit)
+        assert expected in html
+        shown.append(expected)
+    shown = ' '.join(shown)
+    assert '(credited as Some Credited Name)' in shown
+    assert '>Editor Alias other_script</a>)' in shown
+    assert '(under house name <a href=' in shown
+    assert '>Editing Owner house</a>)' in shown
+    assert '(ghosted for <a href=' in shown
+    assert '>Editing Owner ghost</a>' in shown
+    assert 'as Editor Alias ghost)' in shown
