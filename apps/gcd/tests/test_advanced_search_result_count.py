@@ -220,8 +220,9 @@ def test_advanced_issue_page_keeps_original_fetch_for_unordered_rows(
         side_effect=AssertionError('Should use the original fetch'))
     monkeypatch.setattr(QuerySet, 'in_bulk', hydrate)
 
-    data = search._AdvancedIssuePageData(
-        Issue.objects.filter(series=count_series).order_by())
+    data = search._AdvancedPageData(
+        Issue.objects.filter(series=count_series).order_by(),
+        Issue.objects.all())
 
     assert [row.pk for row in data[0:101]] == [issue.pk]
     hydrate.assert_not_called()
@@ -266,13 +267,10 @@ def test_paginator_uses_a_known_zero_without_counting():
 ])
 def test_guard_and_cover_page_sizes(monkeypatch, target, count, page_size):
     items = MagicMock()
-    if target == 'issue':
-        cleared_order = items.order_by.return_value
-        issue_ids = cleared_order.values.return_value
-        id_count = issue_ids.distinct.return_value.count
-        id_count.return_value = count
-    else:
-        items.count.return_value = count
+    cleared_order = items.order_by.return_value
+    row_ids = cleared_order.values.return_value
+    id_count = row_ids.distinct.return_value.count
+    id_count.return_value = count
     rendered = HttpResponse('results')
     rejected = HttpResponse('too many')
     render_results = MagicMock(return_value=rendered)
@@ -284,15 +282,11 @@ def test_guard_and_cover_page_sizes(monkeypatch, target, count, page_size):
     monkeypatch.setattr(search, 'CoverIssuePublisherEditTable', MagicMock())
 
     response = search.process_advanced(request_for(target))
-    if target == 'issue':
-        items.order_by.assert_called_once_with()
-        cleared_order.values.assert_called_once_with('pk')
-        issue_ids.distinct.assert_called_once_with()
-        id_count.assert_called_once_with()
-        items.count.assert_not_called()
-    else:
-        items.order_by.assert_not_called()
-        items.count.assert_called_once_with()
+    items.order_by.assert_called_once_with()
+    cleared_order.values.assert_called_once_with('pk')
+    row_ids.distinct.assert_called_once_with()
+    id_count.assert_called_once_with()
+    items.count.assert_not_called()
     if page_size is None:
         assert response is rejected
         assert 'More than 50,000 results' in render_error.call_args.args[1]

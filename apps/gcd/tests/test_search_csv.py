@@ -55,15 +55,11 @@ def found_series(country, language):
 @pytest.fixture
 def many_results(monkeypatch):
     """Make the advanced search count more than 50,000 results."""
-    real_search = search.do_advanced_search
+    def counted(items):
+        """Report a count over the limit for the real search."""
+        return 50001
 
-    def counted_search(request):
-        """Run the real search, then report a count over the limit."""
-        items, target = real_search(request)
-        items.count = lambda: 50001
-        return items, target
-
-    monkeypatch.setattr(search, 'do_advanced_search', counted_search)
+    monkeypatch.setattr(search, '_advanced_result_count', counted)
 
 
 def _csv(client):

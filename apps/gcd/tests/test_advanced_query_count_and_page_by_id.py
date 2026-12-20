@@ -292,7 +292,10 @@ def ordered_series(place):
     """
     Three series with different names, years, issue counts and
     publishers, each with an issue as its first and last issue, as the
-    Published column shows them. Return them by letter.
+    Published column shows them. Return them by letter. Each series
+    ends in the year of its last issue, so the Published column needs
+    no query of its own (Series.read_dated_ends) and the only query
+    that reads series by id is the one of the page.
     """
     rows = {}
     for letter, year, issues, publisher in (('A', 1990, 5, 'Pub Z'),
@@ -305,7 +308,8 @@ def ordered_series(place):
                                      sort_code=1,
                                      key_date=f'{year}-01-00')
         Series.objects.filter(pk=series.pk).update(
-            issue_count=issues, first_issue=issue, last_issue=issue)
+            issue_count=issues, first_issue=issue, last_issue=issue,
+            year_ended=year)
         rows[letter] = series
     return rows
 

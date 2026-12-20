@@ -1498,8 +1498,12 @@ def _build_advanced_search(request, *, form_renderer=None,
         query = combine_q(data, stq_obj, iq_obj, sq_obj, pq_obj,
                           bq_obj, bgq_obj, ipq_obj, cq_obj)
         if linked_credits_q_objs:
+            # With only credits searched, the linked half has no other
+            # term (the target's deleted rows are excluded below): Q()
+            # then adds no condition.
             query_linked = combine_q(data, other_stq_obj, iq_obj, sq_obj,
-                                     pq_obj, bq_obj, bgq_obj, ipq_obj, cq_obj)
+                                     pq_obj, bq_obj, bgq_obj, ipq_obj,
+                                     cq_obj) or Q()
         terms = compute_order(data)
     except search_preview.CandidateLimitExceeded:
         invalid_search(search_preview.REFINE_SEARCH)
@@ -1732,12 +1736,18 @@ def used_search(search_values):
     return target, method, logic, used_search_terms
 
 
-def _advanced_result_count(items, target):
-    if target == 'issue':
-        # Related rows can duplicate an Issue. Deduplicate just its ID,
-        # leaving the original queryset and its ordering for pagination.
-        return items.order_by().values('pk').distinct().count()
-    return items.count()
+def _advanced_result_count(items):
+    """
+    Return the number of results of an Advanced Query for its header
+    and its paginator: the distinct ids of the target rows.
+
+    Related rows can repeat a row, and every counted column belongs to
+    the row, so its id counts it once. A DISTINCT over all the columns
+    of the rows, the long notes among them, made MySQL build and sort a
+    temporary table of wide rows. The order is cleared for the count;
+    items keeps it for the page.
+    """
+    return items.order_by().values('pk').distinct().count()
 
 
 class _AdvancedQueryTableData(TableQuerysetData):
@@ -1769,27 +1779,45 @@ class _AdvancedQueryTableData(TableQuerysetData):
             self.data = self.data.order_by(*order, 'id')
 
 
-class _AdvancedIssuePageData(_AdvancedQueryTableData):
+class _AdvancedPageData(_AdvancedQueryTableData):
+    """
+    The rows of an issue, series or story results page of
+    process_advanced, read in two queries: the ids of the rows of the
+    page, then the rows by id from rows, a queryset of the target model
+    with the relations that its table shows.
+
+    The paginated query then selects only the ids and the sort columns:
+    a DISTINCT over every column of the rows and of their related rows
+    (the long notes and story texts among them) made MySQL sort wide
+    rows in a temporary table for each page.
+    """
+
+    def __init__(self, data, rows):
+        """Keep the result rows (data) and the read of a page (rows)."""
+        super().__init__(data)
+        self.rows = rows
+
     def __getitem__(self, key):
+        """Return the rows of the slice key, in the order of the rows."""
         items = self.data
         # Keep the default 100-row page plus one lookahead row bounded.
         # Larger custom pages and non-page access keep the original fetch.
-        if (not isinstance(key, slice) or key.step is not None or key.stop is None
+        if (not isinstance(key, slice) or key.step is not None
+                or key.stop is None
                 or not 0 < key.stop - (key.start or 0) <= 101
                 or not items.ordered):
             return super().__getitem__(key)
 
         # The table has already applied its sort. DISTINCT keeps any
-        # additional sort columns, so the same Issue can appear twice.
-        issue_ids = list(
-            items.select_related(None).values_list('pk', flat=True)[key])
-        issues = (Issue.objects.using(items.db).filter(deleted=False).order_by()
-                  .select_related('series__publisher').in_bulk(issue_ids))
-        if len(issues) != len(set(issue_ids)):
-            # An Issue disappeared between the two queries. Refetch the
+        # additional sort columns, so the same row can appear twice.
+        row_ids = list(items.select_related(None).prefetch_related(None)
+                       .values_list('pk', flat=True)[key])
+        rows = self.rows.using(items.db).order_by().in_bulk(row_ids)
+        if len(rows) != len(set(row_ids)):
+            # A row disappeared between the two queries. Refetch the
             # original page rather than returning it with missing rows.
             return super().__getitem__(key)
-        return [issues[issue_id] for issue_id in issue_ids]
+        return [rows[row_id] for row_id in row_ids]
 
 
 class AdvancedSearchIssueTable(IssuePublisherTable):
@@ -1852,7 +1880,7 @@ def process_advanced(request, export_csv=False, *, preview=False):
     display_target, method, logic, used_search_terms = used_search(get_copy)
     query_string = urlencode(parse_qsl(query_string))
 
-    total_results = (_advanced_result_count(items, target)
+    total_results = (_advanced_result_count(items)
                      if known_count is None else known_count)
     if total_results > search_preview.ISSUE_RESULT_LIMIT:
         if preview:
@@ -1907,9 +1935,18 @@ def process_advanced(request, export_csv=False, *, preview=False):
         return generic_sortable_list(request, items, table, template, context,
                                      50, known_count=total_results)
 
+    # The issue, series and story pages read the ids of their rows, then
+    # the rows by id; a download reads every row of items.
+    by_id = ('_export' not in request.GET
+             and 'random_search' not in request.GET)
+
     if target == 'sequence':
-        table = StoryTable(_AdvancedQueryTableData(items),
-                           template_name=TW_SORT_TABLE_TEMPLATE)
+        table_items = _AdvancedQueryTableData(items)
+        if by_id:
+            table_items = _AdvancedPageData(
+                items, Story.objects.filter(deleted=False).select_related(
+                    'issue__series__publisher', 'type'))
+        table = StoryTable(table_items, template_name=TW_SORT_TABLE_TEMPLATE)
         if preview:
             context.update(item_name='stor', plural_suffix='y,ies')
         else:
@@ -1917,8 +1954,10 @@ def process_advanced(request, export_csv=False, *, preview=False):
 
     if target == 'issue':
         table_items = _AdvancedQueryTableData(items)
-        if '_export' not in request.GET and 'random_search' not in request.GET:
-            table_items = _AdvancedIssuePageData(items)
+        if by_id:
+            table_items = _AdvancedPageData(
+                items, Issue.objects.filter(deleted=False).select_related(
+                    'series__publisher'))
         table = AdvancedSearchIssueTable(table_items,
                                          template_name=TW_SORT_TABLE_TEMPLATE)
         context['item_name'] = 'issue'
@@ -1929,7 +1968,12 @@ def process_advanced(request, export_csv=False, *, preview=False):
 
     if target == 'series':
         items = _series_table_relations(request, items)
-        table = SeriesPublisherTable(_AdvancedQueryTableData(items),
+        table_items = _AdvancedQueryTableData(items)
+        if by_id:
+            table_items = _AdvancedPageData(items, _series_table_relations(
+                request, Series.objects.filter(deleted=False)
+                .select_related('publisher')))
+        table = SeriesPublisherTable(table_items,
                                      template_name=TW_SORT_TABLE_TEMPLATE)
         context['item_name'] = 'series'
         context['plural_suffix'] = ''
@@ -1972,6 +2016,46 @@ def combine_q(data, *qobjs):
     if filtered:
         return reduce(lambda x, y: x & y, filtered)
     return None
+
+
+# The model of the rows of each target of an Advanced Query.
+_ADVANCED_TARGET_MODELS = {
+    'publisher': Publisher, 'brand_group': BrandGroup,
+    'brand_emblem': Brand, 'indicia_publisher': IndiciaPublisher,
+    'series': Series, 'issue': Issue, 'cover': Cover,
+    'issue_cover': Cover, 'sequence': Story,
+}
+
+
+def _not_deleted_terms(target, prefix):
+    """
+    Return the term that keeps out the deleted rows of a searched table,
+    as a list of at most one Q, for the q_and_only of the search_*
+    functions of an Advanced Query; prefix leads from the target rows
+    to the searched table, as compute_prefix returns it.
+
+    - No prefix: the searched table is the target's own table, whose
+      deleted rows _build_advanced_search already excludes. A second
+      "deleted = False" on it made MySQL read the table through its
+      index on deleted, which matches almost every row, so no term.
+    - A prefix of required ForeignKeys only (the series of an issue,
+      the publisher of a series): each target row has exactly one row
+      there, so "not deleted" keeps the same rows as "deleted = False"
+      and lets MySQL read the table without its index on deleted.
+    - Any other prefix (a reverse relation, a ManyToManyField or a
+      ForeignKey that may be empty): "deleted = False", which there
+      means that a row matches that is not deleted; its negation would
+      mean that no matching row is deleted.
+    """
+    if not prefix:
+        return []
+    model = _ADVANCED_TARGET_MODELS[target]
+    for name in prefix[:-2].split('__'):
+        field = model._meta.get_field(name)
+        if not field.many_to_one or field.null:
+            return [Q(**{'%sdeleted__exact' % prefix: False})]
+        model = field.related_model
+    return [~Q(**{'%sdeleted' % prefix: True})]
 
 
 def search_dates(data, formatter=lambda d, start_end: d.year,
@@ -2038,7 +2122,7 @@ def search_publishers(data, op):
         q_objs.append(pub_notes_q)
 
     if q_and_only or q_objs:
-        q_and_only.append(Q(**{'%sdeleted__exact' % prefix: False}))
+        q_and_only.extend(_not_deleted_terms(target, prefix))
     return compute_qobj(data, q_and_only, q_objs)
 
 
@@ -2066,7 +2150,7 @@ def search_brand_groups(data, op):
           Q(**{'%snotes__%s' % (prefix, op): data['brand_notes']}))
 
     if q_and_only or q_objs:
-        q_and_only.append(Q(**{'%sdeleted__exact' % prefix: False}))
+        q_and_only.extend(_not_deleted_terms(target, prefix))
     return compute_qobj(data, q_and_only, q_objs)
 
 
@@ -2098,7 +2182,7 @@ def search_brands(data, op):
           Q(**{'%snotes__%s' % (prefix, op): data['brand_notes']}))
 
     if q_and_only or q_objs:
-        q_and_only.append(Q(**{'%sdeleted__exact' % prefix: False}))
+        q_and_only.extend(_not_deleted_terms(target, prefix))
     return compute_qobj(data, q_and_only, q_objs)
 
 
@@ -2134,7 +2218,7 @@ def search_indicia_publishers(data, op):
             q_objs.append(Q(**{'%sis_surrogate' % prefix: False}))
 
     if q_and_only or q_objs:
-        q_and_only.append(Q(**{'%sdeleted__exact' % prefix: False}))
+        q_and_only.extend(_not_deleted_terms(target, prefix))
     return compute_qobj(data, q_and_only, q_objs)
 
 
@@ -2221,7 +2305,7 @@ def search_series(data, op):
                           "100-, -200).")
 
     if q_and_only or q_objs:
-        q_and_only.append(Q(**{'%sdeleted__exact' % prefix: False}))
+        q_and_only.extend(_not_deleted_terms(target, prefix))
 
     return compute_qobj(data, q_and_only, q_objs)
 
@@ -2383,7 +2467,7 @@ def search_issues(data, op, stories_q=None):
     # issue_editing is handled in search_stories since it is a credit
     # need to account for that here
     if q_and_only or q_objs or data['issue_editing']:
-        q_and_only.append(Q(**{'%sdeleted__exact' % prefix: False}))
+        q_and_only.extend(_not_deleted_terms(target, prefix))
 
     return compute_qobj(data, q_and_only, q_objs)
 
@@ -2614,7 +2698,7 @@ def search_stories(data, op, *, issue_preview=False, use_story_ids=False):
         return Q(story_exists), None, None, None
 
     if q_and_only or q_objs or text_credits_q_objs or linked_credits_q_objs:
-        q_and_only.append(Q(**{'%sdeleted__exact' % prefix: False}))
+        q_and_only.extend(_not_deleted_terms(target, prefix))
 
     # since issue_editing is credit use it here to allow correct 'OR' behavior
     if data['issue_editing']:
