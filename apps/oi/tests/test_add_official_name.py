@@ -457,3 +457,28 @@ def test_ticked_empty_added_row_is_refused(client, adder, any_language,
     formset = [response.context[key] for key in NAMES_FORMSETS
                if key in response.context][0]
     assert 'name' in formset.forms[1].errors
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('page, name_model, fields', ADD_PAGES)
+def test_one_name_left_after_a_removal_is_saved_as_official(
+  client, adder, any_language, page, name_model, fields):
+    """Two names typed, one removed: the other name is the only one
+    added, so it is saved as official (issue #1295), its box unticked.
+    """
+    response = client.get(reverse(page))
+    data = typed_values(rendered_form(response), any_language, **fields)
+    data.pop(official_box(response, 0), None)
+    remove = [name for name in rendered_names(response)
+              if name == '%s-0-DELETE' % names_prefix(response)]
+    assert len(remove) == 1, remove
+    data[remove[0]] = 'on'
+    add_another(data, names_prefix(response),
+                **first_row_choices(response, name='Other Name',
+                                    sort_name='Name, Other'))
+
+    response = client.post(reverse(page), data)
+
+    assert response.status_code == 302, form_errors(response)
+    assert name_model.objects.get(name='Other Name').is_official_name
+    assert not name_model.objects.filter(name='Some Name').exists()
