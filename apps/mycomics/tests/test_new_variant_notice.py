@@ -361,3 +361,54 @@ def test_item_notice_queries_do_not_grow_with_the_variants(client, site):
         assert len(linked) == new
         counts.append(count)
     assert counts[0] == counts[1], counts
+
+
+def test_item_notice_lists_the_variants_by_sort_code(client, site):
+    """The item page lists the new variants in the order of their sort
+    codes, also when one of them is in another series whose name sorts
+    first; the series order of the issue lists would put it first.
+    Source: CollectionItem.new_variants, order_by('sort_code', 'id'),
+    unique as the maintainer asks (regole-maintainer D4)."""
+    base = _issue(site)
+    same_series = _variant(site, base, 'Newsstand')
+    other_series = Series.objects.create(
+      name='Another Series', sort_name='Another Series', year_began=1990,
+      country=site.series.country, language=site.series.language,
+      publisher=site.series.publisher, is_comics_publication=True,
+      publication_dates='1990')
+    in_other_series = Issue.objects.create(
+      number=base.number, series=other_series,
+      sort_code=same_series.sort_code + 10, publication_date='1990',
+      key_date='1990-01-00', variant_of=base, variant_name='Direct')
+    item, item_time = _add_item(site, base)
+    added = _created_after(in_other_series, item_time)
+    _created_at(same_series, added)
+
+    notice = _notice(_get(client, _item_url(site, item)), ITEM_NOTICE)
+    first = notice.index('href="%s"' % same_series.get_absolute_url())
+    second = notice.index('href="%s"' % in_other_series.get_absolute_url())
+    assert first < second
+
+
+def test_item_notice_queries_do_not_grow_with_unnamed_variants(client,
+                                                               site):
+    """The item page sends as many queries for one new unnamed variant
+    as for three; the name of an unnamed variant reads its base issue
+    ("[unnamed variant]"). A first request fills the caches and is not
+    compared.
+    Source: decision S258 section 2 (queries) and section 4 test 10."""
+    base = _issue(site)
+    variants = [_variant(site, base, '') for _ in range(3)]
+    item, item_time = _add_item(site, base)
+    url = _item_url(site, item)
+    _get(client, url)
+
+    counts = []
+    for new in (1, 3):
+        for variant in variants[:new]:
+            _created_after(variant, item_time)
+        page, count = _count(client, url)
+        notice = _notice(page, ITEM_NOTICE)
+        assert notice.count('[unnamed variant]') == new
+        counts.append(count)
+    assert counts[0] == counts[1], counts
