@@ -306,7 +306,8 @@ class BrandRevisionForm(KeywordBaseForm):
     def __init__(self, *args, **kwargs):
         super(BrandRevisionForm, self).__init__(*args, **kwargs)
         ordering = list(self.fields)
-        ordering.insert(2, 'brand_emblem_image')
+        ordering.remove('brand_emblem_image')
+        ordering.insert(ordering.index('comments'), 'brand_emblem_image')
         ordering.insert(ordering.index('group') + 1,
                         'brand_groups_other_publisher')
         new_fields = OrderedDict([(f, self.fields[f]) for f in ordering])

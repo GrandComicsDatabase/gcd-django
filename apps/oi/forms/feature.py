@@ -257,7 +257,8 @@ class FeatureLogoRevisionForm(forms.ModelForm):
     def __init__(self, *args, **kwargs):
         super(FeatureLogoRevisionForm, self).__init__(*args, **kwargs)
         ordering = list(self.fields)
-        ordering.insert(3, 'feature_logo_image')
+        ordering.remove('feature_logo_image')
+        ordering.insert(ordering.index('comments'), 'feature_logo_image')
         new_fields = OrderedDict([(f, self.fields[f]) for f in ordering])
         self.fields = new_fields
 

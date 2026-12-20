@@ -411,9 +411,9 @@ class CreatorSignatureRevisionForm(forms.ModelForm):
     def __init__(self, *args, **kwargs):
         super(CreatorSignatureRevisionForm, self).__init__(*args, **kwargs)
         ordering = list(self.fields)
-        ordering.insert(1, 'signature')
-        insert_data_source_fields('', ordering, self.fields,
-                                  'signature')
+        insert_data_source_fields('', ordering, self.fields, 'name')
+        ordering.remove('signature')
+        ordering.insert(ordering.index('comments'), 'signature')
         new_fields = OrderedDict([(f, self.fields[f]) for f in ordering])
         self.fields = new_fields
 
