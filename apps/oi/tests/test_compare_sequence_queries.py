@@ -26,6 +26,7 @@ from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
 from apps.gcd.models import Issue, StoryType
+from apps.gcd.models.issue import CodeNumberType, PublisherCodeNumber
 from apps.oi import states
 from apps.oi.models import (Changeset, CTYPES, ReprintRevision,
                             RevisionLock, StoryRevision)
@@ -499,3 +500,72 @@ def test_compare_lists_the_links_that_a_moved_sequence_reads(
                  if any(data['links'][0] in cell for cell in row)]
     assert sequences
     assert all(row in _own_cells(changeset) for row in sequences)
+
+
+def test_compare_skips_a_kept_link_approved_after_the_change(
+        client, editor, stories):
+    """
+    The page of an approved change lists the links that the change kept
+    when it was approved, and not a link of its sequence that a change
+    approved after it added, as on beta (a kept link is one of a change
+    approved before the compared change).
+    """
+    s = stories
+    _add_reprint(editor, s['S'], s['C'])
+    changeset = _approve(_reserve(client, editor, s['base']), editor,
+                         'approved')
+    _add_reprint(editor, s['S'], s['A'])
+
+    cells = _reprint_cells(_compare(client, editor, changeset))
+
+    for cell in cells[1]:
+        assert _items(cell, _names(s)) == [[], [('in', 'C')]]
+
+
+def _codes(issue, codes):
+    """Publisher code numbers of issue: (number, type, deleted) each."""
+    for number, number_type, deleted in codes:
+        PublisherCodeNumber.objects.create(
+          issue=issue, number=number, number_type=number_type,
+          deleted=deleted)
+
+
+def test_compare_shows_the_publisher_code_of_each_linked_issue(
+        client, editor, stories):
+    """
+    The issue of each link of a sequence is named with its publisher code
+    number when the issue has exactly one that is not deleted (the code
+    number type with id 1), as Issue._publisher_code_suffix in
+    apps/gcd/models/issue.py says, and as compare_current_reprints finds
+    for the sequence alone. The issue of 'Story A' has one, with a deleted
+    one and one of another type; that of 'Story B' has two; that of
+    'Story C' has only a deleted one; that of 'Story D' has only one of
+    another type. Each issue is in a kept link and in a link of the change.
+    """
+    s = stories
+    publisher_code, _ = CodeNumberType.objects.get_or_create(
+      pk=1, defaults={'name': 'Publisher code'})
+    other_code = CodeNumberType.objects.create(name='Another code type')
+    _codes(s['A'].issue, [('Code A', publisher_code, False),
+                          ('Deleted A', publisher_code, True),
+                          ('Other A', other_code, False)])
+    _codes(s['B'].issue, [('First B', publisher_code, False),
+                          ('Second B', publisher_code, False)])
+    _codes(s['C'].issue, [('Deleted C', publisher_code, True)])
+    _codes(s['D'].issue, [('Other D', other_code, False)])
+    for name in ('A', 'B', 'C', 'D'):
+        _add_reprint(editor, s['S'], s[name])
+    changeset = _reserve(client, editor, s['base'])
+    for name in ('A', 'B', 'C', 'D'):
+        _new_link(changeset, s[name], s['S'])
+
+    cells = _reprint_cells(_compare(client, editor, changeset))
+
+    previous, current = cells[1]
+    assert previous.count('(Code A)') == 1
+    assert current.count('(Code A)') == 2
+    for code in ('Deleted A', 'Other A', 'First B', 'Second B',
+                 'Deleted C', 'Other D'):
+        assert code not in previous + current
+    assert [[cell.strip() for cell in row] for row in cells[1:]] == \
+        _own_cells(changeset)
