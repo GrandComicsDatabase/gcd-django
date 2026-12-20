@@ -7,7 +7,9 @@ sequence are read once, not again for each group, member and character.
 """
 
 import re
+from collections import Counter
 from html import unescape
+from types import SimpleNamespace
 
 import pytest
 from django.db import connection
@@ -19,7 +21,9 @@ from apps.gcd.models import (Character, CharacterNameDetail, CharacterOrder,
                              GroupNameDetail, Issue, Multiverse, Publisher,
                              Series, Story, StoryCharacter, StoryGroup,
                              StoryType, Universe)
-from apps.gcd.models.story import CharacterThroughOrder, show_characters
+from apps.gcd.models.story import (CharacterThroughOrder,
+                                   _build_character_identity_cache,
+                                   show_characters)
 from apps.stddata.models import Country, Language
 
 # the ids in the links, which differ from one test database to the next
@@ -488,3 +492,42 @@ def test_appearances_are_read_once(client, cast, display):
              for issue, variant in enumerate(('plain', 'more'))]
     assert reads[0] == reads[1]
     assert reads[0]['gcd_story_character'] == 1
+
+
+class _Appearance:
+    """
+    An appearance as _build_character_identity_cache reads it: its id, its
+    universe id and its character name, whose character_id is the id of
+    the character. Each read of the character name adds one to reads.
+    """
+
+    def __init__(self, appearance_id, character_id, universe_id, reads):
+        self.id = appearance_id
+        self.universe_id = universe_id
+        self._name = SimpleNamespace(character_id=character_id)
+        self._reads = reads
+
+    @property
+    def character(self):
+        """The character name of the appearance; the read is counted."""
+        self._reads['character'] += 1
+        return self._name
+
+
+def test_identities_read_each_appearance_a_bounded_number_of_times():
+    """
+    For 300 appearances in one universe, a hero with his civilian identity
+    among them, the identities of the sequence read the character of each
+    appearance fewer than 5 times, not once more for each appearance of
+    the universe.
+    """
+    reads = Counter()
+    appearances = [_Appearance(number, number, 1, reads)
+                   for number in range(1, 301)]
+    # the character 2 is the civilian identity of the character 1
+    hero, person = appearances[0], appearances[1]
+    civilian, has_alias = _build_character_identity_cache(
+        appearances, [(1, 2)])
+    assert civilian[hero.id] == [person]
+    assert has_alias[person.id]
+    assert reads['character'] < 5 * len(appearances)
