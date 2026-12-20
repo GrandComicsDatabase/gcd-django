@@ -1,19 +1,28 @@
 # -*- coding: utf-8 -*-
 """
-Credits show the one Latin name of a creator after a non-Latin official
-name, as "{native} [{Latin}]" (issue #1240, policy consensus of
-2026-03-16: "Pencils: <native name> [<Latin name>]").
+Credits on the pages show a non-Latin official name with the creator's
+official name in Latin script after it, as "{native} [{Latin}]", to a
+visitor whose browser asks for no language in the script of the official
+name (issue #1240, policy consensus of 2026-03-16: "Pencils: <native
+name> [<Latin name>]"). Here no Accept-Language header is sent, so the
+visitor reads Latin script.
 
-The Latin name is the only active name in Latin script; with more than
-one, the only one typed Common Alternative Name (wiki Creator_Names: "we
-shall require a Romanized transcription of the name as a Common
-Alternative Name for all non-Latin names"); otherwise there is none.
+The official name in Latin script is the name marked "Official Name for
+Script" in Latin script, else the only active name in it, else none (the
+maintainer on PR #1293: "We add in addition to the official name a
+corresponding official name per script, e.g. for Japanese, Cyrillic,
+Latin"). The type Common Alternative Name no longer chooses among
+several Latin names. The texts without links (the search lists, the
+search index, API v1, the issue export, the compare) stay as stored,
+with no bracket (S1039 design, first architect). The visitor's scripts
+and the other scripts are tested in test_creator_script_names.py.
 """
 
 import csv
 import io
 import json
 import re
+from html import unescape
 
 import pytest
 from django.contrib.auth.models import Permission, User
@@ -131,19 +140,35 @@ def _text(creator_name, **options):
     return str(creator_name.display_credit(credit, url=False, **options))
 
 
+def _visible(credit_html):
+    """Return the text a visitor reads in the HTML of a credit."""
+    return unescape(re.sub(r'<[^>]+>', '', str(credit_html)))
+
+
+def _shown(creator_name, **fields):
+    """Return the text a visitor reads in the credit of creator_name on a
+    page, with links, created with the credit fields given."""
+    credit = _credit(creator_name, **fields)
+    return _visible(creator_name.display_credit(credit, url=True))
+
+
 def test_one_latin_name_follows_the_native_official_name():
-    """The policy's own form: "<native name> [<Latin name>]"."""
+    """The policy's own form: "<native name> [<Latin name>]", on a page.
+    Source: the maintainer on PR #1293, the bracket shows on the pages
+    by the visitor's browser languages (S1039 design)."""
     official = _creator(names=[(LATIN, _latin(), None, False)])
 
-    assert _text(official).startswith('%s [%s]' % (NATIVE, LATIN))
+    assert _shown(official).startswith('%s [%s]' % (NATIVE, LATIN))
 
 
 @pytest.mark.parametrize('type_id', [PEN_NAME, COMMON_ALTERNATIVE, 10])
 def test_a_single_latin_name_counts_whatever_its_type(type_id):
-    """A single name in Latin script is the Latin name, of any type."""
+    """A single name in Latin script is the Latin name, of any type.
+    Source: the maintainer on PR #1293, the bracket shows on the pages
+    by the visitor's browser languages (S1039 design)."""
     official = _creator(names=[(LATIN, _latin(), type_id, False)])
 
-    assert _text(official).startswith('%s [%s]' % (NATIVE, LATIN))
+    assert _shown(official).startswith('%s [%s]' % (NATIVE, LATIN))
 
 
 def test_the_bracket_is_inside_the_link_and_escaped():
@@ -159,61 +184,81 @@ def test_the_bracket_is_inside_the_link_and_escaped():
     assert '<Co>' not in html
 
 
-def test_of_two_latin_names_the_common_alternative_one_is_shown():
-    """With more Latin names the Romanized Common Alternative Name wins."""
+def test_of_two_latin_names_the_marked_one_is_shown():
+    """
+    With more Latin names the one marked "Official Name for Script" is
+    shown, whatever its type. Source: the maintainer on PR #1293, "a
+    corresponding official name per script, e.g. for Japanese, Cyrillic,
+    Latin"; it replaces the Common Alternative Name rule (S1039 design).
+    """
     official = _creator(names=[
-        ('Pen Example', _latin(), PEN_NAME, False),
-        (LATIN, _latin(), COMMON_ALTERNATIVE, False)])
+        ('Pen Example', _latin(), COMMON_ALTERNATIVE, False),
+        (LATIN, _latin(), PEN_NAME, False)])
+    CreatorNameDetail.objects.filter(name=LATIN).update(
+        is_script_official_name=True)
 
-    text = _text(official)
+    text = _shown(official)
 
     assert text.startswith('%s [%s]' % (NATIVE, LATIN))
     assert 'Pen Example' not in text
 
 
 @pytest.mark.parametrize('types', [(PEN_NAME, None),
-                                   (COMMON_ALTERNATIVE, COMMON_ALTERNATIVE)])
-def test_no_bracket_without_one_common_alternative_name(types):
-    """Two Latin names and none, or two, Common Alternative: no choice."""
+                                   (COMMON_ALTERNATIVE, COMMON_ALTERNATIVE),
+                                   (PEN_NAME, COMMON_ALTERNATIVE)])
+def test_no_bracket_of_two_latin_names_none_marked(types):
+    """
+    Two Latin names, none marked "Official Name for Script", of any types,
+    one Common Alternative too: no choice, no bracket. Source: the
+    maintainer on PR #1293, an official name per script; the S1039
+    design: several names of a script, none marked, give none.
+    """
     official = _creator(names=[
         ('First Example', _latin(), types[0], False),
         ('Second Example', _latin(), types[1], False)])
 
-    assert _text(official) == NATIVE
+    assert _shown(official) == NATIVE
 
 
 def test_a_deleted_latin_name_is_not_counted():
-    """One active and one deleted Latin name are one Latin name."""
+    """One active and one deleted Latin name are one Latin name.
+    Source: the maintainer on PR #1293, the bracket shows on the pages
+    by the visitor's browser languages (S1039 design)."""
     official = _creator(names=[
         ('Deleted Example', _latin(), PEN_NAME, True),
         (LATIN, _latin(), PEN_NAME, False)])
 
-    text = _text(official)
+    text = _shown(official)
 
     assert text.startswith('%s [%s]' % (NATIVE, LATIN))
     assert 'Deleted Example' not in text
 
 
 def test_a_deleted_name_alone_gives_no_bracket():
-    """A creator whose only Latin name is deleted has no Latin name."""
+    """A creator whose only Latin name is deleted has no Latin name.
+    Source: the maintainer on PR #1293, the bracket shows on the pages
+    by the visitor's browser languages (S1039 design)."""
     official = _creator(names=[(LATIN, _latin(), None, True)])
 
-    assert _text(official) == NATIVE
+    assert _shown(official) == NATIVE
 
 
 def test_without_latin_name_the_credit_is_unchanged():
-    """A non-Latin official name with no Latin name stays as it is."""
+    """A non-Latin official name with no Latin name stays as it is.
+    Source: the maintainer on PR #1293, the bracket shows on the pages
+    by the visitor's browser languages (S1039 design)."""
     official = _creator(names=[('別名', _japanese(), PEN_NAME, False)])
 
-    assert _text(official) == NATIVE
+    assert _shown(official) == NATIVE
 
 
 def test_the_uncertain_mark_follows_the_bracket():
-    """An uncertain credit reads "native [Latin] ?"."""
+    """An uncertain credit reads "native [Latin] ?".
+    Source: the maintainer on PR #1293, the bracket shows on the pages
+    by the visitor's browser languages (S1039 design)."""
     official = _creator(names=[(LATIN, _latin(), None, False)])
-    credit = _credit(official, uncertain=True)
 
-    text = str(official.display_credit(credit, url=False))
+    text = _shown(official, uncertain=True)
 
     assert text.startswith('%s [%s] ?' % (NATIVE, LATIN))
 
@@ -231,51 +276,64 @@ def test_compare_shows_no_bracket():
     assert LATIN not in text
 
 
-def test_search_lists_show_the_latin_name():
-    """The search result lists show the bracket too."""
+def test_search_lists_show_no_bracket():
+    """
+    The search texts show the credit as stored, with no bracket. Source:
+    the S1039 design (first architect): only the pages with links read
+    the visitor's scripts; the texts without links stay as on beta.
+    """
     official = _creator(names=[(LATIN, _latin(), None, False)])
     credit = _credit(official)
 
     text = str(official.display_credit(credit, search=True))
 
-    assert text.startswith('%s [%s]' % (NATIVE, LATIN))
+    assert text == NATIVE
 
 
 def test_the_bracket_shows_the_name_of_the_latin_name_not_its_sort_name():
     """The bracket holds the Latin name as written, "Name Surname", and
-    not its sort form, "Surname, Name", which differs from it."""
+    not its sort form, "Surname, Name", which differs from it.
+    Source: the maintainer on PR #1293, the bracket shows on the pages
+    by the visitor's browser languages (S1039 design)."""
     official = _creator(names=[(LATIN, _latin(), None, False)])
     CreatorNameDetail.objects.filter(name=LATIN).update(
         sort_name='Name, Latin')
 
-    text = _text(official)
+    text = _shown(official)
 
     assert text.startswith('%s [%s]' % (NATIVE, LATIN))
     assert 'Name, Latin' not in text
 
 
-def test_a_credit_under_the_latin_name_keeps_it_in_parentheses():
-    """Under its non-official Latin name the credit stays "native (Latin)":
-    the reader already sees a Latin name of the creator."""
+def test_a_credit_under_the_latin_name_shows_it_first():
+    """
+    A credit set to the official name in Latin script shows that name
+    first, alone to a visitor who reads Latin script. Source: the
+    maintainer on PR #1293, "You would see <Cyrillic name> [<Latin
+    name>]" for a credit to the Cyrillic name; the S1039 design treats a
+    credit set to the official name of its script like one set to the
+    official name.
+    """
     official = _creator(names=[(LATIN, _latin(), PEN_NAME, False)])
 
-    text = _text(_name(official, LATIN))
+    text = _shown(_name(official, LATIN))
 
-    assert text.startswith('%s (%s)' % (NATIVE, LATIN))
-    assert '[' not in text
+    assert text == LATIN
 
 
-def test_a_credit_under_another_native_name_gets_the_bracket():
-    """A credited non-Latin pen name shows the official name, with the
-    Latin name, and "credited as" the pen name."""
+def test_a_credit_under_another_native_name_is_as_on_beta():
+    """
+    A credited non-Latin pen name, not the official name of its script,
+    shows the official name and "credited as" the pen name, as on beta,
+    with no bracket. Source: the S1039 design (first architect): a credit
+    set to another name keeps the display of beta.
+    """
     official = _creator(names=[(LATIN, _latin(), None, False),
                                ('別名', _japanese(), PEN_NAME, False)])
-    pen_name = _name(official, '別名')
-    credit = _credit(pen_name, is_credited=True)
 
-    text = str(pen_name.display_credit(credit, url=False))
+    text = _shown(_name(official, '別名'), is_credited=True)
 
-    assert text.startswith('%s [%s] (credited as 別名)' % (NATIVE, LATIN))
+    assert text == '%s (credited as 別名)' % NATIVE
 
 
 def test_a_house_name_shown_as_entered_gets_no_bracket():
@@ -313,9 +371,14 @@ def test_a_native_name_of_a_latin_official_creator_gets_no_bracket():
     assert text == 'Some Writer (credited as 別名)'
 
 
-def test_a_latin_ghost_name_for_another_creator_gets_the_bracket():
-    """A ghost credit shows the official name of the ghost, with its Latin
-    name, and the creator it was ghosted for."""
+def test_a_latin_ghost_name_for_another_creator_is_as_on_beta():
+    """
+    A ghost credit set to a Latin ghost name, beside another unmarked
+    Latin name, shows the official name of the ghost and the creator it
+    was ghosted for, as on beta, with no bracket. Source: the S1039
+    design: two Latin names, none marked, give no official name in Latin
+    script, and a credit set to another name keeps the display of beta.
+    """
     official = _creator(names=[
         (LATIN, _latin(), COMMON_ALTERNATIVE, False),
         ('Ghost Example', _latin(), GHOST_NAME, False)])
@@ -328,10 +391,9 @@ def test_a_latin_ghost_name_for_another_creator_gets_the_bracket():
     ghost_name = _name(official, 'Ghost Example')
     relation.creator_name.add(ghost_name)
 
-    text = _text(ghost_name)
+    text = _shown(ghost_name)
 
-    assert text.startswith('%s [%s] (ghosted for Some Writer as Ghost '
-                           'Example)' % (NATIVE, LATIN))
+    assert text == '%s (ghosted for Some Writer as Ghost Example)' % NATIVE
 
 
 def _issue_page(client, issue):
@@ -635,10 +697,12 @@ def _cover_story():
 
 
 def _shown_without_queries(story):
-    """Return the credits of the loaded story as texts, checking that
-    showing them reads nothing more from the database."""
+    """Return the credits of the loaded story as a visitor reads them on a
+    page, checking that showing them reads nothing more from the
+    database. Source of the change from text without links: the S1039
+    design, the bracket shows only on the pages."""
     with CaptureQueriesContext(connection) as queries:
-        texts = sorted(str(credit.creator.display_credit(credit, url=False))
+        texts = sorted(_visible(credit.creator.display_credit(credit))
                        for credit in story.credits.all())
     assert len(queries) == 0
     return texts
@@ -939,26 +1003,32 @@ def test_the_issue_export_gives_the_credits_as_stored(client, url_name):
     assert sequence_line[PENCILS] == '%s (credited)' % NATIVE
 
 
-def test_the_search_index_text_keeps_the_latin_name():
-    """The credit text of the search index keeps "native [Latin]", so a
-    search for the Latin name finds the sequence."""
+def test_the_search_index_text_is_as_on_beta():
+    """
+    The credit text of the search index is as on beta, with no bracket:
+    the index is one for all visitors. Source: the S1039 design (first
+    architect): the texts without links stay as on beta.
+    """
     official = _creator(names=[(LATIN, _latin(), None, False)])
     story = _story()
     _credit(official, story=story)
 
     texts = StoryIndex()._prepare_credit(story, 'pencils')
 
-    assert texts == ['%s [%s]' % (NATIVE, LATIN)]
+    assert texts == [NATIVE]
 
 
-def test_the_search_index_document_keeps_the_latin_name():
-    """The credit text of the search index document of a sequence (the
-    story_text.txt template) keeps "native [Latin]", as the credit fields
-    do: a search for the Latin name finds the sequence."""
+def test_the_search_index_document_is_as_on_beta():
+    """
+    The credit text of the search index document of a sequence (the
+    story_text.txt template) is as on beta, with no bracket, as the
+    credit fields. Source: the S1039 design (first architect): the texts
+    without links stay as on beta.
+    """
     official = _creator(names=[(LATIN, _latin(), None, False)])
     story = _story()
     _credit(official, story=story)
 
     text = search_creator_credit(story, 'pencils')
 
-    assert text == '%s [%s]' % (NATIVE, LATIN)
+    assert text == NATIVE
