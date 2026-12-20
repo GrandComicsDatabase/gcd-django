@@ -221,7 +221,7 @@ def test_rows_show_what_they_showed(client, catalog, name, kwargs):
         assert ('(A-%s)' % base.number in row) == (issue == base)
         assert ('Cover credits:' in row) == (cover_issue == base)
         assert row.count('Some Writer') == (2 if cover_issue == base else 1)
-        assert row.count('(<a href="%s">Other Alias</a>)'
+        assert row.count('<a href="%s">Other Alias [Other Artist]</a>'
                          % catalog['alias'].get_absolute_url()) == \
             row.count('Some Writer')
         assert row.count('(signed as <a href="%s">Other Signature</a>)'
