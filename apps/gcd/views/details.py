@@ -2403,6 +2403,12 @@ def show_series(request, series, preview=False):
                 variants.append(scan_issue)
                 if not is_cover and scan_issue.variant_cover_status == 1:
                     shared_cover_variants.append(scan_issue)
+        # A base in the series is one of the issues already read; one
+        # query reads the bases in other series.
+        by_id = {row.id: row for row in issues}
+        for row in variants:
+            if row.variant_of_id in by_id:
+                row.variant_of = by_id[row.variant_of_id]
         prefetch_related_objects(variants, 'variant_of')
         # A coverless variant with the cover of its base takes the color
         # of the first active cover of the base (Issue.active_covers()).
@@ -2414,9 +2420,8 @@ def show_series(request, series, preview=False):
 
         # The shared issues, and the deleted issues whose active covers
         # Cover Status shows.
-        shared = {row.id for row in issues}
         issue_rows = issues + [row for row in scan_issues
-                               if row.id not in shared]
+                               if row.id not in by_id]
         publisher_codes = PublisherCodeNumber.objects.filter(
             number_type_id=1, deleted=False,
         ).only('issue_id', 'number')

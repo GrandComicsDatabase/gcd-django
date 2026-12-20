@@ -283,6 +283,33 @@ def test_series_page_reads_each_issue_once(client):
     assert Counter(built) == Counter(issue.id for issue in issues)
 
 
+@pytest.mark.django_db
+def test_series_page_reads_the_bases_of_variants_once(client):
+    """
+    The base of a variant in the same series is one of the issues read.
+
+    Cover Status reads the base of each variant with no cover of its
+    own; a base in another series is read once, as the page shows it
+    nowhere else.
+    """
+    series, other = _comics_series(3), _comics_series(1)
+    outside_base = other.active_issues().get()
+    bases = list(series.active_issues().order_by('sort_code'))
+    Cover.objects.create(issue=bases[0])
+    Issue.objects.bulk_create(
+      Issue(series=series, number=base.number, sort_code=10 + index,
+            variant_of=base, variant_name='Some Variant',
+            variant_cover_status=status)
+      for index, (base, status) in enumerate(
+        ((bases[0], 1), (bases[1], 3), (outside_base, 1))))
+
+    response, built = _issues_built(client, series)
+
+    assert response.status_code == 200
+    assert Counter(built) == Counter(
+      [row.id for row in series.active_issues()] + [outside_base.id])
+
+
 def _add_series_rows(series):
     """
     Give the issues of the series what each grid reads about an issue.
