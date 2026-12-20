@@ -62,7 +62,7 @@ ACTIVE_ISSUE_CREDIT_PREFETCH = Prefetch(
 )
 ACTIVE_COVER_PREFETCH = Prefetch(
     'cover_set',
-    queryset=Cover.objects.filter(deleted=False).order_by('id'),
+    queryset=Cover.objects.filter(deleted=False).order_by('position', 'id'),
     to_attr='active_cover_list',
 )
 ACTIVE_PUBLISHER_CODE_NUMBER_PREFETCH = Prefetch(
@@ -77,7 +77,7 @@ ACTIVE_PUBLISHER_CODE_NUMBER_PREFETCH = Prefetch(
 )
 ACTIVE_VARIANT_COVER_PREFETCH = Prefetch(
     'variant_of__cover_set',
-    queryset=Cover.objects.filter(deleted=False).order_by('id'),
+    queryset=Cover.objects.filter(deleted=False).order_by('position', 'id'),
     to_attr='active_cover_list',
 )
 ACTIVE_STORY_CREDIT_PREFETCH = Prefetch(

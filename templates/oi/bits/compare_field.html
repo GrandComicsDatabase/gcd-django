@@ -36,6 +36,8 @@
           {% else %}
     <td class="pe-1"> {{ prev_rev|field_value:field }} </td>
           {% endif %}
+        {% elif table_prev_rev %}
+    <td class="pe-1"></td>
         {% endif %}
         {% if not revision.deleted %}
           {% if field|is_markdown_field %}
