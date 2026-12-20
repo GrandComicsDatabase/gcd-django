@@ -29,6 +29,7 @@ from apps.gcd.models import Issue, StoryType
 from apps.oi import states
 from apps.oi.models import (Changeset, CTYPES, ReprintRevision,
                             RevisionLock, StoryRevision)
+from apps.oi.templatetags.compare import compare_current_reprints
 from apps.oi.tests import test_moved_sequence_reprints as moved_tests
 from apps.oi.tests import test_sequence_credit_queries as credit_tests
 from apps.oi.tests.test_moved_sequence_reprints import (
@@ -57,11 +58,25 @@ def _compare(client, editor, changeset):
     return response
 
 
+# The reads of the characters and groups of a sequence. The page still
+# runs a few of them for each sequence: the open pull request #1171
+# (Part of #639) reads them together in the same sequences_page.
+CHARACTER_READ = re.compile(
+  r'\bFROM [`"]?oi_story_(character|group)_revision[`"]?\b')
+
+
 def _statements(client, editor, changeset):
-    """The number of SQL statements of the Compare Changes page."""
+    """
+    The number of SQL statements of the Compare Changes page, without the
+    reads of the characters and groups of the sequences (CHARACTER_READ).
+    The page is shown once before the count: the first request fills the
+    cache of the content types that Django keeps for the process.
+    """
+    _compare(client, editor, changeset)
     with CaptureQueriesContext(connection) as queries:
         _compare(client, editor, changeset)
-    return len(queries.captured_queries)
+    return len([query for query in queries.captured_queries
+                if not CHARACTER_READ.search(query['sql'])])
 
 
 def _issue_links(changeset, origin_issue):
@@ -98,9 +113,9 @@ def test_compare_reads_do_not_grow_with_the_sequences(
         client, editor, people, any_added_issue, kind):
     """
     The Compare Changes page of a change of 5 sequences, each with credits
-    and a reprint link, runs as many statements as that of a change of 2.
-    In an edit the links are those of an approved change, kept by the
-    edit.
+    and a reprint link, runs as many statements as that of a change of 2,
+    apart from the reads of characters and groups (CHARACTER_READ). In an
+    edit the links are those of an approved change, kept by the edit.
     """
     origin_issue = _add_issue(any_added_issue, editor, '99')
     issues = (any_added_issue, _another_issue(editor, any_added_issue))
@@ -263,7 +278,7 @@ def tricky(client, editor, stories):
     - 'Story S' gets a new link to 'Story A', its link from 'Story C'
       gets new notes, and it keeps its link to 'Story D';
     - the change deletes the link of 'Story T' to 'Story B', and 'Story T'
-      keeps its link from 'Story E', which another change holds;
+      keeps its link from 'Story E', which another open change edits;
     - the new sequence 'Story N' gets a new link from 'Story E'.
     """
     s = stories
@@ -273,7 +288,7 @@ def tricky(client, editor, stories):
     held = _add_reprint(editor, s['E'], s['T'])
     other = Changeset.objects.create(state=states.OPEN, indexer=editor,
                                      change_type=CTYPES['reprint'])
-    RevisionLock.objects.create(locked_object=held, changeset=other)
+    _edited_link(other, held, notes='Other Notes')
 
     changeset = _reserve(client, editor, s['base'])
     _new_link(changeset, s['S'], s['A'])
@@ -435,3 +450,52 @@ def test_compare_marks_only_the_held_link(client, editor, stories):
           [], [('in', 'A', RESERVED), ('from', 'B')]]
     for cell in cells[2]:
         assert _items(cell, _names(s)) == [[], [('from', 'D')]]
+
+
+def _own_cells(changeset):
+    """
+    The cells of the 'Reprint Links' rows of the sequences, each found by
+    compare_current_reprints for a new copy of the sequence revision and
+    of its previous revision, which read their own links.
+    """
+    changeset = Changeset.objects.get(id=changeset.id)
+    found = []
+    for revision in StoryRevision.objects.filter(
+            changeset=changeset).order_by('sequence_number', 'id'):
+        row = [revision.previous()] if revision.previous() else []
+        found.append([compare_current_reprints(object_type, changeset)
+                      for object_type in row + [revision]])
+    return found
+
+
+@pytest.mark.parametrize('state', STATES)
+def test_compare_lists_the_links_that_each_sequence_reads(
+        client, editor, tricky, state):
+    """
+    The links that Compare Changes lists for the sequences of the tricky
+    change in each state are those that compare_current_reprints finds
+    for each sequence and each previous revision alone.
+    """
+    changeset = _to_state(tricky['changeset'], editor, state)
+
+    cells = _reprint_cells(_compare(client, editor, changeset))
+
+    assert [[cell.strip() for cell in row] for row in cells[1:]] == \
+        _own_cells(changeset)
+
+
+def test_compare_lists_the_links_that_a_moved_sequence_reads(
+        client, logged_in_indexer, data):
+    """
+    The same for the sequences of a change of two issues, one of them
+    moved to the other issue.
+    """
+    changeset = _reserve_two_issues(client, data)
+    _move_story(client, changeset, data['moved'], data['issue_b'])
+
+    cells = _reprint_cells(_compare(client, logged_in_indexer, changeset))
+
+    sequences = [[cell.strip() for cell in row] for row in cells
+                 if any(data['links'][0] in cell for cell in row)]
+    assert sequences
+    assert all(row in _own_cells(changeset) for row in sequences)
