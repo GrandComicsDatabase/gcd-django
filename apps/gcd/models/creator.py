@@ -439,6 +439,18 @@ class Creator(GcdData):
     data_source = models.ManyToManyField(DataSource)
 
     def _portrait(self):
+        """
+        The portrait of the creator, or None.
+
+        The grid of the creator lists (CreatorPortraitTable) reads the
+        portraits of all the creators of the page in one query into
+        prefetched_portraits; there is at most one, as the upload and the
+        approval refuse a second portrait. Elsewhere it is read here.
+        """
+        if hasattr(self, 'prefetched_portraits'):
+            if self.prefetched_portraits:
+                return self.prefetched_portraits[0]
+            return None
         content_type = ContentType.objects.get_for_model(self)
         img = Image.objects.filter(object_id=self.id, deleted=False,
                                    content_type=content_type, type_id=4)
@@ -684,8 +696,14 @@ class Creator(GcdData):
                 kwargs={'creator_id': self.id})
 
     def get_portrait_url(self):
-        if self.portrait:
-            return self.portrait.cropped_face_url
+        """
+        The address of the face of the portrait, or of the default avatar
+        when the creator has no portrait; used by the birthday creators of
+        the front page and the grid of the creator lists.
+        """
+        portrait = self.portrait
+        if portrait:
+            return portrait.cropped_face_url
         else:
             from django.templatetags.static import static
             return f"{static('img/avatar.png')}"
@@ -1265,13 +1283,31 @@ class CreatorSearchTable(CreatorBaseTable):
 class CreatorTable(CreatorBaseTable):
     role = tables.Column(accessor='script', orderable=False)
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, data, *args, **kwargs):
+        """
+        Set up the table of the creators of an object on the queryset
+        data: the creator lists of a publisher, series, story arc,
+        feature, character or group, and the co-creators of a creator.
+
+        Each row shows the birth year and the birth country of its
+        creator, so these are read for the rows of the page in one query
+        each, and not with one query per row (related_lookups).
+        """
         self.resolve_name = kwargs.pop('resolve_name', None)
         obj = kwargs.pop('object', None)
         if self.resolve_name and obj:
             setattr(self, self.resolve_name, obj)
         self.universe_id = kwargs.pop('universe_id', None)
-        super().__init__(*args, **kwargs)
+        super().__init__(data.prefetch_related(*self.related_lookups()),
+                         *args, **kwargs)
+
+    def related_lookups(self):
+        """
+        The related objects that the rows show. A prefetch, not a join:
+        the list query groups every credit of the object, a join there is
+        paid for each credit, a prefetch once for the rows of the page.
+        """
+        return ('birth_date', 'birth_country')
 
     def render_issue_count(self, record):
         if (self.resolve_name in ('character', 'group') and
@@ -1311,6 +1347,19 @@ class CreatorPortraitTable(CreatorTable):
         fields = ('creator', 'first_credit', 'issue_count', 'role')
         row_attrs = {'class': 'w-[154px] shadow-md p-[2px]'}
 
+    def related_lookups(self):
+        """
+        The grid also shows the portrait of each creator: the portraits of
+        the creators of the page, in one query, with their image type,
+        which the face of a portrait reads to name its file
+        (CreatorCropToFace).
+        """
+        portraits = Image.objects.filter(deleted=False, type_id=4)\
+                                 .select_related('type')
+        return super().related_lookups() + (
+          Prefetch('sample_scan', queryset=portraits,
+                   to_attr='prefetched_portraits'),)
+
     def render_creator(self, record):
         from apps.gcd.templatetags.display import absolute_url
         from apps.gcd.templatetags.credits import show_country_info
@@ -1337,6 +1386,12 @@ class CreatorNameTable(CreatorTable):
         super().__init__(*args, **kwargs)
         if not self.resolve_name:
             self.resolve_name = 'creator_name'
+
+    def related_lookups(self):
+        """
+        Each row of the used names shows its creator with the birth year.
+        """
+        return ('creator__birth_date',)
 
     def order_creator(self, query_set, is_descending):
         direction = '-' if is_descending else ''
