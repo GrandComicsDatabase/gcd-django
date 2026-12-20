@@ -233,8 +233,9 @@ def configure_table(request, table, page):
 def generic_sortable_list(request, items, table, template, context,
                           per_page=100, *, known_count=None):
     if known_count is None and getattr(table, 'read_page_rows', None):
-        # the issue lists of _table_issues_list_or_grid: DISTINCT over the
-        # ids alone, not over all the columns of the issues
+        # the issue lists of _table_issues_list_or_grid without the count
+        # of IssueFilter: DISTINCT over the ids alone, not over all the
+        # columns of the issues
         known_count = items.values('pk').count()
     paginator = ResponsePaginator(items, per_page=per_page, vars=context,
                                   known_count=known_count)
@@ -920,7 +921,8 @@ def checklist_by_id(request, creator_id, series_id=None, character_id=None,
         context['result_disclaimer'] = MIGRATE_DISCLAIMER
     template = 'gcd/search/tw_list_sortable.html'
     table = _table_issues_list_or_grid(request, issues, context)
-    return generic_sortable_list(request, issues, table, template, context)
+    return generic_sortable_list(request, issues, table, template, context,
+                                 known_count=filter.issue_count)
 
 
 def _prefetch_issue_rows(issues, covers=False):
@@ -981,7 +983,8 @@ def _table_issues_list_or_grid(request, issues, context, publisher=True):
     reads the rows of its page by these ids (read_page_rows), with what
     the rows show (_prefetch_issue_rows), so a page runs the same
     queries for any number of rows; the callers keep the plain issues
-    for the count and the downloads of generic_sortable_list.
+    for the downloads of generic_sortable_list, and for its count when
+    they do not pass the issue_count of filter_issues as known_count.
     """
     context['list_grid'] = True
 
@@ -1223,7 +1226,9 @@ def checklist_by_name(request, creator, country=None, language=None,
     else:
         context['filter_form'] = filter.form
 
-    return generic_sortable_list(request, issues, table, template, context)
+    known_count = filter.issue_count if filter else None
+    return generic_sortable_list(request, issues, table, template, context,
+                                 known_count=known_count)
 
 
 def creator_name_issues(request, creator_name_id, character_id=None,
@@ -4442,7 +4447,8 @@ def feature_issues(request, feature_id, to_be_migrated=False):
     }
     template = 'gcd/search/tw_list_sortable.html'
     table = _table_issues_list_or_grid(request, issues, context)
-    return generic_sortable_list(request, issues, table, template, context)
+    return generic_sortable_list(request, issues, table, template, context,
+                                 known_count=filter.issue_count)
 
 
 def feature_name_issues(request, feature_name_id, universe_id=None):
@@ -4703,7 +4709,8 @@ def feature_logo_issues(request, feature_logo_id):
     }
     template = 'gcd/search/tw_list_sortable.html'
     table = _table_issues_list_or_grid(request, issues, context)
-    return generic_sortable_list(request, issues, table, template, context)
+    return generic_sortable_list(request, issues, table, template, context,
+                                 known_count=filter.issue_count)
 
 
 def feature_logo_feature_issues(request, feature_logo_id, feature_id):
@@ -4736,7 +4743,8 @@ def feature_logo_feature_issues(request, feature_logo_id, feature_id):
     }
     template = 'gcd/search/tw_list_sortable.html'
     table = _table_issues_list_or_grid(request, issues, context)
-    return generic_sortable_list(request, issues, table, template, context)
+    return generic_sortable_list(request, issues, table, template, context,
+                                 known_count=filter.issue_count)
 
 
 def feature_relation(request, feature_relation_id):
@@ -5159,7 +5167,8 @@ def character_issues(request, character_id, layer=None, universe_id=None,
     }
     template = 'gcd/search/tw_list_sortable.html'
     table = _table_issues_list_or_grid(request, issues, context)
-    return generic_sortable_list(request, issues, table, template, context)
+    return generic_sortable_list(request, issues, table, template, context,
+                                 known_count=filter.issue_count)
 
 
 def character_origin_universe(request, character_id, universe_id):
@@ -5270,7 +5279,8 @@ def character_issues_character(request, character_id, character_with_id,
     }
     template = 'gcd/search/tw_list_sortable.html'
     table = _table_issues_list_or_grid(request, issues, context)
-    return generic_sortable_list(request, issues, table, template, context)
+    return generic_sortable_list(request, issues, table, template, context,
+                                 known_count=filter.issue_count)
 
 
 def character_issues_group(request, character_id, group_id,
@@ -5313,7 +5323,8 @@ def character_issues_group(request, character_id, group_id,
     }
     template = 'gcd/search/tw_list_sortable.html'
     table = _table_issues_list_or_grid(request, issues, context)
-    return generic_sortable_list(request, issues, table, template, context)
+    return generic_sortable_list(request, issues, table, template, context,
+                                 known_count=filter.issue_count)
 
 
 def character_issues_feature(request, character_id, feature_id,
@@ -5356,7 +5367,8 @@ def character_issues_feature(request, character_id, feature_id,
     }
     template = 'gcd/search/tw_list_sortable.html'
     table = _table_issues_list_or_grid(request, issues, context)
-    return generic_sortable_list(request, issues, table, template, context)
+    return generic_sortable_list(request, issues, table, template, context,
+                                 known_count=filter.issue_count)
 
 
 def character_issues_story_arc(request, character_id, story_arc_id):
@@ -5401,7 +5413,8 @@ def character_issues_story_arc(request, character_id, story_arc_id):
     }
     template = 'gcd/search/tw_list_sortable.html'
     table = _table_issues_list_or_grid(request, issues, context)
-    return generic_sortable_list(request, issues, table, template, context)
+    return generic_sortable_list(request, issues, table, template, context,
+                                 known_count=filter.issue_count)
 
 
 def character_issues_series(request, character_id, series_id,
@@ -5973,7 +5986,8 @@ def group_issues(request, group_id, universe_id=None, story_universe_id=None):
     }
     template = 'gcd/search/tw_list_sortable.html'
     table = _table_issues_list_or_grid(request, issues, context)
-    return generic_sortable_list(request, issues, table, template, context)
+    return generic_sortable_list(request, issues, table, template, context,
+                                 known_count=filter.issue_count)
 
 
 def group_name_issues(request, group_name_id, universe_id=None):
@@ -6088,7 +6102,8 @@ def group_issues_feature(request, group_id, feature_id, universe_id=None):
     }
     template = 'gcd/search/tw_list_sortable.html'
     table = _table_issues_list_or_grid(request, issues, context)
-    return generic_sortable_list(request, issues, table, template, context)
+    return generic_sortable_list(request, issues, table, template, context,
+                                 known_count=filter.issue_count)
 
 
 def group_issues_series(request, group_id, series_id, universe_id=None):

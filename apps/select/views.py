@@ -7,8 +7,9 @@ from django.contrib.auth.decorators import login_required, \
                                            permission_required
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.contrib.contenttypes.models import ContentType
-from django.db.models import BooleanField, Exists, ExpressionWrapper, \
-                             OuterRef, Q, Value, IntegerField, F
+from django.db.models import BooleanField, Count, Exists, \
+                             ExpressionWrapper, OuterRef, Q, Value, \
+                             IntegerField, F
 from django.db.models.functions import Replace
 import django.urls as urlresolvers
 from django.http import HttpResponse, HttpResponseBadRequest, \
@@ -1562,9 +1563,7 @@ class CommonFilter(FilterSet):
             needed_values.append(language)
         if publisher:
             needed_values.append(publisher)
-        # the choices are collected in a set, so the query needs no sort:
-        # with one, its DISTINCT also carries the columns of the sort
-        data = set(self.qs.order_by().values_list(*needed_values))
+        data = self.read_choice_values(needed_values)
         countries = []
         languages = []
         publishers = []
@@ -1587,6 +1586,20 @@ class CommonFilter(FilterSet):
         if publishers:
             qs = Publisher.objects.filter(id__in=publishers)
             self.form['publisher'].field.queryset = qs
+
+    def read_choice_values(self, needed_values):
+        """
+        Return the set of the distinct values of needed_values (the
+        country, language and publisher fields, as tuples) in the
+        filtered objects.
+
+        Used by __init__ for the Country, Language and Publisher choices
+        of every filter of this class; a subclass may read more in the
+        same query. The values are collected in a set, so the query needs
+        no sort: with one, its DISTINCT also carries the columns of the
+        sort.
+        """
+        return set(self.qs.order_by().values_list(*needed_values))
 
 
 class FilterForLanguage(CommonFilter):
@@ -1658,6 +1671,31 @@ class IssueFilter(CommonFilter):
             self.form.fields.pop('story_type')
         if not language_filter:
             self.form.fields.pop('language')
+
+    def read_choice_values(self, needed_values):
+        """
+        Return the set of the distinct values of needed_values, as
+        CommonFilter does, and keep in issue_count the number of the
+        distinct issues of the filtered list.
+
+        filter_issues builds this filter; its callers that give the
+        issues to _table_issues_list_or_grid pass issue_count to
+        generic_sortable_list as known_count. Each issue has one series,
+        so it is in one group of country, language and publisher: the
+        sum of the counts of the groups is the number of the issues of
+        the list. It is read in the same pass as the choices, so the page
+        runs no separate count over the whole list. The count is
+        distinct because the lists join the sequences: an issue can be
+        in several rows of the join.
+        """
+        rows = self.qs.order_by().values(*needed_values)\
+                      .annotate(issue_count=Count('pk', distinct=True))
+        data = set()
+        self.issue_count = 0
+        for row in rows:
+            data.add(tuple(row[value] for value in needed_values))
+            self.issue_count += row['issue_count']
+        return data
 
     def filter_story_type(self, queryset, name, value):
         """

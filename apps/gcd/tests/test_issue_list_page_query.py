@@ -2,7 +2,8 @@
 """
 The queries of an issue list read only what the page needs: one join
 of the stories, the sorted ids of the page before its rows, a count of
-the ids and the choices of the filter without a sort. The lists still
+the ids on a list without the filter and the choices of the filter
+without a sort. The lists still
 show the same issues in the same order: under every sort, as list and
 as grid, with a page past the end, a smaller page, a story type chosen
 in the filter and in the download of the table; a feature list still
@@ -204,12 +205,17 @@ def test_issue_list_sorts_ids_and_reads_rows_by_id(client, catalog,
 
 
 @pytest.mark.parametrize('display', DISPLAYS)
-def test_issue_list_counts_only_ids(client, catalog, display):
+def test_issue_list_counts_only_ids(client, counted, display):
     """
-    The count of the issues of the list de-duplicates only the ids of
-    the issues, not all their columns.
+    An issue list without the filter, the checklist of a creator name
+    for a feature, counts its issues in a query that de-duplicates only
+    the ids of the issues, not all their columns.
     """
-    _, sqls = _page(client, _character_url(catalog), {'display': display})
+    content, sqls = _page(client, counted['urls']['creator_name_checklist'],
+                          {'display': display})
+
+    assert set(_shown_ids(content)) \
+        == {counted['issues'][label].id for label in _counted_left()}
 
     columns = [match for sql in sqls
                for match in COUNT_COLUMNS.findall(sql)]
@@ -222,7 +228,9 @@ def test_issue_list_counts_only_ids(client, catalog, display):
 def test_issue_list_filter_choices_are_not_sorted(client, catalog):
     """
     The query that reads the countries and publishers for the choices of
-    the filter has no sort: the choices are collected in a set.
+    the filter has no sort: the choices are collected in a set. Django
+    ends a grouped query on MySQL with ORDER BY NULL, which asks for no
+    sort.
     """
     _, sqls = _page(client, _character_url(catalog))
 
@@ -231,7 +239,7 @@ def test_issue_list_filter_choices_are_not_sorted(client, catalog):
                and '`gcd_series`.`publisher_id`' in sql]
     assert choices, sqls
     for sql in choices:
-        assert 'ORDER BY' not in sql, sql
+        assert not re.search(r'ORDER BY (?!NULL$)', sql), sql
 
 
 @pytest.mark.parametrize('display', DISPLAYS)
@@ -469,6 +477,8 @@ def counted(db):
           'feature_id': feature.id}),
         'creator_issues': reverse('creator_issues', kwargs={
           'creator_id': creator.id}),
+        'creator_name_checklist': reverse('creator_name_checklist', kwargs={
+          'creator_name_id': creator_name.id, 'feature_id': feature.id}),
     }
     return {'urls': urls, 'issues': issues, 'countries': countries,
             'publishers': publishers}
