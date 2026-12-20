@@ -1107,14 +1107,17 @@ class Story(GcdData):
         The appearances of characters in the sequence, without the deleted
         ones, with the names, universe, multiverse and role that the
         characters panel and texts show. The issue page sets them for all
-        its sequences at once (_load_public_story_characters).
+        its sequences at once (_load_public_story_characters). Ordered by
+        sort name, then by id, so that appearances with the same sort name
+        come in one order, the order of that loader.
         """
         if not hasattr(self, '_active_characters'):
             self._active_characters = self.appearing_characters\
                                       .exclude(deleted=True)\
                                       .select_related('character__character',
                                                       'universe__verse',
-                                                      'role')
+                                                      'role')\
+                                      .order_by('character__sort_name', 'id')
         return self._active_characters
 
     @property
@@ -1123,13 +1126,16 @@ class Story(GcdData):
         The appearances of groups in the sequence, without the deleted
         ones, with the group, its name, universe and multiverse that the
         characters panel and texts show. The issue page sets them for all
-        its sequences at once (_load_public_story_characters).
+        its sequences at once (_load_public_story_characters). Ordered by
+        sort name, then by id, so that appearances with the same sort name
+        come in one order, the order of that loader.
         """
         if not hasattr(self, '_active_groups'):
             self._active_groups = self.appearing_groups\
                                       .exclude(deleted=True)\
                                       .select_related('group_name__group',
-                                                      'universe__verse')
+                                                      'universe__verse')\
+                                      .order_by('group_name__sort_name', 'id')
         return self._active_groups
 
     _update_stats = True
