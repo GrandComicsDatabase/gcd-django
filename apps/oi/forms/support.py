@@ -76,35 +76,30 @@ OFFICIAL_NAME_MESSAGE = (
 
 class OfficialNameFormSetMixin:
     """
-    Ticks 'Is official name' on the first name row of a new record.
+    Sets 'Is official name' on the name of a record with one name.
 
     Used by the names formsets of characters, groups, creators and
-    features, whose clean() asks for exactly one official name. A new
-    record has no name rows yet, so its first row is the official name
-    unless the user ticks another one. Rows that exist, and rows added
-    with 'Add Another', keep their own value.
+    features, whose clean() asks for exactly one official name. When the
+    user saves only one name, that name is the official one, ticked or
+    not. With several names each row keeps the value the user gave it.
     """
 
-    def get_form_kwargs(self, index):
+    def clean(self):
         """
-        Return the keyword arguments of the form of row index.
+        Mark the only name that is saved as the official name.
 
-        The first row of a new record shows its box ticked. On the POST
-        the initial value of that box is the value sent, so the box alone
-        never makes the row changed: a first row with no name, ticked or
-        unticked, is left out, as an empty row is, and clean() counts the
-        official name among the other rows.
+        Runs before the clean() of the formset counts the official names.
+        Empty rows and rows marked for removal are not saved. The value
+        goes to the cleaned data, which process_extra_forms() of the
+        revision reads, and to the instance that the form saves.
         """
-        kwargs = super().get_form_kwargs(index)
-        if index == 0 and self.initial_form_count() == 0:
-            ticked = True
-            if self.is_bound:
-                box = self.form.base_fields['is_official_name'].widget
-                ticked = box.value_from_datadict(
-                  self.data, self.files,
-                  '%s-is_official_name' % self.add_prefix(index))
-            kwargs['initial'] = {'is_official_name': ticked}
-        return kwargs
+        super().clean()
+        saved = [form for form in self.forms
+                 if form.cleaned_data.get('name') and
+                 not form.cleaned_data.get('DELETE')]
+        if len(saved) == 1:
+            saved[0].cleaned_data['is_official_name'] = True
+            saved[0].instance.is_official_name = True
 
 
 DOC_URL = 'https://docs.comics.org/wiki/'
