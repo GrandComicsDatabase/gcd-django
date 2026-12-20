@@ -18,7 +18,8 @@ from django.test import RequestFactory
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
-from apps.gcd.models import (Creator, CreatorNameDetail, CreatorSignature,
+from apps.gcd.models import (Character, CharacterNameDetail, Creator,
+                             CreatorNameDetail, CreatorSignature,
                              CreditType, Feature, FeatureNameDetail,
                              FeatureType, GroupMembership,
                              GroupMembershipType, StoryType)
@@ -26,7 +27,8 @@ from apps.gcd.models.story import CREDIT_TYPES
 from apps.oi import states
 from apps.oi.models import (Changeset, CharacterOrderRevision,
                             CharacterThroughOrderRevision,
-                            StoryCreditRevision, StoryRevision)
+                            StoryCharacterRevision, StoryCreditRevision,
+                            StoryRevision)
 from apps.oi.tests.test_sequence_character_queries import (
   Cast, _add, _another_issue, _reserve)
 from apps.oi.views import (validate_changeset_revisions,
@@ -451,3 +453,91 @@ def test_civilian_after_alias_on_the_edit_page(client, editor, cast,
              if form.instance.id]
     assert names == ['First Member', 'Other Hero', 'Second Member',
                      'Some Hero', 'Some Person']
+
+
+@pytest.mark.django_db
+def test_deleted_credit_is_not_checked(client, editor, cast,
+                                       any_added_issue):
+    """
+    A credit that the indexer deleted is not checked: its credited name,
+    equal to the name of the creator, gives no message on the changed
+    sequence.
+    """
+    changeset = _approved(client, editor, any_added_issue, 2, cast)
+    _change_title(changeset, 0)
+    StoryCreditRevision.objects.create(
+      changeset=changeset, story_revision=_sequence(changeset, 0),
+      creator=cast.artist, credit_type_id=CREDIT_TYPES['pencils'],
+      is_credited=True, credited_as='Some Artist', deleted=True)
+
+    assert _check(changeset, editor) == []
+
+
+@pytest.mark.django_db
+def test_messages_follow_the_order_of_the_credits(client, editor, cast,
+                                                  any_added_issue):
+    """
+    Two wrong credits of one sequence give their messages in the order of
+    the credits on the edit page: the pencils before the inks.
+    """
+    changeset = _approved(client, editor, any_added_issue, 2, cast)
+    credits = _sequence(changeset, 0).story_credit_revisions
+    credits.filter(credit_type_id=CREDIT_TYPES['pencils']).update(
+      is_credited=True, credited_as='Some Artist')
+    credits.filter(credit_type_id=CREDIT_TYPES['inks']).update(
+      credit_name='credited')
+
+    assert _check(changeset, editor) == [
+      (0, ['Name entered as "credited as" is identical to the creator '
+           'name.',
+           '"Credit description" cannot be "credited". Please tick '
+           '"Is credited" instead.'])]
+
+
+def _character_forms(client, editor, changeset, number):
+    """The forms of the characters on the edit page of the sequence."""
+    client.force_login(editor)
+    response = client.get(reverse(
+      'edit_revision', kwargs={'model_name': 'story',
+                               'id': _sequence(changeset, number).id}))
+    assert response.status_code == 200
+    return response.context['characters_formset'].forms
+
+
+@pytest.mark.django_db
+def test_blank_character_form_is_last(client, editor, cast,
+                                      any_added_issue):
+    """
+    On the edit page of a sequence the blank form for a new character
+    comes after the forms of the saved characters.
+    """
+    changeset = _approved(client, editor, any_added_issue, 1, cast)
+    forms = _character_forms(client, editor, changeset, 0)
+
+    assert forms[-1].instance.id is None
+    assert all(form.instance.id for form in forms[:-1])
+
+
+@pytest.mark.django_db
+def test_civilian_right_after_hero(client, editor, cast, any_added_issue):
+    """
+    On the edit page of a sequence the civilian identity of the hero comes
+    right after the hero, also before a character whose name sorts after
+    both.
+    """
+    character = Character.objects.create(
+      name='Zzz Member', sort_name='Zzz Member', disambiguation='',
+      language=cast.hero.character.language, description='', notes='')
+    last = CharacterNameDetail.objects.create(
+      name='Zzz Member', sort_name='Zzz Member', character=character,
+      is_official_name=True)
+    changeset = _approved(client, editor, any_added_issue, 1, cast)
+    StoryCharacterRevision.objects.create(
+      changeset=changeset, story_revision=_sequence(changeset, 0),
+      character=last)
+    names = [form.instance.character.name
+             for form in _character_forms(client, editor, changeset, 0)
+             if form.instance.id]
+
+    assert names == ['First Member', 'Other Hero', 'Second Member',
+                     'Some Hero', 'Some Person', 'Zzz Member']
