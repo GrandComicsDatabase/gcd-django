@@ -28,7 +28,8 @@ these lists, those of another story type and that of a creator with a
 co-creator still show their issues; the list of a creator with a
 co-creator still reads the sequences only in its queries of the issues.
 An issue list offers the Country and Publisher choices only when it
-has issues.
+has issues, and the lists of a feature and of a character run no
+separate query that asks if they have an issue.
 """
 import re
 
@@ -1169,3 +1170,20 @@ def test_feature_and_creator_issue_lists_read_the_sequences_once(
         if 'FROM `gcd_issue`' in sql:
             assert '`gcd_story`' not in sql, sql
             assert not sql.startswith('SELECT DISTINCT'), sql
+
+
+@pytest.mark.parametrize('page', ['feature', 'character'])
+def test_issue_list_asks_no_separate_exists(client, listed, kin, page):
+    """
+    The issue list of a feature and of a character run no query that
+    only asks if the list has an issue: the count of the filter already
+    says it.
+    """
+    if page == 'feature':
+        content, sqls, _, expected = _listed_page(client, listed, 'feature')
+    else:
+        content, sqls, expected = _kin_page(client, kin, 'character')
+
+    assert set(_shown_ids(content)) == expected
+    for sql in sqls:
+        assert not re.match(r'SELECT (DISTINCT )?1 AS ', sql), sql
