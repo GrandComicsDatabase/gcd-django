@@ -231,7 +231,7 @@ def test_cover_status_queries_do_not_grow_with_deleted_issues(client,
     The active covers of deleted issues add no query per cover.
 
     Cover Status shows such a cover in its cell; its issue is not among
-    the active issues the page reads, so the page gives it its series.
+    the active issues the page reads, so one query reads all of them.
     """
     series, outside, issue = scan_catalog
     path = reverse('show_series', args=[series.pk])

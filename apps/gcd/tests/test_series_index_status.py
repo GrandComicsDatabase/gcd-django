@@ -470,3 +470,67 @@ def test_series_page_counts_the_issues_to_migrate_once(client):
       query['sql'] for query in queries).items() if times > 1]
     assert twice == []
 
+
+@pytest.mark.django_db
+def test_gallery_cover_shows_the_number_of_its_issue(client):
+    """
+    Beside the random cover of the gallery stand its issue and its date.
+
+    The cover is one of the active covers of the series, not the first
+    issue: the number links to the issue of that cover.
+    """
+    series = _comics_series(3)
+    first, second, third = series.active_issues().order_by('sort_code')
+    Issue.objects.filter(id=first.id).update(publication_date='May 2020')
+    Issue.objects.filter(id=second.id).update(publication_date='June 2020')
+    Cover.objects.create(issue=second)
+
+    page = _series_page(client, series).content.decode()
+
+    assert '<a href="%s">#2</a><br>\n    June 2020<br>' % (
+      second.get_absolute_url()) in page
+    assert 'May 2020' not in page
+
+
+@pytest.mark.django_db
+def test_series_brands_count_the_variants_of_the_series(client):
+    """
+    The Publisher's Brands list hides when no issue has a brand.
+
+    A series whose issues, variants included, all say that they have no
+    publisher's brand has nothing to list; a variant counts as an issue
+    of the series even when its base is in the same series.
+    """
+    series = _series(1)
+    base = series.active_issues().get()
+    Issue.objects.create(series=series, number='1', sort_code=2,
+                         variant_of=base, variant_name='Some Variant')
+    Issue.objects.filter(series=series).update(no_brand=True)
+
+    page = _series_page(client, series).content.decode()
+
+    assert "Publisher's Brands:" not in page
+    assert 'Indicia Publishers:' in page
+
+
+@pytest.mark.django_db
+def test_status_grids_escape_the_issue_titles(client):
+    """
+    The cells of the status grids show a title as text, never as HTML.
+
+    A title can hold "&" or "<": Index Status, Image Resources Status and
+    Cover Status show it escaped, in a cell linked to the issue.
+    """
+    series = _comics_series(1)
+    Series.objects.filter(id=series.id).update(has_issue_title=True)
+    issue = series.active_issues().get()
+    Issue.objects.filter(id=issue.id).update(title='Cats & <Dogs>')
+
+    page = _series_page(client, series).content.decode()
+
+    label = '1 - Cats &amp; &lt;Dogs&gt;</a>'
+    link = reverse('show_issue', kwargs={'issue_id': issue.id})
+    upload = reverse('upload_cover', kwargs={'issue_id': issue.id})
+    assert '<Dogs>' not in page
+    for href in (link, link + 'image/', upload):
+        assert 'href="%s">%s' % (href, label) in page
