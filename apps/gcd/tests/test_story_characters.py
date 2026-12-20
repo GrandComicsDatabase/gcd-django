@@ -578,3 +578,14 @@ def test_civilian_identities_keep_the_order_of_the_appearances():
     assert _identities((1, 10, 5), (9, 30, 5), (4, 20, 5),
                        relations=[(10, 20), (10, 30)]) == {
         1: ([9, 4], False), 9: ([], True), 4: ([], True)}
+
+
+def test_civilian_identity_that_appears_twice_is_shown_twice():
+    """
+    A civilian identity with two appearances in the universe of the hero:
+    both appearances are shown with the hero, in the order of the list,
+    as on beta, which keeps every appearance of the universe.
+    """
+    assert _identities((1, 10, 5), (7, 20, 5), (3, 20, 5),
+                       relations=[(10, 20)]) == {
+        1: ([7, 3], False), 7: ([], True), 3: ([], True)}
