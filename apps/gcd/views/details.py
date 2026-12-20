@@ -2619,11 +2619,13 @@ def _annotate_creator_list(creators):
     Annotate the creators of a creator list (publisher, series, story arc,
     feature, character, group) with the first credit, the issue count and
     the issue counts per credit type, which the columns of the creator
-    tables show and sort by. Order them by name and id only for the
-    paginator of the view, which warns on an unordered list; the rows
-    shown follow the sort columns of the table.
+    tables show and sort by. Leave out the biography and the notes: long
+    texts that no list shows, which the database would carry through the
+    grouping of every credit of the object. Order them by name and id only
+    for the paginator of the view, which warns on an unordered list; the
+    rows shown follow the sort columns of the table.
     """
-    creators = creators.annotate(
+    creators = creators.defer('bio', 'notes').annotate(
       first_credit=Min(Case(When(
         creator_names__storycredit__story__issue__key_date='',
         then=Value('9999-99-99'),),
@@ -2698,8 +2700,9 @@ def publisher_creators(request, publisher_id, creator_names=False):
           storycredit__story__issue__series__publisher=publisher,
           storycredit__story__type__id__in=CORE_TYPES,
           storycredit__deleted=False,
-          storycredit__credit_type__id__lt=6).distinct()\
-                                             .select_related('creator')
+          storycredit__credit_type__id__lt=6)
+        creators = creators.select_related('creator')\
+                           .defer('creator__bio', 'creator__notes')
         creators = _annotate_creator_name_detail_list(creators)
     else:
         creators = Creator.objects.all()
@@ -2707,7 +2710,7 @@ def publisher_creators(request, publisher_id, creator_names=False):
           creator_names__storycredit__story__issue__series__publisher=publisher,  # noqa: E501
           creator_names__storycredit__story__type__id__in=CORE_TYPES,
           creator_names__storycredit__deleted=False,
-          creator_names__storycredit__credit_type__id__lt=6).distinct()
+          creator_names__storycredit__credit_type__id__lt=6)
         creators = _annotate_creator_list(creators)
 
     context = {
@@ -2739,7 +2742,8 @@ def series_creators(request, series_id, creator_names=False):
                                    storycredit__story__type__id__in=CORE_TYPES,
                                    storycredit__deleted=False,
                                    storycredit__credit_type__id__lt=6)\
-                           .distinct().select_related('creator')
+                           .select_related('creator')\
+                           .defer('creator__bio', 'creator__notes')
         creators = _annotate_creator_name_detail_list(creators)
     else:
         creators = Creator.objects.all()
@@ -2747,7 +2751,7 @@ def series_creators(request, series_id, creator_names=False):
           creator_names__storycredit__story__issue__series=series,
           creator_names__storycredit__story__type__id__in=CORE_TYPES,
           creator_names__storycredit__deleted=False,
-          creator_names__storycredit__credit_type__id__lt=6).distinct()
+          creator_names__storycredit__credit_type__id__lt=6)
         creators = _annotate_creator_list(creators)
     context = {
         'result_disclaimer': ISSUE_CHECKLIST_DISCLAIMER + MIGRATE_DISCLAIMER,
@@ -4231,7 +4235,7 @@ def story_arc_creators(request, story_arc_id):
       creator_names__storycredit__story__story_arc=story_arc,
       creator_names__storycredit__story__type__id__in=CORE_TYPES,
       creator_names__storycredit__deleted=False,
-      creator_names__storycredit__credit_type__id__lt=6).distinct()
+      creator_names__storycredit__credit_type__id__lt=6)
     creators = _annotate_creator_list(creators)
 
     context = {
@@ -4500,14 +4504,16 @@ def feature_creators(request, feature_id, creator_names=False):
               storycredit__story__type__id__in=CORE_TYPES,
               storycredit__deleted=False,
               storycredit__credit_type__id__lt=6)\
-              .distinct().select_related('creator')
+              .select_related('creator')\
+              .defer('creator__bio', 'creator__notes')
             result_disclaimer = ISSUE_CHECKLIST_DISCLAIMER + MIGRATE_DISCLAIMER
         else:
             creators = creators.filter(
               storycredit__story__feature_name__feature=feature,
               storycredit__deleted=False,
               storycredit__credit_type__id__lt=6)\
-              .distinct().select_related('creator')
+              .select_related('creator')\
+              .defer('creator__bio', 'creator__notes')
             result_disclaimer = MIGRATE_DISCLAIMER
         creators = _annotate_creator_name_detail_list(creators)
     else:
@@ -4517,13 +4523,13 @@ def feature_creators(request, feature_id, creator_names=False):
               creator_names__storycredit__story__feature_name__feature=feature,
               creator_names__storycredit__story__type__id__in=CORE_TYPES,
               creator_names__storycredit__deleted=False,
-              creator_names__storycredit__credit_type__id__lt=6).distinct()
+              creator_names__storycredit__credit_type__id__lt=6)
             result_disclaimer = ISSUE_CHECKLIST_DISCLAIMER + MIGRATE_DISCLAIMER
         else:
             creators = creators.filter(
               creator_names__storycredit__story__feature_name__feature=feature,
               creator_names__storycredit__deleted=False,
-              creator_names__storycredit__credit_type__id__lt=6).distinct()
+              creator_names__storycredit__credit_type__id__lt=6)
             result_disclaimer = MIGRATE_DISCLAIMER
         creators = _annotate_creator_list(creators)
 
