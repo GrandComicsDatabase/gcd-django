@@ -84,11 +84,23 @@ def _check_death_not_before_birth(data):
             return
 
 
+SCRIPT_OFFICIAL_NAME_HELP_TEXT = \
+  "Shown in brackets to visitors who read this script, when the official " \
+  "name is in another script. At most one name per script. A creator's " \
+  "only name in a script counts as marked."
+SAME_SCRIPT_MESSAGE = \
+  "'Official Name for Script' cannot be marked on a name in the script " \
+  "of the official name."
+ONE_PER_SCRIPT_MESSAGE = \
+  "Only one name per script can be marked with 'Official Name for Script'."
+
+
 class CreatorNameDetailRevisionForm(forms.ModelForm):
     class Meta:
         model = CreatorNameDetailRevision
         fields = ['name', 'sort_name', 'is_official_name', 'given_name',
-                  'family_name', 'type', 'in_script']
+                  'family_name', 'type', 'in_script',
+                  'is_script_official_name']
 
     def __init__(self, *args, **kwargs):
         super(CreatorNameDetailRevisionForm, self).__init__(*args, **kwargs)
@@ -100,6 +112,8 @@ class CreatorNameDetailRevisionForm(forms.ModelForm):
                                                                         9])
         self.fields['sort_name'].help_text = "In the Western culture usually "\
                                              " 'family name, given name'."
+        self.fields['is_script_official_name'].help_text = \
+          SCRIPT_OFFICIAL_NAME_HELP_TEXT
         if self.instance.creator_name_detail:
             if self.instance.creator_name_detail.type and \
                self.instance.creator_name_detail.type.id in [1, 3, 4, 6, 9]:
@@ -175,6 +189,50 @@ class CustomInlineFormSet(OfficialNameFormSetMixin, forms.BaseInlineFormSet):
                 names.append(remove_diacritics(cd['name']))
         if gcd_official_count != 1:
             raise forms.ValidationError(OFFICIAL_NAME_MESSAGE)
+        self._clean_script_official_names()
+
+    def _clean_script_official_names(self):
+        """
+        Check the boxes 'Official Name for Script' of the names kept, and
+        mark the only added name of a script.
+
+        The official name is the official name of its own script, so no
+        name in that script is marked; in each other script at most one
+        name is. A script other than that of the official name with one
+        name kept, added in this change and not marked, gets it marked:
+        the only name of a script counts as its official name. An existing
+        name is never marked without its box, and with several names in
+        one script none is chosen.
+        """
+        kept = [form for form in self.forms
+                if form.cleaned_data.get('name') and
+                form.cleaned_data.get('in_script') and
+                not form.cleaned_data.get('DELETE')]
+        official_scripts = [form.cleaned_data['in_script'] for form in kept
+                            if form.cleaned_data.get('is_official_name')]
+        if len(official_scripts) != 1:
+            # a row with errors of its own, which the page shows
+            return
+        official_script = official_scripts[0]
+        by_script = {}
+        for form in kept:
+            by_script.setdefault(form.cleaned_data['in_script'],
+                                 []).append(form)
+        for script, forms_of_script in by_script.items():
+            marked = [form for form in forms_of_script
+                      if form.cleaned_data.get('is_script_official_name')]
+            if marked and script == official_script:
+                raise forms.ValidationError(SAME_SCRIPT_MESSAGE)
+            if len(marked) > 1:
+                raise forms.ValidationError(ONE_PER_SCRIPT_MESSAGE)
+        for script, forms_of_script in by_script.items():
+            if script == official_script or len(forms_of_script) != 1:
+                continue
+            [form] = forms_of_script
+            if form.instance.creator_name_detail_id is None and \
+               not form.cleaned_data.get('is_script_official_name'):
+                form.cleaned_data['is_script_official_name'] = True
+                form.instance.is_script_official_name = True
 
 
 CreatorRevisionFormSet = inlineformset_factory(

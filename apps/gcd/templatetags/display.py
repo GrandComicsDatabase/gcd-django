@@ -494,6 +494,8 @@ def field_name(field):
         return 'Unofficial Title?'
     elif field == 'cr_creator_names':
         return 'Creator Names'
+    elif field == 'is_script_official_name':
+        return 'Official Name for Script'
     else:
         return title(field.replace('_', ' '))
 

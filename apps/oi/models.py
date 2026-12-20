@@ -10470,6 +10470,8 @@ class CreatorNameDetailRevision(Revision):
                              null=True, blank=True)
     in_script = models.ForeignKey(Script, on_delete=models.CASCADE,
                                   default=Script.LATIN_PK)
+    is_script_official_name = models.BooleanField(
+      default=False, verbose_name='Official Name for Script')
 
     source_name = 'creator_name_detail'
     source_class = CreatorNameDetail
@@ -10503,7 +10505,8 @@ class CreatorNameDetailRevision(Revision):
 
     def _field_list(self):
         field_list = ['name', 'sort_name', 'is_official_name', 'given_name',
-                      'family_name', 'type', 'in_script']
+                      'family_name', 'type', 'in_script',
+                      'is_script_official_name']
         return field_list
 
     def _get_blank_values(self):
@@ -10514,7 +10517,8 @@ class CreatorNameDetailRevision(Revision):
             'family_name': '',
             'is_official_name': False,
             'type': None,
-            'in_script': ''
+            'in_script': '',
+            'is_script_official_name': False,
         }
 
     def _imps_for(self, field_name):

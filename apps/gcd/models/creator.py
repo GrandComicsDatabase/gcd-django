@@ -133,6 +133,10 @@ class CreatorNameDetail(GcdData):
                              related_name='creator_name_details', null=True)
     in_script = models.ForeignKey(Script, on_delete=models.CASCADE,
                                   default=Script.LATIN_PK)
+    # the official name of the creator in the script of this name, when
+    # the official name is in another script (Creator.script_official_name)
+    is_script_official_name = models.BooleanField(
+      default=False, verbose_name='Official Name for Script')
 
     @classmethod
     def latin_names_prefetch(cls, creator_path):
@@ -602,6 +606,40 @@ class Creator(GcdData):
         return self.creator_names.get(is_official_name=True)
 
     official_creator_detail = property(_official_creator_detail)
+
+    def _active_name_list(self):
+        """
+        Return the active names of the creator as a list, from
+        prefetched_active_names when CreatorNameDetail.active_names_prefetch
+        loaded them with the credits of a page, else from the database.
+        """
+        if hasattr(self, 'prefetched_active_names'):
+            return self.prefetched_active_names
+        return list(self.active_names().order_by())
+
+    def script_official_name(self, script_id):
+        """
+        Return the official name of the creator in the script of id
+        script_id, or None. It is the official name when that is in the
+        script; else the active name of the script marked 'Official Name
+        for Script'; else the only active name of the script. Several
+        names of the script and none marked give None (the maintainer on
+        PR #1293: "a corresponding official name per script").
+        """
+        names = self._active_name_list()
+        for name in names:
+            if name.is_official_name and name.in_script_id == script_id:
+                return name
+        in_script = [name for name in names
+                     if name.in_script_id == script_id and
+                     not name.is_official_name]
+        marked = [name for name in in_script
+                  if name.is_script_official_name]
+        if len(marked) == 1:
+            return marked[0]
+        if not marked and len(in_script) == 1:
+            return in_script[0]
+        return None
 
     def latin_name(self):
         """
