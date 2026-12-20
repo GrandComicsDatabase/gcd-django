@@ -34,7 +34,9 @@ choices only when it has issues, and the lists of a feature and of a
 character run no separate query that asks if they have an issue. The
 issue lists of a creator with a character, a group, a feature or a
 story arc show their issues, from either side and with an origin
-universe, and offer no choice without issues.
+universe, and offer no choice without issues; they read the sequences
+in two queries with a character or a group, in one with a feature or a
+story arc, and then the issues by their ids.
 """
 import re
 
@@ -1549,3 +1551,41 @@ def test_creator_subject_issue_list_without_issues(client, credited,
     assert _shown_ids(content) == []
     assert 'country' not in filter_form.fields
     assert 'publisher' not in filter_form.fields
+
+
+@pytest.mark.parametrize('credited_list', [
+    'creator_character', 'character_creator', 'creator_group',
+    'creator_feature', 'feature_creator', 'story_arc_creator'])
+def test_creator_subject_issue_lists_read_the_sequences_once(
+        client, credited, credited_list):
+    """
+    The issue lists of a creator with a character or a group read the
+    sequences in two queries: the issues of the sequences with the
+    subject and a credit of the creator, then, in these issues only,
+    those with an active credit of the creator of a credit type under 6.
+    With a feature or a story arc one query reads the sequences, as the
+    credit of the same sequence already is such a credit. No query of
+    the issues joins the sequences or de-duplicates the rows of the
+    issues, and two more issues add no query.
+    """
+    content, sqls, _, expected = _credited_page(client, credited,
+                                                credited_list)
+
+    assert set(_shown_ids(content)) == expected
+    sequences = [sql for sql in sqls if '`gcd_story`' in sql]
+    appearances = credited_list in ['creator_character', 'character_creator',
+                                    'creator_group']
+    assert len(sequences) == (2 if appearances else 1), sequences
+    for sql in sqls:
+        if 'FROM `gcd_issue`' in sql:
+            assert '`gcd_story`' not in sql, sql
+            assert not sql.startswith('SELECT DISTINCT'), sql
+
+    for number in [91, 92]:
+        _credited_issue(credited, 'more_%d' % number, number,
+                        [('comic story', 'cgfa', ('official', 2, False), '')])
+    more_content, more_sqls, _, _ = _credited_page(client, credited,
+                                                   credited_list)
+
+    assert len(_shown_ids(more_content)) == len(expected) + 2
+    assert len(more_sqls) == len(sqls)
