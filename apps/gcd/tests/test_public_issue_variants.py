@@ -242,3 +242,21 @@ def test_guard_a_preview_lists_the_variant_its_changeset_adds(
     assert 'This issue has 3 variants' in html
     assert '>#1 [Direct Market Variant]</a>' in html
     assert '>#1 [unnamed variant] (12345)</a>' in html
+
+
+def test_the_issue_page_and_a_variant_page_read_the_variant_list_once(
+        client, catalog):
+    base, variants = catalog(KINDS[:3])
+    # the whole rows of the variants of the base issue; the scans read
+    # only their ids
+    rows = 'SELECT `gcd_issue`.`id`, `gcd_issue`.`created`'
+    where = '`gcd_issue`.`variant_of_id` = %d AND' % base.pk
+
+    for issue in (base, variants[0]):
+        with CaptureQueriesContext(connection) as queries:
+            response = client.get(reverse('show_issue', args=[issue.pk]))
+
+        assert response.status_code == 200
+        reads = [query['sql'] for query in queries
+                 if query['sql'].startswith(rows) and where in query['sql']]
+        assert len(reads) == 1
