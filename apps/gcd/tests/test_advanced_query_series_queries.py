@@ -8,6 +8,7 @@ in a number of queries that does not grow with the rows.
 import csv
 import io
 import json
+import re
 
 import pytest
 from django.contrib.auth.models import User
@@ -176,3 +177,87 @@ def test_the_series_results_download_reads_the_issues_in_constant_queries(
         counts[rows] = [sql for sql in queries
                         if not _flat(sql).startswith('select count(')]
     assert len(counts[20]) == len(counts[2]), counts[20]
+
+
+def _series_queries(queries):
+    """Return the queries that read from gcd_series, flattened."""
+    return [sql for sql in map(_flat, queries)
+            if re.search(r'\bfrom gcd_series\b', sql)]
+
+
+def _issue_join_aliases(sql):
+    """
+    Return the names under which a query joins gcd_issue: the table name
+    for its first join, an alias such as T5 for the next ones.
+    """
+    return [alias or 'gcd_issue' for alias in
+            re.findall(r'\bjoin gcd_issue(?:\s+(?!on\b)(\w+))?\s+on\b', sql)]
+
+
+@pytest.mark.django_db
+def test_the_series_results_download_reads_no_issue_notes(
+        client, language, member):
+    """
+    Guards the download of the series results of an Advanced Query: its
+    query joins the first and the last issue of each series, but reads
+    only the issue columns that the Published column shows, not the
+    text columns of the issues such as gcd_issue.notes. It passes before
+    the join of the issues too, as no query then joins gcd_issue.
+    """
+    client.force_login(member)
+    _make_series('Wide Download', 3, language)
+    wide = [field.column for field in Issue._meta.concrete_fields
+            if field.get_internal_type() == 'TextField']
+    assert 'notes' in wide
+
+    _, queries = _get(client, 'Wide Download', _export='csv')
+
+    for sql in map(_flat, queries):
+        select = sql.split(' from ', 1)[0]
+        for alias in _issue_join_aliases(sql):
+            for column in wide:
+                assert f'{alias}.{column}' not in select, sql
+
+
+@pytest.mark.django_db
+def test_the_series_results_download_joins_no_country_or_type(
+        client, language, member):
+    """
+    Guards the download of the series results of an Advanced Query: its
+    series query joins neither the countries nor the publication types,
+    which a download does not write. The order of the form (series name,
+    then date) can tie, and on the catalogue a join of these tables
+    moved tied rows of a download.
+    """
+    client.force_login(member)
+    _make_series('Join Download', 3, language)
+
+    _, queries = _get(client, 'Join Download', _export='csv')
+
+    series_queries = _series_queries(queries)
+    assert series_queries
+    for sql in series_queries:
+        assert not re.search(
+            r'\bjoin (stddata_country|gcd_series_publication_type)\b',
+            sql), sql
+
+
+@pytest.mark.django_db
+def test_the_series_results_page_joins_no_issue_to_its_rows(
+        client, language):
+    """
+    Guards the page of the series results of an Advanced Query: its
+    paginated series query joins no gcd_issue, which would make MySQL
+    read the issues of every match before the LIMIT; the page reads the
+    issues of its rows in a query of their own.
+    """
+    _make_series('Page Join', 3, language)
+
+    _, queries = _get(client, 'Page Join')
+
+    paginated = [sql for sql in _series_queries(queries)
+                 if re.search(r'\blimit\s+(\d+)', sql)
+                 and int(re.search(r'\blimit\s+(\d+)', sql).group(1)) > 1]
+    assert paginated, 'no paginated query of gcd_series'
+    for sql in paginated:
+        assert not re.search(r'\bjoin gcd_issue\b', sql), sql

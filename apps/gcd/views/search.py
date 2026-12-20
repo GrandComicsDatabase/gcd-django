@@ -1142,10 +1142,38 @@ def _series_search_ids(series_name):
     return ids
 
 
+def _series_table_relations(request, things):
+    """
+    Read with the series the related rows that the series tables show:
+    the publication type in the Series column, the country of the
+    publisher in the Publisher column, the first and the last issue in
+    the Published column. Used by series_by_name and by the series
+    results of process_advanced.
+
+    A page prefetches these rows for its 100 series: a join would read
+    them for every match before the LIMIT. A download reads every row,
+    and a prefetch of thousands of issue ids makes MySQL scan gcd_issue,
+    so it joins the publisher and the two issues. It joins only what it
+    writes: the Advanced Query order can tie, and on the catalogue a join
+    of the country and the publication type too moved tied rows.
+    """
+    if request.GET.get('_export'):
+        # Of the first and the last issue, the download shows only the
+        # dates that Series.read_dated_ends and display_publication_dates
+        # read; the other columns, the long notes among them, stay unread.
+        kept = {'id', 'publication_date', 'key_date'}
+        unread = [prefix + field.name
+                  for prefix in ('first_issue__', 'last_issue__')
+                  for field in Issue._meta.concrete_fields
+                  if field.name not in kept]
+        return things.select_related('publisher', 'first_issue',
+                                     'last_issue').defer(*unread)
+    return things.prefetch_related('publisher__country', 'publication_type',
+                                   'first_issue', 'last_issue')
+
+
 def series_by_name(request, series_name='', sort=ORDER_ALPHA,
                    template='gcd/search/series_list.html', table_inline=False):
-    table_relations = ('publisher__country', 'publication_type',
-                       'first_issue', 'last_issue')
     if settings.USE_ELASTICSEARCH and series_name:
         things = Series.objects.filter(id__in=_series_search_ids(series_name))
     else:
@@ -1162,22 +1190,7 @@ def series_by_name(request, series_name='', sort=ORDER_ALPHA,
                                        .distinct()
             matching_ids = set(series_ids_by_name) | set(series_ids_by_issue)
             things = things.filter(pk__in=matching_ids)
-    # The series tables sort on a unique order, so neither way reorders
-    # rows. A page prefetches its 100 rows: a join would read every match
-    # before the LIMIT. A download reads every row, and a prefetch of
-    # thousands of issue ids makes MySQL scan gcd_issue, so it joins.
-    if request.GET.get('_export'):
-        # Of the first and the last issue, the download shows only the
-        # dates that Series.read_dated_ends and display_publication_dates
-        # read; the other columns, the long notes among them, stay unread.
-        kept = {'id', 'publication_date', 'key_date'}
-        things = things.select_related(*table_relations).defer(*[
-          prefix + field.name
-          for prefix in ('first_issue__', 'last_issue__')
-          for field in Issue._meta.concrete_fields
-          if field.name not in kept])
-    else:
-        things = things.prefetch_related(*table_relations)
+    things = _series_table_relations(request, things)
     return generic_by_name(request, series_name, None, sort, Series,
                            template=template, things=things,
                            table_inline=table_inline)
@@ -1884,6 +1897,7 @@ def process_advanced(request, export_csv=False, *, preview=False):
             context['bulk_edit'] = urlresolvers.reverse('edit_issues_in_bulk')
 
     if target == 'series':
+        items = _series_table_relations(request, items)
         table = SeriesPublisherTable(items,
                                      template_name=TW_SORT_TABLE_TEMPLATE)
         context['item_name'] = 'series'
