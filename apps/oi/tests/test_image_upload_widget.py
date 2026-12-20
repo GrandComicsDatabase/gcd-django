@@ -157,6 +157,18 @@ def test_image_field_is_last_before_comments(form_class, name):
     assert image_at < _name_at(html, 'comments')
 
 
+def test_signature_source_fields_follow_name():
+    """
+    The source fields of a signature stay just after its Name, as before
+    the image moved to the end of the form.
+    """
+    fields = list(CreatorSignatureRevisionForm().fields)
+    name_at = fields.index('name')
+
+    assert fields[name_at:name_at + 3] == [
+      'name', '_source_description', '_source_type']
+
+
 @pytest.mark.django_db
 def test_add_brand_page_shows_card_after_keywords(client, add_url):
     """On the page to add a brand emblem the card follows the keywords."""
