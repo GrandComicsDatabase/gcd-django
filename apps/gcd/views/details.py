@@ -2330,15 +2330,13 @@ def _series_grid_issues(series):
         return issues, Cover.objects.none(), image_tag, None
 
     by_id = {issue.id: issue for issue in issues}
-    covers = list(Cover.objects.filter(issue__series=series, deleted=False)
-                               .select_related('issue'))
-    for cover in covers:
-        if cover.issue_id in by_id:
-            cover.issue = by_id[cover.issue_id]
-        else:
-            # The issue is deleted, its cover still active.
-            cover.issue.series = series
+    covers = list(Cover.objects.filter(issue__series=series, deleted=False))
     covered = {cover.issue_id for cover in covers}
+    # A deleted issue whose cover is still active: one query for all.
+    for deleted_issue in Issue.objects.filter(id__in=covered - by_id.keys()):
+        by_id[deleted_issue.id] = deleted_issue
+    for cover in covers:
+        cover.issue = by_id[cover.issue_id]
     scans = [issue for issue in issues if issue.id not in covered]
     scans.extend(covers)
     scans.sort(key=attrgetter('sort_code'))

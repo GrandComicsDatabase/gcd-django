@@ -1,4 +1,5 @@
 from collections import Counter
+import re
 
 import pytest
 
@@ -323,6 +324,57 @@ def test_series_page_queries_do_not_grow_with_the_issues(client):
     assert response.status_code == 200
     assert response.content.decode().count('Some Variant') == 2 * 12
     assert len(large_queries) == len(small_queries)
+
+
+@pytest.mark.django_db
+def test_cover_status_cells_widen_for_variant_names(client):
+    """
+    The Cover Status cells widen when an issue has a variant name.
+
+    Such a cell shows the number with the variant name, as "1 [Some
+    Variant]", so every cell of the grid gets more room; a series with
+    no variant name keeps the narrow cells.
+    """
+    plain, named = _comics_series(2), _comics_series(2)
+    base = named.active_issues().order_by('sort_code')[0]
+    Issue.objects.create(series=named, number=base.number, sort_code=3,
+                         variant_of=base, variant_name='Some Variant')
+
+    plain_page = _series_page(client, plain).content.decode()
+    named_page = _series_page(client, named).content.decode()
+
+    assert '1 [Some Variant]' in named_page
+    assert named_page.count(' basis-48 text-center') == 3
+    assert plain_page.count(' basis-48 text-center') == 0
+
+
+@pytest.mark.django_db
+def test_image_resources_status_colors_each_issue_by_its_scans(client):
+    """
+    Image Resources Status colors each issue by its active scans.
+
+    An indicia scan alone, a statement of ownership alone, both, or
+    none; a deleted scan does not count, and a variant has no cell.
+    """
+    series = _comics_series(5)
+    first, second, third, fourth, fifth = series.active_issues().order_by(
+      'sort_code')
+    for issue, type_id in ((first, 1), (second, 2), (third, 1), (third, 2)):
+        Image.objects.create(object=issue, type_id=type_id)
+    Image.objects.create(object=fourth, type_id=1, deleted=True)
+    Issue.objects.create(series=series, number='5', sort_code=6,
+                         variant_of=fifth, variant_name='Some Variant')
+
+    page = _series_page(client, series).content.decode()
+
+    cells = re.findall(r'<div class="border ([^"]*) text-center[^"]*">'
+                       r'\s*<a class="[^"]*" href="([^"]*)image/">', page)
+    assert [(href, classes.split()[0]) for classes, href in cells] == [
+      (reverse('show_issue', kwargs={'issue_id': issue.id}), color)
+      for issue, color in ((first, 'bg-indigo-200'),
+                           (second, 'bg-cyan-400'),
+                           (third, 'bg-green-600'),
+                           (fourth, 'basis-24'), (fifth, 'basis-24'))]
 
 
 @pytest.mark.django_db

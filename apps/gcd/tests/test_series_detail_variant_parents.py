@@ -223,3 +223,32 @@ def test_cover_status_keeps_the_cover_of_a_deleted_issue(client,
         (reverse('upload_cover', args=[last.pk]), '3 [unnamed variant]',
          None),
     ]
+
+
+def test_cover_status_queries_do_not_grow_with_deleted_issues(client,
+                                                              scan_catalog):
+    """
+    The active covers of deleted issues add no query per cover.
+
+    Cover Status shows such a cover in its cell; its issue is not among
+    the active issues the page reads, so the page gives it its series.
+    """
+    series, outside, issue = scan_catalog
+    path = reverse('show_series', args=[series.pk])
+
+    def page_queries(count):
+        """Add `count` deleted issues with a cover, count the queries."""
+        start = Issue.objects.filter(series=series).count() + 1
+        for number in range(start, start + count):
+            Cover.objects.create(issue=issue(number, deleted=True))
+        client.get(path)
+        with CaptureQueriesContext(connection) as queries:
+            response = client.get(path)
+        assert response.status_code == 200
+        return len(queries)
+
+    issue(1)
+    few = page_queries(1)
+    many = page_queries(4)
+
+    assert many == few
