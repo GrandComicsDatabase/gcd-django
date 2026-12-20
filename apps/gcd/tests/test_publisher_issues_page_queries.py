@@ -25,8 +25,11 @@ def _publisher(name, rows):
     """
     Make a publisher with `rows` series. Each series has its own brand
     emblem and indicia publisher, and three issues:
-    - a base issue with a cover, one active type-1 code number and one
-      deleted, so its name shows the active code number;
+    - a base issue with one active type-1 code number, one deleted and
+      one active of type 2, so its name shows the active type-1 code
+      number; and with two covers: the one at position 1 is shown, the
+      one at position 2, read first by id, has limit_display and would
+      show no image;
     - an unnamed variant of it with the same cover (variant cover status
       1), so its name and its cover come from the base issue;
     - an issue with two active type-1 code numbers and only a deleted
@@ -39,6 +42,8 @@ def _publisher(name, rows):
         code='zzq', defaults={'name': 'Some Language'})[0]
     code_type = CodeNumberType.objects.get_or_create(
         id=1, defaults={'name': 'Test Code'})[0]
+    other_code_type = CodeNumberType.objects.get_or_create(
+        id=2, defaults={'name': 'Other Test Code'})[0]
     publisher = Publisher.objects.create(name=name, country=country,
                                          year_began=1950)
     shown_codes = []
@@ -65,13 +70,17 @@ def _publisher(name, rows):
             indicia_publisher=indicia_publisher)
         for issue in [base, variant, two_codes]:
             issue.brand_emblem.add(emblem)
-        Cover.objects.create(issue=base)
+        Cover.objects.create(issue=base, position=2, limit_display=True)
+        Cover.objects.create(issue=base, position=1)
         Cover.objects.create(issue=two_codes, deleted=True)
         PublisherCodeNumber.objects.create(
             issue=base, number_type=code_type, number='C-%s' % label)
         PublisherCodeNumber.objects.create(
             issue=base, number_type=code_type, number='Old-%s' % label,
             deleted=True)
+        PublisherCodeNumber.objects.create(
+            issue=base, number_type=other_code_type,
+            number='Type2-%s' % label)
         for letter in 'AB':
             PublisherCodeNumber.objects.create(
                 issue=two_codes, number_type=code_type,
@@ -118,8 +127,9 @@ def test_publisher_issues_show_codes_and_variants(client, publishers,
                                                   display):
     """
     An issue with one active type-1 code number shows it after its
-    number; an issue with two shows none, and a deleted code number is
-    never shown. An unnamed variant is named as such.
+    number; an issue with two shows none, and a deleted code number or
+    one of another type is never shown. An unnamed variant is named as
+    such.
     """
     _, (many, shown_codes) = publishers
 
@@ -129,6 +139,7 @@ def test_publisher_issues_show_codes_and_variants(client, publishers,
         assert code in content
     assert 'Two-' not in content
     assert 'Old-' not in content
+    assert 'Type2-' not in content
     # in the grid the alt text of the cover names the variant too
     names_per_variant = 2 if display == 'cover' else 1
     assert content.count('[unnamed variant]') \
@@ -137,8 +148,9 @@ def test_publisher_issues_show_codes_and_variants(client, publishers,
 
 def test_publisher_issues_grid_shows_covers(client, publishers):
     """
-    In the grid a base issue shows its cover, its unnamed variant shows
-    the same cover, and an issue with only a deleted cover shows none.
+    In the grid a base issue shows its first cover by position, its
+    unnamed variant shows the same cover, and an issue with only a
+    deleted cover shows none.
     """
     _, (many, _) = publishers
 
