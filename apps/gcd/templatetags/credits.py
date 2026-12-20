@@ -827,18 +827,32 @@ def generate_reprint_notes(from_reprints=[], to_reprints=[], level=0,
     return reprint
 
 
+def _loaded_reprint_rows(story, side):
+    """
+    Return the reprint rows of a Story that the public Issue page loaded.
+
+    Side 0 holds the rows the Story is reprinted from, side 1 the rows
+    it is reprinted in, as _load_public_story_reprints (views/details.py)
+    stores them for show_reprints and follow_reprint_link. None when the
+    page did not load that side, so that the caller reads it itself.
+    """
+    rows = story.__dict__.get('_public_reprint_rows')
+    return None if rows is None else rows[side]
+
+
 def follow_reprint_link(reprint, direction, level=0):
     if level > 10:  # max level to avoid loops
         return ''
     reprint_note = ''
     if direction == 'from':
-        if type(reprint.origin) is Story:
+        further_reprints = _loaded_reprint_rows(reprint.origin, 0)
+        if further_reprints is None and type(reprint.origin) is Story:
             further_reprints = reprint.origin.from_all_reprints \
               .select_related('origin_issue__series__publisher')\
               .order_by('origin_issue__key_date',
                         'origin_issue__series',
-                        'origin_issue__sort_code')
-        else:
+                        'origin_issue__sort_code', 'id')
+        elif further_reprints is None:
             further_reprints = list(reprint.origin.from_reprints.all())
         reprint_note += generate_reprint_notes(from_reprints=further_reprints,
                                                level=level)
@@ -848,13 +862,14 @@ def follow_reprint_link(reprint, direction, level=0):
                 if string.lower().startswith('from '):
                     reprint_note += '<li> ' + esc(string) + ' </li>'
     else:
-        if type(reprint.target) is Story:
+        further_reprints = _loaded_reprint_rows(reprint.target, 1)
+        if further_reprints is None and type(reprint.target) is Story:
             further_reprints = reprint.target.to_all_reprints\
               .select_related('target_issue__series__publisher')\
               .order_by('target_issue__key_date',
                         'target_issue__series',
-                        'target_issue__sort_code')
-        else:
+                        'target_issue__sort_code', 'id')
+        elif further_reprints is None:
             further_reprints = list(reprint.target.to_reprints.all())
         reprint_note += generate_reprint_notes(to_reprints=further_reprints,
                                                level=level)
@@ -884,7 +899,7 @@ def show_reprints(story, bare_value=False):
                                              'origin')\
                              .order_by('origin_issue__key_date',
                                        'origin_issue__series',
-                                       'origin_issue__sort_code')
+                                       'origin_issue__sort_code', 'id')
     reprint = generate_reprint_notes(from_reprints=from_reprints)
 
     if story.type_id not in [STORY_TYPES['preview'],
@@ -898,7 +913,7 @@ def show_reprints(story, bare_value=False):
                                            'target')\
                            .order_by('target_issue__key_date',
                                      'target_issue__series',
-                                     'target_issue__sort_code')
+                                     'target_issue__sort_code', 'id')
     reprint += generate_reprint_notes(to_reprints=to_reprints,
                                       no_promo=no_promo)
 
