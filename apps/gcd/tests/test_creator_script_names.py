@@ -497,6 +497,74 @@ def test_the_page_reads_the_names_in_constant_queries(client, credits):
     assert cyrillic_queries == latin_queries
 
 
+def _variant_cover(story):
+    """
+    Create a variant of the issue of story with a cover of its own: a
+    cover sequence of the variant. Return that cover sequence.
+    """
+    base = story.issue
+    variant = Issue.objects.create(
+        number=base.number, series=base.series, sort_code=1,
+        publication_date='1990', key_date='1990-01-00', variant_of=base,
+        variant_name='Variant Example', variant_cover_status=3)
+    cover = StoryType.objects.get_or_create(
+        id=6, defaults={'name': 'cover', 'sort_code': 6})[0]
+    return Story.objects.create(issue=variant, sequence_number=0,
+                                type=cover, title='', page_count=1)
+
+
+def _unmarked_cyrillic_credits(story, credits):
+    """
+    Add to story credits uncredited pencils credits, each of a creator
+    with a Latin official name and two unmarked Cyrillic names, set to
+    the first Cyrillic name: a name that is not the official name of its
+    script. Return, for each credit, the official name and the name.
+    """
+    names = []
+    for number in range(credits):
+        official = '%s %d' % (OFFICIAL, number)
+        cyrillic = '%s %d' % (CYRILLIC, number)
+        creator = _creator(official, 'Latn', [
+            (cyrillic, 'Cyrl', False, False),
+            ('%s %d' % (CYRILLIC_OTHER, number), 'Cyrl', False, False)])
+        _credit(_name(creator, cyrillic), story)
+        names.append((official, cyrillic))
+    return names
+
+
+@pytest.mark.parametrize('display', ['list', 'grid'])
+@pytest.mark.parametrize('variant', [False, True])
+def test_credits_under_another_name_read_in_constant_queries(
+        client, variant, display):
+    """
+    The issue page, in its list and grid views, with 1 or 3 uncredited
+    credits set to an unmarked Cyrillic name of Latin official creators,
+    each "<official> (<Cyrillic name>)" as on beta, to a reader of
+    English, runs as many queries for 3 credits as for 1: the official
+    names are read with the names of the page, not one credit at a
+    time. The same for a variant with a cover of its own, the credits on
+    that cover sequence.
+    """
+    pages = []
+    for credits in (1, 3):
+        story = _story()
+        shown = _variant_cover(story) if variant else story
+        names = _unmarked_cyrillic_credits(shown, credits)
+        url = reverse('show_issue', args=[shown.issue.pk])
+        client.get(url, {'display': display}, HTTP_ACCEPT_LANGUAGE='en')
+        with CaptureQueriesContext(connection) as queries:
+            response = client.get(url, {'display': display},
+                                  HTTP_ACCEPT_LANGUAGE='en')
+        assert response.status_code == 200
+        content = response.content.decode()
+        for official, cyrillic in names:
+            assert '%s</a> (<a ' % official in content
+            assert '%s</a>)' % cyrillic in content
+        pages.append(len(queries))
+
+    assert pages[1] == pages[0]
+
+
 # Headers
 
 def test_a_page_with_credits_varies_on_the_languages(client):
