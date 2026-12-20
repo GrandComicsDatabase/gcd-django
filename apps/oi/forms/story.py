@@ -275,13 +275,16 @@ def get_story_revision_form(revision=None, user=None,
                     story_character.group_name.add(group_name)
 
         def clean_type(self):
-            if queryset:
-                type = self.cleaned_data['type']
-                sequence_queryset = queryset.exclude(
-                  id=current_type_not_allowed_id)
-                if type not in sequence_queryset:
-                    raise forms.ValidationError(
-                      ['Sequence type not allowed for this issue or series.'])
+            """
+            Refuse the current type of the sequence when the issue or
+            series does not allow it. The type field took only a type of
+            queryset, so that type is the only one left to refuse, and
+            no query is needed.
+            """
+            type = self.cleaned_data['type']
+            if type.id == current_type_not_allowed_id:
+                raise forms.ValidationError(
+                  ['Sequence type not allowed for this issue or series.'])
             return type
     return RuntimeStoryRevisionForm
 
