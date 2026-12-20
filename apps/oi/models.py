@@ -5464,7 +5464,7 @@ class PreviewIssue(Issue):
         objects; what prefetches name is read for all of them together.
         """
         stories = self.revision.story_set.exclude(deleted=True)\
-            .order_by('sequence_number').select_related('type')\
+            .order_by('sequence_number').select_related('type', 'story')\
             .prefetch_related(*prefetches)
         active_stories = []
         for story in stories:
@@ -5514,8 +5514,10 @@ class PreviewIssue(Issue):
                 cover_story = self.active_stories()[0]
 
         if not self.variant_of_id:
-            PreviewStory.prepare_reprints(
-                ([cover_story] if cover_story is not None else []) + stories)
+            shown_stories = ([cover_story] if cover_story is not None
+                             else []) + stories
+            PreviewStory.prepare_reprints(shown_stories)
+            PreviewStory.prepare_awards(shown_stories)
         return cover_story, stories
 
     # we do not use ignore on preview, since target does not exist
@@ -7680,6 +7682,35 @@ class PreviewStory(Story):
                 edge.target_issue_id for edge in to_rows
                 if edge.target is None or edge.target.type_id not in ignore
             })
+
+    @staticmethod
+    def prepare_awards(stories):
+        """
+        Read the awards of the published stories of the sequences of a
+        Preview together, for active_awards. PreviewIssue.shown_stories
+        calls it for the shown sequences.
+        """
+        published = [story.revision.story for story in stories
+                     if isinstance(story, PreviewStory)
+                     and story.revision.story_id]
+        models.prefetch_related_objects(published, models.Prefetch(
+          'awards', queryset=ReceivedAward.objects.exclude(deleted=True)
+          .select_related('award').order_by('award_year', 'id')))
+
+    def active_awards(self):
+        """
+        The awards of the published story of the sequence, read by
+        gcd/details/tw_single_story.html, show_credit 'show_awards' and
+        has_content. A new sequence has none. The id of a PreviewStory is
+        the id of its revision, so Story.active_awards would read the
+        awards of another story.
+        """
+        story = self.revision.story
+        if story is None:
+            return ReceivedAward.objects.none()
+        if _prefetched(story, 'awards'):
+            return story.awards.all()
+        return story.active_awards()
 
     def has_reprints(self, notes=True, ignore=STORY_TYPES['preview']):
         if hasattr(self, '_preview_reprint_count'):
