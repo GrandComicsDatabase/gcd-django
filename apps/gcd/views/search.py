@@ -2743,6 +2743,11 @@ def compute_order(data):
     to the primary search table.  This is arguably a bug, or at least
     unduly confusing.  The computation is also an inelegant application
     of brute force.
+
+    The id comes last for every target, so that the order is unique
+    (#873): rows equal on the chosen terms, such as series of the same
+    name and year, keep one place on the pages and in the downloads of
+    do_advanced_search, also when a query reads them with other joins.
     """
 
     target = data['target']
@@ -2839,4 +2844,5 @@ def compute_order(data):
         if target == 'issue':
             terms.append('sort_code')
 
+    terms.append('id')
     return terms
