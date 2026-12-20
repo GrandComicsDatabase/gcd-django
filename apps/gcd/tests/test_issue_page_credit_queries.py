@@ -472,10 +472,10 @@ def test_issue_credit_queries_do_not_grow(client, sequence):
 
 def test_issue_credits_show_as_elsewhere(client, sequence):
     """
-    Guard: each credit of the issue shows on the issue page as
-    display_credit shows it with its name and relation read from the
-    database: credited as, the name in another script, under house name
-    and ghosted for.
+    Guard: each credit of the issue shows on the issue page with the text
+    written out below, as display_credit shows a credit of that kind on
+    the other pages: credited as, the name in another script, under house
+    name and ghosted for, each creator linked to its own page.
     """
     _add_issue_credits(sequence, ISSUE_KINDS)
     IssueCredit.objects.filter(creator__name='Editor Alias other_name')\
@@ -483,16 +483,26 @@ def test_issue_credits_show_as_elsewhere(client, sequence):
 
     html = _get(client, sequence)[0]
 
-    shown = []
-    for credit in IssueCredit.objects.all():
-        expected = credit.creator.display_credit(credit)
-        assert expected in html
-        shown.append(expected)
-    shown = ' '.join(shown)
-    assert '(credited as Some Credited Name)' in shown
-    assert '>Editor Alias other_script</a>)' in shown
-    assert '(under house name <a href=' in shown
-    assert '>Editing Owner house</a>)' in shown
-    assert '(ghosted for <a href=' in shown
-    assert '>Editing Owner ghost</a>' in shown
-    assert 'as Editor Alias ghost)' in shown
+    def link(name, shown=None):
+        """
+        Return the link to the page of the creator whose official name is
+        name, showing shown, or name when shown is not given.
+        """
+        creator = Creator.objects.get(gcd_official_name=name)
+        return '<a href="%s">%s</a>' % (
+            reverse('show_creator', kwargs={'creator_id': creator.id}),
+            shown or name)
+
+    expected = [
+        '%s (under house name %s)' % (link('Issue Editor house'),
+                                      link('Editing Owner house')),
+        '%s (credited as Some Credited Name)'
+        % link('Issue Editor other_name'),
+        '%s (%s)' % (link('Issue Editor other_script'),
+                     link('Issue Editor other_script',
+                          'Editor Alias other_script')),
+        '%s (ghosted for %s as Editor Alias ghost)'
+        % (link('Issue Editor ghost'), link('Editing Owner ghost')),
+    ]
+    for text in expected:
+        assert text in html

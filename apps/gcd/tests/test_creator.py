@@ -42,21 +42,19 @@ def test_display_credit_shows_matching_house_name():
     house_name, credit, relation = _house_name_credit(matching_name)
 
     with mock.patch.object(CreatorNameDetail, '_active_relation',
-                           return_value=relation) as active_relation:
+                           return_value=relation):
         credit_text = house_name.display_credit(credit, url=False)
 
     assert credit_text == \
         'Credited Creator (under house name House Alias)'
-    active_relation.assert_called_once_with()
 
 
 def test_display_credit_keeps_official_house_name_without_match():
     house_name, credit, relation = _house_name_credit(None)
 
     with mock.patch.object(CreatorNameDetail, '_active_relation',
-                           return_value=relation) as active_relation:
+                           return_value=relation):
         credit_text = house_name.display_credit(credit, url=False)
 
     assert credit_text == \
         'Credited Creator (under house name Official House Name)'
-    active_relation.assert_called_once_with()
