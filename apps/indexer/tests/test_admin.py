@@ -218,3 +218,33 @@ def test_user_change_page_keeps_active_box(admin_client, indexer):
     assert response.status_code == 200
     assert b'name="is_active"' in response.content
     assert b'../password/' in response.content
+
+
+def test_staff_with_delete_permission_cannot_delete(client, indexer):
+    """
+    #991: the refusal holds for every admin user, not only superusers: a
+    staff member who holds the delete permissions for users and indexers
+    gets no Delete link, no delete action and a 403 on the delete URL.
+    """
+    staff = User.objects.create_user('staff_with_delete', is_staff=True)
+    for codename in ('view_user', 'change_user', 'delete_user',
+                     'view_indexer', 'change_indexer', 'delete_indexer'):
+        staff.user_permissions.add(Permission.objects.get(codename=codename))
+    client.force_login(staff)
+
+    for change_url, delete_url, list_url, pk in (
+          (USER_CHANGE_URL, USER_DELETE_URL, USER_LIST_URL, indexer.user_id),
+          (CHANGE_URL, DELETE_URL, LIST_URL, indexer.id)):
+        response = client.get(change_url % pk)
+        assert response.status_code == 200
+        assert (delete_url % pk).encode() not in response.content
+
+        response = client.get(list_url)
+        assert response.status_code == 200
+        assert b'value="delete_selected"' not in response.content
+
+        response = client.post(delete_url % pk, {'post': 'yes'})
+        assert response.status_code == 403
+
+    assert User.objects.filter(pk=indexer.user_id).exists()
+    assert Indexer.objects.filter(pk=indexer.id).exists()
