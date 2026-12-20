@@ -3,6 +3,7 @@ the same number for a page of 2 or 20 series, whatever its sort."""
 import pytest
 from django.contrib.contenttypes.models import ContentType
 from django.db import connection
+from django.db.models import F
 from django.test import RequestFactory
 from django.test.utils import CaptureQueriesContext
 from django_tables2 import RequestConfig
@@ -220,3 +221,70 @@ def test_the_current_series_list_shows_current_active_series(
     shown = [row.record.name
              for row in response.context['table'].paginated_rows]
     assert sorted(shown) == names
+
+
+def add_current_series(publisher, size):
+    """
+    Save series up to the given number, all current. Every other series
+    keeps one issue only, so the list reads the first issue of a series
+    both for its only date and for the start of its dates.
+    """
+    while Series.objects.filter(publisher=publisher).count() < size:
+        add_series(publisher, Series.objects.filter(
+          publisher=publisher).count())
+    Series.objects.filter(publisher=publisher).update(is_current=True)
+    every_other = Series.objects.filter(
+      publisher=publisher).order_by('id')[1::2]
+    Series.objects.filter(pk__in=[series.pk for series in every_other])\
+                  .update(issue_count=1, last_issue=F('first_issue'))
+
+
+@pytest.mark.parametrize('sort', ['name', 'year_began', 'issue_count',
+                                  '-covers'])
+def test_current_series_page_queries_do_not_grow_with_the_series(
+        publisher, client, sort):
+    """
+    The list of current series of a publisher costs as many queries
+    with 20 series as with 2, and each row shows its own publication
+    type and dates.
+    """
+    counts = []
+    for size in (2, 20):
+        add_current_series(publisher, size)
+        # The first request of a process also reads a content type into
+        # Django's cache; both counts start without it.
+        ContentType.objects.clear_cache()
+        with CaptureQueriesContext(connection) as queries:
+            response = client.get(
+              '/publisher/%d/current_series/' % publisher.id,
+              {'sort': sort})
+        assert response.status_code == 200
+        assert len(response.context['table'].paginated_rows) == size
+        page = response.content.decode()
+        assert page.count('[C]') == size
+        assert page.count('January 1980 - present') == size - size // 2
+        assert page.count('January 1980') == size
+        counts.append(len(queries))
+    assert counts[0] == counts[1]
+
+
+def test_the_current_series_covers_sort_joins_no_issue(publisher, client):
+    """
+    The query that sorts the current series by covers reads the series
+    columns only: their first issues and publication types are read for
+    the rows of the page alone, not joined to every series sorted.
+    """
+    add_current_series(publisher, 3)
+    with CaptureQueriesContext(connection) as queries:
+        response = client.get(
+          '/publisher/%d/current_series/' % publisher.id,
+          {'sort': '-covers'})
+    assert response.status_code == 200
+    sorted_series = [query['sql'] for query in queries
+                     if query['sql'].startswith('SELECT `gcd_series`.')
+                     and 'AS `covers`' in query['sql']]
+    assert len(sorted_series) == 1
+    assert 'OUTER JOIN' not in sorted_series[0]
+    page = response.content.decode()
+    assert page.count('[C]') == 3
+    assert page.count('January 1980 - present') == 2
