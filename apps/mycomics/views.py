@@ -791,8 +791,11 @@ def edit_item(request, item_id, collection_id):
             item = item_form.save(commit=False)
             item.acquisition_date = acquisition_date
             item.sell_date = sell_date
-            # the owner has seen the variants of the issue in the form
-            item.variants_checked = timezone.now()
+            # the owner has seen the variants of the issue that the form
+            # offered when it was shown; a form sent without that time,
+            # one shown before the form had it, counts up to now
+            item.variants_checked = item_form.cleaned_data['shown'] or \
+                timezone.now()
             item.save()
             item_form.save_m2m()
 
