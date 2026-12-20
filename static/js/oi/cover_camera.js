@@ -121,7 +121,9 @@ function setupCoverCamera(button) {
       stream = opened;
       video.srcObject = stream;
       await video.play();
-      step('live');
+      if (modal === current) {
+        step('live');
+      }
     } catch (error) {
       if (modal === current) {
         step(error.name === 'NotAllowedError' ? 'denied' : 'failed');
