@@ -475,7 +475,33 @@ class Creator(GcdData):
 
     data_source = models.ManyToManyField(DataSource)
 
+    @classmethod
+    def portraits_prefetch(cls, creator_path):
+        """
+        Return the prefetch of the portraits (images of type 4, not
+        deleted) of the creators at creator_path, as portrait_images,
+        which _portrait reads. Used for the cards of the grid view of the
+        issue page (details._load_grid_credits). sample_scan is the
+        relation to all images of a creator; the queryset keeps the
+        portraits only, with their type, which the cropped face of a
+        portrait reads (CreatorCropToFace).
+        """
+        portraits = Image.objects.filter(deleted=False, type_id=4)\
+                                 .select_related('type')
+        return Prefetch(creator_path + '__sample_scan', queryset=portraits,
+                        to_attr='portrait_images')
+
     def _portrait(self):
+        """
+        Return the portrait of the creator, or None; from
+        portrait_images when portraits_prefetch loaded them.
+        """
+        if hasattr(self, 'portrait_images'):
+            if not self.portrait_images:
+                return None
+            # one image at most, as get() below expects
+            [image] = self.portrait_images
+            return image
         content_type = ContentType.objects.get_for_model(self)
         img = Image.objects.filter(object_id=self.id, deleted=False,
                                    content_type=content_type, type_id=4)

@@ -6422,6 +6422,21 @@ def _load_public_story_universes(stories):
         prefetch_related_objects(stories[offset:offset + 250], universes)
 
 
+def _load_grid_credits(stories):
+    """
+    Load the credit types and the portraits of the creators of the
+    credits that the stories loaded, for the cards of the grid view of
+    the issue page (tw_single_story.html), in two queries for all the
+    sequences. Only the credits Issue.shown_stories prefetched count:
+    Story.creator_credits reads those.
+    """
+    credits = [credit for story in stories
+               if 'credits' in getattr(story, '_prefetched_objects_cache', {})
+               for credit in story.credits.all()]
+    prefetch_related_objects(credits, 'credit_type',
+                             Creator.portraits_prefetch('creator__creator'))
+
+
 def show_issue(request, issue, preview=False):
     """
     Helper function to handle the main work of displaying an issue.
@@ -6527,6 +6542,9 @@ def show_issue(request, issue, preview=False):
         list_or_face = request.GET['display']
     else:
         list_or_face = 'list'
+
+    if not preview and list_or_face == 'grid':
+        _load_grid_credits(public_stories)
 
     if not preview:
         _mark_empty_public_character_panels(request, cover_story, stories,
