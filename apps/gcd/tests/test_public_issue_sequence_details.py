@@ -17,7 +17,9 @@ from django.contrib.auth import get_user_model
 from django.contrib.contenttypes.models import ContentType
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
+from django.db.models import Max
 from django.urls import reverse
+from django.utils.html import escape
 from taggit.models import Tag
 
 from apps.gcd.models import (
@@ -321,6 +323,87 @@ def test_modal_shows_no_characters_label_for_deleted_ones(client, catalog,
     assert f'id="character-tabs-{hidden.pk}"'.encode() not in hidden_modal
     assert b'Characters:' not in hidden_modal
     assert b'Synopsis of the sequence without appearances' in hidden_modal
+
+
+def _keyword_link(name):
+    """Return the link of a sequence keyword as the issue page shows it."""
+    url = reverse('show_keyword', kwargs={'keyword': name})
+    return f'<a href="{url}story/">{escape(name)}</a>'.encode()
+
+
+def test_issue_keyword_does_not_show_on_a_sequence_of_the_same_id(
+        client, catalog):
+    """A keyword of an Issue is not read as one of a sequence.
+
+    Guard: the keywords of all sequences are read at once by object id;
+    an Issue whose id equals the id of a sequence of the page keeps its
+    keyword to itself.
+    """
+    issue = catalog['issue']
+    first_free = 1 + max(
+        Issue.objects.aggregate(top=Max('id'))['top'] or 0,
+        Story.objects.aggregate(top=Max('id'))['top'] or 0)
+    other_issue = Issue.objects.create(
+        pk=first_free, series=issue.series, number='2', sort_code=2,
+        key_date='1950-02-00')
+    other_issue.keywords.add('Issue only keyword')
+    sequence = Story.objects.create(
+        pk=first_free, issue=issue, title='Sequence of the same id',
+        type=StoryType.objects.get(pk=STORY_TYPES['comic story']),
+        page_count=1, sequence_number=1)
+    sequence.keywords.add('Sequence own keyword')
+
+    html, _ = _published(client, issue)
+
+    assert _keyword_link('Sequence own keyword') in html
+    assert b'Issue only keyword' not in html
+
+
+def test_keywords_keep_the_name_order_with_case_ties(client, catalog):
+    """Keywords come in name order; equal names keep the order of creation.
+
+    Guard: the tags are made in an order unlike the name order, so the
+    tie of "dog" and "Dog" shows the order by tag id.
+    """
+    sequence = catalog['story']('Sequence with keywords', full=False)
+    tags = {name: Tag.objects.create(name=name, slug=f'detail-tie-{number}')
+            for number, name in enumerate(('Zebra', 'dog', 'apple', 'Dog'))}
+    for name in ('Dog', 'Zebra', 'dog', 'apple'):
+        sequence.keywords.add(tags[name])
+
+    html, _ = _published(client, catalog['issue'])
+
+    positions = [html.index(_keyword_link(name))
+                 for name in ('apple', 'dog', 'Dog', 'Zebra')]
+    assert positions == sorted(positions)
+
+
+def test_awards_show_active_ones_in_year_order(client, catalog):
+    """Awards of a sequence come by year; a deleted one is not shown.
+
+    Guard: the awards are made out of year order, so the page order is
+    the order of the years.
+    """
+    sequence = catalog['story']('Sequence with awards', full=False)
+    award = Award.objects.create(name='Sequence year award', notes='')
+
+    def received(name, year, deleted=False):
+        return ReceivedAward.objects.create(
+            content_type=ContentType.objects.get_for_model(Story),
+            object_id=sequence.pk, award=award, award_name=name,
+            award_year=year, notes='', deleted=deleted)
+
+    later = received('Later prize', 2001)
+    earlier = received('Earlier prize', 1999)
+    received('Deleted prize', 2000, deleted=True)
+
+    html, _ = _published(client, catalog['issue'])
+
+    assert html.count(b'Awards:') == 1
+    assert b'Deleted prize' not in html
+    positions = [html.index(f'href="{entry.get_absolute_url()}"'.encode())
+                 for entry in (earlier, later)]
+    assert positions == sorted(positions)
 
 
 def test_issue_preview_does_not_load_the_details(client, catalog):
