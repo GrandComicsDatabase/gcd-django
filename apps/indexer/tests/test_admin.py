@@ -10,6 +10,12 @@ pytestmark = pytest.mark.django_db
 
 ADD_URL = '/admin/indexer/indexer/add/'
 CHANGE_URL = '/admin/indexer/indexer/%d/change/'
+DELETE_URL = '/admin/indexer/indexer/%d/delete/'
+LIST_URL = '/admin/indexer/indexer/'
+USER_CHANGE_URL = '/admin/auth/user/%d/change/'
+USER_DELETE_URL = '/admin/auth/user/%d/delete/'
+USER_LIST_URL = '/admin/auth/user/'
+COUNTRY_DELETE_URL = '/admin/stddata/country/%d/delete/'
 
 
 @pytest.fixture
@@ -120,3 +126,95 @@ def test_page_opens_for_staff_who_can_only_view_it(client, indexer):
 
     assert response.status_code == 200
     assert b'<select name="mentor"' not in response.content
+
+
+def test_user_change_page_has_no_delete_link(admin_client, indexer):
+    """
+    #991: an account is never deleted, so the change page of a user in
+    the admin offers no Delete link, not even to a superuser.
+    """
+    response = admin_client.get(USER_CHANGE_URL % indexer.user_id)
+
+    assert response.status_code == 200
+    assert (USER_DELETE_URL % indexer.user_id).encode() \
+        not in response.content
+
+
+def test_user_delete_is_refused(admin_client, indexer):
+    """
+    #991: a confirmed delete of a user in the admin is refused, and the
+    user keeps its account and its indexer profile.
+    """
+    response = admin_client.post(USER_DELETE_URL % indexer.user_id,
+                                 {'post': 'yes'})
+
+    assert response.status_code == 403
+    assert User.objects.filter(pk=indexer.user_id).exists()
+    assert Indexer.objects.filter(pk=indexer.id).exists()
+
+
+def test_user_list_action_does_not_delete(admin_client, indexer):
+    """
+    #991: the user list in the admin offers no "Delete selected users"
+    action, and a request for it deletes nothing.
+    """
+    response = admin_client.get(USER_LIST_URL)
+
+    assert response.status_code == 200
+    assert b'value="delete_selected"' not in response.content
+
+    admin_client.post(USER_LIST_URL,
+                      {'action': 'delete_selected',
+                       '_selected_action': [indexer.user_id],
+                       'post': 'yes'})
+
+    assert User.objects.filter(pk=indexer.user_id).exists()
+    assert Indexer.objects.filter(pk=indexer.id).exists()
+
+
+def test_indexer_delete_is_refused(admin_client, indexer):
+    """
+    #991: the indexer profile is part of the account, so the admin offers
+    no Delete link and no delete action for it, and refuses a delete.
+    """
+    response = admin_client.get(CHANGE_URL % indexer.id)
+    assert response.status_code == 200
+    assert (DELETE_URL % indexer.id).encode() not in response.content
+
+    response = admin_client.get(LIST_URL)
+    assert response.status_code == 200
+    assert b'value="delete_selected"' not in response.content
+
+    response = admin_client.post(DELETE_URL % indexer.id, {'post': 'yes'})
+    assert response.status_code == 403
+
+    admin_client.post(LIST_URL,
+                      {'action': 'delete_selected',
+                       '_selected_action': [indexer.id],
+                       'post': 'yes'})
+    assert Indexer.objects.filter(pk=indexer.id).exists()
+
+
+def test_country_delete_keeps_its_indexers(admin_client, indexer):
+    """
+    #991: deleting a country in the admin would delete the profiles of its
+    indexers with it, so it is refused while an indexer has the country.
+    """
+    response = admin_client.post(COUNTRY_DELETE_URL % indexer.country_id,
+                                 {'post': 'yes'})
+
+    assert response.status_code == 403
+    assert Country.objects.filter(pk=indexer.country_id).exists()
+    assert Indexer.objects.filter(pk=indexer.id).exists()
+
+
+def test_user_change_page_keeps_active_box(admin_client, indexer):
+    """
+    The user admin stays Django's own: the change page keeps the Active
+    box, the way an account is closed, and the password change link.
+    """
+    response = admin_client.get(USER_CHANGE_URL % indexer.user_id)
+
+    assert response.status_code == 200
+    assert b'name="is_active"' in response.content
+    assert b'../password/' in response.content
