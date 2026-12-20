@@ -1539,3 +1539,160 @@ def test_covers_with_no_change_add_no_queries(client, history):
     content, five = _page(client, url)
     assert _cover_tables(content) == [changes[::-1]] + [[]] * 5
     assert five == one
+
+
+@pytest.fixture
+def series_bonds(series_history):
+    """
+    The series of series_history, how to add a bond of it and how to add
+    an approved change of some of its bonds. A bond goes to or from
+    another series, with or without an issue at each end. The first
+    change of a bond adds it; a later one changes its notes, or moves it
+    to another bond type.
+    """
+    series, _, indexer, approver = series_history
+    bond_type, _ = SeriesBondType.objects.get_or_create(
+        name='history_test', defaults={'description': 'continues at'})
+    other_type, _ = SeriesBondType.objects.get_or_create(
+        name='history_test_other', defaults={'description': 'merges with'})
+    # the last revision of each bond
+    last = {}
+
+    def add_bond(number, to, issues):
+        """Add a bond of the series to or from a new series."""
+        other = Series.objects.create(
+          name='Bonded Series %d' % number,
+          sort_name='Bonded Series %d' % number, publisher=series.publisher,
+          country=series.country, language=series.language,
+          year_began=1960 + number, is_comics_publication=True)
+        origin, target = (series, other) if to else (other, series)
+        ends = {}
+        if issues:
+            for end, end_series, issue_number in [
+                  ('origin_issue', origin, 10 + number),
+                  ('target_issue', target, 20 + number)]:
+                ends[end] = Issue.objects.create(
+                  series=end_series, number=str(issue_number),
+                  sort_code=issue_number, key_date='1960-01-00')
+        return SeriesBond.objects.create(origin=origin, target=target,
+                                         bond_type=bond_type, **ends)
+
+    def change(bonds, moved=()):
+        """
+        Add an approved change of the bonds: it adds a bond with no
+        change yet, else changes its notes, or its bond type for a bond
+        in moved.
+        """
+        made = Changeset.objects.create(
+          indexer=indexer, approver=approver, state=states.APPROVED,
+          change_type=CTYPES['series_bond'])
+        for bond in bonds:
+            previous = last.get(bond.id)
+            last[bond.id] = SeriesBondRevision.objects.create(
+              changeset=made, series_bond=bond, origin=bond.origin,
+              target=bond.target, origin_issue=bond.origin_issue,
+              target_issue=bond.target_issue,
+              bond_type=other_type if bond in moved else bond_type,
+              notes='' if previous is None or bond in moved
+              else 'Bond note %d' % made.id,
+              committed=True, previous_revision=previous)
+    return _history_url('series', series), add_bond, change
+
+
+def _bond_tables(content):
+    """
+    Return, for each series bond table of the change history page of a
+    series, its heading and the Changed Fields cell of each of its rows.
+    """
+    tables = content.split('Change History For Series Bonds', 1)[1]
+    return [(table.split('</h3>', 1)[0].strip(), _changed_fields(table))
+            for table in tables.split('<h3>')[1:]]
+
+
+def test_bond_tables_do_not_grow_with_the_bonds(client, series_bonds):
+    """
+    The change history page of a series shows a table of the approved
+    changes of each of its bonds, to and from other series, under the
+    name of the bond, newest first. It reads them in the same number of
+    queries for 1 or 4 bonds, with or without changes or issues: the
+    queries of a request are few and constant in the items (the speed
+    rule of the site; S994).
+    """
+    url, add_bond, change = series_bonds
+    first = add_bond(1, True, False)
+    change([first])
+    change([first])
+    _page(client, url)
+    content, one = _page(client, url)
+    assert _bond_tables(content) == [
+      ('History Test Series (1950 series) continues at '
+       'Bonded Series 1 (1961 series)', ['Notes', 'Series Bond added'])]
+    second = add_bond(2, False, True)
+    third = add_bond(3, True, True)
+    add_bond(4, False, False)
+    for bond in (second, third):
+        change([bond])
+        change([bond])
+    change([first, second], moved=[second])
+    content, four = _page(client, url)
+    assert _bond_tables(content) == [
+      ('History Test Series (1950 series) continues at '
+       'Bonded Series 1 (1961 series)',
+       ['Notes', 'Notes', 'Series Bond added']),
+      ('History Test Series (1950 series) #13 continues at '
+       'Bonded Series 3 (1963 series) #23',
+       ['Notes', 'Series Bond added']),
+      ('Bonded Series 2 (1962 series) #12 continues at '
+       'History Test Series (1950 series) #22',
+       ['Bond Type, Notes', 'Notes', 'Series Bond added']),
+      ('Bonded Series 4 (1964 series) continues at '
+       'History Test Series (1950 series)', [])]
+    assert four == one
+
+
+def test_change_of_two_bonds_shows_each_bond_its_fields(client,
+                                                        series_bonds):
+    """
+    A change of two bonds of the series is listed in the table of each
+    bond, and each row shows the fields that the change changed in that
+    bond (S994: the bonds read their changes together).
+    """
+    url, add_bond, change = series_bonds
+    first = add_bond(1, True, False)
+    second = add_bond(2, True, False)
+    change([first, second])
+    change([first, second], moved=[second])
+    content, _ = _page(client, url)
+    assert [rows for _, rows in _bond_tables(content)] == [
+      ['Notes', 'Series Bond added'],
+      ['Bond Type', 'Series Bond added']]
+
+
+def _without_csrf(content):
+    """Return the page with its csrf tokens masked, all else kept."""
+    return re.sub(r'(name="csrfmiddlewaretoken" value=")[^"]*', r'\1',
+                  content)
+
+
+def test_bond_tables_show_what_each_bond_reads_alone(client, series_bonds,
+                                                     monkeypatch):
+    """
+    The change history page of a series is the same, byte for byte but
+    for the csrf token, when every table reads the changes of its own
+    object alone: ids, dates, rows, order and changed fields (the speed
+    rule of the site: a faster version keeps the same results; S994).
+    """
+    url, add_bond, change = series_bonds
+    bonds = [add_bond(1, True, False), add_bond(2, False, True),
+             add_bond(3, True, True), add_bond(4, False, False)]
+    for bond in bonds[:3]:
+        change([bond])
+        change([bond])
+    change(bonds[:2], moved=[bonds[1]])
+    change([bonds[0], bonds[2]])
+    content, _ = _page(client, url)
+    monkeypatch.setattr(Changeset, 'history_of', staticmethod(
+      lambda object: Changeset._history([object])))
+    alone, _ = _page(client, url)
+    assert len(_bond_tables(content)) == 4
+    assert _without_csrf(content) == _without_csrf(alone)
