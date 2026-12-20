@@ -1880,6 +1880,19 @@ def process_advanced(request, export_csv=False, *, preview=False):
     display_target, method, logic, used_search_terms = used_search(get_copy)
     query_string = urlencode(parse_qsl(query_string))
 
+    if target == 'sequence' and known_count is None:
+        # No index serves a story text condition such as a title that
+        # contains a word: the count and the page ids each scanned the
+        # whole story table. Read the matching ids once, one past the
+        # limit, as search_preview.project_issues does; the count is
+        # their number and the page is read among them.
+        limit = search_preview.ISSUE_RESULT_LIMIT
+        story_ids = list(items.order_by().values_list(
+            'pk', flat=True).distinct()[:limit + 1])
+        known_count = len(story_ids)
+        if known_count <= limit:
+            items = items.filter(pk__in=story_ids)
+
     total_results = (_advanced_result_count(items)
                      if known_count is None else known_count)
     if total_results > search_preview.ISSUE_RESULT_LIMIT:

@@ -25,7 +25,7 @@ from django.urls import reverse
 
 from apps.gcd.models import (Brand, BrandGroup, Cover, IndiciaPublisher,
                              Issue, Publisher, Series, Story, StoryType)
-from apps.gcd.views import search
+from apps.gcd.views import search, search_preview
 from apps.stddata.models import Country, Language
 
 TARGET_MODELS = {
@@ -327,7 +327,10 @@ def test_the_count_reads_only_the_ids(client, counted, target):
     """
     The count of the results of an Advanced Query is one COUNT over the
     distinct ids of the target rows, not over all their columns. The
-    issue target already counted this way: it is a guard.
+    issue target already counted this way: it is a guard. The story
+    target counts the distinct ids that it reads once for the count
+    and the page, at most one past the results limit (S1056), so it
+    sends no COUNT.
     """
     table = TARGET_MODELS[target]._meta.db_table
 
@@ -337,6 +340,17 @@ def test_the_count_reads_only_the_ids(client, counted, target):
     assert response.context['page'].paginator.count == counted[target]
     counts = [sql for sql in queries
               if sql.startswith('select count(*) from (select distinct')]
+    if target == 'sequence':
+        assert not counts, counts
+        limit = search_preview.ISSUE_RESULT_LIMIT + 1
+        counts = [sql for sql in queries
+                  if sql.startswith('select distinct')
+                  and sql.endswith(f' limit {limit}')]
+        assert len(counts) == 1, queries
+        assert re.match(rf'select distinct {table}\.id'
+                        r'(?:\s+as\s+\w+)?\s+from\b',
+                        counts[0]), counts[0]
+        return
     assert len(counts) == 1, queries
     assert re.match(r'select count\(\*\) from \(select distinct '
                     rf'{table}\.id(?:\s+as\s+\w+)?\s+from\b',
@@ -351,15 +365,17 @@ def _wide(model):
 
 def _page_reads(queries, table):
     """
-    Return the paginated query of the table (LIMIT 101) and the queries
-    that read rows of the table by their ids.
+    Return the paginated query of the table (LIMIT 101) and the other
+    queries that read rows of the table by their ids. The paginated
+    query of the stories reads among the ids of the matching stories
+    (S1056), so it can hold a list of ids too.
     """
     paginated = [sql for sql in queries
                  if re.match(rf'select .* from {table}\b', sql)
                  and 'limit 101' in sql]
     by_id = [sql for sql in queries
              if re.match(rf'select .* from {table}\b', sql)
-             and f'{table}.id in (' in sql]
+             and f'{table}.id in (' in sql and sql not in paginated]
     return paginated, by_id
 
 
