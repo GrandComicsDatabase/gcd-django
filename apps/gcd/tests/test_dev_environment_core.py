@@ -401,6 +401,19 @@ def test_ci_exercises_native_setup_and_tests_as_a_scoped_user():
                for step in steps[smoke + 1:])
 
 
+def test_ci_compatibility_job_builds_the_test_database_once():
+    """The compatibility job runs its tests in one pytest call.
+
+    Each ``./bin/dev --runtime native test`` call is a new pytest session
+    that builds the test database again (about 70 s on a GitHub runner).
+    One call builds it once, and pytest-django orders the transactional
+    tests last in that one session.
+    """
+    job = _load_dev_environment_workflow()['jobs']['compatibility']
+    commands = '\n'.join(str(step.get('run', '')) for step in job['steps'])
+    assert commands.count('./bin/dev --runtime native test') == 1
+
+
 def test_ci_rebuilds_and_verifies_the_optional_search_environment():
     """CI exercises indexing, queries, and queued updates on Ubuntu 24.04."""
     workflow = _load_dev_environment_workflow()
