@@ -12,11 +12,13 @@ sort ends with the id of the issue, so issues with the same sort values
 come in the order of their ids. The issue lists of a character, a
 feature and a creator read the number of their issues with the choices
 of the filter, without a separate count, and show the right number and
-choices with a country, a publisher or a story type chosen.
+choices with a country, a publisher or a story type chosen; the filter
+counts each issue once also when the issues come with their own sort.
 """
 import re
 
 import pytest
+from django.contrib.auth.models import AnonymousUser
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
@@ -28,6 +30,7 @@ from apps.gcd.models.character import Character
 from apps.gcd.models.creator import Creator, CreatorNameDetail
 from apps.gcd.models.feature import Feature, FeatureNameDetail, FeatureType
 from apps.gcd.models.story import STORY_TYPES
+from apps.select.views import filter_issues
 from apps.stddata.models import Country, Date, Language, Script
 
 DISPLAYS = ['list', 'grid']
@@ -553,3 +556,27 @@ def test_issue_list_count_and_choices_with_a_filter(client, counted, page,
         == {counted['countries'][key] for key in keys}
     assert set(form.fields['publisher'].queryset) \
         == {counted['publishers'][key] for key in keys}
+
+
+def test_issue_filter_counts_a_sorted_list_once(rf, counted):
+    """
+    The filter of an issue list counts each issue once also when the
+    issues come with their own sort, here by their sequences, which joins
+    the first issue two times: the query of the choices drops that sort
+    and has no sort of its own.
+    """
+    issues = Issue.objects.filter(
+        id__in=[issue.id for issue in counted['issues'].values()])\
+        .order_by('story__sequence_number')
+    request = rf.get('/')
+    request.user = AnonymousUser()
+
+    with CaptureQueriesContext(connection) as queries:
+        filter, _ = filter_issues(request, issues)
+
+    assert filter.issue_count == len(COUNTED)
+    choices = [query['sql'] for query in queries
+               if '`gcd_series`.`publisher_id`' in query['sql']]
+    assert choices, queries
+    for sql in choices:
+        assert not re.search(r'ORDER BY (?!NULL$)', sql), sql
