@@ -6340,7 +6340,10 @@ class StoryRevision(Revision):
         The prefetches of the feature names, feature logos, story arcs and
         universes of sequence revisions, and with previous of their previous
         revisions, with the feature, its type and the multiverse that
-        comparing and showing them read. A page adds them to the list of the
+        comparing and showing them read. previous is True for all four
+        fields of the previous revisions, or the names of those a page
+        reads: the Compare & Copy page reads only their feature names, for
+        the comparison of the genre. A page adds them to the list of the
         sequences it shows; the readers walk their .all() to use them.
         """
         shown = {'feature_name': FeatureNameDetail.objects.select_related(
@@ -6348,24 +6351,33 @@ class StoryRevision(Revision):
                  'feature_logo': FeatureLogo.objects.all(),
                  'story_arc': StoryArc.objects.all(),
                  'universe': Universe.objects.select_related('verse')}
-        prefixes = ('', 'previous_revision__') if previous else ('',)
-        return tuple(models.Prefetch(prefix + field, queryset=queryset)
-                     for prefix in prefixes
-                     for field, queryset in shown.items())
+        if previous is True:
+            previous = shown
+        prefetches = tuple(models.Prefetch(field, queryset=queryset)
+                           for field, queryset in shown.items())
+        return prefetches + tuple(
+          models.Prefetch('previous_revision__' + field, queryset=queryset)
+          for field, queryset in shown.items() if previous and
+          field in previous)
 
     @staticmethod
-    def character_prefetches(previous=True):
+    def character_prefetches(previous=True, compared=None):
         """
         The prefetches of the characters and groups that appear in sequence
         revisions, with the names, characters, groups, roles and universes
         that showing them reads, and with each character its relations to
         its civilian identities and aliases, in civilian_relations and
-        alias_relations. With previous also those of the previous revisions,
-        the previous revision of each appearance, which comparing it reads,
-        and the issue of the previous revisions, for the note on the years
-        of the universes. A page adds them to the list of the sequences it
+        alias_relations. With compared, which is previous unless given, the
+        previous revision of each appearance, which comparing it reads; with
+        previous also the characters and groups of the previous revisions
+        and their issue, for the note on the years of the universes, which
+        the compare page of a change shows. The Compare & Copy page shows
+        the other sequence instead, so it passes previous=False and
+        compared=True. A page adds them to the list of the sequences it
         shows; active_characters and active_groups return them as lists.
         """
+        if compared is None:
+            compared = previous
         relations = CharacterRelation.objects.filter(relation_type_id=2)
         characters = StoryCharacterRevision.objects.select_related(
           'character__character', 'universe__verse', 'group_universe',
@@ -6377,28 +6389,27 @@ class StoryRevision(Revision):
                           queryset=relations, to_attr='alias_relations'))
         groups = StoryGroupRevision.objects.select_related(
           'group_name__group', 'universe__verse')
+        compared_characters, compared_groups = characters, groups
+        if compared:
+            compared_characters = characters.select_related(
+              'previous_revision__character', 'previous_revision__role',
+              'previous_revision__universe',
+              'previous_revision__group_universe').prefetch_related(
+              'previous_revision__group_name')
+            compared_groups = groups.select_related(
+              'previous_revision__group_name', 'previous_revision__universe')
+        prefetches = (models.Prefetch('story_character_revisions',
+                                      queryset=compared_characters),
+                      models.Prefetch('story_group_revisions',
+                                      queryset=compared_groups))
         if not previous:
-            return (models.Prefetch('story_character_revisions',
-                                    queryset=characters),
-                    models.Prefetch('story_group_revisions',
-                                    queryset=groups))
-        compared_characters = characters.select_related(
-          'previous_revision__character', 'previous_revision__role',
-          'previous_revision__universe',
-          'previous_revision__group_universe').prefetch_related(
-          'previous_revision__group_name')
-        compared_groups = groups.select_related(
-          'previous_revision__group_name', 'previous_revision__universe')
-        return (models.Prefetch('story_character_revisions',
-                                queryset=compared_characters),
-                models.Prefetch('story_group_revisions',
-                                queryset=compared_groups),
-                models.Prefetch(
-                  'previous_revision__story_character_revisions',
-                  queryset=characters),
-                models.Prefetch('previous_revision__story_group_revisions',
-                                queryset=groups),
-                'previous_revision__issue')
+            return prefetches
+        return prefetches + (
+          models.Prefetch('previous_revision__story_character_revisions',
+                          queryset=characters),
+          models.Prefetch('previous_revision__story_group_revisions',
+                          queryset=groups),
+          'previous_revision__issue')
 
     @classmethod
     def _get_stats_category_field_tuples(cls):

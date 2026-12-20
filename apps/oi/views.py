@@ -4157,16 +4157,18 @@ def compare_stories_copy(request, story_revision_id, story_id=None,
         # the credits, the many-to-many fields, the characters and the
         # groups that the comparison and the page read, read at once for
         # both sequences and not once for each of them, as the compare
-        # page of a change does; also the feature names, characters and
-        # groups of the previous revisions, which the comparison of the
-        # genre and of each appearance reads; the credits compare with
-        # those of compare_revision, so the credits of the previous
-        # revisions are not read
+        # page of a change does; the page shows compare_revision and not
+        # the previous revisions, so of these it reads only the feature
+        # names, which the comparison of the genre reads, and the previous
+        # revision of each appearance, which the comparison of the
+        # appearance reads
         prefetch_related_objects(
           [revision, compare_revision],
           *StoryRevision.credit_prefetches(previous=False),
-          *StoryRevision.many_to_many_prefetches(),
-          *StoryRevision.character_prefetches())
+          *StoryRevision.many_to_many_prefetches(
+            previous=('feature_name',)),
+          *StoryRevision.character_prefetches(previous=False,
+                                              compared=True))
         revision.compare_changes(compare_revision=compare_revision)
         field_list = revision.field_list()
         field_list.remove('sequence_number')
