@@ -445,3 +445,28 @@ def test_series_preview_shows_the_issue_parts(rf):
     for part in ('Indicia Publishers:', '<a name="index_status"></a>'):
         assert part in pages[with_issues]
         assert part not in pages[without_issues]
+
+
+@pytest.mark.django_db
+def test_series_page_counts_the_issues_to_migrate_once(client):
+    """
+    The series page counts the issues with content to migrate once.
+
+    The link to the migrate page shows how many issues have text credits
+    to migrate; on a long series that count costs a query of its own, and
+    each request must stay within 1 s with few queries, so the page runs
+    no query twice.
+    """
+    series = _series(2)
+    Issue.objects.filter(series=series, number='1').update(
+      editing='Some Editor')
+    _series_page(client, series)
+
+    with CaptureQueriesContext(connection) as queries:
+        response = _series_page(client, series)
+
+    assert '1 issue</a> with content' in response.content.decode()
+    twice = [sql for sql, times in Counter(
+      query['sql'] for query in queries).items() if times > 1]
+    assert twice == []
+
