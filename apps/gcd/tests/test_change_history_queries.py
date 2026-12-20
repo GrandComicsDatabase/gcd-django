@@ -1404,3 +1404,69 @@ def test_scan_tables_read_no_revisions_of_the_scan(client, request, table,
     table_name = '`%s`' % revisions._meta.db_table
     assert not [query['sql'] for query in queries.captured_queries
                 if 'FROM ' + table_name in query['sql']]
+
+
+def _cover_tables(content):
+    """
+    Return, for each cover scan table of the change history page of an
+    issue, the compare address of each of its rows.
+    """
+    tables = content.split('Change History For Cover Scans', 1)[1]
+    return [re.findall(r'<a href="([^"]*)\?collapse=1">',
+                       table.split('</table>', 1)[0])
+            for table in tables.split('<table')[1:]]
+
+
+def test_cover_tables_do_not_grow_with_the_covers(client, history):
+    """
+    The change history page of an issue shows a member a table of the
+    approved changes of each of its cover scans, newest first, and a
+    change of two covers in both tables. It reads them in the same number
+    of queries for 1 or 5 covers: the queries of a request are few and
+    constant in the items (the speed rule of the site; S987, the open
+    finding of S968 on the cover tables).
+    """
+    issue, _, indexer, approver = history
+    member = _user('history_member', 'Member', indexer.indexer.country)
+    member.user_permissions.add(Permission.objects.get(
+      codename='can_vote', content_type__app_label='indexer'))
+    client.force_login(member)
+    url = _history_url('issue', issue)
+    cover_type = StoryType.objects.get(name='cover')
+    covers = []
+    # for each cover, the compare addresses of its changes, newest first
+    expected = []
+
+    def change(scans, sequence):
+        """Add an approved change of the scans, with a cover sequence."""
+        made = Changeset.objects.create(
+          indexer=indexer, approver=approver, state=states.APPROVED,
+          change_type=CTYPES['cover'])
+        for scan in scans:
+            CoverRevision.objects.create(changeset=made, cover=scan,
+                                         issue=issue, committed=True)
+            expected[covers.index(scan)].insert(
+              0, reverse('compare', kwargs={'id': made.id}))
+        if sequence:
+            StoryRevision.objects.create(
+              changeset=made, type=cover_type, pencils='?', inks='?',
+              colors='?', sequence_number=0, page_count=1)
+
+    def add_cover():
+        """Add a cover with as many changes as there are covers."""
+        covers.append(Cover.objects.create(issue=issue))
+        expected.append([])
+        for number in range(len(covers)):
+            change([covers[-1]], not number % 2)
+
+    add_cover()
+    _page(client, url)
+    content, one = _page(client, url)
+    assert _cover_tables(content) == expected
+    for _ in range(4):
+        add_cover()
+    change(covers[:2], True)
+    content, five = _page(client, url)
+    assert [len(rows) for rows in expected] == [2, 3, 3, 4, 5]
+    assert _cover_tables(content) == expected
+    assert five == one
