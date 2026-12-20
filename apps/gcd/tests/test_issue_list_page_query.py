@@ -40,7 +40,10 @@ story arc, and then the issues by their ids. The issue list of a
 feature name shows its issues, with no Language choice and no grid,
 reads the sequences in one query, then the issues by their ids, and
 two more issues add no query; it runs no separate count and sorts the
-ids of its page before it reads their rows.
+ids of its page before it reads their rows. The list of a name of a
+letter column shows its letters pages with that story type chosen, and
+the list of a name of a feature of type 1 says that it shows stories,
+covers and cartoons.
 """
 import re
 
@@ -1436,6 +1439,96 @@ def test_feature_name_issue_list_sorts_ids_and_counts_with_the_filter(
             if shown <= {int(item) for item in id_list.split(',')}:
                 row_queries.append(sql)
     assert len(row_queries) == 1, sqls
+
+
+# the texts above the issue list of a feature name: the first under a
+# feature of type 1, the second under a feature of another type
+CORE_TYPES_TEXT = 'Results for stories, covers, and cartoons are shown.'
+FEATURE_TEXT = 'Text features are currently being migrated to links.'
+# the issues of a named feature: each sequence as its story type, or
+# 'type' for the sequence type of the feature, the name of the feature
+# it has (official, additional or None), and True when it is deleted
+NAMED_ISSUES = {
+    'beside_comic': [('comic story', None, False),
+                     ('type', 'official', False)],
+    'additional': [('comic story', None, False),
+                   ('type', 'additional', False)],
+    'only_type': [('type', 'official', False)],
+    'deleted': [('comic story', None, False), ('type', 'official', True)],
+}
+
+
+def _named_feature(feature_type, story_type):
+    """
+    Return a feature of the feature type with its official and its
+    additional name, and the issues of NAMED_ISSUES by name, all in one
+    series; their sequences of 'type' are of the story type.
+    """
+    language = Language.objects.create(code='qn', name='Language Named')
+    country = Country.objects.create(code='qn', name='Country Named')
+    publisher = Publisher.objects.create(
+        name='Publisher Named', country=country, year_began=1950)
+    series = Series.objects.create(
+        name='Series Named', sort_name='Series Named', year_began=1950,
+        country=country, language=language, publisher=publisher,
+        is_comics_publication=True, has_gallery=False,
+        publication_dates='1950')
+    feature = Feature.objects.create(
+        name='Named Feature', sort_name='Named Feature', genre='',
+        language=language, notes='',
+        feature_type=FeatureType.objects.get_or_create(
+            id=feature_type, defaults={'name': 'type %d' % feature_type})[0])
+    names = {}
+    for key, name in [('official', 'Named Feature'),
+                      ('additional', 'Named Feature Also')]:
+        names[key] = FeatureNameDetail.objects.create(
+            feature=feature, name=name, sort_name=name,
+            is_official_name=key == 'official')
+    issues = {}
+    for number, (label, sequences) in enumerate(NAMED_ISSUES.items()):
+        issue = Issue.objects.create(
+            number=str(number + 1), series=series, sort_code=number,
+            key_date='1970-01-00', publication_date='1970')
+        for sequence_type, name, deleted in sequences:
+            story = _story(
+                issue, story_type if sequence_type == 'type'
+                else sequence_type, feature_name=names.get(name))
+            if deleted:
+                story.deleted = True
+                story.save()
+        issues[label] = issue
+    return {'feature': feature, 'names': names, 'issues': issues}
+
+
+def test_feature_name_issue_list_of_letters_with_the_letters_page_type(
+        client, db):
+    """
+    The issue list of a name of a letter column (feature type 2), with
+    the letters page story type chosen, shows each issue with the name
+    in a letters page that is not deleted.
+    """
+    named = _named_feature(2, 'letters_page')
+
+    content, _, _ = _feature_name_page(
+        client, named['names']['official'],
+        {'story_type': STORY_TYPES['letters_page']})
+
+    assert set(_shown_ids(content)) == {
+        named['issues'][label].id for label in ['beside_comic', 'only_type']}
+
+
+def test_feature_name_issue_list_of_a_strip_has_the_core_types_text(
+        client, listed):
+    """
+    The issue list of a name of a feature of type 1 says that it shows
+    the results for stories, covers and cartoons.
+    """
+    official = _strip_names(listed)['official']
+
+    content, _, _ = _feature_name_page(client, official)
+
+    assert CORE_TYPES_TEXT in content
+    assert FEATURE_TEXT not in content
 
 
 # the issues of the credited catalog: each sequence as its story type,
