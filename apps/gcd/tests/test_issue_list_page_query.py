@@ -1612,3 +1612,29 @@ def test_creator_subject_issue_list_needs_a_credit_of_the_story_types(
 
     assert issue.id not in _shown_ids(content)
     assert set(_shown_ids(content)) == expected
+
+
+@pytest.mark.parametrize('credited_list', ['creator_character',
+                                           'creator_group'])
+def test_creator_subject_issue_list_with_a_deleted_credit_beside(
+        client, credited, credited_list):
+    """
+    The list of a creator with a character or a group shows an issue
+    where the subject is in a sequence with only a deleted credit of the
+    creator, and an active pencils credit of the creator is in another
+    comic sequence of the issue. The list did so before the sequences
+    were read in two queries: the sequence with the subject needs a
+    credit of the creator, deleted or not, and the active credit of a
+    credit type under 6 may be in another sequence of the issue.
+    """
+    issue = _credited_issue(
+        credited, 'deleted_beside_active', 94,
+        [('comic story', 'cg', ('official', 2, True), ''),
+         ('comic story', '', ('official', 2, False), '')])
+
+    content, _, _, expected = _credited_page(client, credited,
+                                             credited_list)
+
+    assert issue.id in _shown_ids(content)
+    assert set(_shown_ids(content)) == expected | {issue.id}
+    assert ' of %d issues' % (len(expected) + 1) in content
