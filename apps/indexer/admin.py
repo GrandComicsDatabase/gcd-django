@@ -2,6 +2,7 @@
 
 
 from django.contrib import admin
+from django.contrib.auth.admin import UserAdmin
 from django.contrib.auth.models import User
 
 from apps.indexer.models import Indexer, ImpGrant
@@ -45,10 +46,38 @@ class IndexerAdmin(admin.ModelAdmin):
             form.base_fields['mentor'].queryset = mentors
         return form
 
+    def has_delete_permission(self, request, obj=None):
+        """
+        Refuse the delete of an indexer profile, for superusers too (#991).
+
+        The profile is part of the account, which is never deleted: no
+        Delete link or delete action at /admin/indexer/indexer/, the
+        delete URL answers 403, and a Country with indexers stays too.
+        """
+        return False
+
 
 class ImpGrantAdmin(admin.ModelAdmin):
     raw_id_fields = ('indexer',)
 
 
+class AccountUserAdmin(UserAdmin):
+    """
+    Django's own user admin at /admin/auth/user/, without delete (#991).
+
+    An account is never deleted: on request it is closed with the Active
+    box, so its changes, comments and votes stay tied to it.
+    """
+
+    def has_delete_permission(self, request, obj=None):
+        """
+        Refuse the delete of a user, for superusers too: no Delete link,
+        no delete action, and the delete URL answers 403.
+        """
+        return False
+
+
 admin.site.register(Indexer, IndexerAdmin)
 admin.site.register(ImpGrant, ImpGrantAdmin)
+admin.site.unregister(User)
+admin.site.register(User, AccountUserAdmin)
