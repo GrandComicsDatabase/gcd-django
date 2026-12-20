@@ -1402,20 +1402,41 @@ class StoryTable(tables.Table):
         model = Story
         fields = ('story',)
 
+    @staticmethod
+    def row_lookups():
+        """
+        Return the lookups of the values that a row displays: the type,
+        the issue with its variant base and publisher codes, the series,
+        the publisher with its country, and the feature names. Used by
+        before_render for the rows of the shown page and by as_values for
+        the rows of an export.
+        """
+        return (*STORY_ROW_RELATIONS, 'issue__variant_of',
+                *story_row_prefetches())
+
     def before_render(self, request):
         """
         Read the values that the rows of the shown page display, for all
-        of its rows together: the type, the issue with its variant base
-        and publisher codes, the series, the publisher with its country,
-        and the feature names. Levels that the list query already read
-        cost no query.
+        of its rows together (row_lookups). Levels that the list query
+        already read cost no query.
         """
         super().before_render(request)
         if hasattr(self, 'page'):
             models.prefetch_related_objects(
                 [row.record for row in self.paginated_rows],
-                *STORY_ROW_RELATIONS, 'issue__variant_of',
-                *story_row_prefetches())
+                *self.row_lookups())
+
+    def as_values(self, exclude_columns=None):
+        """
+        Return the header and the values of every row of the list, for
+        TableExport, which generic_sortable_list uses for the _export
+        formats (CSV, JSON and the others). The values that the rows
+        display are read for all rows together (row_lookups), so the
+        export runs the same number of queries for any number of rows.
+        """
+        self.data.data = self.data.data.prefetch_related(
+            *self.row_lookups())
+        return super().as_values(exclude_columns=exclude_columns)
 
     def order_publication_date(self, query_set, is_descending):
         if is_descending:
