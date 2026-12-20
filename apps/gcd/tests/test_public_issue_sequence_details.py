@@ -434,3 +434,18 @@ def test_issue_preview_does_not_load_the_details(client, catalog):
     load.assert_not_called()
     assert response.status_code == 200
     assert b'Staged synopsis' in response.content
+
+
+@pytest.mark.parametrize('field', ['job_number', 'genre'])
+def test_content_check_stops_at_a_filled_first_field(
+        catalog, field, django_assert_num_queries):
+    """
+    Outside the public Issue page, a sequence with a job number or a
+    genre has content without a query: the check stops at the first
+    filled field, as on beta, before the genres of its features.
+    """
+    sequence = catalog['story']('Filled field', full=False)
+    Story.objects.filter(pk=sequence.pk).update(**{field: 'J1'})
+    sequence = Story.objects.get(pk=sequence.pk)
+    with django_assert_num_queries(0):
+        assert sequence.has_content()
