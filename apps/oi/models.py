@@ -7596,6 +7596,10 @@ class PreviewStory(Story):
     class Meta:
         proxy = True
 
+    # The most sequences whose reprint links prepare_reprints reads in one
+    # go, so the IN lists of its queries stay bounded on large issues.
+    reprint_batch_size = 250
+
     @classmethod
     def init(cls, story_revision):
         preview_story = PreviewStory()
@@ -7620,9 +7624,9 @@ class PreviewStory(Story):
         """
         stories = [story for story in stories
                    if isinstance(story, PreviewStory)]
-        # Bound each query's IN lists on large issues.
-        for offset in range(0, len(stories), 250):
-            PreviewStory._prepare_reprint_batch(stories[offset:offset + 250])
+        size = PreviewStory.reprint_batch_size
+        for offset in range(0, len(stories), size):
+            PreviewStory._prepare_reprint_batch(stories[offset:offset + size])
 
     @staticmethod
     def _preview_reprint_reads(side, saved, revision_ids):
@@ -7678,14 +7682,14 @@ class PreviewStory(Story):
                  for side in ('target', 'origin')}
 
         # As the legacy check, the lock matches the raw object id, also
-        # when the lock has a different content type.
+        # when the lock has a different content type. Only a lock of the
+        # change of the sequence counts: _preview_reprint_choice looks up
+        # the pair of its changeset and the link.
         link_ids = {reprint.id for published, _ in reads.values()
                     for reprint in published}
         locked = set()
         if link_ids:
             locked = set(RevisionLock.objects.filter(
-              changeset_id__in={revision.changeset_id
-                                for revision in revisions},
               object_id__in=link_ids).values_list('changeset_id',
                                                   'object_id'))
 
