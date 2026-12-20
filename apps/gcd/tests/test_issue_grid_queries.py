@@ -25,7 +25,7 @@ from django.urls import reverse
 
 from apps.gcd.models import (CreditType, Issue, Publisher, Series, Story,
                              StoryCredit, StoryType)
-from apps.gcd.models.creator import Creator, CreatorNameDetail
+from apps.gcd.models.creator import Creator, CreatorNameDetail, NameType
 from apps.gcd.models.image import Image, ImageType
 from apps.gcd.models.story import CREDIT_TYPES, STORY_TYPES
 from apps.stddata.models import Country, Date, Language, Script
@@ -60,18 +60,20 @@ def _japanese():
         code='Jpan', defaults={'number': 413, 'name': 'Japanese'})[0]
 
 
-def _creator(official, script=None, latin=None):
+def _creator(official, script=None, latin=None, name_type=None):
     """
     Create a creator with its official name official in script (Latin
-    when not given) and, when latin is given, a Latin name beside it.
-    Return the official name, which the credits point to.
+    when not given) and of the name type name_type (none when not given)
+    and, when latin is given, a Latin name beside it. Return the official
+    name, which the credits point to.
     """
     creator = Creator.objects.create(
         gcd_official_name=official, sort_name=official,
         birth_date=Date.objects.create(), death_date=Date.objects.create())
     official_name = CreatorNameDetail.objects.create(
         name=official, sort_name=official, creator=creator,
-        is_official_name=True, in_script=script or _latin())
+        is_official_name=True, in_script=script or _latin(),
+        type=name_type)
     if latin:
         CreatorNameDetail.objects.create(
             name=latin, sort_name=latin, creator=creator,
@@ -231,12 +233,13 @@ def test_the_grid_view_shows_the_portrait_of_each_creator(
         static('img/avatar.png')
 
 
-def _variant_with_own_cover(credits):
+def _variant_with_own_cover(credits, name_type=None):
     """
     Create a variant with its own cover (variant_cover_status 3) of an
     issue with a cover; the cover of the variant has credits credits by
-    creators with a non-Latin official name and a Latin name. Return the
-    variant and the texts the credits show.
+    creators with a non-Latin official name of the name type name_type
+    (none when not given) and a Latin name. Return the variant and the
+    texts the credits show.
     """
     base = _issue()
     _story(base, 0, type_id=STORY_TYPES['cover'])
@@ -251,7 +254,8 @@ def _variant_with_own_cover(credits):
         native = '%s%d' % (NATIVE, number)
         latin = 'Latin Example %d' % number
         StoryCredit.objects.create(
-            creator=_creator(native, script=_japanese(), latin=latin),
+            creator=_creator(native, script=_japanese(), latin=latin,
+                             name_type=name_type),
             story=cover, credit_type=_credit_type('pencils'))
         texts.append('%s [%s]</a>' % (native, latin))
     return variant, texts
@@ -280,3 +284,52 @@ def test_the_cover_of_a_variant_reads_the_latin_names_at_once(
     for text in texts:
         assert text in content
     assert three_credits == one_credit
+
+
+@pytest.mark.parametrize('display', ['list', 'grid'])
+def test_the_cover_of_a_variant_reads_the_name_types_at_once(
+        client, display):
+    """
+    The own cover of a variant with 3 credits under official names that
+    have a name type reads the name types in as many queries as with 1
+    credit, as the sequences of the issue do: the credits show "house
+    name" or "joint name" from the type of the name (CreatorNameDetail.
+    display_credit). The test name type is neither of those, so that the
+    credits show only "native [Latin]" and nothing else is read for them.
+    """
+    name_type = NameType.objects.create(type='Test Name Type')
+    one_variant, _ = _variant_with_own_cover(1, name_type)
+    three_variant, texts = _variant_with_own_cover(3, name_type)
+    tables = ('gcd_name_type',)
+    _page(client, one_variant, display, tables)
+    _page(client, three_variant, display, tables)
+
+    _, one_credit = _page(client, one_variant, display, tables)
+    content, three_credits = _page(client, three_variant, display, tables)
+
+    for text in texts:
+        assert text in content
+    assert three_credits == one_credit
+
+
+def test_the_list_view_reads_no_credit_types_and_no_portraits(
+        client, media_root):
+    """
+    The list view shows no cards: it reads no credit types and no
+    portraits of the creators, so it runs as many queries on these tables
+    for an issue whose sequences have credits by creators with a portrait
+    as for an issue whose sequences have no credits. Only the grid view
+    reads them (test above).
+    """
+    with_credits, _ = _issue_of_portraits(2)
+    without_credits = _issue()
+    for number in (1, 2):
+        _story(without_credits, number)
+    _page(client, with_credits, 'list', GRID_TABLES)
+    _page(client, without_credits, 'list', GRID_TABLES)
+
+    content, credited = _page(client, with_credits, 'list', GRID_TABLES)
+    _, uncredited = _page(client, without_credits, 'list', GRID_TABLES)
+
+    assert 'Script Example 1' in content
+    assert credited == uncredited
