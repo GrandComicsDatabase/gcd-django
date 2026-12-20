@@ -528,6 +528,9 @@ def creator_characters(request, creator_id, country=None):
       colors=colors,
       letters=letters)
 
+    # an order only for the paginator of the view, which warns on an
+    # unordered list; the rows shown follow the sort columns of the table
+    characters = characters.order_by('sort_name', 'id')
     context = {
         'result_disclaimer': MIGRATE_DISCLAIMER + CHAR_MIGRATE_DISCLAIMER,
         'item_name': 'character',
@@ -2748,6 +2751,11 @@ def series_creators(request, series_id, creator_names=False):
 
 
 def series_characters(request, series_id):
+    """
+    List the characters in the core sequences of the series
+    (/series/<id>/characters/), each with its issue count and first
+    appearance.
+    """
     series = get_gcd_object(Series, series_id)
     characters = Character.objects.filter(
       character_names__storycharacter__story__issue__series=series,
@@ -2763,6 +2771,9 @@ def series_characters(request, series_id):
                 ),
            default=F('character_names__storycharacter__story__issue__key_date')
            )))
+    # an order only for the paginator of the view, which warns on an
+    # unordered list; the rows shown follow the sort columns of the table
+    characters = characters.order_by('sort_name', 'id')
     context = {
         'result_disclaimer': CHAR_MIGRATE_DISCLAIMER,
         'item_name': 'character',
@@ -4741,6 +4752,11 @@ def universe_issues(request, universe_id):
 
 
 def universe_characters(request, universe_id):
+    """
+    List the characters that appear in the universe
+    (/universe/<id>/characters/), each with its issue count and first
+    appearance.
+    """
     universe = get_gcd_object(Universe, universe_id)
     characters = Character.objects.filter(
       character_names__storycharacter__universe=universe,
@@ -4756,6 +4772,9 @@ def universe_characters(request, universe_id):
                 ),
            default=F('character_names__storycharacter__story__issue__key_date')
            )))
+    # an order only for the paginator of the view, which warns on an
+    # unordered list; the rows shown follow the sort columns of the table
+    characters = characters.order_by('sort_name', 'id')
     context = {
         'result_disclaimer': CHAR_MIGRATE_DISCLAIMER,
         'item_name': 'character',
@@ -4771,6 +4790,11 @@ def universe_characters(request, universe_id):
 
 
 def universe_groups(request, universe_id):
+    """
+    List the groups that appear in the universe
+    (/universe/<id>/groups/), each with its issue count and first
+    appearance.
+    """
     universe = get_gcd_object(Universe, universe_id)
     groups = Group.objects.filter(
       group_names__storygroup__universe=universe,
@@ -4786,6 +4810,9 @@ def universe_groups(request, universe_id):
                 ),
            default=F('group_names__storygroup__story__issue__key_date')
            )))
+    # an order only for the paginator of the view, which warns on an
+    # unordered list; the rows shown follow the sort columns of the table
+    groups = groups.order_by('sort_name', 'id')
     context = {
         'result_disclaimer': CHAR_MIGRATE_DISCLAIMER,
         'item_name': 'group',
@@ -4856,6 +4883,11 @@ def show_character(request, character, preview=False):
 
 
 def character_characters(request, character_id, universe_id=None):
+    """
+    List the characters that appear together with the character
+    (/character/<id>/characters/), optionally only those with the origin
+    universe, each with its issue count and first appearance.
+    """
     character = get_gcd_object(Character, character_id)
     filter_character, universe_id, link_universe_id = \
         _resolve_character_universe(character, universe_id)
@@ -4884,6 +4916,9 @@ def character_characters(request, character_id, universe_id=None):
                 ),
            default=F('character_names__storycharacter__story__issue__key_date')
            )))
+    # an order only for the paginator of the view, which warns on an
+    # unordered list; the rows shown follow the sort columns of the table
+    characters = characters.order_by('sort_name', 'id')
     context = {
         'result_disclaimer': CHAR_MIGRATE_DISCLAIMER,
         'item_name': 'character',
@@ -4900,6 +4935,11 @@ def character_characters(request, character_id, universe_id=None):
 
 
 def character_groups(request, character_id, universe_id=None):
+    """
+    List the groups in which the character appears as a member
+    (/character/<id>/groups/), optionally only those with the origin
+    universe, each with its issue count and first appearance.
+    """
     character = get_gcd_object(Character, character_id)
     filter_character, universe_id, link_universe_id = \
         _resolve_character_universe(character, universe_id)
@@ -4927,6 +4967,9 @@ def character_groups(request, character_id, universe_id=None):
                 ),
            default=F('group_names__storycharacter__story__issue__key_date')
            )))
+    # an order only for the paginator of the view, which warns on an
+    # unordered list; the rows shown follow the sort columns of the table
+    groups = groups.order_by('sort_name', 'id')
     context = {
         'result_disclaimer': CHAR_MIGRATE_DISCLAIMER,
         'item_name': 'group',
@@ -5704,6 +5747,11 @@ def group_origin_universe(request, group_id, universe_id):
 
 
 def group_characters(request, group_id):
+    """
+    List the characters that appear as members of the group
+    (/group/<id>/characters/), each with its issue count and first
+    appearance.
+    """
     group = get_gcd_object(Group, group_id)
 
     query = {'character_names__storycharacter__group_name__group': group,
@@ -5722,6 +5770,9 @@ def group_characters(request, group_id):
                 ),
            default=F('character_names__storycharacter__story__issue__key_date')
            )))
+    # an order only for the paginator of the view, which warns on an
+    # unordered list; the rows shown follow the sort columns of the table
+    characters = characters.order_by('sort_name', 'id')
     context = {
         'result_disclaimer': CHAR_MIGRATE_DISCLAIMER,
         'item_name': 'character',
