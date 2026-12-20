@@ -1484,11 +1484,12 @@ class StoryTable(tables.Table):
         Sort the rows by the name of the publisher of their series, the
         sort name of the series and the sort code of the issue, then by
         STORY_ORDER_TAIL; django-tables2 calls it for ?sort=publisher and
-        ?sort=-publisher on every list of a StoryTable. The name is read in a subquery on the publisher
-        of each row, not in a join of the publishers: with the join and
-        the credits of the Sequence List in a subquery, MySQL joined every
-        publisher before the series of the rows, and the list of a creator
-        with tens of thousands of credits ran for over a minute.
+        ?sort=-publisher on every list of a StoryTable. The name is read
+        in a subquery on the publisher of each row, not in a join of the
+        publishers: with the join and the credits of the Sequence List in
+        a subquery, MySQL joined every publisher before the series of the
+        rows, and the list of a creator with tens of thousands of credits
+        ran for over a minute.
         """
         direction = '-' if is_descending else ''
         publisher_name = models.Subquery(Publisher.objects.filter(
