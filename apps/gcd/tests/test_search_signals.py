@@ -131,3 +131,22 @@ def test_delete_job_removes_the_object_from_the_index(backend):
     search_signals.index_delete_obj('gcd.school.42')
 
     backend.remove.assert_called_once_with('gcd.school.42')
+
+
+@pytest.mark.parametrize('model_path', [
+    'gcd.nosuchmodel',         # unknown model
+    'gcd.storytype',           # model without a search index
+])
+def test_batch_job_skips_what_it_cannot_index(db, backend, model_path):
+    search_signals.index_update_objs(model_path, [1])
+
+    backend.update.assert_not_called()
+
+
+def test_linked_job_queues_nothing_for_a_model_without_copies(db, queue,
+                                                              backend):
+    school = School.objects.create(school_name='Test School')
+
+    search_signals.index_update_linked('gcd.school.%d' % school.id)
+
+    queue.enqueue.assert_not_called()

@@ -18,7 +18,7 @@ from django.apps import apps
 from haystack import connection_router, connections
 
 from apps.gcd import search_signals
-from apps.gcd.models import Issue, Publisher
+from apps.gcd.models import Brand, Issue, Publisher
 from apps.oi.models import PublisherRevision, SeriesRevision
 from apps.stddata.models import Country, Language
 
@@ -162,6 +162,9 @@ def test_publisher_rename_reindexes_what_copies_its_name(
     issue = any_added_story.issue
     publisher = issue.series.publisher
     brand_group = any_added_brand.group.get()
+    # Adding a brand group also adds a brand of its name
+    # (BrandGroupRevision._handle_dependents).
+    group_brand = Brand.objects.get(name=brand_group.name)
     revision = PublisherRevision.clone(data_object=publisher,
                                        changeset=any_editing_changeset)
     revision.name = 'Renamed Publisher'
@@ -170,7 +173,8 @@ def test_publisher_rename_reindexes_what_copies_its_name(
 
     assert set(indexed(backend)) == {
         publisher, issue.series, issue, any_added_story,
-        issue.indicia_publisher, brand_group, any_added_brand}
+        issue.indicia_publisher, brand_group, any_added_brand,
+        group_brand}
 
 
 @pytest.mark.django_db
@@ -185,3 +189,102 @@ def test_rename_without_the_rq_processor_queues_nothing(
 
     queue.enqueue.assert_not_called()
     backend.update.assert_not_called()
+
+
+@pytest.mark.django_db
+def test_linked_documents_are_reindexed_in_batches(
+        any_added_story, any_editing_changeset, processor, queue, backend,
+        django_capture_on_commit_callbacks):
+    issue = any_added_story.issue
+    second_issue = Issue.objects.create(series=issue.series, number='43',
+                                        sort_code=issue.sort_code + 1)
+    revision = series_edit(issue.series, any_editing_changeset)
+    revision.name = 'Renamed Series'
+
+    with mock.patch.object(search_signals, 'BATCH_SIZE', 1):
+        approve(revision, django_capture_on_commit_callbacks)
+
+    issue_batches = [list(call.args[1])
+                     for call in backend.update.call_args_list
+                     if call.args[0].get_model() is Issue]
+    assert issue_batches == [[issue], [second_issue]]
+
+
+def linked_jobs(queue):
+    """The index_update_linked jobs that were queued."""
+    return [call for call in queue.enqueue.call_args_list
+            if call.args[0] is search_signals.index_update_linked]
+
+
+@pytest.mark.django_db
+def test_added_series_queues_no_linked_job(
+        any_adding_changeset, series_add_values, processor, queue, backend,
+        django_capture_on_commit_callbacks):
+    revision = SeriesRevision(changeset=any_adding_changeset,
+                              **series_add_values)
+
+    approve(revision, django_capture_on_commit_callbacks)
+
+    assert revision.series in indexed(backend)
+    assert linked_jobs(queue) == []
+
+
+@pytest.mark.django_db
+def test_deleted_series_queues_no_linked_job(
+        any_added_series, any_deleting_changeset, processor, queue, backend,
+        django_capture_on_commit_callbacks):
+    revision = series_edit(any_added_series, any_deleting_changeset)
+    revision.deleted = True
+
+    approve(revision, django_capture_on_commit_callbacks)
+
+    assert any_added_series in indexed(backend)
+    assert linked_jobs(queue) == []
+
+
+@pytest.mark.django_db
+def test_brand_in_two_groups_of_the_publisher_is_queued_once(
+        any_added_story, any_added_brand, any_added_brand_group2,
+        any_editing_changeset, processor, queue, backend,
+        django_capture_on_commit_callbacks):
+    any_added_brand.group.add(any_added_brand_group2)
+    revision = PublisherRevision.clone(
+        data_object=any_added_story.issue.series.publisher,
+        changeset=any_editing_changeset)
+    revision.name = 'Renamed Publisher'
+
+    with mock.patch.object(search_signals, 'BATCH_SIZE', 1):
+        approve(revision, django_capture_on_commit_callbacks)
+
+    assert indexed(backend).count(any_added_brand) == 1
+
+
+@pytest.mark.django_db
+def test_teardown_disconnects_the_linked_signal(
+        any_added_story, any_editing_changeset, processor, queue, backend,
+        django_capture_on_commit_callbacks):
+    processor.teardown()
+    revision = series_edit(any_added_story.issue.series,
+                           any_editing_changeset)
+    revision.name = 'Renamed Series'
+
+    approve(revision, django_capture_on_commit_callbacks)
+
+    queue.enqueue.assert_not_called()
+
+
+@pytest.mark.django_db
+def test_series_rename_that_keeps_the_sort_name_reindexes_its_issues(
+        any_added_story, any_editing_changeset, processor, queue, backend,
+        django_capture_on_commit_callbacks):
+    issue = any_added_story.issue
+    revision = series_edit(issue.series, any_editing_changeset)
+    # Still sorts as "Series for Issues", but the issue title changes.
+    revision.name = 'The Series for Issues'
+    revision.leading_article = True
+
+    approve(revision, django_capture_on_commit_callbacks)
+
+    objects = indexed(backend)
+    assert issue in objects
+    assert any_added_story in objects
