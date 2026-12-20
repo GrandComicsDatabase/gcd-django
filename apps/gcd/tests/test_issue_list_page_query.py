@@ -31,7 +31,10 @@ A creator list, also in a series or for a publisher, leaves out an
 issue where the credit of the creator is deleted and another person has
 an active credit. An issue list offers the Country and Publisher
 choices only when it has issues, and the lists of a feature and of a
-character run no separate query that asks if they have an issue.
+character run no separate query that asks if they have an issue. The
+issue lists of a creator with a character, a group, a feature or a
+story arc show their issues, from either side and with an origin
+universe, and offer no choice without issues.
 """
 import re
 
@@ -1285,3 +1288,264 @@ def test_issue_list_asks_no_separate_exists(client, listed, kin, page):
     assert set(_shown_ids(content)) == expected
     for sql in sqls:
         assert not re.match(r'SELECT (DISTINCT )?1 AS ', sql), sql
+
+
+# the issues of the credited catalog: each sequence as its story type,
+# the subjects it has (c the character, g the group, f the feature, a
+# the story arc, u the universe as origin of the character and of the
+# group), the credit of the creator in it (its official or second name,
+# the credit type and True when the credit is deleted) or None, and what
+# is deleted in it: the sequence, the appearances or nothing
+CREDITED_ISSUES = {
+    'twice': [('comic story', 'cgfa', ('official', 2, False), ''),
+              ('comic story', 'cgfa', None, '')],
+    'second_name': [('comic story', 'cgfa', ('second', 2, False), '')],
+    'editor_only': [('comic story', 'cgfa', ('official', 6, False), '')],
+    'editor_beside_pencils': [
+        ('comic story', 'cgfa', ('official', 6, False), ''),
+        ('comic story', '', ('official', 2, False), '')],
+    'credit_deleted': [('comic story', 'cgfa', ('official', 2, True), '')],
+    'credit_beside': [('comic story', 'cgfa', None, ''),
+                      ('comic story', '', ('official', 2, False), '')],
+    'appearance_deleted': [
+        ('comic story', 'cg', ('official', 2, False), 'appearances')],
+    'story_deleted': [('comic story', 'fa', ('official', 2, False),
+                       'story')],
+    'in_ad': [('ad', 'cgfa', ('official', 2, False), '')],
+    'universe': [('comic story', 'cgu', ('official', 2, False), '')],
+}
+# the issues each subject lists for the creator by default
+CREDITED_APPEARANCES = ['twice', 'second_name', 'editor_beside_pencils',
+                        'universe']
+CREDITED_SEQUENCES = ['twice', 'second_name']
+# the issue lists of a creator with a subject: the URL name, the
+# arguments of the URL from the catalog with the creator given, the
+# query and the issues of the list
+CREDITED_LISTS = {
+    'creator_character': (
+        'creator_character_issues',
+        lambda credited, creator: {'creator_id': creator.id,
+                                   'character_id': credited['character'].id},
+        {}, CREDITED_APPEARANCES),
+    'character_creator': (
+        'character_creator_issues',
+        lambda credited, creator: {'creator_id': creator.id,
+                                   'character_id': credited['character'].id},
+        {}, CREDITED_APPEARANCES),
+    'creator_character_ad': (
+        'creator_character_issues',
+        lambda credited, creator: {'creator_id': creator.id,
+                                   'character_id': credited['character'].id},
+        {'story_type': STORY_TYPES['ad']}, ['in_ad']),
+    'character_universe_creator': (
+        'character_origin_universe_creator_issues',
+        lambda credited, creator: {
+          'creator_id': creator.id, 'character_id': credited['character'].id,
+          'universe_id': str(credited['universe'].id)},
+        {}, ['universe']),
+    'creator_group': (
+        'group_creator_issues',
+        lambda credited, creator: {'creator_id': creator.id,
+                                   'group_id': credited['group'].id},
+        {}, CREDITED_APPEARANCES),
+    'group_universe_creator': (
+        'group_origin_universe_creator_issues',
+        lambda credited, creator: {
+          'creator_id': creator.id, 'group_id': credited['group'].id,
+          'universe_id': str(credited['universe'].id)},
+        {}, ['universe']),
+    'creator_feature': (
+        'creator_feature_issues',
+        lambda credited, creator: {'creator_id': creator.id,
+                                   'feature_id': credited['feature'].id},
+        {}, CREDITED_SEQUENCES),
+    'feature_creator': (
+        'feature_creator_issues',
+        lambda credited, creator: {'creator_id': creator.id,
+                                   'feature_id': credited['feature'].id},
+        {}, CREDITED_SEQUENCES),
+    'creator_feature_ad': (
+        'creator_feature_issues',
+        lambda credited, creator: {'creator_id': creator.id,
+                                   'feature_id': credited['feature'].id},
+        {'story_type': STORY_TYPES['ad']}, ['in_ad']),
+    'story_arc_creator': (
+        'story_arc_creator_issues',
+        lambda credited, creator: {
+          'creator_id': creator.id,
+          'story_arc_id': credited['story_arc'].id},
+        {}, CREDITED_SEQUENCES),
+    'story_arc_creator_ad': (
+        'story_arc_creator_issues',
+        lambda credited, creator: {
+          'creator_id': creator.id,
+          'story_arc_id': credited['story_arc'].id},
+        {'story_type': STORY_TYPES['ad']}, ['in_ad']),
+}
+
+
+def _credited_sequence(issue, story_type, subjects, credit, deleted,
+                       credited):
+    """
+    Create a sequence of the issue as an entry of CREDITED_ISSUES: of
+    the story type, with the subjects, the credit and the deleted part
+    given; credited is the catalog without its issues.
+    """
+    story = _story(issue, story_type)
+    if 'c' in subjects:
+        StoryCharacter.objects.create(
+            story=story, character=credited['character_name'],
+            universe=credited['universe'] if 'u' in subjects else None,
+            deleted=deleted == 'appearances')
+    if 'g' in subjects:
+        StoryGroup.objects.create(
+            story=story, group_name=credited['group_name'],
+            universe=credited['universe'] if 'u' in subjects else None,
+            deleted=deleted == 'appearances')
+    if 'f' in subjects:
+        story.feature_name.add(credited['feature_name'])
+    if 'a' in subjects:
+        story.story_arc.add(credited['story_arc'])
+    if credit:
+        name, credit_type, credit_deleted = credit
+        StoryCredit.objects.create(
+            creator=credited['names'][name], story=story,
+            credit_type=credited['credit_types'][credit_type],
+            deleted=credit_deleted)
+    if deleted == 'story':
+        story.deleted = True
+        story.save()
+    return story
+
+
+def _credited_issue(credited, label, number, sequences):
+    """
+    Return a new issue of the series of the credited catalog with the
+    sequences, entries of CREDITED_ISSUES, and add it under the label.
+    """
+    issue = Issue.objects.create(
+        number=str(number), series=credited['series'], sort_code=number,
+        key_date='1960-01-00', publication_date='1960')
+    for sequence in sequences:
+        _credited_sequence(issue, *sequence, credited)
+    credited['issues'][label] = issue
+    return issue
+
+
+@pytest.fixture
+def credited(db):
+    """
+    Return a creator with two names, a creator without credits, a
+    character, a group, a feature of type 1, a story arc, a universe and
+    the issues of CREDITED_ISSUES by name, all in one series.
+    """
+    language = Language.objects.create(code='qc', name='Language Credited')
+    country = Country.objects.create(code='qc', name='Country Credited')
+    publisher = Publisher.objects.create(name='Publisher Credited',
+                                         country=country, year_began=1950)
+    series = Series.objects.create(
+        name='Series Credited', sort_name='Series Credited', year_began=1950,
+        country=country, language=language, publisher=publisher,
+        is_comics_publication=True, has_gallery=False,
+        publication_dates='1950')
+    character = Character.objects.create(
+        name='Credited Hero', sort_name='Credited Hero', language=language)
+    group = Group.objects.create(name='Credited Team',
+                                 sort_name='Credited Team', language=language)
+    feature = Feature.objects.create(
+        name='Credited Strip', sort_name='Credited Strip', genre='',
+        language=language, notes='',
+        feature_type=FeatureType.objects.get_or_create(
+            id=1, defaults={'name': 'type 1'})[0])
+    script = Script.objects.get_or_create(
+        id=Script.LATIN_PK, defaults={'code': 'Latn',
+                                      'number': Script.LATIN_PK,
+                                      'name': 'Latin'})[0]
+    creator = _listed_creator('Credited Creator', script)
+    credited = {
+        'series': series, 'character': character, 'group': group,
+        'feature': feature, 'creator': creator,
+        'idle': _listed_creator('Credited Idle Creator', script),
+        'character_name': CharacterNameDetail.objects.create(
+          name=character.name, sort_name=character.name,
+          character=character),
+        'group_name': GroupNameDetail.objects.create(
+          name=group.name, sort_name=group.name, group=group),
+        'feature_name': FeatureNameDetail.objects.create(
+          feature=feature, name=feature.name, sort_name=feature.name,
+          is_official_name=True),
+        'story_arc': StoryArc.objects.create(
+          name='Credited Arc', sort_name='Credited Arc', language=language),
+        'universe': Universe.objects.create(
+          multiverse='', name='Universe Credited', designation='',
+          description='', notes=''),
+        'names': {'official': creator.creator_names.get(),
+                  'second': CreatorNameDetail.objects.create(
+                    name='Credited Second Name', creator=creator,
+                    in_script=script, is_official_name=False)},
+        'credit_types': {
+          credit_type: CreditType.objects.get_or_create(
+            id=credit_type, defaults={'name': 'type %d' % credit_type,
+                                      'sort_code': credit_type})[0]
+          for credit_type in [2, 6]},
+        'issues': {}}
+    for number, (label, sequences) in enumerate(CREDITED_ISSUES.items()):
+        _credited_issue(credited, label, number + 1, sequences)
+    return credited
+
+
+def _credited_page(client, credited, credited_list, creator='creator'):
+    """
+    Return the text, the SQL of the queries and the filter form of the
+    issue list of CREDITED_LISTS named credited_list for the creator of
+    the catalog named creator, and the issues the list must show.
+    """
+    url_name, arguments, params, labels = CREDITED_LISTS[credited_list]
+    url = reverse(url_name, kwargs=arguments(credited, credited[creator]))
+    with CaptureQueriesContext(connection) as queries:
+        response = client.get(url, params)
+    assert response.status_code == 200
+    return (response.content.decode(), [query['sql'] for query in queries],
+            response.context['filter_form'],
+            {credited['issues'][label].id for label in labels})
+
+
+@pytest.mark.parametrize('credited_list', CREDITED_LISTS)
+def test_creator_subject_issue_lists_show_their_issues(client, credited,
+                                                       credited_list):
+    """
+    Each issue list of a creator with a character, a group, a feature or
+    a story arc, from either side and with an origin universe, shows its
+    issues once and their number. The character or the group must be in
+    a sequence of the chosen story types, by default the core types, with
+    a credit of the creator, by any of its names, and the issue needs an
+    active credit of the creator of a credit type under 6 in a sequence
+    of these types, also another one; a deleted appearance does not
+    count. The feature or the story arc must be in an active sequence of
+    these types with an active credit of the creator of a credit type
+    under 6 in the same sequence.
+    """
+    content, _, _, expected = _credited_page(client, credited, credited_list)
+
+    assert set(_shown_ids(content)) == expected
+    assert len(_shown_ids(content)) == len(expected)
+    assert ' of %d issue%s' % (len(expected),
+                               '' if len(expected) == 1 else 's') in content
+
+
+@pytest.mark.parametrize('credited_list', [
+    'creator_character', 'creator_group', 'creator_feature',
+    'story_arc_creator'])
+def test_creator_subject_issue_list_without_issues(client, credited,
+                                                   credited_list):
+    """
+    The issue list of a creator without a credit for the character, the
+    group, the feature or the story arc shows no issue and offers no
+    Country or Publisher choice.
+    """
+    content, _, filter_form, _ = _credited_page(client, credited,
+                                                credited_list, 'idle')
+
+    assert _shown_ids(content) == []
+    assert 'country' not in filter_form.fields
+    assert 'publisher' not in filter_form.fields
