@@ -6304,6 +6304,9 @@ def _mark_empty_public_character_panels(request, cover_story, stories,
     (Name text, but no linked character or group). Deleted rows do not
     count. stories are the displayed Stories of the shown types; the
     interior types the indexer hides are left out, as they are not shown.
+    It reads no row: it uses the lists of appearances without the deleted
+    ones that _load_public_story_characters set on the same Stories, so
+    show_issue calls it after that loader.
     """
     if not_shown_types:
         indexer = getattr(request.user, 'indexer', None)
@@ -6312,18 +6315,8 @@ def _mark_empty_public_character_panels(request, cover_story, stories,
         stories = [story for story in stories
                    if story is cover_story or
                    story.type_id not in hidden_interior_types]
-    story_ids = list(dict.fromkeys(story.pk for story in stories))
-
-    linked_story_ids = set()
-    for offset in range(0, len(story_ids), 250):
-        batch = story_ids[offset:offset + 250]
-        for model in (StoryCharacter, StoryGroup):
-            linked_story_ids.update(
-                model.objects.filter(story_id__in=batch, deleted=False)
-                .order_by().values_list('story_id', flat=True).distinct()
-            )
     for story in stories:
-        linked = story.pk in linked_story_ids
+        linked = bool(story.active_characters) or bool(story.active_groups)
         story._public_has_linked_characters = linked
         if story.characters and not linked:
             story._public_empty_character_panel = True
