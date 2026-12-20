@@ -11,6 +11,7 @@ import re
 from itertools import count
 
 import pytest
+from django.contrib.contenttypes.models import ContentType
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
@@ -92,7 +93,12 @@ def catalog():
 
 
 def _page(client, issue):
-    """Return the public page of the issue and the queries it read."""
+    """Return the public page of the issue and the queries it read.
+
+    The content types the page reads are cached after the first page of
+    a test: the cache is emptied first, so that every page reads them.
+    """
+    ContentType.objects.clear_cache()
     with CaptureQueriesContext(connection) as queries:
         response = client.get(reverse('show_issue', args=[issue.pk]))
     assert response.status_code == 200
