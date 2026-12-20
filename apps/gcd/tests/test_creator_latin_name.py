@@ -552,6 +552,23 @@ def test_the_grid_view_orders_the_credits_by_credit_type(client):
         grid.index('Pencils Example</a>')
 
 
+def test_the_grid_view_orders_credits_of_one_type_as_entered(client):
+    """Two pencils credits keep the order in which they were entered, as
+    beta's grid did (credit type, then id: orders are unique). The
+    creator entered later and the name later in the alphabet show
+    first, so only the order of the credits decides."""
+    story = _story()
+    alpha = _creator(official='Alpha Example', official_script=_latin())
+    zeta = _creator(official='Zeta Example', official_script=_latin())
+    first = _credit(zeta, story=story)
+    second = _credit(alpha, story=story)
+    assert first.id < second.id
+
+    grid = _grid_of(client, story.issue)
+
+    assert grid.index('Zeta Example</a>') < grid.index('Alpha Example</a>')
+
+
 def test_the_grid_leaves_the_loaded_credits_unchanged():
     """The grid view writes the credited-as text into the credit type of
     its own copies of the credits: the credits loaded with the issue keep
