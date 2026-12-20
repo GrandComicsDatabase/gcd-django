@@ -1,3 +1,5 @@
+from copy import copy
+
 from django.contrib.contenttypes.fields import GenericRelation
 from django.db import models
 from django.db.models import Q
@@ -1025,15 +1027,29 @@ class Story(GcdData):
         Return the active credits of the story by creator, for the grid
         view of the issue page (tw_single_story.html), with their creators
         and Latin names: display_credit reads them, no query per credit.
+
+        It reads the credits that Issue.shown_stories loaded with their
+        creators and Latin names, and works on copies of them, since it
+        writes credit_name and credit_type_name and the rest of the page
+        reads the same credits. A story loaded alone (the cover of a
+        variant with its own cover) reads its credits in one query and
+        their Latin names in another.
         """
-        credits = self.credits.exclude(deleted=True)\
-                              .select_related('creator__creator',
-                                              'creator__type')\
-                              .prefetch_related(
-                                CreatorNameDetail.latin_names_prefetch(
-                                  'creator__creator'))\
-                              .order_by('credit_type__sort_code',
-                                        'id')
+        # credits loaded with the story by prefetch_related
+        if 'credits' in getattr(self, '_prefetched_objects_cache', {}):
+            credits = sorted((copy(credit) for credit in self.credits.all()
+                              if not credit.deleted),
+                             key=lambda credit: (credit.credit_type.sort_code,
+                                                 credit.id))
+        else:
+            credits = self.credits.exclude(deleted=True)\
+                                  .select_related('creator__creator',
+                                                  'creator__type')\
+                                  .prefetch_related(
+                                    CreatorNameDetail.latin_names_prefetch(
+                                      'creator__creator'))\
+                                  .order_by('credit_type__sort_code',
+                                            'id')
         creator_credits = {}
         creator_doubled = {}
         if credits:

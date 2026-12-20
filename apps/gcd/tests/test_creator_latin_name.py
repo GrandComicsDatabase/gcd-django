@@ -31,7 +31,9 @@ from apps.gcd.models.creator import (Creator, CreatorNameDetail,
                                      CreatorRelation, NameType,
                                      RelationType)
 from apps.gcd.search_indexes import StoryIndex
-from apps.gcd.models.story import (STORY_TYPES, HaystackMatchedStoryTable,
+from apps.gcd.templatetags.credits import search_creator_credit
+from apps.gcd.models.story import (CREDIT_TYPES, STORY_TYPES,
+                                   HaystackMatchedStoryTable,
                                    MatchedSearchStoryTable)
 from apps.oi.import_export import ISSUE_EDITING, PENCILS
 from apps.stddata.models import Country, Date, Language, Script
@@ -505,6 +507,91 @@ def test_the_grid_view_reads_the_credits_of_all_sequences_at_once(
     assert five_sequences == one_sequence
 
 
+def _grid_of(client, issue):
+    """Return the part of the grid view of issue from its first grid of
+    creators on."""
+    content, _ = _grid_page(client, issue)
+    return content[content.index('flex flex-wrap gap-x-2'):]
+
+
+def test_the_grid_view_leaves_out_a_deleted_credit(client):
+    """The grid view shows the active credits of a sequence only, as
+    beta's grid did: a deleted credit stays out."""
+    story = _story()
+    _credit(_creator(official='Active Example', official_script=_latin()),
+            story=story)
+    _credit(_creator(official='Deleted Example', official_script=_latin()),
+            story=story, deleted=True)
+
+    grid = _grid_of(client, story.issue)
+
+    assert 'Active Example</a>' in grid
+    assert 'Deleted Example' not in grid
+
+
+def test_the_grid_view_orders_the_credits_by_credit_type(client):
+    """The grid view lists the creators in the order of the credit types
+    (script before pencils), as beta's grid did, also when the pencils
+    credit was entered first."""
+    story = _story()
+    _credit(_creator(official='Pencils Example', official_script=_latin()),
+            story=story)
+    script = CreditType.objects.get_or_create(
+        id=CREDIT_TYPES['script'],
+        defaults={'name': 'script', 'sort_code': 1})[0]
+    StoryCredit.objects.create(
+        creator=_creator(official='Script Example',
+                         official_script=_latin()),
+        story=story, credit_type=script)
+    assert script.sort_code < CreditType.objects.get(
+        id=CREDIT_TYPES['pencils']).sort_code
+
+    grid = _grid_of(client, story.issue)
+
+    assert grid.index('Script Example</a>') < \
+        grid.index('Pencils Example</a>')
+
+
+def test_the_grid_leaves_the_loaded_credits_unchanged():
+    """The grid view writes the credited-as text into the credit type of
+    its own copies of the credits: the credits loaded with the issue keep
+    it, since the rest of the page reads the same credits."""
+    story = _story()
+    _credit(_creator(names=[(LATIN, _latin(), None, False)]), story=story,
+            credit_name='painted')
+    _, (shown,) = story.issue.shown_stories()
+
+    grid_credits = list(shown.creator_credits.values())
+
+    assert [credit.credit_type_name for credit in grid_credits] == [
+        'pencils (painted)']
+    assert [credit.credit_name for credit in shown.credits.all()] == [
+        'painted']
+    assert '(painted)' in str(
+        shown.credits.all()[0].creator.display_credit(
+            shown.credits.all()[0], url=False))
+
+
+def test_the_grid_view_of_a_variant_shows_its_own_cover_credits(client):
+    """A variant with its own cover shows the credits of that cover in
+    the grid view, read for that one sequence, with the Latin name."""
+    base_cover = _cover_story()
+    variant = Issue.objects.create(
+        number='1', series=base_cover.issue.series, sort_code=1,
+        publication_date='1990', key_date='1990-01-00',
+        variant_of=base_cover.issue, variant_name='Variant Example',
+        variant_cover_status=3)
+    variant_cover = Story.objects.create(
+        issue=variant, sequence_number=0, type=base_cover.type,
+        title='', page_count=1)
+    _credit(_creator(names=[(LATIN, _latin(), None, False)]),
+            story=variant_cover)
+
+    grid = _grid_of(client, variant)
+
+    assert '%s [%s]</a>' % (NATIVE, LATIN) in grid
+
+
 def _three_credits(story):
     """Add credits of three creators with a non-Latin official name and a
     Latin name to story; return the texts the credits show."""
@@ -845,3 +932,16 @@ def test_the_search_index_text_keeps_the_latin_name():
     texts = StoryIndex()._prepare_credit(story, 'pencils')
 
     assert texts == ['%s [%s]' % (NATIVE, LATIN)]
+
+
+def test_the_search_index_document_keeps_the_latin_name():
+    """The credit text of the search index document of a sequence (the
+    story_text.txt template) keeps "native [Latin]", as the credit fields
+    do: a search for the Latin name finds the sequence."""
+    official = _creator(names=[(LATIN, _latin(), None, False)])
+    story = _story()
+    _credit(official, story=story)
+
+    text = search_creator_credit(story, 'pencils')
+
+    assert text == '%s [%s]' % (NATIVE, LATIN)
