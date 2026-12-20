@@ -961,7 +961,8 @@ def _prefetch_issue_rows(issues, covers=False, relations=()):
     own, and the series of the base issue says if it can have a cover.
     Used by _table_issues_list_or_grid for the issue lists of creators,
     characters, groups, features and series, by the issue page of a
-    keyword, and by the issue lists of the pages of an indicia
+    keyword, by the issue list of a feature name (feature_name_issues),
+    and by the issue lists of the pages of an indicia
     publisher, a brand group, a brand emblem and a brand use. Read after
     the page, not joined to its query: joined, the columns make its
     sorting of all the rows slower.
@@ -990,7 +991,8 @@ def _read_issue_rows(ids, covers=False, relations=()):
     covers for the grid and the relations that the columns of the table
     read (_prefetch_issue_rows).
 
-    Used by the tables of _table_issues_list_or_grid and of the pages of
+    Used by the tables of _table_issues_list_or_grid, of the issue list
+    of a feature name (feature_name_issues) and of the pages of
     an indicia publisher, a brand group, a brand emblem and a brand use
     as read_page_rows, for the issues of one page only. A plain query by
     primary key and without a sort: the query of the list, with its
@@ -1009,11 +1011,12 @@ def _issues_of_stories(stories, publisher_id=None):
     and publishers; with publisher_id, only the issues of this publisher.
 
     Used by character_issues, character_issues_story_arc,
-    feature_issues and checklist_by_id (the list of a creator, also in a
+    feature_issues, feature_name_issues and checklist_by_id (the list of
+    a creator, also in a
     country, a language, for a publisher, with a feature or a story arc,
     and through _issues_of_stories_credited with a character or a group)
     for the issues they give to filter_issues and
-    _table_issues_list_or_grid.
+    _table_issues_list_or_grid (feature_name_issues to its own table).
     The ids of the issues are read once, in one query of the sequences
     and their appearances, feature names or credits; the issues are then
     read by these ids. So no
@@ -4667,20 +4670,27 @@ def feature_issues(request, feature_id, to_be_migrated=False):
 
 
 def feature_name_issues(request, feature_name_id, universe_id=None):
+    """
+    Show the issues with a sequence of the chosen story types, by
+    default the core types, that has this name of a feature; the page
+    of /feature_name/<id>/issues/, linked from the names on the page of
+    the feature.
+
+    The ids of the issues are read once from the sequences
+    (_issues_of_stories), with the name, the type and deleted on the
+    same sequence, as one filter() call; the table sorts these ids and
+    reads the rows of its page by them (read_page_rows), and the count
+    is the one of the filter (known_count). The table stays a plain
+    list without the Publisher column or the grid.
+    """
     feature_name = get_gcd_object(FeatureNameDetail, feature_name_id)
     feature = feature_name.feature
     heading = 'for name %s of feature %s' % (feature_name.name, feature)
 
     story_types = process_story_type_filter_from_request(request)
 
-    query = {
-        'story__feature_name': feature_name,
-        'story__type__id__in': story_types,
-        'story__deleted': False
-    }
-
-    issues = Issue.objects.filter(**query).distinct()\
-                          .select_related('series__publisher')
+    issues = _issues_of_stories(Story.objects.filter(
+      feature_name=feature_name, type__id__in=story_types, deleted=False))
 
     result_disclaimer = ISSUE_CHECKLIST_DISCLAIMER + MIGRATE_DISCLAIMER
     filter, issues = filter_issues(request, issues, story_type_filter=True,
@@ -4694,11 +4704,14 @@ def feature_name_issues(request, feature_name_id, universe_id=None):
         'filter_form': filter.form
     }
     template = 'gcd/search/tw_list_sortable.html'
-    table = IssueTable(issues,
+    table = IssueTable(_prefetch_issue_rows(issues),
+                       read_page_rows=partial(_read_issue_rows,
+                                              covers=False),
                        attrs={'class': 'sortable_listing'},
                        template_name=TW_SORT_TABLE_TEMPLATE,
                        order_by=('publication_date'))
-    return generic_sortable_list(request, issues, table, template, context)
+    return generic_sortable_list(request, issues, table, template, context,
+                                 known_count=filter.issue_count)
 
 
 def feature_overview(request, feature_id):

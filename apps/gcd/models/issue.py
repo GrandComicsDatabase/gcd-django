@@ -819,7 +819,8 @@ class IssueTable(tables.Table):
         of ids with what the rows show, or None to page the data as is.
 
         _table_issues_list_or_grid passes it for the issue lists of
-        creators, characters, groups, features and the others it serves;
+        creators, characters, groups, features and the others it serves,
+        and feature_name_issues for the issue list of a feature name;
         the other users of the issue tables page the data as is.
         """
         self.read_page_rows = kwargs.pop('read_page_rows', None)
