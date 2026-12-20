@@ -11,6 +11,7 @@ from apps.gcd.models import Cover, Issue, Publisher, Series
 from apps.gcd.models.issue import INDEXED
 from apps.gcd.models.series import SeriesPublicationType
 from apps.gcd.models.series import SeriesTable
+from apps.gcd.views import ResponsePaginator
 from apps.stddata.models import Country, Language
 
 
@@ -118,3 +119,104 @@ def test_the_covers_sort_joins_no_issue_to_the_series_it_sorts(
     page = response.content.decode()
     assert page.count('2 issues (1 indexed)') == 3
     assert page.count('[C]') == 3
+
+
+def series_list_counts(queries):
+    """
+    The COUNT queries of a request on the series table that count the
+    series list: every COUNT of gcd_series but the one of the current
+    series, which only counts the series with is_current set.
+    """
+    return [query['sql'] for query in queries
+            if query['sql'].startswith('SELECT COUNT(')
+            and 'FROM `gcd_series`' in query['sql']
+            and '`is_current`' not in query['sql']]
+
+
+@pytest.mark.parametrize('page', ['1', '2', 'a_1'])
+def test_publisher_page_counts_the_series_from_the_letter_read(
+        publisher, client, page):
+    """
+    The letter bar of the publisher page reads one row per active
+    series; its length is the number of series, so the page sends no
+    COUNT query for the list, and the pages still count the active
+    series only, not the deleted one.
+    """
+    for number in range(3):
+        add_series(publisher, number)
+    Series.objects.create(
+        name='Count Series Deleted', sort_name='Count Series Deleted',
+        year_began=1980, publisher=publisher, country=publisher.country,
+        language=Language.objects.get(id=906), deleted=True)
+    with CaptureQueriesContext(connection) as queries:
+        response = client.get('/publisher/%d/' % publisher.id,
+                              {'page': page})
+    assert response.status_code == 200
+    assert series_list_counts(queries) == []
+    assert response.context['page'].paginator.count == 3
+    assert len(response.context['table'].paginated_rows) == 3
+    assert 'Count Series Deleted' not in response.content.decode()
+
+
+def test_a_letter_paginator_counts_its_list_without_a_query(publisher):
+    """
+    A ResponsePaginator with letter pages, as on the publisher page and
+    the collection pages, takes the number of objects from the rows of
+    its letter read: the same number a COUNT of the list gives.
+    """
+    for number in range(3):
+        add_series(publisher, number)
+    Series.objects.filter(publisher=publisher, sort_name__endswith='01')\
+                  .update(deleted=True)
+    series = publisher.active_series()
+    paginator = ResponsePaginator(series, alpha=True)
+    with CaptureQueriesContext(connection) as queries:
+        count = paginator.p.count
+    assert queries.captured_queries == []
+    assert count == series.count() == 2
+
+
+def add_current_test_series(publisher):
+    """
+    Save two current series, one series that is not current and one
+    current series that is deleted. Return the names of the two current
+    series.
+    """
+    language = Language.objects.get_or_create(
+        id=906, defaults={'code': 'q8', 'name': 'Testish Q'})[0]
+    for name, is_current, deleted in (('Current One', True, False),
+                                      ('Current Two', True, False),
+                                      ('Ended Series', False, False),
+                                      ('Deleted Current', True, True)):
+        Series.objects.create(
+            name=name, sort_name=name, year_began=1980,
+            publisher=publisher, country=publisher.country,
+            language=language, is_current=is_current, deleted=deleted,
+            is_comics_publication=True)
+    return ['Current One', 'Current Two']
+
+
+def test_the_current_series_number_counts_current_active_series(
+        publisher, client):
+    """
+    The number of current series on the publisher page counts the
+    series that are current and not deleted.
+    """
+    add_current_test_series(publisher)
+    response = client.get('/publisher/%d/' % publisher.id)
+    assert response.status_code == 200
+    assert ('current_series/">2</a>' in response.content.decode())
+
+
+def test_the_current_series_list_shows_current_active_series(
+        publisher, client):
+    """
+    The list of current series of a publisher shows the series that
+    are current and not deleted, and no other series.
+    """
+    names = add_current_test_series(publisher)
+    response = client.get('/publisher/%d/current_series/' % publisher.id)
+    assert response.status_code == 200
+    shown = [row.record.name
+             for row in response.context['table'].paginated_rows]
+    assert sorted(shown) == names
