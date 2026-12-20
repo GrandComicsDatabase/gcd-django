@@ -487,7 +487,4 @@ def test_appearances_are_read_once(client, cast, display):
                                display)
              for issue, variant in enumerate(('plain', 'more'))]
     assert reads[0] == reads[1]
-    # The issue page also reads once, for all its sequences, which of
-    # them have linked rows (_mark_empty_public_character_panels).
-    once = 2 if display == 'issue page' else 1
-    assert reads[0]['gcd_story_character'] == once
+    assert reads[0]['gcd_story_character'] == 1
