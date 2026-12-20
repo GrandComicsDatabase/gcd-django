@@ -167,3 +167,98 @@ def test_every_target_orders_its_results_by_id_last(fields, expected):
     items, _target = do_advanced_search(request)
 
     assert list(items.query.order_by) == expected
+
+
+# Publishers found by one Advanced Query, in the form order Publisher,
+# then Date.
+PUBLISHER_QUERY = {'target': 'publisher', 'method': 'icontains',
+                   'logic': 'False', 'pub_name': 'Arrow Test',
+                   'order1': 'publisher', 'order2': 'date'}
+
+
+@pytest.fixture
+def tied_publishers(country):
+    """
+    Make publishers found by PUBLISHER_QUERY and return their ids in the
+    order the results must list them: the publisher sorted first by
+    name is made last, and three publishers with the same name and year
+    between them, which only their ids can order.
+    """
+    tied = [Publisher.objects.create(
+        name='Arrow Test Publisher', sort_name='Arrow Test Publisher',
+        country=country, year_began=1960).id for _ in range(3)]
+    first = Publisher.objects.create(
+        name='Arrow Test Aardvark', sort_name='Arrow Test Aardvark',
+        country=country, year_began=1990)
+    return [first.id] + sorted(tied)
+
+
+def _headers(html):
+    """
+    Return, for each column header of the results table, its label, the
+    sort link of its header and the number of up and down arrows in it.
+    """
+    headers = {}
+    for cell in re.findall(r'<th[^>]*>(.*?)</th>', html, re.S):
+        link = re.search(r'href="([^"]*)"', cell)
+        label = re.sub(r'<[^>]*>|&#x25B[2C];', '', cell)
+        label = re.sub(r'\s+', ' ', label).strip()
+        headers[label] = (link.group(1) if link else '',
+                          cell.count('&#x25B2;'), cell.count('&#x25BC;'))
+    return headers
+
+
+def _rows_and_order(response):
+    """Return the ids of the rows on the page and the order of the rows."""
+    table = response.context['table']
+    return ([row.record.pk for row in table.paginated_rows],
+            list(table.data.data.query.order_by))
+
+
+@pytest.mark.django_db
+def test_the_columns_of_the_form_order_carry_their_sort_arrows(
+        client, tied_publishers):
+    """
+    The results ordered by Publisher, then Date show the up arrow on the
+    Publisher and the Began headers, as the page did before the id came
+    last in the order; a click on the Publisher header sorts it down.
+    """
+    response = client.get(reverse('process_advanced_search'),
+                          PUBLISHER_QUERY)
+
+    assert response.status_code == 200
+    headers = _headers(response.content.decode())
+    assert headers['Publisher'][1:] == (1, 0)
+    assert headers['Began'][1:] == (1, 0)
+    assert 'sort=-name' in headers['Publisher'][0]
+    assert 'sort=-year_began' in headers['Began'][0]
+
+
+@pytest.mark.django_db
+def test_publishers_of_one_name_and_year_follow_their_id(
+        client, tied_publishers):
+    """
+    Publishers with the same name and year come in the order of their
+    id after the table sorts them by its Publisher and Began columns.
+    """
+    response = client.get(reverse('process_advanced_search'),
+                          PUBLISHER_QUERY)
+
+    rows, order = _rows_and_order(response)
+    assert rows == tied_publishers
+    assert order[-1] == 'id'
+
+
+@pytest.mark.django_db
+def test_a_header_click_keeps_the_id_last(client, tied_publishers):
+    """
+    A click on the Publisher header sorts the results by that column and
+    then by the id, so that publishers of one name and year keep their
+    place on every page.
+    """
+    response = client.get(reverse('process_advanced_search'),
+                          dict(PUBLISHER_QUERY, sort='name'))
+
+    rows, order = _rows_and_order(response)
+    assert rows == tied_publishers
+    assert order[-1] == 'id'
