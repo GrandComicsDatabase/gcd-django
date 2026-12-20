@@ -75,9 +75,8 @@
   {% url "series_reprints_in_language" series_id=series.id as page_url %}
   {% trans "Reprints in a Language" as page_label %}
             <li><a href='{{ page_url }}'>{{ page_label }}</a></li>
-  {% if series.issues_to_migrate.count %}
+  {% with issues=series.issues_to_migrate.count %}{% if issues %}
     {% url "series_migrate" series_id=series.id as page_url %}
-    {% with issues=series.issues_to_migrate.count %}
             <li>{% blocktrans trimmed count counter=issues %}
               <a href='{{ page_url }}'>{{ counter }} issue</a> with content
               to migrate.
@@ -85,8 +84,7 @@
               <a href='{{ page_url }}'>{{ counter }} issues</a> with content
               to migrate.
             {% endblocktrans %}</li>
-    {% endwith %}
-  {% endif %}
+  {% endif %}{% endwith %}
           </ul>
           <ul>
   {% blocktrans trimmed count counter=series.issue_count asvar dates_label %}
