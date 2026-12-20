@@ -2293,36 +2293,107 @@ def _load_series_index_reservations(issues):
             issue._series_detail_active_revision_state = state
 
 
+# The fields of an issue that the grids of the series page read: label,
+# link, color and order of each cell, and the date of the issue of the
+# random gallery cover.
+_SERIES_GRID_ISSUE_FIELDS = (
+  'number', 'title', 'volume', 'volume_not_printed',
+  'display_volume_with_number', 'variant_name', 'variant_of',
+  'variant_cover_status', 'is_indexed', 'sort_code', 'series',
+  'publication_date')
+
+
+def _series_grid_issues(series):
+    """
+    Read the issues of a series once for the grids of its page.
+
+    show_series() shows the same issues in Index Status, Cover Status and
+    Image Resources Status. One query reads them in sort order, with the
+    image resources sum that Image Resources Status colors and the series
+    of the base of each variant; the three grids share these objects.
+
+    Returns the issues, the Cover Status entries (each issue with no
+    active cover, and each active cover, in issue order), the image tag
+    of a random cover of the series and the issue of that cover.
+    """
+    issues = list(
+      series.active_issues()
+      .annotate(sum_scans_code=Sum('image_resources__type__id',
+                                   filter=Q(image_resources__deleted=False)),
+                variant_of_series_id=F('variant_of__series_id'))
+      .only(*_SERIES_GRID_ISSUE_FIELDS)
+      .order_by('sort_code'))
+    if not series.is_comics_publication:
+        image_tag = get_image_tag(cover=None, zoom_level=ZOOM_MEDIUM,
+                                  alt_text='First Issue Cover',
+                                  can_have_cover=False)
+        return issues, Cover.objects.none(), image_tag, None
+
+    by_id = {issue.id: issue for issue in issues}
+    covers = list(Cover.objects.filter(issue__series=series, deleted=False)
+                               .select_related('issue'))
+    for cover in covers:
+        if cover.issue_id in by_id:
+            cover.issue = by_id[cover.issue_id]
+        else:
+            # The issue is deleted, its cover still active.
+            cover.issue.series = series
+    covered = {cover.issue_id for cover in covers}
+    scans = [issue for issue in issues if issue.id not in covered]
+    scans.extend(covers)
+    scans.sort(key=attrgetter('sort_code'))
+    if not covers:
+        return issues, scans, None, None
+    selected_cover = covers[randint(0, len(covers) - 1)]
+    image_tag = get_image_tag(cover=selected_cover, zoom_level=ZOOM_MEDIUM,
+                              alt_text='Random Cover from Series')
+    return issues, scans, image_tag, selected_cover.issue
+
+
 def show_series(request, series, preview=False):
     """
     Helper function to handle the main work of displaying a series.
     Also used by OI previews.
     """
-    scans, image_tag, issue = _get_scan_table(series)
-
     if series.has_issue_title:
         issue_status_width = "basis-96"
     else:
         issue_status_width = "basis-24"
 
-    if series.has_issue_title:
-        cover_status_width = "basis-96"
-    elif series.active_issues().exclude(variant_name='').count():
-        cover_status_width = "basis-48"
+    if preview:
+        scans, image_tag, issue = _get_scan_table(series)
+        if series.has_issue_title:
+            cover_status_width = "basis-96"
+        elif series.active_issues().exclude(variant_name='').count():
+            cover_status_width = "basis-48"
+        else:
+            cover_status_width = "basis-24"
+        images = series.active_issues().filter(variant_of=None)\
+                       .annotate(sum_scans_code=Sum(
+                                 'image_resources__type__id',
+                                 filter=Q(image_resources__deleted=False)))\
+                       .order_by('sort_code')
+        index_status_issues = series.active_base_issues()
+        active_issue_count = series.active_issues().count()
     else:
-        cover_status_width = "basis-24"
+        issues, scans, image_tag, issue = _series_grid_issues(series)
+        # The issues of Series.active_base_issues() and of the old query
+        # of Image Resources Status, taken from the one read.
+        index_status_issues = [row for row in issues
+                               if row.variant_of_series_id != series.id]
+        images = [row for row in issues if row.variant_of_id is None]
+        active_issue_count = len(issues)
+        if series.has_issue_title:
+            cover_status_width = "basis-96"
+        elif any(row.variant_name for row in issues):
+            cover_status_width = "basis-48"
+        else:
+            cover_status_width = "basis-24"
 
-    images = series.active_issues().filter(variant_of=None)\
-                   .annotate(sum_scans_code=Sum('image_resources__type__id',
-                             filter=Q(image_resources__deleted=False)))\
-                   .order_by('sort_code')
-
-    index_status_issues = series.active_base_issues()
-    if not preview:
-        index_status_issues = list(index_status_issues)
         _load_series_index_reservations(index_status_issues)
         scan_issues = []
         variants = []
+        shared_cover_variants = []
         for entry in scans:
             is_cover = isinstance(entry, Cover)
             scan_issue = entry.issue if is_cover else entry
@@ -2332,11 +2403,22 @@ def show_series(request, series, preview=False):
             if (scan_issue.variant_of_id is not None
                     and (not is_cover or not scan_issue.variant_name)):
                 variants.append(scan_issue)
+                if not is_cover and scan_issue.variant_cover_status == 1:
+                    shared_cover_variants.append(scan_issue)
         prefetch_related_objects(variants, 'variant_of')
+        # A coverless variant with the cover of its base takes the color
+        # of the first active cover of the base (Issue.active_covers()).
+        prefetch_related_objects(
+            [row.variant_of for row in shared_cover_variants], 'series',
+            Prefetch('cover_set', queryset=Cover.objects.filter(
+                deleted=False).order_by('position', 'id'),
+                to_attr='active_covers_list'))
 
-        # Keep every model instance: the same Issue can appear as a
-        # separate instance in each of the three status tables.
-        issue_rows = index_status_issues + list(images) + scan_issues
+        # The shared issues, and the deleted issues whose active covers
+        # Cover Status shows.
+        shared = {row.id for row in issues}
+        issue_rows = issues + [row for row in scan_issues
+                               if row.id not in shared]
         publisher_codes = PublisherCodeNumber.objects.filter(
             number_type_id=1, deleted=False,
         ).only('issue_id', 'number')
@@ -2361,6 +2443,7 @@ def show_series(request, series, preview=False):
         'cover_status_width': cover_status_width,
         'error_subject': '%s' % series,
         'preview': preview,
+        'active_issue_count': active_issue_count,
         'is_empty': IS_EMPTY,
         'is_none': IS_NONE,
         'RANDOM_IMAGE': _publisher_image_content(series.publisher_id)

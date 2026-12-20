@@ -6,6 +6,7 @@ from stdnum import isbn as stdisbn
 from django.utils.safestring import mark_safe
 from django.utils.html import conditional_escape as esc
 from django.conf import settings
+from django.urls import reverse
 
 from django import template
 from django.template.defaultfilters import title
@@ -589,3 +590,110 @@ def group_for_universe(group, universe):
                                         disambiguation=False)))
     else:
         return ''
+
+
+# An issue id that no URL has elsewhere, so the reversed URL splits in two
+# around it.
+_ISSUE_ID_MARK = 987654321
+
+
+def _issue_url_parts(name):
+    """
+    Return the escaped URL of the route `name` before and after the issue.
+
+    The grid tags below build the link of each cell as head, issue id,
+    tail, instead of one reverse() per issue.
+    """
+    head, tail = reverse(name, kwargs={'issue_id': _ISSUE_ID_MARK}).split(
+      str(_ISSUE_ID_MARK))
+    return esc(head), esc(tail)
+
+
+_STATUS_CELL = (
+  '\n    <div class="border %s %s text-center ms-[1px] mt-[1px] '
+  'hover:bg-blue-400">\n      <a class="block hover:no-underline '
+  'link-with-text-color font-bold" href="%s">%s</a> </td>\n    </div>\n')
+
+
+@register.simple_tag
+def index_status_cells(issues, width):
+    """
+    Return the cells of the Index Status grid, one for each issue.
+
+    Used by gcd/bits/status_tables.html on the series page and on the
+    compare page of added issues; the cell links to the issue and its
+    color is the indexing state of the issue.
+    """
+    head, tail = _issue_url_parts('show_issue')
+    width = esc(width)
+    return mark_safe(''.join(
+      _STATUS_CELL % (index_status_color(issue), width,
+                      '%s%d%s' % (head, issue.id, tail),
+                      esc(issue.issue_descriptor_series_status or issue))
+      for issue in issues))
+
+
+_IMAGE_CELL = (
+  '\n  <div class="border %s %s text-center ms-[1px] mt-[1px] '
+  'hover:bg-blue-400">\n    <a class="block hover:no-underline '
+  'link-with-text-color font-bold" href="%simage/">%s</a> </td>\n'
+  '  </div>\n')
+
+
+@register.simple_tag
+def image_resources_cells(issues, width):
+    """
+    Return the cells of the Image Resources Status grid, one per issue.
+
+    Used by gcd/bits/image_resources_tables.html on the series page; the
+    cell links to the image page of the issue and its color says which
+    scans of the indicia and the statement of ownership it has.
+    """
+    head, tail = _issue_url_parts('show_issue')
+    width = esc(width)
+    return mark_safe(''.join(
+      _IMAGE_CELL % (issue_image_status_color(issue), width,
+                     '%s%d%s' % (head, issue.id, tail),
+                     esc(issue.issue_descriptor_series_status or issue))
+      for issue in issues))
+
+
+_SCAN_CELL = (
+  '\n  \n    <div class="border %s%s text-center ms-[1px] mt-[1px] '
+  'hover:bg-blue-400">\n      <a class="block hover:no-underline '
+  'link-with-text-color font-bold" href="%s">%s</a>\n  \n    </div>\n')
+
+
+@register.simple_tag
+def scan_cells(scans, width, mycomics):
+    """
+    Return the cells of the Cover Status grid, one for each entry.
+
+    Used by gcd/bits/scan_tables.html on the series page. An entry is an
+    active cover, which links to its status page, or an issue with no
+    active cover. A variant that shares the cover of its base takes the
+    color of the first active cover of the base and an empty link; any
+    other issue links to the upload page, on www.comics.org when the
+    page is on my.comics.org (`mycomics`).
+    """
+    width = esc(width)
+    upload_head, upload_tail = _issue_url_parts('upload_cover')
+    if mycomics:
+        upload_head = 'https://www.comics.org/' + upload_head
+    cells = []
+    for entry in scans:
+        if isinstance(entry, Cover):
+            color = entry.get_cover_color() + ' '
+            url = esc(entry.get_status_url())
+            label = entry.issue.full_descriptor or entry
+        elif entry.variant_of and entry.variant_cover_status == 1:
+            cover = next(iter(entry.variant_of.active_covers()), None)
+            color = (cover.get_cover_color() if cover else '') + ' '
+            url = ''
+            label = entry.full_descriptor or entry
+        else:
+            color = ''
+            url = '%s%d%s' % (upload_head, entry.id, upload_tail)
+            label = entry.full_descriptor or entry
+        cells.append(_SCAN_CELL % (color, width, url, esc(label)))
+    return mark_safe(''.join(cells))

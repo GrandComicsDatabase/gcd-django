@@ -103,7 +103,7 @@
 
   {% with brand_counts=series.brand_info_counts %}
 
-    {% if brand_counts.no_brand != series.active_issues.count %}
+    {% if brand_counts.no_brand != active_issue_count %}
           <div class="md:columns-2">
             <h3>Publisher's Brands:</h3>
             <ul class="break-inside-avoid-column columns-1 object-page-link-list">
@@ -122,7 +122,7 @@
             </ul>
     {% endif %}
   {% endwith %}
-{% if series.active_issues.count %}
+{% if active_issue_count %}
             <div class="break-inside-avoid-column">
               <h3>Indicia Publishers:</h3>
               <ul class="object-page-link-list columns-1">
@@ -167,7 +167,7 @@
 <h3 class="mt-2">Notes:</h3>
     {{ series.notes|render_markdown }}
   {% endif %}
-  {% if series.active_issues.count %}
+  {% if active_issue_count %}
 
     {% if MYCOMICS and user.is_authenticated %}
 <h3 class="my-1"> Collection Status </h3>
