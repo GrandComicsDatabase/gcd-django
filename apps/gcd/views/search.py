@@ -2043,9 +2043,12 @@ def _not_deleted_terms(target, prefix):
       there, so "not deleted" keeps the same rows as "deleted = False"
       and lets MySQL read the table without its index on deleted.
     - Any other prefix (a reverse relation, a ManyToManyField or a
-      ForeignKey that may be empty): "deleted = False", which there
+      ForeignKey that may be empty): "deleted < True", which there
       means that a row matches that is not deleted; its negation would
-      mean that no matching row is deleted.
+      mean that no matching row is deleted. deleted is never NULL, so
+      it keeps the rows of "deleted = False", for which MySQL read the
+      table through its index on deleted (an issue search by story
+      title, a series search by issue notes).
     """
     if not prefix:
         return []
@@ -2053,7 +2056,7 @@ def _not_deleted_terms(target, prefix):
     for name in prefix[:-2].split('__'):
         field = model._meta.get_field(name)
         if not field.many_to_one or field.null:
-            return [Q(**{'%sdeleted__exact' % prefix: False})]
+            return [Q(**{'%sdeleted__lt' % prefix: True})]
         model = field.related_model
     return [~Q(**{'%sdeleted' % prefix: True})]
 
