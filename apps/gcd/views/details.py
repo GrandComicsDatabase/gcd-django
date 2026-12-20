@@ -6667,7 +6667,7 @@ def issue_credit_source(request, credit_id):
 
 def credit_type_history(request, story_id, credit_type):
     from apps.oi.templatetags.compare import diff_list
-    from apps.oi.models import PreviewStory
+    from apps.oi.models import PreviewStory, StoryRevision
 
     if credit_type not in CREDIT_TYPES:
         raise ValueError
@@ -6701,9 +6701,13 @@ def credit_type_history(request, story_id, credit_type):
                                                            change[1],
                                                            credit_type)))
 
+    # the first revision is shown with its credits, read with their
+    # creators and names together
+    first = storyrevisions.prefetch_related(
+      *StoryRevision.credit_prefetches(previous=False, names=True)).first()
     return render(request, 'gcd/bits/credit_type_history.html',
                   {'changes': change_data,
-                   'first': PreviewStory.init(storyrevisions[0]),
+                   'first': PreviewStory.init(first),
                    'credit_type': credit_type})
 
 

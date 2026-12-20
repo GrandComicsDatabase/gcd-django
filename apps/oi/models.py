@@ -5477,8 +5477,12 @@ class PreviewIssue(Issue):
         return self.revision.code_number_revisions()
 
     def shown_stories(self):
-        # the fields that the preview shows, read for all its sequences
-        shown = StoryRevision.many_to_many_prefetches(previous=False)
+        # the fields that the preview shows, read for all its sequences;
+        # IssueRevision.story_set reads their credits with the creators, and
+        # here the creators' names come with them, which display_credit reads
+        shown = StoryRevision.many_to_many_prefetches(previous=False) + (
+            CreatorNameDetail.active_names_prefetch(
+              'story_credit_revisions__creator__creator'),)
         if self.variant_of:
             if self.issuerevisions.filter(issue=self.variant_of).exists():
                 # if base_issue is part of the changeset use the storyrevisions
@@ -6275,15 +6279,28 @@ class StoryRevision(Revision):
         self.story = value
 
     @staticmethod
-    def credit_prefetches():
+    def credit_prefetches(previous=True, names=False):
         """
-        The prefetches of the credits of sequence revisions and of their
-        previous revisions, with the rows that comparing and showing a
-        credit read, as Issue.shown_stories does for the sequences of an
-        issue. The readers walk story_credit_revisions.all() to use them.
+        The prefetches of the credits of sequence revisions and, with
+        previous, of their previous revisions, with the rows that comparing
+        and showing a credit read, as Issue.shown_stories does for the
+        sequences of an issue. The readers walk story_credit_revisions.all()
+        to use them.
+
+        With names the credits also come with the active names of their
+        creators, which display_credit reads to show a credit in the
+        visitor's script: credit_type_history (the credit history modal,
+        apps/gcd/views/details.py) asks for them, for the revision it
+        shows; the compare pages show no visitor's script and do not.
         """
         shown = StoryCreditRevision.objects.select_related(
           'creator__creator', 'creator__type', 'credit_type', 'signature')
+        if names:
+            shown = shown.prefetch_related(
+              CreatorNameDetail.active_names_prefetch('creator__creator'))
+        if not previous:
+            return (models.Prefetch('story_credit_revisions',
+                                    queryset=shown),)
         compared = shown.select_related('previous_revision__creator',
                                         'previous_revision__credit_type',
                                         'previous_revision__signature')
