@@ -13,10 +13,11 @@ import re
 
 import pytest
 from django.contrib.auth.models import AnonymousUser, User
+from django.db.models import QuerySet
 from django.test import RequestFactory
 from django.urls import reverse
 
-from apps.gcd.models import Publisher, Series
+from apps.gcd.models import Cover, Issue, Publisher, Series
 from apps.gcd.views.search import do_advanced_search
 from apps.indexer.models import Indexer
 from apps.mycomics.models import Collector, ConditionGradeScale
@@ -261,4 +262,109 @@ def test_a_header_click_keeps_the_id_last(client, tied_publishers):
 
     rows, order = _rows_and_order(response)
     assert rows == tied_publishers
+    assert order[-1] == 'id'
+
+
+# Issues of one series found by an Advanced Query with no order chosen.
+NO_ORDER_QUERY = {'target': 'issue', 'method': 'iexact', 'logic': 'False',
+                  'series': 'No Order Test Series'}
+
+
+@pytest.fixture
+def unordered_issues(country, language):
+    """
+    Make three issues of one series, numbered against the order of their
+    ids, and return them in id order.
+    """
+    publisher = Publisher.objects.create(name='No Order Test Publisher',
+                                         country=country, year_began=1980)
+    series = Series.objects.create(
+        name='No Order Test Series', sort_name='No Order Test Series',
+        year_began=1980, country=country, language=language,
+        publisher=publisher, is_comics_publication=True,
+        has_gallery=False, publication_dates='1980')
+    return [Issue.objects.create(series=series, number=number,
+                                 sort_code=sort_code)
+            for number, sort_code in (('3', 3), ('1', 1), ('2', 2))]
+
+
+@pytest.mark.django_db
+def test_an_issue_search_with_no_order_lists_the_issues_by_id(
+        client, member, unordered_issues, monkeypatch):
+    """
+    With no order chosen in the form the issues come in id order: the
+    page reads their ids, then fetches those issues in one go, and the
+    table download of the same search lists them in the same order.
+    """
+    fetched = []
+    in_bulk = QuerySet.in_bulk
+
+    def spy(queryset, id_list=None, **kwargs):
+        """Note the ids of each bulk fetch, then fetch them."""
+        fetched.append(list(id_list))
+        return in_bulk(queryset, id_list, **kwargs)
+
+    monkeypatch.setattr(QuerySet, 'in_bulk', spy)
+    ids = [issue.id for issue in unordered_issues]
+
+    response = client.get(reverse('process_advanced_search'),
+                          NO_ORDER_QUERY)
+
+    assert response.status_code == 200
+    rows, _order = _rows_and_order(response)
+    assert rows == ids
+    assert fetched == [ids]
+
+    client.force_login(member)
+    response = client.get(reverse('process_advanced_search'),
+                          dict(NO_ORDER_QUERY, _export='csv'))
+
+    assert response.status_code == 200
+    lines = list(csv.reader(io.StringIO(
+        b''.join(response.streaming_content).decode('utf-8-sig')
+        if response.streaming else response.content.decode('utf-8-sig'))))
+    column = lines[0].index('Issue')
+    assert [line[column] for line in lines[1:]] == [
+        str(issue) for issue in unordered_issues]
+
+
+@pytest.mark.django_db
+def test_covers_of_one_series_and_date_follow_their_id(client, country,
+                                                       language):
+    """
+    Covers of issues of one series with one date tie on the form order
+    Series, then Date; the page lists them in the order of their id,
+    which runs against the order of their issues here. A click on the
+    Issue header sorts them by their issues, and then by the id.
+    """
+    publisher = Publisher.objects.create(name='Cover Order Publisher',
+                                         country=country, year_began=1980)
+    series = Series.objects.create(
+        name='Cover Order Series', sort_name='Cover Order Series',
+        year_began=1980, country=country, language=language,
+        publisher=publisher, is_comics_publication=True,
+        has_gallery=True, publication_dates='1980')
+    issues = [Issue.objects.create(series=series, number=str(number),
+                                   sort_code=number, key_date='1980-01-00')
+              for number in (1, 2, 3)]
+    covers = [Cover.objects.create(issue=issue)
+              for issue in (issues[2], issues[0], issues[1])]
+
+    query = {'target': 'cover', 'method': 'iexact', 'logic': 'False',
+             'series': 'Cover Order Series', 'order1': 'series',
+             'order2': 'date'}
+
+    response = client.get(reverse('process_advanced_search'), query)
+
+    assert response.status_code == 200
+    rows, order = _rows_and_order(response)
+    assert rows == [cover.id for cover in covers]
+    assert order[-1] == 'id'
+
+    response = client.get(reverse('process_advanced_search'),
+                          dict(query, sort='issue'))
+
+    assert response.status_code == 200
+    rows, order = _rows_and_order(response)
+    assert rows == [covers[1].id, covers[2].id, covers[0].id]
     assert order[-1] == 'id'

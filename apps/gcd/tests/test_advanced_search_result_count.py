@@ -185,7 +185,6 @@ def test_advanced_issue_count_with_populated_keywords(client, count_series):
 @pytest.mark.parametrize(('options', 'status'), [
     ({'sort': 'issue', '_export': 'db_json'}, 403),
     ({'sort': 'issue', 'per_page': 101}, 200),
-    ({}, 200),
 ])
 def test_advanced_issue_page_keeps_original_fetch_outside_optimized_scope(
     client, count_series, monkeypatch, options, status,
@@ -203,6 +202,29 @@ def test_advanced_issue_page_keeps_original_fetch_outside_optimized_scope(
         assert [row.record.pk for row in response.context['table'].paginated_rows] == [
             issue.pk,
         ]
+
+
+@pytest.mark.django_db
+def test_advanced_issue_page_keeps_original_fetch_for_unordered_rows(
+    count_series, monkeypatch,
+):
+    """
+    Unordered rows keep the original fetch (#1128): an id slice of an
+    unordered DISTINCT query is no defined page. An Advanced Query is
+    always ordered now (its order ends with the id), so the rows here
+    are made unordered directly.
+    """
+    issue = Issue.objects.create(series=count_series, number='1',
+                                 sort_code=1)
+    hydrate = MagicMock(
+        side_effect=AssertionError('Should use the original fetch'))
+    monkeypatch.setattr(QuerySet, 'in_bulk', hydrate)
+
+    data = search._AdvancedIssuePageData(
+        Issue.objects.filter(series=count_series).order_by())
+
+    assert [row.pk for row in data[0:101]] == [issue.pk]
+    hydrate.assert_not_called()
 
 
 @pytest.mark.django_db
