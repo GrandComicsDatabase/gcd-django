@@ -1,0 +1,163 @@
+# -*- coding: utf-8 -*-
+"""
+The preview of an issue change and the credit history of a sequence read
+the names of the creators of their credits in a number of queries that
+does not grow with the credits or the sequences (S1039, PR #1293).
+
+The credits are those that read the creator's names on these pages: a
+credited credit, without credited_as, set to the only Cyrillic name of a
+creator with a Latin official name, the official name of its own script,
+shown to a reader of English as "<Cyrillic> [<Latin>] (credited)".
+
+The speed rule: every request within 1 s on production, the queries of a
+request few and constant in the items, never proportional to them.
+"""
+
+import pytest
+from django.contrib.auth.models import Group
+from django.core.management import call_command
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
+from django.urls import reverse
+
+from apps.gcd.models import Creator, CreatorNameDetail, CreditType, StoryType
+from apps.gcd.models.story import CREDIT_TYPES
+from apps.oi.models import StoryCreditRevision, StoryRevision
+from apps.oi.tests.test_compare_added_row import _approve
+from apps.oi.tests.test_sequence_credit_queries import (_another_issue,
+                                                        _reserve)
+from apps.stddata.models import Date, Script
+
+OFFICIAL = 'Some Writer'
+CYRILLIC = 'Некий Автор'
+
+
+@pytest.fixture
+def editor(any_indexer):
+    """An editor who can reserve, approve and look at every page, with
+    the scripts and credit types of the site."""
+    call_command('loaddata', 'script', verbosity=0)
+    for name, id in CREDIT_TYPES.items():
+        CreditType.objects.get_or_create(
+          id=id, defaults={'name': name, 'sort_code': id})
+    # promotions of the indexer on approval need the groups of the site
+    for name in ('member', 'indexer', 'editor'):
+        Group.objects.get_or_create(name=name)
+    any_indexer.is_superuser = True
+    any_indexer.save()
+    any_indexer.indexer.max_reservations = 10
+    any_indexer.indexer.save()
+    return any_indexer
+
+
+def _cyrillic_name(number):
+    """
+    Create a creator with the Latin official name OFFICIAL and number and
+    one Cyrillic name, CYRILLIC and number, the official name of the
+    Cyrillic script as the only name in it. Return the Cyrillic name.
+    """
+    official = '%s %d' % (OFFICIAL, number)
+    cyrillic = '%s %d' % (CYRILLIC, number)
+    creator = Creator.objects.create(
+        gcd_official_name=official, sort_name=official,
+        birth_date=Date.objects.create(), death_date=Date.objects.create())
+    CreatorNameDetail.objects.create(
+        name=official, sort_name=official, creator=creator,
+        is_official_name=True, in_script_id=Script.PKS['Latn'])
+    return CreatorNameDetail.objects.create(
+        name=cyrillic, sort_name=cyrillic, creator=creator,
+        in_script_id=Script.PKS['Cyrl'])
+
+
+def _add_credited(client, editor, issue, sequences, credits):
+    """
+    Reserve issue and add sequences sequences, each with credits credited
+    pencils credits set to the Cyrillic name of a creator of its own.
+    Return the changeset and the texts the credits show to a reader of
+    English.
+    """
+    changeset = _reserve(client, editor, issue)
+    comic = StoryType.objects.get(name='comic story')
+    texts = []
+    for sequence in range(sequences):
+        revision = StoryRevision.objects.create(
+          changeset=changeset, issue=issue, type=comic,
+          sequence_number=sequence, page_count=1, no_script=True,
+          no_inks=True, no_colors=True, no_letters=True, no_editing=True)
+        for credit in range(credits):
+            number = sequence * credits + credit
+            StoryCreditRevision.objects.create(
+              changeset=changeset, story_revision=revision,
+              creator=_cyrillic_name(number), is_credited=True,
+              credit_type=CreditType.objects.get(id=CREDIT_TYPES['pencils']))
+            texts.append('%s %d [%s %d]</a> (credited)' % (
+                CYRILLIC, number, OFFICIAL, number))
+    return changeset, texts
+
+
+def _counted(client, url):
+    """
+    Return the content of the page at url, as a reader of English gets
+    it, and the number of its queries, after a first request that fills
+    the caches of the site.
+    """
+    client.get(url, HTTP_ACCEPT_LANGUAGE='en')
+    with CaptureQueriesContext(connection) as queries:
+        response = client.get(url, HTTP_ACCEPT_LANGUAGE='en')
+    assert response.status_code == 200
+    return response.content.decode(), len(queries)
+
+
+def _preview_url(changeset):
+    """The preview of the issue change of changeset."""
+    return reverse('preview_revision',
+                   kwargs={'model_name': 'issue',
+                           'id': changeset.issuerevisions.get().id})
+
+
+@pytest.mark.django_db
+def test_the_preview_reads_the_names_in_constant_queries(
+      client, editor, any_added_issue):
+    """
+    The preview of an issue change of one sequence with three credited
+    credits set to the Cyrillic name of Latin official creators, to a
+    reader of English, runs as many queries as the preview of a change
+    of one sequence with one such credit, and shows every credit as
+    "<Cyrillic> [<Latin>] (credited)".
+    """
+    pages = []
+    for issue, credits in ((any_added_issue, 1),
+                           (_another_issue(editor, any_added_issue), 3)):
+        changeset, texts = _add_credited(client, editor, issue, 1, credits)
+        content, count = _counted(client, _preview_url(changeset))
+        for text in texts:
+            assert text in content
+        pages.append(count)
+
+    assert pages[1] == pages[0]
+
+
+@pytest.mark.django_db
+def test_the_credit_history_reads_the_names_in_constant_queries(
+      client, editor, any_added_issue):
+    """
+    The credit history of the pencils of a sequence whose first approved
+    revision has three credited credits set to the Cyrillic name of
+    Latin official creators, to a reader of English, runs as many
+    queries as that of a sequence with one such credit, and shows every
+    credit as "<Cyrillic> [<Latin>] (credited)".
+    """
+    pages = []
+    for issue, credits in ((any_added_issue, 1),
+                           (_another_issue(editor, any_added_issue), 3)):
+        changeset, texts = _add_credited(client, editor, issue, 1, credits)
+        _approve(changeset)
+        story = issue.active_stories().get()
+        content, count = _counted(client, reverse(
+            'credit_type_history',
+            kwargs={'story_id': story.id, 'credit_type': 'pencils'}))
+        for text in texts:
+            assert text in content
+        pages.append(count)
+
+    assert pages[1] == pages[0]
