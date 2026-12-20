@@ -1170,14 +1170,7 @@ class Story(GcdData):
     def has_content(self):
         """
         Simplifies UI checks for conditionals.  Content fields
-        On a public Issue page the feature genres were checked by
-        _load_public_story_details (views/details.py).
         """
-        if '_public_has_feature_genre' in self.__dict__:
-            has_feature_genre = self._public_has_feature_genre
-        else:
-            has_feature_genre = self.feature_name.exclude(feature__genre='')\
-                                    .exists()
         return self.job_number != '' or \
             self.genre != '' or \
             self.has_characters() or \
@@ -1185,10 +1178,20 @@ class Story(GcdData):
             self.synopsis != '' or \
             self.has_keywords() or \
             self.has_reprints() or \
-            has_feature_genre or \
+            self._has_feature_genre() or \
             self.feature_logo.count() > 0 or \
             self.story_arc.count() > 0 or \
             bool(self.active_awards())
+
+    def _has_feature_genre(self):
+        """
+        Whether a feature of the sequence has a genre, for has_content.
+        On a public Issue page the feature genres were checked by
+        _load_public_story_details (views/details.py); else one query.
+        """
+        if '_public_has_feature_genre' in self.__dict__:
+            return self._public_has_feature_genre
+        return self.feature_name.exclude(feature__genre='').exists()
 
     def has_keywords(self):
         """
