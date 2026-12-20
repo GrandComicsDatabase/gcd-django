@@ -531,3 +531,50 @@ def test_identities_read_each_appearance_a_bounded_number_of_times():
     assert civilian[hero.id] == [person]
     assert has_alias[person.id]
     assert reads['character'] < 5 * len(appearances)
+
+
+def _identities(*appearances, relations):
+    """
+    The identities of a sequence for appearances given as (appearance id,
+    character id, universe id) and the alias relations given as (from,
+    to) character ids, by appearance id: the ids of the civilian
+    identities shown with it, and whether it is left out because its
+    alias appears in its universe.
+    """
+    reads = Counter()
+    listed = [_Appearance(*appearance, reads) for appearance in appearances]
+    civilian, has_alias = _build_character_identity_cache(listed, relations)
+    return {appearance.id: ([item.id for item in civilian[appearance.id]],
+                            has_alias[appearance.id])
+            for appearance in listed}
+
+
+def test_civilian_identity_in_the_same_universe_is_shown():
+    """
+    A hero and his civilian identity in one universe: the civilian
+    identity is shown with the hero and not on its own.
+    """
+    assert _identities((1, 10, 5), (2, 20, 5), (3, 30, 5),
+                       relations=[(10, 20)]) == {
+        1: ([2], False), 2: ([], True), 3: ([], False)}
+
+
+def test_alias_in_another_universe_does_not_hide_the_character():
+    """
+    A hero in one universe and his civilian identity in another: each is
+    shown on its own, the hero without a civilian identity.
+    """
+    assert _identities((1, 10, 5), (2, 20, 6),
+                       relations=[(10, 20)]) == {
+        1: ([], False), 2: ([], False)}
+
+
+def test_civilian_identities_keep_the_order_of_the_appearances():
+    """
+    A hero with two civilian identities: they are shown in the order of
+    the appearances, which here is neither the order of the appearance
+    ids nor that of the character ids.
+    """
+    assert _identities((1, 10, 5), (9, 30, 5), (4, 20, 5),
+                       relations=[(10, 20), (10, 30)]) == {
+        1: ([9, 4], False), 9: ([], True), 4: ([], True)}
