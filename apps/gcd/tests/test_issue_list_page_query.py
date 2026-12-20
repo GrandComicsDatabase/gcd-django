@@ -6,7 +6,9 @@ the ids on a list without the filter and the choices of the filter
 without a sort. The lists still
 show the same issues in the same order: under every sort, as list and
 as grid, with a page past the end, a smaller page, a story type chosen
-in the filter and in the download of the table; a feature list still
+in the filter and in the download of the table, whose queries do not
+grow with the issues; the query of the appearances gives each issue
+once; a feature list still
 leaves out an issue whose sequences are not of the core types. Each
 sort ends with the id of the issue, so issues with the same sort values
 come in the order of their ids. The twelve issue lists that read the
@@ -16,7 +18,10 @@ text of the credits, and of a character with another character, a
 group, a feature or a story arc) run no separate count, and show the
 right number and choices with a country, a publisher or a story type
 chosen; the filter counts each issue once also when the issues come
-with their own sort.
+with their own sort. The issue lists of a character, also with its
+relatives, an origin universe, a story universe or a story arc, read
+the appearances in one query and then the issues by their ids, and
+still show their issues.
 """
 import re
 
@@ -27,10 +32,11 @@ from django.db import connection
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
-from apps.gcd.models import (CharacterNameDetail, CreditType, Issue,
+from apps.gcd.models import (CharacterNameDetail, CharacterRelation,
+                             CharacterRelationType, CreditType, Issue,
                              Publisher, Series, Story, StoryArc,
                              StoryCharacter, StoryCredit, StoryGroup,
-                             StoryType)
+                             StoryType, Universe)
 from apps.gcd.models.character import Character, Group, GroupNameDetail
 from apps.gcd.models.creator import Creator, CreatorNameDetail
 from apps.gcd.models.feature import (Feature, FeatureLogo,
@@ -212,8 +218,10 @@ def test_issue_list_sorts_ids_and_reads_rows_by_id(client, catalog,
                                                    display):
     """
     The query that sorts the issues of the page does not read the notes
-    of the issues; the shown issues are then read by their ids, without
-    a join of the sequences.
+    of the issues; the shown issues are then read with all their columns
+    (the notes too) once, by their ids, without a join of the sequences.
+    The other queries of the list may also select the issues by their
+    ids, but read only a few columns.
     """
     content, sqls = _page(client, _character_url(catalog),
                           {'display': display})
@@ -223,7 +231,8 @@ def test_issue_list_sorts_ids_and_reads_rows_by_id(client, catalog,
     assert shown == set(_ids(catalog, ISSUES))
     row_queries = []
     for sql in sqls:
-        if 'FROM `gcd_issue`' not in sql or '`gcd_story`' in sql:
+        if 'FROM `gcd_issue`' not in sql or '`gcd_story`' in sql \
+                or '`gcd_issue`.`notes`' not in sql:
             continue
         for id_list in ID_LIST.findall(sql):
             if shown <= {int(item) for item in id_list.split(',')}:
@@ -390,6 +399,62 @@ def test_issue_list_download_has_every_issue(client, django_user_model,
     assert len(lines) == 1 + len(ISSUES)
     for line, label in zip(lines[1:], ORDERS['']):
         assert str(catalog['issues'][label]) in line
+
+
+def test_issue_list_download_queries_do_not_grow_with_issues(
+        client, django_user_model, catalog):
+    """
+    The download of the table of the issue list reads the series and
+    the publisher of each issue in the query of the issues, not in
+    queries of their own, and two more issues, each in a series of
+    another publisher, add no query.
+    """
+    client.force_login(django_user_model.objects.create_user(
+        'issue_list_download_queries_user'))
+    url = _character_url(catalog)
+    _, before = _page(client, url, {'_export': 'csv'})
+    beta = catalog['series']
+    for number in range(2):
+        publisher = Publisher.objects.create(
+            name='Publisher More %d' % number, country=beta.country,
+            year_began=1950)
+        series = Series.objects.create(
+            name='Series More %d' % number,
+            sort_name='Series More %d' % number, year_began=1950,
+            country=beta.country, language=beta.language,
+            publisher=publisher, is_comics_publication=True,
+            has_gallery=False, publication_dates='1950')
+        issue = Issue.objects.create(
+            number='1', series=series, sort_code=0, key_date='1980-01-00',
+            publication_date='1980', on_sale_date='1980-01-01')
+        _story(issue, 'comic story', catalog['character_name'])
+
+    content, after = _page(client, url, {'_export': 'csv'})
+
+    assert len(content.strip().splitlines()) == 1 + len(ISSUES) + 2
+    assert len(after) == len(before), after
+    for sql in after:
+        assert 'FROM `gcd_series`' not in sql, sql
+        assert 'FROM `gcd_publisher`' not in sql, sql
+
+
+@pytest.mark.parametrize('display', DISPLAYS)
+def test_issue_list_reads_each_issue_id_once(client, catalog, display):
+    """
+    Each issue of the catalog has two sequences with the character; the
+    one query of the appearances gives each issue id once, so its rows
+    do not grow with the appearances of the character.
+    """
+    content, sqls = _page(client, _character_url(catalog),
+                          {'display': display})
+
+    assert set(_shown_ids(content)) == set(_ids(catalog, ISSUES))
+    appearances = [sql for sql in sqls if '`gcd_story_character`' in sql]
+    assert len(appearances) == 1, appearances
+    with connection.cursor() as cursor:
+        cursor.execute(appearances[0])
+        rows = [row[0] for row in cursor.fetchall()]
+    assert sorted(rows) == sorted(_ids(catalog, ISSUES))
 
 
 @pytest.mark.parametrize('sort', TIE_SORTS)
@@ -669,3 +734,164 @@ def test_issue_filter_counts_a_sorted_list_once(rf, counted):
     assert choices, queries
     for sql in choices:
         assert not re.search(r'ORDER BY (?!NULL$)', sql), sql
+
+
+# the issues of the kin catalog: who appears in their sequence, and how
+KIN_ISSUES = ['base', 'universe_one', 'story_universe_two', 'related',
+              'stranger', 'deleted_appearance', 'deleted_story']
+# the issue lists of a character in the kin catalog: the URL name, the
+# arguments of the URL from the kin catalog, and the issues of the list
+KIN_LISTS = {
+    'character': (
+        'character_issues', lambda kin: {'character_id': kin['hero'].id},
+        ['base', 'universe_one', 'story_universe_two']),
+    'layer_down': (
+        'character_issues_down',
+        lambda kin: {'character_id': kin['hero'].id},
+        ['base', 'universe_one', 'story_universe_two', 'related']),
+    'layer_up': (
+        'character_issues_up',
+        lambda kin: {'character_id': kin['relative'].id},
+        ['base', 'universe_one', 'story_universe_two', 'related']),
+    'origin_universe': (
+        'character_origin_universe_issues',
+        lambda kin: {'character_id': kin['hero'].id,
+                     'universe_id': kin['universes'][0].id},
+        ['universe_one']),
+    'without_origin_universe': (
+        'character_origin_universe_issues',
+        lambda kin: {'character_id': kin['hero'].id, 'universe_id': -1},
+        ['base', 'story_universe_two']),
+    'story_universe': (
+        'character_story_issues_per_universe',
+        lambda kin: {'character_id': kin['hero'].id,
+                     'story_universe_id': kin['universes'][1].id},
+        ['story_universe_two']),
+    'without_story_universe': (
+        'character_story_issues_per_universe',
+        lambda kin: {'character_id': kin['hero'].id,
+                     'story_universe_id': -1},
+        ['base', 'universe_one']),
+    'origin_and_story_universe': (
+        'character_origin_universe_story_issues_per_universe',
+        lambda kin: {'character_id': kin['hero'].id,
+                     'universe_id': kin['universes'][0].id,
+                     'story_universe_id': -1},
+        ['universe_one']),
+    'story_arc': (
+        'story_arc_character_issues',
+        lambda kin: {'character_id': kin['hero'].id,
+                     'story_arc_id': kin['story_arc'].id},
+        ['base']),
+}
+
+
+@pytest.fixture
+def kin(db):
+    """
+    Return a hero, its relative, two universes, a story arc and the
+    issues of KIN_ISSUES by name, all in one series.
+
+    The relative is a specification of the hero. The hero appears in a
+    comic sequence of the issue base, which is in the story arc, with
+    the first universe as origin in universe_one, in a sequence of the
+    second universe in story_universe_two, by a deleted appearance in
+    deleted_appearance and in a deleted sequence in deleted_story; the
+    relative appears in related, another character in stranger.
+    """
+    language = Language.objects.create(code='qk', name='Language Kin')
+    country = Country.objects.create(code='qk', name='Country Kin')
+    publisher = Publisher.objects.create(name='Publisher Kin',
+                                         country=country, year_began=1950)
+    series = Series.objects.create(
+        name='Series Kin', sort_name='Series Kin', year_began=1950,
+        country=country, language=language, publisher=publisher,
+        is_comics_publication=True, has_gallery=False,
+        publication_dates='1950')
+    names = {}
+    for key, name in [('hero', 'Kin Hero'), ('relative', 'Kin Relative'),
+                      ('stranger', 'Kin Stranger')]:
+        character = Character.objects.create(name=name, sort_name=name,
+                                             language=language)
+        names[key] = CharacterNameDetail.objects.create(
+            name=name, sort_name=name, character=character)
+    CharacterRelation.objects.create(
+        from_character=names['hero'].character,
+        to_character=names['relative'].character, notes='',
+        relation_type=CharacterRelationType.objects.get_or_create(
+            id=6, defaults={'type': 'specification',
+                            'reverse_type': 'generalisation'})[0])
+    universes = [Universe.objects.create(
+        multiverse='', name='Universe %s' % name, designation='',
+        description='', notes='') for name in ['One', 'Two']]
+    story_arc = StoryArc.objects.create(name='Kin Arc', sort_name='Kin Arc',
+                                        language=language)
+    issues = {}
+    for number, label in enumerate(KIN_ISSUES):
+        issue = Issue.objects.create(
+            number=str(number + 1), series=series, sort_code=number,
+            key_date='1960-01-00', publication_date='1960')
+        story = _story(issue, 'comic story')
+        name = {'related': 'relative',
+                'stranger': 'stranger'}.get(label, 'hero')
+        StoryCharacter.objects.create(
+            story=story, character=names[name],
+            universe=universes[0] if label == 'universe_one' else None,
+            deleted=label == 'deleted_appearance')
+        if label == 'base':
+            story.story_arc.add(story_arc)
+        if label == 'story_universe_two':
+            story.universe.add(universes[1])
+        if label == 'deleted_story':
+            story.deleted = True
+            story.save()
+        issues[label] = issue
+    return {'hero': names['hero'].character,
+            'relative': names['relative'].character,
+            'universes': universes, 'story_arc': story_arc,
+            'issues': issues}
+
+
+def _kin_page(client, kin, kin_list):
+    """
+    Return the text and the SQL of the queries of the issue list of
+    KIN_LISTS named kin_list, and the issues the list must show.
+    """
+    url_name, arguments, labels = KIN_LISTS[kin_list]
+    content, sqls = _page(client, reverse(url_name, kwargs=arguments(kin)))
+    return content, sqls, {kin['issues'][label].id for label in labels}
+
+
+@pytest.mark.parametrize('kin_list', KIN_LISTS)
+def test_character_issue_lists_show_their_issues(client, kin, kin_list):
+    """
+    Each issue list of a character shows its issues and their number:
+    with the relative for the layers down and up, only the appearances
+    with the origin universe or in the sequences of the story universe
+    asked for, only the sequences of the story arc; never a deleted
+    appearance, a deleted sequence or another character.
+    """
+    content, _, expected = _kin_page(client, kin, kin_list)
+
+    assert set(_shown_ids(content)) == expected
+    assert ' of %d issue%s' % (len(expected),
+                               '' if len(expected) == 1 else 's') in content
+
+
+@pytest.mark.parametrize('kin_list', KIN_LISTS)
+def test_character_issue_lists_read_the_appearances_once(client, kin,
+                                                         kin_list):
+    """
+    Each issue list of a character reads the appearances in one query,
+    and no query of the issues joins the appearances or de-duplicates
+    the rows of the issues: the issues are read by their ids.
+    """
+    content, sqls, expected = _kin_page(client, kin, kin_list)
+
+    assert set(_shown_ids(content)) == expected
+    appearances = [sql for sql in sqls if '`gcd_story_character`' in sql]
+    assert len(appearances) == 1, appearances
+    for sql in sqls:
+        if 'FROM `gcd_issue`' in sql:
+            assert '`gcd_story_character`' not in sql, sql
+            assert not sql.startswith('SELECT DISTINCT'), sql
