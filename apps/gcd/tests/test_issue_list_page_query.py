@@ -1226,9 +1226,11 @@ def test_creator_publisher_issue_list_reads_the_publisher_with_sequences(
         client, listed):
     """
     The issue list of a creator for one publisher reads the sequences in
-    one query, which keeps only the issues of the series of the
-    publisher, so a small publisher gives few ids; no query of the
-    issues joins the sequences or de-duplicates the rows of the issues.
+    one query, which also reads the publisher of each issue and does not
+    filter on it: MySQL then starts from the credits of the creator, so
+    a publisher with many issues costs no more than the whole list of
+    the creator. No query of the issues joins the sequences or
+    de-duplicates the rows of the issues.
     """
     content, sqls, _, expected = _listed_page(client, listed,
                                               'creator_publisher')
@@ -1236,7 +1238,9 @@ def test_creator_publisher_issue_list_reads_the_publisher_with_sequences(
     assert set(_shown_ids(content)) == expected
     sequences = [sql for sql in sqls if '`gcd_story`' in sql]
     assert len(sequences) == 1, sequences
-    assert '`gcd_series`.`publisher_id`' in sequences[0], sequences[0]
+    columns, conditions = sequences[0].split(' WHERE ', 1)
+    assert '`gcd_series`.`publisher_id`' in columns, sequences[0]
+    assert '`publisher_id`' not in conditions, sequences[0]
     for sql in sqls:
         if 'FROM `gcd_issue`' in sql:
             assert '`gcd_story`' not in sql, sql
