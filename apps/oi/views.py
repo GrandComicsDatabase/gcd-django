@@ -741,6 +741,12 @@ def _display_edit_form(request, changeset, form, revision=None,
         'settings': settings,
         'CTYPES': CTYPES
     }
+    if template == 'oi/edit/changeset.html' and not changeset.inline():
+        # The sequence list of oi/edit/issue_changeset.html reads from
+        # these two sets which rows offer Remove New Sequence or Mark To
+        # Delete, found for all rows at once.
+        context_vars['reprint_checks'] = StoryRevision.reprint_checks(
+          changeset)
     if extra_forms:
         context_vars.update(extra_forms)
     response = oi_render(request, template, context_vars)
@@ -796,6 +802,11 @@ def submit(request, id):
         return oi_render(
           request, 'indexer/error.html',
           {'error_text': 'A change may only be submitted by its author.'})
+
+    # Submit compares every sequence two or three times; the reprint links
+    # of all of them are checked once (StoryRevision.has_reprint_revisions).
+    changeset.sequence_reprint_checks = StoryRevision.reprint_checks(
+      changeset)
 
     # Revalidate saved values because migrations and other non-form code paths
     # can modify a revision after its edit form was last submitted.

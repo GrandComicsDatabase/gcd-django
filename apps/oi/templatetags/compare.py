@@ -1,5 +1,5 @@
 from django import template
-from django.db.models import Sum
+from django.db.models import Prefetch, Sum
 from diff_match_patch import diff_match_patch
 from django.conf import settings
 from django.template.defaultfilters import yesno, linebreaksbr, urlize, \
@@ -21,7 +21,7 @@ from apps.gcd.views import ResponsePaginator
 from apps.oi import states
 from apps.oi.models import remove_leading_article, validated_isbn, CTYPES, \
                            ReprintRevision, StoryRevision, IssueRevision, \
-                           IssueCreditRevision
+                           IssueCreditRevision, ChangesetComment
 from apps.gcd.models import CREDIT_TYPES, VARIANT_COVER_STATUS
 from apps.oi.templatetags.editing import is_locked
 
@@ -625,12 +625,21 @@ def show_diff_markdown(diff_list, change):
     return mark_safe(result)
 
 
-@register.filter
-def compare_current_reprints(object_type, changeset):
-    """process reprint_links and parse into readable format for compare view"""
+def _reprint_links(object_type, changeset):
+    """
+    The reprint links that compare_current_reprints lists for object_type:
+    the links of the change in their order, the links of other approved
+    changes that it keeps, and the ids of the kept reprints that a change
+    holds, or None to check each one with is_locked.
+
+    They come from StoryRevision.compare_reprints when sequences_page
+    stored them on the revision; else, as for an issue revision, from
+    queries for this revision alone.
+    """
+    stored = getattr(object_type, 'reprint_compare', None)
+    if stored is not None:
+        return stored['active'], stored['kept'], stored['held']
     if object_type.changeset_id != changeset.id:
-        if not object_type.source:
-            return ''
         active = ReprintRevision.objects.filter(
           next_revision__in=changeset.reprintrevisions.all())
         if type(object_type) is StoryRevision:
@@ -683,7 +692,34 @@ def compare_current_reprints(object_type, changeset):
             kept_origin = kept_origin.filter(origin=None, origin_revision=None)
             kept_target = kept_target.filter(target=None, target_revision=None)
 
-    if active_origin.exists() or active_target.exists():
+    active_target = active_target.select_related(
+                    'origin_issue__series__publisher',
+                    'origin_revision__issue__series__publisher',
+                    'target_issue',
+                    'target_revision__issue')
+    active_target = active_target.order_by('origin_issue__key_date')
+
+    active_origin = active_origin.select_related(
+                    'target_issue__series__publisher',
+                    'target_revision__issue__series__publisher',
+                    'origin_issue',
+                    'origin_revision__issue')
+    active_origin = active_origin.order_by('target_issue__key_date')
+
+    kept_target = kept_target.order_by('origin_issue__key_date')
+    kept_origin = kept_origin.order_by('target_issue__key_date')
+    return (active_origin | active_target), \
+        kept_origin.union(kept_target), None
+
+
+@register.filter
+def compare_current_reprints(object_type, changeset):
+    """process reprint_links and parse into readable format for compare view"""
+    if object_type.changeset_id != changeset.id and not object_type.source:
+        return ''
+    active, kept, held = _reprint_links(object_type, changeset)
+
+    if active:
         reprint_string = 'The following reprint links are edited in '
         if object_type.changeset_id != changeset.id:
             reprint_string += 'the compared changeset.'
@@ -691,21 +727,7 @@ def compare_current_reprints(object_type, changeset):
             reprint_string += ' this changeset.'
         reprint_string += '<ul class="list-disc list-outside ps-8">'
 
-        active_target = active_target.select_related(
-                        'origin_issue__series__publisher',
-                        'origin_revision__issue__series__publisher',
-                        'target_issue',
-                        'target_revision__issue')
-        active_target = active_target.order_by('origin_issue__key_date')
-
-        active_origin = active_origin.select_related(
-                        'target_issue__series__publisher',
-                        'target_revision__issue__series__publisher',
-                        'origin_issue',
-                        'origin_revision__issue')
-        active_origin = active_origin.order_by('target_issue__key_date')
-
-        for reprint in (active_origin | active_target):
+        for reprint in active:
             if object_type.changeset_id != changeset.id:
                 do_compare = False
                 action = ''
@@ -726,12 +748,9 @@ def compare_current_reprints(object_type, changeset):
     else:
         reprint_string = ''
 
-    if kept_origin.exists() or kept_target.exists():
+    if kept:
         kept_string = ''
-        kept_target = kept_target.order_by('origin_issue__key_date')
-        kept_origin = kept_origin.order_by('target_issue__key_date')
-
-        for reprint in kept_origin.union(kept_target):
+        for reprint in kept:
             # the checks for nex_revision.changeset seemingly cannot be done
             # in the filter/exclude process above. next_revision does not need
             # to exists and makes problems in that.
@@ -742,7 +761,9 @@ def compare_current_reprints(object_type, changeset):
                  changeset.modified)):
                 kept_string = '%s<li>%s' % (
                   kept_string, reprint.get_compare_string(object_type.issue))
-                if reprint.source and is_locked(reprint.source):
+                if reprint.source and (
+                  reprint.reprint_id in held if held is not None
+                  else is_locked(reprint.source)):
                     kept_string += '<br>reserved in a different changeset'
                 kept_string += '</li>'
         if kept_string != '':
@@ -851,12 +872,32 @@ def sequences_page(context, revision):
     Comparing several hundred sequences at once does not fit in one request.
     The many-to-many fields that the page compares are read for its own
     sequences only.
+    The sequences of the page share the changeset object of the issue
+    revision, with the stored reprint checks of all its sequences
+    (StoryRevision.reprint_checks), and get the reprint links that
+    compare_current_reprints lists (StoryRevision.compare_reprints), so
+    that the page reads them once and not for each sequence.
     '''
-    sequences = revision.ordered_story_revisions().prefetch_related(
-      *StoryRevision.many_to_many_prefetches())
+    sequences = revision.ordered_story_revisions().select_related(
+      'biblioentryrevision', 'next_revision', 'story',
+      'previous_revision__type', 'previous_revision__story',
+      'previous_revision__issue').prefetch_related(
+      *StoryRevision.many_to_many_prefetches(),
+      Prefetch('comments', queryset=ChangesetComment.objects.select_related(
+        'commenter__indexer')))
     paginator = ResponsePaginator(sequences,
                                   per_page=COMPARE_SEQUENCES_PER_PAGE)
-    return paginator.paginate(context['request'])
+    page = paginator.paginate(context['request'])
+    changeset = revision.changeset
+    if getattr(changeset, 'sequence_reprint_checks', None) is None:
+        changeset.sequence_reprint_checks = StoryRevision.reprint_checks(
+          changeset)
+    story_revisions = list(page.object_list)
+    for story_revision in story_revisions:
+        story_revision.changeset = changeset
+    StoryRevision.compare_reprints(changeset, story_revisions)
+    page.object_list = story_revisions
+    return page
 
 
 @register.filter
