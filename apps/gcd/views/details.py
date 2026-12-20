@@ -29,6 +29,7 @@ from django.template.loader import render_to_string
 from django.views.decorators.clickjacking import xframe_options_sameorigin
 from django.utils.html import format_html
 from django.utils.safestring import mark_safe
+from django.utils.translation import gettext as _
 from django.utils.translation.trans_real import parse_accept_lang_header
 
 from django_tables2 import RequestConfig
@@ -2423,7 +2424,8 @@ def series_overview(request, series_id):
                                                         'sequence_number')[:1])
                              )
 
-    heading = 'with covers and longest comic story for series %s' % (series)
+    heading = _('with covers and longest comic story for series '
+                '%(series)s') % {'series': series}
 
     context = {
         'item_name': 'issue',
