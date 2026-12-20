@@ -35,7 +35,7 @@ from apps.gcd.models.story import NO_FEATURE_TYPES, NO_GENRE_TYPES
 from .custom_layout_object import Formset, FormsetTabHolder
 from .support import (
     _get_comments_form_field, _set_help_labels, _clean_keywords,
-    _strip_list,
+    _strip_list, _set_title_case_button,
     combine_reverse_relations, GENERIC_ERROR_MESSAGE, NO_CREATOR_CREDIT_HELP,
     KEYWORDS_HELP, BaseForm, SEQUENCE_HELP_LINKS, CREDIT_NAME_LABEL,
     BIBLIOGRAPHIC_ENTRY_HELP_LINKS, KeywordBaseForm,
@@ -123,13 +123,15 @@ def get_story_revision_form(revision=None, user=None,
         extra['empty_label'] = None
         if revision.issue:
             issue = revision.issue
+            series = issue.series
         else:
             # stories for variants in variant-add next to issue have issue
             if getattr(revision.my_issue_revision, 'other_issue_revision'):
                 issue = revision.my_issue_revision.other_issue_revision.issue
             else:
                 issue = revision.my_issue_revision.variant_of
-        series = issue.series
+            # as when adding the sequence, the series of the variant
+            series = revision.my_issue_revision.series
         if revision.genre:
             genres = revision.genre.split(';')
             for genre in genres:
@@ -188,6 +190,7 @@ def get_story_revision_form(revision=None, user=None,
         def __init__(self, *args, **kwargs):
             kwargs['user'] = user
             super(RuntimeStoryRevisionForm, self).__init__(*args, **kwargs)
+            _set_title_case_button(self, language)
             if revision and revision.feature != '':
                 self.fields['feature'].label = \
                   '<btn class="btn-blue-editing inline">' \
@@ -559,12 +562,20 @@ class StoryCharacterRevisionForm(forms.ModelForm):
     )
 
     def clean(self):
+        """
+        Check the group fields of a character row against each other and
+        against the group memberships of the character. A field that
+        failed its own check (e.g. a group no longer in the database) is
+        not in cleaned_data and already shows its error, so the checks
+        that need it are left out.
+        """
         cd = self.cleaned_data
-        if cd['group_universe'] and not cd['group_name']:
+        if cd.get('group_universe') and 'group_name' in cd and \
+           not cd['group_name']:
             raise forms.ValidationError(
               ['Cannot select a group universe without a group.'])
 
-        if cd['group_name'] and 'character' in cd and cd['character']:
+        if cd.get('group_name') and 'character' in cd and cd['character']:
             character_groups = cd['character'].character.active_memberships()
             character_groups = character_groups.values_list('group', flat=True)
             for group in cd['group_name']:
@@ -700,6 +711,9 @@ class StoryRevisionForm(KeywordBaseForm):
             'keywords':
                 KEYWORDS_HELP,
         }
+
+    class Media:
+        js = ('js/oi/title_case.js',)
 
     def __init__(self, *args, **kwargs):
         """
@@ -1341,15 +1355,18 @@ class StoryRevisionForm(KeywordBaseForm):
                                                                    '14']:
                         seq_type_found = True
 
+            # the tabbed view opens the tab of the fields named for an error
             if cd['type'].id in NON_OPTIONAL_TYPES:
                 if not cd['no_%s' % seq_type] and cd[seq_type] == "" \
                    and not seq_type_found:
+                    self.form_error_fields = [seq_type, 'no_%s' % seq_type]
                     raise forms.ValidationError(
                         ['%s field or No %s checkbox must be filled in.' %
                          (seq_type.capitalize(), seq_type.capitalize())])
 
             if cd['no_%s' % seq_type] and (cd[seq_type] != "" or
                                            seq_type_found):
+                self.form_error_fields = [seq_type, 'no_%s' % seq_type]
                 raise forms.ValidationError(
                     ['%s field and No %s checkbox cannot both be filled in.' %
                      (seq_type.capitalize(), seq_type.capitalize())])
