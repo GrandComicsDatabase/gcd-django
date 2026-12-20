@@ -41,6 +41,41 @@ def italian(settings, tmp_path):
     settings.LOCALE_PATHS = [str(tmp_path)]
 
 
+# The plural rule of each language of the other test message files.
+PLURAL_FORMS = {
+  'de': 'nplurals=2; plural=(n != 1);',
+  'fr': 'nplurals=2; plural=(n > 1);',
+  'es': 'nplurals=2; plural=(n != 1);',
+  'sr': 'nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && '
+        'n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);',
+  'ja': 'nplurals=1; plural=0;',
+}
+
+
+def _tagged(lang, msgid):
+    """The test translation of a marked text in the language."""
+    return '[%s] %s' % (lang, msgid)
+
+
+@pytest.fixture
+def other_languages(settings, tmp_path):
+    """
+    The message files of German, French, Spanish, Serbian and Japanese
+    hold a test translation of each marked text.
+    """
+    for lang, plural_forms in PLURAL_FORMS.items():
+        catalog = polib.POFile()
+        catalog.metadata = {'Content-Type': 'text/plain; charset=UTF-8',
+                            'Plural-Forms': plural_forms}
+        for msgid in ITALIAN:
+            catalog.append(polib.POEntry(msgid=msgid,
+                                         msgstr=_tagged(lang, msgid)))
+        folder = tmp_path / lang / 'LC_MESSAGES'
+        folder.mkdir(parents=True)
+        catalog.save_as_mofile(str(folder / 'django.mo'))
+    settings.LOCALE_PATHS = [str(tmp_path)]
+
+
 @pytest.fixture
 def series(db):
     """A test series with one issue."""
@@ -97,3 +132,24 @@ def test_overview_texts_in_the_language(italian, series, client, lang,
     assert heading in text
     assert texts['Download: (JSON)'] in text
     assert texts['Login required to download the JSON file.'] in text
+
+
+@pytest.mark.parametrize('lang', sorted(PLURAL_FORMS))
+def test_overview_texts_in_other_languages(other_languages, series, client,
+                                           lang):
+    """
+    The marking serves every language with a message file, not Italian
+    only: the headings, the title and the download texts show the
+    translation of the language asked.
+    """
+    headings, title, text = _overview(client, series, lang)
+
+    assert headings == [_tagged(lang, msgid) for msgid in (
+      'Cover', 'Issue', 'Longest Story', 'Publication Date', 'On-sale')]
+    heading = _tagged(lang, 'with covers and longest comic story for '
+                      'series %(series)s') % {'series': series}
+    assert title == 'GCD :: %s' % heading
+    assert heading in text
+    assert _tagged(lang, 'Download: (JSON)') in text
+    assert _tagged(lang, 'Login required to download the JSON file.') \
+        in text
