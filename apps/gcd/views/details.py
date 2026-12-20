@@ -6331,10 +6331,17 @@ def _mark_empty_public_character_panels(request, cover_story, stories,
 
 def issue(request, issue_id):
     """
-    Display the issue details page, including story details.
+    Display the issue details page, including story details. The credits
+    of the issue (Editing, shown above the sequences) come with what
+    display_credit shows of them, as the credits of the sequences do.
     """
+    issue_credits = Prefetch(
+      'credits', queryset=IssueCredit.objects
+      .select_related('creator__creator', 'creator__type')
+      .prefetch_related(*CreatorNameDetail.credit_name_prefetches()))
     issue = get_object_or_404(
-              Issue.objects.select_related('series__publisher'),
+              Issue.objects.select_related('series__publisher')
+                           .prefetch_related(issue_credits),
               id=issue_id)
 
     if issue.deleted:

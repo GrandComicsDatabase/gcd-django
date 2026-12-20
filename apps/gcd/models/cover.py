@@ -332,21 +332,12 @@ class CoverIssueStoryTable(IssueTable):
           'signature__image_resources',
           queryset=Image.objects.filter(deleted=False, type_id=7),
           to_attr='signature_images')
-        # a credit under another name compares it with the official one
-        official_names = Prefetch(
-          'creator__creator__creator_names',
-          queryset=CreatorNameDetail.objects.filter(is_official_name=True)
-                                            .order_by(),
-          to_attr='official_names')
-        relations = Prefetch(
-          'creator__creator_relation',
-          queryset=CreatorNameDetail.relations_for_credit(),
-          to_attr='active_relations')
         return Prefetch('credits', queryset=StoryCredit.objects
                         .select_related('creator__creator', 'creator__type',
                                         'signature')
-                        .prefetch_related(signature_images, official_names,
-                                          relations))
+                        .prefetch_related(
+                          signature_images,
+                          *CreatorNameDetail.credit_name_prefetches()))
 
     def _longest_story(self, record, rows):
         """

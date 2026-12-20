@@ -397,6 +397,28 @@ class CreatorNameDetail(GcdData):
               queryset=CreatorNameDetail.objects.filter(deleted=False),
               to_attr='active_name_list'))
 
+    @classmethod
+    def credit_name_prefetches(cls):
+        """
+        Return the prefetches, for a queryset of story or issue credits,
+        of what display_credit reads for a credit under a name that is
+        not the official one: the official name of the creator, to
+        compare its script, as official_names, and the relation of a
+        ghost, house, joint or studio name as active_relations.
+        CoverIssueStoryTable._credits uses them for the credits of the
+        sequences (issue page, on-sale lists), the issue view for the
+        credits of the issue.
+        """
+        official_names = Prefetch(
+          'creator__creator__creator_names',
+          queryset=cls.objects.filter(is_official_name=True).order_by(),
+          to_attr='official_names')
+        relations = Prefetch(
+          'creator__creator_relation',
+          queryset=cls.relations_for_credit(),
+          to_attr='active_relations')
+        return [official_names, relations]
+
     def _active_relation(self):
         """
         Return the relation of this name that is not deleted, or None, for
