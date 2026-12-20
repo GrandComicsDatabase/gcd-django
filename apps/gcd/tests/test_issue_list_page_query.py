@@ -6,7 +6,12 @@ the ids and the choices of the filter without a sort. The lists still
 show the same issues in the same order: under every sort, as list and
 as grid, with a page past the end, a smaller page, a story type chosen
 in the filter and in the download of the table; a feature list still
-leaves out an issue whose sequences are not of the core types.
+leaves out an issue whose sequences are not of the core types. Each
+sort ends with the id of the issue, so issues with the same sort values
+come in the order of their ids. The issue lists of a character, a
+feature and a creator read the number of their issues with the choices
+of the filter, without a separate count, and show the right number and
+choices with a country, a publisher or a story type chosen.
 """
 import re
 
@@ -15,12 +20,14 @@ from django.db import connection
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
-from apps.gcd.models import (CharacterNameDetail, Issue, Publisher, Series,
-                             Story, StoryCharacter, StoryType)
+from apps.gcd.models import (CharacterNameDetail, CreditType, Issue,
+                             Publisher, Series, Story, StoryCharacter,
+                             StoryCredit, StoryType)
 from apps.gcd.models.character import Character
+from apps.gcd.models.creator import Creator, CreatorNameDetail
 from apps.gcd.models.feature import Feature, FeatureNameDetail, FeatureType
 from apps.gcd.models.story import STORY_TYPES
-from apps.stddata.models import Country, Language
+from apps.stddata.models import Country, Date, Language, Script
 
 DISPLAYS = ['list', 'grid']
 # each issue: series, sort code, key date, on-sale date
@@ -51,6 +58,20 @@ ID_LIST = re.compile(r'`gcd_issue`\.`id` IN \(([\d, ]+)\)')
 COUNT_COLUMNS = re.compile(
     r'SELECT COUNT\(\*\)(?: AS `__count`)? FROM '
     r'\(SELECT DISTINCT (.+?) FROM ')
+# the sorts of the issue tables whose values can be the same for two
+# issues; no sort is the Publication Date of the table
+TIE_SORTS = ['', 'publisher', '-publisher', 'publication_date',
+             '-publication_date', 'on_sale_date', '-on_sale_date']
+# each issue of the counted lists: country and publisher, and the types
+# of its sequences of the character, the feature and the creator
+COUNTED = {
+    'first': ('one', ['comic story', 'comic story']),
+    'second': ('one', ['comic story']),
+    'third': ('two', ['comic story']),
+    'fourth': ('two', ['ad']),
+}
+# the issue lists of the counted catalog, by URL name
+COUNTED_PAGES = ['character_issues', 'feature_issues', 'creator_issues']
 
 
 def _story(issue, story_type, character_name=None, feature_name=None,
@@ -334,3 +355,191 @@ def test_issue_list_download_has_every_issue(client, django_user_model,
     assert len(lines) == 1 + len(ISSUES)
     for line, label in zip(lines[1:], ORDERS['']):
         assert str(catalog['issues'][label]) in line
+
+
+@pytest.mark.parametrize('sort', TIE_SORTS)
+def test_issue_list_sort_ends_with_the_issue_id(client, catalog, sort):
+    """
+    The query that sorts the issues of the page ends its order with the
+    id of the issue, so that issues with the same sort values always
+    come in the same order.
+    """
+    params = {'sort': sort} if sort else {}
+    _, sqls = _page(client, _character_url(catalog), params)
+
+    order = re.search(r' ORDER BY (.+) LIMIT ',
+                      _ordered_page_query(sqls)).group(1)
+    assert order.endswith('`gcd_issue`.`id` ASC'), order
+
+
+@pytest.mark.parametrize('sort', TIE_SORTS)
+def test_issue_list_issues_with_same_sort_values_in_id_order(client,
+                                                             catalog,
+                                                             sort):
+    """
+    Two issues with the same values for every sort, number 1 of two
+    series with the same name and publisher, come in the order of their
+    ids, also when the issue with the higher id has the first sequence.
+    """
+    beta = catalog['series']
+    twins = []
+    for _ in range(2):
+        series = Series.objects.create(
+            name='Series Twin', sort_name='Series Twin', year_began=1950,
+            country=beta.country, language=beta.language,
+            publisher=beta.publisher, is_comics_publication=True,
+            has_gallery=False, publication_dates='1950')
+        twins.append(Issue.objects.create(
+            number='1', series=series, sort_code=0, key_date='1990-01-00',
+            publication_date='1990', on_sale_date='1990-01-01'))
+    for issue in reversed(twins):
+        _story(issue, 'comic story', catalog['character_name'])
+    twin_ids = sorted(issue.id for issue in twins)
+    params = {'sort': sort} if sort else {}
+
+    content, _ = _page(client, _character_url(catalog), params)
+
+    shown = _shown_ids(content)
+    assert [issue_id for issue_id in shown if issue_id in twin_ids] \
+        == twin_ids
+
+
+@pytest.fixture
+def counted(db):
+    """
+    Return the issue lists of a character, a feature and a creator, and
+    the issues, countries and publishers of COUNTED.
+
+    The issues are in two series of two publishers in two countries;
+    each sequence of COUNTED has the character, the feature and a script
+    credit of the creator, so that the first issue is twice in a join of
+    the sequences.
+    """
+    language = Language.objects.create(code='qz', name='Language Count')
+    character = Character.objects.create(
+        name='Count Hero', sort_name='Count Hero', language=language)
+    character_name = CharacterNameDetail.objects.create(
+        name=character.name, sort_name=character.name, character=character)
+    feature = Feature.objects.create(
+        name='Count Feature', sort_name='Count Feature', genre='',
+        language=language, notes='',
+        feature_type=FeatureType.objects.get_or_create(
+            id=1, defaults={'name': 'type 1'})[0])
+    feature_name = FeatureNameDetail.objects.create(
+        feature=feature, name=feature.name, sort_name=feature.name,
+        is_official_name=True)
+    script = Script.objects.get_or_create(
+        id=Script.LATIN_PK, defaults={'code': 'Latn',
+                                      'number': Script.LATIN_PK,
+                                      'name': 'Latin'})[0]
+    creator = Creator.objects.create(
+        gcd_official_name='Count Creator', sort_name='Count Creator',
+        birth_date=Date.objects.create(), death_date=Date.objects.create())
+    creator_name = CreatorNameDetail.objects.create(
+        name=creator.gcd_official_name, creator=creator, in_script=script,
+        is_official_name=True)
+    credit_type = CreditType.objects.get_or_create(
+        id=1, defaults={'name': 'script', 'sort_code': 1})[0]
+    countries, publishers, series = {}, {}, {}
+    for key in ['one', 'two']:
+        countries[key] = Country.objects.create(
+            code='q%s' % key[:2], name='Country %s' % key)
+        publishers[key] = Publisher.objects.create(
+            name='Publisher %s' % key, country=countries[key],
+            year_began=1950)
+        series[key] = Series.objects.create(
+            name='Series %s' % key, sort_name='Series %s' % key,
+            year_began=1950, country=countries[key], language=language,
+            publisher=publishers[key], is_comics_publication=True,
+            has_gallery=False, publication_dates='1950')
+    issues = {}
+    for number, (label, (key, story_types)) in enumerate(COUNTED.items()):
+        issue = Issue.objects.create(
+            number=str(number + 1), series=series[key], sort_code=number,
+            key_date='1960-01-00', publication_date='1960')
+        for story_type in story_types:
+            story = _story(issue, story_type, character_name, feature_name)
+            StoryCredit.objects.create(creator=creator_name, story=story,
+                                       credit_type=credit_type)
+        issues[label] = issue
+    urls = {
+        'character_issues': reverse('character_issues', kwargs={
+          'character_id': character.id}),
+        'feature_issues': reverse('feature_issues', kwargs={
+          'feature_id': feature.id}),
+        'creator_issues': reverse('creator_issues', kwargs={
+          'creator_id': creator.id}),
+    }
+    return {'urls': urls, 'issues': issues, 'countries': countries,
+            'publishers': publishers}
+
+
+def _counted_page(client, counted, page, params=None):
+    """
+    Return the text, the SQL of the queries and the filter form of an
+    issue list of the counted catalog.
+    """
+    with CaptureQueriesContext(connection) as queries:
+        response = client.get(counted['urls'][page], params or {})
+    assert response.status_code == 200
+    return (response.content.decode(), [query['sql'] for query in queries],
+            response.context['filter_form'])
+
+
+def _counted_left(story_type='comic story', key=None):
+    """
+    Return the names of the issues of COUNTED with a sequence of the
+    story type, of the country and publisher key when given.
+    """
+    return [label for label, (issue_key, story_types) in COUNTED.items()
+            if story_type in story_types and key in (None, issue_key)]
+
+
+@pytest.mark.parametrize('page', COUNTED_PAGES)
+def test_issue_list_runs_no_separate_count(client, counted, page):
+    """
+    The issue list runs no separate count query of its issues (the
+    counts of the choices of the filter form are not about the issues),
+    and it still shows the number of distinct issues, also with an issue
+    that has two sequences of the list.
+    """
+    content, sqls, _ = _counted_page(client, counted, page)
+
+    counts = [sql for sql in sqls if sql.startswith('SELECT COUNT(*)')
+              and '`gcd_issue`' in sql]
+    assert counts == []
+    left = _counted_left()
+    assert set(_shown_ids(content)) \
+        == {counted['issues'][label].id for label in left}
+    assert ' of %d issues' % len(left) in content
+
+
+@pytest.mark.parametrize('page', COUNTED_PAGES)
+@pytest.mark.parametrize('choice', ['country', 'publisher', 'story_type'])
+def test_issue_list_count_and_choices_with_a_filter(client, counted, page,
+                                                    choice):
+    """
+    With a country, a publisher or a story type chosen in the filter,
+    the issue list shows the number of the issues left, and the filter
+    offers the countries and publishers of these issues.
+    """
+    if choice == 'story_type':
+        params = {'story_type': STORY_TYPES['ad']}
+        left = _counted_left('ad')
+    else:
+        chosen = {'country': counted['countries'],
+                  'publisher': counted['publishers']}[choice]['two']
+        params = {choice: chosen.id}
+        left = _counted_left(key='two')
+
+    content, _, form = _counted_page(client, counted, page, params)
+
+    assert set(_shown_ids(content)) \
+        == {counted['issues'][label].id for label in left}
+    assert ' of %d issue%s' % (len(left), '' if len(left) == 1 else 's') \
+        in content
+    keys = {COUNTED[label][0] for label in left}
+    assert set(form.fields['country'].queryset) \
+        == {counted['countries'][key] for key in keys}
+    assert set(form.fields['publisher'].queryset) \
+        == {counted['publishers'][key] for key in keys}
