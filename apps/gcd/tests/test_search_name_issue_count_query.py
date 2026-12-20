@@ -178,6 +178,15 @@ def _check_rows(page, shown, hidden):
         assert record.name not in text
 
 
+def _check_language_filter(page, shown):
+    """
+    The page holds the filter form of the languages, which offers the
+    languages of the shown records and no other language.
+    """
+    choices = set(re.findall(r'id="language_(\d+)"', page))
+    assert choices == {str(record.language.id) for record, _ in shown}
+
+
 def _story_queries(context):
     """Return the queries that join the story table."""
     return [query['sql'] for query in context.captured_queries
@@ -194,7 +203,8 @@ def test_page_joins_the_stories_in_one_query(client, settings, monkeypatch,
     """
     The page of three records, also with a language filter, reads the
     issue counts in the query of its rows alone, and shows each row with
-    its issue count and language, and the total of the records.
+    its issue count and language, the languages of the shown records in
+    the filter form, and the total of the records.
     """
     url_name, hx_name, keyword, add, plural = SEARCHES[search]
     settings.USE_ELASTICSEARCH = engine
@@ -216,6 +226,7 @@ def test_page_joins_the_stories_in_one_query(client, settings, monkeypatch,
     assert response.status_code == 200
     page = response.content.decode()
     _check_rows(page, shown, hidden)
+    _check_language_filter(page, shown)
     assert '1 to %d of %d %s' % (len(shown), len(shown), plural) in page
     assert len(_story_queries(context)) == 1
 
