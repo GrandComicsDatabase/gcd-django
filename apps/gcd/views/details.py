@@ -4671,14 +4671,21 @@ def feature_issues(request, feature_id, to_be_migrated=False):
 
 def feature_name_issues(request, feature_name_id, universe_id=None):
     """
-    Show the issues with a sequence of the chosen story types, by
-    default the core types, that has this name of a feature; the page
-    of /feature_name/<id>/issues/, linked from the names on the page of
-    the feature.
+    Show the issues with a sequence that has this name of a feature;
+    the page of /feature_name/<id>/issues/, linked from the names on
+    the page of the feature.
+
+    As in feature_issues, the chosen story types, by default the core
+    types, depend on the type of the feature. For a feature of type 1
+    (a story) they are asked of the sequence of the name. The other
+    types (letter column, ad, in-house column) are only on letters
+    pages, ads and in-house columns, never of a core type: so the story
+    types are asked of any sequence of the issue, and the list of each
+    name holds the issues that the list of the feature shows for it.
 
     The ids of the issues are read once from the sequences
-    (_issues_of_stories), with the name, the type and deleted on the
-    same sequence, as one filter() call; the table sorts these ids and
+    (_issues_of_stories), with the name, the type and deleted in one
+    filter() call; the table sorts these ids and
     reads the rows of its page by them (read_page_rows), and the count
     is the one of the filter (known_count). The table stays a plain
     list without the Publisher column or the grid.
@@ -4689,10 +4696,18 @@ def feature_name_issues(request, feature_name_id, universe_id=None):
 
     story_types = process_story_type_filter_from_request(request)
 
-    issues = _issues_of_stories(Story.objects.filter(
-      feature_name=feature_name, type__id__in=story_types, deleted=False))
+    if feature.feature_type_id == 1:
+        issues = _issues_of_stories(Story.objects.filter(
+          feature_name=feature_name, type__id__in=story_types,
+          deleted=False))
+        result_disclaimer = ISSUE_CHECKLIST_DISCLAIMER + MIGRATE_DISCLAIMER
+    else:
+        # as feature_issues: the story types on any sequence of the issue
+        issues = _issues_of_stories(Story.objects.filter(
+          feature_name=feature_name, deleted=False,
+          issue__story__type__id__in=story_types))
+        result_disclaimer = FEATURE_MIGRATE_DISCLAIMER
 
-    result_disclaimer = ISSUE_CHECKLIST_DISCLAIMER + MIGRATE_DISCLAIMER
     filter, issues = filter_issues(request, issues, story_type_filter=True,
                                    language_filter=False)
 
