@@ -2333,7 +2333,9 @@ def _series_grid_issues(series):
     covers = list(Cover.objects.filter(issue__series=series, deleted=False))
     covered = {cover.issue_id for cover in covers}
     # A deleted issue whose cover is still active: one query for all.
+    # Its series is the page's, so its Cover Status label reads no row.
     for deleted_issue in Issue.objects.filter(id__in=covered - by_id.keys()):
+        deleted_issue.series = series
         by_id[deleted_issue.id] = deleted_issue
     for cover in covers:
         cover.issue = by_id[cover.issue_id]
