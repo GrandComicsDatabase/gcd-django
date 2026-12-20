@@ -20,7 +20,8 @@ from django.db import connection
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
-from apps.gcd.models import Creator, CreatorNameDetail, CreditType, StoryType
+from apps.gcd.models import (Creator, CreatorNameDetail, CreditType, Story,
+                             StoryCredit, StoryType)
 from apps.gcd.models.story import CREDIT_TYPES
 from apps.oi.models import StoryCreditRevision, StoryRevision
 from apps.oi.tests.test_compare_added_row import _approve
@@ -193,3 +194,77 @@ def test_the_credit_history_reads_the_names_in_constant_queries(
         pages.append(count)
 
     assert pages[1] == pages[0]
+
+
+def _unmarked_cyrillic_credit(story, number):
+    """
+    Add to story an uncredited pencils credit of a creator with a Latin
+    official name and two unmarked Cyrillic names, set to the first
+    Cyrillic name: a name that is not the official name of its script.
+    Return the official name and the name.
+    """
+    official = '%s %d' % (OFFICIAL, number)
+    cyrillic = '%s %d' % (CYRILLIC, number)
+    other = 'Другой Автор %d' % number
+    creator = Creator.objects.create(
+        gcd_official_name=official, sort_name=official,
+        birth_date=Date.objects.create(), death_date=Date.objects.create())
+    CreatorNameDetail.objects.create(
+        name=official, sort_name=official, creator=creator,
+        is_official_name=True, in_script_id=Script.PKS['Latn'])
+    name = CreatorNameDetail.objects.create(
+        name=cyrillic, sort_name=cyrillic, creator=creator,
+        in_script_id=Script.PKS['Cyrl'])
+    CreatorNameDetail.objects.create(
+        name=other, sort_name=other, creator=creator,
+        in_script_id=Script.PKS['Cyrl'])
+    StoryCredit.objects.create(
+        creator=name, story=story,
+        credit_type=CreditType.objects.get(id=CREDIT_TYPES['pencils']))
+    return official, cyrillic
+
+
+@pytest.mark.django_db
+def test_the_variant_preview_grid_reads_the_names_in_constant_queries(
+      client, editor, any_added_variant_rev):
+    """
+    The preview of a variant-add change whose base issue is not in the
+    change, in its grid view (Story.creator_credits of the sequences of
+    the base issue, each loaded alone), to a reader of English, reads
+    the name and creator tables as often with three uncredited
+    credits, set to an unmarked Cyrillic name of Latin official
+    creators, as with one, and shows each credit as
+    "<official> (<Cyrillic name>)", as on beta.
+
+    Only the name reads are counted: this fallback path of beta also
+    reads the credit type once per credit, which this change leaves as
+    it is.
+    """
+    story = Story.objects.create(
+        issue=any_added_variant_rev.variant_of, sequence_number=1,
+        type=StoryType.objects.get(name='comic story'), title='Test Story',
+        page_count=1)
+    url = reverse('preview_revision',
+                  kwargs={'model_name': 'issue',
+                          'id': any_added_variant_rev.id})
+    client.force_login(editor)
+    names = []
+    reads = []
+    for number in (0, 1, 2):
+        names.append(_unmarked_cyrillic_credit(story, number))
+        if number == 1:
+            continue
+        client.get(url, {'display': 'grid'}, HTTP_ACCEPT_LANGUAGE='en')
+        with CaptureQueriesContext(connection) as queries:
+            response = client.get(url, {'display': 'grid'},
+                                  HTTP_ACCEPT_LANGUAGE='en')
+        assert response.status_code == 200
+        content = response.content.decode()
+        for official, cyrillic in names:
+            assert '%s</a> (<a ' % official in content
+            assert '%s</a>)' % cyrillic in content
+        reads.append({table: len(_statements(queries, table))
+                      for table in ('gcd_creator_name_detail',
+                                    'gcd_creator')})
+
+    assert reads[1] == reads[0]
