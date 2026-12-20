@@ -1810,8 +1810,8 @@ class _AdvancedPageData(_AdvancedQueryTableData):
 
         # The table has already applied its sort. DISTINCT keeps any
         # additional sort columns, so the same row can appear twice.
-        row_ids = list(items.select_related(None).prefetch_related(None)
-                       .values_list('pk', flat=True)[key])
+        row_ids = list(
+            items.select_related(None).values_list('pk', flat=True)[key])
         rows = self.rows.using(items.db).order_by().in_bulk(row_ids)
         if len(rows) != len(set(row_ids)):
             # A row disappeared between the two queries. Refetch the

@@ -1,6 +1,6 @@
 """
 Checks how an Advanced Query filters out deleted rows, counts its
-results and reads the rows of a results page (#1223).
+results and reads the rows of a results page.
 
 - The table that the search runs against is filtered once, by the
   exclude of its deleted rows; a table reached through a chain of
