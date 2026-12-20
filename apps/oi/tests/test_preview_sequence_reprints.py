@@ -1,11 +1,15 @@
 """
-The preview of an issue change shows, for each sequence, the awards of the
-story of the sequence, not those of a story whose id is the id of the
-revision.
+The preview of an issue change reads the reprint links, the awards and
+the hidden sequence types of all its sequences together, not once for
+each sequence, and shows the same reprint links in the same order as
+before. The awards it shows for a sequence are those of the story of the
+sequence, not those of a story whose id is the id of the revision.
 """
 
 import re
+from collections import Counter
 from itertools import count
+from unittest.mock import patch
 
 import pytest
 
@@ -17,14 +21,17 @@ from apps.gcd.models import (Award, CreditType, Creator, CreatorNameDetail,
                              Issue, ReceivedAward, Story, StoryType)
 from apps.gcd.models.story import CREDIT_TYPES, STORY_TYPES
 from apps.oi import states
-from apps.oi.models import (Changeset, CTYPES, IssueRevision,
+from apps.oi.models import (Changeset, CTYPES, IssueRevision, PreviewStory,
                             ReprintRevision, RevisionLock,
                             StoryCreditRevision, StoryRevision)
-from apps.oi.tests.test_moved_sequence_reprints import _approved_change
+from apps.oi.tests.test_moved_sequence_reprints import (
+  _add_issue, _add_reprint, _add_story, _approved_change, _move_story,
+  _reserve_two_issues)
 from apps.stddata.models import Date, Script
 
 pytestmark = pytest.mark.django_db
 
+KINDS = ('add', 'edit', 'edit, links')
 CSRF = re.compile(rb'(name="csrfmiddlewaretoken" value=")[^"]+"')
 
 
@@ -144,6 +151,251 @@ def _get(client, url):
     return CSRF.sub(rb'\1TOKEN"', response.content), list(queries)
 
 
+def _legacy(client, url):
+    """The page at url read without the batches of the preview."""
+    with patch.object(PreviewStory, 'prepare_reprints',
+                      staticmethod(lambda stories: None)), \
+         patch.object(PreviewStory, 'prepare_awards',
+                      staticmethod(lambda stories: None), create=True):
+        return _get(client, url)
+
+
+def _shape(sql):
+    """A statement without its values, to compare statements by kind."""
+    sql = re.sub(r"'[^']*'", "?", sql)
+    sql = re.sub(r'`s\w+_x\d+`', '`savepoint`', sql)
+    sql = re.sub(r'\b\d+\b', '?', sql)
+    return re.sub(r'IN \((\?(, )?)+\)', 'IN (...)', sql)
+
+
+def _fill(change, kind, numbers):
+    """
+    Add one sequence per number with a credit and a link from a whole
+    issue: a new sequence (add), a published one (edit), or a published
+    one whose link the change edits (edit, links).
+    """
+    source = change.other_issue('1950-01-00')
+    for number in numbers:
+        if kind == 'add':
+            revision = change.sequence(title='Sequence %d' % number)
+            ReprintRevision.objects.create(
+              changeset=change.changeset, origin_issue=source,
+              target_revision=revision, target_issue=change.issue,
+              notes='link note %d' % number)
+            continue
+        story = change.story('Sequence %d' % number)
+        reprint = change.approved_link(origin_issue=source, target=story,
+                                       target_issue=change.issue,
+                                       notes='link note %d' % number)
+        change.sequence(story)
+        if kind == 'edit, links':
+            change.edit_link(reprint, notes='edited note %d' % number)
+
+
+@pytest.mark.parametrize('kind', KINDS)
+def test_preview_runs_the_same_statements_for_two_and_five_sequences(
+        client, change, kind):
+    """
+    The preview of two and of five sequences, each with a credit and a
+    reprint link, runs the same statements.
+    """
+    _fill(change, kind, range(2))
+    small, small_queries = _get(client, change.url)
+    _fill(change, kind, range(2, 5))
+    large, large_queries = _get(client, change.url)
+
+    assert b'link note 1' in small or b'edited note 1' in small
+    assert b'Sequence 4' in large and b'Sequence 4' not in small
+    grown = Counter(_shape(q['sql']) for q in large_queries)
+    grown.subtract(Counter(_shape(q['sql']) for q in small_queries))
+    assert {sql: n for sql, n in grown.items() if n} == {}
+
+
+@pytest.mark.parametrize('kind', KINDS)
+def test_preview_shows_what_it_showed_without_the_batches(
+        client, change, kind):
+    """
+    The links, counts and notes of the sequences are those that the
+    reads of each sequence give.
+    """
+    _fill(change, kind, range(3))
+
+    body, _ = _get(client, change.url)
+    legacy, _ = _legacy(client, change.url)
+
+    assert body == legacy
+    note = b'edited note' if kind == 'edit, links' else b'link note'
+    assert body.count(note) == 3
+    assert body.count(b'Reprints (1)') == 3
+
+
+def _ordered_links(change):
+    """
+    A story with links to and from four issues: the key dates go against
+    the order in which the issues were made, and two links come from the
+    same issue and two go to the same issue.
+    """
+    issues = [change.other_issue(key_date) for key_date in
+              ('1953-01-00', '1952-01-00', '1951-01-00', '1950-01-00')]
+    story = change.story('Story with ordered links')
+    for position, issue in enumerate(issues):
+        change.approved_link(origin_issue=issue, target=story,
+                             target_issue=change.issue,
+                             notes='from note %d' % position)
+        change.approved_link(origin=story, origin_issue=change.issue,
+                             target_issue=issue,
+                             notes='in note %d' % position)
+    same = issues[1]
+    for position in (4, 5):
+        change.approved_link(origin_issue=same, target=story,
+                             target_issue=change.issue,
+                             notes='from note %d' % position)
+        change.approved_link(origin=story, origin_issue=change.issue,
+                             target_issue=same,
+                             notes='in note %d' % position)
+    return story
+
+
+# The key dates first, then the links of one issue in the order they were
+# made.
+ORDER = [3, 2, 1, 4, 5, 0]
+
+
+@pytest.mark.parametrize('locked', (False, True))
+def test_preview_keeps_the_order_of_the_reprint_links(client, change,
+                                                      locked):
+    """
+    The links of a sequence are ordered by the key date of the other
+    issue, then in the order they were made; also when a lock of the
+    change on one link makes the preview read the revisions of the links.
+    """
+    story = _ordered_links(change)
+    change.sequence(story)
+    if locked:
+        RevisionLock.objects.create(locked_object=story.from_reprints.first(),
+                                    changeset=change.changeset)
+
+    body, _ = _get(client, change.url)
+
+    for direction in (b'from', b'in'):
+        notes = [b'%s note %d' % (direction, n) for n in ORDER]
+        positions = [body.index(note) for note in notes]
+        assert positions == sorted(positions), direction
+    # Each link from an issue counts, the links to one issue count once.
+    shown = story.from_reprints.count() + len(set(
+      story.to_reprints.values_list('target_issue_id', flat=True)))
+    assert body.count(b'Reprints (%d)' % shown) == 1
+
+
+def test_preview_shows_links_of_each_branch_as_before(client, change):
+    """
+    The link cases of an issue change show the links as the reads of each
+    sequence do: an edited link with its previous revision, a deleted
+    one, a link added to a published sequence, the link of another
+    approved change kept next to them, a lock of the change on one link,
+    a link added in another open change and a new sequence with a link.
+    """
+    other = change.other_issue('1950-01-00')
+    target = change.story('Linked story', issue=other)
+    edited = change.story('Edited and kept links')
+    change.approved_link(origin=edited, origin_issue=change.issue,
+                         target=target, target_issue=other,
+                         notes='kept approved note')
+    link = change.approved_link(origin_issue=other, target=edited,
+                                target_issue=change.issue,
+                                notes='old edited note')
+    change.edit_link(link, notes='new edited note')
+    change.sequence(edited)
+
+    deleted = change.story('Deleted link')
+    link = change.approved_link(origin_issue=other, target=deleted,
+                                target_issue=change.issue,
+                                notes='deleted link note')
+    change.edit_link(link, deleted=True)
+    change.sequence(deleted)
+
+    added = change.story('Link added to a published sequence')
+    ReprintRevision.objects.create(
+      changeset=change.changeset, origin=added, origin_issue=change.issue,
+      target=target, target_issue=other, notes='added link note')
+    change.sequence(added)
+
+    locked = change.story('Locked link')
+    link = change.approved_link(origin=locked, origin_issue=change.issue,
+                                target_issue=other,
+                                notes='locked approved note')
+    change.approved_link(origin_issue=other, target=locked,
+                         target_issue=change.issue,
+                         notes='unlocked direction note')
+    RevisionLock.objects.create(locked_object=link,
+                                changeset=change.changeset)
+    change.sequence(locked)
+
+    foreign = change.story('Link added in another change')
+    foreign_change = Changeset.objects.create(
+      state=states.PENDING, indexer=change.changeset.indexer,
+      change_type=CTYPES['reprint'])
+    ReprintRevision.objects.create(
+      changeset=foreign_change, origin_issue=other, target=foreign,
+      target_issue=change.issue, notes='foreign added note')
+    change.approved_link(origin=foreign, origin_issue=change.issue,
+                         target_issue=other, notes='foreign kept note')
+    change.sequence(foreign)
+
+    new = change.sequence(title='New sequence with links')
+    ReprintRevision.objects.create(
+      changeset=change.changeset, origin_issue=other, target_revision=new,
+      target_issue=change.issue, notes='new sequence from note')
+    ReprintRevision.objects.create(
+      changeset=change.changeset, origin_revision=new,
+      origin_issue=change.issue, target=target, target_issue=other,
+      notes='new sequence in note')
+
+    body, _ = _get(client, change.url)
+    legacy, _ = _legacy(client, change.url)
+
+    assert body == legacy
+    for note in (b'kept approved note', b'new edited note',
+                 b'added link note', b'locked approved note',
+                 b'unlocked direction note', b'foreign kept note',
+                 b'new sequence from note', b'new sequence in note'):
+        assert note in body, note
+    for note in (b'old edited note', b'deleted link note',
+                 b'foreign added note'):
+        assert note not in body, note
+
+
+def test_preview_shows_links_of_a_moved_sequence_as_before(
+        client, editor, any_added_issue):
+    """
+    A sequence moved in from the other issue of a two issue change is
+    linked by its revision only; it shows its links as before.
+    """
+    indexer = editor
+    issue_b = _add_issue(any_added_issue, indexer, '43')
+    issue_c = _add_issue(issue_b, indexer, '44')
+    moved = _add_story(any_added_issue, indexer, 0, 'Moved Story')
+    _add_story(issue_b, indexer, 0, 'Story In B')
+    origin = _add_story(issue_c, indexer, 0, 'Origin Story')
+    target = _add_story(issue_c, indexer, 1, 'Target Story')
+    _add_reprint(indexer, origin, moved)
+    _add_reprint(indexer, moved, target)
+    changeset = _reserve_two_issues(client, {'issue_a': any_added_issue,
+                                             'issue_b': issue_b})
+    _move_story(client, changeset, moved, issue_b)
+    url = reverse('preview_revision', kwargs={
+      'model_name': 'issue',
+      'id': changeset.issuerevisions.get(issue=issue_b).id})
+
+    body, _ = _get(client, url)
+    legacy, _ = _legacy(client, url)
+
+    assert body == legacy
+    for story in (origin, target):
+        link = '%s#%d' % (issue_c.get_absolute_url(), story.id)
+        assert body.count(link.encode()) == 1
+
+
 def _award(story, name):
     """An award named name received by story."""
     award = Award.objects.get_or_create(name='Test Award', notes='')[0]
@@ -195,3 +447,66 @@ def test_preview_shows_no_award_for_a_new_sequence(client, change):
 
     assert b'New sequence without awards' in body
     assert b'Unrelated Award Marker' not in body
+
+
+def _hidden_type_reads(queries):
+    """The statements that read the hidden sequence types of the user."""
+    return [q['sql'] for q in queries
+            if 'gcd_indexer_no_show_sequences' in q['sql']]
+
+
+@pytest.mark.parametrize('page', ('preview', 'issue'))
+def test_hidden_sequence_types_are_read_once(client, change, page):
+    """
+    The issue page and its preview read the sequence types that the user
+    hides once, for two and for five sequences.
+    """
+    indexer = change.changeset.indexer.indexer
+    indexer.no_show_sequences.set(
+      [StoryType.objects.get(id=STORY_TYPES['ad'])])
+    url = change.url if page == 'preview' else \
+        change.issue.get_absolute_url()
+    for number in range(2):
+        change.sequence(change.story('Shown sequence %d' % number))
+    _, small = _get(client, url)
+    for number in range(2, 5):
+        change.sequence(change.story('Shown sequence %d' % number))
+    body, large = _get(client, url)
+
+    assert b'Shown sequence 4' in body
+    assert len(_hidden_type_reads(large)) == len(_hidden_type_reads(small))
+    assert len(_hidden_type_reads(large)) <= 2
+
+
+@pytest.mark.parametrize('page', ('preview', 'issue'))
+def test_hidden_sequence_types_stay_hidden(client, change, page):
+    """
+    The entry in the table of contents of a sequence of a type the user
+    hides shows all sequences. The issue page leaves the sequence out,
+    the preview shows it, as it shows all sequence types; the other
+    sequences stay as they are.
+    """
+    indexer = change.changeset.indexer.indexer
+    indexer.issue_detail = 1
+    indexer.save()
+    indexer.no_show_sequences.set(
+      [StoryType.objects.get(id=STORY_TYPES['letters_page'])])
+    shown = change.story('Visible comic marker')
+    hidden = change.story('Hidden letters marker', kind='letters_page')
+    for story in (shown, hidden):
+        change.sequence(story)
+    if page == 'preview':
+        url = change.url
+        shown_id, hidden_id = (StoryRevision.objects.get(story=story).id
+                               for story in (shown, hidden))
+    else:
+        url = change.issue.get_absolute_url()
+        shown_id, hidden_id = shown.id, hidden.id
+
+    body, _ = _get(client, url)
+
+    assert re.search(rb'href="\?issue_detail=2#%d"' % hidden_id, body)
+    assert re.search(rb'href="#%d"' % shown_id, body)
+    shown_in_body = 1 if page == 'preview' else 0
+    assert body.count(b'<a name="%d"></a>' % hidden_id) == shown_in_body
+    assert body.count(b'<a name="%d"></a>' % shown_id) == 1
