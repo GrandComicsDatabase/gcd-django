@@ -270,3 +270,61 @@ def test_the_list_does_not_read_biography_and_notes(client, media,
     for sql in queries:
         assert '`gcd_creator`.`bio`' not in sql, sql
         assert '`gcd_creator`.`notes`' not in sql, sql
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('address', [
+    '/publisher/%(publisher)d/creators/?display=grid',
+    '/creator/%(co_creator)d/creators/?display=grid'])
+def test_grid_queries_do_not_grow_with_creators_without_portrait(
+        client, media, address):
+    """
+    A grid page with three creators without a portrait runs the queries
+    of the page with one: a creator without a portrait shows the default
+    avatar from the portraits read for the whole page, with no query of
+    its own. The content type of Creator is read first, so the cache of
+    content types does not add a query to the first page only.
+    """
+    ids, story = _catalog()
+    ContentType.objects.get_for_model(Creator)
+    _credit(_creator('Test Creator 1', 1), story)
+    response, one = _queries(client, address % ids)
+    assert response.status_code == 200
+
+    for number in (2, 3):
+        _credit(_creator('Test Creator %d' % number, number), story)
+    response, three = _queries(client, address % ids)
+
+    assert response.status_code == 200
+    page = response.content.decode()
+    for number in (1, 2, 3):
+        assert 'Test Creator %d (b. %d)' % (number, 1940 + number) in page
+    assert len(three) == len(one), '\n'.join(three)
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('address', [
+    '/feature/%(feature)d/creators/',
+    '/feature/%(feature)d/creator_names/'])
+def test_feature_not_of_type_1_list_does_not_read_biography_and_notes(
+        client, media, address):
+    """
+    A feature whose type is not 1 lists the creators of all its
+    sequences, not only of the comic sequences; that list does not read
+    the biography and the notes of the creators either: no query of the
+    page reads them.
+    """
+    ids, story = _catalog()
+    feature = Feature.objects.get(id=ids['feature'])
+    feature.feature_type = FeatureType.objects.get_or_create(
+        id=2, defaults={'name': 'type 2'})[0]
+    feature.save()
+    _add_creators(story, [1, 2])
+
+    response, queries = _queries(client, address % ids)
+
+    assert response.status_code == 200
+    assert len(response.context['table'].rows) == 3
+    for sql in queries:
+        assert '`gcd_creator`.`bio`' not in sql, sql
+        assert '`gcd_creator`.`notes`' not in sql, sql
