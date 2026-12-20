@@ -361,7 +361,7 @@ def test_a_name_added_in_an_edit_is_marked_compared_and_approved(
     assert response.status_code == 302, form_errors(response)
     assert _edited_names(changeset) == {OFFICIAL: False, CYRILLIC: True}
     rows = _rows_of_name(_compare(client, changeset), CYRILLIC)
-    values = [cells[-1] for cells in rows if cells[0] == LABEL]
+    values = [cells[-1] for cells in rows if cells[:1] == [LABEL]]
     assert values in (['True'], ['Yes'])
     _approve(Changeset.objects.get(id=changeset.id))
     assert CreatorNameDetail.objects.get(
