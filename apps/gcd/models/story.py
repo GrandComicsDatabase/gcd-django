@@ -1198,7 +1198,12 @@ class Story(GcdData):
     def has_characters(self):
         """
         UI check for characters, used by has_content and
-        tw_single_story.html.
+        tw_single_story.html: it opens the Characters block of a
+        sequence on the Issue page, the sequence modal and the OI
+        confirm pages.
+        Deleted appearances do not count: an editor who removes every
+        character or group of a sequence leaves deleted rows, and the
+        Characters label must not show for them (as in the preview).
         On a public Issue page the linked characters and groups were
         checked by _mark_empty_public_character_panels (views/details.py),
         without the deleted ones.
@@ -1207,8 +1212,8 @@ class Story(GcdData):
             return self.characters != '' or \
                 self._public_has_linked_characters
         return self.characters != '' or \
-            self.appearing_characters.count() > 0 or \
-            self.appearing_groups.count() > 0
+            self.appearing_characters.exclude(deleted=True).exists() or \
+            self.appearing_groups.exclude(deleted=True).exists()
 
     def has_characters_order_appearance(self):
         """
