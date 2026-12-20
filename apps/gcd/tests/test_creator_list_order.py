@@ -5,8 +5,10 @@ feature, character, group, creator and story arc, and the creator search)
 have a stable order: their paginator gets an ordered list, so Django gives
 no UnorderedObjectListWarning, in every sorting the creators that are
 equal in all the sort columns are listed by id, so each creator shows on
-exactly one page, and the lists open sorted by creator name.
+exactly one page, each sorting follows its direction, and the lists
+open sorted by creator name and show this sorting in the header.
 """
+import re
 import warnings
 
 import pytest
@@ -296,3 +298,115 @@ def test_equal_issue_counts_follow_the_name(client, creator_list, view,
     assert first_page[0] == expected['first']
     assert second_page[-1] == expected['last']
     _assert_each_row_once(first_page + second_page, expected)
+
+
+@pytest.fixture
+def ranked_list(creator_list):
+    """
+    The lists of creator_list, with a second issue of the series. Its
+    story has the same feature, character, group and story arc, and two
+    script credits of the creator whose name sorts last: one with the
+    official name, one with a second name that sorts before all others.
+    Thus this creator has more issues than all others, and its second
+    name sorts first by used name but last by creator name.
+    Return creator_list with the id of the second name.
+    """
+    story = Story.objects.get(title='Story Order')
+    second_story = Story.objects.create(
+        issue=Issue.objects.create(number='2', series=story.issue.series,
+                                   sort_code=1, publication_date='1950',
+                                   key_date='1950-02-00'),
+        sequence_number=0, title='Story Order Two', type=story.type)
+    second_story.feature_name.add(story.feature_name.get())
+    second_story.story_arc.add(story.story_arc.get())
+    StoryCharacter.objects.create(
+        story=second_story,
+        character=story.appearing_characters.get().character)
+    StoryGroup.objects.create(
+        story=second_story, notes='',
+        group_name=story.appearing_groups.get().group_name)
+    last_name = CreatorNameDetail.objects.get(
+        id=creator_list['names']['last'])
+    second_name = CreatorNameDetail.objects.create(
+        name='Ordertest Aaa', sort_name='Ordertest Aaa',
+        creator=last_name.creator, is_official_name=False,
+        in_script=last_name.in_script)
+    credit_type = CreditType.objects.get(id=SCRIPT)
+    for name in [last_name, second_name]:
+        StoryCredit.objects.create(creator=name, story=second_story,
+                                   credit_type=credit_type)
+    creator_list['names']['second'] = second_name.id
+    return creator_list
+
+
+def _ranked(ranked_list, view, sort):
+    """
+    Return the rows, in full order, that the list of the view in ranked_list
+    shows in the sorting by creator name or by the Issues column. The
+    equal creators follow by id in both directions.
+    """
+    expected = _expected(ranked_list, view)
+    twins, first, last = (expected['twins'], expected['first'],
+                          expected['last'])
+    if 'creator_names' not in view:
+        return {'creator': [first] + twins + [last],
+                '-creator': [last] + twins + [first],
+                'issue_count': [first] + twins + [last],
+                '-issue_count': [last, first] + twins}[sort]
+    second = expected['second']
+    return {'creator': [first] + twins + [last, second],
+            '-creator': [last, second] + twins + [first],
+            'issue_count': [second, first] + twins + [last],
+            '-issue_count': [last, second, first] + twins}[sort]
+
+
+@pytest.mark.parametrize('sort', ['creator', '-creator', 'issue_count',
+                                  '-issue_count'])
+@pytest.mark.parametrize('view', ['series_creators', 'series_creator_names',
+                                  'creator_by_name'])
+def test_sort_follows_the_direction(client, ranked_list, view, sort):
+    """
+    Sorted by creator name or by the Issues column, the list follows the
+    direction of the sorting: the creator with the most issues comes
+    first in the descending Issues sort and last in the ascending one,
+    and the descending name sort is the ascending one reversed, the
+    equal creators by id.
+    """
+    rows = _both_pages(client, _url(ranked_list, view), sort)
+
+    assert rows == _ranked(ranked_list, view, sort)
+
+
+@pytest.mark.parametrize('view', NAME_DEFAULT_VIEWS[:4])
+def test_creator_names_open_sorted_by_creator_name(client, ranked_list,
+                                                   view):
+    """
+    Opened without a sorting, a list of the names that the creators used
+    is sorted by creator name, not by used name: the second name of the
+    creator whose name sorts last comes after the official name of that
+    creator, at the end of the list.
+    """
+    rows = _both_pages(client, _url(ranked_list, view), '')
+
+    assert rows == _ranked(ranked_list, view, 'creator')
+
+
+def _header(response, verbose_name):
+    """Return the HTML of the header cell of the column verbose_name."""
+    cells = re.findall(r'<th\b.*?</th>', response.content.decode(), re.S)
+    return [cell for cell in cells if verbose_name in cell][0]
+
+
+@pytest.mark.parametrize('view', NAME_DEFAULT_VIEWS)
+def test_creator_list_marks_the_creator_name_sort(client, ranked_list,
+                                                  view):
+    """
+    Opened without a sorting, the list shows its sorting by creator name
+    as the series creator lists do: the Creator Name header has the up
+    arrow, and its link sorts by creator name in descending order.
+    """
+    response = _page(client, _url(ranked_list, view), '', 1)[0]
+    header = _header(response, 'Creator Name')
+
+    assert '&#x25B2;' in header
+    assert 'sort=-creator' in header
