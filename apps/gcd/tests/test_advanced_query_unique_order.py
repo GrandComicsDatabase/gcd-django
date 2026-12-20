@@ -17,7 +17,8 @@ from django.db.models import QuerySet
 from django.test import RequestFactory
 from django.urls import reverse
 
-from apps.gcd.models import Cover, Issue, Publisher, Series
+from apps.gcd.models import (Brand, BrandGroup, Cover, IndiciaPublisher,
+                             Issue, Publisher, Series, Story, StoryType)
 from apps.gcd.views.search import do_advanced_search
 from apps.indexer.models import Indexer
 from apps.mycomics.models import Collector, ConditionGradeScale
@@ -367,4 +368,152 @@ def test_covers_of_one_series_and_date_follow_their_id(client, country,
     assert response.status_code == 200
     rows, order = _rows_and_order(response)
     assert rows == [covers[1].id, covers[2].id, covers[0].id]
+    assert order[-1] == 'id'
+
+
+# The other tables of the results: for each target, the search field of
+# the words 'Tie Test'.
+TIE_NAME = 'Tie Test'
+
+
+def _tie_publisher(country):
+    """Return a publisher that the 'Tie Test' searches do not find."""
+    return Publisher.objects.create(name='Parent Of Ties', country=country,
+                                    year_began=1950)
+
+
+def _tied_series(country, language):
+    """Make three series of one name and year; return them in id order."""
+    publisher = _tie_publisher(country)
+    return [Series.objects.create(
+        name='Tie Test Series', sort_name='Tie Test Series',
+        year_began=1960, country=country, language=language,
+        publisher=publisher, is_comics_publication=True,
+        has_gallery=False, publication_dates='1960').id
+        for _ in range(3)]
+
+
+def _tied_indicia_publishers(country, language):
+    """Make three indicia publishers of one name and year, in id order."""
+    publisher = _tie_publisher(country)
+    return [IndiciaPublisher.objects.create(
+        name='Tie Test Indicia', parent=publisher, country=country,
+        year_began=1960).id for _ in range(3)]
+
+
+def _tied_brand_groups(country, language):
+    """Make three brand groups of one name and year, in id order."""
+    publisher = _tie_publisher(country)
+    return [BrandGroup.objects.create(
+        name='Tie Test Group', parent=publisher, year_began=1960).id
+        for _ in range(3)]
+
+
+def _tied_brand_emblems(country, language):
+    """Make three brand emblems of one name and year, in id order."""
+    group = BrandGroup.objects.create(
+        name='Group Of Ties', parent=_tie_publisher(country),
+        year_began=1960)
+    emblems = []
+    for _ in range(3):
+        emblem = Brand.objects.create(name='Tie Test Emblem',
+                                      year_began=1960)
+        emblem.group.add(group)
+        emblems.append(emblem.id)
+    return emblems
+
+
+def _tied_sequences(country, language):
+    """
+    Make three sequences of one issue, found by their title; return them
+    in id order. Their sequence numbers run against their ids, so only
+    the id can order them on the Publisher column.
+    """
+    publisher = _tie_publisher(country)
+    series = Series.objects.create(
+        name='Series Of Ties', sort_name='Series Of Ties', year_began=1960,
+        country=country, language=language, publisher=publisher,
+        is_comics_publication=True, has_gallery=False,
+        publication_dates='1960')
+    issue = Issue.objects.create(series=series, number='1', sort_code=1)
+    story_type = StoryType.objects.get_or_create(
+        name='Tie Test Story Type', defaults={'sort_code': 99012})[0]
+    return [Story.objects.create(issue=issue, type=story_type,
+                                 title='Tie Test Story',
+                                 sequence_number=number).id
+            for number in (2, 1, 0)]
+
+
+# For the targets whose table has a column of the form order Date: the
+# search field, the function that makes three tied rows, and the header
+# of the Date column.
+ARROW_TARGETS = [
+    ('series', 'series', _tied_series, 'Year'),
+    ('indicia_publisher', 'indicia_publisher', _tied_indicia_publishers,
+     'Began'),
+    ('brand_group', 'brand_group', _tied_brand_groups, 'Began'),
+    ('brand_emblem', 'brand_emblem', _tied_brand_emblems, 'Began'),
+]
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(('target', 'field', 'make', 'header'),
+                         ARROW_TARGETS,
+                         ids=[case[0] for case in ARROW_TARGETS])
+def test_the_date_column_of_each_table_carries_its_sort_arrow(
+        client, country, language, target, field, make, header):
+    """
+    Results ordered by Date show the up arrow on the Date column of
+    their table, and a click on that header sorts it down, as the page
+    did before the id came last in the order. The rows of one name and
+    year follow their id.
+    """
+    ids = make(country, language)
+
+    response = client.get(reverse('process_advanced_search'),
+                          {'target': target, 'method': 'icontains',
+                           'logic': 'False', field: TIE_NAME,
+                           'order1': 'date'})
+
+    assert response.status_code == 200
+    headers = _headers(response.content.decode())
+    assert headers[header][1:] == (1, 0)
+    assert 'sort=-year_began' in headers[header][0]
+    rows, order = _rows_and_order(response)
+    assert rows == ids
+    assert order[-1] == 'id'
+
+
+# For each target: the search field, the function that makes three tied
+# rows, and a column header whose click ties them.
+CLICK_TARGETS = [
+    ('indicia_publisher', 'indicia_publisher', _tied_indicia_publishers,
+     'name'),
+    ('brand_group', 'brand_group', _tied_brand_groups, 'name'),
+    ('brand_emblem', 'brand_emblem', _tied_brand_emblems, 'name'),
+    ('sequence', 'title', _tied_sequences, 'publisher'),
+]
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(('target', 'field', 'make', 'sort'),
+                         CLICK_TARGETS,
+                         ids=[case[0] for case in CLICK_TARGETS])
+def test_a_header_click_on_each_table_keeps_the_id_last(
+        client, country, language, target, field, make, sort):
+    """
+    A click on a column header sorts the results by that column and then
+    by the id, so that rows equal on the column keep their place on
+    every page.
+    """
+    ids = make(country, language)
+
+    response = client.get(reverse('process_advanced_search'),
+                          {'target': target, 'method': 'icontains',
+                           'logic': 'False', field: TIE_NAME,
+                           'order1': 'date', 'sort': sort})
+
+    assert response.status_code == 200
+    rows, order = _rows_and_order(response)
+    assert rows == ids
     assert order[-1] == 'id'
