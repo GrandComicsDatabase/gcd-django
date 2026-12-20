@@ -129,6 +129,44 @@ def test_compare_reads_do_not_grow_with_the_sequences(
     assert counts[SIZES[0]] == counts[SIZES[1]], counts
 
 
+def _links_to_issue(changeset, target_issue):
+    """
+    Give each sequence of changeset a new link to the whole target_issue,
+    so that the page names target_issue, the issue at the target side of
+    each link.
+    """
+    for revision in changeset.storyrevisions.all():
+        ReprintRevision.objects.create(
+          changeset=changeset, origin=revision.story,
+          origin_revision=revision, origin_issue=revision.issue,
+          target_issue=target_issue)
+
+
+@pytest.mark.parametrize('kind', ['add', 'edit'])
+def test_compare_reads_do_not_grow_with_the_links_from_the_sequences(
+        client, editor, people, any_added_issue, kind):
+    """
+    The same count for links from each sequence to a whole other issue:
+    the page names the issue at the target side of each link, with its
+    publisher code number (Issue._publisher_code_suffix), read together
+    for the page and not once for each link.
+    """
+    target_issue = _add_issue(any_added_issue, editor, '99')
+    issues = (any_added_issue, _another_issue(editor, any_added_issue))
+    counts = {}
+    for issue, n in zip(issues, SIZES):
+        changeset = _add(client, editor, issue, n, people)
+        _links_to_issue(changeset, target_issue)
+        if kind == 'edit':
+            changeset = _reserve_again(client, editor, changeset)
+            first = changeset.storyrevisions.get(sequence_number=0)
+            first.inks = 'Other Inker'
+            first.save()
+        assert changeset.storyrevisions.count() == n
+        counts[n] = _statements(client, editor, changeset)
+    assert counts[SIZES[0]] == counts[SIZES[1]], counts
+
+
 def _dated(issue, key_date):
     """issue with key_date, as approved on the site."""
     Issue.objects.filter(id=issue.id).update(key_date=key_date)
