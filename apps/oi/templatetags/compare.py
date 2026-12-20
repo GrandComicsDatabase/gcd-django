@@ -20,9 +20,9 @@ from apps.gcd.views import ResponsePaginator
 
 from apps.oi import states
 from apps.oi.models import remove_leading_article, validated_isbn, CTYPES, \
-                           ReprintRevision, StoryRevision, IssueRevision
+                           ReprintRevision, StoryRevision, IssueRevision, \
+                           IssueCreditRevision
 from apps.gcd.models import CREDIT_TYPES, VARIANT_COVER_STATUS
-from apps.gcd.models.story import CREDIT_TYPE_IDS
 from apps.oi.templatetags.editing import is_locked
 
 register = template.Library()
@@ -117,28 +117,29 @@ def _sum_page_counts(sequences):
 @register.filter
 def field_value(revision, field):
     value = getattr(revision, field)
-    if field in CREDIT_TYPE_IDS:
+    if field in ['script', 'pencils', 'inks', 'colors', 'letters', 'editing']:
         value = esc(value)
-        credit_type_id = CREDIT_TYPE_IDS[field]
 
         if type(revision).__name__ == 'IssueRevision':
             if revision.changeset.change_type == CTYPES['issue_bulk']:
                 if not revision.changeset.issuecreditrevisions.exists():
-                    credits = revision.issue.active_credits.filter(
-                        credit_type__id=credit_type_id)
+                    if revision.issue.active_credits:
+                        credits = revision.issue.active_credits
+                    else:
+                        credits = IssueCreditRevision.objects.none()
                 else:
                     credits = revision.issue_credit_revisions.filter(
-                        credit_type__id=credit_type_id,
+                        credit_type__id=CREDIT_TYPES[field],
                         deleted=False)
             else:
                 credits = revision.issue_credit_revisions.filter(
-                    credit_type__id=credit_type_id,
+                    credit_type__id=CREDIT_TYPES[field],
                     deleted=False)
         else:
             # .all() uses the credits prefetched with the sequences
             credits = [credit for credit in
                        revision.story_credit_revisions.all()
-                       if credit.credit_type_id == credit_type_id and
+                       if credit.credit_type_id == CREDIT_TYPES[field] and
                        not credit.deleted]
         if value and credits:
             value += '; '
@@ -473,8 +474,7 @@ def diff_list(prev_rev, revision, field):
     Returns:
         list of tuples or None:
             - For creator/character-linked fields ('script', 'pencils', 'inks',
-              'colors', 'letters', 'editing', 'publishing_and_business',
-              'characters'): Returns a list of
+              'colors', 'letters', 'editing', 'characters'): Returns a list of
               (op, text) tuples with extended op codes (2, -2, 3, -3) to handle
               HTML links that were split across diff segments, with
               added/deleted spans marked safe for template rendering.
@@ -483,7 +483,8 @@ def diff_list(prev_rev, revision, field):
             - For 'genre': Returns a diff list using field_value() instead.
             - For unrecognized fields: Returns None.
     """
-    if field in CREDIT_TYPE_IDS or field == 'characters':
+    if field in ['script', 'pencils', 'inks', 'colors', 'letters', 'editing',
+                 'characters']:
         diff = diff_match_patch().diff_main(field_value(prev_rev, field),
                                             field_value(revision, field))
         diff_match_patch().diff_cleanupSemantic(diff)

@@ -6480,12 +6480,6 @@ def show_issue(request, issue, preview=False):
     displayed_stories = [cover_story] + stories if cover_story else stories
     indexed_pages = sum_page_counts(displayed_stories)
     if not preview:
-        # One query for the issue credits with their creators, read by the
-        # Editing and the Publishing and Business lines, so that the
-        # queries do not grow with the credits.
-        prefetch_related_objects([issue], Prefetch(
-          'credits', queryset=IssueCredit.objects.select_related(
-            'creator__creator', 'creator__type')))
         hidden_types = set(not_shown_types)
         public_stories = [
             story for story in displayed_stories

@@ -50,12 +50,6 @@
       </span>
          {% show_bare_creator_credits issue "issue_editing" show_sources %}
       {% endif %}
-      {# pb: the publishing and business credits (ballot 382) #}
-      {% show_bare_creator_credits issue "issue_business" show_sources as pb %}
-      {% if pb %}
-        <div><span class="font-bold">
-          {% trans "Publishing and Business" %}:</span> {{ pb }}</div>
-      {% endif %}
     </div>
 
     <div class="max-sm:pt-1 max-sm:pe-1 sm:flex justify-end items-center">

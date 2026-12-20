@@ -10,7 +10,6 @@ from django.db import transaction
 from django.db.models import Q
 
 from apps.gcd.models import (
-    CREDIT_TYPES,
     Character,
     CharacterNameDetail,
     CharacterRole,
@@ -367,11 +366,8 @@ class Command(BaseCommand):
             name=f'{SAMPLE_PREFIX} Alex Example',
             defaults={'is_official_name': True, 'in_script': script},
         )
-        # By its id: the pages find script by CREDIT_TYPES, and migration
-        # 0079 already put a type into the empty table.
         credit_type, _ = CreditType.objects.get_or_create(
-            name='script',
-            defaults={'id': CREDIT_TYPES['script'], 'sort_code': 1},
+            name='script', defaults={'sort_code': 1}
         )
         StoryCredit.objects.get_or_create(
             story=story,
