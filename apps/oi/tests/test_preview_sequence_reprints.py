@@ -18,7 +18,8 @@ from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
 from apps.gcd.models import (Award, CreditType, Creator, CreatorNameDetail,
-                             Issue, ReceivedAward, Story, StoryType)
+                             Issue, ReceivedAward, Reprint, Series, Story,
+                             StoryType)
 from apps.gcd.models.story import CREDIT_TYPES, STORY_TYPES
 from apps.oi import states
 from apps.oi.models import (Changeset, CTYPES, IssueRevision, PreviewStory,
@@ -196,7 +197,8 @@ def _outside_characters(queries):
     """
     The statements that do not read the character revisions of a sequence:
     the preview reads those for each sequence, and their batch is the
-    subject of another change.
+    subject of #1171. With #1171 merged, the counts are equal also with
+    these statements; the change that merges second removes this filter.
     """
     return [q for q in queries
             if 'FROM `oi_story_character_revision`' not in q['sql']]
@@ -208,7 +210,8 @@ def test_preview_runs_the_same_statements_for_two_and_five_sequences(
     """
     The preview of two and of five sequences, each with a credit and a
     reprint link, runs the same statements, apart from the character
-    revisions. A first request fills the caches of the content types.
+    revisions, which #1171 reads together. A first request fills the
+    caches of the content types.
     """
     _fill(change, kind, range(2))
     _get(client, change.url)
@@ -410,6 +413,64 @@ def test_preview_shows_links_of_a_moved_sequence_as_before(
         assert body.count(link.encode()) == 1
 
 
+def test_preview_orders_links_of_one_key_date_by_series_and_sort_code(
+        client, change):
+    """
+    Links from issues with the same key date are in the order of
+    show_reprints: by the series of the other issue (its sort name), then
+    by the sort code of the issue; not in the order the issues were made.
+    """
+    later = change.issue.series
+    later.sort_name = 'Zeta Series'
+    later.save()
+    earlier = Series.objects.get(id=later.id)
+    earlier.pk = None
+    earlier.name = earlier.sort_name = 'Alpha Series'
+    earlier.save()
+    story = change.story('Story with links of one key date')
+    for position, (series, number) in enumerate(
+            ((later, 92), (later, 91), (earlier, 93))):
+        issue = Issue.objects.create(series=series, number=str(number),
+                                     sort_code=number, key_date='1950-01-00')
+        change.approved_link(origin_issue=issue, target=story,
+                             target_issue=change.issue,
+                             notes='date note %d' % position)
+    change.sequence(story)
+
+    body, _ = _get(client, change.url)
+    legacy, _ = _legacy(client, change.url)
+
+    assert body == legacy
+    positions = [body.index(b'date note %d' % n) for n in (2, 1, 0)]
+    assert positions == sorted(positions)
+
+
+def test_preview_shows_published_links_locked_by_another_change(
+        client, change):
+    """
+    Only a lock of the change itself makes the preview read the link
+    revisions of a sequence, as from_reprints_oi does. A published link
+    made before link revisions existed has none; a lock of another change
+    on it leaves it shown.
+    """
+    other = change.other_issue('1950-01-00')
+    story = change.story('Story with a link locked elsewhere')
+    link = Reprint.objects.create(origin_issue=other, target=story,
+                                  target_issue=change.issue,
+                                  notes='old link note')
+    foreign = Changeset.objects.create(
+      state=states.OPEN, indexer=change.changeset.indexer,
+      change_type=CTYPES['reprint'])
+    RevisionLock.objects.create(locked_object=link, changeset=foreign)
+    change.sequence(story)
+
+    body, _ = _get(client, change.url)
+    legacy, _ = _legacy(client, change.url)
+
+    assert body == legacy
+    assert body.count(b'old link note') == 1
+
+
 def _award(story, name):
     """An award named name received by story."""
     award = Award.objects.get_or_create(name='Test Award', notes='')[0]
@@ -461,6 +522,59 @@ def test_preview_shows_no_award_for_a_new_sequence(client, change):
 
     assert b'New sequence without awards' in body
     assert b'Unrelated Award Marker' not in body
+
+
+def test_preview_hides_the_deleted_awards_of_the_story(client, change):
+    """
+    The preview shows the awards of the story of a sequence that are not
+    deleted, as Story.active_awards does.
+    """
+    story = change.story('Story with a deleted award')
+    change.sequence(story)
+    _award(story, 'Kept Award Marker')
+    _award(story, 'Deleted Award Marker')
+    ReceivedAward.objects.filter(award_name='Deleted Award Marker')\
+        .update(deleted=True)
+
+    body, _ = _get(client, change.url)
+    legacy, _ = _legacy(client, change.url)
+
+    assert body == legacy
+    assert b'Kept Award Marker' in body
+    assert b'Deleted Award Marker' not in body
+
+
+# The reads of the links in the order of show_reprints, and of the awards.
+ORDERED_READS = re.compile(
+  r'FROM `(gcd_reprint|oi_reprint_revision)`.* ORDER BY \S+`key_date` ASC'
+  r'|FROM `(gcd_received_award)`.* ORDER BY ')
+
+
+def test_preview_orders_the_links_and_awards_by_id_last(client, change):
+    """
+    Every order is unique (order_by(..., 'id')): the statements of the
+    preview that read the links and the awards of the sequences end their
+    order with the id. MySQL gives the rows of a tie in the order of their
+    id, so no data on the page shows a missing 'id'; the statements do.
+    """
+    _fill(change, 'edit, links', range(2))
+
+    _, queries = _get(client, change.url)
+
+    ordered = {}
+    for query in queries:
+        match = ORDERED_READS.search(query['sql'])
+        if match:
+            table = match.group(1) or match.group(2)
+            ordered.setdefault(table, []).append(query['sql'])
+    assert set(ordered) == {'gcd_reprint', 'oi_reprint_revision',
+                            'gcd_received_award'}
+    for table, statements in ordered.items():
+        for sql in statements:
+            assert sql.endswith(' `%s`.`id` ASC' % table), sql
+    for sql in ordered['gcd_received_award']:
+        assert sql.endswith('ORDER BY `gcd_received_award`.`award_year` ASC,'
+                            ' `gcd_received_award`.`id` ASC'), sql
 
 
 def _hidden_type_reads(queries):
