@@ -907,9 +907,10 @@ def test_character_issue_lists_read_the_appearances_once(client, kin,
 
 # the issues of the listed catalog: each sequence as its story type, what
 # it has, and True when it is deleted; what it has is the strip (feature
-# of type 1), the letters (feature of type 2), the letters in the feature
-# text, a credit of the creator by its official name or its second name
-# with the credit type and True when the credit is deleted, or None
+# of type 1), the letters (feature of type 2), the letters as the whole
+# feature text (text) or inside a longer feature text (text_inside), a
+# credit of the creator by its official name or its second name with the
+# credit type and True when the credit is deleted, or None
 LISTED_ISSUES = {
     'strip_twice': [('comic story', 'strip', False),
                     ('comic story', 'strip', False)],
@@ -928,6 +929,7 @@ LISTED_ISSUES = {
     'credits_split': [('comic story', ('official', 1, True), False)],
     'not_core': [('ad', ('official', 1, False), False)],
     'away': [('comic story', ('official', 1, False), False)],
+    'text_inside': [('comic story', 'text_inside', False)],
 }
 # the issue lists of the listed catalog: the URL name, the arguments of
 # the URL from the catalog, the query and the issues of the list
@@ -946,7 +948,7 @@ LISTED_LISTS = {
     'feature_to_migrate': (
         'feature_issues_to_migrate',
         lambda listed: {'feature_id': listed['letters'].id},
-        {}, ['text']),
+        {}, ['text', 'text_inside']),
     'creator': (
         'creator_issues',
         lambda listed: {'creator_id': listed['creator'].id},
@@ -970,6 +972,18 @@ LISTED_LISTS = {
         lambda listed: {'creator_id': listed['creator'].id,
                         'co_creator_id': listed['co_creator'].id},
         {}, ['second_name']),
+    'creator_series': (
+        'creator_series_issues',
+        lambda listed: {
+          'creator_id': listed['creator'].id,
+          'series_id': listed['issues']['second_name'].series_id},
+        {}, ['second_name']),
+    'creator_publisher': (
+        'publisher_creator_issues',
+        lambda listed: {
+          'creator_id': listed['creator'].id,
+          'publisher_id': listed['issues']['away'].series.publisher_id},
+        {}, ['away']),
 }
 
 
@@ -995,6 +1009,8 @@ def listed(db):
     the others in one series; the issue text_deleted_issue is deleted.
     In credits_split one more credit of the creator is active, but of
     credit type 6; the co-creator has a script credit in second_name.
+    The feature text of text is the name of the letters; that of
+    text_inside has the name inside a longer text.
     """
     series = {}
     for key, code in [('home', 'qh'), ('away', 'qv')]:
@@ -1037,6 +1053,8 @@ def listed(db):
         credit_types[credit_type] = CreditType.objects.get_or_create(
             id=credit_type, defaults={'name': 'type %d' % credit_type,
                                       'sort_code': credit_type})[0]
+    letters = features['letters'].name
+    texts = {'text': letters, 'text_inside': 'Back Page: %s, Page 2' % letters}
     issues = {}
     for number, (label, sequences) in enumerate(LISTED_ISSUES.items()):
         issue = Issue.objects.create(
@@ -1047,7 +1065,7 @@ def listed(db):
         for story_type, what, deleted in sequences:
             story = _story(
                 issue, story_type, feature_name=feature_names.get(what),
-                feature=features['letters'].name if what == 'text' else '')
+                feature=texts.get(what, ''))
             if isinstance(what, tuple):
                 name, credit_type, credit_deleted = what
                 StoryCredit.objects.create(
@@ -1097,13 +1115,16 @@ def test_feature_and_creator_issue_lists_show_their_issues(client, listed,
     and of no other type: a sequence of another type without the
     feature does not count; a feature of another type lists an issue
     with the feature in any sequence and a sequence of these types in
-    the same issue. The list of the feature text to migrate leaves out
-    a deleted issue. A creator list has the issues of an active credit
-    of the creator, by any of its names, of a credit type under 6, in a
+    the same issue. The list of the feature text to migrate has the
+    issues whose feature text contains the name of the feature, also
+    inside a longer text, and leaves out a deleted issue. A creator list
+    has the issues of an active credit of the creator, by any of its
+    names, of a credit type under 6, in a
     sequence of these types: a deleted credit and an active credit of
     type 6 of the same sequence give no issue together. The country and
-    the language of the address keep only their issues; the list of a
-    creator with a co-creator shows the issue of their shared sequence.
+    the language of the address keep only their issues, and so do the
+    series and the publisher; the list of a creator with a co-creator
+    shows the issue of their shared sequence.
     A deleted sequence never lists its issue.
     """
     content, _, _, expected = _listed_page(client, listed, listed_list)
@@ -1147,6 +1168,45 @@ def test_co_creator_issue_list_reads_the_sequences_in_its_issues(client,
     assert sequences, sqls
     for sql in sequences:
         assert '`gcd_issue`' in sql, sql
+
+
+def test_creator_series_issue_list_reads_the_sequences_in_its_issues(
+        client, listed):
+    """
+    The issue list of a creator in one series reads the sequences only in
+    its queries of the issues, never in a query of the sequences alone:
+    a series has few issues, so the join costs less than reading first
+    the ids of all the issues of the creator.
+    """
+    content, sqls, _, expected = _listed_page(client, listed,
+                                              'creator_series')
+
+    assert set(_shown_ids(content)) == expected
+    sequences = [sql for sql in sqls if '`gcd_story`' in sql]
+    assert sequences, sqls
+    for sql in sequences:
+        assert '`gcd_issue`' in sql, sql
+
+
+def test_creator_publisher_issue_list_reads_the_publisher_with_sequences(
+        client, listed):
+    """
+    The issue list of a creator for one publisher reads the sequences in
+    one query, which keeps only the issues of the series of the
+    publisher, so a small publisher gives few ids; no query of the
+    issues joins the sequences or de-duplicates the rows of the issues.
+    """
+    content, sqls, _, expected = _listed_page(client, listed,
+                                              'creator_publisher')
+
+    assert set(_shown_ids(content)) == expected
+    sequences = [sql for sql in sqls if '`gcd_story`' in sql]
+    assert len(sequences) == 1, sequences
+    assert '`gcd_series`.`publisher_id`' in sequences[0], sequences[0]
+    for sql in sqls:
+        if 'FROM `gcd_issue`' in sql:
+            assert '`gcd_story`' not in sql, sql
+            assert not sql.startswith('SELECT DISTINCT'), sql
 
 
 @pytest.mark.parametrize('listed_list', [
