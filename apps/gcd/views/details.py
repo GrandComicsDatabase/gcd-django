@@ -6293,8 +6293,7 @@ def issue_form(request):
         raise Http404
 
 
-def _mark_empty_public_character_panels(request, cover_story, stories,
-                                        not_shown_types):
+def _mark_empty_public_character_panels(stories):
     """
     Mark which published Stories of a public Issue page have characters.
 
@@ -6302,19 +6301,13 @@ def _mark_empty_public_character_panels(request, cover_story, stories,
     and tw_single_story.html call it), and process_appearing_characters
     skips the read of the rows when _public_empty_character_panel is set
     (Name text, but no linked character or group). Deleted rows do not
-    count. stories are the displayed Stories of the shown types; the
-    interior types the indexer hides are left out, as they are not shown.
+    count. stories are the displayed Stories of the shown types; a Story
+    whose type the indexer hides gets its marks too, as tw_issue.html
+    does not render it and the marks read no row.
     It reads no row: it uses the lists of appearances without the deleted
     ones that _load_public_story_characters set on the same Stories, so
     show_issue calls it after that loader.
     """
-    if not_shown_types:
-        indexer = getattr(request.user, 'indexer', None)
-        hidden_interior_types = set(indexer.no_show_sequences.values_list(
-            'id', flat=True)) if indexer is not None else set()
-        stories = [story for story in stories
-                   if story is cover_story or
-                   story.type_id not in hidden_interior_types]
     for story in stories:
         linked = bool(story.active_characters) or bool(story.active_groups)
         story._public_has_linked_characters = linked
@@ -6656,8 +6649,7 @@ def show_issue(request, issue, preview=False):
         _load_public_story_universes(public_stories)
         _load_public_story_details(public_stories)
         _load_public_story_characters(public_stories)
-        _mark_empty_public_character_panels(request, cover_story,
-                                            public_stories, not_shown_types)
+        _mark_empty_public_character_panels(public_stories)
 
     # get reservations which got approved and make unique for indexers
     oi_indexers = []
