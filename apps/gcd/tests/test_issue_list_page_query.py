@@ -27,9 +27,11 @@ read the sequences in one query and then the issues by their ids; with
 these lists, those of another story type and that of a creator with a
 co-creator still show their issues; the list of a creator with a
 co-creator still reads the sequences only in its queries of the issues.
-An issue list offers the Country and Publisher choices only when it
-has issues, and the lists of a feature and of a character run no
-separate query that asks if they have an issue.
+A creator list, also in a series or for a publisher, leaves out an
+issue where the credit of the creator is deleted and another person has
+an active credit. An issue list offers the Country and Publisher
+choices only when it has issues, and the lists of a feature and of a
+character run no separate query that asks if they have an issue.
 """
 import re
 
@@ -1133,6 +1135,38 @@ def test_feature_and_creator_issue_lists_show_their_issues(client, listed,
     assert len(_shown_ids(content)) == len(expected)
     assert ' of %d issue%s' % (len(expected),
                                '' if len(expected) == 1 else 's') in content
+
+
+@pytest.mark.parametrize('listed_list', [
+    'creator', 'creator_country', 'creator_language', 'creator_series',
+    'creator_publisher'])
+def test_creator_issue_lists_need_an_active_credit_of_the_creator(
+        client, listed, listed_list):
+    """
+    A creator list counts a credit only when this credit is of the
+    creator, active and of a credit type under 6. In one sequence of a
+    new issue in each series, the creator has a deleted script credit
+    and the co-creator an active script credit: the creator lists, also
+    in a country, a language, a series or for a publisher, do not show
+    these issues.
+    """
+    credit_type = CreditType.objects.get(id=1)
+    official = listed['creator'].creator_names.get(is_official_name=True)
+    for number, label in enumerate(['second_name', 'away']):
+        issue = Issue.objects.create(
+            number=str(90 + number),
+            series=listed['issues'][label].series, sort_code=90 + number,
+            key_date='1960-01-00', publication_date='1960')
+        story = _story(issue, 'comic story')
+        StoryCredit.objects.create(creator=official, story=story,
+                                   credit_type=credit_type, deleted=True)
+        StoryCredit.objects.create(
+            creator=listed['co_creator'].creator_names.get(), story=story,
+            credit_type=credit_type)
+
+    content, _, _, expected = _listed_page(client, listed, listed_list)
+
+    assert set(_shown_ids(content)) == expected
 
 
 @pytest.mark.parametrize('creator, choices', [('creator', True),
