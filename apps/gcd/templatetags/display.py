@@ -8,6 +8,8 @@ from django.utils.html import conditional_escape as esc
 from django.conf import settings
 
 from django import template
+from django import urls as urlresolvers
+from django.utils.http import url_has_allowed_host_and_scheme
 from django.template.defaultfilters import title
 
 from apps.oi import states
@@ -41,6 +43,31 @@ STATE_CSS_NAME = {
 }
 
 
+@register.simple_tag(takes_context=True)
+def back_url(context):
+    """
+    Where the Go Back button of indexer/error.html leads.
+
+    The page the user came from, when the referrer is a page of this site;
+    a redirect keeps the referrer, so after render_error it is still the
+    page before the error. Else the back_url the view puts in the context
+    (e.g. the edit page of a change for a refused submit), when it is a
+    page of this site too. Else, and without a request, the home page.
+    So the button never opens a page of another site.
+    """
+    home = urlresolvers.reverse('home')
+    request = context.get('request')
+    if request is None:
+        return home
+    for url in (request.META.get('HTTP_REFERER', ''),
+                context.get('back_url', '')):
+        if url_has_allowed_host_and_scheme(
+           url, allowed_hosts={request.get_host()},
+           require_https=request.is_secure()):
+            return url
+    return home
+
+
 @register.filter(name='split')
 def split(value):
     if value:
@@ -59,7 +86,7 @@ def absolute_url(item, popup=None, descriptor=''):
                          'delay-100 duration-300 absolute transition-opacity' \
                          ' group-hover:opacity-100 pointer-events-none"> '\
                          '<img src="%s"></span>' \
-                         % popup.thumbnail.url
+                         % popup.thumbnail_url
             return mark_safe('<a href="%s" class="group">%s%s</a>' %
                              (item.get_absolute_url(), descriptor, image_link))
         else:
@@ -277,11 +304,18 @@ def index_status_color(issue):
     Color for issue indexing status. If clauses arranged in order of most
     likely case to least.
     """
-    from apps.oi.templatetags.editing import is_locked
+    if hasattr(issue, '_series_detail_active_revision_state'):
+        revision_state = issue._series_detail_active_revision_state
+    else:
+        from apps.oi.templatetags.editing import is_locked
 
-    if is_locked(issue):
-        active = issue.revisions.get(changeset__state__in=states.ACTIVE)
-        if active.changeset.state == states.OPEN:
+        revision_state = None
+        if is_locked(issue):
+            active = issue.revisions.get(changeset__state__in=states.ACTIVE)
+            revision_state = active.changeset.state
+
+    if revision_state is not None:
+        if revision_state == states.OPEN:
             return 'bg-red-400'
         else:
             return 'bg-yellow-400'

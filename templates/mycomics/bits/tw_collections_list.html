@@ -1,0 +1,34 @@
+{% load i18n %}
+{% load static %}
+
+{% comment %}
+The list of collections of a collector, shared by the collection page and
+its series page: the current collection is highlighted, and each collection
+has an icon that says whether it is public.
+{% endcomment %}
+{% if collection_list %}
+  <h3>{% trans "Collections" %}:</h3>
+  {% with icons="img/gcd/icons/"|add:ICON_SET_SYMBOLIC|add:"/" %}
+  <ul class="border rounded divide-y">
+  {% for col_item in collection_list %}
+    <li>
+      <a class="block px-2 py-2 hover:bg-red-100
+                {% if col_item.id == collection.id %}bg-red-200{% endif %}"
+         href="{% url collection_url_name col_item.id %}">
+        {% if col_item.public %}
+          <img class="inline"
+               src="{% static icons|add:'view-reveal-symbolic.svg' %}"
+               title="{% trans 'public collection' %}"
+               alt="{% trans 'public collection' %}">
+        {% else %}
+          <img class="inline"
+               src="{% static icons|add:'view-conceal-symbolic.svg' %}"
+               title="{% trans 'non-public collection' %}"
+               alt="{% trans 'non-public collection' %}">
+        {% endif %}
+        {{ col_item }}</a>
+    </li>
+  {% endfor %}
+  </ul>
+  {% endwith %}
+{% endif %}

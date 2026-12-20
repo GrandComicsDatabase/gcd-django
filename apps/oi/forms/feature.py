@@ -3,7 +3,7 @@ from django import forms
 from django.forms import inlineformset_factory
 from django.forms.widgets import HiddenInput
 
-from dal import autocomplete
+from dal import autocomplete, forward
 
 from collections import OrderedDict
 
@@ -12,6 +12,7 @@ from crispy_forms.layout import Layout, Field, HTML
 
 from apps.gcd.models import Feature, FeatureNameDetail, FeatureRelationType
 from apps.gcd.models.support import GENRES
+from apps.stddata.models import Language
 
 from apps.oi.models import (FeatureRevision, FeatureLogoRevision, FeatureType,
                             FeatureRelationRevision, FeatureNameDetailRevision,
@@ -20,7 +21,9 @@ from apps.oi.models import (FeatureRevision, FeatureLogoRevision, FeatureType,
 from .support import (CharacterBaseForm, FEATURE_HELP_LINKS,
                       HiddenInputWithHelp,
                       _get_comments_form_field, combine_reverse_relations,
-                      GENERIC_ERROR_MESSAGE, _create_embedded_image_revision,
+                      GENERIC_ERROR_MESSAGE, OFFICIAL_NAME_MESSAGE,
+                      OfficialNameFormSetMixin,
+                      _create_embedded_image_revision,
                       _save_runtime_embedded_image_revision)
 from .image import ImageUploadInput
 from .story import _genre_choices
@@ -81,7 +84,8 @@ class FeatureNameDetailRevisionForm(forms.ModelForm):
                 self.no_delete = True
 
 
-class FeatureInlineFormSet(forms.BaseInlineFormSet):
+class FeatureInlineFormSet(OfficialNameFormSetMixin,
+                           forms.BaseInlineFormSet):
     def _should_delete_form(self, form):
         # TODO check if still needed, we do not allow the removal, see above
         if form.instance.feature_name_detail:
@@ -104,8 +108,7 @@ class FeatureInlineFormSet(forms.BaseInlineFormSet):
                not cd['DELETE']:
                 gcd_official_count += 1
         if gcd_official_count != 1:
-            raise forms.ValidationError(
-              "Exactly one name needs to selected as the gcd_official_name.")
+            raise forms.ValidationError(OFFICIAL_NAME_MESSAGE)
 
 
 FeatureRevisionFormSet = inlineformset_factory(
@@ -337,15 +340,32 @@ class FeatureRelationRevisionForm(forms.ModelForm):
         labels = {'from_feature': 'Feature A', 'relation_type': 'Relation',
                   'to_feature': 'Feature B'}
 
+    field_order = ['from_feature', 'relation_type', 'to_feature_language',
+                   'to_feature']
+
     from_feature = forms.ModelChoiceField(
         queryset=Feature.objects.filter(deleted=False),
         widget=autocomplete.ModelSelect2(url='feature_autocomplete',
                                          attrs={'style': 'min-width: 45em'})
     )
 
+    # only narrows the list of To feature, it is not saved
+    to_feature_language = forms.ModelChoiceField(
+        queryset=Language.objects.filter(
+          id__in=Feature.objects.filter(deleted=False).values('language')),
+        to_field_name='code',
+        required=False,
+        empty_label='All languages',
+        label='Feature language',
+        help_text='To feature lists only the features of this language.'
+    )
+
     to_feature = forms.ModelChoiceField(
         queryset=Feature.objects.filter(deleted=False),
         widget=autocomplete.ModelSelect2(url='feature_autocomplete',
+                                         forward=[forward.Field(
+                                           'to_feature_language',
+                                           'language')],
                                          attrs={'style': 'min-width: 45em'})
     )
 

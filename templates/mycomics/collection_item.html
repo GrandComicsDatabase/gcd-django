@@ -1,184 +1,161 @@
-{% extends "mycomics/user_base.html" %}
+{% extends "mycomics/tw_base_view.html" %}
+{% load static %}
 {% load i18n %}
 {% load collecting %}
-{% load bootstrap3 %}
 {% load credits %}
 
-{% block modals %}
-  {{ block.super }}
-  {% if request.user.collector == collection.collector %}
-  <div id="edit-item" class="modal fade" tabindex="-1" style="display: none;">
-    <div class="modal-dialog">
-      <div class="modal-content">
-        <form action="{% url "save_item" item.id collection.id %}" method="POST">
-          <div class="modal-header">
-            <button type="button" class="close" data-dismiss="modal"><span aria-hidden="true">&times;</span><span class="sr-only">{% trans "Close" %}</span></button>
-            <h4 class="modal-title">{% trans "Editing item in collection" %}</h4>
-          </div>
-          <div class="modal-body">
-              {% csrf_token %}
-              {% bootstrap_form item_form %}
-              {% if acquisition_date_form %}
-                {% bootstrap_form acquisition_date_form %}
-              {% endif %}
-              {% if sell_date_form %}
-                {% bootstrap_form sell_date_form %}
-              {% endif %}
-          </div>
-          <div class="modal-footer">
-            <button type="button" class="btn btn-default" data-dismiss="modal">{% trans "Cancel" %}</button>
-            <input type="submit" class="btn btn-primary" name="submit" value="{% trans "Submit" %}">
-          </div>
-        </form>
-      </div><!-- /.modal-content -->
-    </div><!-- /.modal-dialog -->
-  </div><!-- /.modal -->
-  <form action="url_placeholder" method="POST" id="remove_item_form_id">
-    {% csrf_token %}
-  </form>
-  <script>
-    function remove_issue(delete_url) {
-        var item = document.getElementById('remove-item');
-        var issue_name = item.dataset.issue;
-        var collection_name = item.dataset.collection;
-        BootstrapDialog.confirm({
-            title: '<h4 class="modal-title">{% trans "Remove issue from collection " %}'+collection_name+'</h4>',
-            message: '{% trans "Do you want to remove the issue <b>" %}'+issue_name+'</b> ?',
-            closable: true,
-            btnCancelLabel: '{% trans "Cancel" %}',
-            btnOKLabel: '{% trans "Confirm" %}',
-            btnOKClass: 'btn-primary',
-            callback: function(result) {
-                if(result) {
-                    $("#remove_item_form_id").attr("action", delete_url);
-                    $("#remove_item_form_id").submit();
-                };
-            }
-            });
-        }
-  </script>
-    {% if collection_form %}
-  <div id="move-collection-item" class="modal fade" tabindex="-1" style="display: none;">
-    <div class="modal-dialog">
-      <div class="modal-content">
-        <form action="{% url "move_item" item.id collection.id %}" method="POST">
-          <div class="modal-header">
-            <button type="button" class="close" data-dismiss="modal"><span aria-hidden="true">&times;</span><span class="sr-only">{% trans "Close" %}</span></button>
-            <h4 class="modal-title">{{ blocktrans }} Move {{ item.issue }} To Another Collection {{ endblocktrans }}</h4>
-          </div>
-          <div class="modal-body">
-          {% bootstrap_form collection_form %}
-          {% csrf_token %}
-          </div>
-          <div class="modal-footer">
-            <button type="button" class="btn btn-default" data-dismiss="modal">{% trans "Cancel" %}</button>
-            <input type="submit" class="btn btn-primary" name="copy" value="{% trans "Copy" %}">
-            <input type="submit" class="btn btn-primary" name="move" value="{% trans "Move" %}">
-          </div>
-        </form>
-      </div><!-- /.modal-content -->
-    </div><!-- /.modal-dialog -->
-  </div><!-- /.modal -->
-    {% endif %}
-  {% endif %}
+{% block title %}{{ site_name }}{% endblock %}
+
+{% block css_raw %}
+<script type="text/javascript" src="{% static 'js/htmx.min.js' %}"></script>
 {% endblock %}
 
-{% block content %}
-  {% bootstrap_messages %}
-  <div class="page-header middle-header">
-    <h1>{{ item.issue.full_name_with_variant_link }}
-    {% if item_after %}
-    <a href="{% url 'view_item' item_id=item_after.id collection_id=collection.id %}"><button type="button" class="btn btn-default pull-right" data-dismiss="modal"><span class="glyphicon glyphicon-chevron-right"></span></button></a>
-    {% endif %}
-    {% if item_before %}
-    <a href="{% url 'view_item' item_id=item_before.id collection_id=collection.id %}"><button type="button" class="btn btn-default pull-right" data-dismiss="modal"><span class="glyphicon glyphicon-chevron-left"></span></button></a>
-    {% endif %}
-    </h1>
-    <h4>In: <a href="{% url "view_collection" collection.id %}?page={{ page }}">{{ collection.name }}</a>
-    {% if request.user.collector == collection.collector %}
-      {% if other_collections %}
-        {% trans "Also in:" %}
-        {% for other_collection in other_collections %}
-          {% if not forloop.first %}/{% endif %}
-          <a href="{% url "view_item" item_id=item.id collection_id=other_collection.id %}">{{ other_collection.name }}</a>
-        {% endfor %}
-      {% endif %}
-      <button type="button" class="btn btn-primary pull-right"
-              data-toggle="modal" href="#edit-item">{% trans "Edit" %}
-      </button>
-      <button type="button" class="btn btn-primary pull-right" onclick="remove_issue('{% url "delete_item" item.id collection.id %}');"
-              id="remove-item" data-toggle="modal" data-issue="{{ item.issue.full_name }}" data-collection="{{ collection.name }}">{% trans "Delete from collection" %}
-      </button>
-      <button type="button" class="btn btn-primary pull-right"
-              data-toggle="modal" href="#move-collection-item">{% trans "To other collection" %}
-      </button>
-    {% else %} / {{ collection.collector.user.indexer }}
-    {% endif %}
-    </h4>
+{% block nav_bar %}
+  {{ block.super }}
+<nav class="flex items-center justify-between flex-wrap bg-red-100
+            px-1 lg:px-2">
+  <h1 class="flex-1 self-start">
+    {{ item.issue.full_name_with_variant_link }}
+  </h1>
+  <div>
+  {% if item_before %}
+    <a class="navigation-bar-box-link hover:bg-red-300 py-1 rounded-s-lg"
+       href="{% url "view_item" item_before.id collection.id %}"
+       aria-label="{% trans "Previous item" %}">&#5176;</a>
+  {% endif %}
+  {% if item_after %}
+    <a class="navigation-bar-box-link hover:bg-red-300 py-1 rounded-e-lg"
+       href="{% url "view_item" item_after.id collection.id %}"
+       aria-label="{% trans "Next item" %}">&#5171;</a>
+  {% endif %}
   </div>
+</nav>
+{% endblock %}
 
-  <div class="row">
-    <div class="col-md-4">
-      <a href="{{ item.issue.get_absolute_url }}">
-        <div class="thumbnail">
-          {{ item.issue|show_cover_tag_medium }}
-        </div>
-      </a>
-    </div>
-    <div class="col-md-8">
-      {% if collection.own_used and request.user.collector == collection.collector %}
-        {{ item.own|yesno:"I own this comic.<br>,I want this comic.<br>,"|safe }}
-      {% endif %}
-      {% if collection.digital_used and item.is_digital %}
-        {% trans "Issue is in digital form." %}<br>
-      {% endif %}
-      {% if item.notes %}{% trans "Notes: " %}{{ item.notes }}<br>{% endif %}
-      {% if item.keywords.count %}{% trans "Tags: " %}{{ item|show_keywords_comma }}<br>{% endif %}
-      {% if collection.location_used %}
-        {% trans "Location: " %}{{ item.location|default:'-' }}<br>
-      {% endif %}
-      {% if collection.purchase_location_used %}
-        {% trans "Purchase location: " %}{{ item.purchase_location|default:'-' }}<br>
-      {% endif %}
-      {% if collection.condition_used %}
-        {% trans "Grade: " %}{{ item.grade|default:'-' }}<br>
-      {% endif %}
-      {% if collection.was_read_used %}
-        {% trans "Was read: " %}{{ item.was_read|yesno }}<br>
-      {% endif %}
-      {% if collection.for_sale_used %}
-        {% trans "For sale: " %}{{ item.for_sale|yesno }}<br>
-      {% endif %}
-      {% if collection.signed_used %}
-        {% trans "Signed: " %}{{ item.signed|yesno }}<br>
-      {% endif %}
-      {% if collection.price_paid_used %}
-        {% trans "Price paid: " %}{% if item.price_paid != None %}{{ item.price_paid }} {{ item.price_paid_currency.code }}{% else %}-{% endif %}<br>
-      {% endif %}
-      {% if collection.market_value_used %}
-        {% trans "Market value: " %}{% if item.market_value != None %}{{ item.market_value }} {{ item.market_value_currency.code }}{% else %}-{% endif %}<br>
-      {% endif %}
-      {% if collection.sell_price_used %}
-        {% trans "Sell price: " %}{% if item.sell_price != None %}{{ item.sell_price }} {{ item.sell_price_currency.code }}{% else %}-{% endif %}<br>
-      {% endif %}
-      {% if collection.acquisition_date_used %}
-        {% trans "Acquisition date: " %}{{ item.acquisition_date|default:'-'|force_escape|default:'-' }}<br>
-      {% endif %}
-      {% if collection.sell_date_used %}
-        {% trans "Sell date: " %}{{ item.sell_date|default:'-'|force_escape|default:'-' }}<br>
-      {% endif %}
-      {% if collection.rating_used %}
-        {% trans "My rating: " %}{{ item.show_rating }}<br>
-      {% endif %}
-    </div>
+{% block body_attrs %}
+  hx-on-htmx-after-swap="htmx.find(htmx.find('.modal-content'), 'select, textarea, input:not([type=hidden]), checkbox').focus()"
+{% endblock %}
+
+{% block view_body %}
+{% if messages %}
+<ul class="bg-red-100 rounded px-1 mt-1">
+  {% for message in messages %}
+  <li>{{ message }}</li>
+  {% endfor %}
+</ul>
+{% endif %}
+<div class="flex flex-wrap items-center justify-between">
+  <div class="mt-1">
+    In: <a href="{% url "view_collection" collection.id %}?page={{ page }}"
+      >{{ collection.name }}</a>
+  {% if request.user.collector == collection.collector %}
+    {% if other_collections %}
+      {% trans "Also in:" %}
+      {% for other_collection in other_collections %}
+        {% if not forloop.first %}/{% endif %}
+        <a href="{% url "view_item" item.id other_collection.id %}"
+          >{{ other_collection.name }}</a>
+      {% endfor %}
+    {% endif %}
+  {% else %}
+    / {{ collection.collector.user.indexer }}
+  {% endif %}
   </div>
-
-<script type="text/javascript">
-$(document).ready(function() {
-
-  if(window.location.href.indexOf('#edit-item') != -1) {
-    $('#edit-item').modal('show');
-  }
-});
-</script>
+  {% if request.user.collector == collection.collector %}
+  <div class="flex flex-wrap items-center">
+    {% url "edit_item" item.id collection.id as edit %}
+    <a class="btn-blue-editing w-48" href="{{ edit }}" hx-get="{{ edit }}"
+       hx-target="body" hx-swap="beforeend"
+       hx-trigger="click, load[location.hash == '#edit-item']"
+      >{% trans "Edit" %}</a>
+    <button class="btn-blue-editing w-48" type="button"
+            hx-get="{% url "delete_item" item.id collection.id %}"
+            hx-target="body" hx-swap="beforeend"
+      >{% trans "Delete from collection" %}</button>
+    {% if collection_form.fields.collection.choices %}
+    <button class="btn-blue-editing w-48" type="button"
+            hx-get="{% url "move_item" item.id collection.id %}"
+            hx-target="body" hx-swap="beforeend"
+      >{% trans "To other collection" %}</button>
+    {% endif %}
+  </div>
+  {% endif %}
+</div>
+{% if item.issue.deleted %}
+<div class="bg-red-100 rounded px-1 mt-1">
+  {% trans "This issue was deleted from the GCD." %}
+  <a href="{% url "change_history" model_name='issue' id=item.issue.id %}"
+    >{% trans "See its change history." %}</a>
+</div>
+{% endif %}
+<div class="flex flex-wrap mt-1">
+  <div class="border border-gray-200 rounded p-1">
+    <a href="{{ item.issue.get_absolute_url }}"
+      >{{ item.issue|show_cover_tag_medium }}</a>
+  </div>
+  <div class="ps-2 flex-1">
+  {% if request.user.collector == collection.collector %}
+    {% if collection.own_used and item.own %}
+    {% trans "I own this comic." %}<br>
+    {% elif collection.own_used and item.own is False %}
+    {% trans "I want this comic." %}<br>
+    {% endif %}
+  {% endif %}
+  {% if collection.digital_used and item.is_digital %}
+    {% trans "Issue is in digital form." %}<br>
+  {% endif %}
+  {% if item.notes %}{% trans "Notes: " %}{{ item.notes }}<br>{% endif %}
+  {% if item.keywords.count %}
+    {% trans "Tags: " %}{{ item|show_keywords_comma }}<br>
+  {% endif %}
+  {% if collection.location_used %}
+    {% trans "Location: " %}{{ item.location|default:'-' }}<br>
+  {% endif %}
+  {% if collection.purchase_location_used %}
+    {% trans "Purchase location: " %}
+    {{ item.purchase_location|default:'-' }}<br>
+  {% endif %}
+  {% if collection.condition_used %}
+    {% trans "Grade: " %}{{ item.grade|default:'-' }}<br>
+  {% endif %}
+  {% if collection.was_read_used %}
+    {% trans "Was read: " %}{{ item.was_read|yesno }}<br>
+  {% endif %}
+  {% if collection.for_sale_used %}
+    {% trans "For sale: " %}{{ item.for_sale|yesno }}<br>
+  {% endif %}
+  {% if collection.signed_used %}
+    {% trans "Signed: " %}{{ item.signed|yesno }}<br>
+  {% endif %}
+  {% if collection.price_paid_used %}
+    {% trans "Price paid: " %}
+    {% if item.price_paid != None %}
+    {{ item.price_paid }} {{ item.price_paid_currency.code }}
+    {% else %}-{% endif %}<br>
+  {% endif %}
+  {% if collection.market_value_used %}
+    {% trans "Market value: " %}
+    {% if item.market_value != None %}
+    {{ item.market_value }} {{ item.market_value_currency.code }}
+    {% else %}-{% endif %}<br>
+  {% endif %}
+  {% if collection.sell_price_used %}
+    {% trans "Sell price: " %}
+    {% if item.sell_price != None %}
+    {{ item.sell_price }} {{ item.sell_price_currency.code }}
+    {% else %}-{% endif %}<br>
+  {% endif %}
+  {% if collection.acquisition_date_used %}
+    {% trans "Acquisition date: " %}
+    {{ item.acquisition_date|default:'-'|force_escape|default:'-' }}<br>
+  {% endif %}
+  {% if collection.sell_date_used %}
+    {% trans "Sell date: " %}
+    {{ item.sell_date|default:'-'|force_escape|default:'-' }}<br>
+  {% endif %}
+  {% if collection.rating_used %}
+    {% trans "My rating: " %}{{ item.show_rating }}<br>
+  {% endif %}
+  </div>
+</div>
 {% endblock %}
