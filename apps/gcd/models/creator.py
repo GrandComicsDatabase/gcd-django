@@ -1208,13 +1208,23 @@ class CreatorBaseTable(tables.Table):
 
     def order_creator(self, query_set, is_descending):
         direction = '-' if is_descending else ''
-        query_set = query_set.order_by(direction + 'sort_name')
+        query_set = query_set.order_by(direction + 'sort_name', 'id')
         return (query_set, True)
 
     def order_first_credit(self, query_set, is_descending):
         direction = '-' if is_descending else ''
         query_set = query_set.order_by(direction + 'first_credit',
-                                       'sort_name',)
+                                       'sort_name', 'id')
+        return (query_set, True)
+
+    def order_issue_count(self, query_set, is_descending):
+        """
+        Order by the Issues column, equal counts by name and then by id,
+        so that each row of the list shows on exactly one page.
+        """
+        direction = '-' if is_descending else ''
+        query_set = query_set.order_by(direction + 'issue_count',
+                                       'sort_name', 'id')
         return (query_set, True)
 
     def render_creator(self, record):
@@ -1252,7 +1262,7 @@ class CreatorSearchTable(CreatorBaseTable):
     def order_date_of_birth(self, query_set, is_descending):
         direction = '-' if is_descending else ''
         query_set = query_set.order_by(direction + 'birth_date',
-                                       'sort_name',)
+                                       'sort_name', 'id')
         return (query_set, True)
 
     def render_date_of_birth(self, value):
@@ -1340,12 +1350,13 @@ class CreatorNameTable(CreatorTable):
 
     def order_creator(self, query_set, is_descending):
         direction = '-' if is_descending else ''
-        query_set = query_set.order_by(direction + 'creator__sort_name')
+        query_set = query_set.order_by(direction + 'creator__sort_name',
+                                       'id')
         return (query_set, True)
 
     def order_detail_name(self, query_set, is_descending):
         direction = '-' if is_descending else ''
-        query_set = query_set.order_by(direction + 'sort_name')
+        query_set = query_set.order_by(direction + 'sort_name', 'id')
         return (query_set, True)
 
     def render_issue_count(self, record):

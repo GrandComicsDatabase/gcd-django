@@ -574,6 +574,9 @@ def creator_creators(request, creator_id):
       colors=colors,
       letters=letters)
 
+    # an order only for the paginator of the view, which warns on an
+    # unordered list; the rows shown follow the sort columns of the table
+    creators = creators.order_by('sort_name', 'id')
     context = {
         'result_disclaimer': ISSUE_CHECKLIST_DISCLAIMER + MIGRATE_DISCLAIMER,
         'item_name': 'creator',
@@ -2657,6 +2660,9 @@ def publisher_creators(request, publisher_id, creator_names=False):
           creator_names__storycredit__credit_type__id__lt=6).distinct()
         creators = _annotate_creator_list(creators)
 
+    # an order only for the paginator of the view, which warns on an
+    # unordered list; the rows shown follow the sort columns of the table
+    creators = creators.order_by('sort_name', 'id')
     context = {
         'result_disclaimer': ISSUE_CHECKLIST_DISCLAIMER + MIGRATE_DISCLAIMER,
         'item_name': 'creator',
@@ -2669,7 +2675,7 @@ def publisher_creators(request, publisher_id, creator_names=False):
                                         resolve_name='publisher',
                                         object=publisher,
                                         template_name=TW_SORT_TABLE_TEMPLATE,
-                                        order_by=('name'))
+                                        order_by=('creator'))
     else:
         table = _table_creators_list_or_grid(request, creators, context,
                                              resolve_name='publisher',
@@ -2696,6 +2702,9 @@ def series_creators(request, series_id, creator_names=False):
           creator_names__storycredit__deleted=False,
           creator_names__storycredit__credit_type__id__lt=6).distinct()
         creators = _annotate_creator_list(creators)
+    # an order only for the paginator of the view, which warns on an
+    # unordered list; the rows shown follow the sort columns of the table
+    creators = creators.order_by('sort_name', 'id')
     context = {
         'result_disclaimer': ISSUE_CHECKLIST_DISCLAIMER + MIGRATE_DISCLAIMER,
         'item_name': 'creator',
@@ -4181,6 +4190,9 @@ def story_arc_creators(request, story_arc_id):
       creator_names__storycredit__credit_type__id__lt=6).distinct()
     creators = _annotate_creator_list(creators)
 
+    # an order only for the paginator of the view, which warns on an
+    # unordered list; the rows shown follow the sort columns of the table
+    creators = creators.order_by('sort_name', 'id')
     context = {
         'result_disclaimer': MIGRATE_DISCLAIMER,
         'item_name': 'creator',
@@ -4471,6 +4483,9 @@ def feature_creators(request, feature_id, creator_names=False):
             result_disclaimer = MIGRATE_DISCLAIMER
         creators = _annotate_creator_list(creators)
 
+    # an order only for the paginator of the view, which warns on an
+    # unordered list; the rows shown follow the sort columns of the table
+    creators = creators.order_by('sort_name', 'id')
     context = {
         'result_disclaimer': result_disclaimer,
         'item_name': 'creator',
@@ -4483,7 +4498,7 @@ def feature_creators(request, feature_id, creator_names=False):
                                         resolve_name='feature',
                                         object=feature,
                                         template_name=TW_SORT_TABLE_TEMPLATE,
-                                        order_by=('name'))
+                                        order_by=('creator'))
     else:
         table = _table_creators_list_or_grid(request, creators, context,
                                              resolve_name='feature',
@@ -5376,6 +5391,9 @@ def character_creators(request, character_id, creator_names=False,
           creator_names__storycredit__credit_type__id__lt=6)
         creators = _annotate_creator_list(creators)
 
+    # an order only for the paginator of the view, which warns on an
+    # unordered list; the rows shown follow the sort columns of the table
+    creators = creators.order_by('sort_name', 'id')
     result_disclaimer = MIGRATE_DISCLAIMER + CHAR_MIGRATE_DISCLAIMER
 
     context = {
@@ -5392,7 +5410,7 @@ def character_creators(request, character_id, creator_names=False,
           object=character,
           resolve_name='character',
           template_name=TW_SORT_TABLE_TEMPLATE,
-          order_by=('name'),
+          order_by=('creator'),
           universe_id=link_universe_id)
     else:
         table = _table_creators_list_or_grid(
@@ -6062,6 +6080,9 @@ def group_creators(request, group_id, creator_names=False, universe_id=None):
 
     result_disclaimer = ISSUE_CHECKLIST_DISCLAIMER + MIGRATE_DISCLAIMER
 
+    # an order only for the paginator of the view, which warns on an
+    # unordered list; the rows shown follow the sort columns of the table
+    creators = creators.order_by('sort_name', 'id')
     context = {
         'result_disclaimer': result_disclaimer,
         'item_name': 'creator',
@@ -6075,7 +6096,7 @@ def group_creators(request, group_id, creator_names=False, universe_id=None):
                                         object=group,
                                         resolve_name='group',
                                         template_name=TW_SORT_TABLE_TEMPLATE,
-                                        order_by=('name'),
+                                        order_by=('creator'),
                                         universe_id=link_universe_id)
     else:
         table = GenericCreatorTable(creators,
@@ -6083,7 +6104,7 @@ def group_creators(request, group_id, creator_names=False, universe_id=None):
                                     object=group,
                                     resolve_name='group',
                                     template_name=TW_SORT_TABLE_TEMPLATE,
-                                    order_by=('name'),
+                                    order_by=('creator'),
                                     universe_id=link_universe_id)
     return generic_sortable_list(request, creators, table, template, context)
 

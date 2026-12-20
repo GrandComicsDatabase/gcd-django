@@ -321,6 +321,9 @@ def generic_by_name(request, name, q_obj, sort,
             things = things.annotate(issue_count=Count(
                 'creator_names__storycredit__story__issue',
                 distinct=True))
+            # an order only for the paginator of the view, which warns on
+            # an unordered list; the rows shown follow the sort columns
+            things = things.order_by('sort_name', 'id')
             table = CreatorSearchTable(
                 things,
                 template_name='gcd/bits/tw_sortable_table.html',
