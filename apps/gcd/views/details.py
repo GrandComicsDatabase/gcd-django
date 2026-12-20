@@ -1530,8 +1530,12 @@ def show_publisher_issues(request, publisher_id):
 def show_publisher_current_series(request, publisher_id):
     publisher = get_gcd_object(Publisher, publisher_id)
     # exclude, not filter(is_current=True), as for the number of current
-    # series on the publisher page.
-    current_series = publisher.active_series().exclude(is_current=False)
+    # series on the publisher page. The first issues and publication
+    # types are read for the rows of the page only, as on the publisher
+    # page; a current series shows "present", so its last issue is not
+    # read.
+    current_series = publisher.active_series().exclude(
+      is_current=False).prefetch_related('first_issue', 'publication_type')
 
     context = {'object': publisher,
                'description': 'showing current series',
