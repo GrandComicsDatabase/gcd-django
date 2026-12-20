@@ -805,12 +805,27 @@ def checklist_by_id(request, creator_id, series_id=None, character_id=None,
     else:
         story_types = process_story_type_filter_from_request(request)
 
-        issues = Issue.objects.filter(
-          story__credits__creator__in=creator_names,
-          story__type__id__in=story_types,
-          story__credits__deleted=False,
-          story__credits__credit_type__id__lt=6)\
-            .distinct().select_related('series__publisher')
+        if character_id or group_id or feature_id or story_arc_id \
+           or co_creator_id:
+            # the join of the sequences stays: the co-creator list
+            # replaces this query with its own, so it would not use ids
+            # read first, and with a small character, group, feature or
+            # story arc the join costs less than reading first the ids
+            # of all the issues of the creator
+            issues = Issue.objects.filter(
+              story__credits__creator__in=creator_names,
+              story__type__id__in=story_types,
+              story__credits__deleted=False,
+              story__credits__credit_type__id__lt=6)\
+                .distinct().select_related('series__publisher')
+        else:
+            # one filter() call: the name, the deleted flag and the
+            # credit type are of the same credit
+            issues = _issues_of_stories(Story.objects.filter(
+              credits__creator__in=creator_names,
+              type__id__in=story_types,
+              credits__deleted=False,
+              credits__credit_type__id__lt=6))
     if country:
         country = get_object_or_404(Country, code=country)
         issues = issues.filter(series__country=country)
@@ -980,10 +995,13 @@ def _issues_of_stories(stories):
     Return the issues of these sequences, each once, with their series
     and publishers.
 
-    Used by character_issues and character_issues_story_arc for the
-    issues they give to filter_issues and _table_issues_list_or_grid.
+    Used by character_issues, character_issues_story_arc,
+    feature_issues and checklist_by_id (the list of a creator, also in a
+    country or a language) for the issues they give to filter_issues and
+    _table_issues_list_or_grid.
     The ids of the issues are read once, in one query of the sequences
-    and their appearances; the issues are then read by these ids. So no
+    and their appearances, feature names or credits; the issues are then
+    read by these ids. So no
     query of the list joins the sequences or de-duplicates all the
     columns of the issues: the filter, the count and the sort of the list
     read the issues by their primary key.
@@ -4452,29 +4470,24 @@ def feature_issues(request, feature_id, to_be_migrated=False):
 
     if to_be_migrated:
         name = feature.name
-        # the story types in their own filter(), so on a join of their
-        # own: an issue with any sequence of these types, as the Story
-        # Type filter of IssueFilter gave these two lists before
-        issues = Issue.objects.filter(story__feature__icontains=name,
-                                      deleted=False)\
-                              .filter(story__type__id__in=story_types)\
-                              .distinct()\
-                              .select_related('series__publisher')
+        # the story types on any sequence of the issue: an issue with
+        # any sequence of these types, as the Story Type filter of
+        # IssueFilter gave these two lists before
+        issues = _issues_of_stories(Story.objects.filter(
+          feature__icontains=name, issue__deleted=False,
+          issue__story__type__id__in=story_types))
         result_disclaimer = ''
         heading = 'to be migrated for feature %s' % (feature)
     elif feature.feature_type.id == 1:
-        issues = Issue.objects.filter(story__feature_name__feature=feature,
-                                      story__type__id__in=story_types,
-                                      story__deleted=False).distinct()\
-                              .select_related('series__publisher')
+        issues = _issues_of_stories(Story.objects.filter(
+          feature_name__feature=feature, type__id__in=story_types,
+          deleted=False))
         result_disclaimer = FEATURE_MIGRATE_DISCLAIMER
     else:
-        # as above: the story types in their own filter()
-        issues = Issue.objects.filter(story__feature_name__feature=feature,
-                                      story__deleted=False)\
-                              .filter(story__type__id__in=story_types)\
-                              .distinct()\
-                              .select_related('series__publisher')
+        # as above: the story types on any sequence of the issue
+        issues = _issues_of_stories(Story.objects.filter(
+          feature_name__feature=feature, deleted=False,
+          issue__story__type__id__in=story_types))
         result_disclaimer = FEATURE_MIGRATE_DISCLAIMER
 
     filter, issues = filter_issues(request, issues, story_type_filter=True,
