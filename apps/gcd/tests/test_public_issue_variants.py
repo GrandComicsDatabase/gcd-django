@@ -72,6 +72,7 @@ def catalog():
     sort_codes = count(1)
 
     def issue(series, **fields):
+        """Return an issue of the series with a cover scan."""
         made = Issue.objects.create(series=series, number='1',
                                     sort_code=next(sort_codes),
                                     key_date='1950-01-00', **fields)
@@ -79,6 +80,7 @@ def catalog():
         return made
 
     def make(kinds):
+        """Return a base issue and its variants, one for each kind."""
         base = issue(plain)
         variants = []
         for name, in_titled, codes in kinds:
@@ -114,6 +116,7 @@ def _page(client, issue):
 
 def test_the_issue_page_reads_the_same_queries_for_2_and_8_variants(
         client, catalog):
+    """The issue page runs as many queries with 8 variants as with 2."""
     few, _ = catalog(KINDS[:2])
     many, _ = catalog(KINDS)
 
@@ -127,6 +130,7 @@ def test_the_issue_page_reads_the_same_queries_for_2_and_8_variants(
 
 def test_a_variant_page_reads_the_same_queries_for_2_and_8_others(
         client, catalog):
+    """A variant page runs as many queries with 8 others as with 2."""
     _, few = catalog(KINDS[:3])
     _, many = catalog(KINDS + KINDS[1:2])
 
@@ -180,6 +184,7 @@ def _positions(html, texts):
 
 def test_guard_the_issue_page_names_each_variant_in_its_list(
         client, catalog):
+    """The list names each variant as the model does, in page order."""
     base, variants = catalog(KINDS)
 
     html, _ = _page(client, base)
@@ -191,6 +196,7 @@ def test_guard_the_issue_page_names_each_variant_in_its_list(
 
 
 def test_guard_the_issue_page_names_each_variant_scan(client, catalog):
+    """Each variant scan has the variant name as title and as text."""
     base, variants = catalog(KINDS)
 
     html, _ = _page(client, base)
@@ -204,6 +210,7 @@ def test_guard_the_issue_page_names_each_variant_scan(client, catalog):
 
 def test_guard_a_variant_page_names_the_others_and_the_base_scan(
         client, catalog):
+    """A variant page lists the other variants and the base scan."""
     base, variants = catalog(KINDS)
 
     html, _ = _page(client, variants[0])
@@ -219,6 +226,7 @@ def test_guard_a_variant_page_names_the_others_and_the_base_scan(
 
 def test_guard_a_preview_lists_the_variant_its_changeset_adds(
         client, catalog):
+    """The preview of a change lists the variant its changeset adds."""
     base, _ = catalog(KINDS[:2])
     editor = get_user_model().objects.create_user('variant-preview-editor')
     Indexer.objects.create(user=editor, country=base.series.country,
@@ -246,6 +254,7 @@ def test_guard_a_preview_lists_the_variant_its_changeset_adds(
 
 def test_the_issue_page_and_a_variant_page_read_the_variant_list_once(
         client, catalog):
+    """The list of the variants is read once on both kinds of page."""
     base, variants = catalog(KINDS[:3])
     # the whole rows of the variants of the base issue; the scans read
     # only their ids
