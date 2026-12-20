@@ -37,8 +37,9 @@ def _world(name, rows):
     """
     Make a brand emblem in a brand group and in use at a publisher, and
     an indicia publisher of that publisher, with `rows` series. The
-    series of an even row are of that publisher, the others of a second
-    publisher of another country. Each series has three issues, all with
+    series of an even row are of that publisher, each of the others of
+    its own other publisher, of another country. Each series has three
+    issues, all with
     the emblem and the indicia publisher:
     - a base issue with one active type-1 code number, one deleted and
       one active of type 2, so its name shows the active type-1 code
@@ -49,8 +50,8 @@ def _world(name, rows):
       1), so its name and its cover come from the base issue;
     - an issue with two active type-1 code numbers and only a deleted
       cover, so its name shows no code number and it has no cover.
-    Return a dict with the objects whose pages are tested, the second
-    publisher, and the code numbers the pages must show, those of the
+    Return a dict with the objects whose pages are tested, the other
+    publishers, and the code numbers the pages must show, those of the
     series of the first publisher apart.
     """
     country = Country.objects.get_or_create(
@@ -65,9 +66,6 @@ def _world(name, rows):
         id=2, defaults={'name': 'Other Test Code'})[0]
     publisher = Publisher.objects.create(name='Test Publisher %s' % name,
                                          country=country, year_began=1950)
-    other_publisher = Publisher.objects.create(
-        name='Other Publisher %s' % name, country=other_country,
-        year_began=1950)
     group = BrandGroup.objects.create(name='Group %s' % name,
                                       parent=publisher, year_began=1950)
     emblem = Brand.objects.create(name='Emblem %s' % name, year_began=1950)
@@ -77,13 +75,20 @@ def _world(name, rows):
         name='Indicia %s' % name, parent=publisher, country=country,
         year_began=1950)
     codes = {'all': [], 'own': []}
+    other_publishers = []
     for row in range(rows):
         label = '%s %d' % (name, row)
+        if row % 2 == 0:
+            series_publisher = publisher
+        else:
+            series_publisher = Publisher.objects.create(
+                name='Other Publisher %s' % label, country=other_country,
+                year_began=1950)
+            other_publishers.append(series_publisher)
         series = Series.objects.create(
             name='Series %s' % label, sort_name='Series %s' % label,
             year_began=1950, country=country, language=language,
-            publisher=publisher if row % 2 == 0 else other_publisher,
-            is_comics_publication=True)
+            publisher=series_publisher, is_comics_publication=True)
         base = Issue.objects.create(
             number='1', series=series, sort_code=0, key_date='1950-01-00',
             indicia_publisher=indicia_publisher)
@@ -116,7 +121,7 @@ def _world(name, rows):
             codes['own'].append('(C-%s)' % label)
     return {'brand': emblem, 'brand_group': group, 'brand_use': use,
             'indicia_publisher': indicia_publisher,
-            'other_publisher': other_publisher, 'codes': codes}
+            'other_publishers': other_publishers, 'codes': codes}
 
 
 @pytest.fixture
@@ -192,14 +197,17 @@ def test_brand_issue_lists_name_other_publishers(client, worlds, page,
     brand group, and to no other issue.
     """
     _, many = worlds
-    other = many['other_publisher']
-    other_issues = 3 * (MANY_ROWS // 2)
+    other_issues = 3 * len(many['other_publishers'])
 
     content, _ = _get(client, many, page, display)
 
-    assert content.count('href="%s"' % other.get_absolute_url()) \
-        == other_issues
+    for other in many['other_publishers']:
+        assert content.count('href="%s"' % other.get_absolute_url()) == 3
     assert content.count('flags/xs.png') == other_issues
+    # the link of the indicia publisher is followed by the publisher of
+    # the series only on the issues of the other publishers
+    indicia_link = '%s</a>' % many['indicia_publisher']
+    assert content.count(indicia_link + ' (') == other_issues
 
 
 @pytest.mark.parametrize('page', list(PAGES))
