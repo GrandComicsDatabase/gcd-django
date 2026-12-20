@@ -136,11 +136,14 @@ def test_daily_changes_shows_features_without_publishers(client, db):
     """
     On a day with a changed feature and no changed publisher, the page
     shows its list of features, which the link "Features (1)" at the top
-    points to, with the name of the feature.
+    points to, with the name of the feature. The feature type with id 1
+    is made first, so that the type of the feature is not the first one
+    also when this test runs alone on a new test database.
     """
     User.objects.get_or_create(username=settings.ANON_USER_NAME)
     editor = User.objects.create_user('daily_feature_editor')
     day = date(2025, 3, 16)
+    FeatureType.objects.get_or_create(id=1, defaults={'name': 'Feature'})
     feature, _ = _feature('Day Alone', FeatureType.objects.create(
         name='Type Day Alone'))
     _change(editor, day, FeatureRevision, 'feature', feature=feature,
