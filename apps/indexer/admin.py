@@ -140,6 +140,22 @@ class AccountUserAdmin(UserAdmin):
           collections__in=Collection.objects.exclude(
             collector__user__in=user_ids)).order_by().distinct()
 
+    def _item_rows(self, user_ids):
+        """
+        Return the rows that go with the items of these users: the ids of
+        the items, their keywords and the ids of their dates. The page that
+        asks to confirm counts these rows and delete_queryset deletes them,
+        so that the page names each row that the delete removes.
+        """
+        found = list(self._items(user_ids).values_list(
+          'pk', 'acquisition_date', 'sell_date'))
+        items = [pk for pk, *_ in found]
+        dates = {date for _, *pair in found for date in pair if date}
+        keywords = TaggedItem.objects.filter(
+          content_type=ContentType.objects.get_for_model(CollectionItem),
+          object_id__in=items)
+        return items, keywords, dates
+
     def _own_rows(self, users, request):
         """
         Return the rows that go with these users, for the page that asks to
@@ -173,11 +189,20 @@ class AccountUserAdmin(UserAdmin):
                                capfirst(meta.verbose_name), url, row)
 
         lines = collector.nested(line)
-        counts = {model._meta.verbose_name_plural: len(rows)
-                  for model, rows in collector.model_objs.items()}
-        items = self._items([user.pk for user in users]).count()
+        rows = {model: len(found)
+                for model, found in collector.model_objs.items()}
+        # The items, their keywords and their dates are not in the lines: no
+        # foreign key ties them to the users. Their counts are added, the
+        # keywords to those of the collections.
+        items, keywords, dates = self._item_rows([user.pk for user in users])
         if items:
-            counts[CollectionItem._meta.verbose_name_plural] = items
+            for model, count in ((CollectionItem, len(items)),
+                                 (TaggedItem, keywords.count()),
+                                 (Date, len(dates))):
+                if count:
+                    rows[model] = rows.get(model, 0) + count
+        counts = {model._meta.verbose_name_plural: count
+                  for model, count in rows.items()}
         return lines, counts, perms_needed
 
     def get_deleted_objects(self, objs, request):
@@ -211,14 +236,10 @@ class AccountUserAdmin(UserAdmin):
         row points to the items, and then none to their dates, so each kind
         is deleted with one query.
         """
-        found = list(self._items(queryset.values_list('pk', flat=True))
-                     .values_list('pk', 'acquisition_date', 'sell_date'))
-        items = [pk for pk, *_ in found]
-        dates = [date for _, *pair in found for date in pair if date]
+        items, keywords, dates = self._item_rows(
+          queryset.values_list('pk', flat=True))
         super().delete_queryset(request, queryset)
-        TaggedItem.objects.filter(
-          content_type=ContentType.objects.get_for_model(CollectionItem),
-          object_id__in=items).delete()
+        keywords.delete()
         for model, ids in ((CollectionItem, items), (Date, dates)):
             rows = model.objects.filter(pk__in=ids)
             rows._raw_delete(rows.db)
