@@ -27,6 +27,7 @@ from apps.gcd import search_indexes
 from apps.gcd.forms.search import AdvancedSearch
 from apps.gcd.models import (Character, Cover, Issue, Publisher, Series,
                              Story, StoryType, Universe)
+from apps.gcd.views import details
 from apps.gcd.views.search import used_search
 from apps.gcd.views.search_haystack import (EverythingSearchView,
                                             PaginatedFacetedSearchView)
@@ -735,7 +736,8 @@ def test_bulk_change_counts_its_issues_in_a_language(client, catalogs,
     """
     The sentence that limits a bulk change of the issues of an advanced
     search with more than one page counts the issues in the language of
-    the page, and in English as before.
+    the page, and in English as before. French takes its form for 101,
+    which is not its form for none.
     """
     Issue.objects.bulk_create(
         Issue(series=series, number=str(number), sort_code=number)
@@ -743,6 +745,8 @@ def test_bulk_change_counts_its_issues_in_a_language(client, catalogs,
 
     assert _translated('it', BULK) % {'noun': '[it form 1] issue'} in (
         _advanced_search(client, 'issue', 'it'))
+    assert _translated('fr', BULK) % {'noun': '[fr form 1] issue'} in (
+        _advanced_search(client, 'issue', 'fr'))
     assert ('Note that for a bulk change the number of issues cannot be '
             'larger than 100.') in _advanced_search(client, 'issue')
 
@@ -860,6 +864,32 @@ def test_nouns_of_every_list_are_in_the_message_files(client, series):
             missing.add(noun)
 
     assert missing == set()
+
+
+def test_noun_of_the_objects_to_select_is_in_the_message_files(rf, series):
+    """
+    The noun that the list of the objects to select counts is named for
+    the message files, in its singular and plural, with the context of
+    the nouns.
+    """
+    Issue.objects.create(series=series, number='1', sort_code=1)
+    contexts = []
+    list_view = details.generic_sortable_list
+
+    def listed(request, items, table, template, context, *args, **kwargs):
+        """Keeps the context of the list and shows the list."""
+        contexts.append(context)
+        return list_view(request, items, table, template, context, *args,
+                         **kwargs)
+
+    with patch('apps.gcd.views.details.generic_sortable_list', listed):
+        _selection(rf, series)
+    nouns = {(ITEMS, context['item_name'] + pluralize(
+        1, context['plural_suffix']), context['item_name'] + pluralize(
+        2, context['plural_suffix'])) for context in contexts}
+
+    assert nouns
+    assert nouns - _marked('apps/gcd/templatetags/list_items.py') == set()
 
 
 def test_kinds_of_the_search_index_are_in_the_message_files():
