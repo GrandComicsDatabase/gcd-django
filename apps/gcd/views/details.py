@@ -119,6 +119,8 @@ from apps.gcd.models.cover import CoverIssuePublisherTable, \
                                   CoverSeriesTable, CoverToReplaceTable, \
                                   ZOOM_SMALL, ZOOM_MEDIUM, ZOOM_LARGE
 from apps.gcd.forms import get_generic_select_form
+from apps.gcd.markdown_extension import keep_gcd_references, \
+                                        read_gcd_references
 from apps.gcd.templatetags.display import sum_page_counts
 from apps.oi import states
 from apps.oi.models import IssueRevision, SeriesRevision, PublisherRevision, \
@@ -6329,6 +6331,7 @@ def _mark_empty_public_character_panels(request, cover_story, stories,
             story._public_empty_character_panel = True
 
 
+@keep_gcd_references()
 def issue(request, issue_id):
     """
     Display the issue details page, including story details.
@@ -6479,8 +6482,14 @@ def show_issue(request, issue, preview=False):
     cover_story, stories = issue.shown_stories()
     displayed_stories = [cover_story] + stories if cover_story else stories
     indexed_pages = sum_page_counts(displayed_stories)
+    hidden_types = set(not_shown_types)
+    # The records of the GCD links of all the notes that the page shows,
+    # those of the issue and of each sequence not hidden, are read
+    # together.
+    read_gcd_references(
+        [issue.notes] + [story.notes for story in displayed_stories
+                         if story.type_id not in hidden_types])
     if not preview:
-        hidden_types = set(not_shown_types)
         public_stories = [
             story for story in displayed_stories
             if story.type_id not in hidden_types

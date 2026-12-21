@@ -140,6 +140,31 @@ def test_issue_page_reads_the_links_of_all_its_notes_once(
     assert _link_reads(many_queries) == _link_reads(few_queries)
 
 
+def test_issue_page_does_not_read_the_links_of_a_hidden_sequence(
+        client, catalog):
+    """The links in the notes of a sequence that is not shown are not read.
+
+    Without "issue_detail=2" the page hides the sequences of the ad types:
+    the note of an advertisement is not on the page, so its records are
+    not read. With it the note is shown with its links.
+    """
+    make_issue, make_sequence, linked = catalog
+    pair, note = linked()
+    issue = make_issue()
+    make_sequence(issue, 1, kind='ad', notes=note)
+    url = reverse('show_issue', args=[issue.id])
+
+    hidden_html, hidden_queries = _page(client, url, {'issue_detail': 1})
+    shown_html, shown_queries = _page(client, url, {'issue_detail': 2})
+
+    assert pair[1].get_absolute_url() not in hidden_html
+    _assert_linked(shown_html, [pair])
+    printers = 'FROM %s' % connection.ops.quote_name(Printer._meta.db_table)
+    assert not [query for query in hidden_queries
+                if printers in query['sql']]
+    assert [query for query in shown_queries if printers in query['sql']]
+
+
 @pytest.fixture
 def timeline(settings, tmp_path, monkeypatch):
     """Turn the timeline of the front page on, for November 28.

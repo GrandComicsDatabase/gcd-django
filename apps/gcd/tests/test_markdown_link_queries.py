@@ -14,7 +14,8 @@ from django.db import connection
 from django.test.utils import CaptureQueriesContext
 from django.utils.html import escape
 
-from apps.gcd.markdown_extension import render_markdown
+from apps.gcd.markdown_extension import (
+    keep_gcd_references, read_gcd_references, render_markdown)
 from apps.gcd.models import (
     Brand, BrandGroup, Character, Creator, Feature, FeatureType, Group,
     IndiciaPublisher, Issue, Multiverse, Printer, Publisher,
@@ -372,3 +373,123 @@ def test_link_type_ends_at_its_closing_bracket(records, text, name):
                escape(name or issue.full_name()))) in html
     assert 'Not a recognized GCD object' not in html
     assert 'No corresponding GCD object found' not in html
+
+
+@pytest.mark.parametrize('link_type', LINK_TYPES)
+def test_texts_of_a_page_cost_the_queries_of_one_text(records, link_type):
+    """Five texts named together are read with the queries of one text.
+
+    Each text shows the same HTML as when it is rendered alone.
+    """
+    objects = records(link_type)
+    texts = [_text(link_type, [obj]) for obj in objects]
+    alone = [_queries(text) for text in texts]
+
+    with keep_gcd_references():
+        with CaptureQueriesContext(connection) as queries:
+            read_gcd_references(texts)
+            together = [render_markdown(text) for text in texts]
+
+    assert together == [html for html, _ in alone]
+    for html, obj in zip(together, objects):
+        _assert_links(html, link_type, [obj])
+    assert len(queries) == alone[0][1]
+
+
+def test_text_that_no_view_named_shows_its_links(records):
+    """A text rendered without notice reads what the page has not read."""
+    named, other = records('series', 2)
+    named_text = _text('series', [named])
+    other_text = _text('series', [named, other])
+    alone = render_markdown(other_text)
+
+    with keep_gcd_references():
+        read_gcd_references([named_text])
+        html, queries = _queries(other_text)
+
+    assert html == alone
+    _assert_links(html, 'series', [named, other])
+    assert queries == _queries(_text('series', [other]))[1]
+
+
+def test_record_of_two_texts_is_read_once(records):
+    """The second text that links a record costs no query for it."""
+    series = records('series', 1)
+    first_text = _text('series', series)
+    second_text = 'Again: ' + first_text
+    alone = render_markdown(second_text)
+
+    with keep_gcd_references():
+        _, first_queries = _queries(first_text)
+        html, second_queries = _queries(second_text)
+
+    assert html == alone
+    assert first_queries > 0
+    assert second_queries == 0
+
+
+def test_missing_and_deleted_records_show_as_in_a_text_alone(records):
+    """A page asks once for a missing record; a deleted one keeps its link."""
+    deleted = records('series', 1)[0]
+    deleted.deleted = True
+    deleted.save()
+    missing = Series.objects.order_by('-id').first().id + 1
+    text = ('[gcd_link_series](%d) and [gcd_link_series](%d)'
+            % (deleted.id, missing))
+    alone = render_markdown(text)
+
+    with keep_gcd_references():
+        read_gcd_references([text])
+        html, queries = _queries(text)
+
+    assert html == alone
+    _assert_links(html, 'series', [deleted])
+    assert ('No corresponding GCD object found: series with id %d'
+            % missing) in html
+    assert queries == 0
+
+
+@pytest.mark.parametrize('name', ['[gcd_link_series](%d)',
+                                  '[gcd_link_name_series](%d){a series}'])
+def test_link_in_the_name_of_a_record_shows_as_in_a_text_alone(records,
+                                                               name):
+    """A text shows only the links that it holds itself.
+
+    The name of a linked record can hold the words of a link. The record
+    of that link was not read for the text, and it is not taken from
+    another text of the page: the HTML is that of the text alone.
+    """
+    series = records('series', 1)[0]
+    publisher = records('publisher', 1)[0]
+    publisher.name = name % series.id
+    publisher.save()
+    text = _text('publisher', [publisher])
+    alone = render_markdown(text)
+
+    with keep_gcd_references():
+        read_gcd_references([_text('series', [series]), text])
+        html = render_markdown(text)
+
+    assert html == alone
+
+
+def test_records_are_dropped_when_the_view_ends(records):
+    """The next request reads its own records, also after an error."""
+    series = records('series', 1)[0]
+    text = _text('series', [series])
+
+    @keep_gcd_references()
+    def view(fail=False):
+        """Render the text as a view does; fail after it on request."""
+        html = render_markdown(text)
+        if fail:
+            raise ValueError('the view failed')
+        return html
+
+    assert series.name in view()
+    with pytest.raises(ValueError):
+        view(fail=True)
+    Series.objects.filter(id=series.id).update(name='Renamed Series')
+
+    assert 'Renamed Series' in view()
+    assert 'Renamed Series' in render_markdown(text)

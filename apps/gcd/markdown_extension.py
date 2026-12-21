@@ -1,5 +1,7 @@
 import re
 from collections import defaultdict
+from contextlib import contextmanager
+from contextvars import ContextVar
 from html import unescape
 
 from django.db.models import Prefetch
@@ -75,7 +77,7 @@ GCD_REFERENCE_RE = r'\[gcd_link_([^\]\[]+)\]\((\d+)\)'
 GCD_REFERENCE_LINK_NAME_RE = (r'\[gcd_link_name_([^\]\[]+)\]\((\d+)\)'
                               r'\{([^\}]+)\}')
 # The start of both link forms, with the type and the id.
-# GCDReferencePreprocessor searches the whole text for this start only,
+# gcd_reference_keys() searches the whole text for this start only,
 # never for the {text} of a named link: a start holds no second "[", so
 # one start cannot hide the next one, and the text is searched in a time
 # that grows with its length, not with its square.
@@ -89,7 +91,7 @@ GCD_REFERENCE_WITH_DATE = {'issue_with_date': 'issue',
 # "[unnamed variant]" for a variant; a story the name of its issue; a
 # creator the year of birth; characters and groups their universe, a
 # universe its multiverse; brand groups and indicia publishers their
-# publisher. GCDReferencePreprocessor joins them to the records.
+# publisher. read_gcd_references() joins them to the records.
 GCD_REFERENCE_RELATED = {
     'issue': ('series__publisher', 'variant_of'),
     'story': ('issue__series__publisher', 'issue__variant_of'),
@@ -115,47 +117,112 @@ def gcd_reference_model(ref_type):
                                                            ref_type))
 
 
+# The records of the GCD links that the texts of a page have read so far,
+# by (model, id), with None for an id without a record. It is a dictionary
+# only while keep_gcd_references() is open.
+_kept_references = ContextVar('gcd_references', default=None)
+
+
+@contextmanager
+def keep_gcd_references():
+    """Keep the records of GCD links for all the texts of one page.
+
+    Put above a view as "@keep_gcd_references()": while the view runs, a
+    record that read_gcd_references() read for one text serves every other
+    text of the page. The records are dropped when the view ends, also
+    with an error: a thread serves many requests, and the next request
+    must read its own records.
+    """
+    token = _kept_references.set({})
+    try:
+        yield
+    finally:
+        _kept_references.reset(token)
+
+
+def gcd_reference_keys(text):
+    """Return the (model, id) of each GCD link of a text, without repeats.
+
+    The whole text is searched for the start of each link
+    (GCD_REFERENCE_START_RE). A link of an unknown type has no model and
+    is left out.
+    """
+    keys = {}
+    for match in re.finditer(GCD_REFERENCE_START_RE, text):
+        model = gcd_reference_model(match.group(1))
+        if model:
+            keys[model, int(match.group(2))] = None
+    return list(keys)
+
+
+def read_gcd_references(texts):
+    """Read the records of the GCD links of all these texts at once.
+
+    Return the records of these texts by (model, id), with None for an id
+    without a record. The records of each model are read in one query
+    with the rows their names need (GCD_REFERENCE_RELATED), plus one for
+    the publisher code numbers of issues. An empty text, or None, has no
+    links.
+
+    Inside keep_gcd_references() a record is read once for the page: a
+    view names here all the texts that its page shows, and when Markdown
+    then renders each text, its records are ready. A text that no view
+    named is still shown right: its records are read when it is rendered,
+    as outside keep_gcd_references().
+    """
+    from apps.gcd.models import PublisherCodeNumber
+    kept = _kept_references.get()
+    if kept is None:
+        kept = {}
+    keys = []
+    for text in texts:
+        if text:
+            keys.extend(gcd_reference_keys(text))
+    ids = defaultdict(set)
+    for model, record_id in keys:
+        if (model, record_id) not in kept:
+            ids[model].add(record_id)
+    for model, model_ids in ids.items():
+        name = model._meta.model_name
+        records = model._default_manager.filter(id__in=model_ids)
+        # Only named rows: select_related() without names would join
+        # every non-null foreign key of the model.
+        if name in GCD_REFERENCE_RELATED:
+            records = records.select_related(
+                *GCD_REFERENCE_RELATED[name])
+        if name in GCD_REFERENCE_CODE_NUMBERS:
+            # Issue._publisher_code_suffix reads this list instead of
+            # counting the code numbers of each issue.
+            records = records.prefetch_related(Prefetch(
+                GCD_REFERENCE_CODE_NUMBERS[name],
+                queryset=PublisherCodeNumber.objects.filter(
+                    number_type_id=1, deleted=False)
+                .only('issue_id', 'number'),
+                to_attr='_story_search_publisher_codes'))
+        # An id without a record is kept too: it is not asked again.
+        for record_id in model_ids:
+            kept[model, record_id] = None
+        for record in records:
+            kept[model, record.id] = record
+    return {key: kept[key] for key in keys}
+
+
 class GCDReferencePreprocessor(Preprocessor):
-    """Read the records of all the GCD links of a text at once.
+    """Give the links of a text the records that they show.
 
     GCDReferenceInlineProcessor shows each [gcd_link_<type>](id) and
-    [gcd_link_name_<type>](id){text} with the name of its record. Here the
-    whole text is searched for the start of each (GCD_REFERENCE_START_RE)
-    before Markdown splits it, and the records of each model are read in
-    one query with the rows their names need (GCD_REFERENCE_RELATED), plus
-    one for the publisher code numbers of issues; they are kept in
-    md.gcd_references by (model, id). A note thus costs the same few
-    queries with one link or with many.
+    [gcd_link_name_<type>](id){text} with the name of its record. Here,
+    before Markdown splits the text, read_gcd_references() reads the
+    records of all its links, and they are kept in md.gcd_references by
+    (model, id): only those of this text, so a link is shown as when the
+    text is alone on its page. A text thus costs the same few queries
+    with one link or with many, and inside keep_gcd_references() so does
+    a page with all its texts.
     """
 
     def run(self, lines):
-        from apps.gcd.models import PublisherCodeNumber
-        text = '\n'.join(lines)
-        ids = defaultdict(set)
-        for match in re.finditer(GCD_REFERENCE_START_RE, text):
-            model = gcd_reference_model(match.group(1))
-            if model:
-                ids[model].add(int(match.group(2)))
-        self.md.gcd_references = {}
-        for model, model_ids in ids.items():
-            name = model._meta.model_name
-            records = model._default_manager.filter(id__in=model_ids)
-            # Only named rows: select_related() without names would join
-            # every non-null foreign key of the model.
-            if name in GCD_REFERENCE_RELATED:
-                records = records.select_related(
-                    *GCD_REFERENCE_RELATED[name])
-            if name in GCD_REFERENCE_CODE_NUMBERS:
-                # Issue._publisher_code_suffix reads this list instead of
-                # counting the code numbers of each issue.
-                records = records.prefetch_related(Prefetch(
-                    GCD_REFERENCE_CODE_NUMBERS[name],
-                    queryset=PublisherCodeNumber.objects.filter(
-                        number_type_id=1, deleted=False)
-                    .only('issue_id', 'number'),
-                    to_attr='_story_search_publisher_codes'))
-            for record in records:
-                self.md.gcd_references[model, record.id] = record
+        """Read the records of the links of the text; return its lines."""
+        self.md.gcd_references = read_gcd_references(['\n'.join(lines)])
         return lines
 
 
