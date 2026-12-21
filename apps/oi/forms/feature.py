@@ -2,6 +2,8 @@
 from django import forms
 from django.forms import inlineformset_factory
 from django.forms.widgets import HiddenInput
+from django.utils.html import format_html
+from django.utils.translation import gettext_lazy as _
 
 from dal import autocomplete, forward
 
@@ -27,6 +29,24 @@ from .support import (CharacterBaseForm, FEATURE_HELP_LINKS,
                       _save_runtime_embedded_image_revision)
 from .story import _genre_choices
 from .custom_layout_object import Formset, BaseField
+
+# The labels that Django makes from the names of the model fields, with
+# the same texts, marked for translation.
+FIELD_LABELS = {
+    'name': _('Name'),
+    'leading_article': _('Leading article'),
+    'is_official_name': _('Is official name'),
+    'disambiguation': _('Disambiguation'),
+    'language': _('Language'),
+    'feature_type': _('Feature type'),
+    'year_first_published': _('Year first published'),
+    'year_first_published_uncertain': _('Year first published uncertain'),
+    'year_began': _('Year began'),
+    'year_began_uncertain': _('Year began uncertain'),
+    'year_ended': _('Year ended'),
+    'year_ended_uncertain': _('Year ended uncertain'),
+    'notes': _('Notes'),
+}
 
 
 def get_feature_revision_form(revision=None, user=None):
@@ -62,6 +82,7 @@ class FeatureNameDetailRevisionForm(forms.ModelForm):
     class Meta:
         model = FeatureNameDetailRevision
         fields = model._base_field_list
+        labels = FIELD_LABELS
         widgets = {
             'name': forms.TextInput(attrs={'autofocus': ''}),
             }
@@ -76,8 +97,8 @@ class FeatureNameDetailRevisionForm(forms.ModelForm):
                                                 .filter(deleted=False)\
                                                 .count():
                 self.no_delete = True
-                self.fields['name'].help_text = \
-                    'Feature names with existing credits cannot be removed.'
+                self.fields['name'].help_text = _(
+                    'Feature names with existing credits cannot be removed.')
 
             if self.instance.feature_name_detail.is_official_name:
                 self.no_delete = True
@@ -120,6 +141,7 @@ class FeatureRevisionForm(CharacterBaseForm):
     class Meta:
         model = FeatureRevision
         fields = model._base_field_list
+        labels = FIELD_LABELS
 
     def __init__(self, *args, **kwargs):
         super(FeatureRevisionForm, self).__init__(*args, **kwargs)
@@ -138,9 +160,9 @@ class FeatureRevisionForm(CharacterBaseForm):
         field_list.extend(BaseField(Field(field,
                                     template='oi/bits/uni_field.html'))
                           for field in fields[:genres])
-        field_list.append(HTML(
-          '<tr class="mb-2"><th>Selected Genre:</th>'
-          '<td id="selected-genres"></td></tr>'))
+        field_list.append(HTML(format_html(
+          '<tr class="mb-2"><th>{}</th>'
+          '<td id="selected-genres"></td></tr>', _('Selected Genre:'))))
         description_pos = fields.index('description')
 
         field_list.extend([BaseField(Field(field,
@@ -156,10 +178,10 @@ class FeatureRevisionForm(CharacterBaseForm):
     additional_names_help = forms.CharField(
         widget=HiddenInputWithHelp,
         required=False,
-        help_text="Multiple significantly distinct names for the feature can "
-                  "be entered, where the feature fundamentally remains "
-                  "unchanged under the different names. One name is marked "
-                  "as the official name.",
+        help_text=_("Multiple significantly distinct names for the feature "
+                    "can be entered, where the feature fundamentally remains "
+                    "unchanged under the different names. One name is "
+                    "marked as the official name."),
         label='')
 
     def clean(self):
@@ -187,9 +209,9 @@ class FeatureRevisionForm(CharacterBaseForm):
             cd['name'] = cd['name'].strip()
             if (cd['leading_article'] and
                     cd['name'] == remove_leading_article(cd['name'])):
-                raise forms.ValidationError(
+                raise forms.ValidationError(_(
                     'The name is only one word, you cannot specify '
-                    'a leading article in this case.')
+                    'a leading article in this case.'))
         return cd
 
 
@@ -201,8 +223,8 @@ def get_feature_logo_revision_form(revision=None, user=None):
 
             if revision and (revision.image_revision or (revision.source and
                              revision.source.logo)):
-                self.fields['feature_logo_image'].help_text = \
-                  'Select a file if you want to replace the existing image.'
+                self.fields['feature_logo_image'].help_text = _(
+                  'Select a file if you want to replace the existing image.')
                 self.fields['generic'] = forms.BooleanField(widget=HiddenInput,
                                                             required=False)
 
@@ -230,13 +252,13 @@ def get_feature_logo_revision_form(revision=None, user=None):
             cd = self.cleaned_data
 
             if cd['generic'] and cd['feature_logo_image']:
-                raise forms.ValidationError(
+                raise forms.ValidationError(_(
                   'Either mark the feature logo as generic or upload an '
-                  'image, not both.')
+                  'image, not both.'))
             if cd['generic'] and revision and revision.image_revision:
-                raise forms.ValidationError(
+                raise forms.ValidationError(_(
                   'Feature logo image exists, cannot mark the feature logo '
-                  'as generic.')
+                  'as generic.'))
             if self._errors:
                 raise forms.ValidationError(GENERIC_ERROR_MESSAGE)
 
@@ -252,6 +274,7 @@ class FeatureLogoRevisionForm(forms.ModelForm):
     class Meta:
         model = FeatureLogoRevision
         fields = model._base_field_list
+        labels = FIELD_LABELS
 
     def __init__(self, *args, **kwargs):
         super(FeatureLogoRevisionForm, self).__init__(*args, **kwargs)
@@ -262,18 +285,21 @@ class FeatureLogoRevisionForm(forms.ModelForm):
 
     feature_name = forms.ModelMultipleChoiceField(
         queryset=FeatureNameDetail.objects.filter(deleted=False),
+        label=_('Feature name'),
         widget=autocomplete.ModelSelect2Multiple(
           url='feature_name_autocomplete')
     )
     generic = forms.BooleanField(
         required=False,
-        help_text="A generic feature logo is used to record the printed name "
-                  "of a feature as presented on the story, without recording "
-                  "a specific visual appearance of the name."
+        label=_('Generic'),
+        help_text=_("A generic feature logo is used to record the printed "
+                    "name of a feature as presented on the story, without "
+                    "recording a specific visual appearance of the name.")
     )
 
     feature_logo_image = forms.ImageField(widget=forms.FileInput,
-                                          required=False)
+                                          required=False,
+                                          label=_('Feature logo image'))
 
     comments = _get_comments_form_field()
 
@@ -289,16 +315,16 @@ class FeatureLogoRevisionForm(forms.ModelForm):
     def clean_feature(self):
         languages = self.cleaned_data['feature'].values('language')
         if languages.count() != languages.distinct().count():
-            raise forms.ValidationError(
-                'Only one feature can be assigned per language.')
+            raise forms.ValidationError(_(
+                'Only one feature can be assigned per language.'))
         return self.cleaned_data['feature']
 
     def clean_feature_name(self):
         languages = self.cleaned_data['feature_name']\
                         .values('feature__language')
         if languages.count() != languages.distinct().count():
-            raise forms.ValidationError(
-                'Only one feature can be assigned per language.')
+            raise forms.ValidationError(_(
+                'Only one feature can be assigned per language.'))
         return self.cleaned_data['feature_name']
 
     def clean(self):
@@ -308,9 +334,9 @@ class FeatureLogoRevisionForm(forms.ModelForm):
             cd['name'] = cd['name'].strip()
             if (cd['leading_article'] and
                     cd['name'] == remove_leading_article(cd['name'])):
-                raise forms.ValidationError(
+                raise forms.ValidationError(_(
                     'The feature name is only one word, you cannot specify '
-                    'a leading article in this case.')
+                    'a leading article in this case.'))
         return cd
 
 
@@ -321,7 +347,8 @@ def get_feature_relation_revision_form(revision=None, user=None):
         additional_choices = FeatureRelationType.objects.values_list(
                              'id', 'reverse_description')
         choices = combine_reverse_relations(choices, additional_choices)
-        relation_type = forms.ChoiceField(choices=choices)
+        relation_type = forms.ChoiceField(choices=choices,
+                                          label=_('Relation type'))
 
         def as_table(self):
             # if not user or user.indexer.show_wiki_links:
@@ -337,7 +364,7 @@ class FeatureRelationRevisionForm(forms.ModelForm):
         fields = model._base_field_list
         # help_texts = FEATURE_RELATION_HELP_TEXTS
         labels = {'from_feature': 'Feature A', 'relation_type': 'Relation',
-                  'to_feature': 'Feature B'}
+                  'to_feature': 'Feature B', 'notes': _('Notes')}
 
     field_order = ['from_feature', 'relation_type', 'to_feature_language',
                    'to_feature']
@@ -345,7 +372,8 @@ class FeatureRelationRevisionForm(forms.ModelForm):
     from_feature = forms.ModelChoiceField(
         queryset=Feature.objects.filter(deleted=False),
         widget=autocomplete.ModelSelect2(url='feature_autocomplete',
-                                         attrs={'style': 'min-width: 45em'})
+                                         attrs={'style': 'min-width: 45em'}),
+        label=_('From feature')
     )
 
     # only narrows the list of To feature, it is not saved
@@ -354,9 +382,9 @@ class FeatureRelationRevisionForm(forms.ModelForm):
           id__in=Feature.objects.filter(deleted=False).values('language')),
         to_field_name='code',
         required=False,
-        empty_label='All languages',
-        label='Feature language',
-        help_text='To feature lists only the features of this language.'
+        empty_label=_('All languages'),
+        label=_('Feature language'),
+        help_text=_('To feature lists only the features of this language.')
     )
 
     to_feature = forms.ModelChoiceField(
@@ -365,7 +393,8 @@ class FeatureRelationRevisionForm(forms.ModelForm):
                                          forward=[forward.Field(
                                            'to_feature_language',
                                            'language')],
-                                         attrs={'style': 'min-width: 45em'})
+                                         attrs={'style': 'min-width: 45em'}),
+        label=_('To feature')
     )
 
     comments = _get_comments_form_field()
@@ -382,6 +411,6 @@ class FeatureRelationRevisionForm(forms.ModelForm):
             cd['relation_type'] = FeatureRelationType.objects.get(id=type)
         if 'from_feature' in cd and 'to_feature' in cd and \
            cd['from_feature'] == cd['to_feature']:
-            raise forms.ValidationError(
-              'Feature A and Feature B cannot be the same feature.')
+            raise forms.ValidationError(_(
+              'Feature A and Feature B cannot be the same feature.'))
         return cd

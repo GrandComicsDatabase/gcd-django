@@ -24,12 +24,12 @@ from apps.stddata.models import Language
 
 # The languages of the test message files.
 LANGUAGES = ('it', 'de', 'fr', 'es', 'sr', 'ja')
-# Fields whose texts are not written in the modules of these forms: the
-# comments shared by all forms, the genre of a feature, the universe of a
-# character, and the box that removes a name. The notes, keywords and
-# description of the shared forms of the module support are left out too
-# (SHARED_FORMS), and so are the help texts written in the models.
-SHARED_FIELDS = ('comments', 'genre', 'universe', 'DELETE')
+# Fields whose texts are not written for these forms: the comments shared
+# by all forms, the genre of a feature (made by the genre field of the
+# sequence form), and the box that removes a name. The notes, keywords
+# and description of the shared forms of the module support are left out
+# too (SHARED_FORMS), and so are the help texts written in the models.
+SHARED_FIELDS = ('comments', 'genre', 'DELETE')
 SHARED_FORMS = (BaseForm, KeywordBaseForm, CharacterBaseForm)
 NAMES = ('Name', 'Sort name', 'Is official name')
 SORT_NAME = "In the Western culture usually  'family name, given name'."
