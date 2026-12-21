@@ -240,3 +240,29 @@ def test_ordinary_variant_is_not_named_in_the_column(client, catalog):
     text, hrefs = by_number['2'][COLUMN]
     assert 'Third Series' not in text and '#9' not in text
     assert third.get_absolute_url() not in [_path(h) for h in hrefs]
+
+
+def test_queries_do_not_grow_with_the_variants_in_the_column(client,
+                                                             catalog):
+    """Details by Issue of Test Series, which shows the column for the
+    record of #1, runs as many queries with 3 variants of #2 in the
+    series as with 1: the cell of a variant reads no issue of its own."""
+    url = reverse('series_details',
+                  kwargs={'series_id': catalog.base_series.id})
+    for count in range(3):
+        Issue.objects.create(
+            series=catalog.base_series, number='2', sort_code=3 + count,
+            variant_of=catalog.following, variant_name='Cover %d' % count,
+            relation_type=VARIANT)
+        if not count:
+            _counted(client, url)
+            one, _ = _counted(client, url)
+
+    three, _ = _counted(client, url)
+
+    rows = _details_of(client, catalog.base_series)
+    # #2 and its variants: the default of the table, with no link
+    cells = [row[COLUMN] for row in rows if row['Issue'][0] != '1']
+    assert len(cells) == 4 and len(set(text for text, _ in cells)) == 1
+    assert [hrefs for _, hrefs in cells] == [[]] * 4
+    assert three == one
