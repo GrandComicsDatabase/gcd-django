@@ -1,5 +1,6 @@
 {% extends "gcd/tw_base_view.html" %}
 {% load static %}
+{% load display %}
 
 {% block title %}
   GCD :: Error
@@ -15,6 +16,8 @@
 <div class="text-red-700 font-bold">
 {{ error_text }}
 </div>
+
+<a class="btn-blue-editing w-28" href="{% back_url %}">Go Back</a>
 
 {% endblock %}
 
