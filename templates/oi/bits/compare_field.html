@@ -15,7 +15,9 @@
     <td><input type="checkbox" name="field_to_copy" value="{{ field }}"></td>
     {% endif %}
     {# where several sources follow one field, each row names its own #}
-    <td class="px-1 sm:px-2"> {% if group_sources|length > 1 %}{{ source_name|field_name }} {% endif %}{{ field|field_name }} </td>
+    <td class="px-1 sm:px-2">
+      {% if group_sources|length > 1 %}{{ source_name|field_name }} {% endif %}
+      {{ field|field_name }} </td>
       {% if revision.changed|check_changed:field and prev_rev and not revision.deleted %}
         {% diff_list prev_rev revision field as diff_list %}
         {% if diff_list %}

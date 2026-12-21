@@ -112,17 +112,17 @@
       {% endif %}
       {% if field in group_sourced_fields %}
         {% with group_sourced_fields|lookup:field as group_sources %}
-          {% for source_name in group_sources %}
-            {% with changeset|get_source_revisions:source_name as source_revisions %}
-              {% for source_revision in source_revisions %}
-                {% for source_field in source_fields %}
-                  {% with field=source_field revision=source_revision prev_rev=source_revision.previous %}
-                    {% include 'oi/bits/compare_field.html' %}
-                  {% endwith %}
-                {% endfor %}
-              {% endfor %}
-            {% endwith %}
+        {% for source_name in group_sources %}
+        {% with source_revisions=changeset|get_source_revisions:source_name %}
+          {% for source_revision in source_revisions %}
+            {% for source_field in source_fields %}
+              {% with field=source_field revision=source_revision prev_rev=source_revision.previous %}
+                {% include 'oi/bits/compare_field.html' %}
+              {% endwith %}
+            {% endfor %}
           {% endfor %}
+        {% endwith %}
+        {% endfor %}
         {% endwith %}
       {% endif %}
     {% endfor %}
