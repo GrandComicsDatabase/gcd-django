@@ -47,7 +47,11 @@ covers and cartoons. The list of a name of a letter column, an ad or an
 in-house column shows the issues with the name and a sequence of the
 chosen story types anywhere in the issue, as the list of the feature,
 says that the text features are being migrated, reads the sequences in
-one query, and two more issues add no query.
+one query, and two more issues add no query. The issue lists of a
+creator, or of one of its names, on a feature of type 1 ask the story
+types of the sequences with the credit, so a credit in an ad does not
+count; the list of a creator on a letter column shows its letters pages
+with that story type chosen.
 """
 import re
 
@@ -1974,3 +1978,136 @@ def test_creator_subject_issue_list_with_a_deleted_credit_beside(
     assert issue.id in _shown_ids(content)
     assert set(_shown_ids(content)) == expected | {issue.id}
     assert ' of %d issues' % (len(expected) + 1) in content
+
+
+# the issue lists of a creator, and of one name of a creator, on a
+# feature: the URL names, from the side of either
+CREATOR_FEATURE_LISTS = ['creator_feature_issues', 'feature_creator_issues']
+CREATOR_NAME_FEATURE_LISTS = ['feature_creator_name_issues',
+                              'creator_name_checklist']
+# the issues of a letter column, an ad or an in-house column with the
+# credits of the creator: each sequence as an entry of CREDITED_ISSUES,
+# 'type' for the sequence type of the feature
+COLUMN_ISSUES = {
+    'first_name': [('comic story', '', None, ''),
+                   ('type', 'f', ('official', 1, False), '')],
+    'second_name': [('comic story', '', None, ''),
+                    ('type', 'f', ('second', 1, False), '')],
+    'only_type': [('type', 'f', ('official', 1, False), '')],
+    'deleted': [('comic story', '', None, ''),
+                ('type', 'f', ('official', 1, False), 'story')],
+    'editor_only': [('comic story', '', None, ''),
+                    ('type', 'f', ('official', 6, False), '')],
+    'credit_deleted': [('comic story', '', None, ''),
+                       ('type', 'f', ('official', 1, True), '')],
+    'credit_beside': [('comic story', '', ('official', 1, False), ''),
+                      ('type', 'f', None, '')],
+}
+
+
+def _credited_column(credited, feature_type, story_type):
+    """
+    Return the credited catalog with a new feature of the feature type
+    in place of its strip, and the issues of COLUMN_ISSUES in place of
+    its issues; their sequences of 'type' are of the story type.
+    """
+    feature = Feature.objects.create(
+        name='Credited Column', sort_name='Credited Column', genre='',
+        language=credited['feature'].language, notes='',
+        feature_type=FeatureType.objects.get_or_create(
+            id=feature_type, defaults={'name': 'type %d' % feature_type})[0])
+    script = CreditType.objects.get_or_create(
+        id=1, defaults={'name': 'type 1', 'sort_code': 1})[0]
+    column = dict(
+        credited, feature=feature, issues={},
+        credit_types={**credited['credit_types'], 1: script},
+        feature_name=FeatureNameDetail.objects.create(
+            feature=feature, name=feature.name, sort_name=feature.name,
+            is_official_name=True))
+    for number, (label, sequences) in enumerate(COLUMN_ISSUES.items()):
+        _credited_issue(column, label, number + 101, [
+            (story_type if sequence[0] == 'type' else sequence[0],
+             *sequence[1:]) for sequence in sequences])
+    return column
+
+
+def _creator_feature_page(client, column, url_name, params=None):
+    """
+    Return the text and the SQL of the queries of the issue list of the
+    creator on the feature of the catalog.
+    """
+    return _page(client, reverse(url_name, kwargs={
+        'creator_id': column['creator'].id,
+        'feature_id': column['feature'].id}), params)
+
+
+def _creator_name_feature_page(client, column, url_name, name):
+    """
+    Return the text and the SQL of the queries of the issue list of the
+    official or the second name of the creator on the feature.
+    """
+    return _page(client, reverse(url_name, kwargs={
+        'creator_name_id': column['names'][name].id,
+        'feature_id': column['feature'].id}))
+
+
+@pytest.mark.parametrize('url_name', CREATOR_FEATURE_LISTS)
+def test_creator_feature_list_of_a_strip_leaves_out_an_ad(client, credited,
+                                                          url_name):
+    """
+    The issue list of a creator on a feature of type 1 leaves out an
+    issue where the feature is only in an ad with a credit of the
+    creator, also beside a comic sequence with another credit of the
+    creator: the story types, by default the core types, are asked of
+    the sequence of the feature.
+    """
+    _credited_issue(credited, 'ad_beside_comic', 95,
+                    [('comic story', '', ('official', 2, False), ''),
+                     ('ad', 'f', ('official', 2, False), '')])
+
+    content, _ = _creator_feature_page(client, credited, url_name)
+
+    assert set(_shown_ids(content)) == {
+        credited['issues'][label].id for label in CREDITED_SEQUENCES}
+    assert ' of 2 issues' in content
+
+
+@pytest.mark.parametrize('url_name', CREATOR_NAME_FEATURE_LISTS)
+def test_creator_name_feature_list_of_a_strip_needs_a_core_credit(
+        client, credited, url_name):
+    """
+    The issue list of a name of a creator on a feature of type 1 leaves
+    out an issue where the only credit of the name is in an ad of the
+    feature, beside a comic sequence without a credit: the name needs a
+    credit in a sequence of a core type.
+    """
+    _credited_issue(credited, 'credit_only_in_ad', 96,
+                    [('comic story', '', None, ''),
+                     ('ad', 'f', ('official', 2, False), '')])
+
+    content, _ = _creator_name_feature_page(client, credited, url_name,
+                                            'official')
+
+    assert _shown_ids(content) == [credited['issues']['twice'].id]
+    assert ' of 1 issue' in content
+
+
+@pytest.mark.parametrize('url_name', CREATOR_FEATURE_LISTS)
+def test_creator_feature_list_of_letters_with_the_letters_page_type(
+        client, credited, url_name):
+    """
+    The issue list of a creator on a letter column (feature type 2),
+    with the letters page story type chosen, shows each issue where a
+    letters page of the column that is not deleted has an active credit,
+    of a credit type under 6, of any name of the creator.
+    """
+    column = _credited_column(credited, 2, 'letters_page')
+
+    content, _ = _creator_feature_page(
+        client, column, url_name,
+        {'story_type': STORY_TYPES['letters_page']})
+
+    assert set(_shown_ids(content)) == {
+        column['issues'][label].id
+        for label in ['first_name', 'second_name', 'only_type']}
+    assert ' of 3 issues' in content
