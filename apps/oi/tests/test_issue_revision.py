@@ -93,6 +93,7 @@ def test_conditional_field_mapping():
     assert IssueRevision._get_conditional_field_tuple_mapping() == {
         'volume': ('series', 'has_volume'),
         'no_volume': ('series', 'has_volume'),
+        'volume_not_printed': ('series', 'has_volume'),
         'display_volume_with_number': ('series', 'has_volume'),
         'title': ('series', 'has_issue_title'),
         'no_title': ('series', 'has_issue_title'),
@@ -105,6 +106,9 @@ def test_conditional_field_mapping():
         'no_indicia_frequency': ('series', 'has_indicia_frequency'),
         'indicia_printer': ('series', 'has_indicia_printer'),
         'indicia_printer_not_printed': ('series', 'has_indicia_printer'),
+        'indicia_printer_sourced_by': ('series', 'has_indicia_printer'),
+        'rating': ('series', 'has_rating'),
+        'no_rating': ('series', 'has_rating'),
     }
 
 
@@ -736,11 +740,12 @@ def test_same_series_open_with_after():
     with mock.patch('%s._same_series_revisions' % IREV) as ssrevs_mock:
         ssowa_revs = mock.MagicMock()
         ssrevs_mock.return_value.filter.return_value = ssowa_revs
-        rev = IssueRevision()
+        series = Series()
+        rev = IssueRevision(series=series)
 
         assert rev._same_series_open_with_after() == ssowa_revs
         ssrevs_mock.return_value.filter.assert_called_once_with(
-            after__isnull=False, committed=None)
+            after__series=series, committed=None)
 
 
 @pytest.mark.parametrize('deleted', (True, False))

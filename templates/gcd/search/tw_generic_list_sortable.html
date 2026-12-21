@@ -20,7 +20,7 @@
 
 {% block view_body %}
 <div>
-  Refine your query using an <a href="{% url 'advanced_search' %}?{{ query_string }}">advanced query</a> or go to the <a href="{% url "haystack_search" %}?q={{ search_term }}">standard search</a>.
+  {% block refine_search %}Refine your query using an <a href="{% url 'advanced_search' %}?{{ query_string }}">advanced query</a> or go to the <a href="{% url "haystack_search" %}?q={{ search_term }}">standard search</a>.{% endblock %}
   {% if bulk_edit and page.paginator.count %}
     {% if page.paginator.num_pages == 1 %}
   &nbsp;Use this search result for a <a href="{{ bulk_edit }}?{{ query_string }}">bulk change</a>.
@@ -30,12 +30,16 @@
   {% endif %}
 </div>
 <div>
+  {% if page.paginator.count %}
   {% render_table table %}
+  {% else %}
+  <p>No {{ item_name }}{{ 0|pluralize:plural_suffix }} found.</p>
+  {% endif %}
 </div>
 
-{% if used_search_terms %}
+{% block search_details %}{% if used_search_terms %}
 {% include "gcd/bits/search_terms.html" %}
-{% endif %}
+{% endif %}{% endblock %}
 
 {% endblock %}
 

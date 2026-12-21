@@ -1,6 +1,8 @@
 import calendar
 import django.urls as urlresolvers
 from django.db import models
+from django.contrib.contenttypes.prefetch import GenericPrefetch
+from django.db.models import Prefetch
 from django.contrib.contenttypes.models import ContentType
 from django.contrib.contenttypes.fields import GenericRelation
 from django.utils.safestring import mark_safe
@@ -133,10 +135,16 @@ class CreatorNameDetail(GcdData):
 
     def display_credit(self, credit, url=True, compare=False, search=False,
                        show_sources=False):
+        """
+        Return the credit with this name as HTML, or as text without url.
+        The credit itself is not changed, as the same credit object can be
+        shown more than once, for example in rows that share a sequence.
+        """
         co_name = ''
         as_name = ''
         extra_name = ''
         compare_info = ''
+        credit_name = credit.credit_name
         if search:
             url = False
         if self.is_official_name:
@@ -144,23 +152,23 @@ class CreatorNameDetail(GcdData):
             if compare and self.creator.disambiguation:
                 name += ' [%s]' % self.creator.disambiguation
             if self.type and self.type_id == NAME_TYPES['house']:
-                if credit.credit_name:
-                    credit.credit_name += ', house name'
+                if credit_name:
+                    credit_name += ', house name'
                 else:
-                    credit.credit_name = 'house name'
+                    credit_name = 'house name'
             elif self.type and self.type_id == NAME_TYPES['joint']:
-                if credit.credit_name:
-                    credit.credit_name += ', joint name'
+                if credit_name:
+                    credit_name += ', joint name'
                 else:
-                    credit.credit_name = 'joint name'
+                    credit_name = 'joint name'
         else:
             name = self.creator.gcd_official_name
             if compare and self.creator.disambiguation:
                 name += ' [%s]' % self.creator.disambiguation
             if (credit.is_credited and not credit.credited_as) \
                or (self.type and self.type_id == NAME_TYPES['studio']) \
-               or (self.in_script != self.creator.creator_names.get(
-                                          is_official_name=True).in_script):
+               or (self.in_script_id !=
+                   self.creator.official_creator_detail.in_script_id):
                 as_name = self
             if self.type and self.type_id == NAME_TYPES['ghost']:
                 if self.creator_relation.filter(deleted=False).exists():
@@ -184,10 +192,10 @@ class CreatorNameDetail(GcdData):
                     # show only the name as entered, not also official name
                     as_name = ""
                     name = self.name
-                    if credit.credit_name:
-                        credit.credit_name += ', house name'
+                    if credit_name:
+                        credit_name += ', house name'
                     else:
-                        credit.credit_name = 'house name'
+                        credit_name = 'house name'
             elif self.type and self.type_id == NAME_TYPES['joint']:
                 if self.creator_relation.filter(deleted=False).exists():
                     as_name = self.creator_relation.get().to_creator\
@@ -260,8 +268,8 @@ class CreatorNameDetail(GcdData):
             elif credit.is_credited and not credit.credited_as:
                 attribute = 'credited as '
                 display_as_name = as_name.name
-            elif self.in_script != self.creator.creator_names.get(
-                                        is_official_name=True).in_script:
+            elif self.in_script_id != \
+                    self.creator.official_creator_detail.in_script_id:
                 attribute = ''
                 display_as_name = as_name.name
             else:
@@ -329,11 +337,11 @@ class CreatorNameDetail(GcdData):
                 else:
                     credit_text += ' (sourced)'
 
-        if credit.credit_name:
+        if credit_name:
             if url:
-                credit_text += ' (%s)' % esc(credit.credit_name)
+                credit_text += ' (%s)' % esc(credit_name)
             else:
-                credit_text += ' (%s)' % credit.credit_name
+                credit_text += ' (%s)' % credit_name
 
         if compare_info:
             credit_text += compare_info
@@ -520,22 +528,51 @@ class Creator(GcdData):
         return self.creator_names.exclude(deleted=True)
 
     def _official_creator_detail(self):
+        """
+        Return the official name of the creator. A table that prefetched
+        it as official_names reads it from there.
+        """
+        if hasattr(self, 'official_names'):
+            # one official name, as get() below expects
+            [official_name] = self.official_names
+            return official_name
         return self.creator_names.get(is_official_name=True)
 
     official_creator_detail = property(_official_creator_detail)
 
     def active_art_influences(self):
+        """
+        Return the art influences the creator states, for the Art
+        Influences list of the creator page. A linked influence comes
+        with its creator and birth date, which its name shows.
+        """
         return self.art_influences.exclude(deleted=True)\
+                   .select_related('influence_link__birth_date')\
                    .order_by('influence_link__sort_name', 'influence_name')
 
     def active_influenced_creators(self):
+        """
+        Return the art influences that name the creator, for the Art
+        Influences list of the creator page. Each comes with the creator
+        that states it and its birth date, which its name shows.
+        """
         return self.influenced_creators.exclude(deleted=True)\
+                   .select_related('creator__birth_date')\
                    .order_by('creator__sort_name')
 
     def active_awards(self):
-        return self.awards.exclude(deleted=True)
+        """
+        Return the awards of the creator, for the creator page, which
+        shows each with its award.
+        """
+        return self.awards.exclude(deleted=True).select_related('award')
 
     def active_awards_for_issues(self):
+        """
+        Return the awards of the issues with a story the creator worked
+        on, for the creator page, which shows each with its award and its
+        issue, named with its series.
+        """
         from .issue import Issue
         issues = Issue.objects.filter(story__credits__creator__creator=self,
                                       story__type_id__in=[10, 19, 20, 21, 27],
@@ -543,37 +580,92 @@ class Creator(GcdData):
         content_type = ContentType.objects.get(model='Issue')
         awards = ReceivedAward.objects.filter(content_type=content_type,
                                               object_id__in=issues,
-                                              deleted=False)
+                                              deleted=False)\
+                                      .select_related('award')\
+                                      .prefetch_related(GenericPrefetch(
+                                        'recipient',
+                                        [Issue.objects.select_related(
+                                          'series')]))
         return awards
 
     def active_awards_for_stories(self):
+        """
+        Return the awards of the stories the creator worked on, for the
+        creator page, which shows each with its award and its story,
+        named with its type and features.
+        """
         from .story import Story
         stories = Story.objects.filter(credits__creator__creator=self,
                                        awards__isnull=False).distinct()
         content_type = ContentType.objects.get(model='Story')
         awards = ReceivedAward.objects.filter(content_type=content_type,
                                               object_id__in=stories,
-                                              deleted=False)
+                                              deleted=False)\
+                                      .select_related('award')\
+                                      .prefetch_related(GenericPrefetch(
+                                        'recipient',
+                                        [Story.objects.select_related('type')
+                                         .prefetch_related('feature_name')]))
         return awards
 
     def active_degrees(self):
-        return self.degree_set.exclude(deleted=True)
+        """
+        Return the degrees of the creator, for the creator page, which
+        shows each with its degree and school.
+        """
+        return self.degree_set.exclude(deleted=True)\
+                   .select_related('degree', 'school')
 
     def active_memberships(self):
-        return self.membership_set.exclude(deleted=True)
+        """
+        Return the memberships of the creator, for the creator page, which
+        shows each with its type.
+        """
+        return self.membership_set.exclude(deleted=True)\
+                   .select_related('membership_type')
 
     def active_non_comic_works(self):
-        return self.non_comic_work_set.exclude(deleted=True)
+        """
+        Return the non-comic works of the creator that are not deleted.
+        The creator page lists them with their type, role and years, so
+        they come with these, in a number of queries that does not grow
+        with the works.
+        """
+        return self.non_comic_work_set.exclude(deleted=True)\
+                   .select_related('work_type', 'work_role')\
+                   .prefetch_related('noncomicworkyears')
 
     def active_relations(self):
-        return self.from_related_creator.exclude(deleted=True) | \
-               self.to_related_creator.exclude(deleted=True)
+        """
+        Return the relations of the creator with other creators. The
+        creator page shows each with its type, the other creator and its
+        birth date, and for a studio the names used, so they come with
+        the relations.
+        """
+        return (self.from_related_creator.exclude(deleted=True) |
+                self.to_related_creator.exclude(deleted=True))\
+            .select_related('relation_type', 'from_creator__birth_date',
+                            'to_creator__birth_date')\
+            .prefetch_related('creator_name')
 
     def active_schools(self):
-        return self.school_set.exclude(deleted=True)
+        """
+        Return the schools of the creator, for the creator page, which
+        shows each with its school.
+        """
+        return self.school_set.exclude(deleted=True).select_related('school')
 
     def active_signatures(self):
-        return self.signatures.exclude(deleted=True)
+        """
+        Return the signatures of the creator, for the creator page. Each
+        comes with its scan as signature_images, which the signature
+        property of CreatorSignature reads.
+        """
+        # type 7 is the scan of a signature
+        return self.signatures.exclude(deleted=True).prefetch_related(
+          Prefetch('image_resources',
+                   queryset=Image.objects.filter(deleted=False, type_id=7),
+                   to_attr='signature_images'))
 
     _update_stats = True
 
@@ -593,7 +685,7 @@ class Creator(GcdData):
 
     def get_portrait_url(self):
         if self.portrait:
-            return self.portrait.cropped_face.url
+            return self.portrait.cropped_face_url
         else:
             from django.templatetags.static import static
             return f"{static('img/avatar.png')}"
@@ -629,8 +721,19 @@ class CreatorSignature(GcdData):
     notes = models.TextField()
     generic = models.BooleanField(default=False)
     data_source = models.ManyToManyField(DataSource)
+    image_resources = GenericRelation(Image)
 
     def _signature(self):
+        """
+        Return the image of the signature, or None. A table that prefetched
+        the images of the signatures as signature_images reads it there.
+        """
+        if hasattr(self, 'signature_images'):
+            if not self.signature_images:
+                return None
+            # one image at most, as get() below expects
+            [image] = self.signature_images
+            return image
         content_type = ContentType.objects.get_for_model(self)
         img = Image.objects.filter(object_id=self.id, deleted=False,
                                    content_type=content_type, type_id=7)
@@ -1020,7 +1123,13 @@ class CreatorNonComicWork(GcdData):
         return self.creator.pending_deletion()
 
     def display_years(self):
-        years = self.noncomicworkyears.all().order_by('work_year')
+        """
+        Return the years of the work as text, for the creator page and the
+        page of the work. The years come in work_year order, the ordering
+        of NonComicWorkYear, so years prefetched with the work are read
+        without a query.
+        """
+        years = self.noncomicworkyears.all()
         if not years:
             return ''
         year_string = '%d' % years[0].work_year
