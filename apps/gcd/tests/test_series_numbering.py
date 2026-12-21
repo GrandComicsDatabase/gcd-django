@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """Tests of the page of a numbering across Series Bonds.
 
-Series.numbering_issues follows the Series Bonds whose numbering
+Series.numbering_order follows the Series Bonds whose numbering
 continues (types 1 to 5) from the first issue of a series; the page
 series/<id>/numbering/ lists those issues and is linked from the
 Tracking box of the series page.
@@ -13,6 +13,7 @@ import re
 import pytest
 from django.contrib.auth.models import User
 from django.db import connection, reset_queries
+from django.db.models import F
 from django.db.models.signals import post_init
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
@@ -71,10 +72,16 @@ def _bond(origin, target, bond_type, origin_issue=None, target_issue=None,
         target_issue=target_issue and _issue(target, target_issue))
 
 
+def _numbering(series):
+    """Return every issue of the numbering, read as the export does."""
+    ids, bonds, shows_title, series_ids = series.numbering_order()
+    return Series.load_numbering_issues(ids, bonds, series_ids)
+
+
 def _rows(series):
     """Return the numbering of the series as 'series name number' rows."""
     return ['%s %s' % (issue.series.name, issue.number)
-            for issue in series.numbering_issues()]
+            for issue in _numbering(series)]
 
 
 def test_types_one_to_five_are_followed(make_series):
@@ -137,7 +144,7 @@ def test_numbering_bond_ends_the_stretch(make_series):
     target = make_series('T', ['1', '2', '3', '4', '5'])
     bond = _bond(series, target, MINOR, origin_issue='3', target_issue='4')
 
-    issues = series.numbering_issues()
+    issues = _numbering(series)
 
     assert _rows(series) == ['S 1', 'S 2', 'S 3', 'T 4', 'T 5']
     assert issues[3].numbering_bond == bond
@@ -174,7 +181,7 @@ def test_subnumbering_bonds_leaving_follow_the_stretch(make_series,
                  target_issue='3')
     to_v = _bond(series, second_branch, SUBNUMBERING, origin_issue='4')
 
-    issues = (before if reached else series).numbering_issues()
+    issues = _numbering(before if reached else series)
 
     rows = ['S 1', 'S 2', 'S 3', 'S 4', 'S 5', 'U 3', 'U 4', 'V 1']
     if reached:
@@ -282,7 +289,7 @@ def test_series_without_issues_leads_on(make_series):
     _bond(first, empty, MINOR)
     reached = _bond(empty, second, MINOR, target_issue='2')
 
-    rows = empty.numbering_issues()
+    rows = _numbering(empty)
 
     assert _rows(empty) == ['B 2']
     assert rows[0].numbering_bond == reached
@@ -290,7 +297,7 @@ def test_series_without_issues_leads_on(make_series):
 
 
 def test_variants_and_deleted_issues_are_not_listed(make_series):
-    """Only base issues are listed."""
+    """A variant is not listed beside its base issue."""
     first = make_series('A', ['1'])
     second = make_series('B', ['1', '2', '3'])
     _bond(first, second, PUBLISHER, target_issue='2')
@@ -299,9 +306,88 @@ def test_variants_and_deleted_issues_are_not_listed(make_series):
                          variant_of=base, variant_name='Variant')
     Issue.objects.filter(series=second, number='3').update(deleted=True)
 
-    rows = first.numbering_issues()
+    rows = _numbering(first)
 
     assert [issue.id for issue in rows] == [_issue(first, '1').id, base.id]
+
+
+def _variant(series, base, variant_name, sort_code):
+    """Add a variant of the issue base to the series."""
+    return Issue.objects.create(
+        number=base.number, series=series, sort_code=sort_code,
+        variant_of=base, variant_name=variant_name,
+        publication_date='1998')
+
+
+def _exported(client, series, *columns):
+    """Return these columns of the rows of the CSV export of the page."""
+    client.force_login(User.objects.get_or_create(
+      username='numbering_exporter')[0])
+    page = _page(client, series, _export='csv').content.decode()
+    head, *rows = csv.reader(page.splitlines())
+    return [tuple(row[head.index(column)] for column in columns)
+            for row in rows]
+
+
+def test_variant_of_another_series_is_listed(client, make_series):
+    """
+    A later printing in its own series, whose base issue is in another
+    series, is the only record of that number in its series: the page and
+    the export list it, with its variant name.
+    """
+    base = make_series('First Printing', ['6'])
+    first = make_series('Pocket', ['4', '5'])
+    second = make_series('Pocket Next', ['7'])
+    variant = _variant(first, _issue(base, '6'), 'Print <2>', 5)
+    _variant(first, _issue(first, '4'), 'Gold', 6)
+    _bond(first, second, PUBLISHER)
+
+    assert _rows(first) == ['Pocket 4', 'Pocket 5', 'Pocket 6',
+                            'Pocket Next 7']
+    page = _page(client, first).content.decode()
+    assert '<a href="%s">6 [Print &lt;2&gt;]</a>' % (
+      variant.get_absolute_url()) in page
+    assert _exported(client, first, 'Issue') == [
+      ('4',), ('5',), ('6 [Print <2>]',), ('7',)]
+
+
+def test_bond_names_a_variant_of_another_series(make_series):
+    """A bond leaves from and arrives at such a variant."""
+    base = make_series('First Printing', ['1', '2'])
+    first = make_series('A', ['4', '5'])
+    second = make_series('B', ['7', '8'])
+    first.issue_set.update(sort_code=F('sort_code') + 5)
+    SeriesBond.objects.create(
+      origin=first, target=second, bond_type_id=PUBLISHER,
+      origin_issue=_variant(first, _issue(base, '1'), 'Reprint', 0),
+      target_issue=_variant(second, _issue(base, '2'), 'Reprint', 10))
+
+    assert _rows(first) == ['A 1', 'B 2']
+
+
+def test_page_shows_the_volume_with_the_number(client, make_series):
+    """
+    An issue with "Display Volume with Issue Number" shows its volume, as
+    the bond line does: without it the numbers that start again with each
+    volume cannot be told apart. The title stays in its own column, and
+    "[nn]" shows as entered.
+    """
+    series = make_series('V', ['1', '2', '1', '3', '[nn]'])
+    series.has_issue_title = True
+    series.save()
+    for issue, volume, shown, not_printed in zip(
+      series.issue_set.order_by('sort_code'), '11223',
+      (True, True, True, False, False), (False, False, True, False, False)):
+        Issue.objects.filter(id=issue.id).update(
+          volume=volume, display_volume_with_number=shown,
+          volume_not_printed=not_printed, title='Title')
+    expected = ['v1#1', 'v1#2', '[v2]#1', '3', '[nn]']
+
+    page = _page(client, series).content.decode()
+
+    assert re.findall(r'<a href="/issue/\d+/">(.*?)</a>', page) == expected
+    assert _exported(client, series, 'Issue', 'Title') == [
+      (number, 'Title') for number in expected]
 
 
 def test_tracking_box_is_unchanged(make_series):
@@ -425,7 +511,7 @@ def test_queries_do_not_grow_with_the_chain(client, make_series):
     short_queries = _page_queries(client, short[0])
     long_queries = _page_queries(client, long[0])
 
-    assert len(long[0].numbering_issues()) == 30
+    assert len(_numbering(long[0])) == 30
     assert long_queries == short_queries
 
 
@@ -454,7 +540,7 @@ def test_page_builds_only_the_issues_it_shows(client, make_series):
     the last issue of A and the first issue of B.
     """
     first, second, bond = _chain_of_two(make_series, 25, 5)
-    ordered = [issue.id for issue in first.numbering_issues()]
+    ordered = [issue.id for issue in _numbering(first)]
     allowed = set(ordered[:11]) | {first.last_issue_id,
                                    second.first_issue_id}
     built = []
@@ -481,7 +567,7 @@ def test_every_page_gives_the_numbering_in_order(client, make_series):
     first, second, bond = _chain_of_two(make_series, 20, 20,
                                         origin_issue='A18',
                                         target_issue='B9')
-    numbering = first.numbering_issues()
+    numbering = _numbering(first)
     expected = [issue.id for issue in numbering]
     data = _page(client, first, per_page=10).context['table'].data
 
@@ -558,7 +644,7 @@ def test_export_queries_do_not_grow_with_the_chain(client, make_series):
     named, numbered = rows[0].index('Series'), rows[0].index('Issue')
     assert [(row[named], row[numbered]) for row in rows[1:]] == [
       (issue.series.full_name(), issue.number)
-      for issue in long[0].numbering_issues()]
+      for issue in _numbering(long[0])]
     assert len(rows) == 31
     assert long_queries == short_queries
 
