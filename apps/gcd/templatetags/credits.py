@@ -123,7 +123,7 @@ def show_credit(story, credit, tailwind=False, bare_value=False):
                 credit_string += __format_credit(story.issue, 'editing',
                                                  tailwind=tailwind,
                                                  label=_('Issue Editing'))
-        if credit_string and tailwind:
+        if credit_string.endswith('<br>'):
             credit_string = credit_string[:-4]
         return credit_string
 
