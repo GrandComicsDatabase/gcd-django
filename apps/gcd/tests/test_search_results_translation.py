@@ -632,8 +632,8 @@ def test_universes_found_are_counted_in_a_language(client, catalogs, db,
             multiverse='Test Multiverse', name='%s %d' % (NAME, number),
             designation='Earth-%d' % number, year_first_published=1965)
 
-    response = client.post('%s?lang=%s' % (reverse('universe_search_hx'),
-                                            language), {'search': NAME})
+    address = '%s?lang=%s' % (reverse('universe_search_hx'), language)
+    response = client.post(address, {'search': NAME})
     assert response.status_code == 200
     text = _text(html.unescape(response.content.decode()))
 
