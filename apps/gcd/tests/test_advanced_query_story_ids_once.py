@@ -273,6 +273,55 @@ def test_the_limit_refuses_one_story_over_it(client, stories, monkeypatch,
         assert response.context['page'].paginator.count == len(stories)
 
 
+@pytest.mark.django_db
+def test_at_the_limit_the_page_reads_the_matching_stories_once(
+        client, stories, monkeypatch):
+    """
+    As many matching stories as the limit give the results page, and
+    the page is read among the ids already read: the story table is
+    read with the title condition once, as below the limit.
+    """
+    monkeypatch.setattr(search_preview, 'ISSUE_RESULT_LIMIT', len(stories))
+
+    with CaptureQueriesContext(connection) as captured:
+        response = client.get(PROCESS, QUERY)
+
+    assert response.status_code == 200
+    assert response.context['page'].paginator.count == len(stories)
+    assert len(_unrestricted_story_reads(captured)) == 1
+
+
+# The orders of the Advanced Query form: none, its preset First By
+# Series Name and Second By Date, and a credit.
+FORM_ORDERS = [
+    {},
+    {'order1': 'series', 'order2': 'date'},
+    {'order1': 'script'},
+]
+FORM_ORDER_IDS = ['no-order', 'series-then-date', 'writer']
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('order', FORM_ORDERS, ids=FORM_ORDER_IDS)
+def test_the_read_of_the_matching_ids_keeps_no_order_of_the_form(
+        client, stories, order):
+    """
+    The read of the matching ids sorts by none of the columns of the
+    order chosen on the form: with the series name or the date the
+    database must find, join and sort every match before it can stop
+    at one id past the limit, so a common word could not get the
+    refusal page after the first 50,001 ids. The page applies the order.
+    """
+    with CaptureQueriesContext(connection) as captured:
+        response = client.get(PROCESS, dict(QUERY, **order))
+
+    assert response.status_code == 200
+    reads = _unrestricted_story_reads(captured)
+    assert len(reads) == 1
+    assert not re.search(r'order by (?!gcd_story\.id asc limit)',
+                         reads[0])
+
+
 @pytest.fixture
 def member(country, language):
     """A signed-in user with a collection, who may download the results."""
