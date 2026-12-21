@@ -547,6 +547,48 @@ def test_saved_filler_passes_the_check(client, editor, cast,
     assert _check(changeset, editor) == []
 
 
+TYPE_NOT_ALLOWED = [
+  'Sequence type not allowed for this issue or series.',
+  'Please correct the field errors.  Scroll down to see the specific '
+  'error message(s) next to each field.']
+
+
+@pytest.mark.django_db
+def test_type_on_a_series_that_is_not_comics(client, editor, cast,
+                                             any_added_issue):
+    """
+    A changed sequence of a series that is not a comics publication keeps
+    a comic story, a type that such a series allows, and gets the message
+    of the type for an illustration, which it does not allow.
+    """
+    series = any_added_issue.series
+    series.is_comics_publication = False
+    series.has_about_comics = False
+    series.save()
+    changeset = _approved(client, editor, any_added_issue, 2, cast)
+    StoryRevision.objects.filter(id=_sequence(changeset, 1).id).update(
+      type=StoryType.objects.get(name='illustration'))
+    _change_title(changeset, 0)
+    _change_title(changeset, 1)
+    assert _check(changeset, editor) == [(1, TYPE_NOT_ALLOWED)]
+
+
+@pytest.mark.django_db
+def test_type_of_a_sequence_on_a_variant(client, editor, cast,
+                                         any_added_variant):
+    """
+    A sequence added to a variant gets the message of the type for a
+    comic story, as a variant takes only a cover, and none as a cover
+    with its credit fields marked empty.
+    """
+    changeset = _add(client, editor, any_added_variant, 1, cast)
+    assert _check(changeset, editor) == [(0, TYPE_NOT_ALLOWED)]
+    StoryRevision.objects.filter(id=_sequence(changeset, 0).id).update(
+      type=StoryType.objects.get(name='cover'), no_script=True,
+      no_pencils=True, no_inks=True, no_letters=True)
+    assert _check(changeset, editor) == []
+
+
 @pytest.mark.django_db
 def test_order_notice_on_the_edit_page(client, editor, cast,
                                        any_added_issue):

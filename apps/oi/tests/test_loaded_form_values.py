@@ -90,6 +90,18 @@ def test_other_ids_are_read_and_checked():
 
 
 @pytest.mark.django_db
+def test_fewer_ids_than_the_loaded_rows():
+    """
+    Ids that are only some of the loaded rows give the rows of those ids
+    only, not all the loaded rows: a value left out stays out.
+    """
+    first, second = _universe('First'), _universe('Second')
+    field = LoadedModelMultipleChoiceField(queryset=Universe.objects.all())
+    field.loaded = [first, second]
+    assert list(field.clean([str(second.id)])) == [second]
+
+
+@pytest.mark.django_db
 def test_filtered_choice_is_checked(cast):
     """
     A field that takes only some rows checks the row of its instance
