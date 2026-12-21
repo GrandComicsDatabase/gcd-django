@@ -1,19 +1,27 @@
 # -*- coding: utf-8 -*-
-"""Tests of the list of the credits to check of a creator."""
+"""Tests of the lists of the credits to check of a creator."""
 
 import re
 
 import pytest
+from django.contrib.auth.models import User
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
-from apps.gcd.models import (CreditType, Issue, Publisher, Series, Story,
-                             StoryCredit, StoryType)
+from apps.gcd.models import (CodeNumberType, CreditType, Feature,
+                             FeatureNameDetail, FeatureType, Issue,
+                             IssueCredit, Publisher, PublisherCodeNumber,
+                             Series, Story, StoryCredit, StoryType)
 from apps.gcd.models.creator import (Creator, CreatorNameDetail,
                                      NAME_TYPES, NameType)
 from apps.gcd.models.story import CREDIT_TYPES
+from apps.oi import states
+from apps.oi.models import CTYPES, Changeset, CreatorRevision
 from apps.stddata.models import Country, Date, Language, Script
 
-LINK = re.compile(r"""href=['"]([^'"]+)['"]>Credits to Check<""")
+LINK = re.compile(r"""href=['"]([^'"]+)['"]>Sequence Credits to Check<""")
+ISSUE_LINK = re.compile(r"""href=['"]([^'"]+)['"]>Issue Credits to Check<""")
 NOTE = 'Non-official name selected without credited-flag'
 
 
@@ -67,10 +75,32 @@ def _credit(world, name, type_name=None, script=None, **fields):
         **fields)
 
 
-def _listed(client, creator):
-    """Follow the link of the creator page; return the listed stories."""
+def _issue_credit(world, detail, **fields):
+    """Return an editing credit under the name detail, on a new issue."""
+    number = Issue.objects.count() + 1
+    issue = Issue.objects.create(
+        number=str(number), series=world['issue'].series, sort_code=number,
+        publication_date='1970')
+    return IssueCredit.objects.create(
+        creator=detail, issue=issue,
+        credit_type=CreditType.objects.get_or_create(
+            id=CREDIT_TYPES['editing'],
+            defaults={'name': 'editing', 'sort_code': 6})[0],
+        **fields)
+
+
+def _links(client, creator):
+    """Return the addresses of the two lists that the creator page links."""
     page = client.get(reverse('show_creator', args=[creator.id]))
-    links = LINK.findall(page.content.decode())
+    assert page.status_code == 200
+    page = page.content.decode()
+    return LINK.findall(page), ISSUE_LINK.findall(page)
+
+
+def _listed(client, creator, link=LINK):
+    """Follow the link of the creator page; return the listed objects."""
+    page = client.get(reverse('show_creator', args=[creator.id]))
+    links = link.findall(page.content.decode())
     assert len(links) == 1
     response = client.get(links[0])
     assert response.status_code == 200
@@ -112,3 +142,201 @@ def test_link_only_for_a_creator_with_other_names(world, client):
     _credit(world, 'S. Writer')
 
     assert _listed(client, world['creator'])
+
+
+def test_lists_the_issues_whose_editing_credit_shows_the_note(world, client):
+    """The editing credits of issues get the same note and their own list."""
+    names = {kind: _credit(world, 'Editor %s' % kind, kind).creator
+             for kind in (None, 'misspelled', 'house', 'studio', 'ghost',
+                          'joint')}
+    other_script = Script.objects.get_or_create(
+        code='Qabx', defaults={'number': 949, 'name': 'Test Script E'})[0]
+    names['script'] = _credit(world, 'Editor Name E',
+                              script=other_script).creator
+    names['official'] = world['official']
+    credits = {kind: _issue_credit(world, name)
+               for kind, name in names.items()}
+    credits['credited'] = _issue_credit(world, names[None], is_credited=True)
+    _issue_credit(world, names[None], deleted=True)
+    removed = _issue_credit(world, names[None])
+    Issue.objects.filter(id=removed.issue_id).update(deleted=True)
+
+    listed = _listed(client, world['creator'], ISSUE_LINK)
+
+    expected = {credits[None].issue, credits['misspelled'].issue}
+    assert listed == expected
+    shown = {credit.issue for credit in credits.values()
+             if NOTE in credit.creator.display_credit(credit, compare=True)}
+    assert shown == expected
+
+
+def test_each_link_only_when_its_list_has_rows(world, client):
+    """No link opens an empty list, and each list has its own link."""
+    creator = world['creator']
+    # other names, but no credit that the lists hold
+    credited = _credit(world, 'Credited Writer', is_credited=True)
+    _credit(world, 'Removed Credit', deleted=True)
+    _issue_credit(world, _credit(world, 'Writer Studio', 'studio').creator)
+    removed = _credit(world, 'Removed Sequence')
+    Story.objects.filter(id=removed.story_id).update(deleted=True)
+    assert _links(client, creator) == ([], [])
+
+    issue_credit = _issue_credit(world, credited.creator)
+    links, issue_links = _links(client, creator)
+    assert links == [] and len(issue_links) == 1
+    assert _listed(client, creator, ISSUE_LINK) == {issue_credit.issue}
+
+    IssueCredit.objects.filter(id=issue_credit.id).update(is_credited=True)
+    credit = _credit(world, 'S. Writer')
+    links, issue_links = _links(client, creator)
+    assert len(links) == 1 and issue_links == []
+    assert _listed(client, creator) == {credit.story}
+
+
+def test_a_corrected_list_is_empty(world, client):
+    """The address of a list stays valid once its credits are corrected."""
+    credit = _credit(world, 'S. Writer')
+    issue_credit = _issue_credit(world, credit.creator)
+    links, issue_links = _links(client, world['creator'])
+    StoryCredit.objects.filter(id=credit.id).update(is_credited=True)
+    IssueCredit.objects.filter(id=issue_credit.id).update(is_credited=True)
+
+    page = client.get(links[0])
+    issue_page = client.get(issue_links[0])
+
+    assert page.status_code == issue_page.status_code == 200
+    assert 'No sequences found.' in page.content.decode()
+    assert 'No issues found.' in issue_page.content.decode()
+
+
+def test_only_the_names_of_the_creator_count(world, client):
+    """A credit under another name of another creator is not listed."""
+    credit = _credit(world, 'S. Writer')
+    issue_credit = _issue_credit(world, credit.creator)
+    other = Creator.objects.create(
+        gcd_official_name='Other Writer', sort_name='Writer, Other',
+        birth_date=Date.objects.create(), death_date=Date.objects.create())
+    CreatorNameDetail.objects.create(
+        name='Other Writer', creator=other, is_official_name=True,
+        in_script=world['script'])
+    _issue_credit(world, _credit(dict(world, creator=other),
+                                 'O. Writer').creator)
+
+    creator = world['creator']
+    assert _listed(client, creator) == {credit.story}
+    assert _listed(client, creator, ISSUE_LINK) == {issue_credit.issue}
+
+
+def test_preview_links_the_lists_of_the_creator(world, client):
+    """
+    The preview of a change of the creator links the same lists as its
+    page; the preview of a new creator links none.
+    """
+    credit = _credit(world, 'S. Writer')
+    _issue_credit(world, credit.creator)
+    links, issue_links = _links(client, world['creator'])
+    user = User.objects.create_superuser('preview-user', password='unused')
+    client.force_login(user)
+    changeset = Changeset.objects.create(
+        state=states.OPEN, indexer=user, change_type=CTYPES['creator'])
+    revision = CreatorRevision.clone(world['creator'], changeset)
+
+    page = client.get(reverse('preview_revision',
+                              args=['creator', revision.id]))
+
+    assert page.status_code == 200
+    page = page.content.decode()
+    assert LINK.findall(page) == links and len(links) == 1
+    assert ISSUE_LINK.findall(page) == issue_links and len(issue_links) == 1
+
+    CreatorRevision.objects.filter(id=revision.id).update(creator=None)
+    page = client.get(reverse('preview_revision',
+                              args=['creator', revision.id]))
+    assert page.status_code == 200
+    page = page.content.decode()
+    assert LINK.findall(page) == ISSUE_LINK.findall(page) == []
+
+
+def _full_row(world, number):
+    """
+    Add a sequence and an issue to the lists, with all that a row shows:
+    a feature, a series and a publisher of its own, and a variant with
+    its base issue and a publisher code number.
+    """
+    credit = _credit(world, 'S. Writer %d' % number)
+    issue = _issue_credit(world, credit.creator).issue
+    language = world['issue'].series.language
+    publisher = Publisher.objects.create(
+        name='Row Publisher %d' % number, year_began=1970,
+        country=Country.objects.create(code='r%d' % number,
+                                       name='Rowland %d' % number))
+    series = Series.objects.create(
+        name='Row Series %d' % number, sort_name='Row Series %d' % number,
+        year_began=1970, country=publisher.country, language=language,
+        publisher=publisher, is_comics_publication=True, has_gallery=False,
+        publication_dates='1970')
+    base = Issue.objects.create(number='1', series=series, sort_code=1,
+                                publication_date='1970')
+    Issue.objects.filter(id=issue.id).update(series=series, sort_code=2,
+                                             variant_of=base)
+    PublisherCodeNumber.objects.create(
+        issue=issue, number='CODE-%d' % number,
+        number_type=CodeNumberType.objects.get_or_create(
+            id=1, defaults={'name': 'Test Code'})[0])
+    feature = Feature.objects.create(
+        name='Row Feature %d' % number, sort_name='Row Feature %d' % number,
+        language=language, feature_type=FeatureType.objects.get_or_create(
+            id=1, defaults={'name': 'Test Feature Type'})[0])
+    Story.objects.filter(id=credit.story_id).update(issue=issue)
+    credit.story.feature_name.add(FeatureNameDetail.objects.create(
+        feature=feature, name=feature.name, sort_name=feature.name,
+        is_official_name=True))
+
+
+def _queries(client, address, rows, with_features):
+    """Return the number of queries of a list that shows rows full rows."""
+    with CaptureQueriesContext(connection) as context:
+        response = client.get(address)
+    assert response.status_code == 200
+    page = response.content.decode()
+    for number in range(1, rows + 1):
+        assert 'Row Series %d</a>' % number in page
+        assert 'Row Publisher %d</a>' % number in page
+        assert '[unnamed variant] (CODE-%d)' % number in page
+        assert ('Row Feature %d</a>' % number in page) == with_features
+    return len(context.captured_queries)
+
+
+@pytest.mark.parametrize('name', ['creator_sequences_to_check',
+                                  'creator_edited_issues_to_check'])
+def test_queries_do_not_grow_with_the_rows(world, client, name):
+    """A list with 6 rows runs the queries of the list with 1 row."""
+    address = reverse(name, args=[world['creator'].id])
+    with_features = name == 'creator_sequences_to_check'
+    _full_row(world, 1)
+    # the first page also fills the caches of the site
+    _queries(client, address, 1, with_features)
+    one_row = _queries(client, address, 1, with_features)
+    for number in range(2, 7):
+        _full_row(world, number)
+
+    assert _queries(client, address, 6, with_features) == one_row
+
+
+def test_queries_of_the_page_do_not_grow_with_the_names(world, client):
+    """The two links cost the same for 1 and for 6 other names."""
+    creator = world['creator']
+    address = reverse('show_creator', args=[creator.id])
+    counts = []
+    # the first page also fills the caches of the site
+    for names in (1, 0, 5):
+        for number in range(names):
+            credit = _credit(world, 'S. Writer %d %d' % (names, number))
+            _issue_credit(world, credit.creator)
+        with CaptureQueriesContext(connection) as context:
+            page = client.get(address).content.decode()
+        assert LINK.search(page) and ISSUE_LINK.search(page)
+        # the sources of each other name are read name by name on beta
+        counts.append(len([query for query in context.captured_queries
+                           if 'credit' in query['sql']]))
+    assert counts[1] == counts[2]
