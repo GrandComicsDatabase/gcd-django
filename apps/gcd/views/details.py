@@ -2186,9 +2186,7 @@ def show_printer(request, printer, preview=False):
 def printer_issues(request, printer_id):
     printer = get_gcd_object(Printer, printer_id)
 
-    issues = Issue.objects.filter(indicia_printer__parent=printer,
-                                  deleted=False).distinct()\
-                          .select_related('series__publisher')
+    issues = printer.active_issues().select_related('series__publisher')
     filter, issues = filter_issues(request, issues)
 
     context = {

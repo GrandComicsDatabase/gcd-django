@@ -416,6 +416,9 @@ class Printer(BasePublisher):
         """
         Return the issues that name an indicia printer of this printer,
         each once.
+
+        The one query of these issues: the delete check, the list
+        /printer/N/issues/ and show_issue_count() use it.
         """
         from .issue import Issue
         return Issue.objects.filter(indicia_printer__parent=self,
@@ -449,9 +452,8 @@ class Printer(BasePublisher):
             self.issue_count = F('issue_count') + deltas['issues']
 
     def show_issue_count(self):
-        from .issue import Issue
-        return Issue.objects.filter(indicia_printer__parent=self,
-                                    deleted=False).count()
+        """Count the issues of active_issues(), each once."""
+        return self.active_issues().count()
 
     def get_absolute_url(self):
         return urlresolvers.reverse('show_printer',
