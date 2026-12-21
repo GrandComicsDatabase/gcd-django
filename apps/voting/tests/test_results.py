@@ -293,6 +293,20 @@ def test_vote_with_max_votes_and_only_abstentions_has_no_valid_result(
 
 
 @pytest.mark.django_db
+def test_vote_with_max_votes_and_no_vote_has_no_valid_result():
+    """
+    An agenda without a quorum counts a ballot on which nobody voted: no
+    option may win, so it has no valid result either.
+    """
+    topic = _ballot('Choose One', max_votes=1, max_winners=1)
+
+    _calculate_results([topic])
+
+    assert _result(topic) == (True, [])
+    assert topic.result_calculated
+
+
+@pytest.mark.django_db
 def test_renamed_motion_with_only_abstentions_has_no_valid_result():
     """
     A motion without its For option is counted like "Choose One", also

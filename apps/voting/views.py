@@ -124,6 +124,7 @@ def _calculate_results(unresolved):
 
     An option named Abstain never wins (issue #175): its votes count
     towards the quorum, but it does not compete for a winning place.
+    A vote that leaves no option to win has no valid result.
     """
 
     for topic in unresolved:
@@ -243,6 +244,11 @@ def _calculate_results(unresolved):
                 topic.save()
 
         elif topic.vote_type.max_votes <= topic.vote_type.max_winners:
+            if not num_options:
+                # Every voter chose Abstain, or nobody voted: no option may
+                # win, so there is no valid result, as in a ranked vote.
+                topic.invalid = True
+
             # Flag ties that affect the validity of the results,
             # and set any tied options after the valid winning range
             # to a "winning" result as well, indicating that they are all
