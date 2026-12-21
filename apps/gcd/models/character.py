@@ -3,6 +3,7 @@ from django.db import models
 from django.db.models import F
 from django.utils.safestring import mark_safe
 from django.utils.html import conditional_escape as esc
+from django.utils.translation import gettext, gettext_lazy as _
 
 from taggit.managers import TaggableManager
 
@@ -702,7 +703,7 @@ class GroupMembership(GcdLink):
         elif self.year_left_uncertain:
             years += '?'
         else:
-            years += 'present'
+            years += gettext('present')
         return years
 
     def get_absolute_url(self):
@@ -711,11 +712,13 @@ class GroupMembership(GcdLink):
                 kwargs={'group_membership_id': self.id})
 
     def object_page_name(self):
-        return mark_safe('<a href="%s">%s</a> in <a href="%s">%s</a>' % (
-          self.character.get_absolute_url(),
-          self.character.official_name().name,
-          self.group.get_absolute_url(),
-          self.group.official_name().name))
+        link = '<a href="%s">%s</a>'
+        character = link % (self.character.get_absolute_url(),
+                            self.character.official_name().name)
+        group = link % (self.group.get_absolute_url(),
+                        self.group.official_name().name)
+        return mark_safe(gettext('%(character)s in %(group)s') % {
+          'character': character, 'group': group})
 
     def __str__(self):
         return '%s is %s member of %s' % (str(self.character),
@@ -724,16 +727,16 @@ class GroupMembership(GcdLink):
 
 
 class CharacterTable(tables.Table):
-    name = tables.Column(verbose_name='Character')
-    year_first_published = tables.Column(verbose_name='First Published')
+    name = tables.Column(verbose_name=_('Character'))
+    year_first_published = tables.Column(verbose_name=_('First Published'))
 
     def __init__(self, *args, **kwargs):
         self.group = kwargs.pop('group', None)
         if self.group:
-            self.base_columns['name'].verbose_name = 'Group'
+            self.base_columns['name'].verbose_name = _('Group')
             self.group = False
         else:
-            self.base_columns['name'].verbose_name = 'Character'
+            self.base_columns['name'].verbose_name = _('Character')
         super(CharacterTable, self).__init__(*args, **kwargs)
 
     def order_year_first_published(self, query_set, is_descending):
@@ -773,7 +776,7 @@ class DailyChangesCharacterTable(CharacterTable, DailyChangesTable):
 
 
 class CharacterSearchTable(CharacterTable):
-    issue_count = tables.Column(verbose_name='Issues',
+    issue_count = tables.Column(verbose_name=_('Issues'),
                                 initial_sort_descending=True,
                                 attrs={'td': {'class':
                                               TW_COLUMN_ALIGN_RIGHT +
@@ -825,8 +828,9 @@ class CharacterSearchTable(CharacterTable):
 
 
 class CreatorCharacterTable(CharacterSearchTable):
-    first_credit = tables.Column(verbose_name='First Credit')
-    role = tables.Column(accessor='script', orderable=False)
+    first_credit = tables.Column(verbose_name=_('First Credit'))
+    role = tables.Column(accessor='script', orderable=False,
+                         verbose_name=_('Role'))
 
     class Meta:
         model = Character
@@ -873,7 +877,7 @@ class CreatorCharacterTable(CharacterSearchTable):
 
 
 class UniverseCharacterTable(CharacterSearchTable):
-    first_appearance = tables.Column(verbose_name='First Appearance')
+    first_appearance = tables.Column(verbose_name=_('First Appearance'))
 
     class Meta:
         model = Character
@@ -904,7 +908,7 @@ class UniverseCharacterTable(CharacterSearchTable):
 
 
 class UniverseGroupTable(CharacterSearchTable):
-    first_appearance = tables.Column(verbose_name='First Appearance')
+    first_appearance = tables.Column(verbose_name=_('First Appearance'))
 
     class Meta:
         model = Group

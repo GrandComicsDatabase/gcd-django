@@ -1,7 +1,9 @@
 {% extends "gcd/tw_object_base.html" %}
+{% load i18n %}
 
 {% block title %}
-  GCD :: Group Relation :: {{ group_relation.from_group }} - {{ group_relation.to_group }}
+  GCD :: {% trans "Group Relation" %} ::
+  {{ group_relation.from_group }} - {{ group_relation.to_group }}
 {% endblock %}
 
 {% block header %}
@@ -17,16 +19,16 @@
       <div class="flex">
         <div>
           <ul>
-            <li><span class="font-bold">Group:</span>
+            <li><span class="font-bold">{% trans "Group:" %}</span>
               <a href="{{ group_relation.from_group.get_absolute_url }}">{{ group_relation.from_group }}</a>
             </li>
-            <li><span class="font-bold">Relation:</span>
+            <li><span class="font-bold">{% trans "Relation:" %}</span>
               {{ group_relation.relation_type }}</li>
-            <li><span class="font-bold">Group:</span>
+            <li><span class="font-bold">{% trans "Group:" %}</span>
               <a href="{{ group_relation.to_group.get_absolute_url }}">{{ group_relation.to_group }}</a>
             </li>
   {% if group_relation.notes %}
-            <li><span class="font-bold">Notes:</span>
+            <li><span class="font-bold">{% trans "Notes:" %}</span>
             {{ group_relation.notes|urlizetrunc:75|linebreaksbr }}</li>
   {% endif %}
           </ul>
