@@ -11,6 +11,7 @@ from django.db import IntegrityError, connection, connections, transaction
 from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 from rest_framework.authtoken.models import Token
+from taggit.models import TaggedItem
 
 from apps.gcd.models import Issue, Publisher, Series, StoryType
 from apps.indexer import admin as indexer_admin
@@ -488,6 +489,67 @@ def test_history_is_not_loaded(admin_client, indexer):
                 if 'oi_changeset' in sql and 'EXISTS' not in sql]
 
 
+@pytest.mark.parametrize('selected', [False, True])
+def test_items_go_with_the_account(admin_client, issue, selected):
+    """
+    #1297: the items of the collections of an account are deleted with it,
+    with their keywords, and the page that asks to confirm counts them. An
+    item that is also in a collection of another member stays there.
+    """
+    user, other = _member('a_member', issue), _member('another_member', issue)
+    item = user.collector.default_have_collection.items.get()
+    item.collections.add(user.collector.default_want_collection)
+    item.keywords.add('Item Keyword')
+    others = other.collector.default_have_collection.items
+    shared = CollectionItem.objects.create(issue=issue)
+    shared.collections.add(user.collector.default_have_collection,
+                           other.collector.default_have_collection)
+    kept = set(others.values_list('pk', flat=True))
+
+    def send(**data):
+        """Send the delete page, or "Delete selected users"."""
+        if selected:
+            return _select_users(admin_client, [user], **data)
+        return (admin_client.post if data else admin_client.get)(
+          USER_DELETE_URL % user.pk, data)
+
+    page = send().content.decode()
+    assert '<li>Collection items: 1</li>' in page
+    assert send(post='yes').status_code == 302
+
+    assert not User.objects.filter(pk=user.pk).exists()
+    assert set(CollectionItem.objects.values_list('pk', flat=True)) == kept
+    assert not TaggedItem.objects.filter(tag__name='Item Keyword').exists()
+
+
+def test_queries_of_the_delete_do_not_grow_with_the_rows(admin_client, issue):
+    """
+    #1297: the page that asks to confirm, and the delete, run as many
+    queries for an account with many My Comics rows as with few.
+    """
+    queries = []
+    for name, count in (('a_member', 2), ('b_member', 40)):
+        user = _member(name, issue)
+        have = user.collector.default_have_collection
+        have.keywords.add(*('Keyword %d' % i for i in range(count)))
+        for _ in range(count):
+            item = CollectionItem.objects.create(issue=issue)
+            item.collections.add(have)
+            item.keywords.add('Item Keyword')
+            Location.objects.create(user=user.collector, name='Shelf')
+        with CaptureQueriesContext(connection) as page:
+            response = admin_client.get(USER_DELETE_URL % user.pk)
+        for i in range(count):
+            assert 'tagged with Keyword %d<' % i in re.sub(
+              r'\s*<', '<', response.content.decode())
+        with CaptureQueriesContext(connection) as delete:
+            _select_users(admin_client, [user], post='yes')
+        assert not User.objects.filter(pk=user.pk).exists()
+        queries.append((len(page), len(delete)))
+
+    assert queries[0] == queries[1]
+
+
 def _apart(call, *args):
     """
     Return what call returns, in a thread: with a connection of its own.
@@ -527,9 +589,9 @@ def test_change_saved_during_the_delete_is_not_deleted(admin_client,
                                                        admin_user, indexer):
     """
     #1297: a change that another person saves while "Delete selected users"
-    runs is never deleted with its user, whichever selected user it is for.
-    The cases share one test, since a transactional test empties the
-    database when it ends.
+    runs is never deleted with its user, whichever selected user it is for,
+    and an imp grant, which points to the indexer, neither. The cases share
+    one test, since a transactional test empties the database when it ends.
     """
     users = [indexer.user, User.objects.create_user('b_indexer')]
     Indexer.objects.create(user=users[1], country=indexer.country)
@@ -548,6 +610,17 @@ def test_change_saved_during_the_delete_is_not_deleted(admin_client,
                 in response.content.decode()
             assert User.objects.filter(pk__in=pks).count() == 2
             user.changesets.get().delete()
+
+            with _not_yet_committed(pool, lambda: user.indexer.imp_grant_set
+                                    .create(imps=1, grant_type='test')):
+                delete = pool.submit(_apart, lambda: _select_users(
+                  admin_client, users, post='yes'))
+                wait_for_lock_waits('indexer_indexer')
+            response = delete.result(60)
+            assert response.status_code == 200
+            assert '<li>%s: imp grants (indexer)</li>' % user.username \
+                in response.content.decode()
+            user.indexer.imp_grant_set.get().delete()
 
         # The delete looked for changes first: it is stopped before it
         # deletes, at its log entry, which needs the row of the admin. The
