@@ -51,7 +51,11 @@ one query, and two more issues add no query. The issue lists of a
 creator, or of one of its names, on a feature of type 1 ask the story
 types of the sequences with the credit, so a credit in an ad does not
 count; the list of a creator on a letter column shows its letters pages
-with that story type chosen.
+with that story type chosen. The issue lists of a creator, or of one of
+its names, on a letter column, an ad or an in-house column show the
+issues with such a credit and a sequence of the story types anywhere in
+the issue; no query of their issues joins the sequences, and two more
+issues add no query.
 """
 import re
 
@@ -2111,3 +2115,106 @@ def test_creator_feature_list_of_letters_with_the_letters_page_type(
         column['issues'][label].id
         for label in ['first_name', 'second_name', 'only_type']}
     assert ' of 3 issues' in content
+
+
+@pytest.mark.parametrize('feature_type, story_type', OTHER_FEATURE_TYPES)
+@pytest.mark.parametrize('url_name', CREATOR_FEATURE_LISTS)
+def test_creator_feature_list_of_other_feature_types_shows_its_issues(
+        client, credited, url_name, feature_type, story_type):
+    """
+    The issue list of a creator on a letter column, an ad or an in-house
+    column shows each issue where a sequence of the feature that is not
+    deleted has an active credit, of a credit type under 6, of any name
+    of the creator, as the Creator List of the feature counts them, when
+    the issue has a sequence of the chosen story types, by default the
+    core types; that sequence needs no credit of the creator. With the
+    story type of the feature chosen, an issue with only the sequence of
+    the feature is listed too.
+    """
+    column = _credited_column(credited, feature_type, story_type)
+    issues = column['issues']
+
+    content, _ = _creator_feature_page(client, column, url_name)
+
+    assert set(_shown_ids(content)) == {issues['first_name'].id,
+                                        issues['second_name'].id}
+    assert ' of 2 issues' in content
+
+    content, _ = _creator_feature_page(
+        client, column, url_name, {'story_type': STORY_TYPES[story_type]})
+
+    assert set(_shown_ids(content)) == {issues['first_name'].id,
+                                        issues['second_name'].id,
+                                        issues['only_type'].id}
+    assert ' of 3 issues' in content
+
+
+@pytest.mark.parametrize('feature_type, story_type', OTHER_FEATURE_TYPES)
+@pytest.mark.parametrize('url_name', CREATOR_NAME_FEATURE_LISTS)
+def test_creator_name_feature_list_of_other_feature_types_shows_its_issues(
+        client, credited, url_name, feature_type, story_type):
+    """
+    The issue list of a name of a creator on a letter column, an ad or
+    an in-house column shows each issue where a sequence of the feature
+    that is not deleted has an active credit, of a credit type under 6,
+    of this name, as the Creator Name List of the feature counts them,
+    when the issue has a sequence of a core type; that sequence needs no
+    credit of the name. An issue with only a credit of the other name is
+    on the list of that name.
+    """
+    column = _credited_column(credited, feature_type, story_type)
+
+    for name, label in [('official', 'first_name'),
+                        ('second', 'second_name')]:
+        content, _ = _creator_name_feature_page(client, column, url_name,
+                                                name)
+
+        assert _shown_ids(content) == [column['issues'][label].id]
+        assert ' of 1 issue' in content
+
+
+@pytest.mark.parametrize('feature_type, story_type', OTHER_FEATURE_TYPES)
+@pytest.mark.parametrize(
+    'url_name', CREATOR_FEATURE_LISTS + CREATOR_NAME_FEATURE_LISTS)
+def test_creator_lists_of_other_feature_types_read_the_sequences_once(
+        client, credited, url_name, feature_type, story_type):
+    """
+    The issue lists of a creator, or of a name of a creator, on a letter
+    column, an ad or an in-house column read the sequences in one query;
+    no query of the issues joins the sequences or de-duplicates the rows
+    of the issues, and two more issues add no query.
+    """
+    column = _credited_column(credited, feature_type, story_type)
+
+    def page():
+        """Return the shown issue ids and the queries of the list."""
+        if url_name in CREATOR_FEATURE_LISTS:
+            content, sqls = _creator_feature_page(client, column, url_name)
+        else:
+            content, sqls = _creator_name_feature_page(
+                client, column, url_name, 'second')
+        return set(_shown_ids(content)), sqls
+
+    labels = ['second_name']
+    if url_name in CREATOR_FEATURE_LISTS:
+        labels.append('first_name')
+    expected = {column['issues'][label].id for label in labels}
+    shown, sqls = page()
+
+    assert shown == expected
+    sequences = [sql for sql in sqls if '`gcd_story`' in sql]
+    assert len(sequences) == 1, sequences
+    for sql in sqls:
+        if 'FROM `gcd_issue`' in sql:
+            assert '`gcd_story`' not in sql, sql
+            assert not sql.startswith('SELECT DISTINCT'), sql
+
+    for number in [191, 192]:
+        expected.add(_credited_issue(
+            column, 'more_%d' % number, number,
+            [('comic story', '', None, ''),
+             (story_type, 'f', ('second', 1, False), '')]).id)
+    more_shown, more_sqls = page()
+
+    assert more_shown == expected
+    assert len(more_sqls) == len(sqls)
