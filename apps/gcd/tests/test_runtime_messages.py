@@ -19,6 +19,7 @@ from django.utils import translation
 
 from apps.gcd.templatetags.credits import show_credit
 from apps.stats.models import CountStats
+from apps.stddata.models import Language
 
 ROOT = Path(__file__).resolve().parents[3]
 
@@ -146,6 +147,26 @@ def test_front_page_statistics_in_english_by_count(client, settings):
     assert response.status_code == 200
     assert '1 cover<br>' in response.content.decode()
     assert '2 issues<br>' in response.content.decode()
+
+
+@pytest.mark.django_db
+def test_international_statistics_in_english_by_count(client, settings):
+    """The statistics by language page shows the singular for 1.
+
+    The page lists the statistics rows of each language, in the order of
+    the "issue indexes" row (the default choice of the page).
+    """
+    settings.USE_TEMPLATESADMIN = False
+    language = Language.objects.create(code='zz', name='Test Language')
+    CountStats.objects.create(name='issue indexes', count=1,
+                              language=language)
+    CountStats.objects.create(name='covers', count=2, language=language)
+
+    response = client.get('/international_stats_language/')
+
+    assert response.status_code == 200
+    assert '1 issue index<br>' in response.content.decode()
+    assert '2 covers<br>' in response.content.decode()
 
 
 @pytest.mark.django_db
