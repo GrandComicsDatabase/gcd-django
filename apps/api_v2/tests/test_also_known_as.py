@@ -55,8 +55,7 @@ def _rows(api_client, **query):
 
 
 def test_variant_filter_leaves_out_the_record(api_client, records):
-    """``variant_of=true`` lists the variants only; the record is one of
-    the other issues."""
+    """``variant_of=true`` lists the variants only, not the record."""
     issue, variant, record = records
 
     assert set(_rows(api_client, variant_of='true')) == {variant.id}
@@ -67,8 +66,7 @@ def test_variant_filter_leaves_out_the_record(api_client, records):
 
 
 def test_record_has_the_cover_of_its_issue(api_client, records):
-    """The cover of a record is the one of the indexed issue; a variant
-    with a different cover of its own still has none."""
+    """A record has the cover of its issue; a variant without one, none."""
     issue, variant, record = records
     cover = Cover.objects.create(issue=issue)
 
