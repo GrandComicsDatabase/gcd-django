@@ -106,9 +106,9 @@ def show_credit(story, credit, tailwind=False, bare_value=False):
                     if tailwind:
                         credit_string += '<br>'
                     if credit_string == ' ':
-                        credit_string = __format_credit(story.issue, c,
-                                                        tailwind=tailwind)\
-                                        .replace('Editing', 'Issue Editing')
+                        credit_string = __format_credit(
+                          story.issue, c, tailwind=tailwind,
+                          label=_('Issue Editing') if c == 'editing' else '')
             elif story_credit:
                 result = find_credit_search(story_credit, target, collator)
                 if result != -1:
@@ -121,8 +121,8 @@ def show_credit(story, credit, tailwind=False, bare_value=False):
                                         collator)
             if result != -1:
                 credit_string += __format_credit(story.issue, 'editing',
-                                                 tailwind=tailwind)\
-                                 .replace('Editing', 'Issue Editing')
+                                                 tailwind=tailwind,
+                                                 label=_('Issue Editing'))
         if credit_string and tailwind:
             credit_string = credit_string[:-4]
         return credit_string
@@ -133,14 +133,14 @@ def show_credit(story, credit, tailwind=False, bare_value=False):
         target = credit[15:]
         formatted_credit = ""
         formatted_credit = __format_credit(story, 'editing',
-                                           tailwind=tailwind).replace(
-                                             'Editing', 'Story Editing')
+                                           tailwind=tailwind,
+                                           label=_('Story Editing'))
         if formatted_credit and tailwind:
             formatted_credit += '<br>'
         formatted_credit += __format_credit(story.issue,
                                             'editing',
-                                            tailwind=tailwind).replace(
-                                              'Editing', 'Issue Editing')
+                                            tailwind=tailwind,
+                                            label=_('Issue Editing'))
         if formatted_credit.endswith('<br>'):
             formatted_credit = formatted_credit[:-4]
         return formatted_credit
@@ -299,15 +299,15 @@ def __label(story, field):
         # of the database on the front page.
         return pgettext('credit', 'Editing')
     elif field == 'feature_logo':
-        return 'Feature Logo'
+        return _('Feature Logo')
     elif field == 'first_line':
         return _('First Line of Dialogue or Text')
     elif field == 'story_arc':
-        return 'Story Arc'
+        return _('Story Arc')
     elif field == 'doi':
         return 'DOI'
     elif field == 'show_awards':
-        return 'Awards'
+        return _('Awards')
     if (field in ['reprint_notes', 'reprint_original_notes']):
         return _('Reprinted')
     else:
@@ -315,10 +315,16 @@ def __label(story, field):
 
 
 def __format_credit(story, credit, computed_value='', tailwind=False,
-                    bare_value=False):
+                    bare_value=False, label=''):
+    """
+    The label and the value of a credit as HTML, or '' without a value.
+
+    label takes the place of the usual label of the credit, for a page
+    that shows the same credit of a story and of its issue.
+    """
     if bare_value and tailwind:
         raise ValueError('Cannot have both bare_value and tailwind')
-    label = __label(story, credit)
+    label = label or __label(story, credit)
     if credit in ['script', 'pencils', 'inks', 'colors', 'letters', 'editing']:
         credit_value = __credit_value(story, credit, url=True)
     elif credit in ['characters', 'feature']:

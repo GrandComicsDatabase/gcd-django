@@ -393,10 +393,17 @@ def test_international_pages_translate_the_orders(
     assert set(entries) <= marked
     compile_catalog('it', entries, settings, tmp_path)
     url = '/international_stats_%s/' % by
-    option = re.compile(r'<option value="([^"]*)"[^>]*>([^<]*)</option>')
 
-    english = option.findall(client.get(url).content.decode())
-    shown = option.findall(client.get(url + '?lang=it').content.decode())
+    def choices(address):
+        """The values and texts of the select of the order."""
+        page = client.get(address).content.decode()
+        select = re.search(r'<select name="object_choice".*?</select>', page,
+                           re.DOTALL).group()
+        return re.findall(r'<option value="([^"]*)"[^>]*>([^<]*)</option>',
+                          select)
+
+    english = choices(url)
+    shown = choices(url + '?lang=it')
 
     assert [text for value, text in english] == orders
     assert shown == [(value, 'per ' + text) for value, text in english]
