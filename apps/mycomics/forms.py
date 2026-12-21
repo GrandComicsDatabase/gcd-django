@@ -1,5 +1,8 @@
 from django.forms import ModelForm, Form, ChoiceField, Select, RadioSelect, \
-                         ValidationError
+                         ValidationError, ModelChoiceField
+from django.db.models import Q
+
+from apps.gcd.models import Issue
 from apps.mycomics.models import Collector, Collection, CollectionItem, \
                                  Location, PurchaseLocation, ConditionGrade, \
                                  ReadingOrder, ReadingOrderItem
@@ -75,17 +78,53 @@ class PurchaseLocationForm(ModelForm):
         exclude = ('user',)
 
 
+class IssueVariantField(ModelChoiceField):
+    """The issue of an item, chosen among its base issue and variants."""
+
+    def label_from_instance(self, obj):
+        """
+        Return what tells the issue apart from the others of the list: its
+        number and variant name, as its own page writes them after the
+        series; the series name for an issue that shows neither. A variant
+        kept in another series than its base issue also starts with its
+        series, so variants with the same number and variant name in two
+        series stay apart.
+        """
+        descriptor = obj.issue_page_descriptor
+        if not descriptor:
+            return obj.series.name
+        if obj.variant_of_id and obj.variant_of.series_id != obj.series_id:
+            return '%s %s' % (obj.series.name, descriptor)
+        return descriptor
+
+
 class CollectionItemForm(ModelForm):
     class Meta:
         model = CollectionItem
-        exclude = ('collections', 'issue', 'acquisition_date', 'sell_date')
-        widgets = {'own': Select(choices=((None, "---"),
+        exclude = ('collections', 'acquisition_date', 'sell_date')
+        field_classes = {'issue': IssueVariantField}
+        widgets = {'issue': Select(attrs={'class': 'w-full'}),
+                   'own': Select(choices=((None, "---"),
                                           (True, "I own this comic."),
                                           (False, "I want this comic."))), }
 
     def __init__(self, user, *args, **kwargs):
         super(CollectionItemForm, self).__init__(*args, **kwargs)
         instance = kwargs['instance']
+        # The item can be moved to the base issue or one of its variants.
+        # Each of the three conditions is an index lookup; the issues come
+        # with what their labels read, so the queries do not grow with them.
+        issue = instance.issue
+        base_id = issue.variant_of_id or issue.id
+        issues = Issue.objects.filter(
+          Q(id=issue.id) | Q(id=base_id, deleted=False) |
+          Q(variant_of_id=base_id, deleted=False))
+        if issues.count() > 1:
+            self.fields['issue'].queryset = issues.select_related(
+              'series', 'variant_of')
+            self.fields['issue'].empty_label = None
+        else:
+            self.fields.pop('issue')
         # This generates a query for each check. If problematic these can be
         # avoided by going to python for the checks on an evaluated collections
         collections = instance.collections.all()
