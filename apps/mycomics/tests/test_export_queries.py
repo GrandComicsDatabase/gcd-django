@@ -253,6 +253,44 @@ def test_empty_grade_and_locations_stay_empty(client, collection):
         ('', '', '')
 
 
+@pytest.mark.parametrize('field, column, name', [
+    ('location_used', 'location', 'Shelf A'),
+    ('purchase_location_used', 'purchase location', 'Comic Shop')])
+def test_one_of_the_two_locations_is_written_by_name(client, collection,
+                                                     field, column, name):
+    """A collection that uses only one of the two locations writes the
+    name of this one, and no column of the other."""
+    owner = collection.collector
+    item = CollectionItem.objects.create(
+        issue=Issue.objects.filter(variant_of__isnull=True).first(),
+        location=Location.objects.create(user=owner, name='Shelf A'),
+        purchase_location=PurchaseLocation.objects.create(
+            user=owner, name='Comic Shop'))
+    item.collections.add(collection)
+    Collection.objects.filter(id=collection.id).update(
+        location_used=False, purchase_location_used=False)
+    Collection.objects.filter(id=collection.id).update(**{field: True})
+    rows, _ = _export(client, collection)
+    row = dict(zip(rows[0], rows[1]))
+    assert {key: row[key] for key in ('location', 'purchase location')
+            if key in row} == {column: name}
+
+
+def test_item_of_an_issue_deleted_from_the_gcd_is_written(client,
+                                                          collection):
+    """The collection page keeps an item whose issue was deleted from the
+    GCD ('This issue was deleted from the GCD.'), and so does the file:
+    its row has the same values as before the deletion."""
+    _add_items(collection, 1, 2)
+    before, _ = _export(client, collection)
+    Issue.objects.filter(number='1', title='Some Title 1').update(
+        deleted=True)
+    assert collection.items.filter(issue__deleted=True).count() == 1
+    rows, _ = _export(client, collection)
+    assert len(rows) == 3
+    assert rows == before
+
+
 def test_tags_are_plain_names(client, collection):
     """The tags cell is the names of the tags joined by ', ', sorted by
     name, as the tags were written when they were added to the export
@@ -463,6 +501,20 @@ def test_issue_column_of_variants_volumes_and_dual_numbers(client,
     assert count == plain_count, (plain_count, count)
 
 
+# The columns of the file of each optional field of a collection; the
+# currency of a price has a column with no name.
+OPTIONAL_COLUMNS = {
+    'condition_used': ['grade'], 'own_used': ['ownership'],
+    'acquisition_date_used': ['acquisition date'],
+    'sell_date_used': ['sell date'], 'location_used': ['location'],
+    'purchase_location_used': ['purchase location'],
+    'was_read_used': ['was read'], 'for_sale_used': ['for sale'],
+    'signed_used': ['signed'], 'price_paid_used': ['price paid', ''],
+    'market_value_used': ['market value', ''],
+    'sell_price_used': ['sell price', ''],
+    'digital_used': ['is digital'], 'rating_used': ['rating']}
+
+
 def test_every_optional_field_of_the_collection_has_a_column(client,
                                                              collection):
     """The file has a column for each optional field that the owner turns
@@ -470,20 +522,18 @@ def test_every_optional_field_of_the_collection_has_a_column(client,
     versions', 'rate comics'), as the item page has a line for it
     (templates/mycomics/collection_item.html). A new optional field of
     the model fails here until the export writes it."""
-    fields = [field.name for field in Collection._meta.get_fields()
-              if field.name.endswith('_used')]
-    assert {'digital_used', 'rating_used', 'signed_used'} <= set(fields)
+    fields = {field.name for field in Collection._meta.get_fields()
+              if field.name.endswith('_used')}
+    assert set(OPTIONAL_COLUMNS) == fields
     _add_items(collection, 1, 1)
-    Collection.objects.filter(id=collection.id).update(
-        **{name: True for name in fields})
     full = _export(client, collection)[0][0]
-    missing = []
-    for name in fields:
+    for name, columns in OPTIONAL_COLUMNS.items():
         Collection.objects.filter(id=collection.id).update(**{name: False})
-        if len(_export(client, collection)[0][0]) == len(full):
-            missing.append(name)
+        header = _export(client, collection)[0][0]
         Collection.objects.filter(id=collection.id).update(**{name: True})
-    assert missing == []
+        start = full.index(columns[0])
+        assert full[start:start + len(columns)] == columns
+        assert header == full[:start] + full[start + len(columns):], name
 
 
 @pytest.mark.parametrize('rating, digital, written', [
