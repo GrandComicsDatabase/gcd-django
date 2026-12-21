@@ -352,11 +352,19 @@ def test_upload_trims_straightens_and_turns(
         _assert_colors(_corner_colors(thumbnail), colors)
 
 
+# A phone camera: 26 mm on a 35 mm film, of diagonal 43.27 mm.
+PHONE = 26 / 43.27 * np.hypot(1200, 1500)
+
+
 @pytest.mark.django_db
-@pytest.mark.parametrize('angles', [(25, 0), (0, 25), (20, -15)])
+@pytest.mark.parametrize('angles, focal', [
+  ((20, -15), 2000), ((25, 10), 2000), ((10, 25), 2000),
+  ((25, 0), PHONE), ((0, 25), PHONE)])
 def test_upload_slanted_photo_gets_proportion_of_cover(
-        client, any_indexer, any_added_issue, media_root, angles):
-    """A photo taken at a slant of a cover of 2 to 3 becomes 2 to 3."""
+        client, any_indexer, any_added_issue, media_root, angles, focal):
+    """A photo taken at a slant of a cover of 2 to 3 becomes 2 to 3.
+    Turned about one axis only, the cover keeps two sides parallel and its
+    four corners tell no focal length: there the camera is a phone."""
     down, across = np.radians(angles)
     turn = np.array([[np.cos(across), 0, np.sin(across)],
                      [0, 1, 0],
@@ -366,8 +374,8 @@ def test_upload_slanted_photo_gets_proportion_of_cover(
                      [0, np.sin(down), np.cos(down)]])
     cover = np.array([(-1, -1.5, 0), (1, -1.5, 0), (1, 1.5, 0),
                       (-1, 1.5, 0)]) @ turn.T + (0, 0, 6)
-    # A camera with a focal length of 2000 pixels, in the middle.
-    points = (2000 * cover[:, :2] / cover[:, 2:] + (600, 750)).round()
+    # The camera looks at the middle of the photo.
+    points = (focal * cover[:, :2] / cover[:, 2:] + (600, 750)).round()
     client.force_login(any_indexer)
 
     response = _upload(client, _new_cover_url(any_added_issue),
@@ -417,8 +425,9 @@ def test_upload_trims_every_kind_of_picture(
     """Pictures with transparency, a palette, four inks or grey only come
     out as a JPEG with the colors of the picture."""
     scan = _draw_scan()
+    # A palette of the colors of the scan, not the web one in dots.
     scan = scan.convert('L').convert(mode) if mode == 'I;16' else (
-      scan.convert(mode))
+      scan.convert(mode, palette=pyImage.Palette.ADAPTIVE))
     client.force_login(any_indexer)
 
     response = _upload(client, _new_cover_url(any_added_issue),
