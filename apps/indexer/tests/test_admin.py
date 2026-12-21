@@ -1,10 +1,13 @@
 import re
+import threading
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 from operator import attrgetter
 
 import pytest
 from django.contrib.admin.models import CHANGE, LogEntry
 from django.contrib.auth.models import Group, Permission, User
-from django.db import connection
+from django.db import IntegrityError, connection, connections, transaction
 from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 from rest_framework.authtoken.models import Token
@@ -19,6 +22,7 @@ from apps.mycomics.models import (
 from apps.oi import states
 from apps.oi.models import (
     CTYPES, Changeset, ChangesetComment, OngoingReservation)
+from apps.oi.tests.lock_waits import wait_for_lock_waits
 from apps.stats.models import Download
 from apps.stddata.models import Country, Language
 from apps.voting.models import (
@@ -358,21 +362,21 @@ def test_user_with_my_comics_is_deleted(admin_client, issue):
 @pytest.mark.parametrize('rows, reason', [
   ('changesets', 'changesets (indexer)'),
   ('approved_changeset', 'changesets (approver)'),
-  ('changesets_assisting', 'changeset-user relationships (user)'),
-  ('changesets_source', 'changeset-user relationships (user)'),
+  ('changesets_assisting', 'changesets (along with)'),
+  ('changesets_source', 'changesets (on behalf of)'),
   ('changesetcomment_set', 'changeset comments (commenter)'),
   ('ongoing_reservations', 'ongoing reservations (indexer)'),
-  ('ongoing_assisting', 'ongoingreservation-user relationships (user)'),
-  ('ongoing_source', 'ongoingreservation-user relationships (user)'),
+  ('ongoing_assisting', 'ongoing reservations (along with)'),
+  ('ongoing_source', 'ongoing reservations (on behalf of)'),
   ('agenda_items', 'agenda items (owner)'),
   ('topics', 'topics (author)'),
   ('seconded_topics', 'topics (second)'),
   ('receipts', 'receipts (voter)'),
   ('votes', 'votes (voter)'),
   ('voting_expectations', 'expected voters (voter)'),
-  ('subscribed_agendas', 'agenda-user relationships (user)'),
-  ('subscribed_items', 'agendaitem-user relationships (user)'),
-  ('subscribed_topics', 'topic-user relationships (user)'),
+  ('subscribed_agendas', 'agendas (subscribers)'),
+  ('subscribed_items', 'agenda items (subscribers)'),
+  ('subscribed_topics', 'topics (subscribers)'),
   ('mentees', 'indexers (mentor)'),
   ('indexer.imp_grant_set', 'imp grants (indexer)'),
   ('indexer.index_credit_set', 'index credits (indexer)'),
@@ -484,22 +488,82 @@ def test_history_is_not_loaded(admin_client, indexer):
                 if 'oi_changeset' in sql and 'EXISTS' not in sql]
 
 
-def test_user_is_locked_before_its_history_is_read(admin_client, indexer):
+def _apart(call, *args):
     """
-    #1297: the delete locks the user, then looks for its history, so that
-    no changeset is added between the look and the delete.
+    Return what call returns, in a thread: with a connection of its own.
     """
-    with CaptureQueriesContext(connection) as captured:
-        _assert_deleted(admin_client, indexer.user)
+    try:
+        return call(*args)
+    finally:
+        connections.close_all()
 
-    steps = [step for query in captured for step, found in (
-      ('lock', 'FOR UPDATE' in query['sql'] and
-       'FROM `auth_user`' in query['sql']),
-      ('look', 'EXISTS' in query['sql'] and
-       'oi_changeset' in query['sql']),
-      ('delete', query['sql'].startswith('DELETE FROM `auth_user` ')),
-      ) if found]
-    assert steps == ['lock', 'look', 'lock', 'look', 'delete']
+
+@contextmanager
+def _not_yet_committed(pool, work, *args):
+    """
+    In the block, another connection has done work in a transaction that is
+    still open; it commits when the block ends.
+    """
+    done, release = threading.Event(), threading.Event()
+
+    def hold():
+        """Do work, then keep the transaction open until release."""
+        with transaction.atomic():
+            work(*args)
+            done.set()
+            release.wait(60)
+
+    holder = pool.submit(_apart, hold)
+    try:
+        assert done.wait(30)
+        yield
+    finally:
+        release.set()
+        holder.result(60)
+
+
+@pytest.mark.django_db(transaction=True)
+def test_change_saved_during_the_delete_is_not_deleted(admin_client,
+                                                       admin_user, indexer):
+    """
+    #1297: a change that another person saves while "Delete selected users"
+    runs is never deleted with its user, whichever selected user it is for.
+    The cases share one test, since a transactional test empties the
+    database when it ends.
+    """
+    users = [indexer.user, User.objects.create_user('b_indexer')]
+    Indexer.objects.create(user=users[1], country=indexer.country)
+    pks = [user.pk for user in users]
+
+    with ThreadPoolExecutor(4) as pool:
+        # The change is saved first: the delete waits for it, then finds it.
+        for user in users:
+            with _not_yet_committed(pool, _add_changesets, user, 1):
+                delete = pool.submit(_apart, lambda: _select_users(
+                  admin_client, users, post='yes'))
+                wait_for_lock_waits('auth_user')
+            response = delete.result(60)
+            assert response.status_code == 200
+            assert '<li>%s: changesets (indexer)</li>' % user.username \
+                in response.content.decode()
+            assert User.objects.filter(pk__in=pks).count() == 2
+            user.changesets.get().delete()
+
+        # The delete looked for changes first: it is stopped before it
+        # deletes, at its log entry, which needs the row of the admin. The
+        # new changes wait for it and are refused, as the users are gone.
+        with _not_yet_committed(pool, lambda: User.objects
+                                .select_for_update().get(pk=admin_user.pk)):
+            delete = pool.submit(_apart, lambda: _select_users(
+              admin_client, users, post='yes'))
+            wait_for_lock_waits('auth_user')
+            changes = [pool.submit(_apart, _add_changesets, user, 1)
+                       for user in users]
+            wait_for_lock_waits('auth_user', 3)
+        assert delete.result(60).status_code == 302
+        for change in changes:
+            assert isinstance(change.exception(60), IntegrityError)
+    assert not User.objects.filter(pk__in=pks).exists()
 
 
 def test_indexer_delete_is_refused(admin_client, indexer):
