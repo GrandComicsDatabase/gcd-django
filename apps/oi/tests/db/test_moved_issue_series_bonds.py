@@ -113,16 +113,18 @@ def test_api_gives_the_new_series_to_a_reader_with_the_old_answer(
 
 
 @ENDS
+@pytest.mark.parametrize('state', states.ACTIVE)
 def test_open_bond_change_does_not_bring_the_old_series_back(
         any_added_issue, any_added_series, any_editing_changeset, any_indexer,
-        other_series, end, other):
-    """A change of the bond, open while its issue moves, is approved after
-    the move: the change and the bond have the new series. The approved
-    change from before the move keeps the old one, as history."""
+        other_series, end, other, state):
+    """A change of the bond, not yet approved while its issue moves (in
+    edit, submitted, discussed or in review), is approved after the move:
+    the change and the bond have the new series. The approved change from
+    before the move keeps the old one, as history."""
     old_series = any_added_issue.series
     bond = _bond(any_added_issue, end, other, other_series)
     changeset = Changeset.objects.create(
-      indexer=any_indexer, state=states.OPEN,
+      indexer=any_indexer, state=state,
       change_type=CTYPES['series_bond'])
     revision = SeriesBondRevision.objects.clone_revision(
       bond, changeset=changeset)
