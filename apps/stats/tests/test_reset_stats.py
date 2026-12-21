@@ -8,7 +8,9 @@ Series.issue_count.
 
 import pytest
 
-from apps.gcd.models import Publisher, Series, Issue
+from apps.gcd.models import (
+    Brand, BrandGroup, IndiciaPublisher, Issue, Publisher, Series)
+from apps.gcd.models.publisher import IndiciaPrinter, Printer
 from apps.stats.models import CountStats
 from apps.stddata.models import Country, Language
 from scripts.reset_stats import (
@@ -139,3 +141,99 @@ def test_recount_zeroes_publisher_without_series(two_series):
 
     empty.refresh_from_db()
     assert (empty.series_count, empty.issue_count) == (0, 0)
+
+
+@pytest.mark.django_db
+def test_recount_publisher_indicia_publishers(two_series):
+    """The number of indicia publishers leaves the deleted ones out."""
+    publisher = two_series[0].publisher
+    for deleted in (False, False, True):
+        IndiciaPublisher.objects.create(
+            name='Stats Press', parent=publisher, country=publisher.country,
+            deleted=deleted)
+    Publisher.objects.update(indicia_publisher_count=99)
+
+    reset_publisher_series_issue_count_cache()
+
+    publisher.refresh_from_db()
+    assert publisher.indicia_publisher_count == 2
+
+
+@pytest.fixture
+def names(two_series):
+    """Two records of each kind that an issue names, in lists by kind."""
+    publisher = two_series[0].publisher
+    country = publisher.country
+    groups = [BrandGroup.objects.create(name=name, parent=publisher)
+              for name in ('Group 1', 'Group 2')]
+    brands = [Brand.objects.create(name=name)
+              for name in ('Emblem 1', 'Emblem 2')]
+    for brand in brands:
+        brand.group.add(groups[0])
+    printer = Printer.objects.create(name='Printer', country=country)
+    return {
+        IndiciaPublisher: [IndiciaPublisher.objects.create(
+            name=name, parent=publisher, country=country)
+            for name in ('Press 1', 'Press 2')],
+        BrandGroup: groups,
+        Brand: brands,
+        Printer: [printer, Printer.objects.create(name='Unused',
+                                                  country=country)],
+        IndiciaPrinter: [IndiciaPrinter.objects.create(
+            name=name, parent=printer, country=country)
+            for name in ('Works 1', 'Works 2')],
+    }
+
+
+def _naming(issue, names, both=False):
+    """Let issue name the first record of each kind, or both of them."""
+    for kind, field in ((Brand, 'brand_emblem'),
+                        (IndiciaPrinter, 'indicia_printer')):
+        getattr(issue, field).set(names[kind][:2 if both else 1])
+    issue.indicia_publisher = names[IndiciaPublisher][0]
+    issue.save()
+    return issue
+
+
+@pytest.mark.django_db
+def test_recount_brands_indicia_publishers_and_printers(two_series, names):
+    """
+    Each gets the base issues of comics publications that name it.  An
+    issue that names two emblems of a group, or two indicia printers of a
+    printer, counts once for the group and for the printer.
+    """
+    alpha, _ = two_series
+    gamma = _series_like(alpha, 'Gamma', publisher=alpha.publisher,
+                         is_comics_publication=False)
+    delta = _series_like(alpha, 'Delta', publisher=alpha.publisher,
+                         is_comics_publication=True, deleted=True)
+    base = _naming(_issue(alpha, 1), names)
+    _naming(_issue(alpha, 2), names, both=True)     # counted once each
+    _naming(_issue(alpha, 3, variant_of=base), names)   # a variant
+    _naming(_issue(alpha, 4, deleted=True), names)      # deleted
+    _naming(_issue(gamma, 1), names)            # not a comics publication
+    _naming(_issue(delta, 1), names)            # in a deleted series
+    for kind in names:
+        kind.objects.update(issue_count=99)
+
+    reset_publisher_series_issue_count_cache()
+
+    counts = {kind.__name__: [kind.objects.get(id=record.id).issue_count
+                              for record in records]
+              for kind, records in names.items()}
+    assert counts == {
+        'IndiciaPublisher': [2, 0], 'BrandGroup': [2, 0], 'Brand': [2, 1],
+        'Printer': [2, 0], 'IndiciaPrinter': [2, 1]}
+
+
+@pytest.mark.django_db
+def test_recount_brand_group_without_its_deleted_emblems(two_series, names):
+    """The issues of a deleted emblem do not count for its group."""
+    _naming(_issue(two_series[0], 1), names)
+    Brand.objects.filter(name='Emblem 1').update(deleted=True)
+    BrandGroup.objects.update(issue_count=99)
+
+    reset_publisher_series_issue_count_cache()
+
+    group = BrandGroup.objects.get(name='Group 1')
+    assert group.issue_count == 0
