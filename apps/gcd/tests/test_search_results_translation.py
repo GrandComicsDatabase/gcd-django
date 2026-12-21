@@ -4,22 +4,34 @@ The pages of the results of a search show their texts in the language of
 the page when the message file translates them, and the noun of a number
 of items takes the form that the language has for that number.
 """
+import ast
 import html
 from html.parser import HTMLParser
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
 import polib
 import pytest
-from django.contrib.auth.models import AnonymousUser
+from django.contrib.auth.models import AnonymousUser, Permission, User
+from django.core.paginator import Paginator
+from django.http import QueryDict
+from django.template.defaultfilters import pluralize
+from django.template.loader import render_to_string
 from django.urls import reverse
 from django.utils import translation
 from haystack.forms import FacetedSearchForm
 from haystack.views import search_view_factory
 
-from apps.gcd.models import Cover, Issue, Publisher, Series
+from apps.gcd import search_indexes
+from apps.gcd.forms.search import AdvancedSearch
+from apps.gcd.models import (Character, Cover, Issue, Publisher, Series,
+                             Story, StoryType, Universe)
+from apps.gcd.views.search import used_search
 from apps.gcd.views.search_haystack import (EverythingSearchView,
                                             PaginatedFacetedSearchView)
+from apps.indexer.models import Indexer
+from apps.mycomics.models import Collector, ConditionGradeScale
 from apps.select.views import process_htmx_select_search
 from apps.stddata.models import Country, Language
 
@@ -44,7 +56,17 @@ COUNTS = [(language, count) for language in LANGUAGES
 # The context of the nouns of the items of a list in the message file.
 ITEMS = 'items of a list'
 NOUNS = (('publisher', 'publishers'), ('series', 'series'),
-         ('cover for issues', 'covers for issues'), ('object', 'objects'))
+         ('covers for issue', 'covers for issues'), ('objects', 'objects'),
+         ('object', 'objects'),
+         ('issue', 'issues'), ('universe', 'universes'),
+         ('creatormembership', 'creatormemberships'),
+         ("publisher's brand group", "publisher's brand groups"),
+         ("publisher's brand emblem", "publisher's brand emblems"),
+         ('indicia / colophon publisher', 'indicia / colophon publishers'))
+# The context of the names of the kinds of records that the search of
+# everything finds, and the kinds that the tests find.
+KIND = 'kind of record'
+KINDS = ('character', 'issue', 'publisher', 'series', 'story')
 RANGE = '%(start)s to %(end)s of %(total)s %(noun)s'
 NONE = 'No %(noun)s found.'
 RESULTS = ("%(start)s to %(end)s of %(total)s result matching your search "
@@ -60,14 +82,36 @@ SUMMARY = ("Advanced search for %(shown_target)s with search method "
            "terms:")
 ENTER = ('Please enter the search word(s) in the box. The search is looking '
          'for exact matches for each word.')
+QUERY_IN = "matching your query for '%(query)s' in %(field)s"
+DISPLAYING = 'Displaying %(start)s to %(end)s of %(total)s %(noun)s'
+BULK = ('Note that for a bulk change the number of %(noun)s cannot be '
+        'larger than 100.')
+SHORT = 'A search for characters must use more than 3 letters.'
+NOT_FOUND = ('For the following lines no corresponding issue was found, you '
+             'might can do a search-and-replace on the series or publisher '
+             'names:')
+SEARCH_RESULTS = '%(name)s Search Results'
+SELECT = 'Select This %(kind)s'
 TEXTS = (
-    RANGE, NONE, QUERY, REFINE, SUMMARY, ENTER,
+    RANGE, NONE, QUERY, REFINE, SUMMARY, ENTER, QUERY_IN, DISPLAYING, BULK,
+    SHORT, NOT_FOUND, SEARCH_RESULTS, SELECT, 'Show as a list',
+    'Show as a grid', 'STORY', 'CHARACTER', 'from',
+    'Year of First Publication', 'Organization Name',
     'matching your <a href="#search_terms">query</a>', 'Series', 'Contains',
     'AND all fields', 'Filter Results', 'Search...', 'Type', 'Name', 'SERIES',
     'PUBLISHER', 'Sort:', 'Relevance', 'Date', 'All', 'Story', 'Issue',
     'Publisher', 'Printer', 'Creator', 'Country', 'Language', 'Sequence',
     'Feature', 'Year', 'Search', 'Filters', 'No results.',
     'Remember<br>Countries And Languages')
+
+
+@pytest.fixture(autouse=True)
+def database_search(settings):
+    """
+    The searches by name read the database, as with the settings of the
+    site and of CI, also on a dev stack that turns Elasticsearch on.
+    """
+    settings.USE_ELASTICSEARCH = False
 
 
 def _translated(language, text):
@@ -131,6 +175,10 @@ def catalogs(settings, tmp_path):
         for text in TEXTS:
             catalog.append(polib.POEntry(
                 msgid=text, msgstr=_translated(language, text)))
+        for kind in KINDS:
+            catalog.append(polib.POEntry(
+                msgctxt=KIND, msgid=kind,
+                msgstr=_translated(language, kind)))
         for context, singular, plural in numbered:
             catalog.append(polib.POEntry(
                 msgctxt=context, msgid=singular, msgid_plural=plural,
@@ -364,7 +412,7 @@ def test_covers_for_issues_take_the_form_of_their_number(
 
     assert _translated(language, RANGE) % {
         'start': min(count, 1), 'end': count, 'total': count,
-        'noun': _form(language, count, 'cover for issues')} in text
+        'noun': _form(language, count, 'covers for issue')} in text
 
 
 def _selection(rf, series, language='en'):
@@ -394,7 +442,7 @@ def test_objects_to_select_take_the_form_of_their_number(rf, catalogs,
 
     assert _translated('sr', RANGE) % {
         'start': 1, 'end': count, 'total': count,
-        'noun': _form('sr', count, 'object')} in _selection(rf, series, 'sr')
+        'noun': _form('sr', count, 'objects')} in _selection(rf, series, 'sr')
 
 
 def test_english_pages_keep_their_texts(client, rf, catalogs, series):
@@ -421,21 +469,19 @@ def test_english_pages_keep_their_texts(client, rf, catalogs, series):
 
 @pytest.mark.parametrize(('count', 'covers', 'objects'), (
     (0, 'No covers for issues found.', 'No results.'),
-    (1, '1 to 1 of 1 cover for issues matching your', '1 to 1 of 1 object'),
+    (1, '1 to 1 of 1 covers for issue matching your', '1 to 1 of 1 objects'),
     (2, '1 to 2 of 2 covers for issues matching your', '1 to 2 of 2 objects'),
 ))
-def test_one_item_is_counted_in_the_singular_in_english(
+def test_items_are_counted_in_english_as_on_beta(
         client, rf, series, count, covers, objects):
     """
-    One cover for issues and one object to select are counted in the
-    singular; more of them, and none, read as before.
+    In English the covers for issues and the objects to select are
+    counted with the same words as before, for none, one and more.
     """
     _covers(series, count)
 
     assert covers in _advanced_search(client, 'issue_cover')
-    selection = _selection(rf, series)
-    assert objects in selection
-    assert '1 to 1 of 1 objects' not in selection
+    assert objects in _selection(rf, series)
 
 
 @pytest.mark.parametrize('language', LANGUAGES)
@@ -454,3 +500,377 @@ def test_buttons_of_the_search_bar_are_in_a_language(rf, catalogs, series,
         language, 'Remember<br>Countries And Languages') in page
     assert _translated(language, 'No results.') in _text(
         _everything(rf, [], language, EverythingSearchView))
+
+
+def _page(client, address, language='en', data=None):
+    """The text of a page in a language, with its character references."""
+    data = dict(data or {}, lang=language)
+    response = client.get(address, data)
+    assert response.status_code == 200
+    return html.unescape(response.content.decode())
+
+
+@pytest.mark.parametrize('language', LANGUAGES)
+def test_filter_buttons_of_lists_are_in_a_language(client, catalogs, series,
+                                                   language):
+    """
+    The button that filters a list of publishers found by name, and the
+    one of the list of the objects of a keyword, are in the language of
+    the page; so is the sentence of the keyword list with no objects.
+    """
+    publishers = _text(_page(
+        client, reverse('publisher_by_name',
+                        kwargs={'publisher_name': NAME}), language))
+    objects = _text(_page(client, '/keyword/Zqxwv/', language))
+
+    assert _translated(language, 'Filter Results') in publishers
+    assert _translated(language, 'Filter Results') in objects
+    assert _translated(language, NONE) % {
+        'noun': _form(language, 0, 'object')} in objects
+
+
+@pytest.mark.parametrize('language', LANGUAGES)
+def test_list_and_grid_buttons_are_in_a_language(client, catalogs, series,
+                                                 language):
+    """The buttons that show the issues of a publisher as a list or as a
+    grid are named in the language of the page."""
+    page = _page(client, '/publisher/%d/issues/' % series.publisher.id,
+                 language)
+
+    assert 'aria-label="%s"' % _translated(language, 'Show as a list') in page
+    assert 'aria-label="%s"' % _translated(language, 'Show as a grid') in page
+
+
+def _story_and_character(series):
+    """A story of an issue of the series, and a character."""
+    story = Story.objects.create(
+        issue=Issue.objects.create(series=series, number='1', sort_code=1),
+        type=StoryType.objects.get_or_create(
+            name='Search Translation Test Story',
+            defaults={'sort_code': 99013})[0],
+        sequence_number=0)
+    character = Character.objects.create(
+        name='%s Hero' % NAME, sort_name='%s Hero' % NAME,
+        language=series.language)
+    return story, character
+
+
+@pytest.mark.parametrize('language', LANGUAGES)
+def test_kinds_of_results_are_in_a_language(rf, catalogs, series, language):
+    """
+    The list of the kinds of the results, and the kind of a story and of a
+    character in the table of a search of everything, are in the language
+    of the page.
+    """
+    story, character = _story_and_character(series)
+    results = _found(series, 2) + [
+        SimpleNamespace(model_name='story', object=story),
+        SimpleNamespace(model_name='character', object=character)]
+
+    text = _text(_everything(rf, results, language))
+
+    assert ' '.join('%s (1)' % _translated(language, kind) for kind in (
+        'character', 'publisher', 'series', 'story')) in text
+    assert '[%s]' % _translated(language, 'STORY') in text
+    assert '(%s' % _translated(language, 'from') in text
+    assert '[%s]' % _translated(language, 'CHARACTER') in text
+
+
+def _selectable(rf, series, language):
+    """
+    The page of a search of everything that an editor makes to select a
+    series, in a language.
+    """
+    view = PaginatedFacetedSearchView(
+        form_class=FacetedSearchForm, template='search/tw_search.html',
+        searchqueryset=_SearchEngine(_found(series, 1)))
+    request = rf.get('/searchNew/', {'q': 'test'})
+    request.user = AnonymousUser()
+    with translation.override(language):
+        response = view(request, context={'select_key': 'test',
+                                          'allowed_selects': ['series']})
+    assert response.status_code == 200
+    return _text(html.unescape(response.content.decode()))
+
+
+@pytest.mark.parametrize('language', LANGUAGES)
+def test_select_button_names_its_kind_in_a_language(rf, catalogs, series,
+                                                    language):
+    """
+    The button that selects a result, and the menu of the kinds that the
+    editor can select, name the kind in the language of the page.
+    """
+    text = _selectable(rf, series, language)
+    with translation.override(language):
+        menu = _text(render_to_string('gcd/bits/hs_search_for.html',
+                                      {'allowed_selects': ['series']}))
+
+    assert _translated(language, SELECT) % {
+        'kind': _translated(language, 'series')} in text
+    assert menu == '%s %s' % (_translated(language, 'All'),
+                              _translated(language, 'series'))
+
+
+def test_select_button_names_its_kind_in_english(rf, series):
+    """In English the button and the menu name the kind as before."""
+    assert 'Select This Series' in _selectable(rf, series, 'en')
+    assert _text(render_to_string('gcd/bits/hs_search_for.html',
+                                  {'allowed_selects': ['series']})) == (
+        'All Series')
+
+
+@pytest.mark.parametrize(('language', 'count'), COUNTS)
+def test_universes_found_are_counted_in_a_language(client, catalogs, db,
+                                                   language, count):
+    """
+    The list of the universes found by the name search of a page names its
+    column and counts its universes in the language of the page.
+    """
+    for number in range(count):
+        Universe.objects.create(
+            multiverse='Test Multiverse', name='%s %d' % (NAME, number),
+            designation='Earth-%d' % number, year_first_published=1965)
+
+    response = client.post('%s?lang=%s' % (reverse('universe_search_hx'),
+                                            language), {'search': NAME})
+    assert response.status_code == 200
+    text = _text(html.unescape(response.content.decode()))
+
+    assert '%s %s' % (_form(language, 1, 'universe'), _translated(
+        language, 'Year of First Publication')) in text
+    assert _translated(language, DISPLAYING) % {
+        'start': min(count, 1), 'end': count, 'total': count,
+        'noun': _form(language, count, 'universe')} in text
+
+
+@pytest.mark.parametrize('language', LANGUAGES)
+def test_creator_memberships_found_are_in_a_language(client, catalogs, db,
+                                                     language):
+    """
+    The page of the creator memberships found by name has its heading and
+    its column names in the language of the page.
+    """
+    text = _text(_page(client, '/creator_membership/name/Zqxwv/', language))
+
+    assert '%s %s' % (_translated(language, RANGE) % {
+        'start': 0, 'end': 0, 'total': 0,
+        'noun': _form(language, 0, 'creatormembership')},
+        _translated(language, SEARCH_RESULTS) % {
+            'name': 'CreatorMembership'}) in text
+    assert '%s %s' % (_translated(language, 'Creator'),
+                      _translated(language, 'Organization Name')) in text
+
+
+def test_creator_memberships_found_keep_their_texts_in_english(client, db):
+    """In English the page reads as before."""
+    assert ('0 to 0 of 0 creatormemberships CreatorMembership Search '
+            'Results') in _text(_page(client,
+                                      '/creator_membership/name/Zqxwv/'))
+
+
+@pytest.mark.parametrize('language', LANGUAGES)
+def test_search_in_a_field_is_in_a_language(client, catalogs, db, language):
+    """The heading of a search of issues by ISBN names the field in the
+    language of the page."""
+    text = _text(_page(client, reverse('issue_by_isbn',
+                                       kwargs={'isbn': '9913'}), language))
+
+    assert _translated(language, QUERY_IN) % {
+        'query': '9913', 'field': 'isbn'} in text
+
+
+@pytest.mark.parametrize('language', LANGUAGES)
+def test_short_search_of_characters_is_in_a_language(client, catalogs, db,
+                                                     language):
+    """The page that refuses a search of characters with 3 letters is in
+    the language of the page."""
+    text = _text(_page(client, reverse('story_by_character',
+                                       kwargs={'character': 'Zqx'}),
+                       language))
+
+    assert _translated(language, SHORT) in text
+
+
+@pytest.mark.parametrize('language', LANGUAGES)
+def test_lines_of_an_import_not_found_are_in_a_language(catalogs, language):
+    """The sentence above the lines of an import of a collection that
+    found no issue is in the language of the page. The page is
+    paginated, as paginate_response() gives it to the import."""
+    with translation.override(language):
+        page = render_to_string('gcd/search/issue_list.html', {
+            'items': [], 'page': Paginator([], 1).page(1),
+            'item_name': 'issue', 'plural_suffix': 's',
+            'not_found': 'Zqxwv 1'})
+
+    assert _translated(language, NOT_FOUND) in _text(html.unescape(page))
+
+
+@pytest.mark.parametrize('language', LANGUAGES)
+def test_no_covers_found_is_in_a_language(client, catalogs, series,
+                                          language):
+    """An advanced search of covers for issues that finds none says so in
+    the language of the page, with the noun in its form for none."""
+    text = _advanced_search(client, 'issue_cover', language)
+
+    assert _translated(language, NONE) % {
+        'noun': _form(language, 0, 'covers for issue')} in text
+
+
+@pytest.fixture
+def editor(client, series):
+    """A logged in editor who can reserve, with a collection."""
+    user = User.objects.create_user('search_translation_test')
+    user.user_permissions.add(Permission.objects.get(codename='can_reserve'))
+    Indexer.objects.create(user=user, country=series.country)
+    Collector.objects.create_collector(
+        user, grade_system=ConditionGradeScale.objects.create(
+            name='Search Translation Test Scale'),
+        default_language=series.language)
+    client.force_login(user)
+    return user
+
+
+def test_bulk_change_counts_its_issues_in_a_language(client, catalogs,
+                                                     series, editor):
+    """
+    The sentence that limits a bulk change of the issues of an advanced
+    search with more than one page counts the issues in the language of
+    the page, and in English as before.
+    """
+    Issue.objects.bulk_create(
+        Issue(series=series, number=str(number), sort_code=number)
+        for number in range(101))
+
+    assert _translated('it', BULK) % {'noun': '[it form 1] issue'} in (
+        _advanced_search(client, 'issue', 'it'))
+    assert ('Note that for a bulk change the number of issues cannot be '
+            'larger than 100.') in _advanced_search(client, 'issue')
+
+
+PUBLISHER_LISTS = (('brands', "publisher's brand group"),
+                   ('brand_uses', "publisher's brand emblem"),
+                   ('indicia_publishers', 'indicia / colophon publisher'))
+
+
+@pytest.mark.parametrize('language', LANGUAGES)
+@pytest.mark.parametrize(('address', 'noun'), PUBLISHER_LISTS)
+def test_empty_lists_of_a_publisher_are_in_a_language(
+        client, catalogs, series, language, address, noun):
+    """
+    The lists of the brand groups, brand uses and indicia publishers of a
+    publisher that has none say so in the language of the page, with the
+    noun in the form of the language for none.
+    """
+    text = _text(_page(client, '/publisher/%d/%s/' % (
+        series.publisher.id, address), language))
+
+    assert _translated(language, NONE) % {
+        'noun': _form(language, 0, noun)} in text
+
+
+@pytest.mark.parametrize(('address', 'sentence'), (
+    ('brands', "No publisher's brand groups found."),
+    ('brand_uses', "No publisher's brand emblems found."),
+    ('indicia_publishers', 'No indicia / colophon publishers found.')))
+def test_empty_lists_of_a_publisher_keep_their_texts_in_english(
+        client, series, address, sentence):
+    """In English the empty lists of a publisher read as before."""
+    assert sentence in _text(_page(client, '/publisher/%d/%s/' % (
+        series.publisher.id, address)))
+
+
+# The functions whose literal arguments makemessages puts in the message
+# files, with the position of the context, the text and the plural.
+MARKERS = {'gettext_noop': (None, 0, None), '_': (None, 0, None),
+           'pgettext_lazy': (0, 1, None), 'npgettext_lazy': (0, 1, 2)}
+
+
+def _marked(path):
+    """
+    The texts that makemessages finds in a source file: the literal
+    arguments of the calls of the translation functions, each as
+    (context, text, plural).
+    """
+    tree = ast.parse(Path(path).read_text(encoding='utf-8'))
+    found = set()
+    for node in ast.walk(tree):
+        if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+                and node.func.id in MARKERS):
+            continue
+        values = [arg.value if isinstance(arg, ast.Constant) else None
+                  for arg in node.args]
+        found.add(tuple(None if position is None else values[position]
+                        for position in MARKERS[node.func.id]))
+    return found
+
+
+def test_texts_of_the_summary_are_in_the_message_files(db):
+    """
+    The target, the method and the behavior that the summary of every
+    advanced search shows are named for the message files.
+    """
+    marked = _marked('apps/gcd/views/search.py')
+    form = AdvancedSearch()
+    shown = set()
+    for target, _label in form.fields['target'].choices:
+        for method, _label in form.fields['method'].choices:
+            for logic in ('True', 'False'):
+                values = QueryDict(mutable=True)
+                values.update({'target': target, 'method': method,
+                               'logic': logic})
+                shown.update(used_search(values)[:3])
+
+    assert {text for text in shown if (None, text, None) not in marked} == (
+        set())
+
+
+# The pages of lists: the searches by name of each kind of record (the
+# story arcs have only the list of all of them), the advanced searches of
+# each target, and the lists of a publisher and of a keyword.
+NAMED = ('award', 'brand', 'brand_emblem', 'brand_group', 'character',
+         'creator', 'creator_art_influence', 'creator_membership',
+         'creator_non_comic_work', 'feature', 'group', 'indicia_publisher',
+         'printer', 'publisher', 'series', 'universe', 'writer')
+
+
+def test_nouns_of_every_list_are_in_the_message_files(client, series):
+    """
+    The noun that every list of results counts is named for the message
+    files, in its singular and plural, with the context of the nouns.
+    """
+    addresses = ['/%s/name/%s/' % (kind, NAME) for kind in NAMED]
+    addresses += ['/search/advanced/process/?target=%s&method=icontains'
+                  '&series=%s' % (target, NAME) for target, _label in
+                  AdvancedSearch().fields['target'].choices]
+    addresses += ['/publisher/%d/%s/' % (series.publisher.id, address)
+                  for address, _noun in PUBLISHER_LISTS]
+    addresses += ['/keyword/Zqxwv/', '/story_by_character/%s/' % NAME,
+                  '/story_arc/name/',
+                  reverse('issue_by_isbn', kwargs={'isbn': '9913'})]
+    marked = _marked('apps/gcd/templatetags/list_items.py')
+    missing = set()
+    for address in addresses:
+        response = client.get(address)
+        assert response.status_code == 200, address
+        suffix = response.context.get('plural_suffix') or ''
+        name = response.context['item_name']
+        noun = (ITEMS, name + pluralize(1, suffix),
+                name + pluralize(2, suffix))
+        if noun not in marked:
+            missing.add(noun)
+
+    assert missing == set()
+
+
+def test_kinds_of_the_search_index_are_in_the_message_files():
+    """Every kind of record of the search index is named for the message
+    files, with the context of the kinds."""
+    marked = _marked('apps/gcd/templatetags/list_items.py')
+    kinds = {index().prepare_facet_model_name(None)
+             for index in vars(search_indexes).values()
+             if isinstance(index, type)
+             and hasattr(index, 'prepare_facet_model_name')}
+
+    assert kinds
+    assert {kind for kind in kinds if (KIND, kind, None) not in marked} == (
+        set())
