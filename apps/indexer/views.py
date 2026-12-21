@@ -573,7 +573,7 @@ def profile(request, user_id=None, edit=False):
         else:
             return render_error(
               request,
-              "You may not edit other users' profiles.")
+              _("You may not edit other users' profiles."))
 
     if profile_user == request.user:
         context['ranking'] = ranking(profile_user.indexer)
@@ -587,7 +587,7 @@ def update_profile(request, user_id=None):
     detects a POST request.
     """
     if request.user.id != int(user_id):
-        return render_error(request, 'You may only edit your own profile.')
+        return render_error(request, _('You may only edit your own profile.'))
 
     errors = []
     form = ProfileForm(request.POST)
@@ -600,13 +600,13 @@ def update_profile(request, user_id=None):
     confirm = form.cleaned_data['confirm_new_password']
     if (new or confirm) and not old:
         errors.append(
-          'You must supply your old password in order to change it.')
+          _('You must supply your old password in order to change it.'))
     elif old and (new or confirm):
         if not request.user.check_password(old):
-            errors.append('Old password incorrect, please try again.')
+            errors.append(_('Old password incorrect, please try again.'))
         elif new != confirm:
             errors.append(
-              'New password and confirm new password do not match.')
+              _('New password and confirm new password do not match.'))
         else:
             set_password = True
 
@@ -657,7 +657,7 @@ def mentor(request, user_id):
     if not request.user.has_perm('indexer.can_mentor'):
         return render_error(
           request,
-          'You are not allowed to mentor new Indexers', redirect=False)
+          _('You are not allowed to mentor new Indexers'), redirect=False)
 
     user = get_object_or_404(User, id=user_id)
     indexer = user.indexer
@@ -690,18 +690,19 @@ def unmentor(request, user_id):
     user = get_object_or_404(User, id=user_id)
     indexer = user.indexer
     if indexer.mentor is None:
-        return render_error(request, "This indexer does not have a mentor.")
+        return render_error(request, _("This indexer does not have a mentor."))
     if request.user != indexer.mentor:
         return render_error(
           request,
-          "You are not this indexer's mentor, so you may not un-mentor them.")
+          _("You are not this indexer's mentor, so you may not un-mentor "
+            "them."))
     if request.method == 'POST':
         indexer.mentor = None
         indexer.save()
         return HttpResponseRedirect(urlresolvers.reverse('mentoring'))
 
     return render_error(request,
-                        'Please access this page through the proper form.')
+                        _('Please access this page through the proper form.'))
 
 
 @login_required
@@ -714,14 +715,14 @@ def mentor_not_new(request, user_id):
     if not request.user.has_perm('indexer.can_mentor'):
         return render_error(
           request,
-          'You are not allowed to mentor new Indexers', redirect=False)
+          _('You are not allowed to mentor new Indexers'), redirect=False)
 
     user = get_object_or_404(User, id=user_id)
     indexer = user.indexer
     if indexer.mentor != request.user:
         return render_error(
           request,
-          'You are not allowed to change the state of this new Indexer',
+          _('You are not allowed to change the state of this new Indexer'),
           redirect=False)
     else:
         if request.method == 'POST':
