@@ -564,8 +564,9 @@ class Changeset(models.Model):
         them with their previous revisions when the IMPs are counted: the
         credits, characters, groups, feature names, logos, story arcs,
         universes, bibliographic entry and story type of the sequences, and
-        the rows that comparing the credits, characters and groups as
-        revisions of their own reads, come with the lists, not one by one.
+        the rows that comparing the credits, characters, groups and
+        character orders as revisions of their own reads, come with the
+        lists, not one by one.
         """
         for revisions in self._revision_sets():
             if revisions.model is StoryRevision:
@@ -594,6 +595,9 @@ class Changeset(models.Model):
                   'previous_revision__creator',
                   'previous_revision__credit_type',
                   'previous_revision__signature')
+            elif revisions.model is CharacterOrderRevision:
+                # Comparing an order reads only its previous revision.
+                revisions = revisions.select_related('previous_revision')
             yield from revisions
 
     @property
