@@ -431,20 +431,43 @@ def test_kind_of_row_that_is_not_listed_keeps_the_user(admin_client, issue,
 def test_selected_users_with_only_their_own_rows_are_deleted(admin_client,
                                                              issue):
     """
-    #1297: "Delete selected users" deletes accounts with no history.
+    #1297: "Delete selected users" deletes accounts with no history, and
+    the items of each one with their keywords and dates. The page that asks
+    to confirm counts the rows of all of them; a member who is not selected
+    keeps everything.
     """
-    users = [_member('a_member', issue), _member('b_member', issue)]
+    users = [_member(name, issue)
+             for name in ('a_member', 'b_member', 'c_member')]
+    for user, year in zip(users, ('2001', '2002', '2003')):
+        item = user.collector.default_have_collection.items.get()
+        item.keywords.add('Item Keyword')
+        item.acquisition_date = Date.objects.create(year=year)
+        item.save()
+    selected, other = users[:2], users[2]
+    kept = other.collector.default_have_collection.items.get()
 
     response = admin_client.get(USER_LIST_URL)
     assert b'value="delete_selected"' in response.content
-    response = _select_users(admin_client, users)
+    response = _select_users(admin_client, selected)
     assert response.status_code == 200
-    assert b'name="post"' in response.content
-    assert _select_users(admin_client, users, post='yes').status_code == 302
+    page = response.content.decode()
+    assert 'name="post"' in page
+    # Per selected member: one item, the keyword of the collection and that
+    # of the item, one date.
+    assert '<li>Collection items: 2</li>' in page
+    assert '<li>Tagged items: 4</li>' in page
+    assert '<li>Dates: 2</li>' in page
+    assert _select_users(admin_client, selected,
+                         post='yes').status_code == 302
 
-    pks = [user.pk for user in users]
+    pks = [user.pk for user in selected]
     assert not User.objects.filter(pk__in=pks).exists()
     assert not Indexer.objects.filter(user_id__in=pks).exists()
+    assert list(CollectionItem.objects.all()) == [kept]
+    assert list(TaggedItem.objects.filter(
+      content_type=ContentType.objects.get_for_model(CollectionItem))
+      .values_list('object_id', flat=True)) == [kept.pk]
+    assert list(Date.objects.values_list('year', flat=True)) == ['2003']
 
 
 def test_one_selected_user_with_history_keeps_all(admin_client, issue):
@@ -524,6 +547,9 @@ def test_items_go_with_the_account(admin_client, issue, selected):
 
     page = send().content.decode()
     assert '<li>Collection items: 1</li>' in page
+    # The keyword of the collection and that of the item; the two dates.
+    assert '<li>Tagged items: 2</li>' in page
+    assert '<li>Dates: 2</li>' in page
     assert send(post='yes').status_code == 302
 
     assert not User.objects.filter(pk=user.pk).exists()
