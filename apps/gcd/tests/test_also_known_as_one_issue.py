@@ -348,6 +348,31 @@ def test_dates_of_a_series_look_at_all_its_issues(client, catalog, order,
         in page.text
 
 
+def test_last_record_compares_the_year_of_its_issue(client, catalog):
+    """A record last in a series that ends after its year ends the dates,
+    as an ordinary issue does, when only an issue of its own year comes
+    later: the year compared is that of the indexed issue."""
+    Series.objects.filter(id=catalog.second.id).update(
+        first_issue=None, last_issue=None, year_began=1964,
+        year_ended=1967)
+    catalog.second.issue_set.exclude(id=catalog.record.id).delete()
+    Issue.objects.create(series=catalog.second, number='12', sort_code=1,
+                         key_date='1964-05-00',
+                         publication_date='maggio 1964')
+    Issue.objects.create(series=catalog.second, number='13', sort_code=2,
+                         key_date='1965-09-00',
+                         publication_date='settembre 1965')
+    Issue.objects.filter(id=catalog.record.id).update(sort_code=3)
+    Issue.objects.filter(id=catalog.base.id).update(
+        key_date='1965-05-00', publication_date='maggio 1965')
+    second = Series.objects.get(id=catalog.second.id)
+    second.set_first_last_issues()
+
+    page = _series_page(client, second)
+
+    assert 'Publication Dates: maggio 1964 - maggio 1965' in page.text
+
+
 def test_dates_of_series_with_records_cost_no_query_each(client, catalog):
     """A list of four series with records at their ends takes one query
     more than the same list with ordinary issues there: it reads all the
