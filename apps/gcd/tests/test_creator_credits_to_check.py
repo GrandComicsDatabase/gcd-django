@@ -14,7 +14,7 @@ from apps.gcd.models import (CodeNumberType, CreditType, Feature,
                              IssueCredit, Publisher, PublisherCodeNumber,
                              Series, Story, StoryCredit, StoryType)
 from apps.gcd.models.creator import (Creator, CreatorNameDetail,
-                                     NAME_TYPES, NameType)
+                                     CreatorSignature, NAME_TYPES, NameType)
 from apps.gcd.models.story import CREDIT_TYPES
 from apps.oi import states
 from apps.oi.models import (CTYPES, Changeset, CreatorNameDetailRevision,
@@ -24,6 +24,10 @@ from apps.stddata.models import Country, Date, Language, Script
 LINK = re.compile(r"""href=['"]([^'"]+)['"]>Sequence Credits to Check<""")
 ISSUE_LINK = re.compile(r"""href=['"]([^'"]+)['"]>Issue Credits to Check<""")
 NOTE = 'Non-official name selected without credited-flag'
+# the line that the lists of credits of the site show under their heading
+DISCLAIMER = ('Text credits are currently being migrated to links. '
+              'Therefore not all credits in our database are shown here.')
+LISTS = ['creator_sequences_to_check', 'creator_edited_issues_to_check']
 
 
 @pytest.fixture
@@ -463,3 +467,143 @@ def test_each_row_shows_on_one_page(world, equal_rows, client):
                 if sorted(shown) != sorted(ids):
                     wrong.append((name, sort, len(set(shown)), len(ids)))
     assert wrong == []
+
+
+def _rows(client, creator, link=LINK):
+    """Follow the link of the creator page; return the shown rows in order."""
+    page = client.get(reverse('show_creator', args=[creator.id]))
+    links = link.findall(page.content.decode())
+    assert len(links) == 1
+    response = client.get(links[0])
+    assert response.status_code == 200
+    return [row.record for row in response.context['table'].paginated_rows]
+
+
+def _issue_of(world, sort_code):
+    """Return a new issue of the test series at the place sort_code."""
+    return Issue.objects.create(
+        number='N%d' % sort_code, series=world['issue'].series,
+        sort_code=sort_code, publication_date='1970')
+
+
+def _other_creator(name, script):
+    """Return a new creator with its official name in the given script."""
+    creator = Creator.objects.create(
+        gcd_official_name=name, sort_name=name,
+        birth_date=Date.objects.create(), death_date=Date.objects.create())
+    CreatorNameDetail.objects.create(name=name, creator=creator,
+                                     is_official_name=True, in_script=script)
+    return creator
+
+
+@pytest.mark.parametrize('name', LISTS)
+def test_a_list_says_that_text_credits_are_left_out(world, client, name):
+    """Under its heading each list has the line on text credits."""
+    _issue_credit(world, _credit(world, 'S. Writer').creator)
+    item = 'issue' if 'issues' in name else 'sequence'
+
+    page = client.get(reverse(name, args=[world['creator'].id]))
+
+    page = ' '.join(page.content.decode().split())
+    assert page.index(DISCLAIMER) > page.index('1 to 1 of 1 %s' % item)
+
+
+def test_sequences_come_by_issue(world, client):
+    """With no sort chosen the sequences come in the order of the issues."""
+    places = {}
+    for sort_code in (3, 1, 2):
+        credit = _credit(world, 'S. Writer %d' % sort_code)
+        # after the issue of the world, whose place is 1
+        Story.objects.filter(id=credit.story_id).update(
+            issue=_issue_of(world, 10 + sort_code))
+        places[credit.story_id] = sort_code
+    # the order of the ids is neither that of the issues nor its reverse
+    assert [places[id] for id in sorted(places)] == [3, 1, 2]
+
+    rows = _rows(client, world['creator'])
+
+    assert [places[story.id] for story in rows] == [1, 2, 3]
+
+
+def test_issues_come_by_publication_date(world, client):
+    """With no sort chosen the issues come by their publication date."""
+    name = _credit(world, 'S. Writer').creator
+    years = {}
+    for year in (1980, 1960, 1970):
+        issue_id = _issue_credit(world, name).issue_id
+        Issue.objects.filter(id=issue_id).update(
+            publication_date=str(year), key_date='%d-00-00' % year)
+        years[issue_id] = year
+    # the order of the ids is neither that of the dates nor its reverse
+    assert [years[id] for id in sorted(years)] == [1980, 1960, 1970]
+
+    rows = _rows(client, world['creator'], ISSUE_LINK)
+
+    assert [years[issue.id] for issue in rows] == [1960, 1970, 1980]
+
+
+def test_only_names_in_the_script_of_its_official_name(world, client):
+    """
+    A name in another script than the official name of its creator gets
+    no note and stays out, even when that script is the one of the
+    official name of another creator.
+    """
+    other_script = Script.objects.get_or_create(
+        code='Qabx', defaults={'number': 949, 'name': 'Test Script E'})[0]
+    _other_creator('Writer Name E', other_script)
+    latin = _credit(world, 'S. Writer')
+    script = _credit(world, 'Some Writer E', script=other_script)
+    third = _other_creator('Third Writer', world['script'])
+    third_script = _credit(dict(world, creator=third), 'Third Writer E',
+                           script=other_script)
+
+    assert _listed(client, world['creator']) == {latin.story}
+    assert _links(client, third) == ([], [])
+    shown = [credit for credit in (latin, script, third_script)
+             if NOTE in credit.creator.display_credit(credit, compare=True)]
+    assert shown == [latin]
+
+
+@pytest.mark.parametrize('name', LISTS)
+def test_a_deleted_creator_has_no_list(world, client, name):
+    """
+    The list of a deleted creator leads to its change history, as the
+    page of a deleted creator does on the site.
+    """
+    creator = world['creator']
+    _issue_credit(world, _credit(world, 'S. Writer').creator)
+    address = reverse(name, args=[creator.id])
+    assert len(client.get(address).context['table'].rows) == 1
+    Creator.objects.filter(id=creator.id).update(deleted=True)
+    history = reverse('change_history',
+                      kwargs={'model_name': 'creator', 'id': creator.id})
+
+    response = client.get(address)
+
+    assert (response.status_code, response.url) == (302, history)
+    page = client.get(reverse('show_creator', args=[creator.id]))
+    assert (page.status_code, page.url) == (302, history)
+
+
+def test_a_signed_credit_stays_in_the_list(world, client):
+    """
+    A credit under another name, not credited, with the signed box stays
+    in the list, with a signature record, a "signed as" text or neither:
+    the compare page shows the note for each of them.
+    """
+    signature = CreatorSignature.objects.create(
+        name='S. Writer', creator=world['creator'], notes='')
+    credits = [
+        _credit(world, 'S. Writer', is_signed=True, signature=signature),
+        _credit(world, 'Writer S.', is_signed=True, signed_as='Writer'),
+        _credit(world, 'W. Writer', is_signed=True),
+        _credit(world, 'Some W.'),
+    ]
+
+    listed = _listed(client, world['creator'])
+
+    expected = {credit.story for credit in credits}
+    assert listed == expected
+    shown = {credit.story for credit in credits
+             if NOTE in credit.creator.display_credit(credit, compare=True)}
+    assert shown == expected
