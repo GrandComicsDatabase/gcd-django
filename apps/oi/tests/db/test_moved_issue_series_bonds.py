@@ -116,7 +116,9 @@ def test_open_bond_change_does_not_bring_the_old_series_back(
         any_added_issue, any_added_series, any_editing_changeset, any_indexer,
         other_series, end, other):
     """A change of the bond, open while its issue moves, is approved after
-    the move: the bond and the change have the new series."""
+    the move: the change and the bond have the new series. The approved
+    change from before the move keeps the old one, as history."""
+    old_series = any_added_issue.series
     bond = _bond(any_added_issue, end, other, other_series)
     changeset = Changeset.objects.create(
       indexer=any_indexer, state=states.OPEN,
@@ -127,17 +129,21 @@ def test_open_bond_change_does_not_bring_the_old_series_back(
     revision.save()
     _move(any_added_issue, any_added_series, any_editing_changeset)
 
+    # the approver reads the new series in the open change
+    revision = SeriesBondRevision.objects.get(id=revision.id)
+    assert getattr(revision, end) == any_added_series
+    assert getattr(revision, other) == other_series
+
     # the lock that reserving the bond takes
     changeset.revision_locks.create(locked_object=bond)
     _approve(changeset)
 
     bond = SeriesBond.objects.get(id=bond.id)
+    first = bond.revisions.earliest('created')
+    assert getattr(first, end) == old_series
     assert bond.notes == 'A better note.'
     assert getattr(bond, end) == any_added_series
     assert getattr(bond, other) == other_series
-    revision = SeriesBondRevision.objects.get(id=revision.id)
-    assert getattr(revision, end) == any_added_series
-    assert getattr(revision, other) == other_series
 
 
 def test_new_bond_approved_after_the_move_has_the_new_series(
@@ -191,7 +197,7 @@ def test_pages_show_a_bond_inside_one_series_once(
     # the direction stays: from the origin issue to the target issue
     numbers = {end: any_added_issue.number, other: '77'}
     text = re.sub(r'<.*?>', '', lines[0])
-    assert re.match(r'numbering continues (with %s )?from .*#%s' % (
+    assert re.match(r'numbering continues (with #%s )?from .*#%s' % (
       numbers['target'], numbers['origin']), text)
 
 
@@ -208,7 +214,7 @@ def test_queries_of_a_move_do_not_grow_with_the_bonds(
         changeset.state = states.APPROVED
         changeset.save()
         return len([query for query in context.captured_queries
-                    if 'gcd_series_bond' in query['sql']])
+                    if 'series_bond' in query['sql']])
 
     first_series = any_added_issue.series
     _bond(any_added_issue, 'origin', 'target', other_series)

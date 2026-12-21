@@ -135,7 +135,8 @@ class Series(GcdData):
         The rows come with what the sorting and the Tracking box of
         show_series_tracking read of them: bond type, series, issues and
         default issues with their series and publishers. Two queries for
-        any number of bonds.
+        any number of bonds. A bond from the series to itself is given
+        once, from its target side.
         """
         related = ('bond_type', 'origin__publisher', 'target__publisher',
                    'origin_issue__series__publisher',
@@ -144,10 +145,11 @@ class Series(GcdData):
                    'target__first_issue__series__publisher')
         to_bonds = self.to_series_bond.filter(**filter_args)
         from_bonds = self.from_series_bond.filter(**filter_args)
+        incoming = list(from_bonds.select_related(*related))
         bonds = [SeriesRelativeBond(self, b)
-                 for b in to_bonds.select_related(*related)]
-        bonds.extend([SeriesRelativeBond(self, b)
-                      for b in from_bonds.select_related(*related)])
+                 for b in to_bonds.select_related(*related)
+                 if b not in incoming]
+        bonds.extend([SeriesRelativeBond(self, b) for b in incoming])
         return bonds
 
     def has_dependents(self):

@@ -74,10 +74,12 @@
 {% if description == "Series" and object.has_series_bonds %}
 <h3>Change History For Series Bonds</h3>
   {% for bond in object.to_series_bond.all %}
+    {% if bond.origin_id != bond.target_id %}
 <h3>{{ bond }}</h3>
-    {% with object=bond changesets=bond.approved_changesets %}
-      {% include "gcd/bits/change_history_details.html" %}
-    {% endwith %}
+      {% with object=bond changesets=bond.approved_changesets %}
+        {% include "gcd/bits/change_history_details.html" %}
+      {% endwith %}
+    {% endif %}
   {% endfor %}
   {% for bond in object.from_series_bond.all %}
 <h3>{{ bond }}</h3>
