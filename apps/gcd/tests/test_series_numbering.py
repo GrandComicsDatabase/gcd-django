@@ -517,6 +517,27 @@ def test_queries_do_not_grow_with_the_chain(client, make_series):
     assert long_queries == short_queries
 
 
+def test_queries_do_not_grow_with_volumes_and_variants(client,
+                                                       make_series):
+    """The volumes and the variant names are read with their issues."""
+    base = make_series('First Printing', ['7', '8'])
+    plain = make_series('A', ['1', '2'])
+    full = make_series('B', ['1', '2'])
+    full.issue_set.update(volume='3', display_volume_with_number=True)
+    for sort_code, number in enumerate(['7', '8'], start=5):
+        _variant(full, _issue(base, number), 'Reprint', sort_code)
+    # the first page also fills the caches of the site
+    _page_queries(client, plain)
+
+    plain_queries = _page_queries(client, plain)
+    full_queries = _page_queries(client, full)
+
+    page = _page(client, full).content.decode()
+    assert re.findall(r'<a href="/issue/\d+/">(.*?)</a>', page) == [
+      'v3#1', 'v3#2', '7 [Reprint]', '8 [Reprint]']
+    assert full_queries == plain_queries
+
+
 def _chain_of_two(make_series, first_count, second_count, **bond):
     """Add series A and B with numbered issues and a MINOR bond A -> B."""
     first = make_series('A', ['A%d' % n for n in range(1, first_count + 1)])
