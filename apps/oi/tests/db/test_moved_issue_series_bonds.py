@@ -5,6 +5,7 @@ import datetime
 import re
 
 import pytest
+from django.conf import settings
 from django.contrib.auth.models import Permission, User
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
@@ -199,6 +200,14 @@ def test_pages_show_a_bond_inside_one_series_once(
     text = re.sub(r'<.*?>', '', lines[0])
     assert re.match(r'numbering continues (with #%s )?from .*#%s' % (
       numbers['target'], numbers['origin']), text)
+
+    # the daily changes leave out this user, so the user has to exist
+    User.objects.get_or_create(username=settings.ANON_USER_NAME)
+    # the daily changes link the new series at both ends of the bond
+    daily = reader.get(reverse('changes_today')).content.decode()
+    row = daily.split('Numbering From')[1].split('</table>')[0]
+    assert row.count('href="%s"' % other_series.get_absolute_url()) == 2
+    assert old_series.get_absolute_url() not in row
 
 
 def test_queries_of_a_move_do_not_grow_with_the_bonds(
