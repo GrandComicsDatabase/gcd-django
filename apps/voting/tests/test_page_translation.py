@@ -558,6 +558,56 @@ def test_votes_of_the_results(client, catalogs, voter, language):
                       votes=count) in text
 
 
+# The numbers of votes of the one winner of each ballot of _one_winner().
+ONE_WINNER = (0, 1, 2, 5)
+
+
+def _one_winner():
+    """
+    Return the address of an agenda whose closed ballots each have one
+    winner, with 0, 1, 2 and 5 votes: the agenda shows each number of
+    votes next to the name of its winner, not in a list.
+    """
+    agenda = Agenda.objects.create(name='Agenda of one winner',
+                                   permission=_permission('can_vote'))
+    voters = User.objects.filter(username__in=(
+      'voter', 'absent', 'member1', 'member2', 'member3')).order_by('id')
+    for count in ONE_WINNER:
+        topic = _topic(agenda, 'Closed ballot %d' % count, 'Up To Five', 5,
+                       LETTERS[:2], days=-1)
+        for user in voters[:count]:
+            _vote(topic, user, 'Option A')
+        _close(topic, 'Option A')
+    return reverse('agenda', kwargs={'id': agenda.id})
+
+
+@in_each_language
+def test_votes_of_one_winner(client, catalogs, voter, language):
+    """
+    The number of votes of the one winner of a ballot on an agenda takes
+    the form of the language for that number, as in a list of winners.
+    """
+    text, headings = _read(client, _one_winner(), language=language)
+
+    for count in ONE_WINNER:
+        assert _shown(_counted(language, VOTES[0], count),
+                      votes=count) in text
+
+
+def test_votes_of_one_winner_in_english(client, catalogs, voter):
+    """
+    In English the number of votes of the one winner takes the singular
+    for 1 and the plural for 0, 2 and 5.
+    """
+    text = _read(client, _one_winner())[0]
+
+    assert '(0 votes)' in text
+    assert '(1 vote)' in text
+    assert '(2 votes)' in text
+    assert '(5 votes)' in text
+    assert _marked(text) == []
+
+
 @in_each_language
 def test_dashboard_with_nothing_to_show(client, catalogs, db, language):
     """The two texts of a dashboard with no ballot and no agenda."""
