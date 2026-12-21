@@ -7,16 +7,23 @@ files for six languages; Italian is one example among them. No text of
 these forms changes with a number, so there is no plural form to check.
 """
 import html
+from io import BytesIO
 
 import polib
 import pytest
 from django import forms
 from django.contrib.auth.models import Permission
 from django.core.exceptions import FieldDoesNotExist
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.urls import reverse
 from django.utils import translation
+from PIL import Image
 
-from apps.gcd.models import Character, Feature, FeatureType, Group, StoryArc
+from apps.gcd.models import (Character, CharacterRelationType, Feature,
+                             FeatureNameDetail, FeatureRelationType,
+                             FeatureType, Group, GroupMembership,
+                             GroupMembershipType, GroupRelationType,
+                             StoryArc, StoryArcRelationType)
 from apps.oi.forms.character import get_universe_revision_form
 from apps.oi.forms.story import get_story_arc_revision_form
 from apps.oi.forms.support import BaseForm, CharacterBaseForm, KeywordBaseForm
@@ -99,6 +106,42 @@ PAGES = {
 LEADING_ARTICLE = ('The name is only one word, you cannot specify a '
                    'leading article in this case.')
 NAME_OR_DESIGNATION = 'Either a name or a designation needs to be entered'
+# The page that each form is sent to, what is wrong in the data sent (a
+# key of the fixture wrong_data) and the message that the page then
+# shows, as its msgid. Three messages of the module feature are not here,
+# since no sent form can show them: the one about a one-word name in the
+# feature form, which has no field "name", the one about a one-word name
+# in the feature logo form, whose check is replaced by the form that the
+# pages use, and the one about an existing image of a feature logo, whose
+# box "Generic" is hidden when there is an image.
+MESSAGES = (
+    ('add_group_membership', 'identical membership',
+     'An identical membership of this character in this group already '
+     'exists.'),
+    ('add_character_relation', 'same character',
+     'Character A and Character B cannot be the same character.'),
+    ('add_character_relation', 'characters of two languages',
+     'Characters have a different language.'),
+    ('add_character_relation', 'characters of one language',
+     'Characters have the same language.'),
+    ('add_group_relation', 'same group',
+     'Group A and Group B cannot be the same group.'),
+    ('add_group_relation', 'groups of two languages',
+     'Groups have a different language.'),
+    ('add_group_relation', 'groups of one language',
+     'Groups have the same language.'),
+    ('add_feature_logo', 'generic logo with an image',
+     'Either mark the feature logo as generic or upload an image, not '
+     'both.'),
+    ('add_feature_logo', 'two names of one language',
+     'Only one feature can be assigned per language.'),
+    ('add_feature_relation', 'same feature',
+     'Feature A and Feature B cannot be the same feature.'),
+    ('add_story_arc_relation', 'same story arc',
+     'Story Arc A and Story Arc B cannot be the same story arc.'),
+    ('add_story_arc', 'one-word name', LEADING_ARTICLE),
+    ('add_universe', 'no name', NAME_OR_DESIGNATION),
+)
 
 
 def _in(language, text):
@@ -113,7 +156,7 @@ def languages(settings, tmp_path):
     translation of each text of the pages and of the messages.
     """
     texts = {text for _, page_texts in PAGES.values() for text in page_texts}
-    texts |= {LEADING_ARTICLE, NAME_OR_DESIGNATION}
+    texts |= {message for _, _, message in MESSAGES}
     for language in LANGUAGES:
         catalog = polib.POFile()
         catalog.metadata = {'Content-Type': 'text/plain; charset=UTF-8'}
@@ -162,14 +205,97 @@ def records(db):
     }
 
 
-def _get(client, records, name, language=None):
-    """Return the page that adds a record of the given kind."""
+def _pair(kind, first, second, relation_type):
+    """Return the data of a relation between two records of a kind."""
+    return {'from_%s' % kind: first.id, 'to_%s' % kind: second.id,
+            'relation_type': relation_type.id, 'language_code': 'en'}
+
+
+@pytest.fixture
+def wrong_data(records):
+    """
+    The data that each form refuses, by what is wrong in it. In the
+    relations of characters and of groups, the type with id 1 joins two
+    languages, and the other types stay in one.
+    """
+    german, _ = Language.objects.get_or_create(
+      code='de', defaults={'name': 'German'})
+    data = {}
+    for kind, model, types in (
+            ('character', Character, CharacterRelationType),
+            ('group', Group, GroupRelationType)):
+        translated, _ = types.objects.get_or_create(
+          id=1, defaults={'type': 'translated', 'reverse_type': 'original'})
+        related, _ = types.objects.get_or_create(
+          id=2, defaults={'type': 'related', 'reverse_type': 'related'})
+        first = records[kind]
+        texts = {'name': 'Second', 'sort_name': 'Second',
+                 'description': '', 'notes': ''}
+        second = model.objects.create(language=first.language, **texts)
+        foreign = model.objects.create(language=german, **texts)
+        data['same %s' % kind] = _pair(kind, first, first, related)
+        data['%ss of two languages' % kind] = _pair(kind, first, foreign,
+                                                    related)
+        data['%ss of one language' % kind] = _pair(kind, first, second,
+                                                   translated)
+    for kind, types in (('feature', FeatureRelationType),
+                        ('story_arc', StoryArcRelationType)):
+        relation_type, _ = types.objects.get_or_create(
+          name='test', defaults={'description': 'related to',
+                                 'reverse_description': 'related from'})
+        data['same %s' % kind.replace('_', ' ')] = _pair(
+          kind, records[kind], records[kind], relation_type)
+
+    membership_type, _ = GroupMembershipType.objects.get_or_create(
+      type='member', defaults={'reverse_type': 'members'})
+    GroupMembership.objects.create(
+      character=records['character'], group=records['group'],
+      membership_type=membership_type, notes='')
+    data['identical membership'] = {
+      'character': records['character'].id, 'group': records['group'].id,
+      'membership_type': membership_type.id, 'language_code': 'en'}
+
+    names = [FeatureNameDetail.objects.create(
+               feature=records['feature'], name=name, sort_name=name).id
+             for name in ('First Name', 'Second Name')]
+    image = BytesIO()
+    Image.new('RGB', (10, 10)).save(image, 'PNG')
+    data['generic logo with an image'] = {
+      'name': 'Logo', 'feature_name': names[:1], 'generic': 'on',
+      'feature_logo_image': image.getvalue()}
+    data['two names of one language'] = {
+      'name': 'Logo', 'feature_name': names, 'generic': 'on'}
+    data['one-word name'] = {
+      'name': 'Crisis', 'leading_article': 'on',
+      'language': records['story_arc'].language.id}
+    data['no name'] = {'name': '', 'designation': ''}
+    return data
+
+
+def _url(records, name, language=None):
+    """Return the address of a page that adds a record, in a language."""
     start, _ = PAGES[name]
     kwargs = {}
     if start:
         kwargs['%s_id' % start] = records[start].id
-    response = client.get(reverse(name, kwargs=kwargs),
-                          {'lang': language} if language else {})
+    url = reverse(name, kwargs=kwargs)
+    return '%s?lang=%s' % (url, language) if language else url
+
+
+def _get(client, records, name, language=None):
+    """Return the page that adds a record of the given kind."""
+    response = client.get(_url(records, name, language))
+    assert response.status_code == 200
+    return response
+
+
+def _post(client, records, name, data, language=None):
+    """Return the page that shows again a form that is refused."""
+    data = dict(data)
+    if 'feature_logo_image' in data:
+        data['feature_logo_image'] = SimpleUploadedFile(
+          'logo.png', data['feature_logo_image'], 'image/png')
+    response = client.post(_url(records, name, language), data)
     assert response.status_code == 200
     return response
 
@@ -298,3 +424,21 @@ def test_universe_message_in_each_language(languages, language):
         assert not form.is_valid()
         assert form.non_field_errors() == [
           _in(language, NAME_OR_DESIGNATION)]
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(('name', 'wrong', 'message'), MESSAGES)
+def test_message_on_the_page_in_each_language(
+      indexer_client, records, languages, wrong_data, name, wrong, message):
+    """
+    A form sent with wrong data comes back with its message, in English
+    or in the language of the page.
+    """
+    page = _content(_post(indexer_client, records, name, wrong_data[wrong]))
+    assert message in page
+    assert _in(LANGUAGES[0], message) not in page
+
+    for language in LANGUAGES:
+        page = _content(_post(indexer_client, records, name,
+                              wrong_data[wrong], language))
+        assert _in(language, message) in page
