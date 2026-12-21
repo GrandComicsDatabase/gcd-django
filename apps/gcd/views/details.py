@@ -233,11 +233,6 @@ def configure_table(request, table, page):
 
 def generic_sortable_list(request, items, table, template, context,
                           per_page=100, *, known_count=None):
-    if known_count is None and getattr(table, 'read_page_rows', None):
-        # the issue lists of _table_issues_list_or_grid without the count
-        # of IssueFilter: DISTINCT over the ids alone, not over all the
-        # columns of the issues
-        known_count = items.values('pk').count()
     paginator = ResponsePaginator(items, per_page=per_page, vars=context,
                                   known_count=known_count)
     page = paginator.paginate(request)
@@ -470,13 +465,25 @@ def creator_sequences(request, creator_id, series_id=None,
 
 
 def creator_characters(request, creator_id, country=None):
+    """
+    The Character List of a creator: the characters in sequences with a
+    credit of the creator, with the number of their issues.
+
+    Used by the Character List button of the creator page. Each number
+    opens the list of the creator with the character (checklist_by_id),
+    so both ask an active credit of a type under 6, not an editing
+    credit, and an active appearance, in the same sequence.
+    """
     creator = get_gcd_object(Creator, creator_id)
     names = _get_creator_names_for_checklist(creator)
 
-    characters = Character.objects.filter(
-      character_names__storycharacter__story__credits__creator__in=names,
-      character_names__storycharacter__story__type__id__in=CORE_TYPES,
-      character_names__storycharacter__story__credits__deleted=False)\
+    credit = 'character_names__storycharacter__story__credits__'
+    characters = Character.objects.filter(**{
+      credit + 'creator__in': names,
+      credit + 'deleted': False,
+      credit + 'credit_type__id__lt': 6,
+      'character_names__storycharacter__deleted': False,
+      'character_names__storycharacter__story__type__id__in': CORE_TYPES})\
         .distinct()
 
     characters = characters.annotate(issue_count=Count(
@@ -692,11 +699,21 @@ def creator_issues(request, creator_id, series_id=None, feature_id=None,
                    character_id=None, group_id=None, publisher_id=None,
                    country=None, language=None, universe_id=None,
                    story_arc_id=None):
+    """
+    The issue list that a publisher, a series, a story arc, a feature, a
+    character or a group opens for one of its creators.
+
+    The Creator List of these pages counts the issues under the names of
+    the creator itself, so the list keeps to these names too; the lists
+    the page of the creator opens use checklist_by_id, with the names of
+    the members of a house name, a joint name or a studio.
+    """
     return checklist_by_id(request, creator_id, series_id=series_id,
                            feature_id=feature_id, character_id=character_id,
                            group_id=group_id, publisher_id=publisher_id,
                            country=country, language=language,
-                           universe_id=universe_id, story_arc_id=story_arc_id)
+                           universe_id=universe_id, story_arc_id=story_arc_id,
+                           own_names=True)
 
 
 def creator_edited_issues(request, creator_id, series_id=None,
@@ -790,23 +807,37 @@ def creator_series(request, creator_id, country=None, language=None):
 def checklist_by_id(request, creator_id, series_id=None, character_id=None,
                     feature_id=None, co_creator_id=None, group_id=None,
                     publisher_id=None, edits=False, country=None,
-                    language=None, universe_id=None, story_arc_id=None):
+                    language=None, universe_id=None, story_arc_id=None,
+                    own_names=False):
     """
     Provides checklists for a Creator. These include results for all
     CreatorNames and for the overall House Name all uses of that House Name.
 
-    With a feature, the list holds the issues where a sequence of the
-    feature has an active credit of the creator of a type under 6. For a
+    Each number of issues opens a list with this number of issues, so
+    the list uses the names its number counts: those of
+    _get_creator_names_for_checklist for the lists the page of the
+    creator opens and, with own_names, only the names of the creator
+    itself for those another page opens (creator_issues). With a
+    co-creator, whose page has the number, the co-creator has the names
+    of its page and the creator only its own.
+
+    With a character, a group, a feature or a story arc, the list holds
+    the issues where a sequence of it has an active credit of the creator
+    of a type under 6. With a character, a group, a story arc or a
     feature of type 1 (a story) that sequence is of the chosen story
-    types, by default the core types. The other types (letter column, ad,
-    in-house column) are only on letters pages, ads and in-house
-    columns, never of a core type: so by default no story type is asked,
-    and the list holds the issues that the Creator List of the feature
-    counts. Chosen story types are asked of any sequence of the issue,
-    as in feature_issues.
+    types, by default the core types. The other types of a feature
+    (letter column, ad, in-house column) are only on letters pages, ads
+    and in-house columns, never of a core type: so by default no story
+    type is asked, and the list holds the issues that the Creator List of
+    the feature counts. Chosen story types are asked of any sequence of
+    the issue, as in feature_issues.
     """
     creator = get_gcd_object(Creator, creator_id)
-    creator_names = _get_creator_names_for_checklist(creator)
+    if own_names:
+        creator_names = list(creator.creator_names.filter(deleted=False)
+                                    .values_list('id', flat=True))
+    else:
+        creator_names = _get_creator_names_for_checklist(creator)
     feature = get_gcd_object(Feature, feature_id) if feature_id else None
     filter = None
 
@@ -857,60 +888,52 @@ def checklist_by_id(request, creator_id, series_id=None, character_id=None,
         publisher = get_gcd_object(Publisher, publisher_id)
         heading = 'for creator %s for publisher %s' % (creator,
                                                        publisher)
-    elif character_id:
-        character = get_gcd_object(Character, character_id)
-        filter_character, universe_id, link_universe_id = \
-            _resolve_character_universe(character, universe_id)
-
-        query = {
-            'id__in': StoryCredit.objects.filter(creator__creator=creator)
-                                         .values('story_id'),
-            'appearing_characters__character__character': filter_character,
-            'appearing_characters__deleted': False,
-            'type__id__in': story_types
-        }
-
-        heading = _build_universe_filter_and_heading(
-          universe_id, link_universe_id, query,
-          'appearing_characters__',
-          'for creator %s for character %s with origin %s',
-          'for creator %s for character %s',
-          (creator, character))
-
-        issues = _issues_of_stories_credited(Story.objects.filter(**query),
-                                             creator_names, story_types)
-    elif group_id:
-        group = get_gcd_object(Group, group_id)
-        filter_group, universe_id, link_universe_id = \
-            _resolve_group_universe(group, universe_id)
-
-        query = {
-            'id__in': StoryCredit.objects.filter(creator__creator=creator)
-                                         .values('story_id'),
-            'appearing_groups__group_name__group': filter_group,
-            'appearing_groups__deleted': False,
-            'type__id__in': story_types
-        }
-
-        heading = _build_universe_filter_and_heading(
-          universe_id, link_universe_id, query,
-          'appearing_groups__',
-          'for creator %s for group %s with origin %s',
-          'for creator %s for group %s',
-          (creator, group))
-
-        issues = _issues_of_stories_credited(Story.objects.filter(**query),
-                                             creator_names, story_types)
-    elif feature_id or story_arc_id:
-        # an active credit of the creator of a type under 6 is already
-        # of one of creator_names (a name with credits is never deleted):
-        # no second condition on the names
-        credits = StoryCredit.objects.filter(creator__creator=creator,
+    elif character_id or group_id or feature_id or story_arc_id:
+        # the credit is of the same sequence as the character, the
+        # group, the feature or the story arc
+        credits = StoryCredit.objects.filter(creator__in=creator_names,
                                              credit_type__id__lt=6,
                                              deleted=False)
         stories = Story.objects.filter(deleted=False,
                                        id__in=credits.values('story_id'))
-        if feature_id:
+        if character_id:
+            character = get_gcd_object(Character, character_id)
+            filter_character, universe_id, link_universe_id = \
+                _resolve_character_universe(character, universe_id)
+
+            query = {
+                'appearing_characters__character__character':
+                    filter_character,
+                'appearing_characters__deleted': False,
+                'type__id__in': story_types
+            }
+
+            heading = _build_universe_filter_and_heading(
+              universe_id, link_universe_id, query,
+              'appearing_characters__',
+              'for creator %s for character %s with origin %s',
+              'for creator %s for character %s',
+              (creator, character))
+            stories = stories.filter(**query)
+        elif group_id:
+            group = get_gcd_object(Group, group_id)
+            filter_group, universe_id, link_universe_id = \
+                _resolve_group_universe(group, universe_id)
+
+            query = {
+                'appearing_groups__group_name__group': filter_group,
+                'appearing_groups__deleted': False,
+                'type__id__in': story_types
+            }
+
+            heading = _build_universe_filter_and_heading(
+              universe_id, link_universe_id, query,
+              'appearing_groups__',
+              'for creator %s for group %s with origin %s',
+              'for creator %s for group %s',
+              (creator, group))
+            stories = stories.filter(**query)
+        elif feature_id:
             stories = stories.filter(feature_name__feature=feature)
             if feature.feature_type_id == 1:
                 stories = stories.filter(type__id__in=story_types)
@@ -931,10 +954,13 @@ def checklist_by_id(request, creator_id, series_id=None, character_id=None,
         heading = 'edited by creator %s' % (creator)
     elif co_creator_id:
         co_creator = get_gcd_object(Creator, co_creator_id)
+        # the page of the co-creator (creator_creators) has the number:
+        # it counts with the names of _get_creator_names_for_checklist
+        co_names = _get_creator_names_for_checklist(co_creator)
         stories = Story.objects.filter(credits__creator__creator=creator,
                                        credits__deleted=False,
                                        credits__credit_type__id__lt=6)\
-                               .filter(credits__creator__creator=co_creator,
+                               .filter(credits__creator__in=co_names,
                                        credits__credit_type__id__lt=6,
                                        credits__deleted=False)\
                                .filter(type__id__in=story_types,
@@ -1031,20 +1057,20 @@ def _issues_of_stories(stories, publisher_id=None):
 
     Used by character_issues, character_issues_story_arc,
     feature_issues, feature_name_issues, checklist_by_id (the list of
-    a creator, also in a
-    country, a language, for a publisher, with a feature or a story arc,
-    and through _issues_of_stories_credited with a character or a group)
-    and creator_name_checklist (the list of a name of a creator with a
-    letter column, an ad or an in-house column) for the issues they give
-    to filter_issues and _table_issues_list_or_grid (feature_name_issues
-    to its own table, creator_name_checklist without filter_issues).
+    a creator, also in a country, a language, for a publisher, with a
+    character, a group, a feature or a story arc) and
+    creator_name_checklist (the list of a name of a creator) for the
+    issues they give to filter_issues and _table_issues_list_or_grid
+    (feature_name_issues to its own table, creator_name_checklist without
+    filter_issues).
     The ids of the issues are read once, in one query of the sequences
     and their appearances, feature names or credits; the issues are then
     read by these ids. So no
     query of the list joins the sequences or de-duplicates all the
     columns of the issues: the filter, the count and the sort of the list
     read the issues by their primary key.
-    With publisher_id (the list of a creator for a publisher), the same
+    With publisher_id (the list of a creator, or of one of its names, for
+    a publisher), the same
     query also reads the publisher of each issue, and only the ids of
     this publisher are kept here. The query has no filter on the
     publisher, so MySQL starts from the credits of the creator: its
@@ -1062,29 +1088,6 @@ def _issues_of_stories(stories, publisher_id=None):
                      if publisher == publisher_id]
     return Issue.objects.filter(id__in=issue_ids)\
                         .select_related('series__publisher')
-
-
-def _issues_of_stories_credited(stories, creator_names, story_types):
-    """
-    Return the issues of these sequences, each once, that also have a
-    sequence of the story types with an active credit of a credit type
-    under 6 by one of creator_names.
-
-    Used by checklist_by_id for the list of a creator with a character
-    or a group: there the sequence with the subject needs a credit of the
-    creator, with no condition on its type, and the issue needs such an
-    active credit, in this or another sequence, as the list of the
-    creator. The ids of the issues of the sequences are read first, and
-    the second condition then reads only the sequences of these issues.
-    """
-    issue_ids = list(stories.order_by().values_list('issue_id', flat=True)
-                            .distinct())
-    credits = StoryCredit.objects.filter(creator__in=creator_names,
-                                         deleted=False,
-                                         credit_type__id__lt=6)
-    return _issues_of_stories(Story.objects.filter(
-      issue_id__in=issue_ids, type__id__in=story_types,
-      id__in=credits.values('story_id')))
 
 
 def _table_issues_list_or_grid(request, issues, context, publisher=True):
@@ -1367,88 +1370,70 @@ def creator_name_checklist(request, creator_name_id, character_id=None,
     """
     Provides checklists for a CreatorNameDetail.
 
-    With a feature, a sequence of the feature needs an active credit of
-    the name of a type under 6. For a feature of type 1 (a story) the
-    name also needs such a credit in a sequence of a core type of the
-    issue. The other types (letter column, ad, in-house column) are only
-    on letters pages, ads and in-house columns, never of a core type: so
-    no story type is asked, as in checklist_by_id, and the list holds
-    the issues that the Creator Name List of the feature counts.
+    The list holds the issues where a sequence of a core type has an
+    active credit of the name of a type under 6; the character, the group
+    or the feature is in the same sequence, as in the Creator Name List
+    whose number opens the list. A feature that is not of type 1 (a story)
+    is a letter column, an ad or an in-house column, only on letters
+    pages, ads and in-house columns, never of a core type: so with such a
+    feature no story type is asked, as in checklist_by_id.
     """
     creator = get_gcd_object(CreatorNameDetail, creator_name_id)
-    issues = Issue.objects.filter(story__credits__creator=creator,
-                                  story__type__id__in=CORE_TYPES,
-                                  story__credits__credit_type__id__lt=6,
-                                  story__credits__deleted=False,
-                                  story__deleted=False).distinct()\
-                          .select_related('series__publisher')
+    credits = StoryCredit.objects.filter(creator=creator,
+                                         credit_type__id__lt=6,
+                                         deleted=False)
+    stories = Story.objects.filter(deleted=False,
+                                   id__in=credits.values('story_id'))
+    feature = get_gcd_object(Feature, feature_id) if feature_id else None
+    if feature is None or feature.feature_type_id == 1:
+        stories = stories.filter(type__id__in=CORE_TYPES)
     if character_id:
         character = get_gcd_object(Character, character_id)
         filter_character, universe_id, link_universe_id = \
             _resolve_character_universe(character, universe_id)
 
         query = {
-            'story__credits__creator': creator,
-            'story__appearing_characters__character__character':
-                filter_character,
-            'story__appearing_characters__deleted': False,
-            'story__type__id__in': CORE_TYPES
+            'appearing_characters__character__character': filter_character,
+            'appearing_characters__deleted': False
         }
 
         heading_addon = _build_universe_filter_and_heading(
           universe_id, link_universe_id, query,
-          'story__appearing_characters__',
+          'appearing_characters__',
           'with character %s with origin %s',
           'with character %s',
           (character,))
 
-        issues = issues.filter(**query).distinct()
+        stories = stories.filter(**query)
     if group_id:
         group = get_gcd_object(Group, group_id)
         filter_group, universe_id, link_universe_id = \
             _resolve_group_universe(group, universe_id)
 
         query = {
-            'story__credits__creator': creator,
-            'story__appearing_groups__group_name__group': filter_group,
-            'story__appearing_groups__deleted': False,
-            'story__type__id__in': CORE_TYPES
+            'appearing_groups__group_name__group': filter_group,
+            'appearing_groups__deleted': False
         }
 
         heading_addon = _build_universe_filter_and_heading(
           universe_id, link_universe_id, query,
-          'story__appearing_groups__',
+          'appearing_groups__',
           'with group %s with origin %s',
           'with group %s',
           (group,))
 
-        issues = issues.filter(**query).distinct()
-    if feature_id:
-        feature = get_gcd_object(Feature, feature_id)
-        if feature.feature_type_id == 1:
-            issues = issues.filter(story__credits__creator=creator,
-                                   story__credits__credit_type__id__lt=6,
-                                   story__credits__deleted=False,
-                                   story__feature_name__feature=feature)
-        else:
-            # these issues replace the ones above, which ask a sequence
-            # of a core type
-            credits = StoryCredit.objects.filter(creator=creator,
-                                                 credit_type__id__lt=6,
-                                                 deleted=False)
-            issues = _issues_of_stories(Story.objects.filter(
-              feature_name__feature=feature, deleted=False,
-              id__in=credits.values('story_id')))
+        stories = stories.filter(**query)
+    if feature:
+        stories = stories.filter(feature_name__feature=feature)
         heading_addon = 'on feature %s' % (feature)
     if series_id:
         series = get_gcd_object(Series, series_id)
-        issues = issues.filter(story__credits__creator=creator,
-                               story__issue__series=series)
+        stories = stories.filter(issue__series=series)
         heading_addon = 'on series %s' % (series)
     if publisher_id:
         publisher = get_gcd_object(Publisher, publisher_id)
-        issues = issues.filter(series__publisher=publisher)
         heading_addon = 'for publisher %s' % (publisher)
+    issues = _issues_of_stories(stories, publisher_id)
     if country:
         country = get_object_or_404(Country, code=country)
         issues = issues.filter(series__country=country)

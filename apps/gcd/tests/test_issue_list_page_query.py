@@ -1,8 +1,8 @@
 # -*- coding: utf-8 -*-
 """
 The queries of an issue list read only what the page needs: one join
-of the stories, the sorted ids of the page before its rows, a count of
-the ids on a list without the filter and the choices of the filter
+of the stories, the sorted ids of the page before its rows, a count
+by the ids on a list without the filter and the choices of the filter
 without a sort. The lists still
 show the same issues in the same order: under every sort, as list and
 as grid, with a page past the end, a smaller page, a story type chosen
@@ -116,9 +116,6 @@ ISSUE_LINK = re.compile(r'href="/issue/(\d+)/"')
 # a number of a table that opens an issue list
 NUMBER_LINK = re.compile(r'<a href="(/[^"]+/issues/)">\s*(\d+)\s*</a>')
 ID_LIST = re.compile(r'`gcd_issue`\.`id` IN \(([\d, ]+)\)')
-COUNT_COLUMNS = re.compile(
-    r'SELECT COUNT\(\*\)(?: AS `__count`)? FROM '
-    r'\(SELECT DISTINCT (.+?) FROM ')
 # the sorts of the issue tables whose values can be the same for two
 # issues; no sort is the Publication Date of the table
 TIE_SORTS = ['', 'publisher', '-publisher', 'publication_date',
@@ -286,11 +283,12 @@ def test_issue_list_sorts_ids_and_reads_rows_by_id(client, catalog,
 
 
 @pytest.mark.parametrize('display', DISPLAYS)
-def test_issue_list_counts_only_ids(client, counted, display):
+def test_issue_list_without_filter_counts_by_the_ids(client, counted,
+                                                     display):
     """
     An issue list without the filter, the checklist of a creator name
-    for a feature, counts its issues in a query that de-duplicates only
-    the ids of the issues, not all their columns.
+    for a feature, counts its issues in one query by their ids, which
+    neither joins the sequences nor de-duplicates the issues.
     """
     content, sqls = _page(client, counted['urls']['creator_name_checklist'],
                           {'display': display})
@@ -298,12 +296,12 @@ def test_issue_list_counts_only_ids(client, counted, display):
     assert set(_shown_ids(content)) \
         == {counted['issues'][label].id for label in _counted_left()}
 
-    columns = [match for sql in sqls
-               for match in COUNT_COLUMNS.findall(sql)]
-    assert columns, [sql for sql in sqls if 'COUNT' in sql]
-    for selected in columns:
-        assert re.fullmatch(r'`gcd_issue`\.`id`( AS `\w+`)?', selected), \
-            selected
+    counts = [sql for sql in sqls if sql.startswith('SELECT COUNT(*)')
+              and '`gcd_issue`' in sql]
+    assert len(counts) == 1, counts
+    assert ID_LIST.search(counts[0]), counts
+    assert '`gcd_story`' not in counts[0], counts
+    assert 'DISTINCT' not in counts[0], counts
 
 
 def test_issue_list_filter_choices_are_not_sorted(client, catalog):
@@ -1990,7 +1988,7 @@ def test_creator_name_issue_lists_show_their_issues(client, credited,
         for sql in sqls:
             if 'FROM `gcd_issue`' in sql:
                 assert '`gcd_story`' not in sql, sql
-                assert not sql.startswith('SELECT DISTINCT'), sql
+                assert 'DISTINCT' not in sql, sql
 
 
 # the pages whose tables count the issues of a creator or of a name with

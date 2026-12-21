@@ -204,7 +204,7 @@ urlpatterns = [
     path('creator/<int:creator_id>/features/',
          gcd_views.details.creator_features, name='creator_features'),
     path('creator/<int:creator_id>/series/<int:series_id>/issues/',
-         gcd_views.details.creator_issues, name='creator_series_issues'),
+         gcd_views.details.checklist_by_id, name='creator_series_issues'),
     path('creator/<int:creator_id>/edited_issues/',
          gcd_views.details.creator_edited_issues, name='creator_edited_issues'),
     path('creator/<int:creator_id>/series/<int:series_id>/sequences/',
