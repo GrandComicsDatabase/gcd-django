@@ -4,8 +4,21 @@
 from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin
 from django.contrib.auth.models import User
+from django.db.models import Exists, OuterRef
 
 from apps.indexer.models import Indexer, ImpGrant
+
+# The foreign keys of the rows that are deleted with an account: its own
+# user, indexer and My Comics rows. A row that points to the account by any
+# other key, also one of a model added later, keeps the account.
+OWN_ROWS = {
+    'auth.User_groups.user',
+    'auth.User_user_permissions.user',
+    'indexer.Indexer.user',
+    'indexer.Indexer_languages.indexer',
+    'indexer.Indexer_no_show_sequences.indexer',
+    'mycomics.Collector.user',
+}
 
 
 class IndexerAdmin(admin.ModelAdmin):
@@ -50,9 +63,10 @@ class IndexerAdmin(admin.ModelAdmin):
         """
         Refuse the delete of an indexer profile, for superusers too (#991).
 
-        The profile is part of the account, which is never deleted: no
-        Delete link or delete action at /admin/indexer/indexer/, the
-        delete URL answers 403, and a Country with indexers stays too.
+        The profile is part of the account and is deleted only with its
+        user, at /admin/auth/user/: no Delete link or delete action at
+        /admin/indexer/indexer/, the delete URL answers 403, and a Country
+        with indexers stays too.
         """
         return False
 
@@ -63,18 +77,62 @@ class ImpGrantAdmin(admin.ModelAdmin):
 
 class AccountUserAdmin(UserAdmin):
     """
-    Django's own user admin at /admin/auth/user/, without delete (#991).
+    Django's own user admin at /admin/auth/user/, which deletes only the
+    accounts with no history (#991).
 
-    An account is never deleted: on request it is closed with the Active
-    box, so its changes, comments and votes stay tied to it.
+    An account has history when a row that is not in OWN_ROWS points to it,
+    for example a change, a comment or a vote. It is closed with the Active
+    box instead, so that its history stays tied to it.
     """
 
-    def has_delete_permission(self, request, obj=None):
+    def _history(self, user_ids):
         """
-        Refuse the delete of a user, for superusers too: no Delete link,
-        no delete action, and the delete URL answers 403.
+        Return a line for each user and each kind of row that keeps it, as
+        "username: changesets (indexer)", for the delete page.
+
+        One query asks for each foreign key to a user or an indexer whether
+        a row exists. The rows are not loaded, however many there are.
         """
-        return False
+        relations = [
+          (relation, relation.field.name + path)
+          for model, path in ((User, ''), (Indexer, '__user'))
+          for relation in model._meta.get_fields(include_hidden=True)
+          if relation.auto_created and not relation.concrete
+          and (relation.one_to_one or relation.one_to_many)
+          and str(relation.field) not in OWN_ROWS]
+        users = User.objects.filter(pk__in=user_ids).order_by('pk')
+        rows = users.values_list('username', *(
+          Exists(relation.related_model._base_manager.filter(
+            **{lookup: OuterRef('pk')}))
+          for relation, lookup in relations))
+        return ['%s: %s (%s)' % (
+                  username,
+                  relation.related_model._meta.verbose_name_plural,
+                  relation.field.verbose_name)
+                for username, *found in rows
+                for (relation, _), exists in zip(relations, found)
+                if exists]
+
+    def get_deleted_objects(self, objs, request):
+        """
+        Refuse the delete of users with history: Django calls this for the
+        delete page and for "Delete selected users", before it deletes, and
+        deletes nothing when the last value returned is not empty.
+        """
+        user_ids = [user.pk for user in objs]
+        # A new row that points to a locked user waits, so none is added
+        # between the look for history and the delete.
+        list(User.objects.select_for_update().filter(pk__in=user_ids))
+        history = self._history(user_ids)
+        if history:
+            return [], {}, set(), history
+        deleted, counts, perms_needed, protected = \
+            super().get_deleted_objects(objs, request)
+        # IndexerAdmin refuses the delete of a profile alone; here the
+        # profile goes with its user.
+        if request.user.has_perm('indexer.delete_indexer'):
+            perms_needed.discard(Indexer._meta.verbose_name)
+        return deleted, counts, perms_needed, protected
 
 
 admin.site.register(Indexer, IndexerAdmin)
