@@ -94,12 +94,10 @@ jobs:
           "
 
       - name: Run application smoke tests
-        shell: bash
         run: |
           # One pytest call builds the test database once for all modules.
-          # A revert can remove any one of these regression modules.
-          regression_tests=()
-          for test_file in \
+          ./bin/dev --runtime native test -q \
+            --continue-on-collection-errors \
             apps/gcd/tests/test_advanced_issue_publisher_country.py \
             apps/gcd/tests/test_series_detail_publisher_codes.py \
             apps/gcd/tests/test_series_detail_reservation_locks.py \
@@ -115,41 +113,11 @@ jobs:
             apps/oi/tests/test_preview_reprint_batching.py \
             apps/gcd/tests/test_public_issue_reprint_batching.py \
             apps/gcd/tests/test_public_issue_story_arcs.py \
-            apps/gcd/tests/test_public_issue_story_universes.py; do
-            if [[ -f "$test_file" ]]; then
-              regression_tests+=("$test_file")
-            fi
-          done
-
-          # The hybrid suite imports fixtures from the preview suite.
-          preview_test=apps/gcd/tests/test_advanced_search_preview.py
-          if [[ -f "$preview_test" ]]; then
-            regression_tests+=("$preview_test")
-            for test_file in apps/gcd/tests/test_issue_preview_hybrid.py \
-                             apps/oi/tests/test_issue_bulk_edit.py; do
-              if [[ -f "$test_file" ]]; then
-                regression_tests+=("$test_file")
-              fi
-            done
-          fi
-
-          if [[ -d apps/api_v2/tests ]]; then
-            regression_tests+=(apps/api_v2/tests/)
-          fi
-
-          # Each Series regression module can be removed by a separate revert.
-          series_tests=()
-          for test_file in \
-            apps/gcd/tests/test_typed_series_search.py \
-            apps/gcd/tests/test_typed_series_page_counts.py; do
-            if [[ -f "$test_file" ]]; then
-              series_tests+=("$test_file")
-            fi
-          done
-
-          ./bin/dev --runtime native test -q \
-            --continue-on-collection-errors \
-            "${regression_tests[@]}" \
+            apps/gcd/tests/test_public_issue_story_universes.py \
+            apps/gcd/tests/test_advanced_search_preview.py \
+            apps/gcd/tests/test_issue_preview_hybrid.py \
+            apps/oi/tests/test_issue_bulk_edit.py \
+            apps/api_v2/tests/ \
             apps/gcd/tests/test_dev_environment_core.py \
             apps/gcd/tests/test_dev_environment.py \
             apps/gcd/tests/test_devcontainer.py \
@@ -170,7 +138,8 @@ jobs:
             apps/gcd/tests/test_story.py \
             apps/gcd/tests/test_reprint.py \
             apps/stats/tests/test_countstats.py \
-            "${series_tests[@]}"
+            apps/gcd/tests/test_typed_series_search.py \
+            apps/gcd/tests/test_typed_series_page_counts.py
 
   full-test-suite:
     name: Full test suite
