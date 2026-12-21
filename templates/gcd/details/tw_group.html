@@ -38,7 +38,8 @@ GCD :: {% trans "Group" %} :: {{ group.name }}
 {% if group.universe %}
             <tr>
               <td>{% trans "Universe:" %}</td>
-              <td>{{ group.universe|absolute_url }} <span class="text-sm italic">(deprecated)</span></td>
+              <td>{{ group.universe|absolute_url }} <span
+                class="text-sm italic">{% trans "(deprecated)" %}</span></td>
             </tr>
 {% endif %}
 {% if group.year_first_published %}

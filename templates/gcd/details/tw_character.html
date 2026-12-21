@@ -38,7 +38,8 @@ GCD :: {% trans "Character" %} :: {{ character.name }}
 {% if character.universe %}
             <tr>
               <td>{% trans "Universe:" %}</td>
-              <td>{{ character.universe|absolute_url }} <span class="text-sm italic">(deprecated)</span></td>
+              <td>{{ character.universe|absolute_url }} <span
+                class="text-sm italic">{% trans "(deprecated)" %}</span></td>
             </tr>
 {% endif %}
 {% if character.year_first_published %}
