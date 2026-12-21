@@ -22,11 +22,10 @@ with their own sort. The issue lists of a character, also with its
 relatives, an origin universe, a story universe or a story arc, read
 the appearances in one query and then the issues by their ids, and
 still show their issues. The issue lists of a feature, of the feature
-text to migrate and of a creator, also in a country or a language,
-read the sequences in one query and then the issues by their ids; with
-these lists, those of another story type and that of a creator with a
-co-creator still show their issues; the list of a creator with a
-co-creator still reads the sequences only in its queries of the issues.
+text to migrate and of a creator, also in a country, a language or a
+series and with a co-creator, read the sequences in one query and then
+the issues by their ids; with these lists, those of another story type
+still show their issues.
 A creator list, also in a series or for a publisher, leaves out an
 issue where the credit of the creator is deleted and another person has
 an active credit. An issue list offers the Country and Publisher
@@ -40,8 +39,13 @@ subject are in the same sequence, so each number of the tables of
 creators, creator names and characters opens a list with this number of
 issues, also for a house name, a joint name or a studio, whose own pages
 count the issues of its members too. These lists read the sequences in
-one query, and then the issues by their ids. The issue list of a
-feature name shows its issues, with no Language choice and no grid,
+one query, and then the issues by their ids. The lists of a creator or
+of one of its names name a character, a group or a feature by the ids of
+its names and leave out the deleted credits as an exclusion, so MySQL
+starts from the smaller side. The names that used a house or a joint
+name are read apart from the names of the creator. A credit of the last
+type before editing counts in each number and in its list. The issue
+list of a feature name shows its issues, with no Language choice and no grid,
 reads the sequences in one query, then the issues by their ids, and
 two more issues add no query; it runs no separate count and sorts the
 ids of its page before it reads their rows. The list of a name of a
@@ -1221,40 +1225,6 @@ def test_issue_list_choices_only_with_issues(client, listed, creator,
     assert bool(_shown_ids(response.content.decode())) is choices
 
 
-def test_co_creator_issue_list_reads_the_sequences_in_its_issues(client,
-                                                                 listed):
-    """
-    The issue list of a creator with a co-creator reads the sequences
-    only in its queries of the issues, as before, never in a query of
-    the sequences alone, and shows the issue of their shared sequence.
-    """
-    content, sqls, _, expected = _listed_page(client, listed, 'co_creator')
-
-    assert set(_shown_ids(content)) == expected
-    sequences = [sql for sql in sqls if '`gcd_story`' in sql]
-    assert sequences, sqls
-    for sql in sequences:
-        assert '`gcd_issue`' in sql, sql
-
-
-def test_creator_series_issue_list_reads_the_sequences_in_its_issues(
-        client, listed):
-    """
-    The issue list of a creator in one series reads the sequences only in
-    its queries of the issues, never in a query of the sequences alone:
-    a series has few issues, so the join costs less than reading first
-    the ids of all the issues of the creator.
-    """
-    content, sqls, _, expected = _listed_page(client, listed,
-                                              'creator_series')
-
-    assert set(_shown_ids(content)) == expected
-    sequences = [sql for sql in sqls if '`gcd_story`' in sql]
-    assert sequences, sqls
-    for sql in sequences:
-        assert '`gcd_issue`' in sql, sql
-
-
 def test_creator_publisher_issue_list_reads_the_publisher_with_sequences(
         client, listed):
     """
@@ -1282,15 +1252,15 @@ def test_creator_publisher_issue_list_reads_the_publisher_with_sequences(
 
 @pytest.mark.parametrize('listed_list', [
     'feature', 'feature_other_type', 'feature_to_migrate', 'creator',
-    'creator_country', 'creator_language'])
+    'creator_country', 'creator_language', 'creator_series', 'co_creator'])
 def test_feature_and_creator_issue_lists_read_the_sequences_once(
         client, listed, listed_list):
     """
     The issue lists of a feature, also of another type or of the feature
-    text to migrate, and of a creator, also in a country or a language,
-    read the sequences in one query; no query of the issues joins the
-    sequences or de-duplicates the rows of the issues: the issues are
-    read by their ids.
+    text to migrate, and of a creator, also in a country, a language or
+    a series and with a co-creator, read the sequences in one query; no
+    query of the issues joins the sequences or de-duplicates the rows of
+    the issues: the issues are read by their ids.
     """
     content, sqls, _, expected = _listed_page(client, listed, listed_list)
 
@@ -1937,6 +1907,86 @@ def test_creator_subject_issue_lists_read_the_sequences_once(
     assert len(more_sqls) == len(sqls)
 
 
+# the pages whose tables count the issues of a creator or of a name with
+# something else, with the entries of the catalog in the address
+NUMBER_PAGES = {
+    'creator_characters': ['creator'],
+    'creator_series': ['creator'],
+    'character_creators': ['character'],
+    'character_creator_names': ['character'],
+    'character_origin_universe_creators': ['character', 'universe'],
+    'character_origin_universe_creator_names': ['character', 'universe'],
+    'group_creators': ['group'],
+    'group_creator_names': ['group'],
+    'group_origin_universe_creators': ['group', 'universe'],
+    'group_origin_universe_creator_names': ['group', 'universe'],
+    'feature_creators': ['feature'],
+    'feature_creator_names': ['feature'],
+    'story_arc_creators': ['story_arc'],
+    'series_creators': ['series'],
+    'series_creator_names': ['series'],
+    'publisher_creators': ['publisher'],
+    'publisher_creator_names': ['publisher'],
+}
+
+
+@pytest.mark.parametrize('url_name, arguments', [
+    ('creator_character_issues', ['creator', 'character']),
+    ('group_creator_issues', ['creator', 'group']),
+    ('creator_feature_issues', ['creator', 'feature']),
+    ('character_creator_name_issues', ['creator_name', 'character']),
+    ('group_creator_name_issues', ['creator_name', 'group']),
+    ('feature_creator_name_issues', ['creator_name', 'feature'])])
+def test_creator_subject_lists_can_start_from_the_smaller_side(
+        client, credited, url_name, arguments):
+    """
+    The query of the sequences of a creator, or of one of its names, with
+    a character, a group or a feature gives the ids of the names of both
+    sides and reads no table of names, so MySQL knows how many sequences
+    each side has. It excludes the deleted credits and does not ask for
+    deleted = 0, for which MySQL reads the index of nearly all credits.
+    """
+    credited['creator_name'] = credited['names']['official']
+
+    _, sqls = _page(client, reverse(url_name, kwargs={
+        '%s_id' % entry: credited[entry].id for entry in arguments}))
+
+    sequences = [sql for sql in sqls if '`gcd_story_credit`' in sql
+                 and '`gcd_story`' in sql]
+    assert len(sequences) == 1, sequences
+    assert '_name_detail`' not in sequences[0], sequences[0]
+    credits = sequences[0].split('`gcd_story_credit`', 1)[1]
+    assert re.search(r'NOT \(?U\d\.`deleted`', credits), sequences[0]
+
+
+@pytest.mark.parametrize('url_name', NUMBER_PAGES)
+def test_last_credit_type_before_editing_counts_in_number_and_list(
+        client, credited, url_name):
+    """
+    A sequence whose only credit of the creator is of type 5, the last
+    before editing, adds one issue to each number of the tables of
+    creators, creator names, characters and series, and to the list the
+    number opens.
+    """
+    credited['publisher'] = credited['series'].publisher
+    credited['credit_types'][5] = CreditType.objects.get_or_create(
+        id=5, defaults={'name': 'type 5', 'sort_code': 5})[0]
+    address = reverse(url_name, kwargs={
+        '%s_id' % entry: credited[entry].id
+        for entry in NUMBER_PAGES[url_name]})
+    before = dict(NUMBER_LINK.findall(_page(client, address)[0]))
+
+    _credited_issue(credited, 'type_5', 95, [
+        ('comic story', 'cgfau', ('official', 5, False), '')])
+
+    after = dict(NUMBER_LINK.findall(_page(client, address)[0]))
+    grown = [url for url in after if after[url] != before.get(url)]
+    assert len(grown) == 1, (before, after)
+    assert int(after[grown[0]]) == int(before[grown[0]]) + 1
+    listed, _ = _page(client, grown[0])
+    assert credited['issues']['type_5'].id in _shown_ids(listed)
+
+
 # the issue lists of a name of a creator with something else: the entry
 # of the catalog in the address besides the name, the issues of the
 # official name and those of the second name
@@ -1989,29 +2039,6 @@ def test_creator_name_issue_lists_show_their_issues(client, credited,
             if 'FROM `gcd_issue`' in sql:
                 assert '`gcd_story`' not in sql, sql
                 assert 'DISTINCT' not in sql, sql
-
-
-# the pages whose tables count the issues of a creator or of a name with
-# something else, with the entries of the catalog in the address
-NUMBER_PAGES = {
-    'creator_characters': ['creator'],
-    'creator_series': ['creator'],
-    'character_creators': ['character'],
-    'character_creator_names': ['character'],
-    'character_origin_universe_creators': ['character', 'universe'],
-    'character_origin_universe_creator_names': ['character', 'universe'],
-    'group_creators': ['group'],
-    'group_creator_names': ['group'],
-    'group_origin_universe_creators': ['group', 'universe'],
-    'group_origin_universe_creator_names': ['group', 'universe'],
-    'feature_creators': ['feature'],
-    'feature_creator_names': ['feature'],
-    'story_arc_creators': ['story_arc'],
-    'series_creators': ['series'],
-    'series_creator_names': ['series'],
-    'publisher_creators': ['publisher'],
-    'publisher_creator_names': ['publisher'],
-}
 
 
 @pytest.mark.parametrize('url_name', NUMBER_PAGES)
@@ -2493,3 +2520,23 @@ def test_list_of_a_shared_name_has_the_issues_of_its_members(
 
     assert set(_shown_ids(content)) == {issue.id for issue
                                         in shared['issues'].values()}
+
+
+@pytest.mark.parametrize('name_type', ['house', 'joint'])
+def test_names_that_used_a_shared_name_are_read_apart(client, credited,
+                                                      name_type):
+    """
+    The issue list of a house name or a joint name reads its own names
+    and the names that used it in two queries: no query of the names
+    joins the two by an OR, for which MySQL reads all the names.
+    """
+    shared = _shared_name(credited, name_type, 4)
+
+    content, sqls = _page(client, _shared_url(
+        shared, 'creator_issues', {'creator_id': 'shared'}))
+
+    assert len(_shown_ids(content)) == 2
+    names = [sql for sql in sqls if 'FROM `gcd_creator_name_detail`' in sql]
+    assert names, sqls
+    for sql in names:
+        assert ' OR ' not in sql, sql
