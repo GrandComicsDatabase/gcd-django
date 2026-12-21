@@ -77,6 +77,10 @@ COLUMNS = ('Name', 'Began', 'Ended', 'Issues', 'Series', 'Brands',
            'Change History', 'Notes')
 MSGIDS = sorted(set(LABELS + PUBLISHER + BRANDS + PRINTERS + AWARDS +
                     TITLES + COLUMNS))
+# Data of the test publisher: its name, country, keyword and notes. The
+# message files also hold a test translation of each, so that a page that
+# sends a data value through the translation shows it.
+DATA = ('Test Publisher', 'Testland Q', 'some keyword', 'Some notes.')
 
 
 def _in(language, text):
@@ -101,7 +105,7 @@ def catalogs(settings, tmp_path):
         catalog = polib.POFile()
         catalog.metadata = {'Content-Type': 'text/plain; charset=UTF-8',
                             'Plural-Forms': plural_forms}
-        for text in MSGIDS:
+        for text in MSGIDS + list(DATA):
             catalog.append(polib.POEntry(msgid=text,
                                          msgstr=_in(code, text)))
         folder = tmp_path / code / 'LC_MESSAGES'
@@ -254,6 +258,21 @@ def test_publisher_without_series(client, catalogs, data, language):
                                  kwargs={'publisher_id': 9601}), language)
 
     assert _in(language, 'No series found.') in page
+
+
+@in_each_language
+@pytest.mark.django_db
+def test_publisher_data_as_stored(client, catalogs, data, language):
+    """
+    The name, country, keyword and notes of the publisher are data, not
+    texts of the site: the page shows them as stored in every language,
+    even when the message file holds a text with the same words.
+    """
+    page = _page(client, reverse('show_publisher',
+                                 kwargs={'publisher_id': 9601}), language)
+
+    assert _missing(page, DATA) == []
+    assert [text for text in DATA if _in(language, text) in page] == []
 
 
 @in_each_language
