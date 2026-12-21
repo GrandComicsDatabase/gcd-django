@@ -3722,12 +3722,17 @@ class SeriesRevision(Revision):
         """
         Returns the question on submit when the years of the series are
         outside the years of its publisher. Only an added series, or a
-        change of the years, their uncertain flags or the publisher is
-        checked: the indexer is asked about the data they entered. An added
-        series has no series record yet.
+        change of the years, their uncertain flags, the publisher or
+        is_comics_publication is checked: the indexer is asked about the
+        data they entered. An added series has no series record yet. The
+        years of a publisher are those of its comics, so a non-comics
+        series is not checked.
         """
+        if not self.is_comics_publication:
+            return []
         fields = ('year_began', 'year_ended', 'year_began_uncertain',
-                  'year_ended_uncertain', 'publisher_id')
+                  'year_ended_uncertain', 'publisher_id',
+                  'is_comics_publication')
         series = self.series
         if series and all(getattr(self, field) == getattr(series, field)
                           for field in fields):
