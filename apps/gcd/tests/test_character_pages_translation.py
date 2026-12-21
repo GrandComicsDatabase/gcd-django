@@ -57,8 +57,17 @@ SENTENCES = (
     'GCD :: Group Membership :: %(character)s in %(group)s',
     '%(character)s in %(group)s', 'present', 'Character', 'Group',
     'Character Relation', 'Group Relation', 'First Credit', 'Role')
+# Values of the database that the pages show; the message files of the
+# tests translate them too, so a value marked by mistake shows translated.
+CHARACTER_DATA = ('Some Hero', 'the first', 'Some Universe - Earth-T1',
+                  'A description.', 'A note.', 'A relation note.',
+                  'A translation note.', 'A membership note.')
+GROUP_DATA = ('Some Team', 'the first', 'Some Universe - Earth-T1',
+              'A description.', 'A note.', 'A relation note.',
+              'A translation note.', 'A membership note.')
+DATA = CHARACTER_DATA + GROUP_DATA + ('member',)
 TEXTS = set(CHARACTER + VERSION + GROUP + CHARACTER_RELATION +
-            GROUP_RELATION + MEMBERSHIP + COLUMNS + SENTENCES)
+            GROUP_RELATION + MEMBERSHIP + COLUMNS + SENTENCES + DATA)
 
 
 # The languages of the test message files.
@@ -308,7 +317,10 @@ CASE_IDS = LANGUAGES + ('english',)
 
 @pytest.mark.parametrize(('lang', 'shown'), CASES, ids=CASE_IDS)
 def test_character_page(client, world, lang, shown):
-    """The page of a character shows its title and every text."""
+    """
+    The page of a character shows its title and every text; the values of
+    the database stay as stored in every language.
+    """
     page = _read(client, 'show_character', lang,
                  character_id=world['hero'].id)
 
@@ -316,6 +328,7 @@ def test_character_page(client, world, lang, shown):
     assert not _missing(page, CHARACTER, shown)
     assert '1962 - %s (member' % shown('present') in page.texts
     assert shown('Character') + ' at my.comics.org' in page.texts
+    assert not _missing(page, CHARACTER_DATA, _same)
 
 
 @pytest.mark.parametrize(('lang', 'shown'), CASES, ids=CASE_IDS)
@@ -329,13 +342,17 @@ def test_page_of_a_character_of_a_universe(client, world, lang, shown):
 
 @pytest.mark.parametrize(('lang', 'shown'), CASES, ids=CASE_IDS)
 def test_group_page(client, world, lang, shown):
-    """The page of a group shows its title and every text."""
+    """
+    The page of a group shows its title and every text; the values of the
+    database stay as stored in every language.
+    """
     page = _read(client, 'show_group', lang, group_id=world['team'].id)
 
     assert page.title == 'GCD :: %s :: Some Team' % shown('Group')
     assert not _missing(page, GROUP, shown)
     assert '1962 - %s (member' % shown('present') in page.texts
     assert shown('Group') + ' at my.comics.org' in page.texts
+    assert not _missing(page, GROUP_DATA, _same)
 
 
 @pytest.mark.parametrize(('lang', 'shown'), CASES, ids=CASE_IDS)
