@@ -1,7 +1,9 @@
+{% load i18n %}
 <form action="{% url "process" id=changeset.id %}" method="POST">
   {% csrf_token %}
   <button>
-    <input class="w-full min-w-24 btn-blue-editing" type="submit" name="release" value="Unassign">
+    <input class="w-full min-w-24 btn-blue-editing" type="submit"
+           name="release" value="{% trans 'Unassign' %}">
   </button>
   <input type="hidden" name="comments" class="comments" />
 </form>

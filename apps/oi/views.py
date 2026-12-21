@@ -7048,7 +7048,7 @@ def show_queue(request, queue_name):
 class ChangesetTypeFilter(FilterSet):
     choices = [[v, k] for k, v in CTYPES.items() if k not in ['unknown',]]
     change_type = MultipleChoiceFilter(choices=choices,
-                                       label='Change Type')
+                                       label=gettext_lazy('Change Type'))
 
     class Meta:
         model = Changeset
@@ -7056,7 +7056,8 @@ class ChangesetTypeFilter(FilterSet):
 
 
 class EditorLogFilter(ChangesetTypeFilter):
-    indexer = ChoiceFilter(label='Indexer', empty_label='All indexers')
+    indexer = ChoiceFilter(label=gettext_lazy('Indexer'),
+                           empty_label=gettext_lazy('All indexers'))
 
     def __init__(self, *args, editor, **kwargs):
         """
@@ -7075,7 +7076,8 @@ class EditorLogFilter(ChangesetTypeFilter):
                                                     str(user.indexer)))
         choices = others
         if mentees:
-            choices = [('Your mentees', mentees), ('Other indexers', others)]
+            choices = [(_('Your mentees'), mentees),
+                       (_('Other indexers'), others)]
         self.filters['indexer'].extra['choices'] = choices
 
 
