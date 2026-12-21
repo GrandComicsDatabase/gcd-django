@@ -49,9 +49,7 @@ def records(issue, series):
 
 def _rows(api_client, **query):
     """Return the issues that the list endpoint gives, by id."""
-    response = api_client.get(
-        '/api/v2/issues/', dict(query, format='json')
-    )
+    response = api_client.get('/api/v2/issues/', dict(query, format='json'))
     assert response.status_code == 200
     return {row['id']: row for row in response.json()['results']}
 
@@ -77,8 +75,9 @@ def test_record_has_the_cover_of_its_issue(api_client, records):
     rows = _rows(api_client)
 
     assert f'/w400/{cover.id}.jpg' in rows[record.id]['cover_url']
-    assert rows[record.id]['cover_url'].split('?')[0] == (
-        rows[issue.id]['cover_url'].split('?')[0]
+    assert (
+        rows[record.id]['cover_url'].split('?')[0]
+        == (rows[issue.id]['cover_url'].split('?')[0])
     )
     assert rows[variant.id]['cover_url'] == ''
 
