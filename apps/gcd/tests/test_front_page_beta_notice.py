@@ -15,23 +15,42 @@ def real_site_href(response):
 
 
 @pytest.mark.django_db
-def test_notice_links_home_without_a_language_on_the_plain_page(
-        client, settings):
-    """The plain front page has no language: the link has no ?lang=."""
+def test_notice_links_to_the_real_site_on_the_plain_page(client, settings):
+    """
+    The link leaves the BETA site for the address that the banner at the
+    top of each BETA page names.  The plain front page has no language:
+    the link has no ?lang=.
+    """
     settings.BETA = True
 
     response = client.get('/')
 
     assert response.status_code == 200
-    assert real_site_href(response) == '/'
+    assert '<a href="https://www.comics.org/">GCD site</a>' in \
+        response.content.decode()
+    assert real_site_href(response) == 'https://www.comics.org/'
 
 
 @pytest.mark.django_db
-def test_notice_links_home_with_the_language_of_the_page(client, settings):
+@pytest.mark.parametrize('code', ('en', 'de', 'it', 'nl', 'pt', 'sv'))
+def test_notice_links_to_the_real_site_in_the_language_of_the_page(
+        code, client, settings):
     """The front page of a language keeps that language in the link."""
     settings.BETA = True
 
-    response = client.get('/', {'lang': 'de'})
+    response = client.get('/', {'lang': code})
 
     assert response.status_code == 200
-    assert real_site_href(response) == '/?lang=de'
+    assert real_site_href(response) == \
+        'https://www.comics.org/?lang=' + code
+
+
+@pytest.mark.django_db
+def test_front_page_of_the_real_site_has_no_notice(client, settings):
+    """Only the BETA site shows the notice."""
+    settings.BETA = False
+
+    response = client.get('/')
+
+    assert response.status_code == 200
+    assert 'This is the BETA site.' not in response.content.decode()
