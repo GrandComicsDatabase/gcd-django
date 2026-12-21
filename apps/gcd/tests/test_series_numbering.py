@@ -333,13 +333,15 @@ def test_variant_of_another_series_is_listed(client, make_series):
     """
     A later printing in its own series, whose base issue is in another
     series, is the only record of that number in its series: the page and
-    the export list it, with its variant name.
+    the export list it, with its variant name. A base issue shows its
+    number only, also when it has a variant name.
     """
     base = make_series('First Printing', ['6'])
     first = make_series('Pocket', ['4', '5'])
     second = make_series('Pocket Next', ['7'])
     variant = _variant(first, _issue(base, '6'), 'Print <2>', 5)
     _variant(first, _issue(first, '4'), 'Gold', 6)
+    first.issue_set.filter(number='5').update(variant_name='Direct')
     _bond(first, second, PUBLISHER)
 
     assert _rows(first) == ['Pocket 4', 'Pocket 5', 'Pocket 6',
