@@ -20,16 +20,17 @@ from django.utils import translation
 from PIL import Image as pyImage
 
 from apps.gcd.models import (
-    Character, CharacterNameDetail, Feature, FeatureLogo, FeatureNameDetail,
-    FeatureRelation, FeatureRelationType, FeatureType, Image, ImageType,
-    Issue, Multiverse, Publisher, Reprint, Series, Story, StoryArc,
-    StoryArcRelation, StoryArcRelationType, StoryCharacter, StoryType,
-    Universe)
+    Character, CharacterNameDetail, Cover, CreditType, Feature, FeatureLogo,
+    FeatureNameDetail, FeatureRelation, FeatureRelationType, FeatureType,
+    Image, ImageType, Issue, Multiverse, Publisher, Reprint, Series, Story,
+    StoryArc, StoryArcRelation, StoryArcRelationType, StoryCharacter,
+    StoryCredit, StoryType, Universe)
+from apps.gcd.models.creator import Creator, CreatorNameDetail
 from apps.gcd.models.feature import CreatorFeatureTable
 from apps.indexer.models import Indexer
 from apps.mycomics import urls as mycomics_urls
 from apps.oi.models import RevisionLock
-from apps.stddata.models import Country, Language
+from apps.stddata.models import Country, Date, Language, Script
 
 # The texts as their msgids in the message files.
 FEATURE = (
@@ -50,6 +51,8 @@ STORY_ARC = ('Disambiguation:', 'First Published in:', 'Creator List',
              'Description:', 'Notes:', 'Add Story Arc Relation', 'Sub Arc:',
              'Main Arc:', '(story arc relation)', 'Translations:', 'Reprints:',
              'Story Arc at my.comics.org')
+# The image texts of the random cover of a story arc and of a feature.
+COVER_ALTS = ('Random Cover from Story Arc', 'Random Cover from Feature')
 STORY_ARC_RELATION = ('Story Arc:', 'Relation:', 'Notes:')
 LOGO_COLUMNS = ('Logo', 'Name', 'Year began', 'Year ended', 'Issues')
 # In the order of CharacterFeatureTable.Meta.fields.
@@ -63,7 +66,8 @@ SENTENCES = (
     'Add Story Arc To Reading List', 'First Credit', 'Role',
     'Story Arc at www.comics.org', 'Logo Changes Pending')
 TEXTS = set(FEATURE + LOGO + FEATURE_RELATION + UNIVERSE + STORY_ARC +
-            STORY_ARC_RELATION + LOGO_COLUMNS + FEATURE_COLUMNS + SENTENCES)
+            STORY_ARC_RELATION + LOGO_COLUMNS + FEATURE_COLUMNS + SENTENCES +
+            COVER_ALTS)
 
 
 # The languages of the test message files.
@@ -85,8 +89,9 @@ def _same(text):
 
 class _PageParser(HTMLParser):
     """
-    Reads the title, the texts, the column names and the button labels of
-    a page, each with its runs of whitespace as one space.
+    Reads the title, the texts, the column names, the button labels and
+    the image texts of a page, each with its runs of whitespace as one
+    space.
     """
 
     def __init__(self):
@@ -96,6 +101,7 @@ class _PageParser(HTMLParser):
         self.texts = []
         self.headers = []
         self.buttons = []
+        self.alts = []
         self.open = []
 
     def handle_starttag(self, tag, attrs):
@@ -103,6 +109,8 @@ class _PageParser(HTMLParser):
         attributes = dict(attrs)
         if tag == 'input' and attributes.get('type') == 'submit':
             self.buttons.append(attributes.get('value'))
+        if tag == 'img':
+            self.alts.append(attributes.get('alt'))
         if tag not in ('br', 'hr', 'img', 'input', 'link', 'meta'):
             self.open.append(tag)
 
@@ -146,6 +154,11 @@ def _missing(page, texts, shown):
     english = {text for text in texts
                if shown(text) != text and text in page.texts}
     return missing | english
+
+
+def _cover_alts(page):
+    """The image texts of the random covers of the page."""
+    return [alt for alt in page.alts if 'Random Cover from' in alt]
 
 
 def _feature(name, language, feature_type, **values):
@@ -317,6 +330,33 @@ def world(db, client, catalogs):
     return _world(country, language, other_language)
 
 
+@pytest.fixture
+def covers(world):
+    """
+    The issue of the first story of the story arc has the one cover of the
+    test data and a cover sequence of the feature with a credit, so that
+    the story arc page and the feature page both pick that cover.
+    """
+    issue = Story.objects.filter(story_arc=world['arc']).first().issue
+    Cover.objects.create(issue=issue)
+    cover_story = Story.objects.create(
+      issue=issue, sequence_number=0, title='Some Cover',
+      type=StoryType.objects.get(id=6))
+    cover_story.feature_name.add(world['feature'].official_name())
+    script = Script.objects.get_or_create(
+      id=Script.LATIN_PK,
+      defaults={'code': 'Latn', 'number': Script.LATIN_PK,
+                'name': 'Latin'})[0]
+    creator = Creator.objects.create(
+      gcd_official_name='Some Artist', sort_name='Some Artist',
+      birth_date=Date.objects.create(), death_date=Date.objects.create())
+    StoryCredit.objects.create(
+      story=cover_story, creator=CreatorNameDetail.objects.create(
+        name='Some Artist', creator=creator, in_script=script),
+      credit_type=CreditType.objects.get_or_create(
+        id=2, defaults={'name': 'pencils', 'sort_code': 2})[0])
+
+
 def _reload_urls():
     """Builds the url patterns again from the current settings."""
     importlib.reload(mycomics_urls)
@@ -350,6 +390,15 @@ def test_feature_page(client, world, lang, shown):
       'name': 'Some Feature'} in page.texts
     assert page.headers == [shown(text) for text in LOGO_COLUMNS]
     assert shown('Feature') + ' at my.comics.org' in page.texts
+
+
+@pytest.mark.parametrize(('lang', 'shown'), CASES, ids=CASE_IDS)
+def test_random_cover_of_a_feature(client, world, covers, lang, shown):
+    """The image text of the random cover of a feature."""
+    page = _read(client, 'show_feature', lang,
+                 feature_id=world['feature'].id)
+
+    assert _cover_alts(page) == [shown('Random Cover from Feature')]
 
 
 @pytest.mark.parametrize(('lang', 'shown'), CASES, ids=CASE_IDS)
@@ -441,6 +490,15 @@ def test_story_arc_page(client, world, lang, shown):
     assert page.title == 'GCD :: %s :: Some Arc' % shown('Story Arc')
     assert not _missing(page, STORY_ARC, shown)
     assert shown('Add Story Arc To Reading List') in page.buttons
+
+
+@pytest.mark.parametrize(('lang', 'shown'), CASES, ids=CASE_IDS)
+def test_random_cover_of_a_story_arc(client, world, covers, lang, shown):
+    """The image text of the random cover of a story arc."""
+    page = _read(client, 'show_story_arc', lang,
+                 story_arc_id=world['arc'].id)
+
+    assert _cover_alts(page) == [shown('Random Cover from Story Arc')]
 
 
 @pytest.mark.parametrize(('lang', 'shown'), CASES, ids=CASE_IDS)
