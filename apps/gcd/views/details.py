@@ -29,6 +29,7 @@ from django.template.loader import render_to_string
 from django.views.decorators.clickjacking import xframe_options_sameorigin
 from django.utils.html import format_html
 from django.utils.safestring import mark_safe
+from django.utils.translation import gettext as _
 from django.utils.translation.trans_real import parse_accept_lang_header
 
 from django_tables2 import RequestConfig
@@ -2346,7 +2347,7 @@ def _series_grid_issues(series):
         return issues, scans, None, None
     selected_cover = covers[randint(0, len(covers) - 1)]
     image_tag = get_image_tag(cover=selected_cover, zoom_level=ZOOM_MEDIUM,
-                              alt_text='Random Cover from Series')
+                              alt_text=_('Random Cover from Series'))
     return issues, scans, image_tag, selected_cover.issue
 
 
@@ -3241,7 +3242,7 @@ def _get_scan_table(series, show_cover=True):
         selected_cover = covers[randint(0, covers.count()-1)]
         image_tag = get_image_tag(cover=selected_cover,
                                   zoom_level=ZOOM_MEDIUM,
-                                  alt_text='Random Cover from Series')
+                                  alt_text=_('Random Cover from Series'))
         issue = selected_cover.issue
     else:
         image_tag = None
