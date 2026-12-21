@@ -2,7 +2,7 @@
 {% load static %}
 {% load credits %}
 {% load display %}
-{% load i18n %}
+{% load i18n list_items %}
 
 {% block title %}
   GCD :: {{ heading }}
@@ -83,7 +83,14 @@
   {% if facets.fields.facet_model_name %}
   <ul class="px-6 list-disc columns-2 sm:columns-3">
     {% for model in facets.fields.facet_model_name %}
-    <li><a href="?{{ query }}{{ sort }}{% if not selected_model %}&amp;selected_facets=facet_model_name_exact:{{ model.0|urlencode }}{% endif %}">{{ model.0 }}</a> ({{ model.1 }})</li>
+    {% with kind=model.0|urlencode %}
+    {% with facet="selected_facets=facet_model_name_exact:"|add:kind %}
+    <li><a
+      {% if selected_model %}href="?{{ query }}{{ sort }}"
+      {% else %}href="?{{ query }}{{ sort }}&amp;{{ facet }}"{% endif %}
+      >{{ model.0|record_kind }}</a> ({{ model.1 }})</li>
+    {% endwith %}
+    {% endwith %}
     {% endfor %}
   </ul>
   {% endif %}
@@ -188,9 +195,11 @@
                 <form action="{% url 'select_object' select_key=select_key %}" method="POST">
           {% csrf_token %}
                   <button class="btn-blue-editing" type="submit" name="search_select" style="white-space: nowrap;">
-          {% blocktrans trimmed with kind=result.model_name|capfirst %}
+          {% with kind=result.model_name|record_kind|capfirst %}
+          {% blocktrans trimmed %}
                     Select This {{ kind }}
           {% endblocktrans %}
+          {% endwith %}
                   </button>
                   <input type="hidden" name="object_choice" value="{{ result.model_name }}_{{ result.object.id }}">
                 </form>

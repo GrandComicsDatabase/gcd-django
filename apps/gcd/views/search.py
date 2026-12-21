@@ -402,7 +402,8 @@ def generic_by_name(request, name, q_obj, sort,
         base_name = display_name.lower()
         item_name = display_name.lower()
 
-        heading = '%s Search Results' % display_name
+        # the name of the model class, as the page showed it before
+        heading = _('%(name)s Search Results') % {'name': display_name}
         # query_string for the link to the advanced search
         query_val['target'] = base_name
         query_val[base_name] = name
@@ -1608,9 +1609,11 @@ def _build_advanced_search(request, *, form_renderer=None,
 
 # The targets that used_search() makes from the name of a target. The
 # summary of a search shows them in the language of the page, so they
-# are named here for the message files.
+# are named here for the message files; Brand_groups and Brand_emblems
+# keep the underscore that the summary shows in English.
 SEARCH_TARGETS = (gettext_noop('Publishers'), gettext_noop('Series'),
-                  gettext_noop('Issues'))
+                  gettext_noop('Issues'), gettext_noop('Brand_groups'),
+                  gettext_noop('Brand_emblems'))
 
 
 def used_search(search_values):
@@ -1864,9 +1867,7 @@ def process_advanced(request, export_csv=False, *, preview=False):
     if target in ['cover', 'issue_cover']:
         context['item_name'] = 'cover'
         if target == 'issue_cover':
-            # the singular and the plural, as the pluralize filter reads
-            # them: 1 cover for issues, 2 covers for issues
-            context['plural_suffix'] = ' for issues,s for issues'
+            context['item_name'] = 'covers for issue'
         table = CoverIssuePublisherEditTable(
           items, template_name=TW_SORT_GRID_TEMPLATE)
         return generic_sortable_list(request, items, table, template, context,

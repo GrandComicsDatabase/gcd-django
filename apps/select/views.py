@@ -295,8 +295,8 @@ def process_htmx_select_search(request, select_key):
         table.orderable = False
         return generic_sortable_list(
             request, search, table, 'select/search_results.html',
-            {'item_name': 'object',
-             'plural_suffix': 's',
+            {'item_name': 'objects',
+             'plural_suffix': '',
              'select_key': select_key,
              'select_target': select_target,
              'select_issue': select_target in ('story', 'cover'),
