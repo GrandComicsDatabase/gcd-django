@@ -14,6 +14,7 @@ from django.db.models import Q, Count, Min, Case, When, Value, F, Exists, \
                              OuterRef, Prefetch, prefetch_related_objects, \
                              CharField, TextField, Lookup
 from django.conf import settings
+from django.db import connections
 from django.http import HttpResponse, HttpResponseRedirect
 import django.urls as urlresolvers
 from django.shortcuts import render
@@ -1780,6 +1781,33 @@ class _AdvancedQueryTableData(TableQuerysetData):
             self.data = self.data.order_by(*order, 'id')
 
 
+# The memory of the range optimizer of MySQL for the read of the ids of
+# a page among the listed matching ids: 64 MB.
+ID_LIST_RANGE_MEMORY = 64 * 1024 * 1024
+
+
+def _range_memory_for_id_lists(execute, sql, params, many, context):
+    """
+    Give the range optimizer of MySQL ID_LIST_RANGE_MEMORY for the one
+    statement of sql; an execute_wrapper of _AdvancedPageData.__getitem__.
+
+    The page of an Advanced Query is read among the ids of its matches
+    (process_advanced for stories, search_preview.project_issues for
+    issues), at most ISSUE_RESULT_LIMIT + 1 of them. The default 8 MB of
+    the range optimizer holds a list of about 13,000 ids; with a longer
+    list MySQL gives up the read by id (warning 3170) and reads the
+    whole table again: for the stories found by a title, a second scan
+    of the story table. 64 MB holds the 50,001 ids of the limit. MySQL
+    reads the hint only right after the first SELECT. MariaDB has no
+    such limit and no such variable: its SQL stays as it is.
+    """
+    if (not context['connection'].mysql_is_mariadb
+            and sql.startswith('SELECT ')):
+        sql = 'SELECT /*+ SET_VAR(range_optimizer_max_mem_size=%d) */ %s' % (
+            ID_LIST_RANGE_MEMORY, sql[len('SELECT '):])
+    return execute(sql, params, many, context)
+
+
 class _AdvancedPageData(_AdvancedQueryTableData):
     """
     The rows of an issue, series or story results page of
@@ -1813,8 +1841,10 @@ class _AdvancedPageData(_AdvancedQueryTableData):
 
         # The table has already applied its sort. DISTINCT keeps any
         # additional sort columns, so the same row can appear twice.
-        row_ids = list(
-            items.select_related(None).values_list('pk', flat=True)[key])
+        with connections[items.db].execute_wrapper(
+                _range_memory_for_id_lists):
+            row_ids = list(items.select_related(None).values_list(
+                'pk', flat=True)[key])
         rows = self.rows.using(items.db).order_by().in_bulk(row_ids)
         if len(rows) != len(set(row_ids)):
             # A row disappeared between the two queries. Refetch the
