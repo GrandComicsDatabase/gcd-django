@@ -25,7 +25,7 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import override_settings
 from django.urls import reverse
 
-from apps.gcd.models import Award, Cover, Publisher
+from apps.gcd.models import Award, Cover, Issue, Publisher
 from apps.gcd.tests.test_also_known_as_pages import _path, _read
 from apps.mycomics.models import Collector, ConditionGradeScale
 from apps.oi import states
@@ -165,6 +165,26 @@ def test_reprint_link_posted_with_a_record_goes_to_its_issue(
 
 
 @pytest.mark.django_db
+def test_reprint_link_posted_to_a_record_goes_to_its_issue(
+        client, indexer, catalog):
+    """The same page with the record as the reprint: the link leads to
+    the indexed issue."""
+    revision = _reserved(indexer, catalog.other)
+
+    response = client.post(
+        reverse('save_issue_issue_reprint', kwargs={
+            'reprint_revision_id': 'None', 'issue_one_id': catalog.other.id,
+            'changeset_id': revision.changeset_id,
+            'issue_two_id': catalog.record.id}),
+        {'direction': 'to', 'reprint_link_notes': '', 'comments': ''})
+
+    assert response.status_code == 302
+    link = ReprintRevision.objects.get(changeset=revision.changeset)
+    assert (link.origin_issue, link.target_issue) == (catalog.other,
+                                                      catalog.base)
+
+
+@pytest.mark.django_db
 def test_reprint_link_of_an_issue_with_its_own_record_is_refused(
         client, indexer, catalog):
     """The record is the same issue: no reprint link between the two."""
@@ -275,6 +295,40 @@ def test_cover_form_of_a_record_is_the_one_of_its_issue(
     assert 'Second Series' not in page.text
     assert catalog.base.get_absolute_url() in [
         _path(href) for href, _ in page.links]
+
+
+@pytest.mark.django_db
+def test_covers_of_a_record_are_those_of_its_issue(client, indexer,
+                                                   catalog):
+    """With a cover at the indexed issue, Edit Covers of the record shows
+    that cover, as the page of the issue does."""
+    Cover.objects.create(issue=catalog.base)
+
+    pages = [_read(client.get(reverse('edit_covers',
+                                      kwargs={'issue_id': issue.id})))
+             for issue in (catalog.record, catalog.base)]
+
+    assert pages[0].text == pages[1].text
+    # the link to report an error of the page names its address
+    of_record, of_issue = [
+        [link for link in page.links if 'enter_bug.cgi' not in link[0]]
+        for page in pages]
+    assert of_record == of_issue
+
+
+@pytest.mark.django_db
+def test_cover_form_of_a_variant_is_its_own(client, indexer, catalog):
+    """A variant has its own cover: its form does not go to its base."""
+    variant = Issue.objects.create(
+        series=catalog.base.series, number=catalog.base.number,
+        sort_code=99, variant_of=catalog.base, variant_name='Cover B')
+
+    page = _read(client.get(reverse('upload_cover',
+                                    kwargs={'issue_id': variant.id})))
+
+    links = [_path(href) for href, _ in page.links]
+    assert variant.get_absolute_url() in links
+    assert catalog.base.get_absolute_url() not in links
 
 
 @pytest.mark.django_db

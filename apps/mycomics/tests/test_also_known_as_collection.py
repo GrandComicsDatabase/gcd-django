@@ -14,6 +14,7 @@ from datetime import date, datetime
 
 import pytest
 from django.conf import settings
+from django.contrib.auth.models import User
 from django.db import connection
 from django.test import override_settings
 from django.test.utils import CaptureQueriesContext
@@ -22,12 +23,13 @@ from django.urls import clear_url_caches, reverse
 from apps.gcd.models import Cover, Issue
 from apps.gcd.tests.test_also_known_as_pages import _path, _read
 from apps.mycomics import urls as mycomics_urls
-from apps.mycomics.models import Collection, CollectionItem, ReadingOrder, \
-                                 Subscription
+from apps.mycomics.models import Collection, CollectionItem, Collector, \
+                                 ReadingOrder, Subscription
 from apps.mycomics.templatetags.collecting import collection_status, \
+                                                  item_collections, \
                                                   show_series_cover_tag
 from apps.mycomics.tests.test_also_known_as_items import (  # noqa: F401
-    ALSO_KNOWN_AS, collector, issues)
+    ALSO_KNOWN_AS, VARIANT, collector, issues)
 
 
 def _load_urls():
@@ -120,6 +122,30 @@ def test_chosen_record_and_its_issue_are_one_copy(client, issues,  # noqa: F811
     held = _held(collection)
     assert len(held) == 2
     assert set(held) == {issues['own'], issues['base']}
+
+
+@pytest.mark.django_db
+def test_a_record_costs_no_query_more_than_an_issue(
+        client, issues, collection):  # noqa: F811
+    """A series is added with as many queries when it holds the record
+    as when an ordinary issue stands there."""
+    url = reverse('my_series_issues',
+                  kwargs={'series_id': issues['second'].id})
+    data = {'confirm_selection': '', 'collection_id': collection.id}
+    client.post(url, data)
+    CollectionItem.objects.all().delete()
+
+    with CaptureQueriesContext(connection) as with_record:
+        client.post(url, data)
+
+    assert len(_held(collection)) == 2
+    CollectionItem.objects.all().delete()
+    Issue.objects.filter(id=issues['record'].id).update(
+        variant_of=None, relation_type=VARIANT)
+    with CaptureQueriesContext(connection) as without_record:
+        client.post(url, data)
+    assert _held(collection) == [issues['own'], issues['record']]
+    assert len(with_record) == len(without_record)
 
 
 @pytest.mark.django_db
@@ -217,6 +243,27 @@ def test_status_of_a_record_is_the_one_of_its_issue(issues,  # noqa: F811
 
     assert len(queries_record) == len(queries_own)
     assert collection_status(issues['own_variant'], user) == ''
+
+
+@pytest.mark.django_db
+def test_status_of_a_record_is_of_the_copies_of_the_user(
+        issues, collector):  # noqa: F811
+    """A copy in two collections of the user is one copy; the copy of
+    another collector does not count."""
+    owner, collection = collector
+    wanted = Collection.objects.create(collector=owner, name='Wanted')
+    item = CollectionItem.objects.create(issue=issues['base'], own=True)
+    item.collections.add(collection, wanted)
+    other = Collector.objects.create(
+        user=User.objects.create_user('other.collector'),
+        grade_system=owner.grade_system,
+        default_language=owner.default_language)
+    foreign = CollectionItem.objects.create(issue=issues['base'], own=True)
+    foreign.collections.add(Collection.objects.create(collector=other,
+                                                      name='Other'))
+
+    assert list(item_collections(issues['record'], owner.user)) == [item]
+    assert list(item_collections(issues['record'], other.user)) == [foreign]
 
 
 @pytest.mark.django_db

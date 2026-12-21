@@ -19,7 +19,8 @@ from types import SimpleNamespace
 import pytest
 from django.urls import reverse
 
-from apps.gcd.models import Cover, Issue, Publisher, Series, Story, StoryType
+from apps.gcd.models import Brand, Cover, IndiciaPublisher, Issue, \
+                            Publisher, Series, Story, StoryType
 from apps.gcd.tests.test_also_known_as_pages import _counted, _path, _read
 from apps.stddata.models import Country, Language
 
@@ -188,6 +189,16 @@ def test_series_of_records_only_has_no_covers(client, catalog):
     assert _row(page, 'Second Series')['Covers'] == 'No Covers'
 
 
+def test_covers_needed_of_the_series_of_a_keyword(client, catalog):
+    """The list of the series of a keyword counts the same covers."""
+    catalog.second.keywords.add('dual title')
+
+    page = _read(client.get(reverse('show_keyword', kwargs={
+        'keyword': 'dual title', 'model_name': 'series'})))
+
+    assert 'Have 1 (Need 1)' in page.text
+
+
 def test_cover_status_draws_the_record_at_its_place(client, catalog):
     """Cover Scan Status keeps the cell of the record, after 13, once,
     with the cover of the indexed issue."""
@@ -285,6 +296,58 @@ def test_dates_of_a_record_between_two_issues(client, catalog, key_date,
     assert 'Publication Dates: %s' % dates in page.text
 
 
+@pytest.mark.parametrize('order, dates', [
+    # the record is at an end, 13 inside is of a year beyond it
+    (['record 1965', '13 1963', '12 1966'], '1963 - 1966'),
+    (['12 1964', '13 1967', 'record 1965'], '1964 - 1967'),
+    # the record and 13 are inside, both beyond an end
+    (['12 1965', 'record 1964', '13 1963', '14 1966'], '1963 - 1966'),
+    (['12 1965', 'record 1963', '13 1964', '14 1966'], '1963 - 1966'),
+    (['12 1963', 'record 1966', '13 1965', '14 1964'], '1963 - 1966'),
+    (['12 1963', 'record 1965', '13 1966', '14 1964'], '1963 - 1966'),
+    # a variant inside, beyond both ends, gives no date
+    (['12 1964', 'variant 1963', 'record 1965', '14 1966'],
+     '1964 - 1966'),
+    (['12 1964', 'variant 1967', 'record 1965', '14 1966'],
+     '1964 - 1966'),
+])
+def test_dates_of_a_series_look_at_all_its_issues(client, catalog, order,
+                                                  dates):
+    """The first and the last date are those of the earliest and of the
+    latest issue, wherever they stand; the record has the date of its
+    indexed issue."""
+    # a series goes with the issue it names as its first or its last
+    Series.objects.filter(id=catalog.second.id).update(
+        first_issue=None, last_issue=None)
+    catalog.second.issue_set.exclude(id=catalog.record.id).delete()
+    base = None
+    for place, words in enumerate(order, 1):
+        name, year = words.split()
+        date = {'key_date': year + '-05-00',
+                'publication_date': 'maggio ' + year}
+        if name == 'record':
+            Issue.objects.filter(id=catalog.record.id).update(
+                sort_code=place)
+            Issue.objects.filter(id=catalog.base.id).update(**date)
+        elif name == 'variant':
+            Issue.objects.create(
+                series=catalog.second, number='12', sort_code=place,
+                variant_of=base, variant_name='Cover B', **date)
+        else:
+            base = Issue.objects.create(series=catalog.second, number=name,
+                                        sort_code=place, **date)
+    Series.objects.filter(id=catalog.second.id).update(
+        year_began=1963, year_ended=1967)
+    second = Series.objects.get(id=catalog.second.id)
+    second.set_first_last_issues()
+
+    page = _series_page(client, second)
+
+    first, last = dates.split(' - ')
+    assert 'Publication Dates: maggio %s - maggio %s' % (first, last) \
+        in page.text
+
+
 def test_dates_of_series_with_records_cost_no_query_each(client, catalog):
     """A list of four series with records at their ends takes one query
     more than the same list with ordinary issues there: it reads all the
@@ -343,6 +406,17 @@ def test_series_without_printed_brands_shows_no_brand_block(client,
     assert 'Indicia Publishers:' in page.text
 
 
+def test_series_of_records_only_has_no_brand_blocks(client, catalog):
+    """A series that holds only the record has no brand and no indicia
+    publisher of its own: neither block is drawn."""
+    second = _only_the_record(catalog)
+
+    page = _series_page(client, second)
+
+    assert "Publisher's Brands:" not in page.text
+    assert 'Indicia Publishers:' not in page.text
+
+
 # Pages with the issues of the second series
 
 
@@ -386,6 +460,78 @@ def test_overview_orders_the_record_by_the_dates_of_its_issue(
         on_sale_date='1965-10-20')
     Issue.objects.filter(id=catalog.thirteen.id).update(
         on_sale_date='1965-11-20')
+
+    response = client.get(reverse(
+        'series_overview', kwargs={'series_id': catalog.second.id}),
+        {'sort': order})
+
+    page = _read(response)
+    assert [text for _, text in page.links
+            if text in ('#12', '#13', '#34')] == expected
+
+
+@pytest.mark.parametrize('order, expected', [
+    ('publication_date', ['#12', '#13', '#34']),
+    ('-publication_date', ['#34', '#13', '#12']),
+    ('on_sale_date', ['#12', '#13', '#34']),
+    ('-on_sale_date', ['#34', '#13', '#12']),
+])
+def test_overview_orders_equal_dates_by_place(
+        client, catalog, order, expected):
+    """Issues of one date stay in the order of the series, reversed when
+    the column is, and the record stands at its own place."""
+    Issue.objects.filter(id__in=[
+        catalog.base.id, catalog.twelve.id, catalog.thirteen.id]).update(
+        key_date='1965-10-00', on_sale_date='1965-09-20')
+
+    response = client.get(reverse(
+        'series_overview', kwargs={'series_id': catalog.second.id}),
+        {'sort': order})
+
+    page = _read(response)
+    assert [text for _, text in page.links
+            if text in ('#12', '#13', '#34')] == expected
+
+
+@pytest.mark.parametrize('order, expected', [
+    ('publication_date', ['#13', '#34', '#12']),
+    ('-publication_date', ['#34', '#13', '#12']),
+    ('on_sale_date', ['#34', '#13', '#12']),
+    ('-on_sale_date', ['#13', '#34', '#12']),
+])
+def test_overview_orders_each_date_on_its_own(client, catalog, order,
+                                              expected):
+    """The two dates give two orders; 12, without a date, is last in
+    both, up and down."""
+    for issue, key_date, on_sale_date in (
+            (catalog.twelve, '', ''),
+            (catalog.thirteen, '1965-10-00', '1965-12-20'),
+            (catalog.base, '1965-11-00', '1965-09-20')):
+        Issue.objects.filter(id=issue.id).update(
+            key_date=key_date, on_sale_date=on_sale_date)
+
+    response = client.get(reverse(
+        'series_overview', kwargs={'series_id': catalog.second.id}),
+        {'sort': order})
+
+    page = _read(response)
+    assert [text for _, text in page.links
+            if text in ('#12', '#13', '#34')] == expected
+
+
+@pytest.mark.parametrize('order, expected', [
+    ('on_sale_date', ['#34', '#13', '#12']),
+    ('-on_sale_date', ['#12', '#13', '#34']),
+])
+def test_overview_orders_one_on_sale_date_by_key_date(client, catalog,
+                                                      order, expected):
+    """Issues on sale on the same day are in the order of their key
+    dates, not of their places."""
+    for issue, key_date in ((catalog.twelve, '1965-12-00'),
+                            (catalog.thirteen, '1965-11-00'),
+                            (catalog.base, '1965-10-00')):
+        Issue.objects.filter(id=issue.id).update(
+            key_date=key_date, on_sale_date='1965-09-20')
 
     response = client.get(reverse(
         'series_overview', kwargs={'series_id': catalog.second.id}),
@@ -455,6 +601,32 @@ def test_timeline_asks_no_data_of_the_record(client, catalog):
     assert record['Number'] == '34'
     assert '?' not in record.values()
     assert _row(page, '13')['Indicia Publisher'] == '?'
+
+
+def test_timeline_cells_of_the_record_are_empty(client, catalog):
+    """The columns that a series opens for the data of its issues have a
+    "?" for 13, whose data is missing, and nothing for the record."""
+    Series.objects.filter(id=catalog.second.id).update(
+        has_issue_title=True, has_indicia_frequency=True, has_isbn=True,
+        has_barcode=True, has_rating=True)
+    Issue.objects.filter(id=catalog.twelve.id).update(
+        title='The Title', indicia_frequency='monthly', isbn='8869610002',
+        barcode='977112200000', rating='Teen',
+        indicia_publisher=IndiciaPublisher.objects.create(
+            name='Test Publisher Inc.', parent=catalog.publisher,
+            country=catalog.publisher.country))
+    catalog.twelve.brand_emblem.add(Brand.objects.create(
+        name='Test Brand', year_began=1960))
+
+    page = _read(client.get(reverse(
+        'series_timeline', kwargs={'series_id': catalog.second.id})))
+
+    twelve, thirteen, record = [
+        _row(page, number) for number in ('12', '13', '34')]
+    opened = [name for name, cell in thirteen.items() if cell == '?']
+    assert len(opened) == 7
+    assert '?' not in twelve.values()
+    assert [record[name] for name in opened] == [''] * 7
 
 
 def test_gallery_shows_the_cover_once_at_the_indexed_issue(client, catalog):
