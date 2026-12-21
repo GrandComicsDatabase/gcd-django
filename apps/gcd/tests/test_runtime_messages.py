@@ -409,6 +409,31 @@ def test_international_pages_translate_the_orders(
     assert shown == [(value, 'per ' + text) for value, text in english]
 
 
+@pytest.mark.parametrize('by', ['language', 'country'])
+def test_each_order_puts_its_highest_count_first(client, italian, by):
+    """Each choice sorts the boxes by the count that it names."""
+    model = Language if by == 'language' else Country
+    few, many = [model.objects.create(code=code, name=name) for code, name
+                 in [('zx', 'Aa Few'), ('zy', 'Zz Many')]]
+    url = '/international_stats_%s/' % by
+    values = re.findall(r'<option value="([^"]*)"', re.search(
+        r'<select name="object_choice".*?</select>',
+        client.get(url).content.decode(), re.DOTALL).group())
+    order = {}
+    for value in values:
+        CountStats.objects.all().delete()
+        for _, name in STAT_NAMES:
+            counts = (1, 9) if name == value else (9, 1)
+            for rows_of, count in zip((few, many), counts):
+                CountStats.objects.create(name=name, count=count,
+                                          **{by: rows_of})
+        page = client.get(url, {'object_choice': value, 'submit': 'Reorder'})
+        order[value] = re.findall(r'&%s=(z[xy])"' % by,
+                                  page.content.decode())
+
+    assert values and order == {value: ['zy', 'zx'] for value in values}
+
+
 def test_issue_page_translates_the_credit_labels(marked, client, sequence,
                                                  settings, tmp_path):
     """The labels of a sequence on its issue page show their entries."""
