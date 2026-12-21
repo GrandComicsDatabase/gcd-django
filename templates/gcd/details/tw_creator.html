@@ -249,17 +249,23 @@
   <div class="m-2">
     <a href="/changeset/{{ creator.portrait.approved_changesets.0.id}}/compare/"><img
       src="{{ creator.portrait.scaled_image_url }}"></a>
+    {# as wide as a picture can be: a long source must not shrink the other picture #}
+    <div class="max-w-[400px] break-words">
     {% with creator.portrait_sources as data_sources %}
       {% include "gcd/bits/show_sources.html" %}
     {% endwith %}
+    </div>
   </div>
   {% endif %}
   {% if creator.samplescan %}
   <div class="m-2">
       <img src="{{ creator.samplescan.scaled_image_url }}">
+    {# as wide as a picture can be: a long source must not shrink the other picture #}
+    <div class="max-w-[400px] break-words">
     {% with creator.samplescan_sources as data_sources %}
       {% include "gcd/bits/show_sources.html" %}
     {% endwith %}
+    </div>
   </div>
   {% endif %}
 </div>

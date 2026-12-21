@@ -465,7 +465,7 @@ class Creator(GcdData):
         Return the sources of a picture of the creator, each with its type,
         which the creator page shows under the picture.
         """
-        return self.data_source.filter(field=field, deleted=False)\
+        return self.data_source.filter(field=field)\
                                .select_related('source_type')
 
     @property
