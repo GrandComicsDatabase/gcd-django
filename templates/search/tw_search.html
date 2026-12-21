@@ -16,8 +16,12 @@
   {{ block.super }}
 <nav class="flex items-center justify-between flex-wrap bg-blue-100 px-1 lg:px-3">
   <div class="flex-1 font-bold text-lg">
+  {% comment %}
+    blocktrans needs a number to count; a page rendered without a
+    paginator shows 0, as it showed nothing before, and does not fail.
+  {% endcomment %}
   {% with start=page.start_index end=page.end_index q=request.GET.q %}
-    {% blocktrans trimmed count total=page.paginator.count %}
+    {% blocktrans trimmed count total=page.paginator.count|default:0 %}
       {{ start }} to {{ end }} of {{ total }} result matching your search
       for '{{ q }}'
     {% plural %}
