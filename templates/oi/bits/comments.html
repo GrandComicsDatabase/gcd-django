@@ -1,17 +1,18 @@
 {% load editing %}
 {% load display %}
 {% load l10n %}
+{% load i18n %}
 
 <table class="max-w-[calc(100vw-0.5rem)] border border-gray-200 max-w-full">
 <tr class="bg-blue-100 [&>th]:px-1.5">
-  <th> Commenter </th>
-  <th> Comment </th>
+  <th> {% trans "Commenter" %} </th>
+  <th> {% trans "Comment" %} </th>
   {% if not no_links %}
-  <th class="max-sm:hidden"> Revision </th>
+  <th class="max-sm:hidden"> {% trans "Revision" %} </th>
   {% endif %}
-  <th> Timestamp </th>
-  <th class="max-sm:hidden"> Old State </th>
-  <th> New State </th>
+  <th> {% trans "Timestamp" %} </th>
+  <th class="max-sm:hidden"> {% trans "Old State" %} </th>
+  <th> {% trans "New State" %} </th>
 </tr>
 {% for comment in comments.all %}
 <tr class="hover:bg-blue-50 [&>td]:px-1.5 border border-gray-200">

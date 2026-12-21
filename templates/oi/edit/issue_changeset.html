@@ -1,6 +1,7 @@
 {% load credits %}
 {% load display %}
 {% load compare %}
+{% load i18n %}
 
 
 {% for issue_revision in changeset.issuerevisions.all %}
@@ -15,20 +16,27 @@
       </a>
   {% endif %}
   {% if issue_revision.variant_of %}
-    (variant of {{ issue_revision.variant_of }})
+    {% with base_issue=issue_revision.variant_of %}
+      {% blocktrans trimmed %}
+        (variant of {{ base_issue }})
+      {% endblocktrans %}
+    {% endwith %}
   {% endif %}
     </div>
     <div class="sm:flex sm:items-center">
   {% if issue_revision.old_credits %}
     <form class="sm:inline-block" action="{% url 'migrate_issue_revision' id=issue_revision.id %}" method="POST">
       {% csrf_token %}
-      <button class="btn-blue-editing"><input type="submit" value="Migrate Editing" class="text-red-600"></button>
+      <button class="btn-blue-editing"><input type="submit"
+        value="{% trans 'Migrate Editing' %}"
+        class="text-red-600"></button>
     </form>
   {% endif %}
     <form class="sm:inline-block" method="GET"
           action="{% url 'edit_revision' model_name='issue' id=issue_revision.id %}">
       <button class="btn-blue-editing"><input type="submit" id="edit_issue_{{ issue_revision.id }}"
-           name="edit_issue_{{ issue_revision.id }}" value="Edit Issue Fields"></button>
+           name="edit_issue_{{ issue_revision.id }}"
+           value="{% trans 'Edit Issue Fields' %}"></button>
     </form>
   {% if changeset.change_type == CTYPES.variant_add %}
     {% if issue_revision.variant_of and not issue_revision.issue %}
@@ -37,7 +45,7 @@
       <button class="btn-blue-editing"><input type="submit"
            id="remove_variant_{{ issue_revision.id }}"
            name="remove_variant_{{ issue_revision.id }}"
-           value="Remove New Variant"></button>
+           value="{% trans 'Remove New Variant' %}"></button>
     </form>
     {% endif %}
   {% endif %}
@@ -49,22 +57,30 @@
     <div>
     {% if issue_revision.issue.get_prev_next_issue.0 %}
       <a class="hover:no-underline" href="{% url 'compare_issues_copy' issue_revision_id=issue_revision.id issue_id=issue_revision.issue.get_prev_next_issue.0.id %}">
-        <button class="btn-blue-editing inline no-underline">Compare With & Copy From Preceding Issue</button>
+        <button class="btn-blue-editing inline no-underline">
+          {% trans "Compare With & Copy From Preceding Issue" %}
+        </button>
       </a>
     {% elif issue_revision.after and not issue_revision.variant_of %}
       <a class="hover:no-underline" href="{% url 'compare_issues_copy' issue_revision_id=issue_revision.id issue_id=issue_revision.after.id %}">
-        <button class="btn-blue-editing inline">Compare With & Copy From Preceding Issue</button>
+        <button class="btn-blue-editing inline">
+          {% trans "Compare With & Copy From Preceding Issue" %}
+        </button>
       </a>
     {% elif issue_revision.variant_of and issue_revision.variant_of.get_prev_next_issue.0 %}
       <a class="hover:no-underline" href="{% url 'compare_issues_copy' issue_revision_id=issue_revision.id issue_id=issue_revision.variant_of.get_prev_next_issue.0.id %}">
-        <button class="btn-blue-editing inline">Compare With & Copy From Preceding Issue</button>
+        <button class="btn-blue-editing inline">
+          {% trans "Compare With & Copy From Preceding Issue" %}
+        </button>
       </a>
     {% endif %}
     </div>
     <div>
     {% if issue_revision.variant_of %}
       <a class="hover:no-underline" href="{% url 'compare_issues_copy' issue_revision_id=issue_revision.id issue_id=issue_revision.variant_of.id %}">
-        <button class="btn-blue-editing inline">Compare With & Copy From Base Issue</button>
+        <button class="btn-blue-editing inline">
+          {% trans "Compare With & Copy From Base Issue" %}
+        </button>
       </a>
       {% endif %}
     </div>
@@ -74,8 +90,14 @@
   {% if issue_revision.variant_of and issue_revision.ordered_story_revisions.count > 0 %}
   <div class="border border-gray-300">
     <div class="my-1 px-1">
-      A cover sequence exists for the cover artwork, which is different between variant and base. <br>
-      Changes between variant and base besides the cover are so far not supported, while some changes can be captured in the notes.
+      {% blocktrans trimmed %}
+        A cover sequence exists for the cover artwork, which is different
+        between variant and base.
+      {% endblocktrans %} <br>
+      {% blocktrans trimmed %}
+        Changes between variant and base besides the cover are so far not
+        supported, while some changes can be captured in the notes.
+      {% endblocktrans %}
     </div>
   </div>
   {% else %}
@@ -86,17 +108,25 @@
           action="{% url 'add_story' issue_revision_id=issue_revision.id changeset_id=changeset.id %}">
       <div class="flex justify-between">
         <div class="flex items-center">
-          <button class="btn-blue-editing inline mt-1"><input type="submit" id="add_story" name="add" value="Add Sequence"></button>
+          <button class="btn-blue-editing inline mt-1"><input
+            type="submit" id="add_story" name="add"
+            value="{% trans 'Add Sequence' %}"></button>
         {% if issue_revision.variant_of %}
-          <button class="btn-blue-editing inline"><input type="submit" id="copy_cover" name="copy_cover" value="Copy Cover Sequence"></button>
+          <button class="btn-blue-editing inline"><input type="submit"
+            id="copy_cover" name="copy_cover"
+            value="{% trans 'Copy Cover Sequence' %}"></button>
           <input type="hidden" id="added_sequence_number" name="added_sequence_number" value="{{ issue_revision.next_sequence_number }}">
         {% else %}
-          <button class="btn-blue-editing inline" type="submit" id="copy_story" name="copy">Copy Sequence</button>
+          <button class="btn-blue-editing inline" type="submit"
+            id="copy_story" name="copy">{% trans "Copy Sequence" %}</button>
         {% endif %}
         </div>
         {% if not issue_revision.variant_of %}
         <div class="my-1">
-          sequence number (1.5 will go between 1 &amp; 2; -1 will go before 0)
+          {% blocktrans trimmed %}
+            sequence number (1.5 will go between 1 &amp; 2; -1 will go before
+            0)
+          {% endblocktrans %}
           <input type="text" size="4" id="added_sequence_number" name="added_sequence_number" value="{{ issue_revision.next_sequence_number }}">
         </div>
         {% endif %}
@@ -104,8 +134,14 @@
     </form>
         {% if issue_revision.variant_of %}
     <div class="px-1">
-      A cover sequence can be added in case the cover artwork is different between variant and base. <br>
-    Changes between variant and base besides the cover are so far not supported, while some changes can be captured in the notes.
+      {% blocktrans trimmed %}
+        A cover sequence can be added in case the cover artwork is different
+        between variant and base.
+      {% endblocktrans %} <br>
+      {% blocktrans trimmed %}
+        Changes between variant and base besides the cover are so far not
+        supported, while some changes can be captured in the notes.
+      {% endblocktrans %}
     </div>
         {% endif %}
   </div>
@@ -120,7 +156,7 @@
           action="{% url 'reorder_stories' issue_id=issue_revision.source.id changeset_id=changeset.id %}">
       <button class="btn-blue-editing inline"><input type="submit" id="reorder_issue_{{ issue.id }}"
            name="reorder_issue_{{ issue.id }}"
-           value="Reorder Issue Sequences"></button>
+           value="{% trans 'Reorder Issue Sequences' %}"></button>
     </form>
     {% else %}
     <div></div>
@@ -130,7 +166,7 @@
           action="{% url 'add_variant_to_issue_revision' issue_revision_id=issue_revision.id changeset_id=changeset.id %}">
       <button class="btn-blue-editing"><input type="submit" id="add_variant_to_issue_revision_{{ issue_revision.id }}"
            name="add_variant_to_issue_revision_{{ issue_revision.id }}"
-           value="Add Variant Issue"></button>
+           value="{% trans 'Add Variant Issue' %}"></button>
     </form>
     {% endif %}
   </div>
@@ -141,21 +177,30 @@
     <form method="GET"
           action="{% url 'list_issue_reprints' id=issue_revision.id %}">
       <button  class="btn-blue-editing"><input type="submit" id="list_reprints_{{ issue_revision.id }}"
-           name="list_issue_reprints_{{ issue_revision.id }}" value="Edit Issue & Sequence Reprint Links"></button>
+           name="list_issue_reprints_{{ issue_revision.id }}"
+           value="{% trans 'Edit Issue & Sequence Reprint Links' %}"></button>
     </form>
     {% if issue_revision.can_add_reprints %}
       <form method="GET"
             action="{% url 'add_issue_reprint' issue_id=issue_revision.id changeset_id=changeset.id %}">
-        <button class="btn-blue-editing"><input type="submit" value="Add Reprint"></button>
+        <button class="btn-blue-editing"><input type="submit"
+          value="{% trans 'Add Reprint' %}"></button>
       </form>
     {% endif %}
   </div>
   {% endif %}
   <form method="GET" action="{% url 'move_issue' issue_revision_id=issue_revision.id series_id=0 %}">
     <div class="my-1">
-      <button class="btn-blue-editing inline"><input type="submit" value="Move To Series With ID"></button>
-        <input type="text" title="Enter the id of the series from its url: www.comics.org/series/#id" name="series_id" size="7"> 
-    <span class="px-1">brand/indicia publisher values might reset</span>
+      <button class="btn-blue-editing inline"><input type="submit"
+        value="{% trans 'Move To Series With ID' %}"></button>
+        {% blocktrans trimmed asvar series_id_help %}
+          Enter the id of the series from its url: www.comics.org/series/#id
+        {% endblocktrans %}
+        <input type="text" title="{{ series_id_help }}" name="series_id"
+          size="7"> 
+    <span class="px-1">
+      {% trans "brand/indicia publisher values might reset" %}
+    </span>
     </div>
   </form>
 </div>
@@ -166,10 +211,15 @@
     {% for cover in changeset.coverrevisions.all %}
 <div class="mt-2">
       {{ cover.cover|cover_image_tag:'1, moved_cover' }}
-Cover is moved from {{ cover.issue }}.
+      {% with from_issue=cover.issue %}
+        {% blocktrans trimmed %}
+          Cover is moved from {{ from_issue }}.
+        {% endblocktrans %}
+      {% endwith %}
   <form action="{% url 'undo_move_cover' id=changeset.id cover_id=cover.id %}" method="POST">
       {% csrf_token %}
-    <button class="btn-blue-editing inline"><input type="submit" value="Undo Cover Move"></button>
+    <button class="btn-blue-editing inline"><input type="submit"
+      value="{% trans 'Undo Cover Move' %}"></button>
   </form>
 </div>
     {% endfor %}
@@ -177,7 +227,8 @@ Cover is moved from {{ cover.issue }}.
   {% if changeset.issuerevisions.all.0.issue.cover_set.count or changeset.issuerevisions.all.1.issue.cover_set.count %}
 <div class="my-2 ">
   <form action="{% url 'move_cover' id=changeset.id %}" method="GET">
-    <button class="btn-blue-editing inline"><input type="submit" value="Move Covers Between Both Issues"></button>
+    <button class="btn-blue-editing inline"><input type="submit"
+      value="{% trans 'Move Covers Between Both Issues' %}"></button>
   </form>
 </div>
   {% endif %}
@@ -188,7 +239,7 @@ Cover is moved from {{ cover.issue }}.
     {% if changeset.issuerevisions.count > 1 %}
       {{ issuerevision.full_name }}
       {% if issuerevision.story_set.count == 0 %}
-<p>No stories for this issue/variant.</p>
+<p>{% trans "No stories for this issue/variant." %}</p>
       {% endif %}
     {% endif %}
 <table class="border border-gray-300 mt-2">
@@ -202,25 +253,25 @@ Cover is moved from {{ cover.issue }}.
         <form method="GET"
               action="{% url 'edit_revision' model_name='story' id=story.id %}">
           <button class="btn-blue-editing inline"><input type="submit" id="edit_{{ story.id }}" name="edit_{{ story.id }}"
-                value="Edit"></button>
+                value="{% trans 'Edit' %}"></button>
         </form>
         <form method="GET"
               action="{% url 'story_select_compare' story_revision_id=story.id  %}">
           <button class="btn-blue-editing inline"><input type="submit" id="edit_{{ story.id }}" name="edit_{{ story.id }}"
-                value="Compare & Copy"></button>
+                value="{% trans 'Compare & Copy' %}"></button>
         </form>
         {% if changeset.change_type == CTYPES.issue %}
         <form method="GET"
               action="{% url 'add_story_reprint' story_id=story.id changeset_id=changeset.id reprint_note=story.reprint_notes|default:" "|urlencode %}">
           <button class="btn-blue-editing inline"><input type="submit" id="reprint_{{ story.id }}" name="reprint_{{ story.id }}"
-                value="Add Reprint"></button>
+                value="{% trans 'Add Reprint' %}"></button>
         </form>
         {% endif %}
         {% if not story.story and not story.has_reprint_revisions %}
         <form method="GET"
               action="{% url 'remove_story_revision' id=story.id %}">
           <button class="btn-blue-editing inline"><input type="submit" id="remove_{{ story.id }}" name="remove_{{ story.id }}"
-                value="Remove New Sequence"></button>
+                value="{% trans 'Remove New Sequence' %}"></button>
         </form>
         {% else %}
           {% if story.issue %}
@@ -236,7 +287,8 @@ Cover is moved from {{ cover.issue }}.
         <form method="POST"
               action="{% url "toggle_delete_story_revision" id=story.id %}">
                 {% csrf_token %}
-          <button class="btn-blue-editing inline"><input type="submit" value="Mark To Delete"></button>
+          <button class="btn-blue-editing inline"><input type="submit"
+            value="{% trans 'Mark To Delete' %}"></button>
         </form>
             {% endif %}
           {% endif %}
@@ -246,14 +298,16 @@ Cover is moved from {{ cover.issue }}.
               action="{% url 'move_story_revision' id=story.id %}">
             {% csrf_token %}
           <button class="btn-blue-editing inline"><input type="submit" id="move_{{ story.id }}" name="move_{{ story.id }}"
-                value="Move To Other Issue"></button>
+                value="{% trans 'Move To Other Issue' %}"></button>
         </form>
         {% endif %}
         {% if story.old_credits %}
         <form method="POST"
               action="{% url 'migrate_story_revision' id=story.id %}">
           {% csrf_token %}
-          <button class="btn-blue-editing inline"><input type="submit" value="Migrate Credits" class="text-red-600"></button>
+          <button class="btn-blue-editing inline"><input type="submit"
+            value="{% trans 'Migrate Credits' %}"
+            class="text-red-600"></button>
         </form>
         {% endif %}
       {% else %}
@@ -261,7 +315,8 @@ Cover is moved from {{ cover.issue }}.
         <form class="story_button" method="POST"
               action="{% url 'toggle_delete_story_revision' id=story.id %}">
           {% csrf_token %}
-          <button class="btn-blue-editing inline"><input type="submit" value="Restore"></button>
+          <button class="btn-blue-editing inline"><input type="submit"
+            value="{% trans 'Restore' %}"></button>
         </form>
         {% endif %}
       {% endif %}
@@ -277,9 +332,11 @@ Cover is moved from {{ cover.issue }}.
 <form class="border border-gray-300 w-fit pe-1 mt-2" method="GET"
     action="{% url 'copy_story_revision' issue_revision_id=issue_revision.id changeset_id=changeset.id %}">
   <div class="flex items-center w-auto">
-    <button class="btn-blue-editing inline"><input type="submit" id="copy_story_revision" name="copy_story_revision" value="Copy Sequence"></button>
+    <button class="btn-blue-editing inline"><input type="submit"
+      id="copy_story_revision" name="copy_story_revision"
+      value="{% trans 'Copy Sequence' %}"></button>
     <div class="my-1">
-    &nbsp;number of sequence to copy
+    &nbsp;{% trans "number of sequence to copy" %}
     <input type="text" size="4" id="copied_sequence_number" name="copied_sequence_number" value="">
     </div>
   </div>
@@ -297,19 +354,23 @@ Cover is moved from {{ cover.issue }}.
                   action="{% url 'import_issue' issue_id=issue_revision.source.id changeset_id=changeset.id %}">
         {% csrf_token %}
       <td>
-        Select file: <input type="file" name="flatfile">
+        {% trans "Select file:" %} <input type="file" name="flatfile">
       </td>
       <td>
-        <button><input class="btn-blue-editing inline" type="submit" name="tab" value="Import Issue (TSV)"></button>
+        <button><input class="btn-blue-editing inline" type="submit"
+          name="tab" value="{% trans 'Import Issue (TSV)' %}"></button>
       </td>
       <td>
-        <button><input class="btn-blue-editing inline" type="submit" name="csv" value="Import Issue (CSV)"></button>
+        <button><input class="btn-blue-editing inline" type="submit"
+          name="csv" value="{% trans 'Import Issue (CSV)' %}"></button>
       </td>
       <td>
-        <button><input class="btn-blue-editing inline" type="submit" name="json" value="Import Issue (JSON)"></button>
+        <button><input class="btn-blue-editing inline" type="submit"
+          name="json" value="{% trans 'Import Issue (JSON)' %}"></button>
       </td>
       <td>
-        <button><input class="btn-blue-editing inline" type="submit" name="yaml" value="Import Issue (YAML)"></button>
+        <button><input class="btn-blue-editing inline" type="submit"
+          name="yaml" value="{% trans 'Import Issue (YAML)' %}"></button>
       </td>
     </form>
   </tr>
@@ -320,34 +381,46 @@ Cover is moved from {{ cover.issue }}.
          action="{% url 'import_stories' issue_id=issue_revision.source.id changeset_id=changeset.id %}">
     {% csrf_token %}
       <td>
-        Select file: <input type="file" name="flatfile">
+        {% trans "Select file:" %} <input type="file" name="flatfile">
       </td>
       <td>
-        <button><input class="btn-blue-editing inline" type="submit" name="tab" value="Import Sequences (TSV)"></button>
+        <button><input class="btn-blue-editing inline" type="submit"
+          name="tab" value="{% trans 'Import Sequences (TSV)' %}"></button>
       </td>
       <td>
-        <button><input class="btn-blue-editing inline" type="submit" name="csv" value="Import Sequences (CSV)"></button>
+        <button><input class="btn-blue-editing inline" type="submit"
+          name="csv" value="{% trans 'Import Sequences (CSV)' %}"></button>
       </td>
       <td>
-        <button><input class="btn-blue-editing inline" type="submit" name="json" value="Import Sequences (JSON)"></button>
+        <button><input class="btn-blue-editing inline" type="submit"
+          name="json" value="{% trans 'Import Sequences (JSON)' %}"></button>
       </td>
       <td>
-        <button><input class="btn-blue-editing inline" type="submit" name="yaml" value="Import Sequences (YAML)"></button>
+        <button><input class="btn-blue-editing inline" type="submit"
+          name="yaml" value="{% trans 'Import Sequences (YAML)' %}"></button>
       </td>
     </form>
   </tr>
   <tr>
     <td colspan="5">
-      <a class="new_window" href="https://docs.comics.org/wiki/Indexing_Offline" target="_blank">Information</a> about the file format for imports.
+      {% with url="https://docs.comics.org/wiki/Indexing_Offline" %}
+        {% blocktrans trimmed %}
+          <a class="new_window" href="{{ url }}"
+          target="_blank">Information</a> about the file format for imports.
+        {% endblocktrans %}
+      {% endwith %}
     </td>
   </tr>
 </table>
   {% endif %}
 {% endwith %}
 <p>
-  <a href="{% url 'compare' id=changeset.id %}">Compare Changes</a>
+  {% trans "Compare Changes" as compare_label %}
+  <a href="{% url 'compare' id=changeset.id %}">{{ compare_label }}</a>
 {% for issue_revision in changeset.issuerevisions.all %}
-  {% if not forloop.first %}&nbsp;{% endif %} | <a class="new_window" href="{% url "preview_revision" model_name='issue' id=issue_revision.id %}" target=_blank>Preview
-  {% if issue_revision.variant_of %} (Variant) {% endif %}</a>
+  {% if not forloop.first %}&nbsp;{% endif %} | <a class="new_window"
+    href="{% url "preview_revision" model_name='issue' id=issue_revision.id %}"
+    target=_blank>{% trans "Preview" %}
+  {% if issue_revision.variant_of %} {% trans "(Variant)" %} {% endif %}</a>
 {% endfor %}
 </p>

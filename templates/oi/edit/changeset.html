@@ -1,4 +1,5 @@
 {% extends "oi/base_view.html" %}
+{% load i18n %}
 {% load static %}
 
 {% load credits %}
@@ -17,31 +18,42 @@
 <div class="edit">
 <p>
 {% if changeset.state == states.PENDING %}
-  This change has been submitted for approval, but is not yet under review.
+  {% blocktrans trimmed %}
+    This change has been submitted for approval, but is not yet under review.
+  {% endblocktrans %}
   {% if changeset.indexer == user %}
     {% if changeset.editable %}
   <form action="{% url "process" id=changeset.id %}" method="POST" enctype="multipart/form-data">
     {% csrf_token %}
-    <button class="btn-blue-editing inline"><input type="submit" name="retract" value="Retract And Edit Further" /></button>
+    <button class="btn-blue-editing inline"><input type="submit"
+      name="retract" value="{% trans 'Retract And Edit Further' %}" /></button>
     <input type="hidden" name="comments">
   </form>
     {% else %}
-  This type of changeset may not be retracted for further edit.
+  {% trans "This type of changeset may not be retracted for further edit." %}
     {% endif %}
   {% endif %}
 {% endif %}
 {% if changeset.state == states.REVIEWING %}
-  This change has been submitted for approval, and is being reviewed by
-  GCD editor {{ changeset.approver.indexer }}.
+  {% with editor=changeset.approver.indexer %}
+    {% blocktrans trimmed %}
+      This change has been submitted for approval, and is being reviewed by
+      GCD editor {{ editor }}.
+    {% endblocktrans %}
+  {% endwith %}
 {% endif %}
 {% if changeset.state == states.APPROVED %}
-  This change has been approved.  If you would like to make further
-  changes, please reserve the record again.
+  {% blocktrans trimmed %}
+    This change has been approved. If you would like to make further
+    changes, please reserve the record again.
+  {% endblocktrans %}
 {% endif %}
 {% if changeset.state == states.DISCARDED %}
-  This change has been discarded.  This means that the changes have
-  <strong>not</strong> been applied to the original record.
-  If you would like to make changes, please reserve the record again.
+  {% blocktrans trimmed %}
+    This change has been discarded. This means that the changes have
+    <strong>not</strong> been applied to the original record.
+    If you would like to make changes, please reserve the record again.
+  {% endblocktrans %}
 {% endif %}
 </p>
 
@@ -54,16 +66,24 @@
       {% include "oi/edit/include_frame.html" %}
     {% else %}
       {% if changeset.publisherrevisions.count %}
-<p class="error">Publishers not supported in group changesets.</p>
+<p class="error">
+  {% trans "Publishers not supported in group changesets." %}
+</p>
       {% endif %}
       {% if changeset.indiciapublisherrevisions.count %}
-<p class="error">Indicia publishers not supported in group changesets.</p>
+<p class="error">
+  {% trans "Indicia publishers not supported in group changesets." %}
+</p>
       {% endif %}
       {% if changeset.brandrevisions.count %}
-<p class="error">Brands not supported in group changesets.</p>
+<p class="error">
+  {% trans "Brands not supported in group changesets." %}
+</p>
       {% endif %}
       {% if changeset.seriesrevisions.count %}
-<p class="error">Series not supported in group changesets.</p>
+<p class="error">
+  {% trans "Series not supported in group changesets." %}
+</p>
       {% endif %}
 
 
@@ -84,20 +104,28 @@
   {% csrf_token %}
   <table>
     <tr>
-      <th class="align-top pe-2 font-normal"> <label for="comments"> Comments:</label> </th>
+      <th class="align-top pe-2 font-normal"> <label for="comments">
+        {% trans "Comments:" %}</label> </th>
       <td>
         <textarea name="comments" id="comments" class="w-full lg:w-4/5" rows="5"></textarea>
         <br>
-        Information about the changes submitted. Will not be displayed, but is stored in the change history. Note that emojis are currently not supported.
+        {% blocktrans trimmed %}
+          Information about the changes submitted. Will not be displayed, but
+          is stored in the change history. Note that emojis are currently not
+          supported.
+        {% endblocktrans %}
       </td>
     </tr>
   </table>
   <button class="btn-blue-editing inline" type="submit" name="submit">{{ workflow_action_labels.submit }}</button>
       {% if changeset.approver %}
-      <button class="btn-blue-editing inline" type="submit" name="discuss">Discuss</button>
+      <button class="btn-blue-editing inline" type="submit"
+              name="discuss">{% trans "Discuss" %}</button>
       {% endif %}
-  <button class="btn-blue-editing inline" type="submit" name="discard">Discard All Changes</button>
-  <button class="btn-blue-editing inline" type="submit" name="add_comment">Add Comment</button>
+  <button class="btn-blue-editing inline" type="submit"
+          name="discard">{% trans "Discard All Changes" %}</button>
+  <button class="btn-blue-editing inline" type="submit"
+          name="add_comment">{% trans "Add Comment" %}</button>
 </form>
         {% with changeset.comments as comments %}
           {% include 'oi/bits/comments.html' %}
@@ -110,12 +138,17 @@
     {% endif %}
 
   {% else %}
-This change is being edited by {{ changeset.indexer.indexer }}.
+    {% with indexer=changeset.indexer.indexer %}
+      {% blocktrans trimmed %}
+        This change is being edited by {{ indexer }}.
+      {% endblocktrans %}
+    {% endwith %}
   {% endif %}
 
 {% else %} <!--- change is not OPEN --->
 <p>
-  <a href="{% url 'compare' id=changeset.id %}">Compare Changes</a>
+  {% trans "Compare Changes" as compare_label %}
+  <a href="{% url 'compare' id=changeset.id %}">{{ compare_label }}</a>
 </p>
 {% endif %}
 </div>
