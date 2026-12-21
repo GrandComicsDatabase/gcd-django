@@ -121,6 +121,9 @@ def test_lists_the_credits_that_show_the_note(world, client):
     other_script = Script.objects.get_or_create(
         code='Qabx', defaults={'number': 949, 'name': 'Test Script E'})[0]
     credits.append(_credit(world, 'Writer Name E', script=other_script))
+    # a credit under a deleted name stays out too
+    removed = _credit(world, 'Removed Name').creator
+    CreatorNameDetail.objects.filter(id=removed.id).update(deleted=True)
     # not credited, but under the official name: the story stays out
     StoryCredit.objects.create(creator=world['official'],
                                story=credits[1].story,
@@ -180,6 +183,8 @@ def test_each_link_only_when_its_list_has_rows(world, client):
     _issue_credit(world, _credit(world, 'Writer Studio', 'studio').creator)
     removed = _credit(world, 'Removed Sequence')
     Story.objects.filter(id=removed.story_id).update(deleted=True)
+    removed = _issue_credit(world, removed.creator)
+    Issue.objects.filter(id=removed.issue_id).update(deleted=True)
     assert _links(client, creator) == ([], [])
 
     issue_credit = _issue_credit(world, credited.creator)
@@ -292,6 +297,14 @@ def _full_row(world, number):
         issue=issue, number='CODE-%d' % number,
         number_type=CodeNumberType.objects.get_or_create(
             id=1, defaults={'name': 'Test Code'})[0])
+    # the name of an issue shows neither another code nor a deleted one
+    PublisherCodeNumber.objects.create(
+        issue=issue, number='OTHER-%d' % number,
+        number_type=CodeNumberType.objects.get_or_create(
+            id=2, defaults={'name': 'Other Code'})[0])
+    PublisherCodeNumber.objects.create(
+        issue=issue, number='REMOVED-%d' % number, deleted=True,
+        number_type_id=1)
     feature = Feature.objects.create(
         name='Row Feature %d' % number, sort_name='Row Feature %d' % number,
         language=language, feature_type=FeatureType.objects.get_or_create(
@@ -330,6 +343,24 @@ def test_queries_do_not_grow_with_the_rows(world, client, name):
         _full_row(world, number)
 
     assert _queries(client, address, 6, with_features) == one_row
+
+
+@pytest.mark.parametrize('name', ['creator_sequences_to_check',
+                                  'creator_edited_issues_to_check'])
+def test_the_filters_of_a_list(world, client, name):
+    """The form of a list offers its publishers and filters its rows."""
+    address = reverse(name, args=[world['creator'].id])
+    for number in (1, 2):
+        _full_row(world, number)
+    publisher = Publisher.objects.get(name='Row Publisher 1')
+
+    page = client.get(address).content.decode()
+    assert 'Filter Results' in page
+    assert 'id="publisher_%d"' % publisher.id in page
+
+    page = client.get(address, {'publisher': publisher.id}).content.decode()
+    assert 'Row Series 1</a>' in page
+    assert 'Row Series 2</a>' not in page
 
 
 @pytest.mark.parametrize('name', ['creator_sequences_to_check',
