@@ -941,8 +941,14 @@ class UniverseGroupTable(CharacterSearchTable):
 
 class CharacterGroupTable(UniverseGroupTable):
     def __init__(self, *args, **kwargs):
+        """
+        The Group List of a character (view character_groups). It skips
+        UniverseGroupTable.__init__, which needs a universe, so it passes
+        group=True itself: the name column is headed Group.
+        """
         self.character = kwargs.pop('character')
         self.universe_id = kwargs.pop('universe_id', None)
+        kwargs['group'] = True
         super(UniverseGroupTable, self).__init__(*args, **kwargs)
 
     def render_issue_count(self, record):
