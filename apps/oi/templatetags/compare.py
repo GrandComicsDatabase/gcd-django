@@ -1,10 +1,9 @@
 from django import template
-from django.db.models import Sum
+from django.db.models import Count, Q, Sum
 from diff_match_patch import diff_match_patch
 from django.conf import settings
 from django.template.defaultfilters import yesno, linebreaksbr, urlize, \
                                            pluralize
-from django.db.models import Q
 from django.utils.safestring import mark_safe
 from django.utils.html import conditional_escape as esc, format_html, \
                               format_html_join
@@ -123,11 +122,14 @@ def children_years_note(revision, field):
         side, years = 'after', (year + 1, 9999)
     outside = Q(year_began__range=years, year_began_uncertain=False) | \
         Q(year_ended__range=years, year_ended_uncertain=False)
+    # The condition on deleted goes into the count: in the filter, MySQL reads
+    # the index of deleted for the whole table, four times the time.
+    series = publisher.series_set.aggregate(outside=Count(
+      'id', filter=outside & Q(deleted=False, is_comics_publication=True)))
     total = (publisher.active_indicia_publishers().filter(outside).count() +
              publisher.active_brand_groups().filter(outside).count() +
              publisher.branduse_set.filter(outside).count() +
-             publisher.active_series().filter(
-               outside, is_comics_publication=True).count())
+             series['outside'])
     if not total:
         return ''
     return ' (note: records of the publisher with a year %s it: %d)' % (
