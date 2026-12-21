@@ -459,30 +459,26 @@ def creator_credits_to_check(request, creator_id, edits=False):
     """
     creator = get_gcd_object(Creator, creator_id)
     names = _creator_names_to_check(creator)
-    # the name of an issue shows its publisher code number
-    publisher_codes = PublisherCodeNumber.objects.filter(
-      number_type_id=1, deleted=False).only('issue_id', 'number')
-    # as in keyword(), what the rows show is read after the page
+    # what the rows show is read after the page, as in keyword(); the
+    # name of an issue shows its publisher code number
+    issues = Issue.objects.prefetch_related(
+      'series__publisher__country', 'variant_of', Prefetch(
+        'code_number', queryset=PublisherCodeNumber.objects.filter(
+          number_type_id=1, deleted=False).only('issue_id', 'number'),
+        to_attr='_story_search_publisher_codes'))
     if edits:
         credits = _credits_to_check(IssueCredit, names)
-        objs = Issue.objects.filter(
-          id__in=credits.values('issue'), deleted=False).prefetch_related(
-          'series__publisher__country', 'variant_of', Prefetch(
-            'code_number', queryset=publisher_codes,
-            to_attr='_story_search_publisher_codes'))
+        objs = issues.filter(id__in=credits.values('issue'), deleted=False)
         filter, objs = filter_issues(request, objs)
         table = IssuePublisherTable(_CreditsToCheckData(objs),
                                     template_name=TW_SORT_TABLE_TEMPLATE,
                                     order_by=('publication_date'))
     else:
         credits = _credits_to_check(StoryCredit, names)
-        objs = Story.objects.filter(
-          id__in=credits.values('story'), deleted=False)\
-          .select_related('type').prefetch_related(
-          'feature_name', 'issue__series__publisher__country',
-          'issue__variant_of', Prefetch(
-            'issue__code_number', queryset=publisher_codes,
-            to_attr='_story_search_publisher_codes'))
+        objs = Story.objects.filter(id__in=credits.values('story'),
+                                    deleted=False)\
+                            .select_related('type').prefetch_related(
+                              'feature_name', Prefetch('issue', issues))
         filter, objs = filter_sequences(request, objs)
         table = StoryTable(_CreditsToCheckData(objs),
                            attrs={'class': 'sortable_listing'},
