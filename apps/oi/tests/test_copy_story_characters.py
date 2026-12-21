@@ -243,6 +243,53 @@ def test_copy_to_a_reprint_puts_the_untranslated_in_the_text(
 
 
 @pytest.mark.django_db
+def test_copy_to_a_reprint_puts_the_untranslated_groups_in_the_text(
+      indexer_client, source, reprint, any_language, french):
+    """A group with no single translation is kept by name, with members."""
+    team = group('Team', any_language)
+    group_translated(team, group('Equipe', french))
+    split = group('Split', any_language)
+    for name in ('Une', 'Deux'):
+        group_translated(split, group(name, french))
+    universe = Universe.objects.create(
+      multiverse='Test', name='Other', designation='1', description='',
+      notes='')
+    alone = group('Alone', any_language)
+    for name in (team, split, alone):
+        group_appears(name, source, 'theirs')
+    StoryGroupRevision.objects.create(
+      changeset=source.changeset, story_revision=source, group_name=alone,
+      notes='', universe=universe)
+    # the groups come in the order of their sort names
+    split.sort_name = 'Split'
+    split.save()
+    appears(character('Untranslated', any_language), source, 'theirs')
+    # one member of two groups, one of them without a translation
+    appears(character('Member', any_language), source, 'theirs')
+    source.story_character_revisions.get(
+      character__name='Member').group_name.add(team, alone)
+    source.characters = 'Theirs'
+    source.save()
+
+    copied = copy(indexer_client, source, reprint, COPY)
+
+    assert groups(copied) == [('Equipe', 'theirs')]
+    assert copied.characters == (
+      'Alone [Member]; Split; Untranslated; Theirs')
+
+
+@pytest.mark.django_db
+def test_keeping_on_a_reprint_leaves_the_groups_out_of_the_text(
+      indexer_client, source, reprint, any_language):
+    """The text kept already holds what the target had, groups too."""
+    group_appears(group('Alone', any_language), source, 'theirs')
+    reprint.characters = 'Mine'
+    reprint.save()
+
+    assert copy(indexer_client, source, reprint, KEEP).characters == 'Mine'
+
+
+@pytest.mark.django_db
 def test_keeping_on_a_reprint_leaves_the_text_alone(
       indexer_client, source, reprint, any_language, french):
     """The text kept already holds what the target had; nothing is added."""
