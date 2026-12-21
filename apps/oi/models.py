@@ -5511,11 +5511,15 @@ class PreviewIssue(Issue):
                     if self.variant_cover_status == 3:
                         cover_story = None
                         # can have only one sequence, the variant cover
-                        own_stories = self.active_stories()
+                        own_stories = self.active_stories(*shown)
                         if own_stories:
                             cover_story = own_stories[0]
-            elif self.variant_of and len(self.active_stories()):
-                cover_story = self.active_stories()[0]
+            elif self.variant_of:
+                # the base issue has no cover sequence, the variant's own
+                # cover sequence is shown, read once with its names
+                own_stories = self.active_stories(*shown)
+                if own_stories:
+                    cover_story = own_stories[0]
 
         if not self.variant_of_id:
             PreviewStory.prepare_reprints(
