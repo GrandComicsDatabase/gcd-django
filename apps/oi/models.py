@@ -1369,21 +1369,18 @@ class Revision(models.Model):
         """
         Check the fields as Django does, called by the forms of a revision
         (ModelForm), but without checking again in the database a foreign
-        key whose saved row the revision holds with that same id: the form
-        field took the row from its queryset, or Submit read it with the
-        rows of all the sequences (validate_changeset_revisions). A key with
-        limit_choices_to is checked as before.
+        key whose row the revision holds: the form field took the row from
+        its queryset, or Submit read it with the rows of all the sequences
+        (validate_changeset_revisions). Django drops the held row when the
+        key is set to another id, so a held row is always the row of the
+        key; a key without its row is checked as before.
         """
         exclude = set(exclude or ())
         for field in self._meta.fields:
             if not field.many_to_one or field.name in exclude or \
-               field.remote_field.limit_choices_to or \
                not field.is_cached(self):
                 continue
-            row = field.get_cached_value(self)
-            if row is not None and not row._state.adding and \
-               getattr(row, field.target_field.attname) == \
-               getattr(self, field.attname):
+            if field.get_cached_value(self) is not None:
                 exclude.add(field.name)
         super().clean_fields(exclude=exclude)
 

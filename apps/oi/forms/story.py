@@ -2,7 +2,6 @@
 
 from django import forms
 from django.conf import settings
-from django.core.exceptions import FieldDoesNotExist
 from django.forms.models import inlineformset_factory
 
 from dal import autocomplete, forward
@@ -80,7 +79,6 @@ class LoadedModelMultipleChoiceField(forms.ModelMultipleChoiceField):
            isinstance(value, (list, tuple)) and \
            {str(pk) for pk in value} == \
            {str(row.pk) for row in self.loaded}:
-            self.run_validators(value)
             return self.loaded
         return super().clean(value)
 
@@ -90,9 +88,9 @@ def _use_loaded_values(form):
     Give each Loaded field of form the rows that its instance already
     holds: the row of a foreign key read with the instance, or the rows
     of a many-to-many field prefetched with it. Only for a field that
-    takes any row of the model of the key, which these rows are. The
-    instances of the edit page come without these rows, so their fields
-    read their values as Django does.
+    takes any row of its model, which these rows are. The instances of
+    the edit page come without these rows, so their fields read their
+    values as Django does.
     """
     instance = form.instance
     prefetched = getattr(instance, '_prefetched_objects_cache', {})
@@ -101,19 +99,12 @@ def _use_loaded_values(form):
                                   LoadedModelMultipleChoiceField)) or \
            field.queryset.query.has_filters():
             continue
-        try:
-            model_field = instance._meta.get_field(name)
-        except FieldDoesNotExist:
-            continue
-        if model_field.related_model is not field.queryset.model:
-            continue
+        model_field = instance._meta.get_field(name)
         if isinstance(field, LoadedModelMultipleChoiceField):
             if model_field.many_to_many and name in prefetched:
                 field.loaded = prefetched[name]
         elif model_field.many_to_one and model_field.is_cached(instance):
-            row = model_field.get_cached_value(instance)
-            if row is not None and not row._state.adding:
-                field.loaded = row
+            field.loaded = model_field.get_cached_value(instance)
 
 
 def get_reprint_revision_form(revision=None, user=None):
