@@ -363,3 +363,82 @@ def test_a_title_that_matches_no_story_shows_no_results(client, stories):
     assert response.status_code == 200
     assert response.context['page'].paginator.count == 0
     assert list(response.context['table'].paginated_rows) == []
+
+
+# Matching stories past the about 13,000 ids that the range optimizer
+# of MySQL holds as one list in its default 8 MB, and under the 50,000
+# results limit.
+MANY_WORDS = 'Many Fold Story'
+MANY_MATCHING = 20_000
+
+# The warning of MySQL when a list of ids passes the memory of its
+# range optimizer: it then gives up the read by id and reads the whole
+# table ("Memory capacity of 8388608 bytes for
+# 'range_optimizer_max_mem_size' exceeded").
+RANGE_MEMORY_EXCEEDED = 3170
+
+
+@pytest.fixture
+def many_stories(country, language):
+    """
+    Make MANY_MATCHING active stories whose title holds MANY_WORDS, in
+    one issue, and return their number.
+    """
+    publisher = Publisher.objects.create(
+        name='Many Publisher', country=country, year_began=1950)
+    series = Series.objects.create(
+        name='Many Series', sort_name='Many Series', year_began=1960,
+        country=country, language=language, publisher=publisher,
+        is_comics_publication=True, has_gallery=False,
+        publication_dates='1960')
+    issue = Issue.objects.create(series=series, number='1', sort_code=1)
+    story_type = StoryType.objects.get_or_create(
+        name='Fold Test Story Type', defaults={'sort_code': 99056})[0]
+    Story.objects.bulk_create(
+        [Story(issue=issue, type=story_type, sequence_number=number,
+               title='%s %05d' % (MANY_WORDS, number))
+         for number in range(MANY_MATCHING)], batch_size=2000)
+    return MANY_MATCHING
+
+
+def _page_ids_reads(captured):
+    """
+    Return the SQL of the queries of captured that read the ids of the
+    rows of a page among the listed matching ids: the story table with
+    an id list and the limit of a page plus one lookahead row.
+    """
+    reads = []
+    for stat in captured:
+        sql = stat['sql'].lower().replace('`', '').replace('"', '')
+        if ('from gcd_story' in sql and 'gcd_story.id in (' in sql
+                and re.search(r'\blimit 101\s*$', sql)):
+            reads.append(stat['sql'])
+    return reads
+
+
+@pytest.mark.django_db
+def test_the_page_of_many_matches_is_read_by_their_ids(client,
+                                                       many_stories):
+    """
+    The page of a story query with more matches than the range
+    optimizer of MySQL holds by default is read among their ids by id:
+    the statement that the page sends ends with no warning that the
+    memory of the range optimizer was exceeded. With that warning MySQL
+    reads the whole story table a second time, after the read of the
+    matching ids (on the real catalog: Stories "batman", 14,828
+    matches). The statement is sent again on the same connection, as
+    the page sent it, and SHOW WARNINGS reads its warnings.
+    """
+    with CaptureQueriesContext(connection) as captured:
+        response = client.get(PROCESS, dict(QUERY, title=MANY_WORDS))
+
+    assert response.status_code == 200
+    assert response.context['page'].paginator.count == many_stories
+    reads = _page_ids_reads(captured)
+    assert len(reads) == 1
+    with connection.cursor() as cursor:
+        cursor.execute(reads[0])
+        assert len(cursor.fetchall()) == 101
+        cursor.execute('SHOW WARNINGS')
+        codes = [row[1] for row in cursor.fetchall()]
+    assert RANGE_MEMORY_EXCEEDED not in codes
