@@ -8,6 +8,8 @@ from django.utils.html import conditional_escape as esc
 from django.conf import settings
 
 from django import template
+from django import urls as urlresolvers
+from django.utils.http import url_has_allowed_host_and_scheme
 from django.template.defaultfilters import title
 
 from apps.oi import states
@@ -40,6 +42,31 @@ STATE_CSS_NAME = {
     states.APPROVED: 'approved',
     states.DISCARDED: 'discarded',
 }
+
+
+@register.simple_tag(takes_context=True)
+def back_url(context):
+    """
+    Where the Go Back button of indexer/error.html leads.
+
+    The page the user came from, when the referrer is a page of this site;
+    a redirect keeps the referrer, so after render_error it is still the
+    page before the error. Else the back_url the view puts in the context
+    (e.g. the edit page of a change for a refused submit), when it is a
+    page of this site too. Else, and without a request, the home page.
+    So the button never opens a page of another site.
+    """
+    home = urlresolvers.reverse('home')
+    request = context.get('request')
+    if request is None:
+        return home
+    for url in (request.META.get('HTTP_REFERER', ''),
+                context.get('back_url', '')):
+        if url_has_allowed_host_and_scheme(
+           url, allowed_hosts={request.get_host()},
+           require_https=request.is_secure()):
+            return url
+    return home
 
 
 @register.filter(name='split')
