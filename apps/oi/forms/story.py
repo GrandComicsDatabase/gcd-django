@@ -2,6 +2,7 @@
 
 from django import forms
 from django.conf import settings
+from django.core.exceptions import FieldDoesNotExist
 from django.forms.models import inlineformset_factory
 
 from dal import autocomplete, forward
@@ -40,6 +41,79 @@ from .support import (
     KEYWORDS_HELP, BaseForm, SEQUENCE_HELP_LINKS, CREDIT_NAME_LABEL,
     BIBLIOGRAPHIC_ENTRY_HELP_LINKS, KeywordBaseForm,
     BIBLIOGRAPHIC_ENTRY_HELP_TEXT, HiddenInputWithHelp, PageCountInput)
+
+
+class LoadedModelChoiceField(forms.ModelChoiceField):
+    """
+    A choice of one row, for the forms of a sequence and of its credits,
+    characters and groups. loaded is the row that the instance of the
+    form already holds, read with the rows of all the sequences of a
+    change when Submit checks their forms (validate_changeset_revisions);
+    a value equal to its id gives that row, without reading it again.
+    Any other value is checked as ModelChoiceField does.
+    """
+
+    loaded = None
+
+    def to_python(self, value):
+        """The loaded row for its own id, else the row read by the id."""
+        if self.loaded is not None and value not in self.empty_values and \
+           str(value) == str(self.loaded.pk):
+            return self.loaded
+        return super().to_python(value)
+
+
+class LoadedModelMultipleChoiceField(forms.ModelMultipleChoiceField):
+    """
+    A choice of several rows, as LoadedModelChoiceField: loaded is the
+    rows of the field that the instance of the form already holds, read
+    with all the sequences of a change; the same ids give those rows,
+    without reading them again. Other ids are checked as
+    ModelMultipleChoiceField does.
+    """
+
+    loaded = None
+
+    def clean(self, value):
+        """The loaded rows for their own ids, else the rows of the ids."""
+        if self.loaded is not None and value and \
+           isinstance(value, (list, tuple)) and \
+           {str(pk) for pk in value} == \
+           {str(row.pk) for row in self.loaded}:
+            self.run_validators(value)
+            return self.loaded
+        return super().clean(value)
+
+
+def _use_loaded_values(form):
+    """
+    Give each Loaded field of form the rows that its instance already
+    holds: the row of a foreign key read with the instance, or the rows
+    of a many-to-many field prefetched with it. Only for a field that
+    takes any row of the model of the key, which these rows are. The
+    instances of the edit page come without these rows, so their fields
+    read their values as Django does.
+    """
+    instance = form.instance
+    prefetched = getattr(instance, '_prefetched_objects_cache', {})
+    for name, field in form.fields.items():
+        if not isinstance(field, (LoadedModelChoiceField,
+                                  LoadedModelMultipleChoiceField)) or \
+           field.queryset.query.has_filters():
+            continue
+        try:
+            model_field = instance._meta.get_field(name)
+        except FieldDoesNotExist:
+            continue
+        if model_field.related_model is not field.queryset.model:
+            continue
+        if isinstance(field, LoadedModelMultipleChoiceField):
+            if model_field.many_to_many and name in prefetched:
+                field.loaded = prefetched[name]
+        elif model_field.many_to_one and model_field.is_cached(instance):
+            row = model_field.get_cached_value(instance)
+            if row is not None and not row._state.adding:
+                field.loaded = row
 
 
 def get_reprint_revision_form(revision=None, user=None):
@@ -92,6 +166,16 @@ def non_comics_sequence_types(series, issue):
     Return the sequence types offered for a new sequence in the issue of a
     series which is not a comics publication.
     """
+    return StoryType.objects.filter(
+      name__in=_non_comics_type_names(series, issue))
+
+
+def _non_comics_type_names(series, issue):
+    """
+    The names of the sequence types of non_comics_sequence_types, which
+    get_story_revision_form also uses to see without a query whether the
+    type of a sequence is among them.
+    """
     sequence_filter = ['comic story', 'photo story', 'cartoon',
                        'cover reprint (on interior page)',
                        'comics-form advertising',
@@ -103,7 +187,7 @@ def non_comics_sequence_types(series, issue):
                                     'illustration'])
         elif issue.is_indexed >= INDEXED['ten_percent']:
             sequence_filter.extend(['cover',])
-    return StoryType.objects.filter(name__in=sequence_filter)
+    return sequence_filter
 
 
 def get_story_revision_form(revision=None, user=None,
@@ -151,19 +235,24 @@ def get_story_revision_form(revision=None, user=None,
     if issue_year and not issue_year.isnumeric():
         issue_year = None
 
+    # The type of the sequence is in the queryset: the first two branches
+    # add it, the third one leaves it out only when it is an old type. The
+    # type field takes it without reading it again.
+    loaded_type = revision.type if revision is not None else None
     # for variants we can only have cover sequences (for now)
     if (revision and (revision.issue is None or revision.issue.variant_of))\
        or (revision is None and (issue_revision.issue is None
                                  or issue_revision.variant_of)):
         queryset = StoryType.objects.filter(name='cover')
         # an added story can have a different type, do not overwrite
-        if revision and revision.type not in queryset:
+        if revision and revision.type.name != 'cover':
             current_type_not_allowed_id = revision.type.id
             queryset = queryset | StoryType.objects.filter(id=revision.type.id)
     elif not is_comics_publication:
-        queryset = non_comics_sequence_types(series, issue)
+        type_names = _non_comics_type_names(series, issue)
+        queryset = StoryType.objects.filter(name__in=type_names)
         # an added story can have a different type, do not overwrite
-        if revision and revision.type not in queryset:
+        if revision and revision.type.name not in type_names:
             current_type_not_allowed_id = revision.type.id
             queryset = queryset | StoryType.objects.filter(id=revision.type.id)
     else:
@@ -177,9 +266,11 @@ def get_story_revision_form(revision=None, user=None,
             queryset = queryset.exclude(name__in=special_types)
         else:
             queryset = queryset.exclude(name__in=OLD_TYPES)
+            if revision.type.name in OLD_TYPES:
+                loaded_type = None
 
     class RuntimeStoryRevisionForm(StoryRevisionForm):
-        type = forms.ModelChoiceField(queryset=queryset, **extra)
+        type = LoadedModelChoiceField(queryset=queryset, **extra)
         genre = _genre_choices(language=language,
                                additional_genres=additional_genres)
         language_code = forms.CharField(widget=forms.HiddenInput,
@@ -190,6 +281,7 @@ def get_story_revision_form(revision=None, user=None,
         def __init__(self, *args, **kwargs):
             kwargs['user'] = user
             super(RuntimeStoryRevisionForm, self).__init__(*args, **kwargs)
+            self.fields['type'].loaded = loaded_type
             _set_title_case_button(self, language)
             if revision and revision.feature != '':
                 self.fields['feature'].label = \
@@ -337,6 +429,7 @@ class StoryCreditRevisionForm(forms.ModelForm):
         widgets = {
             'sourced_by': forms.TextInput(attrs={'class': 'w-full lg:w-4/5'}),
         }
+        field_classes = {'credit_type': LoadedModelChoiceField}
 
     def __init__(self, *args, **kwargs):
         super(StoryCreditRevisionForm, self).__init__(*args, **kwargs)
@@ -361,8 +454,9 @@ class StoryCreditRevisionForm(forms.ModelForm):
         if self.instance.id:
             self.fields['credit_type'].empty_label = None
             self.fields['credit_type'].help_text = ''
+        _use_loaded_values(self)
 
-    creator = forms.ModelChoiceField(
+    creator = LoadedModelChoiceField(
       queryset=CreatorNameDetail.objects.all(),
       widget=autocomplete.ModelSelect2(url='creator_name_autocomplete',
                                        attrs={'class': 'w-full'},
@@ -379,7 +473,7 @@ class StoryCreditRevisionForm(forms.ModelForm):
             '</button>'
     )
 
-    signature = forms.ModelChoiceField(
+    signature = LoadedModelChoiceField(
       queryset=CreatorSignature.objects.all(),
       widget=autocomplete.ModelSelect2(url='creator_signature_autocomplete',
                                        attrs={'data-html': True,
@@ -418,7 +512,7 @@ class StoryCreditRevisionForm(forms.ModelForm):
             )
 
         if cd['signature'] and 'creator' in cd:
-            if cd['signature'].creator != cd['creator'].creator:
+            if cd['signature'].creator_id != cd['creator'].creator_id:
                 raise forms.ValidationError(
                   ['Creator of selected signature differs from selected '
                    'creator.']
@@ -483,6 +577,21 @@ class BaseStoryRowFormSet(forms.models.BaseInlineFormSet):
             return super().get_queryset()
         return self.rows
 
+    def add_fields(self, form, index):
+        """
+        Add the fields of a form; on the list of rows, the hidden id field
+        of a saved row takes that row, which the formset gave the form,
+        for its own id, without reading it again.
+        """
+        super().add_fields(form, index)
+        if self.rows is not None and not form.instance._state.adding:
+            name = self._pk_field.name
+            field = form.fields[name]
+            form.fields[name] = LoadedModelChoiceField(
+              field.queryset, initial=field.initial, required=False,
+              widget=field.widget)
+            form.fields[name].loaded = form.instance
+
 
 StoryRevisionFormSet = inlineformset_factory(
     StoryRevision, StoryCreditRevision, form=StoryCreditRevisionForm,
@@ -507,6 +616,7 @@ class StoryCharacterRevisionForm(forms.ModelForm):
         widgets = {
             'notes': forms.TextInput(attrs={'class': 'w-full lg:w-4/5'}),
         }
+        field_classes = {'role': LoadedModelChoiceField}
 
     def __init__(self, *args, **kwargs):
         super(StoryCharacterRevisionForm, self).__init__(*args, **kwargs)
@@ -539,8 +649,9 @@ class StoryCharacterRevisionForm(forms.ModelForm):
                         forward.Const(self.instance.character.id,
                                       'current_character_id')
                     ]
+        _use_loaded_values(self)
 
-    character = forms.ModelChoiceField(
+    character = LoadedModelChoiceField(
       queryset=CharacterNameDetail.objects.all(),
       widget=autocomplete.ModelSelect2(url='character_name_autocomplete',
                                        forward=['language_code', 'group_name'],
@@ -550,7 +661,7 @@ class StoryCharacterRevisionForm(forms.ModelForm):
                 ' database.'
     )
 
-    group_name = forms.ModelMultipleChoiceField(
+    group_name = LoadedModelMultipleChoiceField(
       queryset=GroupNameDetail.objects.all(),
       widget=autocomplete.ModelSelect2Multiple(
         url='group_name_autocomplete',
@@ -566,7 +677,7 @@ class StoryCharacterRevisionForm(forms.ModelForm):
       help_text='Click to enter role, group, flashback, origin, death, or '
                 'notes.')
 
-    universe = forms.ModelChoiceField(
+    universe = LoadedModelChoiceField(
       queryset=Universe.objects.all(),
       widget=autocomplete.ModelSelect2(
                           url='universe_autocomplete',
@@ -577,7 +688,7 @@ class StoryCharacterRevisionForm(forms.ModelForm):
                 'of a publisher.'
     )
 
-    group_universe = forms.ModelChoiceField(
+    group_universe = LoadedModelChoiceField(
       queryset=Universe.objects.all(),
       widget=autocomplete.ModelSelect2(
                           url='universe_autocomplete',
@@ -603,8 +714,11 @@ class StoryCharacterRevisionForm(forms.ModelForm):
               ['Cannot select a group universe without a group.'])
 
         if cd.get('group_name') and 'character' in cd and cd['character']:
-            character_groups = cd['character'].character.active_memberships()
-            character_groups = character_groups.values_list('group', flat=True)
+            # the memberships come with the character when Submit checks
+            # the forms (validate_changeset_revisions)
+            character_groups = [
+              membership.group_id for membership
+              in cd['character'].character.active_memberships()]
             for group in cd['group_name']:
                 if group.group_id not in character_groups:
                     raise forms.ValidationError(
@@ -658,8 +772,9 @@ class StoryGroupRevisionForm(forms.ModelForm):
                                       template='oi/bits/uni_field.html'))
                       for field in fields]
         self.helper.layout = Layout(*(f for f in field_list))
+        _use_loaded_values(self)
 
-    group_name = forms.ModelChoiceField(
+    group_name = LoadedModelChoiceField(
       queryset=GroupNameDetail.objects.all(),
       widget=autocomplete.ModelSelect2(url='group_name_autocomplete',
                                        forward=['language_code'],
@@ -669,7 +784,7 @@ class StoryGroupRevisionForm(forms.ModelForm):
                 ' database.'
     )
 
-    universe = forms.ModelChoiceField(
+    universe = LoadedModelChoiceField(
       queryset=Universe.objects.all(),
       widget=autocomplete.ModelSelect2(
                           url='universe_autocomplete',
@@ -915,6 +1030,8 @@ class StoryRevisionForm(KeywordBaseForm):
               *(f for f in field_list[-3:]),
               HTML('</table>'))
         self.helper.doc_links = SEQUENCE_HELP_LINKS
+        _use_loaded_values(self)
+
     # The sequence number can only be changed through the reorder form, but
     # for new stories we add it through the initial value of a hidden field.
     sequence_number = forms.IntegerField(widget=forms.HiddenInput)
@@ -938,7 +1055,7 @@ class StoryRevisionForm(KeywordBaseForm):
     page_count = forms.DecimalField(widget=PageCountInput, required=False,
                                     max_digits=10, decimal_places=3)
 
-    feature_name = forms.ModelMultipleChoiceField(
+    feature_name = LoadedModelMultipleChoiceField(
       queryset=FeatureNameDetail.objects.all(),
       widget=autocomplete.ModelSelect2Multiple(
                           url='feature_name_autocomplete',
@@ -951,7 +1068,7 @@ class StoryRevisionForm(KeywordBaseForm):
                 'columns, [a] stands for ad features.'
      )
 
-    feature_logo = forms.ModelMultipleChoiceField(
+    feature_logo = LoadedModelMultipleChoiceField(
       queryset=FeatureLogo.objects.all(),
       widget=autocomplete.ModelSelect2Multiple(
                           url='feature_logo_autocomplete',
@@ -963,7 +1080,7 @@ class StoryRevisionForm(KeywordBaseForm):
                 'feature logos will be added automatically.'
       )
 
-    story_arc = forms.ModelMultipleChoiceField(
+    story_arc = LoadedModelMultipleChoiceField(
       queryset=StoryArc.objects.all(),
       widget=autocomplete.ModelSelect2Multiple(
                           url='story_arc_autocomplete',
@@ -1039,7 +1156,7 @@ class StoryRevisionForm(KeywordBaseForm):
         label_suffix='',
         label='c)')
 
-    universe = forms.ModelMultipleChoiceField(
+    universe = LoadedModelMultipleChoiceField(
       queryset=Universe.objects.all(),
       widget=autocomplete.ModelSelect2Multiple(
                           url='universe_autocomplete',

@@ -459,6 +459,28 @@ def test_form_check_statements_do_not_grow(client, editor, cast,
 
 
 @pytest.mark.django_db
+def test_old_type_of_changed_sequence_is_refused(client, editor, cast,
+                                                 any_added_issue):
+    """
+    A changed sequence of a comics series whose type is an old one gets
+    the message of the type field, and Submit leaves the change open.
+    """
+    changeset = _approved(client, editor, any_added_issue, 2, cast)
+    second = _sequence(changeset, 1)
+    second.type = StoryType.objects.get(name='(unknown)')
+    second.save()
+    _change_title(changeset, 1)
+    assert _check(changeset, editor) == [
+      (1, ['Select a valid choice. That choice is not one of the available '
+           'choices.',
+           'Please correct the field errors.  Scroll down to see the '
+           'specific error message(s) next to each field.'])]
+    response, queries = _submit(client, editor, changeset)
+    assert response.status_code == 200
+    assert changeset.state == states.OPEN
+
+
+@pytest.mark.django_db
 def test_saved_filler_passes_the_check(client, editor, cast,
                                        any_added_issue):
     """

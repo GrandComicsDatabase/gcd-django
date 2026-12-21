@@ -395,7 +395,8 @@ def validate_changeset_revisions(changeset, request):
     # Fetch each issue once rather than joining it to every sequence.
     issues = Issue.objects.select_related('series__language')
     # Comparison and both forms read the same saved Story links; the forms
-    # also read the character orders of a sequence and of each character.
+    # also read the character orders of a sequence and of each character,
+    # and the group memberships of each character.
     revisions.extend(changeset.storyrevisions.filter(deleted=False)
                      .select_related('type', 'previous_revision__type')
                      .prefetch_related(
@@ -405,7 +406,9 @@ def validate_changeset_revisions(changeset, request):
                        *StoryRevision.character_prefetches(),
                        'character_order_revisions',
                        'story_character_revisions__'
-                       'characterorderrevision_set'))
+                       'characterorderrevision_set',
+                       'story_character_revisions__character__character__'
+                       'memberships'))
     page_count_sum = 0
     page_count_uncertain = False
     page_count_changed = False

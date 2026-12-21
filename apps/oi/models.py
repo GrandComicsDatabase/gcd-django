@@ -1361,6 +1361,28 @@ class Revision(models.Model):
     source_class = NotImplementedError
     # H.TODO no separate _get_source
 
+    def clean_fields(self, exclude=None):
+        """
+        Check the fields as Django does, called by the forms of a revision
+        (ModelForm), but without checking again in the database a foreign
+        key whose saved row the revision holds with that same id: the form
+        field took the row from its queryset, or Submit read it with the
+        rows of all the sequences (validate_changeset_revisions). A key with
+        limit_choices_to is checked as before.
+        """
+        exclude = set(exclude or ())
+        for field in self._meta.fields:
+            if not field.many_to_one or field.name in exclude or \
+               field.remote_field.limit_choices_to or \
+               not field.is_cached(self):
+                continue
+            row = field.get_cached_value(self)
+            if row is not None and not row._state.adding and \
+               getattr(row, field.target_field.attname) == \
+               getattr(self, field.attname):
+                exclude.add(field.name)
+        super().clean_fields(exclude=exclude)
+
     @property
     def source(self):
         """
