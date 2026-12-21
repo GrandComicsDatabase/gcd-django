@@ -521,11 +521,15 @@ def cover_size(points, image_size):
     down = np.linalg.det([p, r, q]) / np.linalg.det([s, r, q]) * s - p
     slant = across[2] * down[2]
     focal = -(across[:2] @ down[:2]) / slant if slant else 0
-    # Outside this range of focal lengths there is no real perspective.
-    if (.3 * max(image_size)) ** 2 < focal < (3 * max(image_size)) ** 2:
-        weights = [1, 1, focal]
-        ratio = np.sqrt(across ** 2 @ weights / (down ** 2 @ weights))
-        width, height = max(width, height * ratio), max(height, width / ratio)
+    # A photo turned about one axis only keeps two sides parallel and tells
+    # no focal length, nor does a scan: the usual one of a phone camera,
+    # three quarters of the long side, stands in. With little perspective
+    # it changes almost nothing.
+    if not (.3 * max(image_size)) ** 2 < focal < (3 * max(image_size)) ** 2:
+        focal = (.75 * max(image_size)) ** 2
+    weights = [1, 1, focal]
+    ratio = np.sqrt(across ** 2 @ weights / (down ** 2 @ weights))
+    width, height = max(width, height * ratio), max(height, width / ratio)
     return round(width), round(height)
 
 
