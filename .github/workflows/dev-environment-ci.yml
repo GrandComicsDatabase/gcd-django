@@ -148,6 +148,7 @@ jobs:
           done
 
           ./bin/dev --runtime native test -q \
+            --continue-on-collection-errors \
             "${regression_tests[@]}" \
             apps/gcd/tests/test_dev_environment_core.py \
             apps/gcd/tests/test_dev_environment.py \
