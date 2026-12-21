@@ -30,7 +30,7 @@
           <span class="font-bold">Country:</span> {{ indicia_printer.country.name }}
           <ul class="md:columns-2">
             <li><span class="font-bold">Number of Issues:</span>
-              <a href='{% url "indicia_printer_issues" indicia_printer_id=indicia_printer.id %}'>{{ indicia_printer.issue_count }}</a> {% trans "(not counting variants)" %}
+              <a href='{% url "indicia_printer_issues" indicia_printer_id=indicia_printer.id %}'>{{ indicia_printer.issue_count }}</a> {% trans "(not counting variants or non-comics publications)" %}
             </li>
           </ul>
         </div>
