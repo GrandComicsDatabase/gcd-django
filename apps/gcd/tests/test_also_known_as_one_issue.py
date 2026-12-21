@@ -1,0 +1,458 @@
+"""An "also known as" record is a name of its issue, not one more issue.
+
+Sources, all from #1179: "These records are not variant issues", "Its
+other fields stay empty: cover, sequences and issue data are shown from
+the indexed issue" and "In the second series the record sits at its
+place"; ballot 179: "to have the same issue index appear in two series.
+The same story sequences would be shown in two places".
+
+So a page that asks for missing data (a cover, a brand, an indicia
+publisher, an indicia scan) does not ask it for the record, and a page
+that shows the issues of the second series (its dates, its overview,
+its timeline) shows the record with the data of the indexed issue. Each
+page is also read with an ordinary issue in the same place, so that the
+rule leaves the other issues as they were.
+"""
+
+from types import SimpleNamespace
+
+import pytest
+from django.urls import reverse
+
+from apps.gcd.models import Cover, Issue, Publisher, Series, Story, StoryType
+from apps.gcd.tests.test_also_known_as_pages import _counted, _path, _read
+from apps.stddata.models import Country, Language
+
+VARIANT = 1
+ALSO_KNOWN_AS = 2
+# the values of the search form for "no data" and "no brand printed"
+EMPTY = '[IS_EMPTY]'
+CLASSIC = 'process_advanced_search'
+PREVIEW = 'process_advanced_search_preview'
+
+
+def _series(publisher, name, year_began, year_ended, issue_count):
+    """Return a new comics series of `publisher` that has ended."""
+    return Series.objects.create(
+        name=name, sort_name=name, year_began=year_began,
+        year_ended=year_ended, publisher=publisher,
+        country=publisher.country, language=Language.objects.get(code='zq'),
+        is_comics_publication=True, has_gallery=True, is_current=False,
+        publication_dates=str(year_began), issue_count=issue_count)
+
+
+def _story(issue, name, title, number, page_count):
+    """Return a new sequence of `issue`, of the type of that name."""
+    return Story.objects.create(
+        issue=issue, title=title, type=StoryType.objects.get(name=name),
+        sequence_number=number, page_count=page_count)
+
+
+@pytest.fixture
+def catalog(db):
+    """Second Series holds 12, 13 and, last, the record 34 of Test
+    Series #1. The indexed issue has a cover, a price, a page count, a
+    cover sequence and a story; 12 has a cover, 13 has none."""
+    country = Country.objects.get_or_create(
+        code='zq', defaults={'name': 'Testland One'})[0]
+    Language.objects.get_or_create(code='zq',
+                                   defaults={'name': 'Testish One'})
+    publisher = Publisher.objects.create(name='Test Publisher',
+                                         country=country, year_began=1960)
+    base_series = _series(publisher, 'Test Series', 1966, 1966, 1)
+    second = _series(publisher, 'Second Series', 1965, 1966, 3)
+    base = Issue.objects.create(
+        series=base_series, number='1', sort_code=1, price='300 ITL',
+        page_count=98, publication_date='gennaio 1966',
+        key_date='1966-01-00', on_sale_date='1965-12-28')
+    base_cover = Cover.objects.create(issue=base)
+    _story(base, 'cover', 'The Cover Title', 0, 1)
+    _story(base, 'comic story', 'The Long Story', 1, 96)
+    twelve = Issue.objects.create(
+        series=second, number='12', sort_code=12,
+        publication_date='novembre 1965', key_date='1965-11-00')
+    Cover.objects.create(issue=twelve)
+    thirteen = Issue.objects.create(
+        series=second, number='13', sort_code=13,
+        publication_date='dicembre 1965', key_date='1965-12-00')
+    record = Issue.objects.create(series=second, number='34', sort_code=14,
+                                  variant_of=base, variant_cover_status=3,
+                                  relation_type=ALSO_KNOWN_AS)
+    for series in (base_series, second):
+        series.set_first_last_issues()
+    return SimpleNamespace(
+        publisher=publisher, base_series=base_series, second=second,
+        base=base, base_cover=base_cover, twelve=twelve, thirteen=thirteen,
+        record=record)
+
+
+def _only_the_record(catalog):
+    """Leave the record alone in Second Series; return the series."""
+    catalog.second.issue_set.exclude(id=catalog.record.id).update(
+        deleted=True)
+    second = Series.objects.get(id=catalog.second.id)
+    second.issue_count = 1
+    second.save()
+    second.set_first_last_issues()
+    return second
+
+
+def _more_records(catalog, count):
+    """Give `count` more issues of Test Series a record in series of
+    their own, first and last there; return the names of the series."""
+    names = []
+    for number in range(2, 2 + count):
+        base = Issue.objects.create(
+            series=catalog.base_series, number=str(number),
+            sort_code=number, publication_date='anno 19%d' % (70 + number),
+            key_date='19%d-01-00' % (70 + number))
+        name = 'Second Series %d' % number
+        series = _series(catalog.publisher, name, 1960, 1990, 2)
+        for sort_code in (1, 2):
+            Issue.objects.create(series=series, number=str(sort_code),
+                                 sort_code=sort_code, variant_of=base,
+                                 relation_type=ALSO_KNOWN_AS)
+        series.set_first_last_issues()
+        names.append(name)
+    return names
+
+
+def _series_page(client, series):
+    return _read(client.get(series.get_absolute_url()))
+
+
+def _search(client, view=CLASSIC, **query):
+    """Return the response of an advanced search."""
+    query = dict({'method': 'icontains', 'logic': 'False'}, **query)
+    response = client.get(reverse(view), query)
+    assert response.status_code == 200
+    return response
+
+
+def _found(response):
+    """Return the ids that the pages of a search list."""
+    return {item.id for item in response.context['page'].paginator
+            .object_list}
+
+
+def _row(page, name):
+    """Return the cells of the row of a page table with that text in a
+    cell, by the title of their column."""
+    for table in page.tables:
+        rows = [row for row in table if row]
+        for row in rows[1:]:
+            if any(name in cell for cell in row):
+                return dict(zip(rows[0], row))
+    raise AssertionError('no row of %s' % name)
+
+
+# Covers
+
+
+def test_covers_needed_of_a_series_leaves_out_its_record(client, catalog):
+    """The Covers column says "Need 1": 13 needs a cover, the record
+    shows the one of its indexed issue."""
+    page = _read(_search(client, target='series', series='Second Series'))
+
+    assert 'Have 1 (Need 1)' in page.text
+
+
+def test_covers_needed_counts_a_variant_of_another_series(client, catalog):
+    """A variant whose base is in another series still needs its cover."""
+    Issue.objects.filter(id=catalog.record.id).update(relation_type=VARIANT)
+
+    page = _read(_search(client, target='series', series='Second Series'))
+
+    assert 'Have 1 (Need 2)' in page.text
+
+
+def test_series_with_its_covers_leads_to_the_gallery(client, catalog):
+    """A series where only the record has no cover of its own needs none:
+    its column leads to the gallery."""
+    Cover.objects.create(issue=catalog.thirteen)
+
+    page = _read(_search(client, target='series', series='Second Series'))
+
+    assert 'Gallery (2)' in page.text
+    assert 'Need' not in page.text
+
+
+def test_series_of_records_only_has_no_covers(client, catalog):
+    """A series that holds only the record has no cover to show and none
+    to ask for."""
+    _only_the_record(catalog)
+
+    page = _read(_search(client, target='series', series='Second Series'))
+
+    assert _row(page, 'Second Series')['Covers'] == 'No Covers'
+
+
+def test_cover_status_draws_the_record_at_its_place(client, catalog):
+    """Cover Scan Status keeps the cell of the record, after 13, once,
+    with the cover of the indexed issue."""
+    page = _series_page(client, catalog.second)
+
+    status = [(href, text) for href, text in page.links
+              if text in ('#12', '#13', '#34') and 'cover' in href]
+    assert [text for _, text in status] == ['#12', '#13', '#34']
+    assert status[-1][0] == catalog.base_cover.get_status_url()
+
+
+@pytest.mark.parametrize('view, target', [
+    (CLASSIC, 'issue'), (PREVIEW, 'issue'), (CLASSIC, 'series')])
+def test_search_for_covers_needed_leaves_out_the_record(client, catalog,
+                                                        view, target):
+    """The advanced search for issues that need a cover finds 13 only;
+    for series, none once 13 has its cover."""
+    if target == 'issue':
+        expected = {catalog.thirteen.id}
+    else:
+        Cover.objects.create(issue=catalog.thirteen)
+        expected = set()
+
+    response = _search(client, view, target=target, series='Second Series',
+                       cover_needed='on')
+
+    assert _found(response) == expected
+
+
+def test_search_for_indicia_scans_needed_leaves_out_the_record(client,
+                                                               catalog):
+    """The indicia scan is asked at the indexed issue, once."""
+    response = _search(client, target='issue', series='Second Series',
+                       image_resources='needs_indicia')
+
+    assert _found(response) == {catalog.twelve.id, catalog.thirteen.id}
+
+
+# Publication dates
+
+
+def test_series_page_ends_at_the_date_of_a_last_record(client, catalog):
+    """Second Series ends with the record: the page prints the date of
+    the indexed issue, not only the year."""
+    page = _series_page(client, catalog.second)
+
+    assert 'Publication Dates: novembre 1965 - gennaio 1966' in page.text
+
+
+def test_series_page_begins_at_the_date_of_a_first_record(client, catalog):
+    """A record placed first gives the first date of the series."""
+    Issue.objects.filter(id=catalog.record.id).update(sort_code=1)
+    Issue.objects.filter(id=catalog.base.id).update(
+        publication_date='ottobre 1965', key_date='1965-10-00')
+    catalog.second.set_first_last_issues()
+
+    page = _series_page(client, catalog.second)
+
+    assert 'Publication Dates: ottobre 1965 - dicembre 1965' in page.text
+
+
+def test_series_of_one_record_has_the_date_of_its_issue(client, catalog):
+    """A series of one issue, the record, prints the date of the indexed
+    issue."""
+    second = _only_the_record(catalog)
+
+    page = _series_page(client, second)
+
+    assert 'Publication Date: gennaio 1966' in page.text
+
+
+@pytest.mark.parametrize('key_date, printed, dates', [
+    ('1965-02-00', 'febbraio 1965', 'febbraio 1965 - dicembre 1966'),
+    ('1967-02-00', 'febbraio 1967', 'novembre 1966 - febbraio 1967'),
+])
+def test_dates_of_a_record_between_two_issues(client, catalog, key_date,
+                                              printed, dates):
+    """A record between two issues, of a year before the first or after
+    the last of them, gives the date that starts or ends the series, as
+    any other base issue does."""
+    for issue, month in ((catalog.twelve, 11), (catalog.thirteen, 12)):
+        Issue.objects.filter(id=issue.id).update(
+            key_date='1966-%d-00' % month,
+            publication_date=issue.publication_date.replace('1965', '1966'))
+    Issue.objects.filter(id=catalog.base.id).update(
+        key_date=key_date, publication_date=printed)
+    Issue.objects.filter(id=catalog.twelve.id).update(sort_code=11)
+    Issue.objects.filter(id=catalog.record.id).update(sort_code=12)
+    Series.objects.filter(id=catalog.second.id).update(year_ended=1967)
+    second = Series.objects.get(id=catalog.second.id)
+    second.set_first_last_issues()
+
+    page = _series_page(client, second)
+
+    assert 'Publication Dates: %s' % dates in page.text
+
+
+def test_dates_of_series_with_records_cost_no_query_each(client, catalog):
+    """A list of series prints the dates of all the records at its ends
+    with as many queries for one series as for four."""
+    url = '%s?target=series&method=icontains&logic=False' \
+          '&series=Second+Series' % reverse('process_advanced_search')
+    _counted(client, url)
+    one, page = _counted(client, url)
+    assert 'novembre 1965 - gennaio 1966' in page.text
+    names = _more_records(catalog, 3)
+
+    four, page = _counted(client, url)
+
+    for number, name in enumerate(names, 2):
+        date = 'anno 19%d' % (70 + number)
+        assert '%s - %s' % (date, date) in _row(page, name)['Published']
+    assert four == one
+
+
+# Brands and indicia publishers
+
+
+@pytest.mark.parametrize('label', ['without indicia publisher data',
+                                   "without publisher's brand data"])
+def test_missing_brand_data_counts_the_issues_only(client, catalog, label):
+    """The series page counts 12 and 13 as issues without that data, not
+    the record, and the search behind the number finds the same two."""
+    page = _series_page(client, catalog.second)
+
+    assert '%s (2 issues)' % label in page.text
+    field = 'indicia_publisher' if 'indicia' in label else 'brand_emblem'
+    links = [href for href, text in page.links
+             if text == '2 issues' and '%s=%s' % (field, EMPTY) in href]
+    assert len(links) == 1
+    response = client.get(links[0])
+    assert response.status_code == 200
+    assert _found(response) == {catalog.twelve.id, catalog.thirteen.id}
+
+
+def test_series_without_printed_brands_shows_no_brand_block(client,
+                                                            catalog):
+    """When every issue has no publisher's brand printed, the record does
+    not open the block of the brands."""
+    catalog.second.issue_set.filter(variant_of=None).update(no_brand=True)
+
+    page = _series_page(client, catalog.second)
+
+    assert "Publisher's Brands:" not in page.text
+    assert 'Indicia Publishers:' in page.text
+
+
+# Pages with the issues of the second series
+
+
+def _overview(client, series):
+    return client.get(reverse('series_overview',
+                              kwargs={'series_id': series.id}))
+
+
+def test_overview_shows_the_record_with_the_data_of_its_issue(client,
+                                                              catalog):
+    """The Cover and Main Story Overview of the second series has the
+    row of the record, with the cover, price, pages, dates, cover
+    sequence and longest story of the indexed issue."""
+    page = _read(_overview(client, catalog.second))
+
+    row = _row(page, 'The Long Story')
+    assert '#34' in row['Issue']
+    assert '300 ITL / 98 pages' in row['Issue']
+    assert 'The Cover Title' in row['Issue']
+    assert row['Publication Date'] == 'gennaio 1966'
+    assert row['On-sale'] == '1965-12-28'
+    covers = [_path(href) for href, _ in page.links]
+    assert catalog.base_cover.get_absolute_url() in covers
+
+
+@pytest.mark.parametrize('order, expected', [
+    ('publication_date', ['#34', '#12', '#13']),
+    ('-publication_date', ['#13', '#12', '#34']),
+    ('on_sale_date', ['#34', '#12', '#13']),
+])
+def test_overview_orders_the_record_by_the_dates_of_its_issue(
+        client, catalog, order, expected):
+    """The columns of the dates order the record by what they print."""
+    Issue.objects.filter(id=catalog.base.id).update(
+        key_date='1965-10-00', on_sale_date='1965-09-20')
+    Issue.objects.filter(id=catalog.twelve.id).update(
+        on_sale_date='1965-10-20')
+    Issue.objects.filter(id=catalog.thirteen.id).update(
+        on_sale_date='1965-11-20')
+
+    response = client.get(reverse(
+        'series_overview', kwargs={'series_id': catalog.second.id}),
+        {'sort': order})
+
+    page = _read(response)
+    assert [text for _, text in page.links
+            if text in ('#12', '#13', '#34')] == expected
+
+
+def test_overview_leaves_out_a_variant(client, catalog):
+    """A variant whose base is in another series stays out of the
+    overview, as before."""
+    Issue.objects.filter(id=catalog.record.id).update(relation_type=VARIANT)
+
+    page = _read(_overview(client, catalog.second))
+
+    assert '#13' in page.text
+    assert '#34' not in page.text
+
+
+def test_overview_queries_do_not_grow_with_the_records(client, catalog):
+    """The overview runs as many queries with four records as with one."""
+    url = reverse('series_overview',
+                  kwargs={'series_id': catalog.second.id})
+    _counted(client, url)
+    one, page = _counted(client, url)
+    assert '#34' in page.text
+    for number in range(2, 5):
+        base = Issue.objects.create(series=catalog.base_series,
+                                    number=str(number), sort_code=number)
+        Cover.objects.create(issue=base)
+        _story(base, 'cover', 'Cover %d' % number, 0, 1)
+        _story(base, 'comic story', 'Story %d' % number, 1, 20)
+        Issue.objects.create(
+            series=catalog.second, number='4%d' % number,
+            sort_code=20 + number, variant_of=base, variant_cover_status=3,
+            relation_type=ALSO_KNOWN_AS)
+
+    four, page = _counted(client, url)
+
+    assert 'Story 4' in page.text
+    assert four == one
+
+
+def test_preview_window_of_a_record_shows_its_issue(client, catalog):
+    """The preview button of a row with the record opens the indexed
+    issue: its page, its sequences and its cover."""
+    response = client.get(reverse('show_issue_modal',
+                                  kwargs={'issue_id': catalog.record.id}))
+
+    page = _read(response)
+    assert 'The Long Story' in page.text
+    expected = _read(client.get(reverse(
+        'show_issue_modal', kwargs={'issue_id': catalog.base.id})))
+    assert page.text == expected.text
+    assert page.links == expected.links
+
+
+def test_timeline_asks_no_data_of_the_record(client, catalog):
+    """In the Monthly Timeline the row of the record has no "?": nothing
+    is missing there. An issue without data keeps its "?"."""
+    page = _read(client.get(reverse(
+        'series_timeline', kwargs={'series_id': catalog.second.id})))
+
+    record = _row(page, '34')
+    assert record['Number'] == '34'
+    assert '?' not in record.values()
+    assert _row(page, '13')['Indicia Publisher'] == '?'
+
+
+def test_gallery_shows_the_cover_once_at_the_indexed_issue(client, catalog):
+    """A cover is counted and shown once, in the series of the indexed
+    issue: the gallery of the second series holds its own covers."""
+    second = _read(client.get(reverse(
+        'series_covers', kwargs={'series_id': catalog.second.id})))
+    base = _read(client.get(reverse(
+        'series_covers', kwargs={'series_id': catalog.base_series.id})))
+
+    assert '1 cover for 3 issues available' in second.text
+    address = catalog.base_cover.get_absolute_url()
+    assert address not in [_path(href) for href, _ in second.links]
+    assert address in [_path(href) for href, _ in base.links]
