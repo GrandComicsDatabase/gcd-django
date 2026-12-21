@@ -53,9 +53,12 @@ types of the sequences with the credit, so a credit in an ad does not
 count; the list of a creator on a letter column shows its letters pages
 with that story type chosen. The issue lists of a creator, or of one of
 its names, on a letter column, an ad or an in-house column show the
-issues with such a credit and a sequence of the story types anywhere in
-the issue; no query of their issues joins the sequences, and two more
-issues add no query.
+issues with such a credit, so each number of the Creator List and of the
+Creator Name List of the feature opens a list with this number of
+issues; the list of a creator asks a story type, of any sequence of the
+issue, only when one is chosen, and its form shows the types it asks. No
+query of their issues joins the sequences, and two more issues add no
+query.
 """
 import re
 
@@ -75,7 +78,7 @@ from apps.gcd.models.character import Character, Group, GroupNameDetail
 from apps.gcd.models.creator import Creator, CreatorNameDetail
 from apps.gcd.models.feature import (Feature, FeatureLogo,
                                      FeatureNameDetail, FeatureType)
-from apps.gcd.models.story import STORY_TYPES
+from apps.gcd.models.story import CORE_TYPES, STORY_TYPES
 from apps.select.views import filter_issues
 from apps.stddata.models import Country, Date, Language, Script
 
@@ -104,6 +107,8 @@ ORDERS = {
     '-on_sale_date': ['first', 'fourth', 'second', 'third'],
 }
 ISSUE_LINK = re.compile(r'href="/issue/(\d+)/"')
+# a number of a table that opens an issue list
+NUMBER_LINK = re.compile(r'<a href="(/[^"]+/issues/)">\s*(\d+)\s*</a>')
 ID_LIST = re.compile(r'`gcd_issue`\.`id` IN \(([\d, ]+)\)')
 COUNT_COLUMNS = re.compile(
     r'SELECT COUNT\(\*\)(?: AS `__count`)? FROM '
@@ -1991,7 +1996,8 @@ CREATOR_NAME_FEATURE_LISTS = ['feature_creator_name_issues',
                               'creator_name_checklist']
 # the issues of a letter column, an ad or an in-house column with the
 # credits of the creator: each sequence as an entry of CREDITED_ISSUES,
-# 'type' for the sequence type of the feature
+# 'type' for the sequence type of the feature; in other_column the
+# feature is another one of the same type
 COLUMN_ISSUES = {
     'first_name': [('comic story', '', None, ''),
                    ('type', 'f', ('official', 1, False), '')],
@@ -2006,6 +2012,8 @@ COLUMN_ISSUES = {
                        ('type', 'f', ('official', 1, True), '')],
     'credit_beside': [('comic story', '', ('official', 1, False), ''),
                       ('type', 'f', None, '')],
+    'other_column': [('comic story', '', None, ''),
+                     ('type', 'f', ('official', 1, False), '')],
 }
 
 
@@ -2013,23 +2021,30 @@ def _credited_column(credited, feature_type, story_type):
     """
     Return the credited catalog with a new feature of the feature type
     in place of its strip, and the issues of COLUMN_ISSUES in place of
-    its issues; their sequences of 'type' are of the story type.
+    its issues; their sequences of 'type' are of the story type. The
+    feature of the issue other_column is another one of the feature type.
     """
-    feature = Feature.objects.create(
-        name='Credited Column', sort_name='Credited Column', genre='',
-        language=credited['feature'].language, notes='',
-        feature_type=FeatureType.objects.get_or_create(
-            id=feature_type, defaults={'name': 'type %d' % feature_type})[0])
+    features, feature_names = {}, {}
+    for name in ['Credited Column', 'Other Column']:
+        features[name] = Feature.objects.create(
+            name=name, sort_name=name, genre='',
+            language=credited['feature'].language, notes='',
+            feature_type=FeatureType.objects.get_or_create(
+                id=feature_type,
+                defaults={'name': 'type %d' % feature_type})[0])
+        feature_names[name] = FeatureNameDetail.objects.create(
+            feature=features[name], name=name, sort_name=name,
+            is_official_name=True)
     script = CreditType.objects.get_or_create(
         id=1, defaults={'name': 'type 1', 'sort_code': 1})[0]
     column = dict(
-        credited, feature=feature, issues={},
+        credited, feature=features['Credited Column'], issues={},
         credit_types={**credited['credit_types'], 1: script},
-        feature_name=FeatureNameDetail.objects.create(
-            feature=feature, name=feature.name, sort_name=feature.name,
-            is_official_name=True))
+        feature_name=feature_names['Credited Column'])
+    other = dict(column, feature_name=feature_names['Other Column'])
     for number, (label, sequences) in enumerate(COLUMN_ISSUES.items()):
-        _credited_issue(column, label, number + 101, [
+        catalog = other if label == 'other_column' else column
+        _credited_issue(catalog, label, number + 101, [
             (story_type if sequence[0] == 'type' else sequence[0],
              *sequence[1:]) for sequence in sequences])
     return column
@@ -2125,28 +2140,56 @@ def test_creator_feature_list_of_other_feature_types_shows_its_issues(
     The issue list of a creator on a letter column, an ad or an in-house
     column shows each issue where a sequence of the feature that is not
     deleted has an active credit, of a credit type under 6, of any name
-    of the creator, as the Creator List of the feature counts them, when
-    the issue has a sequence of the chosen story types, by default the
-    core types; that sequence needs no credit of the creator. With the
-    story type of the feature chosen, an issue with only the sequence of
-    the feature is listed too.
+    of the creator, as the Creator List of the feature counts them: an
+    issue with only the sequence of the feature too. With a story type
+    chosen it shows only the issues that have a sequence of this type;
+    that sequence needs no credit of the creator. An issue where the
+    creator has such a credit only on another feature of the same type is
+    never listed.
     """
     column = _credited_column(credited, feature_type, story_type)
     issues = column['issues']
 
-    content, _ = _creator_feature_page(client, column, url_name)
+    for chosen in [None, story_type]:
+        content, _ = _creator_feature_page(
+            client, column, url_name,
+            {'story_type': STORY_TYPES[chosen]} if chosen else None)
+
+        assert set(_shown_ids(content)) == {issues['first_name'].id,
+                                            issues['second_name'].id,
+                                            issues['only_type'].id}
+        assert ' of 3 issues' in content
+
+    content, _ = _creator_feature_page(
+        client, column, url_name, {'story_type': STORY_TYPES['comic story']})
 
     assert set(_shown_ids(content)) == {issues['first_name'].id,
                                         issues['second_name'].id}
     assert ' of 2 issues' in content
 
-    content, _ = _creator_feature_page(
-        client, column, url_name, {'story_type': STORY_TYPES[story_type]})
 
-    assert set(_shown_ids(content)) == {issues['first_name'].id,
-                                        issues['second_name'].id,
-                                        issues['only_type'].id}
-    assert ' of 3 issues' in content
+@pytest.mark.parametrize('url_name', CREATOR_FEATURE_LISTS)
+def test_creator_feature_list_shows_the_story_types_it_asks(
+        client, credited, url_name):
+    """
+    The Story Type choice of the issue list of a creator on a feature
+    shows what the list asks: on an ad (feature type 3) no type is
+    chosen, as the list asks none, and with a type in the address that
+    one; on a feature of type 1 the core types.
+    """
+    column = _credited_column(credited, 3, 'ad')
+    comic = str(STORY_TYPES['comic story'])
+    core = [str(story_type) for story_type in CORE_TYPES]
+
+    for catalog, params, chosen in [(column, {}, []),
+                                    (column, {'story_type': comic}, [comic]),
+                                    (credited, {}, core)]:
+        response = client.get(reverse(url_name, kwargs={
+            'creator_id': catalog['creator'].id,
+            'feature_id': catalog['feature'].id}), params)
+
+        assert response.context['filter_form']['story_type'].value() \
+            == chosen
 
 
 @pytest.mark.parametrize('feature_type, story_type', OTHER_FEATURE_TYPES)
@@ -2157,20 +2200,45 @@ def test_creator_name_feature_list_of_other_feature_types_shows_its_issues(
     The issue list of a name of a creator on a letter column, an ad or
     an in-house column shows each issue where a sequence of the feature
     that is not deleted has an active credit, of a credit type under 6,
-    of this name, as the Creator Name List of the feature counts them,
-    when the issue has a sequence of a core type; that sequence needs no
-    credit of the name. An issue with only a credit of the other name is
-    on the list of that name.
+    of this name, as the Creator Name List of the feature counts them: an
+    issue with only the sequence of the feature too. An issue with only a
+    credit of the other name is on the list of that name, and one with a
+    credit of the name only on another feature of the same type is on
+    neither list.
     """
     column = _credited_column(credited, feature_type, story_type)
 
-    for name, label in [('official', 'first_name'),
-                        ('second', 'second_name')]:
+    for name, labels, number in [
+            ('official', ['first_name', 'only_type'], '2 issues'),
+            ('second', ['second_name'], '1 issue')]:
         content, _ = _creator_name_feature_page(client, column, url_name,
                                                 name)
 
-        assert _shown_ids(content) == [column['issues'][label].id]
-        assert ' of 1 issue' in content
+        assert set(_shown_ids(content)) == {column['issues'][label].id
+                                            for label in labels}
+        assert ' of %s' % number in content
+
+
+@pytest.mark.parametrize('feature_type, story_type', OTHER_FEATURE_TYPES)
+@pytest.mark.parametrize('url_name, numbers', [
+    ('feature_creators', [3]), ('feature_creator_names', [1, 2])])
+def test_creators_of_other_feature_types_open_lists_of_their_number(
+        client, credited, url_name, numbers, feature_type, story_type):
+    """
+    Each number of the Creator List and of the Creator Name List of a
+    letter column, an ad or an in-house column opens an issue list with
+    this number of issues.
+    """
+    column = _credited_column(credited, feature_type, story_type)
+
+    content, _ = _page(client, reverse(url_name, kwargs={
+        'feature_id': column['feature'].id}))
+
+    links = NUMBER_LINK.findall(content)
+    assert sorted(int(number) for _, number in links) == numbers
+    for url, number in links:
+        listed, _ = _page(client, url)
+        assert len(_shown_ids(listed)) == int(number)
 
 
 @pytest.mark.parametrize('feature_type, story_type', OTHER_FEATURE_TYPES)
@@ -2197,7 +2265,7 @@ def test_creator_lists_of_other_feature_types_read_the_sequences_once(
 
     labels = ['second_name']
     if url_name in CREATOR_FEATURE_LISTS:
-        labels.append('first_name')
+        labels += ['first_name', 'only_type']
     expected = {column['issues'][label].id for label in labels}
     shown, sqls = page()
 
