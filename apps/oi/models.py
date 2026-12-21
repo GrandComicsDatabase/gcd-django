@@ -9941,10 +9941,16 @@ def reserve_data_sources(data_sources, changeset, sourced_revision,
 
 
 def _get_creator_sourced_fields():
+    """
+    The fields of a creator with a source of their own, each with the
+    form field after which the fields of its source are. The sources of
+    the two pictures, the portrait and the sample scan, follow the notes.
+    """
     return {'birth_place': 'birth_city_uncertain',
             'death_place': 'death_city_uncertain',
             'bio': 'bio',
-            'portrait': 'notes'}
+            'portrait': 'notes',
+            'sample_scan': 'portrait_source_type'}
 
 
 def get_creator_field_list():
