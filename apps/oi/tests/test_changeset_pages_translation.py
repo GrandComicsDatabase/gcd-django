@@ -2,9 +2,10 @@
 The changeset pages of a change (the page of an open change of an issue,
 of a new variant and of two issues with their buttons and forms, the page
 of a change in each state of the review, the table of the comments and the
-title line of a change) show their texts in the language of the page when
-the message file of that language translates them. Six languages stand for
-all: Italian, German, Spanish, French, Serbian and Japanese.
+title line of a change of two issues and of a brand use) show their texts
+in the language of the page when the message file of that language
+translates them. Six languages stand for all: Italian, German, Spanish,
+French, Serbian and Japanese.
 """
 import re
 from html.parser import HTMLParser
@@ -18,8 +19,9 @@ from django.utils import translation
 from apps.indexer.models import Indexer
 from apps.oi import states
 from apps.gcd.models import StoryType
-from apps.oi.models import (Changeset, ChangesetComment, IssueRevision,
-                            PublisherRevision, StoryRevision, CTYPES)
+from apps.oi.models import (BrandUseRevision, Changeset, ChangesetComment,
+                            IssueRevision, PublisherRevision, StoryRevision,
+                            CTYPES)
 from apps.oi.templatetags.editing import header_link
 from apps.oi.tests.test_moved_sequence_reprints import (
     _add_issue, _add_story, _reserve_two_issues)
@@ -79,9 +81,13 @@ VARIANT = (
   'Copy Cover Sequence', 'Copy Sequence', '(Variant)')
 TWO_ISSUES = ('Compare With & Copy From Preceding Issue',
               'Move To Other Issue', 'No stories for this issue/variant.')
+# An open change that an editor sent back: a sequence marked to delete.
+RETURNED = ('Discuss', 'Restore')
+# The title line of a change of a brand use.
+BRAND_USE = ('%(emblem)s at %(publisher)s (%(year)s)',)
 TEXTS = set(FORM + COMMENTS + PENDING + REVIEWING + APPROVED + DISCARDED +
             EDITED_BY + ANY_ISSUE + SEQUENCES + ONE_ISSUE + ISSUE +
-            NO_SEQUENCES + VARIANT + TWO_ISSUES)
+            NO_SEQUENCES + VARIANT + TWO_ISSUES + RETURNED + BRAND_USE)
 # The text of the title line of a change of two issues.
 TWO_TITLES = '%(first)s and %(second)s'
 
@@ -92,6 +98,8 @@ PAGES = {
                                    NO_SEQUENCES),
   'open variant': FORM + COMMENTS + ANY_ISSUE + VARIANT,
   'open two issues': FORM + COMMENTS + ANY_ISSUE + SEQUENCES + TWO_ISSUES,
+  'open issue sent back by an editor': FORM + COMMENTS + RETURNED,
+  'open brand use': BRAND_USE,
   'pending': PENDING,
   'reviewing': REVIEWING,
   'approved': APPROVED,
@@ -237,12 +245,15 @@ def indexer(any_indexer):
 
 
 @pytest.fixture
-def pages(client, indexer, any_country, any_edit_story_rev):
+def pages(client, indexer, any_country, any_edit_story_rev,
+          brand_use_add_values):
     """
     The addresses of the pages of the tests, by name, with the indexer
     logged in: an open change of an issue with sequences, a new sequence
     and a comment, an open change of the fields of an issue alone, an open
-    change of a new variant, an open change of two issues, a
+    change of a new variant, an open change of two issues, an open change
+    of an issue that an editor sent back with a sequence marked to delete,
+    an open change of a brand use, a
     change of a publisher in each later state of the review and an open
     change of another indexer.
     """
@@ -291,6 +302,22 @@ def pages(client, indexer, any_country, any_edit_story_rev):
     two_issues = _reserve_two_issues(client, {'issue_a': issues[1],
                                               'issue_b': issues[2]})
     addresses['open two issues'] = _edit(two_issues)
+
+    issues.append(_add_issue(issues[-1], indexer, '47'))
+    story_to_delete = _add_story(issues[5], indexer, 0, 'Story To Delete')
+    returned_change = Changeset.objects.create(
+        state=states.OPEN, indexer=indexer, approver=editor,
+        change_type=CTYPES['issue'])
+    IssueRevision.clone(data_object=issues[5], changeset=returned_change)
+    StoryRevision.clone(data_object=story_to_delete,
+                        changeset=returned_change).toggle_deleted()
+    addresses['open issue sent back by an editor'] = _edit(returned_change)
+
+    brand_use_change = Changeset.objects.create(
+        state=states.OPEN, indexer=indexer, change_type=CTYPES['brand_use'])
+    BrandUseRevision.objects.create(changeset=brand_use_change,
+                                    **brand_use_add_values)
+    addresses['open brand use'] = _edit(brand_use_change)
 
     for name, state, approver in (
             ('pending', states.PENDING, None),
