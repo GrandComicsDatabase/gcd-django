@@ -1291,35 +1291,30 @@ class StoryRevisionForm(KeywordBaseForm):
             if cd['type'].id == STORY_TYPES['cover']:
                 raise forms.ValidationError(
                   ['No feature logos for cover sequences.'])
-            for feature_logo in cd['feature_logo']:
+            for feature_logo in cd['feature_logo'].prefetch_related(
+              'feature_name__feature__language'):
+                names = feature_logo.feature_name.all()
+                types = {name.feature.feature_type_id for name in names}
                 if cd['type'].id == STORY_TYPES['letters_page']:
-                    if not feature_logo.feature_name\
-                                       .filter(feature__feature_type__id=2)\
-                                       .exists():
+                    if 2 not in types:
                         raise forms.ValidationError(
                           ['Select the correct feature logo for a '
                            'letters page.'])
                 elif cd['type'].id == STORY_TYPES['in-house column']:
-                    if not feature_logo.feature_name\
-                                       .filter(feature__feature_type__id=4)\
-                                       .exists():
+                    if 4 not in types:
                         raise forms.ValidationError(
                           ['Select the correct feature logo for an '
                            'in-house column.'])
-                elif feature_logo.feature_name\
-                                 .filter(feature__feature_type__id=3).exists():
+                elif 3 in types:
                     if not cd['type'].id in [STORY_TYPES['ad'],
                                              STORY_TYPES['comics-form ad']]:
                         raise forms.ValidationError(
                           ['Incorrect feature logo for this sequence.'])
-                elif feature_logo.feature_name\
-                                 .filter(feature__feature_type_id__in=[2, 4])\
-                                 .exists():
+                elif types & {2, 4}:
                     raise forms.ValidationError(
                       ['Incorrect feature logo for this sequence.'])
                 if not feature_logo.names_for_series(cd['language_code']) \
-                   and not cd['feature_name'].filter(
-                     featurelogo=feature_logo).exists():
+                   and not set(names) & set(cd['feature_name']):
                     raise forms.ValidationError(
                       ['The feature logo "%s" has features in several '
                        'languages, select the feature as well.'
