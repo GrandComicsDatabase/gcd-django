@@ -7,11 +7,12 @@ from operator import attrgetter
 import pytest
 from django.contrib.admin.models import CHANGE, LogEntry
 from django.contrib.auth.models import Group, Permission, User
+from django.contrib.contenttypes.models import ContentType
 from django.db import IntegrityError, connection, connections, transaction
 from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 from rest_framework.authtoken.models import Token
-from taggit.models import TaggedItem
+from taggit.models import Tag, TaggedItem
 
 from apps.gcd.models import Issue, Publisher, Series, StoryType
 from apps.indexer import admin as indexer_admin
@@ -494,7 +495,8 @@ def test_items_go_with_the_account(admin_client, issue, selected):
     """
     #1297: the items of the collections of an account are deleted with it,
     with their keywords and dates, and the page that asks to confirm counts
-    them. An item that is also in a collection of another member stays there.
+    them. An item that is also in a collection of another member stays
+    there, and so does the keyword of an issue with the id of the item.
     """
     user, other = _member('a_member', issue), _member('another_member', issue)
     item = user.collector.default_have_collection.items.get()
@@ -503,6 +505,9 @@ def test_items_go_with_the_account(admin_client, issue, selected):
     item.acquisition_date = Date.objects.create(year='2001')
     item.sell_date = Date.objects.create(year='2002')
     item.save()
+    issue_keyword = TaggedItem.objects.create(
+      tag=Tag.objects.create(name='Issue Keyword'), object_id=item.pk,
+      content_type=ContentType.objects.get_for_model(Issue))
     others = other.collector.default_have_collection.items
     shared = CollectionItem.objects.create(
       issue=issue, acquisition_date=Date.objects.create(year='2003'))
@@ -524,6 +529,7 @@ def test_items_go_with_the_account(admin_client, issue, selected):
     assert not User.objects.filter(pk=user.pk).exists()
     assert set(CollectionItem.objects.values_list('pk', flat=True)) == kept
     assert not TaggedItem.objects.filter(tag__name='Item Keyword').exists()
+    assert TaggedItem.objects.filter(pk=issue_keyword.pk).exists()
     assert list(Date.objects.values_list('year', flat=True)) == ['2003']
 
 
