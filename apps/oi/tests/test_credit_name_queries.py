@@ -361,3 +361,78 @@ def test_the_credit_history_starts_with_the_first_revision(
     assert reverse('compare', kwargs={'id': changeset.id}) in first_row
     assert texts[0] in first_row
     assert '%s 1 [' % CYRILLIC not in first_row
+
+
+def _own_cover_reads(client, variant_rev, base_type):
+    """
+    Give the base issue of the variant-add change of variant_rev, not in
+    the change, a first sequence of type base_type, and the variant its
+    own cover sequence with credited pencils credits set to the Cyrillic
+    names of Latin official creators. Return the reads of the name table
+    by the preview of the variant, to a reader of English, with one and
+    with three such credits; each preview shows every credit as
+    "<Cyrillic> [<Latin>] (credited)".
+    """
+    Story.objects.create(
+        issue=variant_rev.variant_of, sequence_number=0,
+        type=StoryType.objects.get(name=base_type), title='Base',
+        page_count=1)
+    own_cover = StoryRevision.objects.create(
+      changeset=variant_rev.changeset, issue=None,
+      type=StoryType.objects.get(name='cover'), sequence_number=0,
+      page_count=1, no_script=True, no_inks=True, no_colors=True,
+      no_letters=True, no_editing=True)
+    url = reverse('preview_revision',
+                  kwargs={'model_name': 'issue', 'id': variant_rev.id})
+    texts = []
+    reads = []
+    for number in (0, 1, 2):
+        StoryCreditRevision.objects.create(
+          changeset=variant_rev.changeset, story_revision=own_cover,
+          creator=_cyrillic_name(number), is_credited=True,
+          credit_type=CreditType.objects.get(id=CREDIT_TYPES['pencils']))
+        texts.append('%s %d [%s %d]</a> (credited)' % (
+            CYRILLIC, number, OFFICIAL, number))
+        if number == 1:
+            continue
+        client.get(url, HTTP_ACCEPT_LANGUAGE='en')
+        with CaptureQueriesContext(connection) as queries:
+            response = client.get(url, HTTP_ACCEPT_LANGUAGE='en')
+        assert response.status_code == 200
+        content = response.content.decode()
+        for text in texts:
+            assert text in content
+        reads.append(len(_statements(queries, 'gcd_creator_name_detail')))
+    return reads
+
+
+@pytest.mark.django_db
+def test_the_variant_own_cover_reads_the_names_at_once(
+      client, editor, any_added_variant_rev):
+    """
+    The preview of a variant-add change, base issue not in the change,
+    of a variant with a cover of its own (variant_cover_status 3) that
+    replaces the cover sequence of the base issue, reads the name table
+    as often with three credited credits on that cover, set to the
+    Cyrillic name of Latin official creators, as with one.
+    """
+    client.force_login(editor)
+    reads = _own_cover_reads(client, any_added_variant_rev, 'cover')
+
+    assert reads[1] == reads[0]
+
+
+@pytest.mark.django_db
+def test_the_variant_cover_beside_a_base_without_one_reads_names_at_once(
+      client, editor, any_added_variant_rev):
+    """
+    The preview of a variant-add change, base issue not in the change,
+    whose base issue starts with a comic story and has no cover sequence,
+    shows the cover sequence of the variant itself; it reads the name
+    table as often with three credited credits on that cover, set to the
+    Cyrillic name of Latin official creators, as with one.
+    """
+    client.force_login(editor)
+    reads = _own_cover_reads(client, any_added_variant_rev, 'comic story')
+
+    assert reads[1] == reads[0]
