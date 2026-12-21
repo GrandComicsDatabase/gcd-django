@@ -1,9 +1,11 @@
 import datetime
+import re
 
 import pytest
 
 from django.contrib.auth.models import Permission, User
 from django.test import override_settings
+from django.urls import reverse
 from django.utils import timezone
 
 from apps.voting.models import Agenda, AgendaMailingList, MailingList, \
@@ -263,3 +265,117 @@ def test_abstain_in_other_letter_case_does_not_win(vote_type_name):
     _calculate_results([topic])
 
     assert _result(topic) == (False, ['A'])
+
+
+@pytest.mark.django_db
+@override_settings(EMAIL_BACKEND=LOCMEM, BETA=False)
+@pytest.mark.parametrize(('vote_type_name', 'places'), (
+    ('Choose One', 1),
+    ('Board Election: Choose Four', 4),
+))
+def test_vote_with_max_votes_and_only_abstentions_has_no_valid_result(
+        vote_type_name, places, mailoutbox):
+    """
+    Issue #175: when every voter chooses Abstain, no option may win, so
+    the vote has no valid result and the result mail says so instead of
+    announcing the winners with an empty list.
+    """
+    topic = _ballot(vote_type_name, max_votes=places, max_winners=places)
+    _vote(topic, Abstain=2)
+
+    _calculate_results([topic])
+
+    assert _result(topic) == (True, [])
+    assert topic.result_calculated
+    assert len(mailoutbox) == 1
+    assert 'failed to produce a valid result' in mailoutbox[0].body
+    assert 'The following option(s) won' not in mailoutbox[0].body
+
+
+@pytest.mark.django_db
+def test_renamed_motion_with_only_abstentions_has_no_valid_result():
+    """
+    A motion without its For option is counted like "Choose One", also
+    when every voter abstains.
+    """
+    topic = _topic(TYPE_PASS_FAIL, allows_abstentions=True)
+    topic.options.filter(name='For').update(name='Yes')
+    _vote(topic, Abstain=2)
+
+    _calculate_results([topic])
+
+    assert _result(topic) == (True, [])
+
+
+@pytest.mark.django_db
+@override_settings(EMAIL_BACKEND=LOCMEM, BETA=False)
+@pytest.mark.parametrize('vote_type_name', (TYPE_PASS_FAIL, TYPE_CHARTER))
+def test_motion_with_only_abstentions_fails(vote_type_name, mailoutbox):
+    """
+    Policy_Procedures: "Abstentions do not count towards the total for
+    finding a majority."  A motion with no vote for it has no majority,
+    so it fails, and the result mail says so.
+    """
+    topic = _topic(vote_type_name, allows_abstentions=True)
+    _vote(topic, Abstain=2)
+
+    _calculate_results([topic])
+
+    assert _result(topic) == (False, ['Against'])
+    assert len(mailoutbox) == 1
+    assert 'The motion FAILED' in mailoutbox[0].body
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('secret', (False, True))
+@pytest.mark.parametrize(('vote_type_name', 'places'), (
+    ('Choose One', 1),
+    ('Board Election: Choose Four', 4),
+    ('Ranked Choice', None),
+))
+def test_pages_of_a_ballot_where_every_voter_abstains(
+        vote_type_name, places, secret, client, tmp_path, settings):
+    """
+    Two voters choose only Abstain on the ballot page.  After the
+    deadline the agenda lists the ballot as invalid with no result, and
+    the ballot page says that it has no valid result.
+    """
+    settings.EMAIL_BACKEND = LOCMEM
+    settings.VOTING_DIR = str(tmp_path)
+    topic = _ballot(vote_type_name, max_votes=places,
+                    max_winners=places or 1)
+    can_vote = Permission.objects.get(content_type__app_label='indexer',
+                                      codename='can_vote')
+    Agenda.objects.filter(id=topic.agenda_id).update(
+      permission=can_vote, secret_ballot=secret)
+    now = timezone.now()
+    Topic.objects.filter(id=topic.id).update(
+      open=True, deadline=now + datetime.timedelta(days=1))
+    ballot_url = reverse('ballot', kwargs={'id': topic.id})
+
+    for name in ('first', 'second'):
+        voter = User.objects.create_user(name, email=name + '@example.org')
+        voter.user_permissions.add(can_vote)
+        client.force_login(voter)
+        page = client.get(ballot_url).content.decode()
+        if places:
+            data = {'option': re.search(r'name="option" value="(\d+)">Abstain',
+                                        page).group(1)}
+        else:
+            # A browser also sends the ranks that the voter leaves empty.
+            ranks = dict(re.findall(r'name="(option_\d+)">(\w+)', page))
+            data = {field: '1' if option == 'Abstain' else ''
+                    for field, option in ranks.items()}
+        assert client.post(reverse('vote'), data).status_code == 302
+    Topic.objects.filter(id=topic.id).update(
+      deadline=now - datetime.timedelta(hours=1))
+
+    agenda_page = client.get(topic.agenda.get_absolute_url())
+    ballot_page = client.get(ballot_url)
+
+    row = agenda_page.content.decode().split('<h3> Results </h3>')[1]
+    assert topic.name in row
+    assert '[no result]' in row
+    assert 'INVALID' in row
+    assert 'This ballot did not produce a valid result' in \
+        ballot_page.content.decode()
