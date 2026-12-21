@@ -17,7 +17,7 @@ from django.urls import reverse
 from django.utils import translation
 
 from apps.gcd.models import (
-    Award, Brand, BrandGroup, BrandUse, Image, IndiciaPrinter,
+    Award, Brand, BrandGroup, BrandUse, Cover, Image, IndiciaPrinter,
     IndiciaPublisher, Issue, Printer, Publisher, ReceivedAward, Series)
 from apps.gcd.models.publisher import (
     BrandEmblemGroupTable, BrandEmblemPublisherTable, BrandEmblemSearchTable,
@@ -75,8 +75,19 @@ COLUMNS = ('Name', 'Began', 'Ended', 'Issues', 'Series', 'Brands',
            'Indicia / Colophon Publishers', 'Parent Publisher', 'Surrogate',
            'Yes', "Publisher's Brand Group(s)", 'Emblem', 'Brand Emblems',
            'Change History', 'Notes')
+# The image text of the random cover on the publisher, indicia publisher,
+# brand group, brand emblem and brand use pages.
+ALTS = ('Random Cover from Publisher', 'Random Cover from Indicia Publisher',
+        'Random Cover from Brand', 'Random Cover from Brand Emblem',
+        'Random Cover from %s')
 MSGIDS = sorted(set(LABELS + PUBLISHER + BRANDS + PRINTERS + AWARDS +
-                    TITLES + COLUMNS))
+                    TITLES + COLUMNS + ALTS))
+# The test translation of each of the four whole image texts puts the
+# name first, as in a language with another word order. A page shows it
+# only when the code translates the whole text, not 'Random Cover from %s'
+# with the name put in after.
+NAME_FIRST = {alt: alt.replace('Random Cover from ', '') + ': Random Cover'
+              for alt in ALTS[:4]}
 # Data of the test publisher: its name, country, keyword and notes. The
 # message files also hold a test translation of each, so that a page that
 # sends a data value through the translation shows it.
@@ -106,8 +117,8 @@ def catalogs(settings, tmp_path):
         catalog.metadata = {'Content-Type': 'text/plain; charset=UTF-8',
                             'Plural-Forms': plural_forms}
         for text in MSGIDS + list(DATA):
-            catalog.append(polib.POEntry(msgid=text,
-                                         msgstr=_in(code, text)))
+            catalog.append(polib.POEntry(
+              msgid=text, msgstr=_in(code, NAME_FIRST.get(text, text))))
         folder = tmp_path / code / 'LC_MESSAGES'
         folder.mkdir(parents=True)
         catalog.save_as_mofile(str(folder / 'django.mo'))
@@ -492,3 +503,69 @@ def test_english_pages_keep_their_texts(client, catalogs, editor):
     assert ' '.join(use.split()).count('Test Emblem</a> at <a') == 2
     assert 'Comics Published Between:' in use
     assert '[no name]' in received
+
+
+@pytest.fixture
+def cover(data):
+    """
+    The issue of the test series has the indicia publisher and the brand
+    emblem of the test publisher and one cover, so that the publisher,
+    indicia publisher, brand group, brand emblem and brand use pages all
+    pick that cover as their random cover.
+    """
+    issue = Issue.objects.get(id=9601)
+    issue.indicia_publisher_id = 9601
+    issue.save()
+    issue.brand_emblem.add(9601)
+    Cover.objects.create(issue=issue)
+
+
+# The pages with a random cover, and the image text of that cover in
+# English, as on beta.
+COVER_PAGES = [
+  ('show_publisher', 'publisher_id', 'Random Cover from Publisher'),
+  ('show_indicia_publisher', 'indicia_publisher_id',
+   'Random Cover from Indicia Publisher'),
+  ('show_brand_group', 'brand_group_id', 'Random Cover from Brand'),
+  ('show_brand', 'brand_id', 'Random Cover from Brand Emblem'),
+]
+BRAND_USE_TEXT = ('emblem Test Emblem was used from 1990 to ? by Test '
+                  'Publisher.')
+
+
+@pytest.mark.parametrize('name, kwarg, alt', COVER_PAGES)
+@in_each_language
+@pytest.mark.django_db
+def test_random_cover_text(client, catalogs, cover, language, name, kwarg,
+                           alt):
+    """The image text of the random cover is in the language of the page."""
+    page = _page(client, reverse(name, kwargs={kwarg: 9601}), language)
+
+    assert 'alt="%s"' % _in(language, NAME_FIRST[alt]) in page
+
+
+@in_each_language
+@pytest.mark.django_db
+def test_brand_use_random_cover_text(client, catalogs, cover, language):
+    """
+    The image text of the random cover of a brand use is in the language
+    of the page; the description of the brand use inside it stays as
+    stored.
+    """
+    page = _page(client, reverse('show_brand_use',
+                                 kwargs={'brand_use_id': 9601}), language)
+
+    assert 'alt="%s"' % (_in(language, 'Random Cover from %s')
+                         % BRAND_USE_TEXT) in page
+
+
+@pytest.mark.django_db
+def test_english_random_cover_text(client, catalogs, cover):
+    """In English the image text of each random cover is as before."""
+    pages = [(_page(client, reverse(name, kwargs={kwarg: 9601})), alt)
+             for name, kwarg, alt in COVER_PAGES]
+    pages.append((_page(client, reverse('show_brand_use',
+                                        kwargs={'brand_use_id': 9601})),
+                  'Random Cover from ' + BRAND_USE_TEXT))
+
+    assert [alt for page, alt in pages if 'alt="%s"' % alt not in page] == []
