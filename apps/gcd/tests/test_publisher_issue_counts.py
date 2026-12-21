@@ -1,9 +1,9 @@
 """
 The stored numbers of issues of publishers, brands and printers.
 
-They leave the variants out, so each page and table that prints one says
-so.  They may be 0 for a record that is in use, so they do not decide
-alone whether it can be deleted.
+They leave out the variants and the issues of non-comics publications, so
+each page and table that prints one says so.  They may be 0 for a record
+that is in use, so they do not decide alone whether it can be deleted.
 """
 
 import re
@@ -26,21 +26,24 @@ from apps.oi.models import (
 from apps.stddata.models import Country, Language
 
 NAME = 'Count Label Test'
-WORDS = '(not counting variants)'
+WORDS = '(not counting variants or non-comics publications)'
 HEADER = 'Issues ' + WORDS
 
 
 class _Records:
-    """A record of each kind, all with one issue and its variant."""
+    """
+    A record of each kind, all with the same three issues: one issue, its
+    variant and an issue of a non-comics publication.
+    """
 
     def __init__(self):
-        """Add the records; each stored number is 1."""
+        """Add the records; each stored number of issues is 1."""
         country = Country.objects.get_or_create(
             code='zz-count', defaults={'name': 'Countland'})[0]
         self.country = country
         named = {'name': NAME, 'year_began': 1965}
         self.publisher = Publisher.objects.create(
-            country=country, issue_count=1, series_count=1, **named)
+            country=country, issue_count=1, series_count=2, **named)
         self.indicia_publisher = IndiciaPublisher.objects.create(
             country=country, parent=self.publisher, issue_count=1, **named)
         self.brand_group = BrandGroup.objects.create(
@@ -53,20 +56,28 @@ class _Records:
             country=country, issue_count=1, **named)
         self.indicia_printer = IndiciaPrinter.objects.create(
             country=country, parent=self.printer, issue_count=1, **named)
-        self.series = Series.objects.create(
-            name=NAME, sort_name=NAME, year_began=1965, country=country,
+        self.series = self._series(NAME)
+        self.issue = self._issue(self.series)
+        self.variant = self._issue(self.series, variant_of=self.issue)
+        self.series.set_first_last_issues()
+        self.other_series = self._series(NAME + ' Magazine',
+                                         is_comics_publication=False)
+        self.non_comics = self._issue(self.other_series)
+        self.other_series.set_first_last_issues()
+
+    def _series(self, name, is_comics_publication=True):
+        """Add a series of the publisher."""
+        return Series.objects.create(
+            name=name, sort_name=name, year_began=1965, country=self.country,
             language=Language.objects.get_or_create(
                 code='zz', defaults={'name': 'Countish'})[0],
-            publisher=self.publisher, is_comics_publication=True,
-            has_gallery=False, issue_count=1)
-        self.issue = self._issue()
-        self.variant = self._issue(variant_of=self.issue)
-        self.series.set_first_last_issues()
+            publisher=self.publisher, has_gallery=False, issue_count=1,
+            is_comics_publication=is_comics_publication)
 
-    def _issue(self, **kwargs):
+    def _issue(self, series, **kwargs):
         """Add an issue that uses all the records."""
         issue = Issue.objects.create(
-            number='1', series=self.series, sort_code=Issue.objects.count(),
+            number='1', series=series, sort_code=Issue.objects.count(),
             key_date='1970-01-00', indicia_publisher=self.indicia_publisher,
             **kwargs)
         issue.brand_emblem.add(self.brand)
@@ -130,6 +141,25 @@ def test_the_page_says_what_its_number_of_issues_counts(client, records,
     text = _text(_page(client, record.get_absolute_url()))
 
     assert 'Number of Issues: 1 ' + WORDS in text
+
+
+@pytest.mark.parametrize(('kind', 'path'), (
+    ('publisher', 'issues/'), ('indicia_publisher', ''),
+    ('brand_group', ''), ('brand', ''), ('printer', 'issues/'),
+    ('indicia_printer', 'issues/')))
+def test_the_list_has_the_issues_that_the_words_name(client, records, kind,
+                                                     path):
+    """
+    The list of a record with the number 1 has three issues: the variant
+    and the issue of the non-comics publication are the two others.
+    """
+    url = getattr(records, kind).get_absolute_url() + path
+
+    html = _page(client, url)
+
+    assert set(re.findall(r'href="/issue/(\d+)/"', html)) == {
+        str(issue.id) for issue in (records.issue, records.variant,
+                                    records.non_comics)}
 
 
 @pytest.mark.parametrize(('kind', 'revision_class'), (
@@ -218,11 +248,11 @@ def test_the_daily_changes_say_what_their_numbers_count(client, records,
 
 
 @pytest.mark.parametrize('page', ('publisher', 'brand'))
-def test_a_count_with_the_variants_does_not_get_the_words(client, records,
+def test_a_count_of_all_the_issues_does_not_get_the_words(client, records,
                                                           page):
     """
-    The uses of an emblem count the issues live, the variants too: 2 here,
-    under the header "Issues".
+    The uses of an emblem count all the issues live: 3 here, under the
+    header "Issues".
     """
     if page == 'publisher':
         url = records.publisher.get_absolute_url() + 'brand_uses/'
@@ -235,22 +265,29 @@ def test_a_count_with_the_variants_does_not_get_the_words(client, records,
     use = records.brand.in_use.get()
     if page == 'publisher':
         assert HEADER not in _headers(html)
-        assert re.search(r'<a href="[^"]*">2</a>', html)
+        assert re.search(r'<a href="[^"]*">3</a>', html)
     else:
-        assert '<a href="%s">2</a>' % use.get_absolute_url() in html
+        assert '<a href="%s">3</a>' % use.get_absolute_url() in html
 
 
+@pytest.mark.parametrize('user_of_the_record', ('variant', 'non_comics'))
 @pytest.mark.parametrize('kind', (
     'indicia_publisher', 'printer', 'indicia_printer'))
-def test_a_record_in_use_with_the_count_0_cannot_be_deleted(records, kind):
+def test_a_record_in_use_with_the_count_0_cannot_be_deleted(
+        records, kind, user_of_the_record):
     """
-    The count is 0 when all the issues are variants or are in non-comics
-    publications, but the issues still use the record.
+    The count is 0 when only a variant or only an issue of a non-comics
+    publication uses the record.
     """
+    user = getattr(records, user_of_the_record)
+    for issue in Issue.objects.exclude(pk=user.pk):
+        issue.indicia_printer.clear()
+    Issue.objects.exclude(pk=user.pk).update(indicia_publisher=None)
     record = getattr(records, kind)
     type(record).objects.update(issue_count=0)
     record.refresh_from_db()
 
+    assert list(record.active_issues()) == [user]
     assert not record.deletable()
 
 
