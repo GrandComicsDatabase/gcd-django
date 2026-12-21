@@ -4,21 +4,31 @@ story arc with its relations, and the tables that list features, show
 their texts in the language of the page when the message file translates
 them.
 """
+import importlib
+import io
 from html.parser import HTMLParser
 
 import polib
 import pytest
+from django.conf import settings as django_settings
 from django.contrib.auth.models import User
-from django.urls import reverse
+from django.contrib.contenttypes.models import ContentType
+from django.core.files.base import ContentFile
+from django.test import override_settings
+from django.urls import clear_url_caches, reverse
 from django.utils import translation
+from PIL import Image as pyImage
 
 from apps.gcd.models import (
     Character, CharacterNameDetail, Feature, FeatureLogo, FeatureNameDetail,
-    FeatureRelation, FeatureRelationType, FeatureType, Issue, Multiverse,
-    Publisher, Reprint, Series, Story, StoryArc, StoryArcRelation,
-    StoryArcRelationType, StoryCharacter, StoryType, Universe)
+    FeatureRelation, FeatureRelationType, FeatureType, Image, ImageType,
+    Issue, Multiverse, Publisher, Reprint, Series, Story, StoryArc,
+    StoryArcRelation, StoryArcRelationType, StoryCharacter, StoryType,
+    Universe)
 from apps.gcd.models.feature import CreatorFeatureTable
 from apps.indexer.models import Indexer
+from apps.mycomics import urls as mycomics_urls
+from apps.oi.models import RevisionLock
 from apps.stddata.models import Country, Language
 
 # The texts as their msgids in the message files.
@@ -50,7 +60,8 @@ SENTENCES = (
     'Issues to be Migrated (text search for "%(name)s")', '%(type)s Logos',
     'other %(language)s translation:', 'Type:', 'present', 'Feature Logo',
     'Feature Relation', 'Universe', 'Story Arc', 'Story Arc Relation',
-    'Add Story Arc To Reading List', 'First Credit', 'Role')
+    'Add Story Arc To Reading List', 'First Credit', 'Role',
+    'Story Arc at www.comics.org', 'Logo Changes Pending')
 TEXTS = set(FEATURE + LOGO + FEATURE_RELATION + UNIVERSE + STORY_ARC +
             STORY_ARC_RELATION + LOGO_COLUMNS + FEATURE_COLUMNS + SENTENCES)
 
@@ -126,8 +137,15 @@ def _read(client, name, lang='', **keywords):
 
 
 def _missing(page, texts, shown):
-    """The texts that the page does not show, each as `shown` gives it."""
-    return {shown(text) for text in texts} - set(page.texts)
+    """
+    The texts that the page does not show as `shown` gives them, and on a
+    page in another language the texts that it still shows in English: a
+    text the page shows in two places counts in each place.
+    """
+    missing = {shown(text) for text in texts} - set(page.texts)
+    english = {text for text in texts
+               if shown(text) != text and text in page.texts}
+    return missing | english
 
 
 def _feature(name, language, feature_type, **values):
@@ -299,6 +317,22 @@ def world(db, client, catalogs):
     return _world(country, language, other_language)
 
 
+def _reload_urls():
+    """Builds the url patterns again from the current settings."""
+    importlib.reload(mycomics_urls)
+    importlib.reload(importlib.import_module(django_settings.ROOT_URLCONF))
+    clear_url_caches()
+
+
+@pytest.fixture
+def mycomics_site():
+    """The pages are served as on my.comics.org."""
+    with override_settings(MYCOMICS=True):
+        _reload_urls()
+        yield
+    _reload_urls()
+
+
 CASES = ([('?lang=' + code, _translated(code)) for code in LANGUAGES] +
          [('', _same)])
 CASE_IDS = LANGUAGES + ('english',)
@@ -351,6 +385,34 @@ def test_feature_logo_page(client, world, lang, shown):
 
 
 @pytest.mark.parametrize(('lang', 'shown'), CASES, ids=CASE_IDS)
+def test_logo_with_pending_changes(client, world, settings, tmp_path, lang,
+                                   shown):
+    """
+    The page of a logo whose scan is in a change says that the change is
+    pending.
+    """
+    settings.MEDIA_ROOT = str(tmp_path / 'media')
+    logo = world['logo']
+    kind = ImageType.objects.get_or_create(
+      id=6, defaults={'name': 'FeatureLogo',
+                      'description': 'Feature Logo'})[0]
+    image = Image.objects.create(
+      content_type=ContentType.objects.get_for_model(logo),
+      object_id=logo.id, type=kind)
+    data = io.BytesIO()
+    pyImage.new('RGB', (60, 30), 'white').save(data, 'PNG')
+    image.image_file.save('logo.png', ContentFile(data.getvalue()))
+    RevisionLock.objects.create(
+      content_type=ContentType.objects.get_for_model(image),
+      object_id=image.id)
+
+    page = _read(client, 'show_feature_logo', lang,
+                 feature_logo_id=logo.id)
+
+    assert shown('Logo Changes Pending') in page.texts
+
+
+@pytest.mark.parametrize(('lang', 'shown'), CASES, ids=CASE_IDS)
 def test_feature_relation_page(client, world, lang, shown):
     """The page of a relation of two features shows every text."""
     page = _read(client, 'show_feature_relation', lang,
@@ -379,6 +441,16 @@ def test_story_arc_page(client, world, lang, shown):
     assert page.title == 'GCD :: %s :: Some Arc' % shown('Story Arc')
     assert not _missing(page, STORY_ARC, shown)
     assert shown('Add Story Arc To Reading List') in page.buttons
+
+
+@pytest.mark.parametrize(('lang', 'shown'), CASES, ids=CASE_IDS)
+def test_story_arc_page_on_my_comics(client, world, mycomics_site, lang,
+                                     shown):
+    """On my.comics.org the page of a story arc links to www.comics.org."""
+    page = _read(client, 'show_story_arc', lang,
+                 story_arc_id=world['arc'].id)
+
+    assert shown('Story Arc at www.comics.org') in page.texts
 
 
 @pytest.mark.parametrize(('lang', 'shown'), CASES, ids=CASE_IDS)
