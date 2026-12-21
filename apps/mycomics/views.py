@@ -312,7 +312,8 @@ def delete_collection(request, collection_id):
 def export_collection(request, collection_id):
     """
     Export of collections in csv-format. Only used fields are exported;
-    grade, locations and tags as text, as the item page shows them.
+    grade, locations, tags and rating as text, as the item page shows
+    them.
     """
     collection = get_object_or_404(Collection, id=collection_id,
                                    collector=request.user.collector)
@@ -373,7 +374,10 @@ def export_collection(request, collection_id):
                             "acquisition_date":
                             (lambda x: "%s" % dates[x]),
                             "sell_date":
-                            (lambda x: "%s" % dates[x]), }
+                            (lambda x: "%s" % dates[x]),
+                            "rating":
+                            (lambda x:
+                             "%s" % CollectionItem.RATINGS[x]), }
     # The grade and the locations are written by name, as the item page
     # shows them, not as the ids of their rows: one query each for all
     # the items, only when the collection uses the field.
@@ -422,6 +426,10 @@ def export_collection(request, collection_id):
     field_header_map["issue__isbn"] = "isbn"
     export_data.append("issue__barcode")
     field_header_map["issue__barcode"] = "barcode"
+    if collection.digital_used:
+        export_data.append("is_digital")
+    if collection.rating_used:
+        export_data.append("rating")
 
     return render_to_csv_response(
       items.values(*export_data),
