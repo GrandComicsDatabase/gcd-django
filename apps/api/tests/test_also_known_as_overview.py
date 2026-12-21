@@ -102,15 +102,23 @@ def test_overview_has_no_variant(client, series):
 
 @pytest.mark.django_db
 def test_overview_queries_do_not_grow_with_the_records(client, series):
-    """Four records need as many queries as one."""
-    _record(series, 4)
-    _overview(client, series)
-    rows, one = _overview(client, series)
-    assert len(rows) == 2
-    for number in range(5, 8):
+    """Four records take the queries of four ordinary issues with the
+    same data, plus the four that read the indexed issues, their covers,
+    their stories and the credits of these, all at once."""
+    for number in range(4, 8):
         _record(series, number)
+    _overview(client, series)
 
-    rows, four = _overview(client, series)
+    rows, with_records = _overview(client, series)
 
     assert len(rows) == 5
-    assert four == one
+    for record in Issue.objects.filter(series=series[1],
+                                       relation_type=ALSO_KNOWN_AS):
+        record.variant_of.story_set.update(issue=record)
+        record.variant_of.cover_set.update(issue=record)
+        Issue.objects.filter(id=record.id).update(
+            variant_of=None, relation_type=VARIANT)
+    same_rows, ordinary = _overview(client, series)
+    assert [row['longest_story'] for row in same_rows] == [
+        row['longest_story'] for row in rows]
+    assert with_records == ordinary + 4

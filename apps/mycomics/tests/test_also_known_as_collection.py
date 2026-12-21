@@ -89,7 +89,7 @@ def test_single_record_is_collected_as_its_issue(client, issues,  # noqa: F811
         {'collection_id': collection.id}, follow=True)
 
     assert _held(collection) == [issues['base']]
-    assert 'Test Series (Test Publisher, 1990 series) #1' in \
+    assert 'Test Series (1990 series) #1' in \
         [str(message) for message in response.context['messages']][0]
 
 
@@ -127,7 +127,7 @@ def test_import_of_base_issues_finds_the_record(
         client, issues, collection, my_comics):  # noqa: F811
     """A file that names the issue by the number in its second series
     finds it, also when the variants are left out."""
-    file = io.BytesIO(b'Second Series,34\nSecond Series,12\n')
+    file = io.BytesIO(b'Series,Number\nSecond Series,34\nSecond Series,12\n')
     file.name = 'issues.csv'
 
     response = client.post(reverse('import_items'), {
@@ -179,6 +179,7 @@ def test_new_record_of_a_subscribed_series_is_collected(
 
 
 @pytest.mark.django_db
+@override_settings(FAKE_IMAGES=False)
 def test_subscription_shows_the_cover_of_a_first_record(
         client, issues, collection, subscription, my_comics):  # noqa: F811
     """The subscriptions show the cover of the first issue of the series:
@@ -219,6 +220,7 @@ def test_status_of_a_record_is_the_one_of_its_issue(issues,  # noqa: F811
 
 
 @pytest.mark.django_db
+@override_settings(FAKE_IMAGES=False)
 def test_series_cover_of_a_first_record_is_the_one_of_its_issue(
         issues):  # noqa: F811
     """The picture of a series that starts with a record is the cover of

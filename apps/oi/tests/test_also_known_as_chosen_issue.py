@@ -25,7 +25,7 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import override_settings
 from django.urls import reverse
 
-from apps.gcd.models import Award, Cover, Issue, Publisher
+from apps.gcd.models import Award, Cover, Publisher
 from apps.gcd.tests.test_also_known_as_pages import _path, _read
 from apps.mycomics.models import Collector, ConditionGradeScale
 from apps.oi import states
@@ -65,13 +65,14 @@ def catalog(any_indexer, any_country, any_language):
                                          country=any_country,
                                          year_began=1990)
     base_series = _series(publisher, any_language, 'Test Series', 2026, 0)
-    second = _series(publisher, any_language, 'Second Series', 1995, 3)
+    second = _series(publisher, any_language, 'Second Series', 1995, 0)
     base = _published(any_indexer, base_series, number='1')
     other = _published(any_indexer, base_series, number='2')
     numbers = {}
-    for sort_code, number in ((12, '12'), (13, '13'), (20, '35')):
-        numbers[number] = Issue.objects.create(
-            series=second, number=number, sort_code=sort_code)
+    last = None
+    for number in ('12', '13', '35'):
+        last = numbers[number] = _published(
+            any_indexer, second, number=number, no_brand=False, after=last)
     record = _approved_record(any_indexer, base, second, '34',
                               numbers['13'])
     return SimpleNamespace(
@@ -243,7 +244,7 @@ def test_award_for_a_record_goes_to_its_issue(client, indexer, catalog):
     page = client.get(response['Location'])
 
     text = _read(page).text
-    assert 'Test Series (Test Publisher, 2026 series) #1' in text
+    assert 'Issue: Test Series (2026 series) #1' in text
     assert '#34' not in text
     assert _form_to(page, reverse('add_received_award', kwargs={
         'award_id': award.id, 'model_name': 'issue',

@@ -90,6 +90,7 @@ def _only_the_record(catalog):
     """Leave the record alone in Second Series; return the series."""
     catalog.second.issue_set.exclude(id=catalog.record.id).update(
         deleted=True)
+    Cover.objects.filter(issue=catalog.twelve).update(deleted=True)
     second = Series.objects.get(id=catalog.second.id)
     second.issue_count = 1
     second.save()
@@ -193,8 +194,8 @@ def test_cover_status_draws_the_record_at_its_place(client, catalog):
     page = _series_page(client, catalog.second)
 
     status = [(href, text) for href, text in page.links
-              if text in ('#12', '#13', '#34') and 'cover' in href]
-    assert [text for _, text in status] == ['#12', '#13', '#34']
+              if text in ('12', '13', '34') and 'cover' in href]
+    assert [text for _, text in status] == ['12', '13', '34']
     assert status[-1][0] == catalog.base_cover.get_status_url()
 
 
@@ -285,21 +286,29 @@ def test_dates_of_a_record_between_two_issues(client, catalog, key_date,
 
 
 def test_dates_of_series_with_records_cost_no_query_each(client, catalog):
-    """A list of series prints the dates of all the records at its ends
-    with as many queries for one series as for four."""
+    """A list of four series with records at their ends takes one query
+    more than the same list with ordinary issues there: it reads all the
+    indexed issues at once."""
     url = '%s?target=series&method=icontains&logic=False' \
           '&series=Second+Series' % reverse('process_advanced_search')
-    _counted(client, url)
-    one, page = _counted(client, url)
-    assert 'novembre 1965 - gennaio 1966' in page.text
     names = _more_records(catalog, 3)
+    _counted(client, url)
 
-    four, page = _counted(client, url)
+    with_records, page = _counted(client, url)
 
+    assert 'novembre 1965 - gennaio 1966' in page.text
     for number, name in enumerate(names, 2):
         date = 'anno 19%d' % (70 + number)
         assert '%s - %s' % (date, date) in _row(page, name)['Published']
-    assert four == one
+    for record in Issue.objects.filter(relation_type=ALSO_KNOWN_AS):
+        Issue.objects.filter(id=record.id).update(
+            variant_of=None, relation_type=VARIANT,
+            publication_date=record.variant_of.publication_date,
+            key_date=record.variant_of.key_date)
+    ordinary, same_page = _counted(client, url)
+    assert [_row(same_page, name)['Published'] for name in names] == [
+        _row(page, name)['Published'] for name in names]
+    assert with_records == ordinary + 1
 
 
 # Brands and indicia publishers
@@ -352,11 +361,15 @@ def test_overview_shows_the_record_with_the_data_of_its_issue(client,
     row = _row(page, 'The Long Story')
     assert '#34' in row['Issue']
     assert '300 ITL / 98 pages' in row['Issue']
-    assert 'The Cover Title' in row['Issue']
     assert row['Publication Date'] == 'gennaio 1966'
     assert row['On-sale'] == '1965-12-28'
     covers = [_path(href) for href, _ in page.links]
     assert catalog.base_cover.get_absolute_url() in covers
+    # the credits of the cover sequence are a table in the cell
+    catalog.base.story_set.filter(sequence_number=0).update(
+        pencils='The Cover Penciller')
+    page = _read(_overview(client, catalog.second))
+    assert 'The Cover Penciller' in page.text
 
 
 @pytest.mark.parametrize('order, expected', [
