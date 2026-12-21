@@ -56,6 +56,22 @@ class VCS_Codes(models.IntegerChoices):
     ARTWORK_DIFFERENCE = 3
 
 
+def number_with_volume(issue):
+    """
+    The number of the issue as entered, after its volume when the issue
+    has "Display Volume with Issue Number". Used by issue_descriptor and
+    by the list of the numbering across Series Bonds
+    (SeriesNumberingIssueTable).
+    """
+    if issue.display_volume_with_number:
+        if issue.volume_not_printed:
+            volume = '[v%s]' % issue.volume
+        else:
+            volume = 'v%s' % issue.volume
+        return '%s#%s' % (volume, issue.number)
+    return issue.number
+
+
 def issue_descriptor(issue):
     if issue.number == '[nn]' and issue.series.is_singleton:
         return ''
@@ -63,13 +79,7 @@ def issue_descriptor(issue):
         title = ' - ' + issue.title
     else:
         title = ''
-    if issue.display_volume_with_number:
-        if issue.volume_not_printed:
-            volume = '[v%s]' % issue.volume
-        else:
-            volume = 'v%s' % issue.volume
-        return '%s#%s%s' % (volume, issue.number, title)
-    return issue.number + title
+    return number_with_volume(issue) + title
 
 
 class CodeNumberType(models.Model):
@@ -1346,7 +1356,7 @@ class SeriesIndexStatusTable(tables.Table):
 class SeriesNumberingIssueTable(tables.Table):
     """
     The issues of a numbering across Series Bonds, on the page of the
-    numbering (series_numbering), in the order Series.numbering_issues
+    numbering (series_numbering), in the order Series.numbering_order
     gives: the rows cannot be sorted.
     """
     series = tables.Column(verbose_name='Series')
@@ -1370,8 +1380,15 @@ class SeriesNumberingIssueTable(tables.Table):
         return absolute_url(record, descriptor=esc(self.value_issue(record)))
 
     def value_issue(self, record):
-        """The issue number as entered, for the export of the table."""
-        return record.number
+        """
+        The issue number, with its volume where the issue shows it. A
+        variant is listed when its base issue is in another series: its
+        variant name tells it from other printings with the same number.
+        """
+        number = number_with_volume(record)
+        if record.variant_of_id and record.variant_name:
+            number += ' [%s]' % record.variant_name
+        return number
 
     def render_title(self, record, value, column):
         if record.series.has_issue_title:

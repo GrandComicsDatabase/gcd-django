@@ -164,18 +164,6 @@ class Series(GcdData):
         return self.to_series_bond.filter(
           bond_type_id__in=NUMBERING_TRACKING).exists()
 
-    def numbering_issues(self):
-        """
-        The issues along the Series Bonds from this series, in order.
-
-        Every issue of the numbering at once, in the order and with the
-        numbering_bond of numbering_order, each with its series and
-        publisher (load_numbering_issues over all the ids). The page
-        series_numbering builds only the issues of the rows it shows.
-        """
-        ids, bonds, shows_title, series_ids = self.numbering_order()
-        return self.load_numbering_issues(ids, bonds, series_ids)
-
     def numbering_order(self):
         """
         The ids of the issues along the Series Bonds from this series, in
@@ -183,15 +171,17 @@ class Series(GcdData):
         of these issues shows a title, and the ids of their series.
 
         Used by the page series_numbering, which builds only the issues of
-        the rows it shows, and by numbering_issues. The order needs only
-        the id and the series of each issue, so a chain of thousands of
-        issues builds no Issue here. From the first issue of this
-        series it follows the Series Bonds after which a numbering or
-        subnumbering continues (NUMBERING_TRACKING), from origin to
-        target, and gives each base issue once. A bond leaves from its
-        origin issue and arrives at its target issue; an issue it does
-        not name, or that is not a base issue of that series, stands for
-        the last issue of the origin and the first issue of the target.
+        the rows it shows. The order needs only the id and the series of
+        each issue, so a chain of thousands of issues builds no Issue
+        here. From the first issue of this series it follows the Series
+        Bonds after which a numbering or subnumbering continues
+        (NUMBERING_TRACKING), from origin to target, and gives each base
+        issue once. As in active_base_issues, a variant counts as a base
+        issue of its series when its base issue is in another series. A
+        bond leaves from its origin issue and arrives at its target issue;
+        an issue it does not name, or that is not a base issue of that
+        series, stands for the last issue of the origin and the first
+        issue of the target.
         - The page series from its first issue, and a stretch reached by
           a numbering bond, run to the first issue a numbering bond
           leaves from, else to the last issue; the subnumbering bonds
@@ -238,8 +228,7 @@ class Series(GcdData):
         issues = defaultdict(list)
         position = {}
         titled = set()
-        chain_issues = Issue.objects.filter(
-          series_id__in=chain, deleted=False, variant_of=None).annotate(
+        chain_issues = self._base_issues_of(chain).annotate(
           shows_title=ExpressionWrapper(
             Q(series__has_issue_title=True) & ~Q(title=''),
             output_field=BooleanField()))
@@ -306,6 +295,16 @@ class Series(GcdData):
         return numbering, bonds, shows_title, series_ids
 
     @staticmethod
+    def _base_issues_of(series_ids):
+        """
+        The active_base_issues of all these series, in one query. Used by
+        numbering_order and load_numbering_issues.
+        """
+        return Issue.objects.filter(
+          series_id__in=series_ids, deleted=False).exclude(
+          variant_of__series=F('series'))
+
+    @staticmethod
     def load_numbering_issues(ids, bonds, series_ids=None):
         """
         The issues of the ids, in the order of the ids, each with its
@@ -313,11 +312,11 @@ class Series(GcdData):
         numbering_bond, for the line before it on the page.
 
         Used by the page data of series_numbering, for the rows a request
-        shows, and by numbering_issues, for all of them; the ids and the
-        bonds are those numbering_order gives. Three queries for any
-        number of ids: the issues, with only the fields the page shows,
-        their series, and the publishers of these series. The order of
-        the ids is the order of the rows, so the query does not sort.
+        shows and, in the export, for all of them; the ids and the bonds
+        are those numbering_order gives. Three queries for any number of
+        ids: the issues, with only the fields the page shows, their
+        series, and the publishers of these series. The order of the ids
+        is the order of the rows, so the query does not sort.
         With series_ids, the ids of the series of all these issues, the
         issues are read by their series: with thousands of ids in one
         list MySQL reads the whole issue table (1.5 s for the 4436
@@ -325,13 +324,14 @@ class Series(GcdData):
         the issues of these series. The page rows, at most 501, are read
         by their ids.
         """
-        shown = Issue.objects.order_by().only(
-          'id', 'number', 'title', 'publication_date', 'series_id')
         if series_ids is None:
-            shown = shown.filter(id__in=ids)
+            shown = Issue.objects.filter(id__in=ids)
         else:
-            shown = shown.filter(series_id__in=series_ids, deleted=False,
-                                 variant_of=None)
+            shown = Series._base_issues_of(series_ids)
+        shown = shown.order_by().only(
+          'id', 'number', 'volume', 'volume_not_printed',
+          'display_volume_with_number', 'variant_of_id', 'variant_name',
+          'title', 'publication_date', 'series_id')
         issues = {issue.id: issue
                   for issue in shown.prefetch_related('series__publisher')}
         rows = [issues[issue_id] for issue_id in ids]
