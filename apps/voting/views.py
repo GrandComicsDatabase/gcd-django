@@ -10,6 +10,7 @@ import django.urls as urlresolvers
 from django.core.mail import send_mail
 from django.http import HttpResponseRedirect
 from django.shortcuts import render, get_object_or_404
+from django.utils.translation import gettext as _, ngettext
 from django.utils import timezone
 from django.contrib.auth.decorators import login_required, permission_required
 from django.contrib.auth.models import User
@@ -287,7 +288,7 @@ def topic(request, id):
 
     if not request.user.has_perm('indexer.can_vote'):
         return render_error(
-          request, 'You do not have permission to vote on this topic.')
+          request, _('You do not have permission to vote on this topic.'))
     # Note that if this was a secret ballot, this will be an empty
     # queryset.  That is OK, the UI won't look at it in that case.
     # But this is why "voted" is not just a check for at least one vote here.
@@ -306,7 +307,7 @@ def topic(request, id):
 def vote(request):
     if request.method != 'POST':
         return render_error(
-          request, 'Please access this page through the correct form.')
+          request, _('Please access this page through the correct form.'))
 
     first = True
     topic = None
@@ -324,7 +325,7 @@ def vote(request):
                     except ValueError:
                         return render_error(
                           request,
-                          'You must enter a full number for the ranking.')
+                          _('You must enter a full number for the ranking.'))
                 else:
                     ranks[int(value[7:])] = None
         options = Option.objects.filter(id__in=list(ranks))
@@ -335,7 +336,7 @@ def vote(request):
                                          'topic__vote_type').all()
     if not options:
         return render_error(request,
-                            'You must choose at least one option to vote.')
+                            _('You must choose at least one option to vote.'))
     for option in options:
         if first is True:
             first = False
@@ -346,24 +347,27 @@ def vote(request):
                  topic.agenda.permission.codename)):
                 return render_error(
                   request,
-                  'We are sorry, but you do not have permission to vote '
-                  'on this ballot.  You must have the "%s" permission.' %
-                  topic.agenda.permission.name)
+                  _('We are sorry, but you do not have permission to vote '
+                    'on this ballot.  You must have the "%(permission)s" '
+                    'permission.') %
+                  {'permission': topic.agenda.permission.name})
 
             if topic.token is not None and \
                request.POST['token'].strip() != topic.token:
                 return render_error(
                   request,
-                  'You must supply an authorization token in order '
-                  'to vote on this topic.')
+                  _('You must supply an authorization token in order '
+                    'to vote on this topic.'))
 
             if topic.vote_type.max_votes is not None and \
                len(option_params) > topic.vote_type.max_votes:
-                plural = 's' if len(option_params) > 1 else ''
                 return render_error(
                   request,
-                  'You may not vote for more than %d option%s' %
-                  (topic.vote_type.max_votes, plural))
+                  ngettext(
+                    'You may not vote for more than %(max)d option',
+                    'You may not vote for more than %(max)d options',
+                    topic.vote_type.max_votes) %
+                  {'max': topic.vote_type.max_votes})
 
             if topic.agenda.secret_ballot:
                 receipts = Receipt.objects.filter(topic=topic,
@@ -377,9 +381,10 @@ def vote(request):
             if already_voted:
                 return render_error(
                   request,
-                  'You have already voted on this ballot.  If you wish to '
-                  'change your vote, please contact the voting administrator '
-                  'at ' + settings.EMAIL_VOTING_ADMIN)
+                  _('You have already voted on this ballot.  If you wish to '
+                    'change your vote, please contact the voting '
+                    'administrator at %(email)s') %
+                  {'email': settings.EMAIL_VOTING_ADMIN})
 
         if not option_params:
             # for ranked choice options can be empty, set these last in ranking

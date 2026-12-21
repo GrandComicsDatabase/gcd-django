@@ -1,33 +1,34 @@
 {% extends "oi/base_view.html" %}
 {% load static %}
+{% load i18n %}
 
-{% block title %} GCD :: Agenda :: {{ agenda }} {% endblock %}
+{% block title %} GCD :: {% trans "Agenda" %} :: {{ agenda }} {% endblock %}
 
 {% block view_body %}
 <div class="queues">
   <h2>{{ agenda.name }}</h2>
   <table>
     <tr>
-      <td class="text-right pe-1">Quorum:</td>
+      <td class="text-right pe-1">{% trans "Quorum:" %}</td>
       <td>{{ agenda.quorum }}</td>
     </tr>
     <tr>
-      <td class="text-right pe-1">Ballot Type:</td>
-      <td>{{ agenda.secret_ballot|yesno:"Secret,Public" }}</td>
+      <td class="text-right pe-1">{% trans "Ballot Type:" %}</td>
+      <td>{{ agenda.secret_ballot|yesno:_("Secret,Public") }}</td>
     </tr>
   </table>
 
-  <h3>Agenda Items</h3>
+  <h3>{% trans "Agenda Items" %}</h3>
   <table>
     <tr class="bg-blue-100 md:top-0">
-      <th> State </th>
-      <th> Item </th>
-      <th> Owner </th>
-      <th> Notes </th>
+      <th> {% trans "State" %} </th>
+      <th> {% trans "Item" %} </th>
+      <th> {% trans "Owner" %} </th>
+      <th> {% trans "Notes" %} </th>
     </tr>
   {% for item in open_items %}
     <tr class="hover:bg-blue-50 mb-4 border border-gray-200 [&_td]:px-1">
-      <td> Open </td>
+      <td> {% trans "Open" %} </td>
       <td> {{ item.name }} </td>
       <td> {{ item.owner.indexer }} </td>
       <td> {{ item.notes|linebreaksbr }} </td>
@@ -36,7 +37,7 @@
 
   {% for item in pending_items %}
     <tr class="hover:bg-blue-50 mb-4 border border-gray-200 [&_td]:px-1">
-      <td> Pending </td>
+      <td> {% trans "Pending" %} </td>
       <td> {{ item.name }} </td>
       <td> {{ item.owner.indexer }} </td>
       <td> {{ item.notes|linebreaksbr }} </td>
@@ -44,48 +45,48 @@
   {% endfor %}
   </table>
 
-  <h3> Ballots </h3>
+  <h3> {% trans "Ballots" %} </h3>
   <table>
     <tr class="bg-blue-100 md:top-0">
-      <th> Topic </th>
-      <th> Voting Deadline </th>
-      <th> Status </th>
+      <th> {% trans "Topic" %} </th>
+      <th> {% trans "Voting Deadline" %} </th>
+      <th> {% trans "Status" %} </th>
     </tr>
   {% for topic in pending_topics %}
     <tr class="hover:bg-blue-50 mb-4 border border-gray-200 [&_td]:px-1">
       <td> <a href="{% url "ballot" id=topic.id %}">{{ topic }}</a> </td>
       <td> {{ topic.deadline|date:"Y-m-d H:i T" }} </td>
-      <td> awaiting your vote </td>
+      <td> {% trans "awaiting your vote" %} </td>
     </tr>
   {% empty %}
     <tr>
-      <td colspan="3">No topics are awaiting your vote</td>
+      <td colspan="3">{% trans "No topics are awaiting your vote" %}</td>
     </tr>
   {% endfor %}
   {% for topic in voted_topics %}
     <tr class="hover:bg-blue-50 mb-4 border border-gray-200 [&_td]:px-1">
       <td> <a href="{% url "ballot" id=topic.id %}">{{ topic }}</a> </td>
       <td> {{ topic.deadline|date:"Y-m-d H:i T" }} </td>
-      <td> vote received </td>
+      <td> {% trans "vote received" %} </td>
     </tr>
   {% endfor %}
   {% for topic in forbidden_topics %}
     <tr class="hover:bg-blue-50 mb-4 border border-gray-200 [&_td]:px-1">
       <td> <a href="{% url "ballot" id=topic.id %}">{{ topic }}</a> </td>
       <td> {{ topic.deadline|date:"Y-m-d H:i T" }} </td>
-      <td> you are not a voter for this agenda</td>
+      <td> {% trans "you are not a voter for this agenda" %}</td>
     </tr>
   {% endfor %}
   </table>
 
-  <h3> Results </h3>
+  <h3> {% trans "Results" %} </h3>
   <table>
     <tr class="bg-blue-100 md:top-0">
-      <th> Topic </th>
-      <th> # Voters </th>
-      <th> Results </th>
-      <th> Valid? </th>
-      <th> Voting Period </th>
+      <th> {% trans "Topic" %} </th>
+      <th> {% trans "# Voters" %} </th>
+      <th> {% trans "Results" %} </th>
+      <th> {% trans "Valid?" %} </th>
+      <th> {% trans "Voting Period" %} </th>
     </tr>
   {% for topic in closed_topics %}
     <tr class="hover:bg-blue-50 mb-4 border border-gray-200 [&_td]:px-1">
@@ -95,20 +96,30 @@
       <td> {{ topic.num_voters }} </td>
       <td>
     {% if topic.invalid %}
-        [no result]
+        {% trans "[no result]" %}
     {% else %}
       {% if topic.results.count == 1 %}
-        {{ topic.results.0.name }} ({{ topic.results.0.num_votes }} votes)
+        {{ topic.results.0.name }}
+        ({% blocktrans trimmed count votes=topic.results.0.num_votes %}
+          {{ votes }} vote
+        {% plural %}
+          {{ votes }} votes
+        {% endblocktrans %})
       {% else %}
         <ul>
         {% for result in topic.results.all %}
-          <li> {{ result.name }} ({{ result.num_votes }} votes)</li>
+          <li> {{ result.name }}
+            ({% blocktrans trimmed count votes=result.num_votes %}
+              {{ votes }} vote
+            {% plural %}
+              {{ votes }} votes
+            {% endblocktrans %})</li>
         {% endfor %}
         </ul>
       {% endif %}
     {% endif %}
       </td>
-      <td> {{ topic.invalid|yesno:"INVALID,valid" }}
+      <td> {{ topic.invalid|yesno:_("INVALID,valid") }}
       <td> {{ topic.created|date:"Y-m-d" }} - {{ topic.deadline|date:"Y-m-d" }} </td>
     </tr>
   {% endfor %}
