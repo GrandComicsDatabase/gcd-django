@@ -32,9 +32,9 @@ CHARACTER = LINKS + FIELDS + SECTIONS + (
     'Issue List, including generalisations', 'Characters Appeared With',
     'Group List', 'Add Character Relation', 'Add Group Membership',
     'Overviews of Character Origin Universe:', 'Group Memberships:')
-VERSION = ('Universe:', 'Alternate Universe Version:')
+VERSION = ('Universe:', '(deprecated)', 'Alternate Universe Version:')
 GROUP = LINKS + FIELDS + SECTIONS + (
-    'Universe:', 'Character List', 'Add Group Relation',
+    'Universe:', '(deprecated)', 'Character List', 'Add Group Relation',
     'Add Group Member', 'Overviews of Group Origin Universe:',
     'Group Members:')
 CHARACTER_UNIVERSE = LINKS + (
