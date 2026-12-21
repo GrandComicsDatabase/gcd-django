@@ -16,6 +16,7 @@ from django.conf import settings
 from django.core.cache import cache
 from django.core.exceptions import ValidationError
 from django.core.mail import EmailMessage
+from django.utils.translation import gettext_lazy as _
 from django.urls import reverse
 
 import hashlib
@@ -201,18 +202,18 @@ class AccountForm(forms.Form):
     no_show_sequences = forms.ModelMultipleChoiceField(
       queryset=StoryType.objects.exclude(id__in=DEPRECATED_TYPES)
                         .order_by('name'),
-      required=False,
+      required=False, label=_('No show sequences'),
       widget=forms.SelectMultiple(attrs={'size': '6'}),
-      help_text=('Select sequence types that initially should not be shown in'
-                 ' the list of sequences on the issue page. These still show '
-                 'in the Table of Contents and can be accessed by click on '
-                 'their entry there.'),
+      help_text=_('Select sequence types that initially should not be shown '
+                  'in the list of sequences on the issue page. These still '
+                  'show in the Table of Contents and can be accessed by '
+                  'click on their entry there.'),
     )
 
     cover_letterer_creator_only = forms.BooleanField(
-      label="Cover letterer display", initial=False, required=False,
-      help_text=('If checked, only cover letterer credits indicating a'
-                 ' creator will be shown.'))
+      label=_("Cover letterer display"), initial=False, required=False,
+      help_text=_('If checked, only cover letterer credits indicating a'
+                  ' creator will be shown.'))
 
     interests = forms.CharField(
       widget=forms.Textarea, required=False,
@@ -261,19 +262,21 @@ class AccountForm(forms.Form):
                  'a view of the full change accessible by a click.'))
 
     show_wiki_links = forms.BooleanField(
-      label="Wiki Links in OI", initial=True, required=False,
-      help_text=('If checked, the links to the documentation show in the OI'))
+      label=_("Wiki Links in OI"), initial=True, required=False,
+      help_text=_('If checked, the links to the documentation show in the '
+                  'OI'))
 
     use_tabs = forms.BooleanField(
-      label="Use Tabs in Editing", initial=True, required=False,
-      help_text=('If checked, the editing of stories uses tabs on the page, '
-                 'otherwise a single page view.'))
+      label=_("Use Tabs in Editing"), initial=True, required=False,
+      help_text=_('If checked, the editing of stories uses tabs on the page, '
+                  'otherwise a single page view.'))
 
     cache_size = forms.IntegerField(
-      initial=3, min_value=1, required=False,
-      help_text='Maximum remembered objects per category. Changing this value '
-      'keeps your current cache. A smaller limit applies the next time you '
-      'remember an object, removing the oldest entries in that category.')
+      initial=3, min_value=1, required=False, label=_('Cache size'),
+      help_text=_(
+        'Maximum remembered objects per category. Changing this value '
+        'keeps your current cache. A smaller limit applies the next time you '
+        'remember an object, removing the oldest entries in that category.'))
     variant_threshold = forms.IntegerField(
       initial=5, required=False, help_text='Number up to which '
       'the variant covers are shown unfolded on the issue page.')
@@ -386,14 +389,17 @@ class ProfileForm(AccountForm):
     TODO: Use PasswordResetForm class instead and set separately?
     """
     old_password = forms.CharField(widget=forms.PasswordInput,
+                                   label=_('Old password'),
                                    min_length=MIN_PASSWORD_LENGTH,
                                    max_length=MAX_PASSWORD_LENGTH,
                                    required=False)
     new_password = forms.CharField(widget=forms.PasswordInput,
+                                   label=_('New password'),
                                    min_length=MIN_PASSWORD_LENGTH,
                                    max_length=MAX_PASSWORD_LENGTH,
                                    required=False)
     confirm_new_password = forms.CharField(widget=forms.PasswordInput,
+                                           label=_('Confirm new password'),
                                            min_length=MIN_PASSWORD_LENGTH,
                                            max_length=MAX_PASSWORD_LENGTH,
                                            required=False)
@@ -401,7 +407,7 @@ class ProfileForm(AccountForm):
     # Required here, but not in AccountForm: register.html does not render
     # this field, so requiring it there broke registration submissions.
     cache_size = forms.IntegerField(
-      initial=3, min_value=1, required=True,
+      initial=3, min_value=1, required=True, label=_('Cache size'),
       help_text=AccountForm.base_fields['cache_size'].help_text)
 
 
