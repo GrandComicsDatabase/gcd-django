@@ -25,7 +25,7 @@ from apps.oi.models import (
     CTYPES, Changeset, ChangesetComment, OngoingReservation)
 from apps.oi.tests.lock_waits import wait_for_lock_waits
 from apps.stats.models import Download
-from apps.stddata.models import Country, Language
+from apps.stddata.models import Country, Date, Language
 from apps.voting.models import (
     Agenda, AgendaItem, ExpectedVoter, Option, Receipt, Topic, Vote, VoteType)
 
@@ -493,15 +493,19 @@ def test_history_is_not_loaded(admin_client, indexer):
 def test_items_go_with_the_account(admin_client, issue, selected):
     """
     #1297: the items of the collections of an account are deleted with it,
-    with their keywords, and the page that asks to confirm counts them. An
-    item that is also in a collection of another member stays there.
+    with their keywords and dates, and the page that asks to confirm counts
+    them. An item that is also in a collection of another member stays there.
     """
     user, other = _member('a_member', issue), _member('another_member', issue)
     item = user.collector.default_have_collection.items.get()
     item.collections.add(user.collector.default_want_collection)
     item.keywords.add('Item Keyword')
+    item.acquisition_date = Date.objects.create(year='2001')
+    item.sell_date = Date.objects.create(year='2002')
+    item.save()
     others = other.collector.default_have_collection.items
-    shared = CollectionItem.objects.create(issue=issue)
+    shared = CollectionItem.objects.create(
+      issue=issue, acquisition_date=Date.objects.create(year='2003'))
     shared.collections.add(user.collector.default_have_collection,
                            other.collector.default_have_collection)
     kept = set(others.values_list('pk', flat=True))
@@ -520,6 +524,7 @@ def test_items_go_with_the_account(admin_client, issue, selected):
     assert not User.objects.filter(pk=user.pk).exists()
     assert set(CollectionItem.objects.values_list('pk', flat=True)) == kept
     assert not TaggedItem.objects.filter(tag__name='Item Keyword').exists()
+    assert list(Date.objects.values_list('year', flat=True)) == ['2003']
 
 
 def test_queries_of_the_delete_do_not_grow_with_the_rows(admin_client, issue):
@@ -528,12 +533,13 @@ def test_queries_of_the_delete_do_not_grow_with_the_rows(admin_client, issue):
     queries for an account with many My Comics rows as with few.
     """
     queries = []
-    for name, count in (('a_member', 2), ('b_member', 40)):
+    for name, count in (('a_member', 2), ('b_member', 210)):
         user = _member(name, issue)
         have = user.collector.default_have_collection
         have.keywords.add(*('Keyword %d' % i for i in range(count)))
         for _ in range(count):
-            item = CollectionItem.objects.create(issue=issue)
+            item = CollectionItem.objects.create(
+              issue=issue, acquisition_date=Date.objects.create(year='2001'))
             item.collections.add(have)
             item.keywords.add('Item Keyword')
             Location.objects.create(user=user.collector, name='Shelf')
