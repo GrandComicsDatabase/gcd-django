@@ -1997,7 +1997,8 @@ CREATOR_NAME_FEATURE_LISTS = ['feature_creator_name_issues',
 # the issues of a letter column, an ad or an in-house column with the
 # credits of the creator: each sequence as an entry of CREDITED_ISSUES,
 # 'type' for the sequence type of the feature; in other_column the
-# feature is another one of the same type
+# feature is another one of the same type; the credit of the deleted
+# sequence is deleted too, as StoryRevision.toggle_deleted does
 COLUMN_ISSUES = {
     'first_name': [('comic story', '', None, ''),
                    ('type', 'f', ('official', 1, False), '')],
@@ -2005,7 +2006,7 @@ COLUMN_ISSUES = {
                     ('type', 'f', ('second', 1, False), '')],
     'only_type': [('type', 'f', ('official', 1, False), '')],
     'deleted': [('comic story', '', None, ''),
-                ('type', 'f', ('official', 1, False), 'story')],
+                ('type', 'f', ('official', 1, True), 'story')],
     'editor_only': [('comic story', '', None, ''),
                     ('type', 'f', ('official', 6, False), '')],
     'credit_deleted': [('comic story', '', None, ''),

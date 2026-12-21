@@ -1536,8 +1536,18 @@ class SeriesFewAutocomplete(FewResultsMixin, SeriesAutocomplete):
 # filtering of objects in lists
 ##############################################################################
 
-def process_story_type_filter_from_request(request):
-    story_types = [str(t) for t in CORE_TYPES]
+def process_story_type_filter_from_request(request, default=CORE_TYPES):
+    """
+    Return the story types chosen in the address of an issue list, or
+    the default when none is chosen or one is no number, and set them in
+    request.GET, so the Story Type choice of the filter shows them.
+
+    Used by the lists of characters, groups, features and creators in
+    apps/gcd/views/details.py. checklist_by_id gives an empty default
+    for a creator on a feature that is not of type 1: such a list asks
+    no story type until one is chosen, and the choice shows none.
+    """
+    story_types = [str(t) for t in default]
     if story_types_val := request.GET.getlist('story_type'):
         try:
             for t in story_types_val:

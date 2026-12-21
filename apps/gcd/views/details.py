@@ -796,18 +796,18 @@ def checklist_by_id(request, creator_id, series_id=None, character_id=None,
     CreatorNames and for the overall House Name all uses of that House Name.
 
     With a feature, the list holds the issues where a sequence of the
-    feature has an active credit of the creator of a type under 6. As in
-    feature_issues, the chosen story types, by default the core types,
-    depend on the type of the feature. For a feature of type 1 (a story)
-    they are asked of that sequence. The other types (letter column, ad,
+    feature has an active credit of the creator of a type under 6. For a
+    feature of type 1 (a story) that sequence is of the chosen story
+    types, by default the core types. The other types (letter column, ad,
     in-house column) are only on letters pages, ads and in-house
-    columns, never of a core type: so the story types are asked of any
-    sequence of the issue, and the list holds the issues that the
-    Creator List of the feature and the Feature List of the creator
-    count and link to it.
+    columns, never of a core type: so by default no story type is asked,
+    and the list holds the issues that the Creator List of the feature
+    counts. Chosen story types are asked of any sequence of the issue,
+    as in feature_issues.
     """
     creator = get_gcd_object(Creator, creator_id)
     creator_names = _get_creator_names_for_checklist(creator)
+    feature = get_gcd_object(Feature, feature_id) if feature_id else None
     filter = None
 
     if edits:
@@ -815,7 +815,9 @@ def checklist_by_id(request, creator_id, series_id=None, character_id=None,
                                       credits__deleted=False)\
                               .distinct().select_related('series__publisher')
     else:
-        story_types = process_story_type_filter_from_request(request)
+        story_types = process_story_type_filter_from_request(
+          request, [] if feature and feature.feature_type_id != 1
+          else CORE_TYPES)
 
         if character_id or group_id or feature_id or story_arc_id \
            or co_creator_id or series_id:
@@ -909,11 +911,10 @@ def checklist_by_id(request, creator_id, series_id=None, character_id=None,
         stories = Story.objects.filter(deleted=False,
                                        id__in=credits.values('story_id'))
         if feature_id:
-            feature = get_gcd_object(Feature, feature_id)
             stories = stories.filter(feature_name__feature=feature)
             if feature.feature_type_id == 1:
                 stories = stories.filter(type__id__in=story_types)
-            else:
+            elif story_types:
                 # as feature_issues: the story types on any sequence of
                 # the issue, which needs no credit of the creator
                 stories = stories.filter(
@@ -1371,9 +1372,8 @@ def creator_name_checklist(request, creator_name_id, character_id=None,
     name also needs such a credit in a sequence of a core type of the
     issue. The other types (letter column, ad, in-house column) are only
     on letters pages, ads and in-house columns, never of a core type: so
-    the core types are asked of any sequence of the issue, as in
-    checklist_by_id, and the list holds the issues that the Creator Name
-    List of the feature counts and links to it.
+    no story type is asked, as in checklist_by_id, and the list holds
+    the issues that the Creator Name List of the feature counts.
     """
     creator = get_gcd_object(CreatorNameDetail, creator_name_id)
     issues = Issue.objects.filter(story__credits__creator=creator,
@@ -1431,14 +1431,13 @@ def creator_name_checklist(request, creator_name_id, character_id=None,
                                    story__credits__deleted=False,
                                    story__feature_name__feature=feature)
         else:
-            # these issues replace the ones above: the core types on any
-            # sequence of the issue, which needs no credit of the name
+            # these issues replace the ones above, which ask a sequence
+            # of a core type
             credits = StoryCredit.objects.filter(creator=creator,
                                                  credit_type__id__lt=6,
                                                  deleted=False)
             issues = _issues_of_stories(Story.objects.filter(
               feature_name__feature=feature, deleted=False,
-              issue__story__type__id__in=CORE_TYPES,
               id__in=credits.values('story_id')))
         heading_addon = 'on feature %s' % (feature)
     if series_id:
