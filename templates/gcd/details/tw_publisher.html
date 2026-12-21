@@ -6,7 +6,7 @@
 {% load django_tables2 %}
 
 {% block title %}
-  GCD :: Publisher :: {{ publisher.name }}
+  GCD :: {% trans "Publisher" %} :: {{ publisher.name }}
 {% endblock %}
 
 {% block header %}
@@ -37,15 +37,18 @@
     <td class="align-top">
       <div class="flex ps-1">
         <div>
-          {% with object=publisher function="Publishing" %}
+          {% with object=publisher %}
+            {% trans "Comics Publishing:" as comics_label %}
+            {% trans "Overall Publishing:" as overall_label %}
             {% include "gcd/bits/publisher_years.html" %}
           {% endwith %}
-          <span class="font-bold">Country:</span>
+          <span class="font-bold">{% trans "Country:" %}</span>
           <img class="inline" src="{{ STATIC_URL }}img/gcd/flags/{{ publisher.country.code|lower }}.png" alt="{{ country }}">
           {{ publisher.country.name }}
           <ul class="md:columns-2">
 {% if publisher.indicia_publisher_count %}
-            <li><span class="font-bold">Indicia / Colophon Publishers:</span>
+            <li><span class="font-bold">{% blocktrans trimmed %}
+              Indicia / Colophon Publishers:{% endblocktrans %}</span>
   {% if preview %}
             {{ publisher.indicia_publisher_count }}
   {% else %}
@@ -54,7 +57,8 @@
             </li>
 {% endif %}
 {% if publisher.brand_count %}
-            <li><span class="font-bold">Publisher's Brand Groups:</span>
+            <li><span class="font-bold">{% blocktrans trimmed %}
+              Publisher's Brand Groups:{% endblocktrans %}</span>
   {% if preview %}
             {{ publisher.brand_count }}
   {% else %}
@@ -63,7 +67,8 @@
             </li>
 {% endif %}
 {% if publisher.branduse_set.count %}
-            <li><span class="font-bold">Publisher's Brand Emblems:</span>
+            <li><span class="font-bold">{% blocktrans trimmed %}
+              Publisher's Brand Emblems:{% endblocktrans %}</span>
   {% if preview %}
               {{ publisher.branduse_set.count }}
   {% else %}
@@ -71,31 +76,46 @@
   {% endif %}
             </li>
 {% endif %}
-            <li><span class="font-bold">Number of Series:</span>
+            <li><span class="font-bold">{% trans "Number of Series:" %}</span>
           {{ publisher.series_count }}</li>
           {% if not publisher.year_ended %}
-            <li><span class="font-bold">Number of Ongoing Series:</span> 
+            <li><span class="font-bold">{% blocktrans trimmed %}
+              Number of Ongoing Series:{% endblocktrans %}</span>
               <a href="{{ publisher.get_absolute_url }}current_series/">{{ current.count }}</a></li>
           {% endif %}
-            <li><span class="font-bold">Number of Issues:</span>
+            <li><span class="font-bold">{% trans "Number of Issues:" %}</span>
               <a href="{{ publisher.get_absolute_url }}issues/">{{ publisher.issue_count }}</a></li>
           </ul>
           <ul class="md:columns-2">
+          {% with pid=publisher.id %}
             <li><div class="flex flex-col sm:flex-row">
-              <div class="min-w-fit pe-1"><span class="font-bold">Covers by Month:</span></div>
-              <div> <a href='{% url "publisher_monthly_covers_on_sale" publisher_id=publisher.id %}'>using on-sale date</a> or <br>
-                <a href='{% url "publisher_monthly_covers_pub_date" publisher_id=publisher.id %}'>using publication date</a>
+              <div class="min-w-fit pe-1"><span
+                class="font-bold">{% trans "Covers by Month:" %}</span></div>
+              <div> <a
+        href='{% url "publisher_monthly_covers_on_sale" publisher_id=pid %}'
+                >{% trans "using on-sale date" %}</a> {% trans "or" %} <br>
+                <a
+        href='{% url "publisher_monthly_covers_pub_date" publisher_id=pid %}'
+                >{% trans "using publication date" %}</a>
               </div></div></li>
             <li><div class="flex flex-col sm:flex-row">
-              <div class="min-w-fit pe-1"><span class="font-bold">Issues by Month:</span></div> 
-              <div><a href='{% url "publisher_monthly_issues_on_sale" publisher_id=publisher.id %}'>using on-sale date</a> or <br>
-                <a href='{% url "publisher_monthly_issues_pub_date" publisher_id=publisher.id %}'>using publication date</a>
+              <div class="min-w-fit pe-1"><span
+                class="font-bold">{% trans "Issues by Month:" %}</span></div>
+              <div><a
+        href='{% url "publisher_monthly_issues_on_sale" publisher_id=pid %}'
+                >{% trans "using on-sale date" %}</a> {% trans "or" %} <br>
+                <a
+        href='{% url "publisher_monthly_issues_pub_date" publisher_id=pid %}'
+                >{% trans "using publication date" %}</a>
               </div></div></li>
+          {% endwith %}
           </ul>
           <ul class="md:columns-2">
             <li><div class="flex flex-col sm:flex-row">
-              <div class="min-w-fit pe-1"><span class="font-bold">Creator List:</span></div>
-            <a href='{% url "publisher_creators" publisher_id=publisher.id %}'>via linked story records</a>
+              <div class="min-w-fit pe-1"><span
+                class="font-bold">{% trans "Creator List:" %}</span></div>
+            <a href='{% url "publisher_creators" publisher_id=publisher.id %}'
+              >{% trans "via linked story records" %}</a>
             </div></div></li> 
           </ul>
         </div>
@@ -103,13 +123,13 @@
       <table class="[&_:is(th,td):where(:nth-child(1),)]:font-bold">
         {% if publisher.url %}
         <tr>
-          <td class="ps-1">Web Site:</td>
+          <td class="ps-1">{% trans "Web Site:" %}</td>
           <td><a href="{{ publisher.url }}">{{ publisher.url }}</a></td>
         </tr>
         {% endif %}
         {% if publisher.has_keywords %}
           <tr>
-            <td class="ps-1">Keywords:</td>
+            <td class="ps-1">{% trans "Keywords:" %}</td>
             <td>{{ publisher.display_keywords }}</td>
           </tr>
         {% endif %}
@@ -127,14 +147,14 @@
 {% block content %}
 {% if not page.has_previous %}
   {% if publisher.notes %}
-  <h3 class="mt-2">Notes:</h3>
+  <h3 class="mt-2">{% trans "Notes:" %}</h3>
     {{ publisher.notes|render_markdown }}
   {% endif %}
 {% endif %}
 {% if page.paginator.count %}
 {% render_table table %}
 {% else %}
-<p>No series found.</p>
+<p>{% trans "No series found." %}</p>
 {% endif %}
 {% endblock content %}
 
@@ -144,16 +164,19 @@
   {% endwith %}
   {% if user.is_authenticated and not publisher.pending_deletion %}
   <a class="hover:no-underline" href="{% url 'add_indicia_publisher' parent_id=publisher.id %}">
-    <btn class="btn btn-blue-editing">Add Indicia / Colophon Publisher</btn>
+    <btn class="btn btn-blue-editing">{% blocktrans trimmed %}
+      Add Indicia / Colophon Publisher{% endblocktrans %}</btn>
   </a>
   <a class="hover:no-underline" href="{% url 'add_brand_group' parent_id=publisher.id %}">
-    <btn class="btn btn-blue-editing">Add Publisher's Brand Group</btn>
+    <btn class="btn btn-blue-editing">{% blocktrans trimmed %}
+      Add Publisher's Brand Group{% endblocktrans %}</btn>
   </a>
   <a class="hover:no-underline" href="{% url 'add_brand_via_publisher' publisher_id=publisher.id %}">
-    <btn class="btn btn-blue-editing">Add Publisher's Brand Emblem</btn>
+    <btn class="btn btn-blue-editing">{% blocktrans trimmed %}
+      Add Publisher's Brand Emblem{% endblocktrans %}</btn>
   </a>
   <a class="hover:no-underline" href="{% url "add_series" publisher_id=publisher.id %}">
-    <btn class="btn btn-blue-editing">Add Series</btn>
+    <btn class="btn btn-blue-editing">{% trans "Add Series" %}</btn>
   </a>
 
     {% endif %} <!-- logged in -->
@@ -161,7 +184,7 @@
 
 {% block www_my_comics_cross_link %}
   {% url "show_publisher" publisher_id=publisher.id as object_url %}
-  {% with model_name='Publisher' object_url=object_url %}
+  {% with model_name=_('Publisher') object_url=object_url %}
     {{ block.super }}
   {% endwith %}
 {% endblock %}

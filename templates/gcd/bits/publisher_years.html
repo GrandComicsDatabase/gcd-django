@@ -1,5 +1,5 @@
 <ul class="md:columns-2">
-    <li><span class="font-bold">Comics {{ function }}:</span>
+    <li><span class="font-bold">{{ comics_label }}</span>
       {{ object.year_began|default:'' }}
       {% if object.year_began_uncertain %}?{% endif %}
       -
@@ -7,7 +7,7 @@
       {% if object.year_ended_uncertain %}?{% endif %}
     </li>
 {% if object.year_overall_began or object.year_overall_ended %}
-    <li><span class="font-bold">Overall {{ function }}:</span>
+    <li><span class="font-bold">{{ overall_label }}</span>
       {{ object.year_overall_began|default:'' }}
       {% if object.year_overall_began_uncertain %}?{% endif %}
       -

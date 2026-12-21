@@ -7,6 +7,7 @@ from django.contrib.contenttypes.fields import GenericForeignKey, \
                                                GenericRelation
 from django.utils.safestring import mark_safe
 from django.utils.html import conditional_escape as esc
+from django.utils.translation import gettext as _
 
 from .datasource import SourceType, DataSource
 from .gcddata import GcdData
@@ -67,7 +68,7 @@ class ReceivedAward(GcdData):
         if not self.no_award_name:
             return self.award_name
         else:
-            return '[no name]'
+            return _('[no name]')
 
     def display_year(self):
         if not self.award_year:
@@ -93,8 +94,10 @@ class ReceivedAward(GcdData):
                 kwargs={'received_award_id': self.id})
 
     def object_page_name(self):
-        return mark_safe('%s for <a href="%s">%s</a>' % (
-          self, self.recipient.get_absolute_url(), self.recipient))
+        recipient = '<a href="%s">%s</a>' % (
+          self.recipient.get_absolute_url(), self.recipient)
+        return mark_safe(_('%(award)s for %(recipient)s') % {
+          'award': self, 'recipient': recipient})
 
     def __str__(self):
         return str(self.award_name)
