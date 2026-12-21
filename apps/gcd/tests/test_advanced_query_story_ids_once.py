@@ -4,7 +4,7 @@ once for its count and its page.
 
 The story table has no index for a text condition such as a title that
 contains a word (LIKE '%word%'), so each read of it with that condition
-scans the whole table (S1056). The count and the ids of the page were
+scans the whole table. The count and the ids of the page were
 two such reads. The ids of the matching stories, at most one more than
 the 50,000 results limit, are read once, as the Query Preview of issues
 does (search_preview.project_issues); the count is their number and the

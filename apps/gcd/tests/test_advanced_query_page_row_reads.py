@@ -7,8 +7,8 @@ Each row of these pages shows the issue with its publisher code number
 variant]" for a variant without a name, and the flag of the publisher
 country; a story row also shows its feature names. The rows of a page
 are read by id (_AdvancedPageData), and each of these values was read
-with one more query per row (S1056: 197 queries for the 100 rows of the
-issues of "batman", 396 for its stories).
+with one more query per row (on the catalog: 197 queries for the 100
+rows of the issues of "batman", 396 for its stories).
 
 The query tests compare a page of few rows with a page of more rows:
 the number of queries must be the same. The content tests pin what the

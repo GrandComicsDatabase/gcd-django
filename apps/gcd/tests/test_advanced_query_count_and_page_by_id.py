@@ -329,8 +329,8 @@ def test_the_count_reads_only_the_ids(client, counted, target):
     distinct ids of the target rows, not over all their columns. The
     issue target already counted this way: it is a guard. The story
     target counts the distinct ids that it reads once for the count
-    and the page, at most one past the results limit (S1056), so it
-    sends no COUNT.
+    and the page, at most one past the results limit, so it sends no
+    COUNT.
     """
     table = TARGET_MODELS[target]._meta.db_table
 
@@ -367,8 +367,8 @@ def _page_reads(queries, table):
     """
     Return the paginated query of the table (LIMIT 101) and the other
     queries that read rows of the table by their ids. The paginated
-    query of the stories reads among the ids of the matching stories
-    (S1056), so it can hold a list of ids too.
+    query of the stories reads among the ids of the matching stories,
+    so it can hold a list of ids too.
     """
     paginated = [sql for sql in queries
                  if re.match(rf'select .* from {table}\b', sql)
