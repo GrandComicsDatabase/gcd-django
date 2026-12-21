@@ -458,6 +458,58 @@ def test_form_check_statements_do_not_grow(client, editor, cast,
     assert counts[0] == counts[1]
 
 
+def _approved_with_orders(client, editor, issue, n, cast):
+    """
+    As _approved, and then order the first member before the hero by
+    importance in each sequence, approve that change too and reserve the
+    issue again: each character order has a previous revision.
+    """
+    changeset = _approved(client, editor, issue, n, cast)
+    for number in range(n):
+        revision = _sequence(changeset, number)
+        order = CharacterOrderRevision.objects.create(
+          changeset=changeset, story_revision=revision,
+          type=cast.by_importance)
+        for code, name in enumerate((cast.first, cast.hero)):
+            CharacterThroughOrderRevision.objects.create(
+              order=order, order_code=code,
+              story_character=revision.story_character_revisions.get(
+                character=name))
+    changeset.submit(notes='')
+    changeset = Changeset.objects.get(id=changeset.id)
+    changeset.assign(approver=editor, notes='')
+    changeset = Changeset.objects.get(id=changeset.id)
+    changeset.approve(notes='')
+    return _reserve(client, editor, issue)
+
+
+@pytest.mark.django_db
+def test_submit_statements_with_orders_do_not_grow(client, editor, cast,
+                                                   any_added_issue):
+    """
+    Three more changed sequences, each with a character order of an
+    earlier approved change, cost the whole Submit no more statements:
+    counting the IMPs takes the previous revision of each order with the
+    list of the orders, not one by one.
+    """
+    counts = []
+    for issue, n in ((any_added_issue, 2),
+                     (_another_issue(editor, any_added_issue), 5)):
+        changeset = _approved_with_orders(client, editor, issue, n, cast)
+        for number in range(n):
+            _change_title(changeset, number)
+        client.force_login(editor)
+        with CaptureQueriesContext(connection) as queries:
+            response = client.post(
+              reverse('submit', kwargs={'id': changeset.id}),
+              {'comments': ''})
+        changeset.refresh_from_db()
+        assert response.status_code == 302
+        assert changeset.state == states.PENDING
+        counts.append(len(queries.captured_queries))
+    assert counts[0] == counts[1]
+
+
 @pytest.mark.django_db
 def test_old_type_of_changed_sequence_is_refused(client, editor, cast,
                                                  any_added_issue):
