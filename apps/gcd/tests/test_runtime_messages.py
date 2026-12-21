@@ -5,16 +5,18 @@ statistics with CountStats.name_for_count(), the credit labels with
 _(field.title()), and Rosetta the names of settings.LANGUAGES.
 makemessages reads only literal texts, so a message that the code does
 not mark goes obsolete ("#~") in every message file at its next run.
+
+The tests read the marked texts as makemessages does, but without the
+GNU gettext programs that it needs, which not every machine has.
 """
-import os
+import ast
 import re
-import subprocess
 from pathlib import Path
 from types import SimpleNamespace
 
+import django
+import polib
 import pytest
-from django.core.management import call_command
-from django.test import override_settings
 from django.utils import translation
 
 from apps.gcd.templatetags.credits import show_credit
@@ -27,6 +29,19 @@ ROOT = Path(__file__).resolve().parents[3]
 # also for 0 (fr), three forms (sr).
 LANGUAGES = ['it', 'de', 'fr', 'es', 'sr', 'ja']
 
+# The calls that makemessages reads in Python code, with the meaning of
+# their first arguments.
+PLAIN = ('msgid',)
+PLURAL = ('msgid', 'plural')
+MARKS = {
+    '_': PLAIN, 'gettext': PLAIN, 'gettext_lazy': PLAIN,
+    'gettext_noop': PLAIN, 'ngettext': PLURAL, 'ngettext_lazy': PLURAL,
+    'pgettext': ('context',) + PLAIN,
+    'pgettext_lazy': ('context',) + PLAIN,
+    'npgettext': ('context',) + PLURAL,
+    'npgettext_lazy': ('context',) + PLURAL,
+}
+
 RUNTIME_MESSAGES = [
     # The labels of the credits template tags.
     'Script', 'Pencils', 'Inks', 'Colors', 'Letters', 'Characters',
@@ -37,7 +52,7 @@ RUNTIME_MESSAGES = [
 ]
 
 # The names of the statistics, singular and plural, with their context.
-STAT_CONTEXT = 'msgctxt "statistics"\n'
+STAT_CONTEXT = 'statistics'
 STAT_NAMES = [
     ('publisher', 'publishers'), ('brand', 'brands'),
     ('indicia publisher', 'indicia publishers'), ('series', 'series'),
@@ -64,75 +79,71 @@ PLURAL_CASES = {
 
 # The editor credit has its own context: the front page uses "Editing"
 # for the link to the editing of the database.
-EDITOR_ENTRY = 'msgctxt "credit"\nmsgid "Editing"\nmsgstr ""'
+EDITOR_ENTRY = ('credit', 'Editing', None)
 
 
 @pytest.fixture(scope='module')
-def catalogs(tmp_path_factory):
-    """The message files that makemessages makes from the Python code.
+def marked():
+    """The entries that makemessages finds in the Python code of the site.
 
-    makemessages runs in a folder of links to the code, so it writes the
-    files there and leaves the locale folder of the site alone. Returns
-    the text of each file by language.
+    Each entry is its context, its text and its plural, with None for a
+    context or a plural that the call does not have. As in makemessages,
+    a call whose text is not a literal gives no entry.
     """
-    work = tmp_path_factory.mktemp('makemessages')
-    (work / 'apps').symlink_to(ROOT / 'apps', target_is_directory=True)
-    (work / 'settings.py').symlink_to(ROOT / 'settings.py')
-    cwd = os.getcwd()
-    os.chdir(work)
-    try:
-        with override_settings(LOCALE_PATHS=[str(work / 'locale')]):
-            call_command('makemessages', locale=LANGUAGES,
-                         extensions=['py'], symlinks=True, verbosity=0)
-    finally:
-        os.chdir(cwd)
-    return {language: (work / 'locale' / language / 'LC_MESSAGES' /
-                       'django.po').read_text(encoding='utf-8')
-            for language in LANGUAGES}
+    entries = set()
+    for path in [ROOT / 'settings.py', *(ROOT / 'apps').rglob('*.py')]:
+        for node in ast.walk(ast.parse(path.read_text(encoding='utf-8'))):
+            if not isinstance(node, ast.Call):
+                continue
+            name = getattr(node.func, 'attr', getattr(node.func, 'id', None))
+            parts = MARKS.get(name, ())
+            texts = [arg.value for arg in node.args[:len(parts)]
+                     if isinstance(arg, ast.Constant)
+                     and isinstance(arg.value, str)]
+            if parts and len(texts) == len(parts):
+                entry = dict(zip(parts, texts))
+                entries.add((entry.get('context'), entry['msgid'],
+                             entry.get('plural')))
+    return entries
 
 
-def compile_catalog(language, text, settings, folder):
-    """Compile TEXT as the message file of LANGUAGE in FOLDER."""
+def compile_catalog(language, translations, settings, folder):
+    """Make the message file of LANGUAGE in FOLDER and let the site use it.
+
+    TRANSLATIONS gives the forms of each entry, a (context, text, plural).
+    The plural rule is the one of Django for the language, which
+    makemessages copies too; the last form fills the forms beyond.
+    """
+    rule = polib.pofile(str(
+        Path(django.__file__).parent / 'conf' / 'locale' / language /
+        'LC_MESSAGES' / 'django.po')).metadata['Plural-Forms']
+    nplurals = int(re.search(r'nplurals=(\d+)', rule).group(1))
+    catalog = polib.POFile()
+    catalog.metadata = {'Content-Type': 'text/plain; charset=UTF-8',
+                        'Plural-Forms': rule}
+    for (context, msgid, plural), forms in translations.items():
+        entry = polib.POEntry(msgctxt=context, msgid=msgid)
+        if plural is None:
+            entry.msgstr = forms[0]
+        else:
+            entry.msgid_plural = plural
+            entry.msgstr_plural = {n: forms[min(n, len(forms) - 1)]
+                                   for n in range(nplurals)}
+        catalog.append(entry)
     messages = folder / language / 'LC_MESSAGES'
     messages.mkdir(parents=True)
-    (messages / 'django.po').write_text(text, encoding='utf-8')
-    subprocess.run(['msgfmt', '-o', str(messages / 'django.mo'),
-                    str(messages / 'django.po')],
-                   check=True, capture_output=True)
+    catalog.save_as_mofile(str(messages / 'django.mo'))
     settings.LOCALE_PATHS = [str(folder)]
 
 
-def fill_plural(text, singular, forms):
-    """TEXT with the statistics entry of SINGULAR filled with FORMS.
-
-    The entry gets one msgstr for each plural form that the header of
-    TEXT names (makemessages writes two in a new file, whatever the
-    language); the last of FORMS fills the forms beyond them. TEXT
-    without that entry comes back as it is.
-    """
-    head = '%smsgid "%s"\nmsgid_plural ' % (STAT_CONTEXT, singular)
-    start = text.find(head)
-    if start < 0:
-        return text
-    end = text.find('\n\n', start)
-    end = len(text) if end < 0 else end
-    lines = text[start:end].split('\n')
-    nplurals = int(re.search(r'nplurals=(\d+)', text).group(1))
-    lines[3:] = ['msgstr[%d] "%s"' % (n, forms[min(n, len(forms) - 1)])
-                 for n in range(nplurals)]
-    return text[:start] + '\n'.join(lines) + text[end:]
-
-
-def test_makemessages_finds_the_runtime_messages(catalogs):
+def test_makemessages_finds_the_runtime_messages(marked):
     """Each message that the site looks up at run time has an entry."""
-    catalog = catalogs['it']
-    found = set(re.findall(r'^msgid "(.*)"$', catalog, re.MULTILINE))
+    plain = {msgid for context, msgid, plural in marked if context is None}
 
-    assert [msgid for msgid in RUNTIME_MESSAGES if msgid not in found] == []
-    assert [singular for singular, plural in STAT_NAMES
-            if '%smsgid "%s"\nmsgid_plural "%s"\n'
-            % (STAT_CONTEXT, singular, plural) not in catalog] == []
-    assert EDITOR_ENTRY in catalog
+    assert [msgid for msgid in RUNTIME_MESSAGES if msgid not in plain] == []
+    assert [names for names in STAT_NAMES
+            if (STAT_CONTEXT, *names) not in marked] == []
+    assert EDITOR_ENTRY in marked
 
 
 @pytest.mark.django_db
@@ -171,14 +182,14 @@ def test_international_statistics_in_english_by_count(client, settings):
 
 @pytest.mark.django_db
 @pytest.mark.parametrize('language', LANGUAGES)
-def test_front_page_statistics_by_count(catalogs, client, settings,
+def test_front_page_statistics_by_count(marked, client, settings,
                                         tmp_path, language):
     """The front page shows the form of its entry that the count needs."""
     forms, expected = PLURAL_CASES[language]
     settings.USE_TEMPLATESADMIN = False
-    compile_catalog(language,
-                    fill_plural(catalogs[language], 'issue', forms),
-                    settings, tmp_path)
+    entry = (STAT_CONTEXT, 'issue', 'issues')
+    assert entry in marked
+    compile_catalog(language, {entry: forms}, settings, tmp_path)
     # The page must show only the row of this test: the apps/oi conftest
     # commits statistics rows once a session, and a reused test database
     # keeps them.
@@ -197,22 +208,20 @@ def test_front_page_statistics_by_count(catalogs, client, settings,
 
 
 @pytest.mark.django_db
-def test_statistics_name_apart_from_a_plain_entry(catalogs, client,
+def test_statistics_name_apart_from_a_plain_entry(marked, client,
                                                   settings, tmp_path):
     """A plain entry of the same word keeps its own text.
 
     The story type "cover" is such an entry once the code marks it.
-    Without the context the two entries are one, and msgfmt refuses the
-    file or one of the two texts is lost.
+    Without the context the two entries are one, and one of the two texts
+    is lost.
     """
     settings.USE_TEMPLATESADMIN = False
-    text = fill_plural(catalogs['it'], 'cover', ['copertina', 'copertine'])
-    plain = '\nmsgid "cover"\nmsgstr ""\n'
-    if plain in text:
-        text = text.replace(plain, plain[:-3] + '"Copertina (tipo)"\n')
-    else:
-        text += '\nmsgid "cover"\nmsgstr "Copertina (tipo)"\n'
-    compile_catalog('it', text, settings, tmp_path)
+    entry = (STAT_CONTEXT, 'cover', 'covers')
+    assert entry in marked
+    compile_catalog('it', {entry: ['copertina', 'copertine'],
+                           (None, 'cover', None): ['Copertina (tipo)']},
+                    settings, tmp_path)
     CountStats.objects.create(name='covers', count=2)
 
     page = client.get('/?lang=it').content.decode()
@@ -226,14 +235,13 @@ def test_statistics_name_apart_from_a_plain_entry(catalogs, client,
     assert story_type == 'Copertina (tipo)'
 
 
-def test_editor_credit_label_from_the_credit_context(catalogs, settings,
+def test_editor_credit_label_from_the_credit_context(marked, settings,
                                                      tmp_path):
     """The editor credit shows the entry of the credit context."""
-    compile_catalog(
-        'it',
-        catalogs['it'].replace(EDITOR_ENTRY, EDITOR_ENTRY[:-2] + '"Cura"') +
-        '\nmsgid "Editing"\nmsgstr "Inserisci / modifica"\n',
-        settings, tmp_path)
+    assert EDITOR_ENTRY in marked
+    compile_catalog('it', {EDITOR_ENTRY: ['Cura'],
+                           (None, 'Editing', None): ['Inserisci / modifica']},
+                    settings, tmp_path)
     story = SimpleNamespace(editing='Some Editor',
                             credits=SimpleNamespace(all=list))
 
