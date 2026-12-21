@@ -34,9 +34,13 @@ choices only when it has issues, and the lists of a feature and of a
 character run no separate query that asks if they have an issue. The
 issue lists of a creator with a character, a group, a feature or a
 story arc show their issues, from either side and with an origin
-universe, and offer no choice without issues; they read the sequences
-in two queries with a character or a group, in one with a feature or a
-story arc, and then the issues by their ids. The issue list of a
+universe, and offer no choice without issues; so do the lists of one of
+its names, also in a series or for a publisher. The credit and the
+subject are in the same sequence, so each number of the tables of
+creators, creator names and characters opens a list with this number of
+issues, also for a house name, a joint name or a studio, whose own pages
+count the issues of its members too. These lists read the sequences in
+one query, and then the issues by their ids. The issue list of a
 feature name shows its issues, with no Language choice and no grid,
 reads the sequences in one query, then the issues by their ids, and
 two more issues add no query; it runs no separate count and sorts the
@@ -75,7 +79,9 @@ from apps.gcd.models import (CharacterNameDetail, CharacterRelation,
                              StoryCharacter, StoryCredit, StoryGroup,
                              StoryType, Universe)
 from apps.gcd.models.character import Character, Group, GroupNameDetail
-from apps.gcd.models.creator import Creator, CreatorNameDetail
+from apps.gcd.models.creator import (NAME_TYPES, Creator,
+                                     CreatorNameDetail, CreatorRelation,
+                                     NameType, RelationType)
 from apps.gcd.models.feature import (Feature, FeatureLogo,
                                      FeatureNameDetail, FeatureType)
 from apps.gcd.models.story import CORE_TYPES, STORY_TYPES
@@ -1656,6 +1662,9 @@ CREDITED_ISSUES = {
         ('comic story', 'cgfa', ('official', 6, False), ''),
         ('comic story', '', ('official', 2, False), '')],
     'credit_deleted': [('comic story', 'cgfa', ('official', 2, True), '')],
+    'deleted_beside_pencils': [
+        ('comic story', 'cgfa', ('official', 2, True), ''),
+        ('comic story', '', ('official', 2, False), '')],
     'credit_beside': [('comic story', 'cgfa', None, ''),
                       ('comic story', '', ('official', 2, False), '')],
     'appearance_deleted': [
@@ -1666,8 +1675,7 @@ CREDITED_ISSUES = {
     'universe': [('comic story', 'cgu', ('official', 2, False), '')],
 }
 # the issues each subject lists for the creator by default
-CREDITED_APPEARANCES = ['twice', 'second_name', 'editor_beside_pencils',
-                        'universe']
+CREDITED_APPEARANCES = ['twice', 'second_name', 'universe']
 CREDITED_SEQUENCES = ['twice', 'second_name']
 # the issue lists of a creator with a subject: the URL name, the
 # arguments of the URL from the catalog with the creator given, the
@@ -1867,14 +1875,11 @@ def test_creator_subject_issue_lists_show_their_issues(client, credited,
     """
     Each issue list of a creator with a character, a group, a feature or
     a story arc, from either side and with an origin universe, shows its
-    issues once and their number. The character or the group must be in
-    a sequence of the chosen story types, by default the core types, with
-    a credit of the creator, by any of its names, and the issue needs an
-    active credit of the creator of a credit type under 6 in a sequence
-    of these types, also another one; a deleted appearance does not
-    count. The feature or the story arc must be in an active sequence of
-    these types with an active credit of the creator of a credit type
-    under 6 in the same sequence.
+    issues once and their number. The subject must be in an active
+    sequence of the chosen story types, by default the core types, with
+    an active credit of the creator, by any of its names, of a credit
+    type under 6 in the same sequence; a deleted appearance does not
+    count.
     """
     content, _, _, expected = _credited_page(client, credited, credited_list)
 
@@ -1908,23 +1913,17 @@ def test_creator_subject_issue_list_without_issues(client, credited,
 def test_creator_subject_issue_lists_read_the_sequences_once(
         client, credited, credited_list):
     """
-    The issue lists of a creator with a character or a group read the
-    sequences in two queries: the issues of the sequences with the
-    subject and a credit of the creator, then, in these issues only,
-    those with an active credit of the creator of a credit type under 6.
-    With a feature or a story arc one query reads the sequences, as the
-    credit of the same sequence already is such a credit. No query of
-    the issues joins the sequences or de-duplicates the rows of the
-    issues, and two more issues add no query.
+    The issue lists of a creator with a character, a group, a feature or
+    a story arc read the sequences in one query. No query of the issues
+    joins the sequences or de-duplicates the rows of the issues, and two
+    more issues add no query.
     """
     content, sqls, _, expected = _credited_page(client, credited,
                                                 credited_list)
 
     assert set(_shown_ids(content)) == expected
     sequences = [sql for sql in sqls if '`gcd_story`' in sql]
-    appearances = credited_list in ['creator_character', 'character_creator',
-                                    'creator_group']
-    assert len(sequences) == (2 if appearances else 1), sequences
+    assert len(sequences) == 1, sequences
     for sql in sqls:
         if 'FROM `gcd_issue`' in sql:
             assert '`gcd_story`' not in sql, sql
@@ -1940,53 +1939,106 @@ def test_creator_subject_issue_lists_read_the_sequences_once(
     assert len(more_sqls) == len(sqls)
 
 
-@pytest.mark.parametrize('credited_list', ['creator_character',
-                                           'creator_group'])
-def test_creator_subject_issue_list_needs_a_credit_of_the_story_types(
-        client, credited, credited_list):
+# the issue lists of a name of a creator with something else: the entry
+# of the catalog in the address besides the name, the issues of the
+# official name and those of the second name
+NAME_SERIES = ['twice', 'editor_beside_pencils', 'deleted_beside_pencils',
+               'credit_beside', 'appearance_deleted', 'universe']
+CREDITED_NAME_LISTS = {
+    'character_creator_name_issues': (['character'], ['twice', 'universe'],
+                                      ['second_name']),
+    'character_origin_universe_creator_name_issues': (
+        ['character', 'universe'], ['universe'], []),
+    'group_creator_name_issues': (['group'], ['twice', 'universe'],
+                                  ['second_name']),
+    'group_origin_universe_creator_name_issues': (
+        ['group', 'universe'], ['universe'], []),
+    'feature_creator_name_issues': (['feature'], ['twice'], ['second_name']),
+    'creator_name_issues': (['series'], NAME_SERIES, ['second_name']),
+    'series_creator_name_issues': (['series'], NAME_SERIES, ['second_name']),
+    'publisher_creator_name_issues': (['publisher'], NAME_SERIES,
+                                      ['second_name']),
+}
+
+
+@pytest.mark.parametrize('url_name', CREDITED_NAME_LISTS)
+def test_creator_name_issue_lists_show_their_issues(client, credited,
+                                                    url_name):
     """
-    The list of a creator with a character or a group leaves out an
-    issue where the subject is in a comic sequence with an editing
-    credit of the creator, and the only pencils credit of the creator is
-    in an ad: the active credit of a credit type under 6 must be in a
-    sequence of the chosen story types.
+    Each issue list of a name of a creator with a character, a group or
+    a feature, also with an origin universe, in a series or for a
+    publisher, shows its issues once. The name needs an active credit of
+    a credit type under 6 in an active sequence of a core type, and the
+    character, the group or the feature must be in the same sequence. The
+    list reads the sequences in one query, and no query of the issues
+    joins the sequences or de-duplicates the rows of the issues.
     """
-    issue = _credited_issue(
-        credited, 'pencils_in_ad', 93,
-        [('comic story', 'cg', ('official', 6, False), ''),
-         ('ad', '', ('official', 2, False), '')])
+    entries, *names = CREDITED_NAME_LISTS[url_name]
+    credited['publisher'] = credited['series'].publisher
+    arguments = {'%s_id' % entry: credited[entry].id for entry in entries}
 
-    content, _, _, expected = _credited_page(client, credited,
-                                             credited_list)
+    for name, labels in zip(['official', 'second'], names):
+        content, sqls = _page(client, reverse(url_name, kwargs={
+            'creator_name_id': credited['names'][name].id, **arguments}))
 
-    assert issue.id not in _shown_ids(content)
-    assert set(_shown_ids(content)) == expected
+        shown = _shown_ids(content)
+        assert set(shown) == {credited['issues'][label].id
+                              for label in labels}
+        assert len(shown) == len(labels)
+        sequences = [sql for sql in sqls if '`gcd_story`' in sql]
+        assert len(sequences) == 1, sequences
+        for sql in sqls:
+            if 'FROM `gcd_issue`' in sql:
+                assert '`gcd_story`' not in sql, sql
+                assert not sql.startswith('SELECT DISTINCT'), sql
 
 
-@pytest.mark.parametrize('credited_list', ['creator_character',
-                                           'creator_group'])
-def test_creator_subject_issue_list_with_a_deleted_credit_beside(
-        client, credited, credited_list):
+# the pages whose tables count the issues of a creator or of a name with
+# something else, with the entries of the catalog in the address
+NUMBER_PAGES = {
+    'creator_characters': ['creator'],
+    'creator_series': ['creator'],
+    'character_creators': ['character'],
+    'character_creator_names': ['character'],
+    'character_origin_universe_creators': ['character', 'universe'],
+    'character_origin_universe_creator_names': ['character', 'universe'],
+    'group_creators': ['group'],
+    'group_creator_names': ['group'],
+    'group_origin_universe_creators': ['group', 'universe'],
+    'group_origin_universe_creator_names': ['group', 'universe'],
+    'feature_creators': ['feature'],
+    'feature_creator_names': ['feature'],
+    'story_arc_creators': ['story_arc'],
+    'series_creators': ['series'],
+    'series_creator_names': ['series'],
+    'publisher_creators': ['publisher'],
+    'publisher_creator_names': ['publisher'],
+}
+
+
+@pytest.mark.parametrize('url_name', NUMBER_PAGES)
+def test_numbers_of_the_creator_tables_open_lists_of_their_number(
+        client, credited, url_name):
     """
-    The list of a creator with a character or a group shows an issue
-    where the subject is in a sequence with only a deleted credit of the
-    creator, and an active pencils credit of the creator is in another
-    comic sequence of the issue. The list did so before the sequences
-    were read in two queries: the sequence with the subject needs a
-    credit of the creator, deleted or not, and the active credit of a
-    credit type under 6 may be in another sequence of the issue.
+    Each number of issues of the tables of creators, creator names,
+    characters and series opens an issue list with this number of
+    issues, though the creator also has editing and deleted credits, and
+    the character and the group deleted appearances. The credits of the
+    deleted sequence are deleted too, as StoryRevision.toggle_deleted
+    does.
     """
-    issue = _credited_issue(
-        credited, 'deleted_beside_active', 94,
-        [('comic story', 'cg', ('official', 2, True), ''),
-         ('comic story', '', ('official', 2, False), '')])
+    StoryCredit.objects.filter(story__deleted=True).update(deleted=True)
+    credited['publisher'] = credited['series'].publisher
 
-    content, _, _, expected = _credited_page(client, credited,
-                                             credited_list)
+    content, _ = _page(client, reverse(url_name, kwargs={
+        '%s_id' % entry: credited[entry].id
+        for entry in NUMBER_PAGES[url_name]}))
 
-    assert issue.id in _shown_ids(content)
-    assert set(_shown_ids(content)) == expected | {issue.id}
-    assert ' of %d issues' % (len(expected) + 1) in content
+    links = NUMBER_LINK.findall(content)
+    assert links
+    for url, number in links:
+        listed, _ = _page(client, url)
+        assert len(_shown_ids(listed)) == int(number), url
 
 
 # the issue lists of a creator, and of one name of a creator, on a
@@ -2097,12 +2149,16 @@ def test_creator_name_feature_list_of_a_strip_needs_a_core_credit(
         client, credited, url_name):
     """
     The issue list of a name of a creator on a feature of type 1 leaves
-    out an issue where the only credit of the name is in an ad of the
-    feature, beside a comic sequence without a credit: the name needs a
-    credit in a sequence of a core type.
+    out an issue where the feature is only in an ad with a credit of the
+    name, beside a comic sequence without a credit or with another credit
+    of the name: the name needs a credit in a sequence of the feature of
+    a core type.
     """
     _credited_issue(credited, 'credit_only_in_ad', 96,
                     [('comic story', '', None, ''),
+                     ('ad', 'f', ('official', 2, False), '')])
+    _credited_issue(credited, 'ad_beside_comic', 97,
+                    [('comic story', '', ('official', 2, False), ''),
                      ('ad', 'f', ('official', 2, False), '')])
 
     content, _ = _creator_name_feature_page(client, credited, url_name,
@@ -2287,3 +2343,155 @@ def test_creator_lists_of_other_feature_types_read_the_sequences_once(
 
     assert more_shown == expected
     assert len(more_sqls) == len(sqls)
+
+
+# the types of an official name whose creator has lists with names of
+# other creators, each with the type of the relation that gives them
+SHARED_NAME_TYPES = [('house', 4), ('joint', 4), ('studio', 2),
+                     ('studio', 3)]
+# the numbers of the tables of creators, characters and series that open
+# an issue list of a creator with something else: the page with the
+# number, the list it opens, both with the entries of the catalog their
+# address names, and the issues. A page of the shared name counts its
+# own issue and the one of the member, the page of anything else only
+# the issue under the shared name itself
+SHARED_NAME_NUMBERS = {
+    'character of the shared name': (
+        'creator_characters', {'creator_id': 'shared'},
+        'creator_character_issues',
+        {'creator_id': 'shared', 'character_id': 'character'},
+        ['own', 'member']),
+    'creator with the shared name': (
+        'creator_creators', {'creator_id': 'shared'},
+        'co_creator_creator_issues',
+        {'creator_id': 'colleague', 'co_creator_id': 'shared'},
+        ['own', 'member']),
+    'series of the shared name': (
+        'creator_series', {'creator_id': 'shared'},
+        'creator_series_issues',
+        {'creator_id': 'shared', 'series_id': 'series'},
+        ['own', 'member']),
+    'shared name with a creator': (
+        'creator_creators', {'creator_id': 'colleague'},
+        'co_creator_creator_issues',
+        {'creator_id': 'shared', 'co_creator_id': 'colleague'},
+        ['own']),
+    'shared name of a character': (
+        'character_creators', {'character_id': 'character'},
+        'character_creator_issues',
+        {'creator_id': 'shared', 'character_id': 'character'}, ['own']),
+    'shared name of a group': (
+        'group_creators', {'group_id': 'group'}, 'group_creator_issues',
+        {'creator_id': 'shared', 'group_id': 'group'}, ['own']),
+    'shared name of a feature': (
+        'feature_creators', {'feature_id': 'feature'},
+        'feature_creator_issues',
+        {'creator_id': 'shared', 'feature_id': 'feature'}, ['own']),
+    'shared name of a story arc': (
+        'story_arc_creators', {'story_arc_id': 'story_arc'},
+        'story_arc_creator_issues',
+        {'creator_id': 'shared', 'story_arc_id': 'story_arc'}, ['own']),
+    'shared name of a series': (
+        'series_creators', {'series_id': 'series'}, 'series_creator_issues',
+        {'creator_id': 'shared', 'series_id': 'series'}, ['own']),
+    'shared name of a publisher': (
+        'publisher_creators', {'publisher_id': 'publisher'},
+        'publisher_creator_issues',
+        {'creator_id': 'shared', 'publisher_id': 'publisher'}, ['own']),
+}
+# the lists of a shared name with the issues of its members that the
+# test of the numbers does not open
+SHARED_NAME_LISTS = {
+    'creator_issues': {'creator_id': 'shared'},
+    'creator_feature_issues': {'creator_id': 'shared',
+                               'feature_id': 'feature'},
+}
+
+
+def _shared_name(credited, name_type, relation_type):
+    """
+    Return the credited catalog with a creator whose official name is of
+    the name type (house, joint or studio), a member whose name a
+    relation of the relation type gives to it, and a colleague; and two
+    issues in place of its issues. Both have a comic sequence with the
+    character, the group, the feature and the story arc and pencils of
+    the colleague: with more pencils under the shared name in own, under
+    the name of the member in member.
+    """
+    script = credited['names']['official'].in_script
+    creators = {key: _listed_creator('Credited %s' % key, script)
+                for key in ['shared', 'member', 'colleague']}
+    names = {key: creator.creator_names.get()
+             for key, creator in creators.items()}
+    names['shared'].type = NameType.objects.get_or_create(
+        id=NAME_TYPES[name_type], defaults={'type': name_type})[0]
+    names['shared'].save()
+    relation = CreatorRelation.objects.create(
+        to_creator=creators['shared'], from_creator=creators['member'],
+        relation_type=RelationType.objects.get_or_create(
+            id=relation_type, defaults={
+                'type': 'type %d' % relation_type,
+                'reverse_type': 'reverse %d' % relation_type})[0])
+    relation.creator_name.add(names['member'])
+    shared = dict(credited, names=names, issues={},
+                  publisher=credited['series'].publisher, **creators)
+    for number, (label, key) in enumerate([('own', 'shared'),
+                                           ('member', 'member')]):
+        issue = _credited_issue(shared, label, number + 201, [
+            ('comic story', 'cgfa', (key, 2, False), '')])
+        StoryCredit.objects.create(
+            creator=names['colleague'], story=issue.story_set.get(),
+            credit_type=credited['credit_types'][2])
+    return shared
+
+
+def _shared_url(shared, url_name, arguments):
+    """Return the address of url_name for these entries of the catalog."""
+    return reverse(url_name, kwargs={
+        argument: shared[key].id for argument, key in arguments.items()})
+
+
+@pytest.mark.parametrize('name_type, relation_type', SHARED_NAME_TYPES)
+@pytest.mark.parametrize('number', SHARED_NAME_NUMBERS)
+def test_number_of_a_shared_name_opens_a_list_of_its_issues(
+        client, credited, number, name_type, relation_type):
+    """
+    The number of issues of a table opens the list of the issues it
+    counts, also for a house name, a joint name or a studio. The pages
+    of such a creator count the issues under its own names and under the
+    names its relations give, and so do the lists they open; the list a
+    character, a group, a feature, a story arc, a series, a publisher or
+    another creator opens for it has only the issues under its own names,
+    as its number.
+    """
+    page, page_arguments, issue_list, arguments, labels = \
+        SHARED_NAME_NUMBERS[number]
+    shared = _shared_name(credited, name_type, relation_type)
+
+    content, _ = _page(client, _shared_url(shared, page, page_arguments))
+    url = _shared_url(shared, issue_list, arguments)
+
+    assert dict(NUMBER_LINK.findall(content))[url] == str(len(labels))
+
+    content, _ = _page(client, url)
+
+    assert set(_shown_ids(content)) == {shared['issues'][label].id
+                                        for label in labels}
+
+
+@pytest.mark.parametrize('name_type, relation_type', SHARED_NAME_TYPES)
+@pytest.mark.parametrize('url_name', SHARED_NAME_LISTS)
+def test_list_of_a_shared_name_has_the_issues_of_its_members(
+        client, credited, url_name, name_type, relation_type):
+    """
+    The issue list of a house name, a joint name or a studio, and its
+    list on a feature, show the issues under its own names and under the
+    names its relations give, as its Feature List counts them.
+    """
+    shared = _shared_name(credited, name_type, relation_type)
+
+    content, _ = _page(client, _shared_url(shared, url_name,
+                                           SHARED_NAME_LISTS[url_name]))
+
+    assert set(_shown_ids(content)) == {issue.id for issue
+                                        in shared['issues'].values()}
