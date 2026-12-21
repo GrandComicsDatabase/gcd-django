@@ -28,6 +28,15 @@ from apps.stddata.models import Country, Language
 NAME = 'Count Label Test'
 WORDS = '(not counting variants or non-comics publications)'
 HEADER = 'Issues ' + WORDS
+# The publisher page has its counts in two balanced columns: the words
+# follow the list in a sentence, so the columns stay as they are.
+SENTENCE = ('The number of issues does not count variants or non-comics '
+            'publications.')
+
+
+def _says(kind):
+    """Return the text that follows the number of issues of a page."""
+    return SENTENCE if kind == 'publisher' else WORDS
 
 
 class _Records:
@@ -135,12 +144,29 @@ def _headers(html):
     'indicia_printer'))
 def test_the_page_says_what_its_number_of_issues_counts(client, records,
                                                         kind):
-    """The words follow the number of issues of the page of a record."""
+    """
+    The words follow the number of issues of the page of a record; on the
+    page of a publisher, the sentence follows the list of its counts.
+    """
     record = getattr(records, kind)
 
     text = _text(_page(client, record.get_absolute_url()))
 
-    assert 'Number of Issues: 1 ' + WORDS in text
+    assert 'Number of Issues: 1 ' + _says(kind) in text
+
+
+def test_the_publisher_line_of_the_number_of_issues_keeps_its_length(
+        client, records):
+    """
+    The line of the number of issues of a publisher has no words after the
+    number: a longer line would move the counts between the two columns.
+    """
+    html = _page(client, records.publisher.get_absolute_url())
+
+    lines = [_text(line) for line in re.findall(r'<li>(.*?)</li>', html,
+                                                re.DOTALL)
+             if 'Number of Issues:' in line]
+    assert lines == ['Number of Issues: 1']
 
 
 @pytest.mark.parametrize(('kind', 'path'), (
@@ -181,7 +207,7 @@ def test_the_preview_says_what_its_number_of_issues_counts(
     text = _text(_page(client, reverse(
         'preview_revision', kwargs={'model_name': kind, 'id': revision.id})))
 
-    assert 'Number of Issues: 1 ' + WORDS in text
+    assert 'Number of Issues: 1 ' + _says(kind) in text
 
 
 # The pages with a table of stored numbers, by a name for the test.
