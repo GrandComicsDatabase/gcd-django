@@ -12,8 +12,9 @@ register = template.Library()
 # plural_suffix. They reach npgettext through variables, so they are named
 # here for the message files. The views of creator memberships, received
 # awards, art influences and non-comic works give the name of their model
-# class, so their nouns read as one word in English. The context keeps them apart from the same
-# words with another sense, as "series" among the statistics.
+# class, so their nouns read as one word in English. The context keeps
+# them apart from the same words with another sense, as "series" among
+# the statistics.
 ITEM_NOUNS = (
     npgettext_lazy('items of a list', 'award', 'awards'),
     npgettext_lazy('items of a list', 'brand emblem', 'brand emblems'),
