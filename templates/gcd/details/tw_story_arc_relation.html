@@ -1,7 +1,10 @@
 {% extends "gcd/tw_object_base.html" %}
+{% load i18n %}
 
 {% block title %}
-GCD :: Story Arc Relation :: {{ story_arc_relation.from_relation }} - {{ story_arc_relation.to_relation }}
+GCD :: {% trans "Story Arc Relation" %} ::
+{{ story_arc_relation.from_relation }} -
+{{ story_arc_relation.to_relation }}
 {% endblock %}
 
 {% block header %}
@@ -17,16 +20,16 @@ GCD :: Story Arc Relation :: {{ story_arc_relation.from_relation }} - {{ story_a
       <div class="flex">
         <div>
           <ul>
-            <li><span class="font-bold">Story Arc:</span>
+            <li><span class="font-bold">{% trans "Story Arc:" %}</span>
               <a href="{{ story_arc_relation.from_story_arc.get_absolute_url }}">{{ story_arc_relation.from_story_arc.object_page_name }}</a>
             </li>
-            <li><span class="font-bold">Relation:</span>
+            <li><span class="font-bold">{% trans "Relation:" %}</span>
               {{ story_arc_relation.relation_type }}</li>
-            <li><span class="font-bold">Story Arc:</span>
+            <li><span class="font-bold">{% trans "Story Arc:" %}</span>
               <a href="{{ story_arc_relation.to_story_arc.get_absolute_url }}">{{ story_arc_relation.to_story_arc.object_page_name }}</a>
             </li>
   {% if story_arc_relation.notes %}
-            <li><span class="font-bold">Notes:</span>
+            <li><span class="font-bold">{% trans "Notes:" %}</span>
             {{ story_arc_relation.notes|urlizetrunc:75|linebreaksbr }}</li>
   {% endif %}
           </ul>

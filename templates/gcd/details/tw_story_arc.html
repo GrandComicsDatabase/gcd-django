@@ -5,7 +5,7 @@
 {% load django_tables2 %}
 
 {% block title %}
-GCD :: Story Arc :: {{ story_arc.name }}
+GCD :: {% trans "Story Arc" %} :: {{ story_arc.name }}
 {% endblock %}
 
 {% block header %}
@@ -31,20 +31,21 @@ GCD :: Story Arc :: {{ story_arc.name }}
           <table class="[&_:is(th,td):where(:nth-child(1),)]:align-top [&_:is(th,td):where(:nth-child(1),)]:text-right [&_:is(th,td):where(:nth-child(1),)]:font-bold">
 {% if story_arc.disambiguation %}
             <tr>
-              <td>Disambiguation:</td>
+              <td>{% trans "Disambiguation:" %}</td>
               <td>{{ story_arc.disambiguation }}</td>
             </tr>
 {% endif %}
 {% if story_arc.year_first_published %}
             <tr>
-              <td class="sm:w-36">First Published in:</td>
+              <td class="sm:w-36">{% trans "First Published in:" %}</td>
               <td>{{ story_arc.display_year_first_published }}</td>
             </tr>
 {% endif %}
           </table>  
 {% url "story_arc_creators" story_arc_id=story_arc.id as creators_url %}
+{% trans "Creator List" as creator_list %}
           <ul class="object-page-link-list">
-            <li><a href="{{ creators_url }}">Creator List</a></li>
+            <li><a href="{{ creators_url }}">{{ creator_list }}</a></li>
           </ul>
         </div>
       </div> 
@@ -52,11 +53,11 @@ GCD :: Story Arc :: {{ story_arc.name }}
   </tr> 
 </table>
 {% if story_arc.description %}
-<h3 class="mt-2">Description:</h3>
+<h3 class="mt-2">{% trans "Description:" %}</h3>
 {{ story_arc.description|render_markdown }}
 {% endif %}
 {% if story_arc.notes %}
-<h3 class="mt-2">Notes:</h3>
+<h3 class="mt-2">{% trans "Notes:" %}</h3>
 {{ story_arc.notes|render_markdown }}
 {% endif %}
 {% endblock %}
@@ -67,7 +68,7 @@ GCD :: Story Arc :: {{ story_arc.name }}
   {% endwith %}
   {% if request.user.is_authenticated %}
   <btn class="btn btn-blue-editing"><a href="{% url 'add_story_arc_relation' story_arc_id=story_arc.id %}">
-    Add Story Arc Relation</a></btn>
+    {% trans "Add Story Arc Relation" %}</a></btn>
   {% endif %}
 {% endblock %}
 
@@ -89,14 +90,15 @@ GCD :: Story Arc :: {{ story_arc.name }}
 {% endif %}
 {% if story_arc.related_sub_arcs %}
 <hr>
-<h2>Sub Arc:</h2>
+<h2>{% trans "Sub Arc:" %}</h2>
 <ol class="object-page-numbered-list list-disc">
   {% for relation in story_arc.related_sub_arcs %}
   <li class="break-inside-avoid-column">
     <a href="{% url 'show_story_arc' story_arc_id=relation.to_story_arc.id %}">{{ relation.to_story_arc.object_page_name }}</a>
-    <a href="{% url 'show_story_arc_relation' story_arc_relation_id=relation.id %}">(story arc relation)</a>
+    {% url 'show_story_arc_relation' relation.id as link %}
+    <a href="{{ link }}">{% trans "(story arc relation)" %}</a>
       {% if relation.notes %}
-      <br><strong>Notes: </strong>{{ relation.notes }}
+      <br><strong>{% trans "Notes:" %} </strong>{{ relation.notes }}
       {% endif %}
   </li>
   {% endfor %}
@@ -104,14 +106,15 @@ GCD :: Story Arc :: {{ story_arc.name }}
 {% endif %}
 {% if story_arc.related_main_arcs %}
 <hr>
-<h2>Main Arc:</h2>
+<h2>{% trans "Main Arc:" %}</h2>
 <ol class="object-page-numbered-list list-disc">
   {% for relation in story_arc.related_main_arcs %}
   <li class="break-inside-avoid-column">
     <a href="{% url 'show_story_arc' story_arc_id=relation.from_story_arc.id %}">{{ relation.from_story_arc.object_page_name }}</a>
-    <a href="{% url 'show_story_arc_relation' story_arc_relation_id=relation.id %}">(story arc relation)</a>
+    {% url 'show_story_arc_relation' relation.id as link %}
+    <a href="{{ link }}">{% trans "(story arc relation)" %}</a>
       {% if relation.notes %}
-      <br><strong>Notes: </strong>{{ relation.notes }}
+      <br><strong>{% trans "Notes:" %} </strong>{{ relation.notes }}
       {% endif %}
   </li>
   {% endfor %}
@@ -119,7 +122,7 @@ GCD :: Story Arc :: {{ story_arc.name }}
 {% endif %}
 {% if story_arc.translations %}
 <hr>
-<h2>Translations:</h2>
+<h2>{% trans "Translations:" %}</h2>
 <ol class="object-page-numbered-list list-disc">
   {% for relation in story_arc.translations %}
     {% with relation_info=relation|pre_process_relation:story_arc %}
@@ -127,7 +130,7 @@ GCD :: Story Arc :: {{ story_arc.name }}
     <a href="{% url 'show_story_arc' story_arc_id=relation_info.0.id %}">{{ relation_info.0.object_page_name }}</a>
     <a href="{% url 'show_story_arc_relation' story_arc_relation_id=relation.id %}">({{ relation_info.1 }})</a>
       {% if relation.notes %}
-      <br><strong>Notes: </strong>{{ relation.notes }}
+      <br><strong>{% trans "Notes:" %} </strong>{{ relation.notes }}
       {% endif %}
   </li>
     {% endwith %}
@@ -136,7 +139,7 @@ GCD :: Story Arc :: {{ story_arc.name }}
 {% endif %}
 {% if arc_stories_reprinted %}
   <hr>
-  <h2>Reprints:</h2>
+  <h2>{% trans "Reprints:" %}</h2>
   <ol class="object-page-numbered-list list-disc columns-1">
   {% for story in arc_stories_reprinted %}
     {% ifchanged story.issue %}
@@ -180,7 +183,10 @@ GCD :: Story Arc :: {{ story_arc.name }}
 <form method="POST" action="{% url 'add_story_arc_to_reading_order' story_arc_id=story_arc.id %}">
     {% csrf_token %}
   <div>
-    <button class="w-full"><input class="m-0 mb-0.5 w-full btn btn-blue-editing" type="submit" name="confirm_selection" value="Add Story Arc To Reading List"></button>
+    <button class="w-full"><input
+      class="m-0 mb-0.5 w-full btn btn-blue-editing" type="submit"
+      name="confirm_selection"
+      value="{% trans 'Add Story Arc To Reading List' %}"></button>
     <select class="ms-1" name="reading_order_id">
     {% for ro_item in request.user.collector.reading_orders.all %}
       <option value="{{ ro_item.id }}" {% if request.session.reading_order_id == ro_item.id %}selected{% endif %}>{{ ro_item.name }}
@@ -192,11 +198,17 @@ GCD :: Story Arc :: {{ story_arc.name }}
   {% url "show_story_arc" story_arc_id=story_arc.id as object_url %}
   {% if MYCOMICS %}
 <div class="bg-gcd mt-1 font-bold px-2 py-1 text-center rounded">
-<a class="text-white visited:text-white" href="https://www.comics.org{{ object_url }}">Story Arc at www.comics.org</a>
+<a class="text-white visited:text-white"
+  href="https://www.comics.org{{ object_url }}">{% blocktrans trimmed %}
+    Story Arc at www.comics.org
+  {% endblocktrans %}</a>
 </div>
   {% else %}
 <div class="bg-my-comics mt-1 font-bold px-2 py-1 text-center rounded">
-<a class="text-white visited:text-white" href="https://my.comics.org{{ object_url }}">Story Arc at my.comics.org</a>
+<a class="text-white visited:text-white"
+  href="https://my.comics.org{{ object_url }}">{% blocktrans trimmed %}
+    Story Arc at my.comics.org
+  {% endblocktrans %}</a>
 </div>
   {% endif %}
 </details>
