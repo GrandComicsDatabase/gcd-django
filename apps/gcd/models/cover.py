@@ -10,7 +10,7 @@ from django.template import engines
 import django_tables2 as tables
 
 from .issue import Issue, IssueTable, IssuePublisherTable, IssueColumn, \
-                   PublisherCodeNumber
+                   PublisherCodeNumber, indexed_value
 
 # TODO: should not be importing oi app into gcd app, dependency should be
 # the other way around.  Probably.
@@ -265,7 +265,14 @@ class CoverToReplaceTable(CoverIssuePublisherEditTable):
 
 
 class CoverIssueStoryTable(IssueTable):
-    cover = CoverColumn(accessor='active_covers',
+    """
+    Issues with their cover, cover sequence and longest comic story. An
+    also known as record shows those of the issue it names, with its dates
+    (#1179: cover, sequences and issue data are shown from the indexed
+    issue), and is sorted by them. Used by the overview of a series and by
+    the issue lists of features, characters and code numbers.
+    """
+    cover = CoverColumn(accessor='indexed_issue__active_covers',
                         verbose_name='Cover', orderable=False)
     issue = IssueColumn(accessor='id', verbose_name='Issue',
                         template_name='gcd/bits/sortable_issue_overview.html',
@@ -273,11 +280,40 @@ class CoverIssueStoryTable(IssueTable):
     longest_story = tables.Column(
       accessor='longest_story_id', verbose_name='Longest Story',
       orderable=False, empty_values=[])
+    publication_date = tables.Column(
+      accessor='indexed_issue__publication_date',
+      verbose_name='Publication Date')
+    on_sale_date = tables.Column(accessor='indexed_issue__on_sale_date',
+                                 verbose_name='On-sale')
 
     class Meta:
         model = Issue
         fields = ('cover', 'issue', 'longest_story', 'publication_date',
                   'on_sale_date')
+
+    @staticmethod
+    def _order_by_dates(query_set, fields, is_descending):
+        """
+        Order by the dates of the indexed issues, those without last, then
+        by series and place.
+        """
+        dates = [indexed_value(field) for field in fields]
+        if is_descending:
+            order = [date.desc(nulls_last=True) for date in dates]
+        else:
+            order = [date.asc(nulls_last=True) for date in dates]
+        return (query_set.order_by(*order, 'series__sort_name',
+                                   '-sort_code' if is_descending
+                                   else 'sort_code'), True)
+
+    def order_publication_date(self, query_set, is_descending):
+        """Order by the key date of the indexed issue."""
+        return self._order_by_dates(query_set, ['key_date'], is_descending)
+
+    def order_on_sale_date(self, query_set, is_descending):
+        """Order by the on-sale date, then the key date."""
+        return self._order_by_dates(query_set, ['on_sale_date', 'key_date'],
+                                    is_descending)
 
     def __init__(self, data, *args, **kwargs):
         """

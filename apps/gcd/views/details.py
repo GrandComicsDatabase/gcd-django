@@ -91,7 +91,8 @@ from apps.gcd.models.issue import IssueTable, BrandGroupIssueTable, \
                                   IssuePublisherTable, PublisherIssueTable, \
                                   SeriesDetailsIssueTable, \
                                   SeriesIndexStatusTable, VCS_Codes, \
-                                  IssueRelationType, place_key_date, \
+                                  IssueRelationType, non_variants, \
+                                  place_key_date, \
                                   IssueCoverTable, \
                                   IssueCoverPublisherTable, \
                                   PublisherIssueCoverTable, \
@@ -2247,8 +2248,10 @@ def series(request, series_id):
     Display the details page for a series.
     """
 
-    series = get_object_or_404(Series.objects.select_related('publisher'),
-                               id=series_id)
+    # an also known as record at an end shows the date of its issue
+    series = get_object_or_404(
+      Series.objects.select_related('publisher', 'first_issue__variant_of',
+                                    'last_issue__variant_of'), id=series_id)
     if series.deleted:
         return HttpResponseRedirect(
           urlresolvers.reverse('change_history',
@@ -2423,7 +2426,8 @@ def series_overview(request, series_id):
 
     series = get_gcd_object(Series, series_id)
 
-    issues = series.active_issues().filter(variant_of=None)\
+    # the also known as records too, each with the data of its issue
+    issues = series.active_issues().filter(non_variants())\
                    .annotate(longest_story_id=Subquery(Story.objects.filter(
                                               issue_id=OuterRef('pk'),
                                               type_id=19, deleted=False)
@@ -2540,8 +2544,7 @@ def series_details(request, series_id, by_date=False):
     if not by_date:
         exclude_columns = []
         # the records of this series, each naming its indexed issue
-        also_known_as_present = series.active_issues().filter(
-          relation_type=IssueRelationType.ALSO_KNOWN_AS).exists()
+        also_known_as_present = series.also_known_as_records().exists()
         # the records in second series that name issues of this series
         named_issues_present = Issue.objects.filter(
           deleted=False, relation_type=IssueRelationType.ALSO_KNOWN_AS,
@@ -3181,7 +3184,7 @@ def _get_scan_table(series, show_cover=True):
     # all a series' covers + all issues with no covers
     covers = Cover.objects.filter(issue__series=series, deleted=False) \
                           .select_related()
-    issues = series.issues_without_covers()
+    issues = series.coverless_issues()
 
     list_covers = list(covers)
     scans = list(issues)
@@ -6609,7 +6612,8 @@ def show_issue(request, issue, preview=False):
 
 def show_issue_modal(request, issue_id):
     """
-    Show short info and cover of an issue in a modal.
+    Show short info and cover of an issue in a modal. An also known as
+    record shows the issue it names, as its page does (#1179).
     """
     issue = get_object_or_404(
               Issue.objects.select_related('series__publisher'),
@@ -6618,6 +6622,7 @@ def show_issue_modal(request, issue_id):
     if issue.deleted:
         return HttpResponse("")
 
+    issue = issue.indexed_issue
     alt_text = 'Cover Thumbnail for %s' % issue.full_name()
     image_tag = get_image_tags_per_issue(issue=issue,
                                          zoom_level=ZOOM_MEDIUM,

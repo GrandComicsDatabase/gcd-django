@@ -1,6 +1,10 @@
 {% load credits %}
 {% load display %}
 
+{% comment %}
+  An "also known as" record holds no data of its own: its cells stay empty,
+  without the question mark of data that is missing.
+{% endcomment %}
 <tr class="{% if row_counter|divisibleby:'2' %}bg-blue-50{% endif %}">
   <td> {{ issue.key_date }} </td>
   <td> {{ issue.publication_date|default:"" }} </td>
@@ -16,7 +20,7 @@
   {% endif %}
   <td> <a href="{{ issue.get_absolute_url }}">{{ issue.number }}{% if issue.variant_name %} [{{ issue.variant_name }}]{% endif %}</a> </td>
   {% if title_present %}
-    {% if issue.no_title %}
+    {% if issue.no_title or issue.is_also_known_as %}
   <td>&nbsp;</td>
     {% else %}
       {% if issue.title %}
@@ -26,9 +30,13 @@
       {% endif %}
     {% endif %}
   {% endif %}
-  <td> {{ issue|show_indicia_pub }} </td>
+  <td>
+    {% if not issue.is_also_known_as %}
+      {{ issue|show_indicia_pub }}
+    {% endif %}
+  </td>
   {% if brand_present %}
-    {% if issue.no_brand %}
+    {% if issue.no_brand or issue.is_also_known_as %}
   <td>&nbsp;</td>
     {% else %}
   <td> {{ issue.show_brand_emblems|default:"?" }} </td>
@@ -37,28 +45,28 @@
   <td> {{ issue|show_page_count }} </td>
   <td> {{ issue.price|default:"" }} </td>
   {% if frequency_present %}
-    {% if issue.no_indicia_frequency %}
+    {% if issue.no_indicia_frequency or issue.is_also_known_as %}
   <td>&nbsp;</td>
     {% else %}
   <td> {{ issue.indicia_frequency|default:"?" }} </td>
     {% endif %}
   {% endif %}
   {% if isbn_present %}
-    {% if issue.no_isbn %}
+    {% if issue.no_isbn or issue.is_also_known_as %}
   <td>&nbsp;</td>
     {% else %}
   <td> {{ issue.isbn|show_isbn|default:"?" }} </td>
     {% endif %}
   {% endif %}
   {% if barcode_present %}
-    {% if issue.no_barcode %}
+    {% if issue.no_barcode or issue.is_also_known_as %}
   <td>&nbsp;</td>
     {% else %}
   <td> {{ issue.barcode|default:"?" }} </td>
     {% endif %}
   {% endif %}
   {% if rating_present %}
-    {% if issue.no_rating %}
+    {% if issue.no_rating or issue.is_also_known_as %}
   <td>&nbsp;</td>
     {% else %}
   <td> {{ issue.rating|default:"?" }} </td>

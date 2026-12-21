@@ -2028,7 +2028,9 @@ def search_brands(data, op):
                                        end_name='%syear_ended' % prefix))
     if data['brand_emblem']:
         if data['brand_emblem'] == IS_EMPTY and target == 'issue':
-            return Q(**{'%sisnull' % prefix: True}) & Q(**{'no_brand': False})
+            # an also known as record has no brand of its own to miss
+            return Q(**{'%sisnull' % prefix: True}) & \
+              Q(no_brand=False, relation_type=IssueRelationType.VARIANT)
         if data['brand_emblem'] == IS_NONE and target == 'issue':
             return Q(**{'no_brand': True})
         q_objs.append(
@@ -2061,7 +2063,9 @@ def search_indicia_publishers(data, op):
                                        end_name='%syear_ended' % prefix))
     if data['indicia_publisher']:
         if data['indicia_publisher'] == IS_EMPTY and target == 'issue':
-            return Q(**{'%sisnull' % prefix: True})
+            # nor does an also known as record miss an indicia publisher
+            return Q(**{'%sisnull' % prefix: True}) & \
+              Q(relation_type=IssueRelationType.VARIANT)
         q_objs.append(
           Q(**{'%sname__%s' % (prefix, op): data['indicia_publisher']}))
     if data['ind_pub_notes']:
@@ -2235,11 +2239,14 @@ def search_issues(data, op, stories_q=None):
           Q(**{'%spublication_date__%s' % (prefix, op): data['issue_date']}))
     if data['cover_needed']:
         # an issue needs a cover if it has no active cover, or an active
-        # cover marked for replacement; deleted covers do not count
+        # cover marked for replacement; deleted covers do not count. An
+        # also known as record needs none, as in Series.issues_without_covers
         active_covers = Cover.objects.filter(
           issue_id=OuterRef('%sid' % prefix), deleted=False)
-        q_objs.append(~Exists(active_covers) |
-                      Exists(active_covers.filter(marked=True)))
+        q_objs.append(Q(**{'%srelation_type' % prefix:
+                           IssueRelationType.VARIANT}) &
+                      (~Exists(active_covers) |
+                       Exists(active_covers.filter(marked=True))))
     if data['is_indexed'] is not None:
         if data['is_indexed'] is True:
             q_objs.append(Q(**{'%sis_indexed' % prefix: INDEXED['full']}) &
@@ -2260,9 +2267,12 @@ def search_issues(data, op, stories_q=None):
             q_objs.append(
               Q(**{'%simage_resources__type__name' % prefix: 'IndiciaScan'}))
         if 'needs_indicia' in data['image_resources']:
+            # the scan of the indicia belongs to the indexed issue too
             q_objs.append(
-              (~Q(**{'%simage_resources__type__name' % prefix: 'IndiciaScan'}))
-              | Q(**{'%simage_resources__marked' % prefix: True}))
+              Q(**{'%srelation_type' % prefix: IssueRelationType.VARIANT}) &
+              ((~Q(**{'%simage_resources__type__name' % prefix:
+                      'IndiciaScan'}))
+               | Q(**{'%simage_resources__marked' % prefix: True})))
     if data['indexer']:
         q_objs.append(
           Q(**{'%srevisions__changeset__indexer__indexer__in' % prefix:

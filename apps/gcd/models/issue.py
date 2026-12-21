@@ -6,7 +6,7 @@ from decimal import Decimal
 from django.contrib.contenttypes.models import ContentType
 from django.contrib.contenttypes.fields import GenericRelation
 from django.db import models
-from django.db.models import Case, Sum, Value, When
+from django.db.models import Case, Q, Sum, Value, When
 from django.db.models.functions import Coalesce, NullIf
 from django.utils.safestring import mark_safe
 from django.utils.html import conditional_escape as esc
@@ -73,13 +73,38 @@ def place_key_date():
     Return the key date that places an issue in its series, as a query
     expression: its own, or for an also known as record, which holds
     none, the key date of the issue it names (#1179: the record sits at
-    its place). An empty key date is NULL. Used by Details by Issue and
-    its monthly timeline; one join, no extra query.
+    its place). An empty key date is NULL. Used by Details by Issue, its
+    monthly timeline and the publication dates of a series; one join, no
+    extra query.
+    """
+    return indexed_value('key_date')
+
+
+def indexed_value(field, prefix=''):
+    """
+    Return a text field of an issue as a query expression: its own value,
+    or for an also known as record, which holds none, the value of the
+    issue it names. An empty value is NULL. The prefix leads to the issue
+    from the model of the query, as in first_issue__ from a series.
     """
     return Coalesce(
-        NullIf('key_date', Value('')),
-        Case(When(relation_type=IssueRelationType.ALSO_KNOWN_AS,
-                  then=NullIf('variant_of__key_date', Value('')))))
+        NullIf(prefix + field, Value('')),
+        Case(When(**{
+            prefix + 'relation_type': IssueRelationType.ALSO_KNOWN_AS},
+            then=NullIf(prefix + 'variant_of__' + field, Value('')))))
+
+
+def non_variants():
+    """
+    Return the condition for the issues that are not variants: those
+    without a base issue and the also known as records, which have the
+    issue they name in variant_of (#1179: these records are not variant
+    issues). Used where the issues of a series are listed without their
+    variants: the overview and its API, the dates of a series, the check
+    for duplicate numbers and the import of my.comics.org.
+    """
+    return Q(variant_of=None) | Q(
+        relation_type=IssueRelationType.ALSO_KNOWN_AS)
 
 
 def issue_descriptor(issue):
@@ -316,6 +341,17 @@ class Issue(GcdData):
     def is_also_known_as(self):
         """Whether this issue is the also known as record of another."""
         return self.relation_type == IssueRelationType.ALSO_KNOWN_AS
+
+    @property
+    def indexed_issue(self):
+        """
+        The issue that holds the data: this one, or for an also known as
+        record the issue it names (#1179: cover, sequences and issue data
+        are shown from the indexed issue). Used where an issue is chosen,
+        as for a cover, a reprint link, an award or a collection, and
+        where the data of the issues of a series is shown.
+        """
+        return self.variant_of if self.is_also_known_as else self
 
     def active_awards(self):
         return self.awards.exclude(deleted=True)

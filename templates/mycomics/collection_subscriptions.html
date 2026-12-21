@@ -95,7 +95,7 @@
             </div>
             <div class="thumbnail">
               <a href="{{ subscription.series.get_absolute_url }}">
-              {{ subscription.series.first_issue|show_cover_tag }}
+              {{ subscription.series.first_issue.indexed_issue|show_cover_tag }}
               <div class="caption">{{ subscription.series.full_name_with_link }}<br>Issue added {{ subscription.last_pulled|date:"Y-m-d" }}</div>
               <div class="clearfix"></div>
             </div>

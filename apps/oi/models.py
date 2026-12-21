@@ -53,7 +53,7 @@ from apps.gcd.models import (
 
 from apps.gcd.models.gcddata import GcdData, GcdLink
 
-from apps.gcd.models.issue import issue_descriptor
+from apps.gcd.models.issue import issue_descriptor, non_variants
 from apps.gcd.models.reprint import validate_reprint_issue_ids
 from apps.gcd.models.story import show_feature, show_feature_as_text, \
                                   show_characters, show_title, \
@@ -4977,7 +4977,8 @@ class IssueRevision(Revision):
         """
         For new issues in the queue, their possible duplicates: the base
         issues of the series with a number that the changeset adds, [nn]
-        left out, and such new base issues in the queue.
+        left out, and such new base issues in the queue. An also known as
+        record counts too: it has a number and a place in the series.
         """
         if not self.added or self.changeset.state not in states.ACTIVE:
             return '', []
@@ -4986,10 +4987,10 @@ class IssueRevision(Revision):
         return 'Issues of this series with the same number', [
           (issue.get_absolute_url(), str(issue), None, '')
           for issue in self.series.active_issues().filter(
-            variant_of=None, number__in=numbers).select_related('series')
+            non_variants(), number__in=numbers).select_related('series')
         ] + [issue.queued_compare_row()
              for issue in self.series.issue_revisions.filter(
-               previous_revision=None, variant_of=None,
+               non_variants(), previous_revision=None,
                number__in=numbers, changeset__state__in=states.ACTIVE)
              .exclude(changeset=self.changeset_id)
              .select_related('changeset', 'series')]

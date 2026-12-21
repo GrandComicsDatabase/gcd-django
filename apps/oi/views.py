@@ -712,7 +712,13 @@ def confirm_two_edits(request, data, object_type, issue_two_id):
         return render_error(request, 'Issue %s is reserved.' % issue_one,
                             redirect=False)
 
-    issue_two = get_object_or_404(Issue, id=issue_two_id, deleted=False)
+    # an also known as record stands for the issue it names (#1179)
+    issue_two = get_object_or_404(Issue, id=issue_two_id,
+                                  deleted=False).indexed_issue
+    if issue_two == issue_one:
+        return render_error(request,
+                            'Choose an issue other than %s.' % issue_one,
+                            redirect=False)
     if is_locked(issue_two):
         return render_error(request, 'Issue %s is reserved.' % issue_two,
                             redirect=False)
@@ -730,9 +736,11 @@ def reserve_two_issues(request, issue_one_id, issue_two_id):
         return HttpResponseRedirect(urlresolvers.reverse(
           'show_issue', kwargs={'issue_id': issue_one_id}))
     issue_one = get_object_or_404(Issue, id=issue_one_id, deleted=False)
+    issue_two = get_object_or_404(Issue, id=issue_two_id,
+                                  deleted=False).indexed_issue
 
     kwargs = {'issue_one': issue_one}
-    return reserve(request, issue_two_id, 'issue',
+    return reserve(request, issue_two.id, 'issue',
                    callback=reserve_other_issue,
                    callback_args=kwargs)
 
@@ -1979,7 +1987,8 @@ def edit_issues_in_bulk(request):
     This view allows an indexer to apply the same change to multiple issues
     at once. The process is as follows:
     1.  The view is initiated from an advanced search result for issues.
-    2.  It fetches all issues matching the search criteria.
+    2.  It fetches all issues matching the search criteria, without the
+        also known as records, whose data is that of the issue they name.
     3.  It checks which of these issues are not currently reserved (locked) by
         other users. If all are reserved, an error is shown.
     4.  It analyzes the fields of the unreserved issues. A field is only
@@ -2031,7 +2040,9 @@ def edit_issues_in_bulk(request):
           'This should not happen. Please try again. If this error message '
           'persists, please contact an Editor.')
 
-    ids = list(items.values_list('id', flat=True))
+    # an also known as record holds none of the fields to change (#1179)
+    ids = list(items.exclude(relation_type=IssueRelationType.ALSO_KNOWN_AS)
+                    .values_list('id', flat=True))
     items = Issue.objects.filter(id__in=ids)
     nr_items = items.count()
     items_reserved = RevisionLock.objects.filter(
@@ -5657,7 +5668,9 @@ def confirm_reprint(request, data, object_type, selected_id):
         selected_issue = None
     else:
         selected_story = None
-        selected_issue = get_object_or_404(Issue, id=selected_id)
+        # an also known as record stands for the issue it names (#1179)
+        selected_issue = get_object_or_404(Issue,
+                                           id=selected_id).indexed_issue
 
     # A selector opened before deployment may lack this optional UX metadata;
     # save-time model validation remains the authoritative fallback.
@@ -5749,7 +5762,8 @@ def save_reprint(request, reprint_revision_id, changeset_id,
         if story_two_id:
             origin = Story.objects.get(id=story_two_id)
         else:
-            origin_issue = Issue.objects.get(id=issue_two_id)
+            origin_issue = Issue.objects.get(
+              id=issue_two_id).indexed_issue
     else:
         if story_one_id:
             origin = Story.objects.get(id=story_one_id)
@@ -5762,7 +5776,8 @@ def save_reprint(request, reprint_revision_id, changeset_id,
         if story_two_id:
             target = Story.objects.get(id=story_two_id)
         else:
-            target_issue = Issue.objects.get(id=issue_two_id)
+            target_issue = Issue.objects.get(
+              id=issue_two_id).indexed_issue
 
     notes = request.POST['reprint_link_notes']
     is_new_revision = revision is None
@@ -7856,7 +7871,8 @@ def add_received_award(request, award_id, model_name, id):
     if model_name == 'story':
         selected_object = get_object_or_404(Story, id=id)
     elif model_name == 'issue':
-        selected_object = get_object_or_404(Issue, id=id)
+        # an also known as record stands for the issue it names (#1179)
+        selected_object = get_object_or_404(Issue, id=id).indexed_issue
     elif model_name == 'series':
         selected_object = get_object_or_404(Series, id=id)
     else:
