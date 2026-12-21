@@ -28,7 +28,7 @@ from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
 from apps.gcd.models import Issue, Publisher, Series, Story, StoryType
-from apps.gcd.views import search_preview
+from apps.gcd.views import search, search_preview
 from apps.indexer.models import Indexer
 from apps.mycomics.models import Collector, ConditionGradeScale
 from apps.stddata.models import Country, Language
@@ -442,3 +442,78 @@ def test_the_page_of_many_matches_is_read_by_their_ids(client,
         cursor.execute('SHOW WARNINGS')
         codes = [row[1] for row in cursor.fetchall()]
     assert RANGE_MEMORY_EXCEEDED not in codes
+
+
+# The optimizer hint of the page-ids read on MySQL, in lower case: it
+# gives the range optimizer search.ID_LIST_RANGE_MEMORY for that one
+# statement.
+PAGE_HINT = 'select /*+ set_var(range_optimizer_max_mem_size=%d) */ ' % (
+    64 * 1024 * 1024)
+
+
+@pytest.mark.django_db
+def test_only_the_page_ids_read_carries_the_optimizer_hint(client,
+                                                           stories):
+    """
+    On MySQL the page-ids read of a story page starts with PAGE_HINT,
+    and no other statement of the page holds an optimizer hint: the
+    hint is for the long list of ids of that read only. MariaDB has no
+    such variable, so on MariaDB no statement holds a hint.
+    """
+    with CaptureQueriesContext(connection) as captured:
+        response = client.get(PROCESS, QUERY)
+
+    assert response.status_code == 200
+    reads = _page_ids_reads(captured)
+    assert len(reads) == 1
+    expected = [] if connection.mysql_is_mariadb else [reads[0]]
+    hinted = [stat['sql'] for stat in captured if '/*+' in stat['sql']]
+    assert hinted == expected
+    if not connection.mysql_is_mariadb:
+        assert reads[0].lower().replace('`', '').startswith(PAGE_HINT)
+
+
+class _Connection:
+    """The one value of a database connection that the hint reads."""
+
+    def __init__(self, mysql_is_mariadb):
+        """Keep mysql_is_mariadb, as a MySQL connection of Django has it."""
+        self.mysql_is_mariadb = mysql_is_mariadb
+
+
+def _sent_sql(mysql_is_mariadb):
+    """
+    Return the SQL that search._range_memory_for_id_lists sends for a
+    page-ids read on a connection of MySQL or MariaDB. The execute it
+    calls is a stand-in that keeps the SQL it gets; it is the
+    collaborator of the wrapper, not the wrapper.
+    """
+    sent = []
+
+    def execute(sql, params, many, context):
+        sent.append(sql)
+
+    sql = 'SELECT DISTINCT `gcd_story`.`id` FROM `gcd_story` LIMIT 101'
+    search._range_memory_for_id_lists(
+        execute, sql, (), False,
+        {'connection': _Connection(mysql_is_mariadb)})
+    assert len(sent) == 1
+    return sql, sent[0]
+
+
+def test_the_page_ids_read_on_mariadb_holds_no_hint():
+    """
+    On MariaDB the page-ids read goes out as the query made it: MariaDB
+    has no range_optimizer_max_mem_size and no such memory limit.
+    """
+    sql, sent = _sent_sql(mysql_is_mariadb=True)
+    assert sent == sql
+
+
+def test_the_page_ids_read_on_mysql_starts_with_the_hint():
+    """
+    On MySQL the page-ids read starts with PAGE_HINT and goes on with
+    the query that was made.
+    """
+    sql, sent = _sent_sql(mysql_is_mariadb=False)
+    assert sent.lower() == PAGE_HINT + sql[len('SELECT '):].lower()

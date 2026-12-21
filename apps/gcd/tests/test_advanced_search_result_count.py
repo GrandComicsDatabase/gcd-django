@@ -19,6 +19,22 @@ from apps.stddata.models import Country, Language
 PROCESS = '/search/advanced/process/'
 SERIES = 'Exact Count Fixture'
 
+# The start of the page select of an Advanced Query on MySQL: an
+# optimizer hint that gives the range optimizer the memory for the list
+# of the matching ids (search._range_memory_for_id_lists).
+PAGE_HINT = 'select /*+ set_var(range_optimizer_max_mem_size='
+
+
+def page_select_start():
+    """
+    Return how the page select of an Advanced Query starts on the test
+    database, in lower case: with PAGE_HINT on MySQL, with no hint on
+    MariaDB, which has no such variable.
+    """
+    if connection.mysql_is_mariadb:
+        return 'select distinct '
+    return PAGE_HINT
+
 
 def request_for(target='issue', **values):
     request = RequestFactory().get(
@@ -86,14 +102,19 @@ def test_advanced_issue_count_and_page_queries(client, count_series):
         hydrations = []
         for stat in captured:
             sql = stat['sql'].lower().replace('`', '').replace('"', '')
-            # The page select starts with an optimizer hint on MySQL
-            # (search._range_memory_for_id_lists); it selects no column.
-            sql = re.sub(r'/\*\+.*?\*/\s*', '', sql)
             if re.match(r'\s*select count\(\*\) from \(select distinct gcd_issue\.id\b',
                         sql):
                 counts.append(sql)
-            if sql.startswith('select distinct gcd_issue.id') and 'limit 101' in sql:
-                page_selects.append(sql.split(' from ', 1)[0])
+            # On MySQL the page select, and only it, starts with an
+            # optimizer hint (search._range_memory_for_id_lists); the
+            # hint selects no column.
+            page_sql = re.sub(r'^select /\*\+.*?\*/\s*', 'select ', sql)
+            if (page_sql.startswith('select distinct gcd_issue.id')
+                    and 'limit 101' in sql):
+                assert sql.startswith(page_select_start())
+                page_selects.append(page_sql.split(' from ', 1)[0])
+            else:
+                assert '/*+' not in sql, sql
             if sql.startswith('select gcd_issue.id') and 'gcd_issue.id in (' in sql:
                 hydrations.append(sql)
         assert len(counts) == 1
