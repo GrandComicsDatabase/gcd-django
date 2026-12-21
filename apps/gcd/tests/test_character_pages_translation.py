@@ -199,7 +199,7 @@ def _cover(story, character, group, universe):
     """
     sequence = Story.objects.create(
       issue=story.issue, sequence_number=0, title='Some Cover',
-      type=StoryType.objects.get(id=6))
+      type=StoryType.objects.get(name='cover'))
     StoryCharacter.objects.create(character=character.official_name(),
                                   story=sequence, universe=universe)
     StoryGroup.objects.create(group_name=group.official_name(),
