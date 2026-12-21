@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Tests of the lists of the credits to check of a creator."""
+"""Tests of the lists of the credits to clarify of a creator."""
 
 import re
 
@@ -21,13 +21,13 @@ from apps.oi.models import (CTYPES, Changeset, CreatorNameDetailRevision,
                             CreatorRevision)
 from apps.stddata.models import Country, Date, Language, Script
 
-LINK = re.compile(r"""href=['"]([^'"]+)['"]>Sequence Credits to Check<""")
-ISSUE_LINK = re.compile(r"""href=['"]([^'"]+)['"]>Issue Credits to Check<""")
+LINK = re.compile(r"""href=['"]([^'"]+)['"]>Sequences to be Clarified<""")
+ISSUE_LINK = re.compile(r"""href=['"]([^'"]+)['"]>Issues to be Clarified<""")
 NOTE = 'Non-official name selected without credited-flag'
 # the line that the lists of credits of the site show under their heading
 DISCLAIMER = ('Text credits are currently being migrated to links. '
               'Therefore not all credits in our database are shown here.')
-LISTS = ['creator_sequences_to_check', 'creator_edited_issues_to_check']
+LISTS = ['creator_sequences_to_clarify', 'creator_edited_issues_to_clarify']
 
 
 @pytest.fixture
@@ -333,12 +333,12 @@ def _queries(client, address, rows, with_features):
     return len(context.captured_queries)
 
 
-@pytest.mark.parametrize('name', ['creator_sequences_to_check',
-                                  'creator_edited_issues_to_check'])
+@pytest.mark.parametrize('name', ['creator_sequences_to_clarify',
+                                  'creator_edited_issues_to_clarify'])
 def test_queries_do_not_grow_with_the_rows(world, client, name):
     """A list with 6 rows runs the queries of the list with 1 row."""
     address = reverse(name, args=[world['creator'].id])
-    with_features = name == 'creator_sequences_to_check'
+    with_features = name == 'creator_sequences_to_clarify'
     _full_row(world, 1)
     # the first page also fills the caches of the site
     _queries(client, address, 1, with_features)
@@ -349,8 +349,8 @@ def test_queries_do_not_grow_with_the_rows(world, client, name):
     assert _queries(client, address, 6, with_features) == one_row
 
 
-@pytest.mark.parametrize('name', ['creator_sequences_to_check',
-                                  'creator_edited_issues_to_check'])
+@pytest.mark.parametrize('name', ['creator_sequences_to_clarify',
+                                  'creator_edited_issues_to_clarify'])
 def test_the_filters_of_a_list(world, client, name):
     """The form of a list offers its publishers and filters its rows."""
     address = reverse(name, args=[world['creator'].id])
@@ -367,8 +367,8 @@ def test_the_filters_of_a_list(world, client, name):
     assert 'Row Series 2</a>' not in page
 
 
-@pytest.mark.parametrize('name', ['creator_sequences_to_check',
-                                  'creator_edited_issues_to_check'])
+@pytest.mark.parametrize('name', ['creator_sequences_to_clarify',
+                                  'creator_edited_issues_to_clarify'])
 def test_queries_of_the_download_do_not_grow(world, client, name):
     """The download of a list has all its rows and the same queries."""
     client.force_login(User.objects.create_user('download-user'))
@@ -444,9 +444,9 @@ def equal_rows(world):
     StoryCredit.objects.bulk_create(
         StoryCredit(creator=credit.creator, story=story,
                     credit_type=credit.credit_type) for story in stories)
-    return {'creator_sequences_to_check':
+    return {'creator_sequences_to_clarify':
             {credit.story_id} | {story.id for story in stories},
-            'creator_edited_issues_to_check':
+            'creator_edited_issues_to_clarify':
             {issue_credit.issue_id} | {issue.id for issue in issues}}
 
 
@@ -607,3 +607,25 @@ def test_a_signed_credit_stays_in_the_list(world, client):
     shown = {credit.story for credit in credits
              if NOTE in credit.creator.display_credit(credit, compare=True)}
     assert shown == expected
+
+
+@pytest.mark.parametrize('name, item', [
+    ('creator_sequences_to_clarify', 'sequence'),
+    ('creator_edited_issues_to_clarify', 'issue')])
+def test_heading_and_title_of_a_list(world, client, name, item):
+    """
+    The heading and the browser title of each list name its credits as
+    the note does, a non-official name without the credited flag, and
+    say that they are to be clarified, as issue #574 asks.
+    """
+    _issue_credit(world, _credit(world, 'S. Writer').creator)
+    heading = 'with non-official name credits to clarify for creator ' \
+              'Some Writer'
+
+    page = client.get(reverse(name, args=[world['creator'].id]))
+
+    page = page.content.decode()
+    title = re.search(r'<title>(.*?)</title>', page, re.S).group(1)
+    assert ' '.join(title.split()) == 'GCD :: ' + heading
+    text = ' '.join(re.sub(r'<[^>]*>', ' ', page).split())
+    assert '1 to 1 of 1 %s %s' % (item, heading) in text
