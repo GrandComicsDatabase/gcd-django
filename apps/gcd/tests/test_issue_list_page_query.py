@@ -2041,6 +2041,62 @@ def test_creator_name_issue_lists_show_their_issues(client, credited,
                 assert 'DISTINCT' not in sql, sql
 
 
+@pytest.mark.parametrize('story_type', [
+    'cover', 'cover reprint (on interior page)'])
+@pytest.mark.parametrize('url_name', CREDITED_NAME_LISTS)
+def test_creator_name_issue_lists_show_an_issue_with_only_a_cover(
+        client, credited, url_name, story_type):
+    """
+    Each issue list of a name of a creator also shows an issue where the
+    credit of the name is only on a cover or a cover reprint, as covers
+    are core types like the comic story.
+    """
+    entries, _, _ = CREDITED_NAME_LISTS[url_name]
+    credited['publisher'] = credited['series'].publisher
+    subjects = 'cgu' if 'universe' in entries else 'cgfa'
+    issue = _credited_issue(credited, story_type, 98, [
+        (story_type, subjects, ('official', 2, False), '')])
+
+    content, _ = _page(client, reverse(url_name, kwargs={
+        'creator_name_id': credited['names']['official'].id,
+        **{'%s_id' % entry: credited[entry].id for entry in entries}}))
+
+    assert issue.id in _shown_ids(content)
+
+
+@pytest.mark.parametrize('url_name', [
+    'creator_name_issues', 'series_creator_name_issues',
+    'publisher_creator_name_issues'])
+def test_creator_name_issue_lists_leave_out_other_series_and_publishers(
+        client, credited, url_name):
+    """
+    The issue list of a name of a creator in a series or for a publisher
+    leaves out an issue with a credit of the name in another series, of
+    another publisher.
+    """
+    [entry], labels, _ = CREDITED_NAME_LISTS[url_name]
+    credited['publisher'] = credited['series'].publisher
+    issue = _credited_issue(credited, 'elsewhere', 99, [
+        ('comic story', 'cgfa', ('official', 2, False), '')])
+    publisher = Publisher.objects.create(
+        name='Publisher Elsewhere', year_began=1950,
+        country=credited['series'].country)
+    issue.series = Series.objects.create(
+        name='Series Elsewhere', sort_name='Series Elsewhere',
+        year_began=1950, country=credited['series'].country,
+        language=credited['series'].language, publisher=publisher,
+        is_comics_publication=True, has_gallery=False,
+        publication_dates='1950')
+    issue.save()
+
+    content, _ = _page(client, reverse(url_name, kwargs={
+        'creator_name_id': credited['names']['official'].id,
+        '%s_id' % entry: credited[entry].id}))
+
+    assert set(_shown_ids(content)) == {credited['issues'][label].id
+                                        for label in labels}
+
+
 @pytest.mark.parametrize('url_name', NUMBER_PAGES)
 def test_numbers_of_the_creator_tables_open_lists_of_their_number(
         client, credited, url_name):
