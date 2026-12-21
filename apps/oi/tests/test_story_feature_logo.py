@@ -13,6 +13,7 @@ from django.urls import reverse
 
 from apps.gcd.models import (
     Feature, FeatureLogo, FeatureNameDetail, FeatureType, Series, StoryType)
+from apps.oi.models import CTYPES
 from apps.stddata.models import Language
 
 pytestmark = pytest.mark.django_db
@@ -25,6 +26,9 @@ def issue_revision(client, any_edit_story_rev):
     An exception in a view answers with status 500, as on the site.
     """
     changeset = any_edit_story_rev.changeset
+    # the pages of a change name what it edits
+    changeset.change_type = CTYPES['issue']
+    changeset.save()
     changeset.indexer.user_permissions.add(Permission.objects.get(
       content_type__app_label='indexer', codename='can_reserve'))
     client.force_login(changeset.indexer)
@@ -200,5 +204,6 @@ def test_edit_form_of_a_moved_issue_lists_the_new_language(
     edit = client.get(reverse('edit_revision', kwargs={
       'model_name': 'story', 'id': story.id}))
 
+    assert [page.status_code for page in (add, edit)] == [200, 200]
     assert [page.context['form'].fields['language_code'].initial
             for page in (add, edit)] == ['de', 'de']

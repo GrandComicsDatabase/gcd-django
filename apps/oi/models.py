@@ -6848,18 +6848,14 @@ class StoryRevision(Revision):
             _removed_related_objects(removed_groups, 'story_group')
 
     def post_form_save(self):
-        if self.feature_logo.count():
-            # stories for variants in variant-add next to issue have issue
-            if self.issue:
-                language = self.issue.series.language
-            else:
-                language = self.my_issue_revision.\
-                                other_issue_revision.series.language
-            for feature_logo in self.feature_logo.all():
-                if feature_logo.feature_name.get(
-                   feature__language=language) not in self.feature_name.all():
-                    self.feature_name.add(feature_logo.feature_name.
-                                          get(feature__language=language))
+        feature_logos = self.feature_logo.prefetch_related(
+          'feature_name__feature__language')
+        if feature_logos:
+            # the series of the issue in this change, as in the form
+            code = self.my_issue_revision.series.language.code
+            self.feature_name.add(*[
+              name for feature_logo in feature_logos
+              for name in feature_logo.names_for_series(code)])
         if self.story_character_revisions.count():
             for story_character in self.story_character_revisions.all():
                 # no processing for deleted appearances

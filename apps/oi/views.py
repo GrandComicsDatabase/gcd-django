@@ -3961,19 +3961,6 @@ def add_story(request, issue_revision_id, changeset_id):
         form.save_m2m()
         revision.post_form_save()
 
-        if revision.feature_logo.count():
-            # stories for variants in variant-add next to issue have issue
-            if revision.issue:
-                language = revision.issue.series.language
-            else:
-                language = revision.my_issue_revision. \
-                    other_issue_revision.series.language
-            for feature_logo in revision.feature_logo.all():
-                if feature_logo.feature.get(language=language) not in \
-                  revision.feature_object.all():
-                    revision.feature_object.add(feature_logo.feature.
-                                                get(language=language))
-
         if revision.source_class == Story \
            and revision.type.id == STORY_TYPES['about comics']:
             biblio_revision = BiblioEntryRevision(
