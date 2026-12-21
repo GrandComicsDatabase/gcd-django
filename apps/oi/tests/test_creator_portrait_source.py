@@ -5,6 +5,7 @@ shown under the picture on the creator page.
 """
 import io
 import re
+from html import unescape
 
 import pytest
 
@@ -155,18 +156,23 @@ def _creator_page(client, creator):
     return response.content.decode()
 
 
+def _text(html):
+    """The text that a reader sees of a part of a page."""
+    return ' '.join(unescape(strip_tags(html)).split())
+
+
 def _under(page, image):
     """The text of the page from the picture to the end of its block."""
     start = page.index(image.scaled_image_url)
     end = page.index('</div>', start)
-    return ' '.join(strip_tags(page[page.index('>', start) + 1:end]).split())
+    return _text(page[page.index('>', start) + 1:end])
 
 
 def _rows(client, changeset):
     """The rows of the comparison of the change, each as its cells."""
     page = client.get(reverse('compare', kwargs={
       'id': changeset.id})).content.decode()
-    return [[' '.join(strip_tags(cell).split())
+    return [[_text(cell)
              for cell in re.findall(r'<td[^>]*>(.*?)</td>', row, re.S)]
             for row in re.findall(r'<tr[^>]*>(.*?)</tr>', page, re.S)]
 
