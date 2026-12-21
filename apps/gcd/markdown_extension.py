@@ -158,11 +158,12 @@ def gcd_reference_keys(text):
 def read_gcd_references(texts):
     """Read the records of the GCD links of all these texts at once.
 
-    Return the records of these texts by (model, id), with None for an id
-    without a record. The records of each model are read in one query
-    with the rows their names need (GCD_REFERENCE_RELATED), plus one for
-    the publisher code numbers of issues. An empty text, or None, has no
-    links.
+    Return the records by (model, id), with None for an id without a
+    record: those of these texts and, inside keep_gcd_references(), all
+    those kept for the page so far. The records of each model are read in
+    one query with the rows their names need (GCD_REFERENCE_RELATED), plus
+    one for the publisher code numbers of issues. An empty text, or None,
+    has no links.
 
     Inside keep_gcd_references() a record is read once for the page: a
     view names here all the texts that its page shows, and when Markdown
@@ -204,7 +205,7 @@ def read_gcd_references(texts):
             kept[model, record_id] = None
         for record in records:
             kept[model, record.id] = record
-    return {key: kept[key] for key in keys}
+    return kept
 
 
 class GCDReferencePreprocessor(Preprocessor):
@@ -214,10 +215,9 @@ class GCDReferencePreprocessor(Preprocessor):
     [gcd_link_name_<type>](id){text} with the name of its record. Here,
     before Markdown splits the text, read_gcd_references() reads the
     records of all its links, and they are kept in md.gcd_references by
-    (model, id): only those of this text, so a link is shown as when the
-    text is alone on its page. A text thus costs the same few queries
-    with one link or with many, and inside keep_gcd_references() so does
-    a page with all its texts.
+    (model, id). A text thus costs the same few queries with one link or
+    with many, and inside keep_gcd_references() so does a page with all
+    its texts.
     """
 
     def run(self, lines):

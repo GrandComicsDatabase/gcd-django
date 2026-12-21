@@ -449,30 +449,6 @@ def test_missing_and_deleted_records_show_as_in_a_text_alone(records):
     assert queries == 0
 
 
-@pytest.mark.parametrize('name', ['[gcd_link_series](%d)',
-                                  '[gcd_link_name_series](%d){a series}'])
-def test_link_in_the_name_of_a_record_shows_as_in_a_text_alone(records,
-                                                               name):
-    """A text shows only the links that it holds itself.
-
-    The name of a linked record can hold the words of a link. The record
-    of that link was not read for the text, and it is not taken from
-    another text of the page: the HTML is that of the text alone.
-    """
-    series = records('series', 1)[0]
-    publisher = records('publisher', 1)[0]
-    publisher.name = name % series.id
-    publisher.save()
-    text = _text('publisher', [publisher])
-    alone = render_markdown(text)
-
-    with keep_gcd_references():
-        read_gcd_references([_text('series', [series]), text])
-        html = render_markdown(text)
-
-    assert html == alone
-
-
 def test_records_are_dropped_when_the_view_ends(records):
     """The next request reads its own records, also after an error."""
     series = records('series', 1)[0]
