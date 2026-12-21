@@ -507,3 +507,45 @@ def test_one_name_left_after_a_removal_is_saved_as_official(
     assert response.status_code == 302, form_errors(response)
     assert name_model.objects.get(name='Other Name').is_official_name
     assert not name_model.objects.filter(name='Some Name').exists()
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('removed', [False, True])
+@pytest.mark.parametrize('page, name_model, fields', ADD_PAGES)
+def test_only_name_left_on_edit_is_saved_as_official(
+  client, adder, any_language, page, name_model, fields, removed):
+    """The edit page saves its only name as official, the box unticked.
+
+    The names of characters, groups, creators and features have the same
+    form on the add page and on the edit page. A new record is retracted
+    and edited, either with its single name, or with two names of which
+    the official one is removed.
+    """
+    response = client.get(reverse(page))
+    data = typed_values(rendered_form(response), any_language, **fields)
+    data[official_box(response, 0)] = 'on'
+    if removed:
+        add_another(data, names_prefix(response),
+                    **first_row_choices(response, name='Other Name',
+                                        sort_name='Name, Other'))
+    client.post(reverse(page), data)
+    changeset = name_model.objects.get(name='Some Name').changeset
+    client.post(reverse('retract', kwargs={'id': changeset.id}),
+                {'comments': ''})
+    kwargs = {'model_name': page[len('add_'):],
+              'id': changeset.inline_revision().id}
+    response = client.get(reverse('edit_revision', kwargs=kwargs))
+    data = rendered_form(response)
+    row = next(number for number in (0, 1)
+               if data.get(name_field(data, number, 'name')) == 'Some Name')
+    data.pop(official_box(response, row))
+    if removed:
+        data['%s-%d-DELETE' % (names_prefix(response), row)] = 'on'
+    data['save'] = 'Save'
+
+    response = client.post(reverse('process_revision', kwargs=kwargs), data)
+
+    assert response.status_code == 302, form_errors(response)
+    assert list(name_model.objects.values_list(
+      'name', 'is_official_name')) == [
+        ('Other Name' if removed else 'Some Name', True)]
