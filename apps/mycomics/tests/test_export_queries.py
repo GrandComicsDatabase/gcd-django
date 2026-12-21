@@ -8,6 +8,7 @@ from io import StringIO
 from runpy import run_path
 
 import pytest
+from django.contrib.auth.models import User
 from django.core.management import call_command
 from django.db import connection
 from django.db.models.signals import post_init
@@ -19,7 +20,7 @@ from taggit.models import Tag
 from apps.gcd.models import Issue, Series
 from apps.gcd.models.issue import CodeNumberType, PublisherCodeNumber
 from apps.mycomics import urls as mycomics_urls
-from apps.mycomics.models import Collection, CollectionItem, \
+from apps.mycomics.models import Collection, CollectionItem, Collector, \
                                  ConditionGrade, Location, PurchaseLocation
 from apps.stddata.models import Currency, Date
 
@@ -42,7 +43,7 @@ def collection(client, db, settings):
         location_used=True, purchase_location_used=True, own_used=True,
         was_read_used=True, for_sale_used=True, signed_used=True,
         price_paid_used=True, market_value_used=True,
-        sell_price_used=True)
+        sell_price_used=True, digital_used=True, rating_used=True)
 
 
 def _add_items(collection, first, count):
@@ -65,7 +66,8 @@ def _add_items(collection, first, count):
             sell_date=Date.objects.create(year='2024'),
             price_paid=Decimal('3.99'), price_paid_currency=currency,
             market_value=Decimal('5.00'), market_value_currency=currency,
-            sell_price=Decimal('6.00'), sell_price_currency=currency)
+            sell_price=Decimal('6.00'), sell_price_currency=currency,
+            is_digital=bool(i % 2), rating=i % 5 + 1)
         item.collections.add(collection)
         item.keywords.add('Some Tag', 'other tag %d' % i)
 
@@ -459,3 +461,75 @@ def test_issue_column_of_variants_volumes_and_dual_numbers(client,
     assert written == ['1 [unnamed variant] (C-1)', '69 / 9',
                        '70 [Newsstand]', '[v2]#53', 'v2#52']
     assert count == plain_count, (plain_count, count)
+
+
+def test_every_optional_field_of_the_collection_has_a_column(client,
+                                                             collection):
+    """The file has a column for each optional field that the owner turns
+    on in the form of the collection ('show ...', 'track digital
+    versions', 'rate comics'), as the item page has a line for it
+    (templates/mycomics/collection_item.html). A new optional field of
+    the model fails here until the export writes it."""
+    fields = [field.name for field in Collection._meta.get_fields()
+              if field.name.endswith('_used')]
+    assert {'digital_used', 'rating_used', 'signed_used'} <= set(fields)
+    _add_items(collection, 1, 1)
+    Collection.objects.filter(id=collection.id).update(
+        **{name: True for name in fields})
+    full = _export(client, collection)[0][0]
+    missing = []
+    for name in fields:
+        Collection.objects.filter(id=collection.id).update(**{name: False})
+        if len(_export(client, collection)[0][0]) == len(full):
+            missing.append(name)
+        Collection.objects.filter(id=collection.id).update(**{name: True})
+    assert missing == []
+
+
+@pytest.mark.parametrize('rating, digital, written', [
+    (None, False, ['False', '']),
+    (1, True, ['True', '1 - Poor']),
+    (4, False, ['False', '4 - Very Good']),
+    (5, True, ['True', '5 - Excellent'])])
+def test_digital_and_rating_are_written(client, collection, rating, digital,
+                                        written):
+    """The digital flag is written like the other flags of an item (read,
+    for sale, signed), the rating as the item page and the form of the
+    item show it ('4 - Very Good'), an item without rating as an empty
+    cell. The two columns are the last ones: the columns that the file
+    already had keep their places."""
+    item = CollectionItem.objects.create(
+        issue=Issue.objects.filter(variant_of__isnull=True).first(),
+        rating=rating, is_digital=digital)
+    item.collections.add(collection)
+    rows, _ = _export(client, collection)
+    assert rows[0][-4:] == ['isbn', 'barcode', 'is digital', 'rating']
+    assert rows[1][-2:] == written
+
+
+def test_digital_and_rating_not_used_have_no_column(client, collection):
+    """A collection that uses neither field writes neither column, also
+    when its items still have the values from before."""
+    _add_items(collection, 1, 1)
+    Collection.objects.filter(id=collection.id).update(
+        digital_used=False, rating_used=False)
+    rows, _ = _export(client, collection)
+    assert rows[0][-1] == 'barcode'
+    assert not {'is digital', 'rating'} & set(rows[0])
+
+
+def test_collection_without_items_has_only_the_header(client, collection):
+    """A collection with no item gives the columns and no row."""
+    rows, _ = _export(client, collection)
+    assert len(rows) == 1
+    assert rows[0][:4] == ['series', 'publisher', 'series year', 'issue']
+
+
+def test_collection_of_another_user_has_no_file(client, collection):
+    """Only the owner gets the file of a collection."""
+    other = User.objects.create_user('other_collector')
+    Collector.objects.create_collector(other)
+    client.force_login(other)
+    response = client.get(reverse('export_collection',
+                                  kwargs={'collection_id': collection.id}))
+    assert response.status_code == 404
