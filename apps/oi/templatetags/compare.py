@@ -83,12 +83,13 @@ def publisher_years_note(revision, field):
     compared. The years of a publisher are those of its comics, so a
     non-comics series is not compared. The approval of an added emblem
     writes its years into a brand use at the publisher of each of its
-    groups; the change of an emblem leaves its brand uses alone.
+    groups, so its years are compared until then. A change of an emblem
+    leaves its brand uses alone.
     '''
     if revision.source_name == 'brand':
         publishers = Publisher.objects.filter(
           brandgroup__in=revision.group.all()).distinct().order_by('id') \
-          if revision.added else []
+          if revision.added and revision.open else []
     elif revision.source_name == 'series':
         publishers = [revision.publisher] \
           if revision.is_comics_publication else []
