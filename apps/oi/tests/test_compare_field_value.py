@@ -1,14 +1,21 @@
+import io
+import re
+
 import pytest
 
+from django.contrib.contenttypes.models import ContentType
+from django.core.files.base import ContentFile
 from django.urls import reverse
+from django.utils.html import strip_tags
+from PIL import Image as PillowImage
 
-from apps.gcd.models import BrandGroup, BrandUse, IndiciaPublisher, \
-                            Publisher, Series
+from apps.gcd.models import BrandGroup, BrandUse, ImageType, \
+                            IndiciaPublisher, Publisher, Series
 from apps.oi import states
 from apps.oi.models import (
     BrandGroupRevision, BrandRevision, BrandUseRevision, Changeset, CTYPES,
-    IndiciaPublisherRevision, IssueRevision, PublisherRevision,
-    SeriesRevision)
+    ImageRevision, IndiciaPublisherRevision, IssueRevision,
+    PublisherRevision, SeriesRevision)
 from apps.oi.templatetags.compare import field_value
 
 
@@ -437,6 +444,81 @@ def test_no_note_on_the_change_of_an_emblem(emblem_revision, any_indexer):
     revision = BrandRevision.clone(data_object=emblem_revision.brand,
                                    changeset=changeset)
     assert field_value(revision, 'year_began') == 1965
+
+
+def _add_emblem_image(revision):
+    '''An uploaded image in the change of the emblem: the change then
+    shows on the page of the image.'''
+    data = io.BytesIO()
+    PillowImage.new('RGB', (60, 20), 'white').save(data, 'JPEG')
+    ImageRevision.objects.create(
+      changeset=revision.changeset, object_id=revision.id,
+      content_type=ContentType.objects.get_for_model(revision),
+      type=ImageType.objects.get(name='BrandScan'),
+      image_file=ContentFile(data.getvalue(), name='emblem.jpg'))
+
+
+def _year_cells(client, revision):
+    '''The cells of the rows Year Began and Year Ended of the compare
+    page, without the name of the field: the Previous column is there on
+    the change of a record that exists.'''
+    client.force_login(revision.changeset.indexer)
+    content = client.get(reverse('compare', kwargs={
+      'id': revision.changeset_id})).content.decode()
+    rows = [[' '.join(strip_tags(cell).split())
+             for cell in re.findall('<td.*?</td>', row, re.DOTALL)]
+            for row in re.findall('<tr.*?</tr>', content, re.DOTALL)]
+    cells = {row[0]: row[1:] for row in rows if row}
+    return cells['Year Began'], cells['Year Ended']
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('with_image', [False, True])
+def test_both_columns_of_the_change_of_an_added_emblem(
+        client, emblem_revision, any_indexer, with_image, settings,
+        tmp_path):
+    '''The added emblem has the note while it waits for approval. The
+    approval ends it, so the first change of the emblem has the note in
+    neither column, Previous or Change.'''
+    settings.MEDIA_ROOT = str(tmp_path)
+    if with_image:
+        _add_emblem_image(emblem_revision)
+    assert _year_cells(client, emblem_revision) == (
+      ['1965 (note: before the first year 1970 of the publisher)'],
+      ['2005 (note: after the last year 2000 of the publisher)'])
+    emblem_revision.commit_to_display()
+    emblem_revision.changeset.state = states.APPROVED
+    emblem_revision.changeset.save()
+    changeset = Changeset.objects.create(
+      indexer=any_indexer, state=states.OPEN, change_type=CTYPES['brand'])
+    revision = BrandRevision.clone(data_object=emblem_revision.brand,
+                                   changeset=changeset)
+    if with_image:
+        _add_emblem_image(revision)
+    assert _year_cells(client, revision) == (['1965', '1965'],
+                                             ['2005', '2005'])
+
+
+@pytest.mark.django_db
+def test_added_brand_group_notes_the_years_of_its_emblem(
+        client, any_added_publisher, any_indexer):
+    '''The approval of an added brand group also creates an emblem and
+    its use with the years of the group: the group has the note.'''
+    Publisher.objects.filter(id=any_added_publisher.id).update(
+      year_began=1970, year_began_uncertain=False, year_ended=2000,
+      year_ended_uncertain=False)
+    changeset = Changeset.objects.create(
+      indexer=any_indexer, state=states.OPEN,
+      change_type=CTYPES['brand_group'])
+    revision = BrandGroupRevision.objects.create(
+      changeset=changeset, name='Sample Group', year_began=1965,
+      year_ended=2005, parent=any_added_publisher)
+    assert _year_cells(client, revision) == (
+      ['1965 (note: before the first year 1970 of the publisher)'],
+      ['2005 (note: after the last year 2000 of the publisher)'])
+    revision.commit_to_display()
+    use = BrandUse.objects.get(publisher=any_added_publisher)
+    assert (use.year_began, use.year_ended) == (1965, 2005)
 
 
 def _series_year_value(field, years, publisher_years):
