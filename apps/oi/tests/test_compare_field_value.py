@@ -2,10 +2,11 @@ import pytest
 
 from django.urls import reverse
 
-from apps.gcd.models import BrandGroup, BrandUse, IndiciaPublisher, Publisher
+from apps.gcd.models import BrandGroup, BrandUse, IndiciaPublisher, \
+                            Publisher, Series
 from apps.oi import states
 from apps.oi.models import (
-    BrandGroupRevision, BrandUseRevision, Changeset, CTYPES,
+    BrandGroupRevision, BrandRevision, BrandUseRevision, Changeset, CTYPES,
     IndiciaPublisherRevision, IssueRevision, PublisherRevision,
     SeriesRevision)
 from apps.oi.templatetags.compare import field_value
@@ -328,10 +329,121 @@ def test_compare_page_notes_children_years_outside_publisher_years(
             '3)') in response.content.decode()
 
 
+def _add_series(publisher, language, **values):
+    '''A comics series of the publisher, in its country.'''
+    return Series.objects.create(
+      publisher=publisher, country=publisher.country, language=language,
+      **{'name': 'Sample Series', 'is_comics_publication': True, **values})
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('field, year, expected', [
+    # 1 indicia publisher and 2 brand uses, and the series from 1972 and
+    # from 1979
+    ('year_began', 1980, '1980 (note: records of the publisher with a year '
+                         'before it: 5)'),
+    # 1 indicia publisher and the series to 1995
+    ('year_ended', 1990, '1990 (note: records of the publisher with a year '
+                         'after it: 2)'),
+])
+def test_note_counts_the_series_of_the_publisher(
+        publisher_with_children, any_language, field, year, expected):
+    '''The series of the publisher count like its other records; a
+    deleted series, a series with an uncertain year and a non-comics
+    series do not.'''
+    publisher = publisher_with_children
+    _add_series(publisher, any_language, year_began=1972, year_ended=1978)
+    _add_series(publisher, any_language, year_began=1979, year_ended=1995)
+    _add_series(publisher, any_language, year_began=1980, year_ended=1990)
+    outside = {'year_began': 1960, 'year_ended': 1999}
+    _add_series(publisher, any_language, deleted=True, **outside)
+    _add_series(publisher, any_language, year_began_uncertain=True,
+                year_ended_uncertain=True, **outside)
+    _add_series(publisher, any_language, is_comics_publication=False,
+                **outside)
+    assert _publisher_value(publisher, field, **{field: year}) == expected
+
+
+@pytest.mark.django_db
+def test_children_note_queries_do_not_grow_with_the_records(
+        publisher_with_children, any_language, django_assert_num_queries):
+    '''Four count queries, one for each kind of record.'''
+    for number in range(5):
+        _add_series(publisher_with_children, any_language, year_began=1972)
+    with django_assert_num_queries(4):
+        _publisher_value(publisher_with_children, 'year_began',
+                         year_began=1980)
+
+
+@pytest.fixture
+def emblem_revision(any_added_brand_group1, any_indexer):
+    '''An open change that adds a brand emblem from 1965 to 2005 to a
+    group of a publisher from 1970 to 2000.'''
+    Publisher.objects.filter(id=any_added_brand_group1.parent_id).update(
+      year_began=1970, year_began_uncertain=False, year_ended=2000,
+      year_ended_uncertain=False)
+    changeset = Changeset.objects.create(
+      indexer=any_indexer, state=states.OPEN, change_type=CTYPES['brand'])
+    revision = BrandRevision.objects.create(
+      changeset=changeset, name='Sample Emblem', year_began=1965,
+      year_ended=2005)
+    revision.group.add(any_added_brand_group1)
+    return revision
+
+
+@pytest.mark.django_db
+def test_compare_page_notes_years_of_added_emblem(
+        client, any_indexer, emblem_revision):
+    '''The approval of an added emblem gives its years to a brand use at
+    the publisher of its group, so its compare page notes them.'''
+    client.force_login(any_indexer)
+
+    content = client.get(reverse('compare', kwargs={
+      'id': emblem_revision.changeset_id})).content.decode()
+
+    assert '1965 (note: before the first year 1970 of the publisher)' \
+        in content
+    assert '2005 (note: after the last year 2000 of the publisher)' \
+        in content
+    emblem_revision.commit_to_display()
+    use = BrandUse.objects.get(emblem=emblem_revision.brand)
+    assert (use.year_began, use.year_ended) == (1965, 2005)
+
+
+@pytest.mark.django_db
+def test_added_emblem_note_reads_each_publisher_of_its_groups(
+        emblem_revision, any_country):
+    '''A year inside the years of one publisher and outside those of
+    another gets the note of the other.'''
+    emblem_revision.year_began = 1975
+    assert field_value(emblem_revision, 'year_began') == 1975
+    other = Publisher.objects.create(
+      name='Other Test Publisher', country=any_country, year_began=1980)
+    emblem_revision.group.add(BrandGroup.objects.create(
+      name='Other Test Group', parent=other))
+    assert field_value(emblem_revision, 'year_began') == \
+        '1975 (note: before the first year 1980 of the publisher)'
+
+
+@pytest.mark.django_db
+def test_no_note_on_the_change_of_an_emblem(emblem_revision, any_indexer):
+    '''A change of an emblem that exists does not change its brand uses,
+    and its years can come from its use at other publishers.'''
+    emblem_revision.commit_to_display()
+    emblem_revision.changeset.state = states.APPROVED
+    emblem_revision.changeset.save()
+    changeset = Changeset.objects.create(
+      indexer=any_indexer, state=states.OPEN, change_type=CTYPES['brand'])
+    revision = BrandRevision.clone(data_object=emblem_revision.brand,
+                                   changeset=changeset)
+    assert field_value(revision, 'year_began') == 1965
+
+
 def _series_year_value(field, years, publisher_years):
     '''The compare value of a year of a series revision under a publisher.'''
     publisher = Publisher(id=1, name='Sample Publisher', **publisher_years)
-    revision = SeriesRevision(publisher=publisher, **years)
+    revision = SeriesRevision(**{'publisher': publisher,
+                                 'is_comics_publication': True, **years})
     return field_value(revision, field)
 
 
@@ -376,10 +488,14 @@ def test_note_when_series_year_outside_publisher_years(field, years,
     ('year_ended', {'year_ended': 2005},
      {'year_began': 1970, 'year_ended': 2000,
       'year_ended_uncertain': True}),
+    # the publisher years are those of its comics
+    ('year_began', {'year_began': 1965, 'is_comics_publication': False},
+     {'year_began': 1970, 'year_ended': 2000}),
 ])
 def test_no_note_when_series_years_show_no_problem(field, years,
                                                    publisher_years):
-    '''No note for a series year inside, blank or uncertain.'''
+    '''No note for a series year inside, blank or uncertain, nor for a
+    non-comics series.'''
     assert _series_year_value(field, years,
                               publisher_years) == years[field]
 

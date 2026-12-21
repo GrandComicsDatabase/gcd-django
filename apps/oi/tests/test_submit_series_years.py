@@ -269,6 +269,29 @@ def test_submit_asks_when_only_uncertain_box_changes(client, indexer,
 
 
 @pytest.mark.django_db
+def test_no_question_for_non_comics_series(client, indexer, series):
+    '''The publisher years are those of its comics: the years of a
+    non-comics series give no question.'''
+    changeset = _open_change(series, indexer, year_began=1965,
+                             is_comics_publication=False)
+
+    _assert_submitted(_submit(client, indexer, changeset), changeset)
+
+
+@pytest.mark.django_db
+def test_submit_asks_when_series_becomes_a_comics_publication(
+        client, indexer, series):
+    '''A non-comics series already outside: a change that only ticks
+    Comics publication makes its years count, so it asks.'''
+    series.year_began = 1965
+    series.is_comics_publication = False
+    series.save()
+    changeset = _open_change(series, indexer, is_comics_publication=True)
+
+    _assert_asks(_submit(client, indexer, changeset), changeset)
+
+
+@pytest.mark.django_db
 def test_submit_names_both_years_outside(client, indexer, series):
     '''Both years outside: the question names each year, one after the
     other, separated by a semicolon.'''
