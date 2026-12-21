@@ -1317,8 +1317,9 @@ class SeriesDetailsIssueTable(PublisherIssueTable):
     page_count = tables.Column(verbose_name='Pages')
     rating = tables.Column(verbose_name="Publisher's Age Guidelines")
     # empty_values=(): an indexed issue holds no variant_of, but its cell
-    # names its record, read by render_also_known_as
-    also_known_as = tables.Column(accessor='variant_of',
+    # names its record, read by render_also_known_as; the accessor is the
+    # id, so that the row of a variant reads no issue of its own
+    also_known_as = tables.Column(accessor='variant_of_id',
                                   verbose_name='Also Known As',
                                   orderable=False, empty_values=())
 
@@ -1391,7 +1392,7 @@ class SeriesDetailsIssueTable(PublisherIssueTable):
         records = getattr(record, 'also_known_as_records', None)
         return records[0] if records else None
 
-    def render_also_known_as(self, record, value):
+    def render_also_known_as(self, record):
         """
         Link the row of an "also known as" record to the issue it names,
         as series and number. The row of an indexed issue names its record
@@ -1400,8 +1401,9 @@ class SeriesDetailsIssueTable(PublisherIssueTable):
         """
         if record.is_also_known_as:
             return format_html('<a href="{}">{}</a>',
-                               value.get_absolute_url(),
-                               value.full_name(variant_name=False))
+                               record.variant_of.get_absolute_url(),
+                               record.variant_of.full_name(
+                                 variant_name=False))
         known_as = self._known_as(record)
         if known_as:
             return format_html('{} {}',
@@ -1409,13 +1411,13 @@ class SeriesDetailsIssueTable(PublisherIssueTable):
                                known_as.display_number)
         return self.default
 
-    def value_also_known_as(self, record, value):
+    def value_also_known_as(self, record):
         """
         The issue named by an "also known as" record, or the record of an
         indexed issue, as series and number for the export.
         """
         if record.is_also_known_as:
-            return value.full_name(variant_name=False)
+            return record.variant_of.full_name(variant_name=False)
         known_as = self._known_as(record)
         if known_as:
             return known_as.full_name(variant_name=False)
