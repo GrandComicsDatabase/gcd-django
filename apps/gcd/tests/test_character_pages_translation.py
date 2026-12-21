@@ -429,15 +429,22 @@ def test_group_membership_page(client, world, lang, shown):
 
 
 @pytest.mark.parametrize(('lang', 'shown'), CASES, ids=CASE_IDS)
-@pytest.mark.parametrize(('name', 'key', 'argument', 'first'), (
-  ('character_characters', 'hero', 'character_id', 'Character'),
-  ('universe_groups', 'universe', 'universe_id', 'Group')))
+@pytest.mark.parametrize(('name', 'key', 'argument', 'columns'), (
+  ('character_characters', 'hero', 'character_id', ('Character',) + COLUMNS),
+  ('character_groups', 'hero', 'character_id',
+   ('Group', 'First Published', 'Issues', 'First Appearance')),
+  ('universe_groups', 'universe', 'universe_id', ('Group',) + COLUMNS)),
+  ids=('character_characters', 'character_groups', 'universe_groups'))
 def test_columns_of_a_list(client, world, lang, shown, name, key, argument,
-                           first):
-    """The lists of characters and of groups name their columns."""
+                           columns):
+    """
+    The lists of characters and of groups name their columns; the first
+    column of a list of groups, the Group List of a character too, is
+    headed Group.
+    """
     page = _read(client, name, lang, **{argument: world[key].id})
 
-    assert page.headers == [shown(text) for text in (first,) + COLUMNS]
+    assert page.headers == [shown(text) for text in columns]
 
 
 @pytest.mark.parametrize(('lang', 'shown'), CASES, ids=CASE_IDS)
