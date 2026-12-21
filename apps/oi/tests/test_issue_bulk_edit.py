@@ -14,7 +14,9 @@ from apps.gcd.models.issue import IssueCredit
 from apps.gcd.models.story import CREDIT_TYPES
 from apps.indexer.models import Indexer
 from apps.mycomics.models import Collector, ConditionGradeScale
-from apps.oi.models import CTYPES, IssueCreditRevision, IssueRevision
+from apps.oi import states
+from apps.oi.models import CTYPES, Changeset, IssueCreditRevision, \
+                           IssueRevision
 from apps.stddata.models import Date, Script
 
 SEARCH = {'target': 'issue', 'method': 'icontains', 'logic': 'False'}
@@ -423,3 +425,65 @@ def test_bulk_edit_shows_credit_rows_for_the_same_credits_only(
                       dict(SEARCH, series='Series for Issues'))
 
     assert (page.context['credits_formset'] is not None) is shown
+
+
+def _preview(client, user, revision):
+    """The text of the Preview page of an issue revision."""
+    client.force_login(user)
+    return client.get(reverse('preview_revision', kwargs={
+      'model_name': 'issue', 'id': revision.id})).content.decode()
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('change_type', ['issue_bulk', 'issue'])
+def test_preview_shows_the_credit_revisions_of_the_change(
+  client, any_added_issue, searching_indexer, change_type):
+    """
+    A bulk change that writes credit revisions, and a change of one issue,
+    show their own credits: the kept one, not the removed one.
+    """
+    changeset = Changeset.objects.create(
+      indexer=searching_indexer, state=states.OPEN,
+      change_type=CTYPES[change_type])
+    revision = IssueRevision.objects.create(
+      changeset=changeset, issue=any_added_issue,
+      series=any_added_issue.series, number=any_added_issue.number)
+    _add_editing_credit(_creator_name('Kept Editor'), revision)
+    _add_editing_credit(_creator_name('Removed Editor'), revision)
+    revision.issue_credit_revisions.filter(
+      creator__name='Removed Editor').update(deleted=True)
+
+    page = _preview(client, searching_indexer, revision)
+
+    assert 'Kept Editor' in page
+    assert 'Removed Editor' not in page
+
+
+@pytest.mark.django_db
+def test_preview_of_an_added_issue_shows_its_credit_revision(
+  client, any_added_issue_rev, searching_indexer):
+    """An added issue has no issue yet; its credit revision is shown."""
+    name = _creator_name('New Editor')
+    IssueCreditRevision.objects.create(
+      issue_revision=any_added_issue_rev,
+      changeset=any_added_issue_rev.changeset, creator=name,
+      credit_type=CreditType.objects.get_or_create(
+        id=CREDIT_TYPES['editing'],
+        defaults={'name': 'editing', 'sort_code': 6})[0],
+      credit_name='editor')
+
+    page = _preview(client, searching_indexer, any_added_issue_rev)
+
+    assert 'New Editor' in page
+
+
+@pytest.mark.django_db
+def test_preview_of_an_added_issue_without_credits(
+  client, any_added_issue_rev, searching_indexer):
+    """An added issue without credit revisions has a Preview."""
+    client.force_login(searching_indexer)
+
+    response = client.get(reverse('preview_revision', kwargs={
+      'model_name': 'issue', 'id': any_added_issue_rev.id}))
+
+    assert response.status_code == 200
