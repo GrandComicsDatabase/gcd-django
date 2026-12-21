@@ -391,6 +391,9 @@ def validate_changeset_revisions(changeset, request):
     """Return invalid changed issue/story revisions and their errors."""
     invalid = []
     revisions = list(changeset.issuerevisions.filter(deleted=False))
+    # The form of each sequence reads the series from its issue revision.
+    issue_revisions = {revision.issue_id: revision
+                       for revision in reversed(revisions)}
     # Fetch each issue once rather than joining it to every sequence.
     issues = Issue.objects.select_related('series__language')
     # Comparison and both forms read the same saved Story links.
@@ -416,6 +419,9 @@ def validate_changeset_revisions(changeset, request):
         elif type(revision) in [StoryRevision, IssueRevision]:
             if revision.changed['page_count'] or revision.changed['page_count_uncertain']:
                 page_count_changed = True
+        if type(revision) is StoryRevision and \
+           revision.issue_id in issue_revisions:
+            revision.my_issue_revision = issue_revisions[revision.issue_id]
         messages = validate_revision_for_transition(revision, request)
         if messages:
             invalid.append((revision, messages))

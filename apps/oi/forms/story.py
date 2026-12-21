@@ -1292,7 +1292,7 @@ class StoryRevisionForm(KeywordBaseForm):
                 raise forms.ValidationError(
                   ['No feature logos for cover sequences.'])
             for feature_logo in cd['feature_logo'].prefetch_related(
-              'feature_name__feature__language'):
+              FeatureLogo.names_prefetch()):
                 names = feature_logo.feature_name.all()
                 types = {name.feature.feature_type_id for name in names}
                 if cd['type'].id == STORY_TYPES['letters_page']:

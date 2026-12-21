@@ -6849,7 +6849,7 @@ class StoryRevision(Revision):
 
     def post_form_save(self):
         feature_logos = self.feature_logo.prefetch_related(
-          'feature_name__feature__language')
+          FeatureLogo.names_prefetch())
         if feature_logos:
             # the series of the issue in this change, as in the form
             code = self.my_issue_revision.series.language.code
@@ -7212,6 +7212,14 @@ class StoryRevision(Revision):
             self._saved_my_issue_revision = \
                 self.changeset.issuerevisions.filter(issue=self.issue)[0]
         return self._saved_my_issue_revision
+
+    @my_issue_revision.setter
+    def my_issue_revision(self, issue_revision):
+        """
+        Take the issue revision that a list of sequences already read, so
+        that each sequence does not read it again.
+        """
+        self._saved_my_issue_revision = issue_revision
 
     @property
     def language(self):

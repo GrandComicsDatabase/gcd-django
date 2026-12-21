@@ -209,6 +209,16 @@ class FeatureLogo(GcdData):
         else:
             return None
 
+    @staticmethod
+    def names_prefetch():
+        """
+        The prefetch of the feature names of logos, for names_for_series: one
+        query reads them with the feature and its language.
+        """
+        return models.Prefetch(
+          'feature_name', queryset=FeatureNameDetail.objects.select_related(
+            'feature__language'))
+
     def names_for_series(self, language_code):
         """
         Return the feature names that a sequence takes from this logo.
