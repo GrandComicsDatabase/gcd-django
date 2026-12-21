@@ -105,13 +105,20 @@ class AccountUserAdmin(UserAdmin):
           Exists(relation.related_model._base_manager.filter(
             **{lookup: OuterRef('pk')}))
           for relation, lookup in relations))
-        return ['%s: %s (%s)' % (
-                  username,
-                  relation.related_model._meta.verbose_name_plural,
-                  relation.field.verbose_name)
+        kinds = []
+        for relation, _ in relations:
+            field, table = relation.field, relation.related_model
+            if table._meta.auto_created:
+                # A row of a many-to-many field, such as "along with" of a
+                # changeset, has the name of that field.
+                field = next(
+                  many for many in table._meta.auto_created._meta.many_to_many
+                  if many.remote_field.through is table)
+            kinds.append('%s (%s)' % (field.model._meta.verbose_name_plural,
+                                      field.verbose_name))
+        return ['%s: %s' % (username, kind)
                 for username, *found in rows
-                for (relation, _), exists in zip(relations, found)
-                if exists]
+                for kind, exists in zip(kinds, found) if exists]
 
     def get_deleted_objects(self, objs, request):
         """
