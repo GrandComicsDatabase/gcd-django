@@ -1,7 +1,9 @@
 {% extends "gcd/tw_object_base.html" %}
+{% load i18n %}
 
 {% block title %}
-  GCD :: Creator Membership :: {{ creator_membership.creator }} - {{ creator_membership.organization_name }}
+  GCD :: {% trans "Creator Membership" %} ::
+  {{ creator_membership.creator }} - {{ creator_membership.organization_name }}
 {% endblock %}
 
 {% block header %}
@@ -17,20 +19,20 @@
       <div class="flex">
         <div>
           <ul>
-            <li><span class="font-bold">Organization:</span>
+            <li><span class="font-bold">{% trans "Organization:" %}</span>
               {{ creator_membership.organization_name }}</li>
-            <li><span class="font-bold">Membership Type:</span>
+            <li><span class="font-bold">{% trans "Membership Type:" %}</span>
               {{ creator_membership.membership_type }}</li>
   {% if creator_membership.membership_year_began or creator_membership.membership_year_began_uncertain %}
-            <li><span class="font-bold">Year Began:</span>
+            <li><span class="font-bold">{% trans "Year Began:" %}</span>
               {{ creator_membership.membership_year_began|default:'' }} {% if creator_membership.membership_year_began_uncertain %}?{% endif %}
   {% endif %}
   {% if creator_membership.membership_year_ended or creator_membership.membership_year_ended_uncertain %}
-            <li><span class="font-bold">Year Ended:</span>
+            <li><span class="font-bold">{% trans "Year Ended:" %}</span>
               {{ creator_membership.membership_year_ended|default:'' }} {% if creator_membership.membership_year_ended_uncertain %}?{% endif %}
     {% endif %}
   {% if creator_membership.notes %}
-            <li><span class="font-bold">Notes:</span>
+            <li><span class="font-bold">{% trans "Notes:" %}</span>
             {{ creator_membership.notes|urlizetrunc:75|linebreaksbr }}
   {% endif %}
   {% with creator_membership.data_source.all as data_sources %}

@@ -1,7 +1,8 @@
 {% extends "gcd/tw_object_base.html" %}
+{% load i18n %}
 
 {% block title %}
-  GCD :: Creator Signature :: {{ creator_signature.name }}
+  GCD :: {% trans "Creator Signature" %} :: {{ creator_signature.name }}
 {% endblock %}
 
 {% block header %}
@@ -17,19 +18,24 @@
       <div class="flex">
         <div>
           <ul>
-            <li><span class="font-bold">Signature Name:</span>
+            <li><span class="font-bold">{% trans "Signature Name:" %}</span>
               {{ creator_signature.name }}</li>
-            <li><span class="font-bold">Signature:</span>
+            <li><span class="font-bold">{% trans "Signature:" %}</span>
   {% if creator_signature.signature %}
               <img class="inline"
                    src="{{ creator_signature.signature.scaled_image_url }}">
   {% else %}
-               generic
+              {% trans "generic" %}
   {% endif %}
             </li>
-            <li class="ps-4">&bull;&nbsp; <a href='{% url "creator_signature_sequences" creator_id=creator_signature.id %}'>Sequences List (via linked credit records)</a></li>
+            {% with sig_id=creator_signature.id %}
+            {% url "creator_signature_sequences" creator_id=sig_id as link %}
+            <li class="ps-4">&bull;&nbsp; <a href='{{ link }}'
+              >{% trans "Sequences List (via linked credit records)" %}</a>
+            </li>
+            {% endwith %}
   {% if creator_signature.notes %}
-            <li><span class="font-bold">Notes:</span>
+            <li><span class="font-bold">{% trans "Notes:" %}</span>
             {{ creator_signature.notes|urlizetrunc:75|linebreaksbr }}
   {% endif %}
   {% with creator_signature.data_source.all as data_sources %}

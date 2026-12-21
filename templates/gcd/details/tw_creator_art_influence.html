@@ -1,7 +1,9 @@
 {% extends "gcd/tw_object_base.html" %}
+{% load i18n %}
 
 {% block title %}
-  GCD :: Creator Art Influence :: {{ creator_art_influence.influence_name }}
+  GCD :: {% trans "Creator Art Influence" %} ::
+  {{ creator_art_influence.influence_name }}
 {% endblock %}
 
 {% block header %}
@@ -17,7 +19,7 @@
       <div class="flex">
         <div>
           <ul>
-            <li><span class="font-bold">Influence:</span>
+            <li><span class="font-bold">{% trans "Influence:" %}</span>
   {% if creator_art_influence.influence_name %}
               {{ creator_art_influence.influence_name }}
   {% endif %}
@@ -25,7 +27,7 @@
               <a href="{{ creator_art_influence.influence_link.get_absolute_url }}">{{ creator_art_influence.influence_link }}</a>
   {% endif %}
   {% if creator_art_influence.notes %}
-            <li><span class="font-bold">Notes:</span>
+            <li><span class="font-bold">{% trans "Notes:" %}</span>
             {{ creator_art_influence.notes|urlizetrunc:75|linebreaksbr }}
   {% endif %}
   {% with creator_art_influence.data_source.all as data_sources %}
