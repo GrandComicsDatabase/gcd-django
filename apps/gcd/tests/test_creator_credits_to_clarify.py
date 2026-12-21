@@ -505,7 +505,9 @@ def test_a_list_says_that_text_credits_are_left_out(world, client, name):
     page = client.get(reverse(name, args=[world['creator'].id]))
 
     page = ' '.join(page.content.decode().split())
-    assert page.index(DISCLAIMER) > page.index('1 to 1 of 1 %s' % item)
+    heading = '1 to 1 of 1 %s' % item
+    assert heading in page and DISCLAIMER in page
+    assert page.index(DISCLAIMER) > page.index(heading)
 
 
 def test_sequences_come_by_issue(world, client):
@@ -580,9 +582,9 @@ def test_a_deleted_creator_has_no_list(world, client, name):
 
     response = client.get(address)
 
-    assert (response.status_code, response.url) == (302, history)
+    assert response.status_code == 302 and response['Location'] == history
     page = client.get(reverse('show_creator', args=[creator.id]))
-    assert (page.status_code, page.url) == (302, history)
+    assert page.status_code == 302 and page['Location'] == history
 
 
 def test_a_signed_credit_stays_in_the_list(world, client):
