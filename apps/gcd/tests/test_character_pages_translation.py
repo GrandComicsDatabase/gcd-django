@@ -13,7 +13,7 @@ from django.utils import translation
 
 from apps.gcd.models import (
     Character, CharacterNameDetail, CharacterRelation, CharacterRelationType,
-    Group, GroupMembership, GroupMembershipType, GroupNameDetail,
+    Cover, Group, GroupMembership, GroupMembershipType, GroupNameDetail,
     GroupRelation, GroupRelationType, Issue, Publisher, Series, Story,
     StoryCharacter, StoryGroup, StoryType, Universe)
 from apps.gcd.models.character import CreatorCharacterTable
@@ -49,6 +49,11 @@ GROUP_RELATION = ('Group:', 'Relation:', 'Notes:')
 MEMBERSHIP = ('Character:', 'Relation:', 'Group:', 'Years:', 'Notes:',
               'Issue List')
 COLUMNS = ('First Published', 'First Appearance', 'Issues')
+# The image texts of the random cover of a page.
+COVERS = ('Random Cover from Character',
+          'Random Cover from Character with origin Universe',
+          'Random Cover from Group',
+          'Random Cover from Group with origin Universe')
 # Texts with the names of the page in them, and single words.
 SENTENCES = (
     'GCD :: Character Universe :: %(name)s - %(universe)s',
@@ -67,7 +72,8 @@ GROUP_DATA = ('Some Team', 'the first', 'Some Universe - Earth-T1',
               'A translation note.', 'A membership note.')
 DATA = CHARACTER_DATA + GROUP_DATA + ('member',)
 TEXTS = set(CHARACTER + VERSION + GROUP + CHARACTER_RELATION +
-            GROUP_RELATION + MEMBERSHIP + COLUMNS + SENTENCES + DATA)
+            GROUP_RELATION + MEMBERSHIP + COLUMNS + COVERS + SENTENCES +
+            DATA)
 
 
 # The languages of the test message files.
@@ -90,7 +96,7 @@ def _same(text):
 class _PageParser(HTMLParser):
     """
     Reads the title, the main heading and the texts of a page, each with
-    its runs of whitespace as one space.
+    its runs of whitespace as one space, and the image texts of the page.
     """
 
     def __init__(self):
@@ -100,10 +106,16 @@ class _PageParser(HTMLParser):
         self.heading = ''
         self.texts = []
         self.headers = []
+        self.alts = []
         self.open = []
 
     def handle_starttag(self, tag, attrs):
-        """Keeps the tag as open, unless it never has an end."""
+        """
+        Keeps the tag as open, unless it never has an end, and the image
+        text of an image.
+        """
+        if tag == 'img':
+            self.alts.append(dict(attrs).get('alt'))
         if tag not in ('br', 'hr', 'img', 'input', 'link', 'meta'):
             self.open.append(tag)
 
@@ -178,6 +190,21 @@ def _story(country, language):
     return Story.objects.create(
       issue=issue, sequence_number=1, title='Some Story',
       type=StoryType.objects.get(name='comic story'))
+
+
+def _cover(story, character, group, universe):
+    """
+    The one cover of the issue of the story, with a cover sequence in
+    which the character and the group appear in the universe.
+    """
+    sequence = Story.objects.create(
+      issue=story.issue, sequence_number=0, title='Some Cover',
+      type=StoryType.objects.get(id=6))
+    StoryCharacter.objects.create(character=character.official_name(),
+                                  story=sequence, universe=universe)
+    StoryGroup.objects.create(group_name=group.official_name(),
+                              story=sequence, universe=universe)
+    return Cover.objects.create(issue=story.issue)
 
 
 def _characters(language, other_language, universe, other_universe):
@@ -265,7 +292,8 @@ def catalogs(settings, tmp_path):
 def _world(country, language, other_language):
     """
     A character and a group that fill every part of their pages, in a
-    story together with a second character.
+    story together with a second character, and on the one cover of its
+    issue.
     """
     universe = Universe.objects.create(name='Some Universe',
                                        designation='Earth-T1')
@@ -290,6 +318,7 @@ def _world(country, language, other_language):
       story=story)
     StoryGroup.objects.create(group_name=team_name, story=story,
                               universe=universe)
+    _cover(story, hero, team, universe)
     return {'hero': hero, 'version': version, 'team': team,
             'universe': universe, 'character_relation': character_relation,
             'group_relation': group_relation, 'membership': membership}
@@ -385,6 +414,29 @@ def test_group_origin_universe_page(client, world, lang, shown):
       '%(name)s with origin %(universe)s') % names
     assert not _missing(page, GROUP_UNIVERSE, shown)
     assert shown('Group') + ' at my.comics.org' in page.texts
+
+
+@pytest.mark.parametrize(('lang', 'shown'), CASES, ids=CASE_IDS)
+@pytest.mark.parametrize(('name', 'keys', 'alt'), (
+  ('show_character', {'character_id': 'hero'}, COVERS[0]),
+  ('character_origin_universe',
+   {'character_id': 'hero', 'universe_id': 'universe'}, COVERS[1]),
+  ('show_group', {'group_id': 'team'}, COVERS[2]),
+  ('group_origin_universe', {'group_id': 'team', 'universe_id': 'universe'},
+   COVERS[3])),
+  ids=('character', 'character_origin_universe', 'group',
+       'group_origin_universe'))
+def test_image_text_of_the_random_cover(client, world, lang, shown, name,
+                                        keys, alt):
+    """
+    The random cover of the page of a character or a group, and of its
+    page of an origin universe, has its image text in the language of the
+    page; in English the text is as before.
+    """
+    page = _read(client, name, lang,
+                 **{key: world[value].id for key, value in keys.items()})
+
+    assert shown(alt) in page.alts
 
 
 @pytest.mark.parametrize(('lang', 'shown'), CASES, ids=CASE_IDS)
