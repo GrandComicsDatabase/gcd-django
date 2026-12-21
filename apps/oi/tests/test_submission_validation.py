@@ -177,6 +177,23 @@ def test_submit_keeps_invalid_changeset_open(any_edit_story_rev,
     assert b'invalid issue or sequence data' in response.content
 
 
+def test_refused_submit_goes_back_to_the_change(any_edit_story_rev,
+                                                any_indexer):
+    """Without a referrer, the refusal leads to the edit page of the change."""
+    changeset = any_edit_story_rev.changeset
+    changeset.change_type = CTYPES['issue']
+    changeset.save()
+    _add_feature_object(any_edit_story_rev,
+                        any_edit_story_rev.issue.series.language)
+
+    response = submit.__wrapped__(_request_for(any_indexer), changeset.id)
+
+    assert b'invalid issue or sequence data' in response.content
+    assert ('href="%s">Go Back</a>'
+            % reverse('edit', kwargs={'id': changeset.id})) \
+        in response.content.decode()
+
+
 def test_submit_allows_corrected_changeset(any_edit_story_rev,
                                            any_indexer):
     changeset = any_edit_story_rev.changeset
