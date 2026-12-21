@@ -11,7 +11,7 @@ from stdnum import isbn as stdisbn
 from random import randint
 
 from django.db.models import Q, Count, Min, Case, When, Value, F, Exists, \
-                             OuterRef, prefetch_related_objects, \
+                             OuterRef, Prefetch, prefetch_related_objects, \
                              CharField, TextField, Lookup
 from django.conf import settings
 from django.http import HttpResponse, HttpResponseRedirect
@@ -48,7 +48,8 @@ from apps.gcd.models.creator import CreatorSearchTable
 from apps.gcd.models.feature import FeatureSearchTable
 from apps.gcd.models.issue import INDEXED, IssuePublisherTable, \
                                   BarcodePublisherIssueTable, \
-                                  ISBNPublisherIssueTable
+                                  ISBNPublisherIssueTable, \
+                                  PublisherCodeNumber
 from apps.gcd.models.publisher import PublisherSearchTable, \
                                       BrandGroupSearchTable, \
                                       BrandEmblemSearchTable, \
@@ -1784,7 +1785,9 @@ class _AdvancedPageData(_AdvancedQueryTableData):
     The rows of an issue, series or story results page of
     process_advanced, read in two queries: the ids of the rows of the
     page, then the rows by id from rows, a queryset of the target model
-    with the relations that its table shows.
+    with the relations that its table shows, so that a row reads
+    nothing more for its display (publisher code, variant, country,
+    feature names).
 
     The paginated query then selects only the ids and the sort columns:
     a DISTINCT over every column of the rows and of their related rows
@@ -1945,13 +1948,21 @@ def process_advanced(request, export_csv=False, *, preview=False):
     # the rows by id; a download reads every row of items.
     by_id = ('_export' not in request.GET
              and 'random_search' not in request.GET)
+    # The issue name shows its publisher code number: only active type-1
+    # codes count toward the exactly-one rule (Issue._descriptor_addon).
+    publisher_codes = PublisherCodeNumber.objects.filter(
+        number_type_id=1, deleted=False).only('issue_id', 'number')
 
     if target == 'sequence':
         table_items = _AdvancedQueryTableData(items)
         if by_id:
             table_items = _AdvancedPageData(
                 items, Story.objects.filter(deleted=False).select_related(
-                    'issue__series__publisher', 'type'))
+                    'issue__series__publisher__country',
+                    'issue__variant_of', 'type')
+                .prefetch_related('feature_name', Prefetch(
+                    'issue__code_number', queryset=publisher_codes,
+                    to_attr='_story_search_publisher_codes')))
         table = StoryTable(table_items, template_name=TW_SORT_TABLE_TEMPLATE)
         if preview:
             context.update(item_name='stor', plural_suffix='y,ies')
@@ -1963,7 +1974,10 @@ def process_advanced(request, export_csv=False, *, preview=False):
         if by_id:
             table_items = _AdvancedPageData(
                 items, Issue.objects.filter(deleted=False).select_related(
-                    'series__publisher'))
+                    'series__publisher', 'variant_of')
+                .prefetch_related(Prefetch(
+                    'code_number', queryset=publisher_codes,
+                    to_attr='_story_search_publisher_codes')))
         table = AdvancedSearchIssueTable(table_items,
                                          template_name=TW_SORT_TABLE_TEMPLATE)
         context['item_name'] = 'issue'
