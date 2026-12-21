@@ -9,6 +9,8 @@ name for each language; the sequence takes that of its series.
 
 import pytest
 from django.contrib.auth.models import Permission
+from django.db import connection, transaction
+from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
 from apps.gcd.models import (
@@ -207,3 +209,73 @@ def test_edit_form_of_a_moved_issue_lists_the_new_language(
     assert [page.status_code for page in (add, edit)] == [200, 200]
     assert [page.context['form'].fields['language_code'].initial
             for page in (add, edit)] == ['de', 'de']
+
+
+LETTERS = 'Select the correct feature logo for a letters page.'
+COLUMN = 'Select the correct feature logo for an in-house column.'
+WRONG = 'Incorrect feature logo for this sequence.'
+
+
+@pytest.mark.parametrize('sequence, feature_type, error', [
+  ('comic story', 1, None),
+  ('comic story', 2, WRONG),
+  ('comic story', 3, WRONG),
+  ('comic story', 4, WRONG),
+  ('letters page', 2, None),
+  ('letters page', 1, LETTERS),
+  ('in-house column', 4, None),
+  ('in-house column', 1, COLUMN),
+  ('advertisement', 3, None),
+  ('advertisement', 2, WRONG),
+])
+def test_logo_fits_the_type_of_the_sequence(client, issue_revision, sequence,
+                                            feature_type, error):
+    """A letters page or a column takes only its logos, and no other type
+    takes them; the logo of an advertisement goes only there."""
+    logo = make_logo('en')
+    Feature.objects.filter(feature_names__featurelogo=logo).update(
+      feature_type=FeatureType.objects.get_or_create(
+        id=feature_type, defaults={'name': 'type %d' % feature_type})[0])
+    set_language(issue_revision.series, 'en')
+    data = dict(post_data(logo, 'en'),
+                type=StoryType.objects.get(name__startswith=sequence).id)
+
+    response = client.post(reverse('add_story', kwargs={
+      'issue_revision_id': issue_revision.id,
+      'changeset_id': issue_revision.changeset_id}), data)
+
+    if error:
+        assert response.status_code == 200
+        assert error in response.context['form'].non_field_errors()
+    else:
+        assert response.status_code == 302, response.context['form'].errors
+
+
+@both_forms
+def test_queries_do_not_grow_with_the_logos(client, issue_revision,
+                                            names_after):
+    """Four logos take as many queries as two, also with more languages."""
+    set_language(issue_revision.series, 'en')
+    if names_after is names_after_add:
+        url = reverse('add_story', kwargs={
+          'issue_revision_id': issue_revision.id,
+          'changeset_id': issue_revision.changeset_id})
+    else:
+        url = reverse('process_revision', kwargs={
+          'model_name': 'story',
+          'id': issue_revision.changeset.storyrevisions.get().id})
+    counts = []
+    # the first request also fills the caches of the site
+    for number, codes in ((2, 'en de'), (2, 'en de'), (4, 'en de fr it')):
+        logos = [make_logo(*codes.split()) for _ in range(number)]
+        data = dict(post_data(logos[0], 'en'),
+                    feature_logo=[logo.id for logo in logos])
+        before = transaction.savepoint()
+        with CaptureQueriesContext(connection) as queries:
+            response = client.post(url, data)
+        # each sequence of the issue takes a query when one is added
+        transaction.savepoint_rollback(before)
+        assert response.status_code == 302, response.context['form'].errors
+        counts.append(len(queries))
+
+    assert counts[1] == counts[2]
