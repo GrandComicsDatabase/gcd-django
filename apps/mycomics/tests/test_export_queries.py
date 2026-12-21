@@ -518,6 +518,19 @@ def test_digital_and_rating_not_used_have_no_column(client, collection):
     assert not {'is digital', 'rating'} & set(rows[0])
 
 
+@pytest.mark.parametrize('field, column', [('digital_used', 'is digital'),
+                                           ('rating_used', 'rating')])
+def test_one_of_digital_and_rating_has_its_own_column(client, collection,
+                                                      field, column):
+    """A collection that uses only one of the two fields writes the column
+    of this field, not of the other."""
+    Collection.objects.filter(id=collection.id).update(
+        digital_used=False, rating_used=False)
+    Collection.objects.filter(id=collection.id).update(**{field: True})
+    rows, _ = _export(client, collection)
+    assert rows[0][-2:] == ['barcode', column]
+
+
 def test_collection_without_items_has_only_the_header(client, collection):
     """A collection with no item gives the columns and no row."""
     rows, _ = _export(client, collection)
