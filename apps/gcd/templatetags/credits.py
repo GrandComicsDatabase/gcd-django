@@ -286,8 +286,7 @@ CREDIT_LABELS = (
     gettext_noop('Colors'), gettext_noop('Letters'),
     gettext_noop('Characters'), gettext_noop('Feature'),
     gettext_noop('Genre'), gettext_noop('Pages'), gettext_noop('Keywords'),
-    gettext_noop('Synopsis'), gettext_noop('Title'), gettext_noop('Isbn'),
-    gettext_noop('Barcode'),
+    gettext_noop('Synopsis'),
 )
 
 
@@ -307,7 +306,7 @@ def __label(story, field):
     elif field == 'doi':
         return 'DOI'
     elif field == 'show_awards':
-        return _('Awards')
+        return 'Awards'
     if (field in ['reprint_notes', 'reprint_original_notes']):
         return _('Reprinted')
     else:

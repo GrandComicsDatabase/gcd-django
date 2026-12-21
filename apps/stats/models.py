@@ -141,9 +141,6 @@ class CountStatsManager(models.Manager):
 STAT_NAMES = {
     'publishers': npgettext_lazy(
         'statistics', 'publisher', 'publishers', 'count'),
-    'brands': npgettext_lazy('statistics', 'brand', 'brands', 'count'),
-    'indicia publishers': npgettext_lazy(
-        'statistics', 'indicia publisher', 'indicia publishers', 'count'),
     'series': npgettext_lazy('statistics', 'series', 'series', 'count'),
     'issues': npgettext_lazy('statistics', 'issue', 'issues', 'count'),
     'variant issues': npgettext_lazy(

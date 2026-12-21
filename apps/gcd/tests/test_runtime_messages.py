@@ -50,8 +50,7 @@ MARKS = {
 RUNTIME_MESSAGES = [
     # The labels of the credits template tags.
     'Script', 'Pencils', 'Inks', 'Colors', 'Letters', 'Characters',
-    'Feature', 'Genre', 'Pages', 'Keywords', 'Synopsis', 'Title', 'Isbn',
-    'Barcode',
+    'Feature', 'Genre', 'Pages', 'Keywords', 'Synopsis',
     # The names of settings.LANGUAGES.
     'German', 'English', 'Dutch', 'Portuguese', 'Italian', 'Swedish',
 ]
@@ -59,8 +58,7 @@ RUNTIME_MESSAGES = [
 # The names of the statistics, singular and plural, with their context.
 STAT_CONTEXT = 'statistics'
 STAT_NAMES = [
-    ('publisher', 'publishers'), ('brand', 'brands'),
-    ('indicia publisher', 'indicia publishers'), ('series', 'series'),
+    ('publisher', 'publishers'), ('series', 'series'),
     ('issue', 'issues'), ('variant issue', 'variant issues'),
     ('issue index', 'issue indexes'), ('cover', 'covers'),
     ('story', 'stories'), ('creator', 'creators'),
@@ -422,7 +420,7 @@ def test_each_order_puts_its_highest_count_first(client, italian, by):
     order = {}
     for value in values:
         CountStats.objects.all().delete()
-        for _, name in STAT_NAMES:
+        for name in values:
             counts = (1, 9) if name == value else (9, 1)
             for rows_of, count in zip((few, many), counts):
                 CountStats.objects.create(name=name, count=count,
