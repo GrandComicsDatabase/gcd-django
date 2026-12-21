@@ -1,7 +1,7 @@
 """
 The cover and story overview of a series shows its column headings, its
-title and the texts of its JSON download in the language of the page, as
-its message file translates them.
+title, the texts of its JSON download and the tooltip of the preview icon
+in the language of the page, as its message file translates them.
 """
 import re
 
@@ -19,11 +19,12 @@ ITALIAN = {
   'Longest Story': 'Storia piu lunga',
   'Publication Date': 'Data di pubblicazione',
   'On-sale': 'In vendita',
-  'with covers and longest comic story for series %(series)s':
-    'con copertine e storia a fumetti piu lunga della serie %(series)s',
+  'with covers and longest comic story for series %(series)s': (
+    'con copertine e storia a fumetti piu lunga della serie %(series)s'),
   'Download: (JSON)': 'Scarica: (JSON)',
-  'Login required to download the JSON file.':
-    'Accesso richiesto per scaricare il file JSON.',
+  'Login required to download the JSON file.': (
+    'Accesso richiesto per scaricare il file JSON.'),
+  'preview': 'anteprima',
 }
 
 
@@ -132,6 +133,29 @@ def test_overview_texts_in_the_language(italian, series, client, lang,
     assert heading in text
     assert texts['Download: (JSON)'] in text
     assert texts['Login required to download the JSON file.'] in text
+
+
+def _preview_icons(content):
+    """Return the title and the alt text of each preview icon of a row."""
+    return re.findall(r'<img\b[^>]*preview-search\.svg"\s*'
+                      r'title="([^"]*)"\s*alt="([^"]*)"', content)
+
+
+@pytest.mark.parametrize('lang, texts', [
+  ('it', ITALIAN),
+  ('en', {msgid: msgid for msgid in ITALIAN})])
+def test_overview_preview_icon_in_the_language(italian, series, client,
+                                               lang, texts):
+    """
+    The icon before each issue that opens its preview has its tooltip and
+    its alternative text in the language of the page.
+    """
+    url = reverse('series_overview', kwargs={'series_id': series.id})
+    response = client.get(url, {'lang': lang})
+    assert response.status_code == 200
+
+    icons = _preview_icons(response.content.decode())
+    assert icons == [(texts['preview'], texts['preview'])]
 
 
 @pytest.mark.parametrize('lang', sorted(PLURAL_FORMS))
