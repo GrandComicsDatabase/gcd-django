@@ -27,7 +27,7 @@ from django.contrib.auth.decorators import login_required
 from django.contrib.auth import update_session_auth_hash
 from django.utils.safestring import mark_safe
 from django.utils.html import conditional_escape as esc
-from django.utils.translation import gettext as _
+from django.utils.translation import gettext as _, ngettext
 from django.views.decorators.debug import sensitive_post_parameters
 
 from django_contact_form.views import ContactFormView
@@ -103,7 +103,7 @@ def error_view(request, error_text=''):
     """
     if error_text == '':
         if 'error_key' not in request.GET:
-            error_text = 'Unknown error.'
+            error_text = _('Unknown error.')
         else:
             key = request.GET['error_key']
             errors = Error.objects.filter(error_key=key)
@@ -113,7 +113,7 @@ def error_view(request, error_text=''):
                     error_text = mark_safe(error_text)
                 errors[0].delete()
             else:
-                error_text = 'Unknown error.'
+                error_text = _('Unknown error.')
     return render(request, 'indexer/error.html', {'error_text': error_text})
 
 
@@ -139,19 +139,23 @@ def login(request, template_name, landing_view='default_profile'):
                                    timedelta(1)):
                     return render_error(
                       request,
-                      ('The account with the email "%s" was never confirmed '
-                       'and has expired.  You may <a href="' +
-                       urlresolvers.reverse('register') +
-                       '">re-register</a>.  ') % esc(user.email), is_safe=True)
+                      _('The account with the email "%(email)s" was never '
+                        'confirmed and has expired.  You may '
+                        '<a href="%(url)s">re-register</a>.  ') %
+                      {'email': esc(user.email),
+                       'url': urlresolvers.reverse('register')},
+                      is_safe=True)
                 return render_error(
                   request,
-                  ('The account with email "%s" has not yet been confirmed. '
-                   'You should receive an email that gives you a URL to visit '
-                   'to confirm your account.  After you have visited that URL '
-                   'you will be able to log in and use your account.  Please '
-                   '<a href="mailto:%s">contact us</a> if you do not receive '
-                   'the email within a few hours.') %
-                  (esc(user.email), settings.EMAIL_CONTACT), is_safe=True)
+                  _('The account with email "%(email)s" has not yet been '
+                    'confirmed. You should receive an email that gives you a '
+                    'URL to visit to confirm your account.  After you have '
+                    'visited that URL you will be able to log in and use '
+                    'your account.  Please '
+                    '<a href="mailto:%(contact)s">contact us</a> if you do '
+                    'not receive the email within a few hours.') %
+                  {'email': esc(user.email),
+                   'contact': settings.EMAIL_CONTACT}, is_safe=True)
 
     except User.DoesNotExist:
         pass
@@ -185,9 +189,9 @@ def logout(request):
 
     elif request.user.is_authenticated:
         return render_error(request,
-                            'Please use the logout button to log out.')
+                            _('Please use the logout button to log out.'))
     return render_error(request,
-                        'Cannot logout because you are not logged in.')
+                        _('Cannot logout because you are not logged in.'))
 
 
 @sensitive_post_parameters('password', 'confirm_password')
@@ -246,11 +250,12 @@ def register(request):
     if new_user is None:
         return render_error(
           request,
-          ('Could not create unique internal account name.  This is a very '
-           'unlikely error, and it will probably go away if you try to '
-           'register again.  We apologize for the inconvenience.  If it '
-           'does not go away, please email <a href="mailto:%s">%s</a>.') %
-          (settings.EMAIL_CONTACT, settings.EMAIL_CONTACT), is_safe=True)
+          _('Could not create unique internal account name.  This is a '
+            'very unlikely error, and it will probably go away if you try '
+            'to register again.  We apologize for the inconvenience.  If it '
+            'does not go away, please email '
+            '<a href="mailto:%(contact)s">%(contact)s</a>.') %
+          {'contact': settings.EMAIL_CONTACT}, is_safe=True)
 
     new_user.first_name = cd['first_name']
     new_user.last_name = cd['last_name']
@@ -341,21 +346,24 @@ def confirm_account(request, key):
                 # The indexer already confirmed his or her account.
                 return render_error(
                   request,
-                  'You have already successfully confirmed your account.  '
-                  'Please use the login button in the bar at the top of the '
-                  'screen to log in to your account.')
+                  _('You have already successfully confirmed your account.  '
+                    'Please use the login button in the bar at the top of '
+                    'the screen to log in to your account.'))
             return render_error(
               request,
-              ('Your account has already been confirmed, but it is marked '
-               'as inactive.  Please <a href="mailto:%s">contact us</a> if '
-               'you would like to re-activate it.') % settings.EMAIL_CONTACT,
+              _('Your account has already been confirmed, but it is marked '
+                'as inactive.  Please '
+                '<a href="mailto:%(contact)s">contact us</a> if '
+                'you would like to re-activate it.') %
+              {'contact': settings.EMAIL_CONTACT},
               is_safe=True)
 
         if date.today() > indexer.registration_expires:
             return render_error(
-              request, 'Your confirmation key has expired. '
-              'You may <a href="' + urlresolvers.reverse('register') +
-              '">re-register</a>.  ', is_safe=True)
+              request,
+              _('Your confirmation key has expired. '
+                'You may <a href="%(url)s">re-register</a>.  ') %
+              {'url': urlresolvers.reverse('register')}, is_safe=True)
 
         indexer.user.is_active = True
         indexer.user.save()
@@ -409,19 +417,24 @@ Mentor this indexer: %s
         return HttpResponseRedirect(urlresolvers.reverse('welcome'))
 
     except Indexer.DoesNotExist:
+        days = settings.REGISTRATION_EXPIRATION_DELTA + 1
         return render_error(
           request,
-          ('Invalid confirmation URL.  Please make certain that you copied '
-           'the URL from the email correctly.  If it has been more than %d '
-           'days, the confirmation code has expired and the account may have '
-           'been deleted due to lack of confirmation.') %
-          (settings.REGISTRATION_EXPIRATION_DELTA + 1))
+          _('Invalid confirmation URL.  Please make certain that you copied '
+            'the URL from the email correctly.') + '  ' + ngettext(
+            'If it has been more than %(days)d day, the confirmation code '
+            'has expired and the account may have been deleted due to lack '
+            'of confirmation.',
+            'If it has been more than %(days)d days, the confirmation code '
+            'has expired and the account may have been deleted due to lack '
+            'of confirmation.', days) % {'days': days})
 
     except Indexer.MultipleObjectsReturned:
         return render_error(
           request,
-          ('There is a problem with your confirmation key.  Please email %s '
-           'for assistance.') % settings.EMAIL_CONTACT)
+          _('There is a problem with your confirmation key.  Please email '
+            '%(contact)s for assistance.') %
+          {'contact': settings.EMAIL_CONTACT})
 
 
 def handle_existing_account(request, users):
@@ -435,21 +448,22 @@ def handle_existing_account(request, users):
         # in touch with an editor.
         return render_error(
           request,
-          ('You already have multiple accounts with this email '
-           'address.  Please contact an editor to get your '
-           'personal and/or shared accounts sorted out before '
-           'adding a new one.'))
+          _('You already have multiple accounts with this email '
+            'address.  Please contact an editor to get your '
+            'personal and/or shared accounts sorted out before '
+            'adding a new one.'))
 
     user = users[0]
     if user.is_active:
         return render_error(
           request,
-          'You already have an active account with this email address.  If '
-          'you have forgotten your password, you may <a href="' +
-          urlresolvers.reverse('forgot_password') + '">reset '
-          'it</a>.  If you feel you need a second account with this email, '
-          'please <a href="mailto:%s">contact us</a>.' %
-          settings.EMAIL_CONTACT, is_safe=True)
+          _('You already have an active account with this email address.  If '
+            'you have forgotten your password, you may '
+            '<a href="%(url)s">reset it</a>.  If you feel you need a second '
+            'account with this email, please '
+            '<a href="mailto:%(contact)s">contact us</a>.') %
+          {'url': urlresolvers.reverse('forgot_password'),
+           'contact': settings.EMAIL_CONTACT}, is_safe=True)
 
     elif not user.indexer.is_banned:
         if user.indexer.registration_expires is not None:
@@ -492,17 +506,18 @@ thanks,
         else:
             return render_error(
               request,
-              ('An account with this email address already exists, '
-               'but is deactivated.  Please '
-               '<a href="mailto:%s">contact us</a> '
-               'if you would like to reactivate it.') % settings.EMAIL_CONTACT,
+              _('An account with this email address already exists, '
+                'but is deactivated.  Please '
+                '<a href="mailto:%(contact)s">contact us</a> '
+                'if you would like to reactivate it.') %
+              {'contact': settings.EMAIL_CONTACT},
               is_safe=True)
     else:
         return render_error(
           request,
-          'A prior account with this email address has been '
-          'shut down.  Please contact an Editor if you believe '
-          'this was done in error.')
+          _('A prior account with this email address has been '
+            'shut down.  Please contact an Editor if you believe '
+            'this was done in error.'))
 
 
 @sensitive_post_parameters('old_password', 'new_password',

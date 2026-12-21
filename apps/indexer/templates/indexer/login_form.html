@@ -1,6 +1,6 @@
-{% if form.errors %}
+{% load i18n %}{% if form.errors %}
 <p>
-Your username and password didn't match. Please try again.
+{% trans "Your username and password didn't match. Please try again." %}
 </p>
 {% endif %}
 
@@ -17,7 +17,8 @@ Your username and password didn't match. Please try again.
 </tr>
 </table>
 
-<btn class="btn btn-blue"><input type="submit" value="Log In" /></btn>
+<btn class="btn btn-blue"><input type="submit"
+  value="{% trans "Log In" %}" /></btn>
 <input type="hidden" name="next" value="{{ next }}" />
 </form>
 

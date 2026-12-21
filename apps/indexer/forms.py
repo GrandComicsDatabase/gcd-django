@@ -16,6 +16,7 @@ from django.conf import settings
 from django.core.cache import cache
 from django.core.exceptions import ValidationError
 from django.core.mail import EmailMessage
+from django.utils.translation import gettext_lazy as _, ngettext
 from django.urls import reverse
 
 import hashlib
@@ -134,11 +135,11 @@ def is_disposable(email):
 def validate_not_disposable(email):
     if is_disposable(email):
         raise ValidationError(
-          'You may not use a disposable email address service. E-mail '
-          'addresses are strictly confidential and are only used to contact '
-          'you when questions arise about your submissions to the database. '
-          'Please contact %s if you believe this message is in error.'
-          % settings.EMAIL_CONTACT,
+          _('You may not use a disposable email address service. E-mail '
+            'addresses are strictly confidential and are only used to '
+            'contact you when questions arise about your submissions to the '
+            'database. Please contact %(contact)s if you believe this '
+            'message is in error.') % {'contact': settings.EMAIL_CONTACT},
           code='disposable_email')
 
 
@@ -149,7 +150,7 @@ class LongUsernameAuthenticationForm(AuthenticationForm):
     auth app's 30 character usernames.
     """
     username = forms.CharField(
-      max_length=75, label='Username or email address',
+      max_length=75, label=_('Username or email address'),
       widget=forms.TextInput(attrs={'class': 'medium'}))
 
 
@@ -161,18 +162,20 @@ class AccountForm(forms.Form):
     """
     def __init__(self, *args, **kwargs):
         super(AccountForm, self).__init__(*args, **kwargs)
-        self.fields['email'].help_text = 'Your email address is your login' \
-            ' name.  It will not be publicly displayed on the site.  Please ' \
-            'see our <a target="_blank" href="%s">Privacy Policy</a> ' \
-            'for more information.' % reverse('privacy')
-        self.fields['seen_privacy_policy'].help_text = 'Please confirm that' \
-            ' you have seen and agree with our <a target="_blank" href="%s">' \
-            'Privacy Policy</a>.' % reverse('privacy')
+        privacy = {'url': reverse('privacy')}
+        self.fields['email'].help_text = _(
+          'Your email address is your login name.  It will not be publicly '
+          'displayed on the site.  Please see our '
+          '<a target="_blank" href="%(url)s">Privacy Policy</a> '
+          'for more information.') % privacy
+        self.fields['seen_privacy_policy'].help_text = _(
+          'Please confirm that you have seen and agree with our '
+          '<a target="_blank" href="%(url)s">Privacy Policy</a>.') % privacy
 
-    email = forms.EmailField(max_length=75,
+    email = forms.EmailField(max_length=75, label=_('Email'),
                              validators=[validate_not_disposable])
 
-    _name_help = (
+    _name_help = _(
       "You must provide at least one name (first, last or both). "
       "We prefer real names, but you do not have to use them. "
       "While you can choose any user name, the name of people entering data "
@@ -183,20 +186,23 @@ class AccountForm(forms.Form):
       "the name of a comics character, or impersonates another person.")
 
     first_name = forms.CharField(max_length=30, required=False,
+                                 label=_('First name'),
                                  help_text=_name_help)
-    last_name = forms.CharField(max_length=30, required=False)
+    last_name = forms.CharField(max_length=30, required=False,
+                                label=_('Last name'))
     country = forms.ModelChoiceField(
         queryset=Country.objects.exclude(name='-- FIX ME --').order_by('name'),
-        empty_label='--- Please Select a Country ---')
+        label=_('Country'),
+        empty_label=_('--- Please Select a Country ---'))
 
     languages = forms.ModelMultipleChoiceField(
       queryset=Language.objects.exclude(code='zxx').order_by('name'),
-      required=False,
+      required=False, label=_('Languages'),
       widget=forms.SelectMultiple(attrs={'size': '6'}),
-      help_text=('Please let us know what languages you read so we know what '
-                 'language(s) to use when contacting you.  Hold down your '
-                 'Control (ctrl) key to select multiple languages (Command '
-                 'key for some systems).'))
+      help_text=_('Please let us know what languages you read so we know '
+                  'what language(s) to use when contacting you.  Hold down '
+                  'your Control (ctrl) key to select multiple languages '
+                  '(Command key for some systems).'))
 
     no_show_sequences = forms.ModelMultipleChoiceField(
       queryset=StoryType.objects.exclude(id__in=DEPRECATED_TYPES)
@@ -215,50 +221,50 @@ class AccountForm(forms.Form):
                  ' creator will be shown.'))
 
     interests = forms.CharField(
-      widget=forms.Textarea, required=False,
-      help_text=('Please tell us a bit about your comic book interests. '
-                 'This helps us connect you with an editor knowledgeable in '
-                 'your area to help you learn our indexing system. We might '
-                 'also contact you in response to your given interests.'))
+      widget=forms.Textarea, required=False, label=_('Interests'),
+      help_text=_('Please tell us a bit about your comic book interests. '
+                  'This helps us connect you with an editor knowledgeable in '
+                  'your area to help you learn our indexing system. We might '
+                  'also contact you in response to your given interests.'))
 
     from_where = forms.CharField(
       widget=forms.Textarea, required=False,
-      label='Where did you hear about us',
-      help_text=('Please tell us where you heard about the GCD. For example '
-                 'a website, a blog, a search, a convention,...'))
+      label=_('Where did you hear about us'),
+      help_text=_('Please tell us where you heard about the GCD. For example '
+                  'a website, a blog, a search, a convention,...'))
 
-    seen_privacy_policy = forms.BooleanField(label="Privacy policy",
+    seen_privacy_policy = forms.BooleanField(label=_("Privacy policy"),
                                              initial=False,
                                              required=True)
 
     opt_in_email = forms.BooleanField(
-      label="Opt in for emails", initial=False, required=False,
-      help_text=('If checked, you indicate an interest in receiving '
-                 'communication from the GCD, e.g. newsletters. You will '
-                 'receive emails related to your data entries in any case.'))
+      label=_("Opt in for emails"), initial=False, required=False,
+      help_text=_('If checked, you indicate an interest in receiving '
+                  'communication from the GCD, e.g. newsletters. You will '
+                  'receive emails related to your data entries in any case.'))
 
     issue_detail = forms.ChoiceField(
-      choices=[['0', 'core view'],
-               ['1', 'editorial content'],
-               ['2', 'all content (including ads)']],
+      choices=[['0', _('core view')],
+               ['1', _('editorial content')],
+               ['2', _('all content (including ads)')]],
       initial='1',
-      label='Displayed content for issues',
-      help_text=('Select how detailed an issue is displayed. Core view '
-                 'consists of story and cover sequences, editorial content '
-                 '(default) has all content besides promos and ads. The other'
-                 ' issue content is accessible by a click.'))
+      label=_('Displayed content for issues'),
+      help_text=_('Select how detailed an issue is displayed. Core view '
+                  'consists of story and cover sequences, editorial content '
+                  '(default) has all content besides promos and ads. The '
+                  'other issue content is accessible by a click.'))
 
     notify_on_approve = forms.BooleanField(
-      label="All approval emails", initial=True, required=False,
-      help_text=('If checked, the system will email you when a change that '
-                 'you submitted is approved.  You will always receive an'
-                 ' email if the editor comments on approval.'))
+      label=_("All approval emails"), initial=True, required=False,
+      help_text=_('If checked, the system will email you when a change that '
+                  'you submitted is approved.  You will always receive an'
+                  ' email if the editor comments on approval.'))
 
     collapse_compare_view = forms.BooleanField(
-      label="Collapse issue compare view", required=False,
-      help_text=('If checked, the change comparison page for an issue will '
-                 'show stories with no edits in a shortened version, with '
-                 'a view of the full change accessible by a click.'))
+      label=_("Collapse issue compare view"), required=False,
+      help_text=_('If checked, the change comparison page for an issue will '
+                  'show stories with no edits in a shortened version, with '
+                  'a view of the full change accessible by a click.'))
 
     show_wiki_links = forms.BooleanField(
       label="Wiki Links in OI", initial=True, required=False,
@@ -275,16 +281,19 @@ class AccountForm(forms.Form):
       'keeps your current cache. A smaller limit applies the next time you '
       'remember an object, removing the oldest entries in that category.')
     variant_threshold = forms.IntegerField(
-      initial=5, required=False, help_text='Number up to which '
-      'the variant covers are shown unfolded on the issue page.')
+      initial=5, required=False, label=_('Variant threshold'),
+      help_text=_('Number up to which '
+                  'the variant covers are shown unfolded on the issue page.'))
     reprint_threshold = forms.IntegerField(
-      initial=6, required=False, help_text='Number up to which '
-      'reprints are shown unfolded on the issue page.')
+      initial=6, required=False, label=_('Reprint threshold'),
+      help_text=_('Number up to which '
+                  'reprints are shown unfolded on the issue page.'))
 
     items_per_page = forms.IntegerField(
-      initial=-1, required=False, help_text='Number of items '
-      'shown per page, where -1 means default.'
-      ' Currently only used on the my.comics.org pages. ')
+      initial=-1, required=False, label=_('Items per page'),
+      help_text=_('Number of items '
+                  'shown per page, where -1 means default.'
+                  ' Currently only used on the my.comics.org pages. '))
 
     def clean_items_per_page(self):
         items_per_page = self.cleaned_data['items_per_page']
@@ -292,11 +301,11 @@ class AccountForm(forms.Form):
             return -1
         if items_per_page < -1 or items_per_page == 0:
             raise forms.ValidationError(
-              ['Items per page must be -1 (for default) or a positive '
-               'integer.'])
+              [_('Items per page must be -1 (for default) or a positive '
+                 'integer.')])
         if items_per_page > 500:
             raise forms.ValidationError(
-              ['Items per page must not be greater than 500.'])
+              [_('Items per page must not be greater than 500.')])
         return items_per_page
 
     def clean(self):
@@ -317,27 +326,29 @@ class AccountForm(forms.Form):
                         user.delete()
                     else:
                         raise forms.ValidationError(
-                          ['A registration with email %s was never confirmed, '
-                           'has expired, but has data attached. Please '
-                           'contact %s if this is your email.'
-                           % (cd['email'], settings.EMAIL_CONTACT)])
+                          [_('A registration with email %(email)s was never '
+                             'confirmed, has expired, but has data attached. '
+                             'Please contact %(contact)s if this is your '
+                             'email.') % {'email': cd['email'],
+                                          'contact': settings.EMAIL_CONTACT}])
                 else:
                     raise forms.ValidationError(
-                      [('The account with email %s has not yet been confirmed.'
-                        ' You should receive an email that gives you a URL to'
-                        ' visit to confirm your account.  After you have '
-                        'visited that URL you will be able to log in and use '
-                        'your account.  Please email %s if you do not receive '
-                        'the email within a few hours.') %
-                       (cd['email'], settings.EMAIL_CONTACT)])
+                      [_('The account with email %(email)s has not yet been '
+                         'confirmed. You should receive an email that gives '
+                         'you a URL to visit to confirm your account.  After '
+                         'you have visited that URL you will be able to log '
+                         'in and use your account.  Please email %(contact)s '
+                         'if you do not receive the email within a few '
+                         'hours.') % {'email': cd['email'],
+                                      'contact': settings.EMAIL_CONTACT}])
             else:
                 raise forms.ValidationError(
-                  ['An account with email address "%s" as its login name '
-                   'is already in use.' % cd['email']])
+                  [_('An account with email address "%(email)s" as its login '
+                     'name is already in use.') % {'email': cd['email']}])
 
         if ('first_name' in cd and 'last_name' in cd and
            not cd['first_name'] and not cd['last_name']):
-            error_msg = (
+            error_msg = _(
               'Please fill in either family name or given name, or '
               'both. You may use an alias if you do not wish your '
               'real name to appear on the site.')
@@ -351,9 +362,11 @@ class RegistrationForm(AccountForm):
     Form for creating an account.  Adds password creation/confirmation fields.
     """
     password = forms.CharField(widget=forms.PasswordInput,
+                               label=_('Password'),
                                min_length=MIN_PASSWORD_LENGTH,
                                max_length=MAX_PASSWORD_LENGTH)
     confirm_password = forms.CharField(widget=forms.PasswordInput,
+                                       label=_('Confirm password'),
                                        min_length=MIN_PASSWORD_LENGTH,
                                        max_length=MAX_PASSWORD_LENGTH)
     captcha = ReCaptchaField(widget=ReCaptchaV3(action='registration_form'))
@@ -368,7 +381,7 @@ class RegistrationForm(AccountForm):
         if ('password' in cd and 'confirm_password' in cd and
            cd['password'] != cd['confirm_password']):
             self._errors['password'] = ErrorList(
-              ['Password and confirm password do not match.'])
+              [_('Password and confirm password do not match.')])
             del cd['password']
             del cd['confirm_password']
 
@@ -415,9 +428,12 @@ class PasswordResetForm(SetPasswordForm):
             if (len(cleaned_data['new_password1']) < MIN_PASSWORD_LENGTH or
                len(cleaned_data['new_password1']) > MAX_PASSWORD_LENGTH):
 
-                self._errors['new_password1'] = ErrorList(
-                  ['New password must be between %d and %d characters long.' %
-                   (MIN_PASSWORD_LENGTH, MAX_PASSWORD_LENGTH)])
+                self._errors['new_password1'] = ErrorList([ngettext(
+                  'New password must be between %(min)d and %(max)d '
+                  'character long.',
+                  'New password must be between %(min)d and %(max)d '
+                  'characters long.', MAX_PASSWORD_LENGTH) % {
+                    'min': MIN_PASSWORD_LENGTH, 'max': MAX_PASSWORD_LENGTH}])
                 del cleaned_data['new_password1']
                 if 'new_password2' in cleaned_data:
                     del cleaned_data['new_password2']
