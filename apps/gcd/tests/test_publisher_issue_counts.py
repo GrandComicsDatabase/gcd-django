@@ -327,3 +327,16 @@ def test_a_record_with_only_deleted_issues_can_be_deleted(records, kind):
     record.refresh_from_db()
 
     assert record.deletable()
+
+
+def test_a_printer_counts_each_of_its_issues_once(records):
+    """
+    show_issue_count() of a printer counts an issue with two indicia
+    printers of that printer once, as the list of its issues shows it.
+    """
+    second = IndiciaPrinter.objects.create(
+        country=records.country, parent=records.printer, issue_count=0,
+        name=NAME + ' Two', year_began=1965)
+    records.issue.indicia_printer.add(second)
+
+    assert records.printer.show_issue_count() == 3
