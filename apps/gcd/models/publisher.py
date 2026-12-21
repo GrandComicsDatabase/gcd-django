@@ -7,6 +7,7 @@ from django.db.models import F
 import django.urls as urlresolvers
 from django.contrib.contenttypes.fields import GenericRelation
 from django.utils.safestring import mark_safe
+from django.utils.translation import gettext_lazy as _
 
 from taggit.managers import TaggableManager
 import django_tables2 as tables
@@ -209,7 +210,9 @@ class IndiciaPublisher(BasePublisher):
     issue_count = models.IntegerField(default=0)
 
     def has_dependents(self):
+        # the count is 0 if all the issues are variants or non-comics
         return bool(self.issue_count or
+                    self.active_issues().exists() or
                     self.issue_revisions.active_set().exists())
 
     def active_issues(self):
@@ -408,8 +411,19 @@ class Printer(BasePublisher):
     def active_indicia_printers(self):
         return self.indiciaprinter_set.exclude(deleted=True)
 
+    def active_issues(self):
+        """
+        Return the issues that name an indicia printer of this printer,
+        each once.
+        """
+        from .issue import Issue
+        return Issue.objects.filter(indicia_printer__parent=self,
+                                    deleted=False).distinct()
+
     def has_dependents(self):
+        # the count is 0 if all the issues are variants or non-comics
         return bool(self.issue_count or
+                    self.active_issues().exists() or
                     self.indicia_printer_revisions.active_set().exists())
 
     def update_cached_counts(self, deltas, negate=False):
@@ -455,7 +469,9 @@ class IndiciaPrinter(BasePublisher):
     issue_count = models.IntegerField(default=0)
 
     def has_dependents(self):
+        # the count is 0 if all the issues are variants or non-comics
         return bool(self.issue_count or
+                    self.active_issues().exists() or
                     self.issue_revisions.active_set().exists())
 
     def active_issues(self):
@@ -498,7 +514,8 @@ class PublisherBaseTable(tables.Table):
     name = tables.Column()
     year_began = tables.Column(verbose_name='Began')
     year_ended = tables.Column(verbose_name='Ended')
-    issue_count = tables.Column(verbose_name='Issues',
+    issue_count = tables.Column(verbose_name=_('Issues '
+                                               '(not counting variants)'),
                                 initial_sort_descending=True,
                                 attrs={'td': {'class':
                                               TW_COLUMN_ALIGN_RIGHT}})
@@ -670,6 +687,11 @@ class BrandEmblemPublisherTable(BrandEmblemSearchTable):
     emblem = tables.Column(accessor='emblem__emblem',
                            verbose_name="Emblem",
                            orderable=False)
+    # counted by the view for this publisher, with the variants
+    issue_count = tables.Column(verbose_name='Issues',
+                                initial_sort_descending=True,
+                                attrs={'td': {'class':
+                                              TW_COLUMN_ALIGN_RIGHT}})
 
     class Meta:
         fields = ('emblem', 'name', 'group', 'year_began', 'year_ended',)

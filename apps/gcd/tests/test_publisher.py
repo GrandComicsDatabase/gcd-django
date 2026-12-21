@@ -138,8 +138,10 @@ def test_pub_has_non_dependents_nonzero_counts(pub_dep_mocks, which_count):
 @pytest.fixture
 def ipub_dep_mock():
     ip = '%s.IndiciaPublisher' % PATH
-    with mock.patch('%s.issue_revisions' % ip) as ip_mock:
+    with mock.patch('%s.issue_revisions' % ip) as ip_mock, \
+            mock.patch('%s.active_issues' % ip) as ai_mock:
         ip_mock.active_set.return_value.exists.return_value = False
+        ai_mock.return_value.exists.return_value = False
         yield ip_mock
 
 

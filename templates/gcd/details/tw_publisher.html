@@ -78,7 +78,7 @@
               <a href="{{ publisher.get_absolute_url }}current_series/">{{ current.count }}</a></li>
           {% endif %}
             <li><span class="font-bold">Number of Issues:</span>
-              <a href="{{ publisher.get_absolute_url }}issues/">{{ publisher.issue_count }}</a></li>
+              <a href="{{ publisher.get_absolute_url }}issues/">{{ publisher.issue_count }}</a> {% trans "(not counting variants)" %}</li>
           </ul>
           <ul class="md:columns-2">
             <li><div class="flex flex-col sm:flex-row">

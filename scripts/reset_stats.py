@@ -1,7 +1,9 @@
 from django.db.models import Q, F, Count, Case, When
 
 from apps.stats.models import CountStats
-from apps.gcd.models import Publisher, Series, Issue
+from apps.gcd.models import (
+    Brand, BrandGroup, IndiciaPublisher, Issue, Publisher, Series)
+from apps.gcd.models.publisher import IndiciaPrinter, Printer
 from apps.stddata.models import Language, Country
 
 
@@ -44,16 +46,21 @@ def reset_series_issue_count_cache():
 
 def reset_publisher_series_issue_count_cache():
     """
-    Recount Publisher.series_count and Publisher.issue_count.
+    Recount the counts of publishers, and the issue_count of indicia
+    publishers, brand groups, brand emblems, printers and indicia printers.
 
-    Approvals change these counts by steps: Publisher.update_cached_counts()
-    adds the deltas of Series.stat_counts() and Issue.stat_counts().
+    Approvals change these counts by steps: update_cached_counts() adds
+    the deltas of Series.stat_counts() and Issue.stat_counts().
     This recount gives the totals of those steps:
 
     - series_count: the series that are not deleted, comics
       publications or not ('series' and 'publisher series');
+    - indicia_publisher_count: the indicia publishers that are not
+      deleted;
     - issue_count: the issues that are not deleted and not variants,
-      in series that are not deleted and are comics publications.
+      in series that are not deleted and are comics publications.  An
+      issue counts once for a brand group or a printer, also when it has
+      two emblems of the group or two indicia printers of the printer.
 
     Unlike Series.issue_count, a variant whose base issue is in another
     series is not counted.
@@ -66,21 +73,36 @@ def reset_publisher_series_issue_count_cache():
     ).values('publisher_id').annotate(
         c=Count('id')).values('c').order_by()
 
-    issues = Issue.objects.filter(
-        deleted=False, variant_of__isnull=True, series__deleted=False,
-        series__is_comics_publication=True,
-        series__publisher_id=OuterRef('pk'),
-    ).values('series__publisher_id').annotate(
+    indicia_publishers = IndiciaPublisher.objects.filter(
+        deleted=False, parent_id=OuterRef('pk'),
+    ).values('parent_id').annotate(
         c=Count('id')).values('c').order_by()
+
+    def issues(path, **kwargs):
+        """Count the issues that lead by path to the updated record."""
+        return Coalesce(Subquery(Issue.objects.filter(
+            deleted=False, variant_of__isnull=True, series__deleted=False,
+            series__is_comics_publication=True,
+            **{path: OuterRef('pk')}, **kwargs,
+        ).values(path).annotate(
+            c=Count('id', distinct=True)).values('c').order_by()), 0)
 
     Publisher.objects.update(
         series_count=Coalesce(Subquery(series), 0),
-        issue_count=Coalesce(Subquery(issues), 0))
+        indicia_publisher_count=Coalesce(Subquery(indicia_publishers), 0),
+        issue_count=issues('series__publisher'))
+    IndiciaPublisher.objects.update(issue_count=issues('indicia_publisher'))
+    BrandGroup.objects.update(issue_count=issues(
+        'brand_emblem__group', brand_emblem__deleted=False))
+    Brand.objects.update(issue_count=issues('brand_emblem'))
+    Printer.objects.update(issue_count=issues('indicia_printer__parent'))
+    IndiciaPrinter.objects.update(issue_count=issues('indicia_printer'))
 
 
 def run():
     main()
     # only reset the series issue count cache if explicitly requested
     # reset_series_issue_count_cache()
-    # only recount the publishers if explicitly requested
+    # only recount the publishers, brands and printers if explicitly
+    # requested
     # reset_publisher_series_issue_count_cache()

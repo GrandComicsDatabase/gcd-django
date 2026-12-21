@@ -481,8 +481,9 @@ class Command(BaseCommand):
         series.set_first_last_issues()
         series.issue_count = series.active_issues().count()
         series.save(update_fields=['issue_count'])
-        publisher.issue_count = Issue.objects.filter(series__publisher=publisher,
-                                                      deleted=False).count()
+        publisher.issue_count = Issue.objects.filter(
+            series__publisher=publisher, variant_of__isnull=True,
+            deleted=False).count()
         publisher.series_count = publisher.active_series().count()
         publisher.save(update_fields=['issue_count', 'series_count'])
 
