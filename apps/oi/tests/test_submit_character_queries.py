@@ -9,6 +9,7 @@ errors and the IMPs stay as they were.
 """
 
 import re
+import sys
 
 import pytest
 
@@ -22,7 +23,7 @@ from apps.gcd.models import (Character, CharacterNameDetail, Creator,
                              CreatorNameDetail, CreatorSignature,
                              CreditType, Feature, FeatureNameDetail,
                              FeatureType, GroupMembership,
-                             GroupMembershipType, StoryType)
+                             GroupMembershipType, StoryArc, StoryType)
 from apps.gcd.models.story import CREDIT_TYPES
 from apps.oi import states
 from apps.oi.models import (Changeset, CharacterOrderRevision,
@@ -394,6 +395,67 @@ def test_form_check_messages(client, editor, cast, any_added_issue):
            'group Some Team (Test Language)']),
       (0, ['Name entered as "credited as" is identical to the creator '
            'name.'])]
+
+
+class _FormCheckStatements:
+    """
+    Counts the statements that the form check of Submit sends: those sent
+    while validate_revision_for_transition runs for a changed sequence.
+    """
+
+    def __init__(self):
+        """Start the count at zero."""
+        self.count = 0
+
+    def __call__(self, execute, sql, params, many, context):
+        """Count the statement when the form check sends it; send it."""
+        frame = sys._getframe()
+        while frame is not None:
+            if frame.f_code is validate_revision_for_transition.__code__:
+                self.count += 1
+                break
+            frame = frame.f_back
+        return execute(sql, params, many, context)
+
+
+@pytest.mark.django_db
+def test_form_check_statements_do_not_grow(client, editor, cast,
+                                           any_added_issue):
+    """
+    Three more changed sequences cost the form check of Submit no more
+    statements. Each sequence has the four credits of the artist, one of
+    them signed with a signature, the hero with his civilian identity,
+    the two team members with the group universe, one with a role, the
+    team, story universes, a feature name and a story arc: the forms take
+    these values from the rows that the submit read for all the sequences
+    together, and do not read them again one by one.
+    """
+    arc = StoryArc.objects.create(
+      name='Some Arc', sort_name='Some Arc', disambiguation='',
+      language=cast.hero.character.language, description='', notes='')
+    counts = []
+    for issue, n in ((any_added_issue, 2),
+                     (_another_issue(editor, any_added_issue), 5)):
+        changeset = _approved(client, editor, issue, n, cast)
+        _signed_and_ordered(changeset, cast)
+        for number in range(n):
+            revision = _sequence(changeset, number)
+            revision.title = 'Another Title'
+            revision.save()
+            revision.universe.set([cast.universe, cast.other_universe])
+            revision.story_arc.set([arc])
+
+        statements = _FormCheckStatements()
+        client.force_login(editor)
+        with connection.execute_wrapper(statements):
+            response = client.post(
+              reverse('submit', kwargs={'id': changeset.id}),
+              {'comments': ''})
+        changeset.refresh_from_db()
+        assert response.status_code == 302
+        assert changeset.state == states.PENDING
+        counts.append(statements.count)
+    assert counts[0] == counts[1]
 
 
 @pytest.mark.django_db
