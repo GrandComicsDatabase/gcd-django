@@ -203,14 +203,13 @@ def _approve(changeset, country):
     changeset.approve(notes='')
 
 
-@pytest.mark.django_db
-def test_copy_from_an_issue_of_a_bulk_change_takes_its_credits(
-  client, any_added_issue, any_added_issue_rev, searching_indexer,
-  any_country):
+@pytest.fixture
+def kept_credits(client, any_added_issue, any_added_issue_rev,
+                 searching_indexer):
     """
-    A bulk change of issues with different credits has no credit
-    revisions, and the issues keep their credits. Copying the editing of
-    one of them to another issue takes those credits.
+    Two issues with an editor each and the bulk change of their price. A
+    bulk change of issues with different credits has no credit revisions,
+    and the issues keep their credits.
     """
     _allow_reserving(searching_indexer)
     client.force_login(searching_indexer)
@@ -232,6 +231,47 @@ def test_copy_from_an_issue_of_a_bulk_change_takes_its_credits(
     bulk_change = searching_indexer.changesets.get(
       change_type=CTYPES['issue_bulk'])
     assert not bulk_change.issuecreditrevisions.exists()
+    return source, target, bulk_change
+
+
+@pytest.mark.django_db
+def test_preview_of_a_bulk_change_shows_the_kept_credits(client,
+                                                         kept_credits):
+    """The preview of each issue has its own editor, not the other one."""
+    source, target, bulk_change = kept_credits
+    for issue, editor, other in (
+      (source, 'Source Editor', 'Target Editor'),
+      (target, 'Target Editor', 'Source Editor')):
+        revision = bulk_change.issuerevisions.get(issue=issue)
+        page = client.get(reverse('preview_revision', kwargs={
+          'model_name': 'issue', 'id': revision.id})).content.decode()
+        assert editor in page
+        assert other not in page
+
+
+@pytest.mark.django_db
+def test_editing_differs_from_the_kept_credits(client, kept_credits,
+                                               any_country):
+    """Without an editor, the target differs from the kept credits."""
+    source, target, bulk_change = kept_credits
+    _approve(bulk_change, any_country)
+    target.credits.update(deleted=True)
+    client.post(reverse('reserve_revision',
+                        kwargs={'model_name': 'issue', 'id': target.id}))
+    revision = IssueRevision.objects.get(
+      issue=target, changeset__change_type=CTYPES['issue'])
+
+    page = client.get(reverse('compare_issues_copy', kwargs={
+      'issue_revision_id': revision.id, 'issue_id': source.id}))
+
+    assert page.context['revision'].changed['editing']
+
+
+@pytest.mark.django_db
+def test_copy_from_an_issue_of_a_bulk_change_takes_its_credits(
+  client, kept_credits, any_country):
+    """Copying the editing of an issue takes its kept credits."""
+    source, target, bulk_change = kept_credits
     _approve(bulk_change, any_country)
     client.post(reverse('reserve_revision',
                         kwargs={'model_name': 'issue', 'id': target.id}))
