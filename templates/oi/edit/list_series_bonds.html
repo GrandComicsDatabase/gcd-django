@@ -35,9 +35,8 @@
     {% endfor %}
   {% endif %}
 
-  {% if series.to_series_bond.count %}
-    {% for bond in series.to_series_bond.all %}
-      {% if bond.origin_id != bond.target_id %}
+  {% if series.bonds_to_other_series.count %}
+    {% for bond in series.bonds_to_other_series %}
   <tr class="border border-gray-300">
     <td> {{ bond }} </td>
       {% if bond|is_locked %}
@@ -60,7 +59,6 @@
     </td>
       {% endif %}
   </tr>
-      {% endif %}
     {% endfor %}
   {% endif %}
 </table>
