@@ -530,7 +530,8 @@ def test_items_go_with_the_account(admin_client, issue, selected):
 def test_queries_of_the_delete_do_not_grow_with_the_rows(admin_client, issue):
     """
     #1297: the page that asks to confirm, and the delete, run as many
-    queries for an account with many My Comics rows as with few.
+    queries for an account with many items and keywords as with few. The
+    other kinds stay below 100 rows: Django deletes those 100 at a time.
     """
     queries = []
     for name, count in (('a_member', 2), ('b_member', 210)):
@@ -542,6 +543,7 @@ def test_queries_of_the_delete_do_not_grow_with_the_rows(admin_client, issue):
               issue=issue, acquisition_date=Date.objects.create(year='2001'))
             item.collections.add(have)
             item.keywords.add('Item Keyword')
+        for _ in range(min(count, 40)):
             Location.objects.create(user=user.collector, name='Shelf')
         with CaptureQueriesContext(connection) as page:
             response = admin_client.get(USER_DELETE_URL % user.pk)
