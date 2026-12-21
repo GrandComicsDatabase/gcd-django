@@ -86,6 +86,9 @@ def test_advanced_issue_count_and_page_queries(client, count_series):
         hydrations = []
         for stat in captured:
             sql = stat['sql'].lower().replace('`', '').replace('"', '')
+            # The page select starts with an optimizer hint on MySQL
+            # (search._range_memory_for_id_lists); it selects no column.
+            sql = re.sub(r'/\*\+.*?\*/\s*', '', sql)
             if re.match(r'\s*select count\(\*\) from \(select distinct gcd_issue\.id\b',
                         sql):
                 counts.append(sql)
