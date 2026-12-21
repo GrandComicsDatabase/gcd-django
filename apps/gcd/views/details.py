@@ -32,6 +32,7 @@ from django.utils.safestring import mark_safe
 from django.utils.translation.trans_real import parse_accept_lang_header
 
 from django_tables2 import RequestConfig
+from django_tables2.data import TableQuerysetData
 from django_tables2.paginators import LazyPaginator
 from django_tables2.export.export import TableExport
 import django_tables2 as tables
@@ -394,9 +395,16 @@ def show_creator(request, creator, preview=False):
     # the page shows the type of each other name
     other_names = creator.active_names().filter(is_official_name=False)\
                          .select_related('type')
+    names = _creator_names_to_check(creator)
+    sequences_to_check = _credits_to_check(StoryCredit, names)\
+        .filter(story__deleted=False).exists()
+    issues_to_check = _credits_to_check(IssueCredit, names)\
+        .filter(issue__deleted=False).exists()
     vars = {'creator': creator,
             'gcd_name': gcd_name,
             'other_names': other_names,
+            'sequences_to_check': sequences_to_check,
+            'issues_to_check': issues_to_check,
             'error_subject': creator,
             'preview': preview,
             'studio_types': [2, 3]}
@@ -405,24 +413,95 @@ def show_creator(request, creator, preview=False):
 
 def _creator_names_to_check(creator):
     """
-    Return the ids of the names of `creator` whose credits without
-    "credited" get the note "Non-official name selected without
-    credited-flag" on the compare page: the other names, not deleted,
-    not house, studio, ghost or joint names, in the script of the
-    official name.
+    Return the ids of the names of `creator` whose credits get the note
+    "Non-official name selected without credited-flag" on the compare
+    page: the other names, not house, studio, ghost or joint names, in
+    the script of the official name. In the preview of a change
+    `creator` has the id of the changed creator, or 0 for a new one,
+    which has no credits yet.
     """
+    names = CreatorNameDetail.objects.filter(creator_id=creator.id,
+                                             deleted=False)
+    scripts = names.filter(is_official_name=True).values('in_script')
     no_note = [NAME_TYPES[name_type]
                for name_type in ('house', 'studio', 'ghost', 'joint')]
-    script = creator.official_creator_detail.in_script_id
-    return list(creator.active_names()
-                .filter(is_official_name=False, in_script_id=script)
-                .exclude(type_id__in=no_note)
-                .values_list('id', flat=True))
+    # a list, as MySQL needs the ids to choose a fast plan for the credits
+    return list(names.filter(is_official_name=False, in_script__in=scripts)
+                .exclude(type_id__in=no_note).values_list('id', flat=True))
+
+
+def _credits_to_check(credit_model, names):
+    """
+    Return the credits, from StoryCredit or IssueCredit, that use one of
+    `names` (_creator_names_to_check) without the "credited" flag.
+    """
+    return credit_model.objects.filter(creator__in=names, is_credited=False,
+                                       deleted=False)
+
+
+class _CreditsToCheckData(TableQuerysetData):
+    """
+    The rows of creator_credits_to_check. Rows that are equal in the sort
+    of the table, as the sequences of one issue by date, follow by id, so
+    that each row shows on one page only and none is missed.
+    """
+
+    def order_by(self, aliases):
+        """Sort as the table does, then by id."""
+        super().order_by(aliases)
+        self.data = self.data.order_by(*self.data.query.order_by, 'id')
+
+
+def creator_credits_to_check(request, creator_id, edits=False):
+    """
+    List the sequences, or with `edits` the issues, whose credits under
+    another name of the creator are to be checked (_credits_to_check).
+    """
+    creator = get_gcd_object(Creator, creator_id)
+    names = _creator_names_to_check(creator)
+    # the name of an issue shows its publisher code number
+    publisher_codes = PublisherCodeNumber.objects.filter(
+      number_type_id=1, deleted=False).only('issue_id', 'number')
+    # as in keyword(), what the rows show is read after the page
+    if edits:
+        credits = _credits_to_check(IssueCredit, names)
+        objs = Issue.objects.filter(
+          id__in=credits.values('issue'), deleted=False).prefetch_related(
+          'series__publisher__country', 'variant_of', Prefetch(
+            'code_number', queryset=publisher_codes,
+            to_attr='_story_search_publisher_codes'))
+        filter, objs = filter_issues(request, objs)
+        table = IssuePublisherTable(_CreditsToCheckData(objs),
+                                    template_name=TW_SORT_TABLE_TEMPLATE,
+                                    order_by=('publication_date'))
+    else:
+        credits = _credits_to_check(StoryCredit, names)
+        objs = Story.objects.filter(
+          id__in=credits.values('story'), deleted=False)\
+          .select_related('type').prefetch_related(
+          'feature_name', 'issue__series__publisher__country',
+          'issue__variant_of', Prefetch(
+            'issue__code_number', queryset=publisher_codes,
+            to_attr='_story_search_publisher_codes'))
+        filter, objs = filter_sequences(request, objs)
+        table = StoryTable(_CreditsToCheckData(objs),
+                           attrs={'class': 'sortable_listing'},
+                           template_name=TW_SORT_TABLE_TEMPLATE,
+                           order_by=('issue'))
+    context = {
+        'result_disclaimer': MIGRATE_DISCLAIMER,
+        'item_name': 'issue' if edits else 'sequence',
+        'plural_suffix': 's',
+        'heading': 'with other names to check for creator %s' % creator,
+        'filter_form': filter.form
+    }
+    return generic_sortable_list(request, objs, table,
+                                 'gcd/search/tw_list_sortable.html', context)
 
 
 def creator_sequences(request, creator_id, series_id=None,
                       country=None, language=None,
-                      creator_name=False, signature=False, to_check=False):
+                      creator_name=False, signature=False):
     if creator_name:
         creator = get_gcd_object(CreatorNameDetail, creator_id)
         creator_names = CreatorNameDetail.objects.filter(id=creator_id)
@@ -432,16 +511,10 @@ def creator_sequences(request, creator_id, series_id=None,
         creator_names = creator.creator_names.filter(deleted=False)
     else:
         creator = get_gcd_object(Creator, creator_id)
-        if to_check:
-            creator_names = _creator_names_to_check(creator)
-        else:
-            creator_names = _get_creator_names_for_checklist(creator)
+        creator_names = _get_creator_names_for_checklist(creator)
 
-    # one filter(), so that all the conditions hold for the same credit
-    credits = Q(credits__creator__in=creator_names, credits__deleted=False)
-    if to_check:
-        credits &= Q(credits__is_credited=False)
-    stories = Story.objects.filter(credits).distinct()\
+    stories = Story.objects.filter(credits__creator__in=creator_names,
+                                   credits__deleted=False).distinct()\
                            .select_related('issue__series__publisher')
     if country:
         country = get_object_or_404(Country, code=country)
@@ -462,8 +535,6 @@ def creator_sequences(request, creator_id, series_id=None,
                                  credits__deleted=False)
         heading = 'for signature %s of creator %s' % (signature,
                                                       creator)
-    elif to_check:
-        heading = 'with other names to check for creator %s' % creator
     else:
         heading = 'for creator %s' % (creator)
 

@@ -17,7 +17,8 @@ from apps.gcd.models.creator import (Creator, CreatorNameDetail,
                                      NAME_TYPES, NameType)
 from apps.gcd.models.story import CREDIT_TYPES
 from apps.oi import states
-from apps.oi.models import CTYPES, Changeset, CreatorRevision
+from apps.oi.models import (CTYPES, Changeset, CreatorNameDetailRevision,
+                            CreatorRevision)
 from apps.stddata.models import Country, Date, Language, Script
 
 LINK = re.compile(r"""href=['"]([^'"]+)['"]>Sequence Credits to Check<""")
@@ -239,7 +240,15 @@ def test_preview_links_the_lists_of_the_creator(world, client):
     client.force_login(user)
     changeset = Changeset.objects.create(
         state=states.OPEN, indexer=user, change_type=CTYPES['creator'])
-    revision = CreatorRevision.clone(world['creator'], changeset)
+    revision = CreatorRevision.objects.create(
+        changeset=changeset, creator=world['creator'],
+        gcd_official_name='Some Writer',
+        birth_date=Date.objects.create(), death_date=Date.objects.create())
+    CreatorNameDetailRevision.objects.create(
+        changeset=changeset, creator_revision=revision,
+        creator_name_detail=world['official'], creator=world['creator'],
+        name='Some Writer', sort_name='Writer, Some',
+        is_official_name=True, in_script=world['script'])
 
     page = client.get(reverse('preview_revision',
                               args=['creator', revision.id]))
@@ -323,6 +332,29 @@ def test_queries_do_not_grow_with_the_rows(world, client, name):
     assert _queries(client, address, 6, with_features) == one_row
 
 
+@pytest.mark.parametrize('name', ['creator_sequences_to_check',
+                                  'creator_edited_issues_to_check'])
+def test_queries_of_the_download_do_not_grow(world, client, name):
+    """The download of a list has all its rows and the same queries."""
+    client.force_login(User.objects.create_user('download-user'))
+    address = reverse(name, args=[world['creator'].id])
+    counts = []
+    # the first download also fills the caches of the site
+    for rows, new_rows in ((1, [1]), (1, []), (6, range(2, 7))):
+        for number in new_rows:
+            _full_row(world, number)
+        with CaptureQueriesContext(connection) as context:
+            response = client.get(address, {'_export': 'csv'})
+        assert response.status_code == 200
+        lines = response.content.decode().splitlines()[1:]
+        assert len(lines) == rows
+        for number in range(1, rows + 1):
+            assert sum('Row Publisher %d' % number in line
+                       for line in lines) == 1
+        counts.append(len(context.captured_queries))
+    assert counts[1] == counts[2]
+
+
 def test_queries_of_the_page_do_not_grow_with_the_names(world, client):
     """The two links cost the same for 1 and for 6 other names."""
     creator = world['creator']
@@ -340,3 +372,63 @@ def test_queries_of_the_page_do_not_grow_with_the_names(world, client):
         counts.append(len([query for query in context.captured_queries
                            if 'credit' in query['sql']]))
     assert counts[1] == counts[2]
+
+
+# rows of the lists below: over three times the 101 rows that a page
+# reads, MySQL sorts only the first rows, and in no fixed order when equal
+EQUAL_ROWS = 320
+
+
+@pytest.fixture
+def equal_rows(world):
+    """
+    Lists whose rows are equal in the sorts by publisher and by date: the
+    sequences of one issue, and the first issues of series with one name.
+    """
+    credit = _credit(world, 'S. Writer')
+    issue_credit = _issue_credit(world, credit.creator)
+    base = world['issue'].series
+    Series.objects.bulk_create(
+        Series(name='Equal Series', sort_name='Equal Series',
+               year_began=1970, country=base.country,
+               language=base.language, publisher=base.publisher,
+               publication_dates='1970') for _ in range(EQUAL_ROWS))
+    Issue.objects.bulk_create(
+        Issue(number='1', series=series, sort_code=1,
+              publication_date='1970')
+        for series in Series.objects.filter(name='Equal Series'))
+    issues = Issue.objects.filter(series__name='Equal Series')
+    IssueCredit.objects.bulk_create(
+        IssueCredit(creator=credit.creator, issue=issue,
+                    credit_type=issue_credit.credit_type)
+        for issue in issues)
+    Story.objects.bulk_create(
+        Story(issue=world['issue'], sequence_number=number,
+              type=credit.story.type) for number in range(1, EQUAL_ROWS + 1))
+    stories = Story.objects.filter(sequence_number__gt=0)
+    StoryCredit.objects.bulk_create(
+        StoryCredit(creator=credit.creator, story=story,
+                    credit_type=credit.credit_type) for story in stories)
+    return {'creator_sequences_to_check':
+            {credit.story_id} | {story.id for story in stories},
+            'creator_edited_issues_to_check':
+            {issue_credit.issue_id} | {issue.id for issue in issues}}
+
+
+def test_each_row_shows_on_one_page(world, equal_rows, client):
+    """In every sort all the pages together show each row once."""
+    wrong = []
+    for name, ids in equal_rows.items():
+        assert len(ids) == EQUAL_ROWS + 1
+        address = reverse(name, args=[world['creator'].id])
+        columns = client.get(address).context['table'].columns
+        for column in columns:
+            for sort in (column.name, '-' + column.name):
+                shown = []
+                for page in range(1, 5):
+                    table = client.get(address, {'sort': sort, 'page': page})\
+                                  .context['table']
+                    shown += [row.record.id for row in table.paginated_rows]
+                if sorted(shown) != sorted(ids):
+                    wrong.append((name, sort, len(set(shown)), len(ids)))
+    assert wrong == []
