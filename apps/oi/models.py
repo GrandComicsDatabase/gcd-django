@@ -4393,6 +4393,17 @@ class IssueRevision(Revision):
             ('indicia_printer',),
         })
 
+    @property
+    def active_credits(self):
+        """
+        The credits of the issue with this revision. A bulk change without
+        credit revisions keeps the credits of the issue.
+        """
+        if self.changeset.change_type == CTYPES['issue_bulk'] and \
+           not self.changeset.issuecreditrevisions.exists():
+            return self.issue.active_credits
+        return self.issue_credit_revisions.exclude(deleted=True)
+
     def compare_changes(self, compare_revision=None):
         super(IssueRevision, self).compare_changes(
           compare_revision=compare_revision)
@@ -4405,7 +4416,7 @@ class IssueRevision(Revision):
             if not compare_revision:
                 compare_revision = self.previous()
             if not credits and compare_revision and \
-               compare_revision.issue_credit_revisions.filter(
+               compare_revision.active_credits.filter(
                   credit_type__id=6).exists():
                 # compare against other issue, either we get it or we fetch it
                 self.changed['editing'] = True
@@ -5449,11 +5460,13 @@ class PreviewIssue(Issue):
 
     @property
     def credits(self):
-        return self.revision.issue_credit_revisions.exclude(deleted=True)
+        """The credits of the issue with the previewed revision."""
+        return self.revision.active_credits
 
     @property
     def active_credits(self):
-        return self.revision.issue_credit_revisions.exclude(deleted=True)
+        """The credits of the issue with the previewed revision."""
+        return self.revision.active_credits
 
     def active_printers(self):
         return self.revision.indicia_printer.all()
