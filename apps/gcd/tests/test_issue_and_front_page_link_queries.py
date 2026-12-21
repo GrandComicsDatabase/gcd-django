@@ -125,7 +125,7 @@ def _issue_with_notes(catalog, sequences):
 @pytest.mark.parametrize('display', ['list', 'grid'])
 def test_issue_page_reads_the_links_of_all_its_notes_once(
         client, catalog, display):
-    """Ten sequences with links cost the link queries of two."""
+    """One query reads the links of the page, with two sequences or ten."""
     few, few_pairs = _issue_with_notes(catalog, 2)
     many, many_pairs = _issue_with_notes(catalog, 10)
     data = {'issue_detail': 2, 'display': display}
@@ -137,7 +137,7 @@ def test_issue_page_reads_the_links_of_all_its_notes_once(
 
     _assert_linked(few_html, few_pairs)
     _assert_linked(many_html, many_pairs)
-    assert _link_reads(many_queries) == _link_reads(few_queries)
+    assert _link_reads(many_queries) == _link_reads(few_queries) == 1
 
 
 def test_issue_page_does_not_read_the_links_of_a_hidden_sequence(
@@ -239,7 +239,7 @@ def timeline(settings, tmp_path, monkeypatch):
 
 def test_front_page_reads_the_links_of_all_biographies_once(
         client, catalog, timeline):
-    """Ten biographies with links cost the link queries of two."""
+    """One query reads the links, with two biographies or ten."""
     linked = catalog[2]
     pairs = []
     for _ in range(2):
@@ -258,4 +258,4 @@ def test_front_page_reads_the_links_of_all_biographies_once(
 
     _assert_linked(few_html, pairs[:2])
     _assert_linked(many_html, pairs)
-    assert _link_reads(many_queries) == _link_reads(few_queries)
+    assert _link_reads(many_queries) == _link_reads(few_queries) == 1
