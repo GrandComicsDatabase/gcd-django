@@ -1,8 +1,29 @@
-<span class="max-sm:hidden">Sort:</span> 
+{% load i18n %}
+{% comment %}
+  The parts of the links that keep the kind of record and that turn the
+  order, as before; they keep the lines of the links short.
+{% endcomment %}
+{% if is_search_object %}
+  {% firstof "&selected_facets="|add:selected_model as sort_facet %}
+{% endif %}
+{% if 'alpha' in sort and '-alpha' not in sort %}
+  {% firstof "-alpha" as by_name %}
+{% else %}
+  {% firstof "alpha" as by_name %}
+{% endif %}
+{% if 'chrono' in sort and '-' not in sort %}
+  {% firstof "-chrono" as by_date %}
+{% else %}
+  {% firstof "chrono" as by_date %}
+{% endif %}
+<span class="max-sm:hidden">{% trans "Sort:" %}</span> 
 {% if sort and 'relevance' not in sort %}
-<a class="visited:text-link-gcd" href="?{{ query }}{% if is_search_object %}&amp;selected_facets={{ selected_model }}{% endif %}">Relevance</a>{% else %}Relevance{% endif %} |
+<a class="visited:text-link-gcd"
+  href="?{{ query }}{{ sort_facet }}">{% trans "Relevance" %}</a>
+{% else %}{% trans "Relevance" %}{% endif %} |
 {% if selected_model %}
-<a class="visited:text-link-gcd" href="?{{ query }}{% if is_search_object %}&amp;selected_facets={{ selected_model }}{% endif %}&sort={% if 'alpha' in sort and '-alpha' not in sort %}-{% endif %}alpha">Name
+<a class="visited:text-link-gcd"
+  href="?{{ query }}{{ sort_facet }}&sort={{ by_name }}">{% trans "Name" %}
   {% if '-alpha' in sort %}
   <span class="visited:text-link-gcd">&#x25BC;</span> <!-- Down arrow -->
   {% elif 'alpha' in sort %}
@@ -10,7 +31,8 @@
   {% endif %}
 </a> |
 {% endif %}
-<a class="visited:text-link-gcd" href="?{{ query }}{% if is_search_object %}&amp;selected_facets={{ selected_model }}{% endif %}&sort={% if 'chrono' in sort and '-' not in sort %}-{% endif %}chrono">Date
+<a class="visited:text-link-gcd"
+  href="?{{ query }}{{ sort_facet }}&sort={{ by_date }}">{% trans "Date" %}
 {% if '-chrono' in sort %}
   <span class="visited:text-link-gcd">&#x25BC;</span> <!-- Down arrow -->
 {% elif 'chrono' in sort %}

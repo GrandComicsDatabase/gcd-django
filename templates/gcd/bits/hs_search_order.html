@@ -1,7 +1,10 @@
+{% load i18n %}
 <select name="sort" class="bg-blue-100">
-  <option value="relevance"> Relevance </option>
+  <option value="relevance"> {% trans "Relevance" %} </option>
 {% if is_model_selected %}
-  <option value="alpha" {% if 'alpha' in sort %}selected{% endif %}> Name </option>
+  <option value="alpha" {% if 'alpha' in sort %}selected{% endif %}>
+    {% trans "Name" %} </option>
 {% endif %}
-  <option value="chrono" {% if 'chrono' in sort %}selected{% endif %}> Date </option>
+  <option value="chrono" {% if 'chrono' in sort %}selected{% endif %}>
+    {% trans "Date" %} </option>
 </select>

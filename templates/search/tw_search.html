@@ -16,7 +16,15 @@
   {{ block.super }}
 <nav class="flex items-center justify-between flex-wrap bg-blue-100 px-1 lg:px-3">
   <div class="flex-1 font-bold text-lg">
-  {{ page.start_index }} to {{ page.end_index }} of {{ page.paginator.count }} result{{ page.paginator.count|pluralize:'s' }} matching your search for '{{ request.GET.q }}'
+  {% with start=page.start_index end=page.end_index q=request.GET.q %}
+    {% blocktrans trimmed count total=page.paginator.count %}
+      {{ start }} to {{ end }} of {{ total }} result matching your search
+      for '{{ q }}'
+    {% plural %}
+      {{ start }} to {{ end }} of {{ total }} results matching your search
+      for '{{ q }}'
+    {% endblocktrans %}
+  {% endwith %}
   </div>
   {% with query_string=query|add:facet_page|add:sort %}
     {% include "gcd/bits/tw_pagination_bar.html" %}
@@ -38,9 +46,10 @@
         <span class="max-sm:hidden flex">
   {% include "gcd/bits/hs_search_for.html" %}
         </span>
-        <input type="search" name="q" value="{{ search_term|default:'' }}" placeholder="Search..."
+        <input type="search" name="q" value="{{ search_term|default:'' }}"
+          placeholder="{% trans 'Search...' %}"
           class="w-full bg-white text-gray-600 border-gray-500 px-1" />
-        <button type='submit' aria-label="Search"
+        <button type='submit' aria-label="{% trans 'Search' %}"
           class="border border-gray-500 flex items-center justify-center
             bg-white px-2">
         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192.904 192.904" width="16px" class="fill-black">
@@ -61,7 +70,9 @@
 </div>
 
   {% if suggestion %}
-<p>Did you mean <a href="?q={{ suggestion }}">{{ suggestion }}</a> ?</p>
+<p>{% blocktrans trimmed %}
+  Did you mean <a href="?q={{ suggestion }}">{{ suggestion }}</a> ?
+{% endblocktrans %}</p>
   {% endif %}
   {% if query and paginator.count > 0 %}
 <div class="px-2">
@@ -75,22 +86,27 @@
 
   {% if paginator.count > 100 %}
   <div class='max-sm:hidden'>
+    {% blocktrans trimmed %}
     Too many results? Try adding further terms to limit the matches,
     e.g. publication year or publisher. Or put search terms in ""-quotes
     for exact matches, which also works for (exact) series name and
     issue number.
+    {% endblocktrans %}
   </div>
   {% endif %}
 </div>
 <div class="flex">
   <div class="sm:hidden bg-blue-100 h-7 pe-1 absolute left-0 flex">
-    <button class="mobile-facet-menu-button" aria-label="Filters">
+    <button class="mobile-facet-menu-button"
+      aria-label="{% trans 'Filters' %}">
       {% include "gcd/bits/tw_three_bars.html" %}
     </button>
   </div>
   <div class="facet-filter px-1 sm:px-2 flex flex-col w-48 max-sm:mt-8 max-sm:hidden max-sm:absolute max-sm:left-0 bg-white overflow-hidden">
     <form method="GET" class="{% if keeps_filters %}flex {% endif %}flex-col">
-      <button class="btn btn-blue ml-1 mb-2 h-8">Filter Results</button>
+      <button class="btn btn-blue ml-1 mb-2 h-8">
+        {% trans "Filter Results" %}
+      </button>
   {% if request.GET.sort %}
       <input type="hidden" name="sort" value="{{ request.GET.sort }}">
   {% endif %}
@@ -122,11 +138,15 @@
   {% endfor %}
   {% if keeps_filters %}
       <button name="keep" value="1" class="btn btn-blue ml-1 mb-2">
-        Remember<br>Countries And Languages
+        {% blocktrans trimmed %}
+          Remember<br>Countries And Languages
+        {% endblocktrans %}
       </button>
     {% if kept_filters %}
       <button name="forget" value="1" class="btn btn-blue ml-1 mb-2">
-        Forget<br>Countries And Languages
+        {% blocktrans trimmed %}
+          Forget<br>Countries And Languages
+        {% endblocktrans %}
       </button>
     {% endif %}
   {% endif %}
@@ -138,7 +158,7 @@
   <form action="{% url 'process_multiple_selects'  select_key=select_key %}" method="POST">
     {% csrf_token %}
     <button class="btn-blue-editing inline" type="submit" name="search_select">
-      Select
+      {% trans "Select" %}
     </button>
       <div style="clear: both;"></div>
   {% endif %}
@@ -146,10 +166,10 @@
         <thead class="bg-blue-100">
           <tr>
   {% if select_key %}
-            <th> Selection </th>
+            <th> {% trans "Selection" %} </th>
   {% endif %}
-            <th class="min-w-24">Type</th>
-            <th>Name</th>
+            <th class="min-w-24">{% trans "Type" %}</th>
+            <th>{% trans "Name" %}</th>
           </tr>
         </thead>
         <tbody>
@@ -164,7 +184,9 @@
                 <form action="{% url 'select_object' select_key=select_key %}" method="POST">
           {% csrf_token %}
                   <button class="btn-blue-editing" type="submit" name="search_select" style="white-space: nowrap;">
-                    Select This {{ result.model_name|capfirst }}
+          {% blocktrans trimmed with kind=result.model_name|capfirst %}
+                    Select This {{ kind }}
+          {% endblocktrans %}
                   </button>
                   <input type="hidden" name="object_choice" value="{{ result.model_name }}_{{ result.object.id }}">
                 </form>
@@ -173,7 +195,7 @@
               </td>
     {% endif %}
     {% if result.model_name == 'series' %}
-                <td class="pe-2">[SERIES]</td>
+                <td class="pe-2">[{% trans "SERIES" %}]</td>
                 <td><img {{ result.object.country|show_country_info }}  class="inline"> <a href="{{ result.object.get_absolute_url }}">{{ result.object.search_result_name }}</a></td>
     {% endif %}
     {% if result.model_name == 'issue' %}
@@ -183,7 +205,9 @@
                   style="cursor: pointer; color: #00e;" title="preview"><img
                   class="inline"
                   src="{% static "img/gcd/icons/"|add:ICON_SET_SYMBOLIC|add:"/preview-search.svg" %}"
-                  title="preview" alt="preview"></img> [ISSUE]</a></td>
+                  title="{% trans 'preview' %}"
+                  alt="{% trans 'preview' %}"></img>
+                  [{% trans "ISSUE" %}]</a></td>
                 <td><img {{ result.object.series.country|show_country_info }}  class="inline"> <a href="{{ result.object.get_absolute_url }}"> {{ result.object.full_name }}</a>
                 {{ result.object.publication_date|str_encl:'(' }}</td>
     {% endif %}
@@ -194,90 +218,92 @@
                   style="cursor: pointer; color: #00e;" title="preview"><img
                   class="inline"
                   src="{% static "img/gcd/icons/"|add:ICON_SET_SYMBOLIC|add:"/preview-search.svg" %}"
-                  title="preview" alt="preview"></img> [STORY]</a></td>
+                  title="{% trans 'preview' %}"
+                  alt="{% trans 'preview' %}"></img>
+                  [{% trans "STORY" %}]</a></td>
                 <td><a href="{{ result.object.get_absolute_url }}">{{ result.object|show_title:1 }}</a>
       {% if result.object.has_feature %} / {{ result.object.show_feature }}{% endif %} / {{ result.object.type }}
       {% if result.object.page_count %} / {{ result.object|show_page_count:1 }}{% endif %}
-              (from
+              ({% trans "from" %}
                 <img {{ result.object.issue.series.country|show_country_info }}  class="inline">
                 <a href="{{ result.object.issue.get_absolute_url }}">
               {{ result.object.issue.full_name }}</a> {{ result.object.issue.publication_date|str_encl:'(' }})</td>
       {% endif %}
       {% if result.model_name == 'storyarc' %}
-                <td class="pe-2">[STORY ARC]</td>
+                <td class="pe-2">[{% trans "STORY ARC" %}]</td>
                 <td><a href="{{ result.object.get_absolute_url }}">{{ result.object }}</a></td>
       {% endif %}
       {% if result.model_name == 'feature' %}
-                <td class="pe-2">[FEATURE]</td>
+                <td class="pe-2">[{% trans "FEATURE" %}]</td>
                 <td><a href="{{ result.object.get_absolute_url }}">{{ result.object }}</a></td>
       {% endif %}
       {% if result.model_name == 'universe' %}
-                <td class="pe-2">[UNIVERSE]</td>
+                <td class="pe-2">[{% trans "UNIVERSE" %}]</td>
                 <td><a href="{{ result.object.get_absolute_url }}">{{ result.object }}</a></td>
       {% endif %}
       {% if result.model_name == 'character' %}
-                <td class="pe-2">[CHARACTER]</td>
+                <td class="pe-2">[{% trans "CHARACTER" %}]</td>
                 <td><a href="{{ result.object.get_absolute_url }}">{{ result.object }}</a></td>
       {% endif %}
       {% if result.model_name == 'group' %}
-                <td class="pe-2">[GROUP]</td>
+                <td class="pe-2">[{% trans "GROUP" %}]</td>
                 <td><a href="{{ result.object.get_absolute_url }}">{{ result.object }}</a></td>
       {% endif %}
       {% if result.model_name == 'publisher' %}
-                <td class="pe-2">[PUBLISHER]</td>
+                <td class="pe-2">[{% trans "PUBLISHER" %}]</td>
                 <td><img {{ result.object.country|show_country_info }}  class="inline"> <a href="{{ result.object.get_absolute_url }}">{{ result.object.name }}</a></td>
       {% endif %}
       {% if result.model_name == 'indiciapublisher' %}
-                <td class="pe-2">[INDICIA PUBLISHER]</td>
+                <td class="pe-2">[{% trans "INDICIA PUBLISHER" %}]</td>
                 <td><img {{ result.object.country|show_country_info }}  class="inline"> <a href="{{ result.object.parent.get_absolute_url }}">{{ result.object.parent.name }}</a>
               :
                 <a href="{{ result.object.get_absolute_url }}">{{ result.object.name }}</a></td>
       {% endif %}
       {% if result.model_name == 'brand' %}
-                <td class="pe-2">[BRAND EMBLEM]</td>
+                <td class="pe-2">[{% trans "BRAND EMBLEM" %}]</td>
                 <td><a href="{{ result.object.get_absolute_url }}">{{ result.object.name }}</a></td>
       {% endif %}
       {% if result.model_name == 'brandgroup' %}
-                <td class="pe-2">[BRAND GROUP]</td>
+                <td class="pe-2">[{% trans "BRAND GROUP" %}]</td>
                 <td><img {{ result.object.parent.country|show_country_info }}  class="inline"> <a href="{{ result.object.parent.get_absolute_url }}">{{ result.object.parent.name }}</a>
                 :
                   <a href="{{ result.object.get_absolute_url }}">{{ result.object.name }}</a></td>
       {% endif %}
       {% if result.model_name == 'school' %}
-                <td class="pe-2">[SCHOOL]</td>
+                <td class="pe-2">[{% trans "SCHOOL" %}]</td>
                 <td><a href="{{ result.object.get_absolute_url }}">{{ result.object.school_name }}</a></td>
       {% endif %}
       {% if result.model_name == 'printer' %}
-                <td class="pe-2">[PRINTER]</td>
+                <td class="pe-2">[{% trans "PRINTER" %}]</td>
                 <td><img {{ result.object.country|show_country_info }}  class="inline"> <a href="{{ result.object.get_absolute_url }}">{{ result.object.name }}</a></td>
       {% endif %}
       {% if result.model_name == 'indiciaprinter' %}
-                <td class="pe-2">[INDICIA PRINTER]</td>
+                <td class="pe-2">[{% trans "INDICIA PRINTER" %}]</td>
                 <td><img {{ result.object.country|show_country_info }}  class="inline"> <a href="{{ result.object.get_absolute_url }}">{{ result.object.name }}</a></td>
       {% endif %}
       {% if result.model_name == 'award' %}
-                <td class="pe-2">[AWARD]</td>
+                <td class="pe-2">[{% trans "AWARD" %}]</td>
                 <td><a href="{{ result.object.get_absolute_url }}">{{ result.object }}</a></td>
       {% endif %}
 
       {% if result.model_name == 'creator' %}
-                <td class="pe-2">[CREATOR]</td>
+                <td class="pe-2">[{% trans "CREATOR" %}]</td>
                 <td><img {{ result.object.birth_country|show_country_info }}  class="inline"> <a href="{{ result.object.get_absolute_url }}">{{ result.object.search_result_name }}</a></td>
       {% endif %}
       {% if result.model_name == 'creatormembership' %}
-                <td class="pe-2">[CREATOR MEMBERSHIP]</td>
+                <td class="pe-2">[{% trans "CREATOR MEMBERSHIP" %}]</td>
                 <td><a href="{{ result.object.get_absolute_url }}">{{ result.object.organization_name }}</a></td>
       {% endif %}
       {% if result.model_name == 'creatorartinfluence' %}
-                <td class="pe-2">[CREATOR ART INFLUENCE]</td>
+                <td class="pe-2">[{% trans "CREATOR ART INFLUENCE" %}]</td>
                 <td><a href="{{ result.object.get_absolute_url }}">{{ result.object }}</a></td>
       {% endif %}
       {% if result.model_name == 'receivedaward' %}
-                <td class="pe-2">[RECEIVED AWARD]</td>
+                <td class="pe-2">[{% trans "RECEIVED AWARD" %}]</td>
                 <td><a href="{{ result.object.get_absolute_url }}">{{ result.object.award }} - {{ result.object.display_name }}: {{ result.object.recipient }}</a></td>
       {% endif %}
       {% if result.model_name == 'creatornoncomicwork' %}
-                <td class="pe-2">[CREATOR NONCOMICWORK]</td>
+                <td class="pe-2">[{% trans "CREATOR NONCOMICWORK" %}]</td>
                 <td><a href="{{ result.object.get_absolute_url }}">{{ result.object.publication_title }}</a></td>
       {% endif %}
             </tr>
@@ -290,40 +316,65 @@
     {% if select_key and multiple_selects %}
 <div style="clear: both;"></div>
   <button class="btn-blue-editing inline" type="submit" name="search_select">
-      Select
+      {% trans "Select" %}
   </button>
 </form>
     {% endif %}
 <div style="clear: both;"></div>
     {% if sort %}
       {% if 'country' in sort %}
-          <p>Sort is per <a href="https://docs.comics.org/wiki/Country_and_Currency_and_Language_Codes">country code</a>, within a country by relevance.</p>
+        {% with wiki="https://docs.comics.org/wiki/" %}
+        {% with codes=wiki|add:"Country_and_Currency_and_Language_Codes" %}
+          <p>{% blocktrans trimmed %}
+            Sort is per <a href="{{ codes }}">country code</a>, within a
+            country by relevance.
+          {% endblocktrans %}</p>
+        {% endwith %}
+        {% endwith %}
       {% endif %}
       {% if 'year' in sort or 'chrono' in sort %}
-          <p>Objects with no date information are listed at the end.</p>
+          <p>{% blocktrans trimmed %}
+            Objects with no date information are listed at the end.
+          {% endblocktrans %}</p>
       {% endif %}
     {% endif %}
 
   {% else %}
     {% if query %}
-      <div class="px-2">No results.
+      <div class="px-2">{% trans "No results." %}
       {% if keeps_filters and selected %}
         <a href="?q={{ request.GET.q|urlencode }}">
-          Search again without the filters
+          {% trans "Search again without the filters" %}
         </a>
       {% endif %}
       </div>
     {% endif %}
   {% endif %}
-      <div class="px-2">Please enter the search word(s) in the box. The search is looking for exact matches for each word.
-      <p>You can use four ways to further modify a search:
+      <div class="px-2">{% blocktrans trimmed %}
+        Please enter the search word(s) in the box. The search is looking for
+        exact matches for each word.
+      {% endblocktrans %}
+      <p>{% trans "You can use four ways to further modify a search:" %}
         <ul class="px-6 list-disc">
-          <li>""-quotes search for phrases, e.g. "Batman and Superman" or "Asterix 1"
-          <li>'-' in front of a word or phrase filters out matching results, e.g. Spider-Man Ditko -Lee
-          <li>* acts as a wild card, e.g. Spir* finds Spirit and Spirou
-          <li>using OR in a search finds matches for the terms before the OR or the <b>one</b> term/phrase directly after the OR, e.g. Grant Morrison OR "Warren Ellis", which is different to Grant Morrison OR Warren Ellis.
+          <li>{% blocktrans trimmed %}
+            ""-quotes search for phrases, e.g. "Batman and Superman" or
+            "Asterix 1"
+          {% endblocktrans %}
+          <li>{% blocktrans trimmed %}
+            '-' in front of a word or phrase filters out matching results,
+            e.g. Spider-Man Ditko -Lee
+          {% endblocktrans %}
+          <li>{% blocktrans trimmed %}
+            * acts as a wild card, e.g. Spir* finds Spirit and Spirou
+          {% endblocktrans %}
+          <li>{% blocktrans trimmed %}
+            using OR in a search finds matches for the terms before the OR or
+            the <b>one</b> term/phrase directly after the OR, e.g. Grant
+            Morrison OR "Warren Ellis", which is different to Grant Morrison
+            OR Warren Ellis.
+          {% endblocktrans %}
         </ul>
-      Special characters, e.g. ,;/, are ignored.
+      {% trans "Special characters, e.g. ,;/, are ignored." %}
       </div>
   {% include 'oi/bits/jquery.html' with details=True %}
 

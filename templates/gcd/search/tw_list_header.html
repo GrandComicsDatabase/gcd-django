@@ -1,6 +1,12 @@
+{% load i18n list_items %}
 <nav class="flex items-center justify-between flex-wrap bg-blue-100 px-1 lg:px-3">
     <div class="flex-1 font-bold text-lg">
-  {{ page.start_index }} to {{ page.end_index }} of {{ page.paginator.count }} {{ item_name }}{{ page.paginator.count|pluralize:plural_suffix }}
+  {% with total=page.paginator.count %}
+    {% item_noun item_name plural_suffix total as noun %}
+    {% blocktrans trimmed with start=page.start_index end=page.end_index %}
+      {{ start }} to {{ end }} of {{ total }} {{ noun }}
+    {% endblocktrans %}
+  {% endwith %}
   {{ heading }}
     </div>
   {% include "gcd/bits/tw_pagination_bar.html" %}

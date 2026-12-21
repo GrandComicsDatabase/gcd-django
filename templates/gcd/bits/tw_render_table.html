@@ -1,6 +1,11 @@
-{% load django_tables2 %}
+{% load django_tables2 i18n list_items %}
 <div>
   {% render_table table %}
 </div>
-{{ page.start_index }} to {{ page.end_index }} of {{ page.paginator.count }} {{ item_name }}{{ page.paginator.count|pluralize:plural_suffix }}
+{% with total=page.paginator.count %}
+  {% item_noun item_name plural_suffix total as noun %}
+  {% blocktrans trimmed with start=page.start_index end=page.end_index %}
+    {{ start }} to {{ end }} of {{ total }} {{ noun }}
+  {% endblocktrans %}
+{% endwith %}
 
