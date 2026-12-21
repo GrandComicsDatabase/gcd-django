@@ -79,6 +79,7 @@ OWN_PROFILE = _texts(
   'Country:', 'Languages:', 'Groups:')
 YES, NO, NONE, ALL_CONTENT, DEFAULT = _texts(
   'Yes', 'No', 'None', 'all content', 'Default')
+CORE_VIEW, EDITORIAL_CONTENT = _texts('core view', 'editorial content')
 RANK, NEXT_PLACE, PLACE_BEHIND, POINTS, NO_NUMBER = _texts(
   '<span class="font-bold">%(rank)s</span> place',
   '(IMPs to next place: <span class="font-bold">%(imps)s</span>)',
@@ -307,6 +308,22 @@ def test_own_profile(client, mentee, lang):
     assert not _missing(page, lang, [POINTS])
     assert not _missing(page, lang, [EDIT_PROFILE], BUTTON)
     assert not _missing(page, lang, [ONGOING], '<h3> %s </h3>')
+
+
+@EACH_LANGUAGE
+@pytest.mark.parametrize('detail, shown', [(0, CORE_VIEW),
+                                           (1, EDITORIAL_CONTENT)])
+def test_issue_details_of_the_own_profile(client, lang, detail, shown):
+    """
+    The own profile names the content that the issue pages show to the
+    member: the core view or the editorial content.
+    """
+    member = _member('reader', issue_detail=detail)
+    client.force_login(member)
+
+    page = _page(client, reverse('view_profile', args=[member.id]), lang)
+
+    assert not _missing(page, lang, [shown], 'details: %s <li>')
 
 
 @EACH_LANGUAGE

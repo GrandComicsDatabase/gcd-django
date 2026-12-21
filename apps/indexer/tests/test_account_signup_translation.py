@@ -11,7 +11,8 @@ from datetime import date, timedelta
 import polib
 import pytest
 from django.contrib.auth.models import User
-from django.db import OperationalError
+from django.db import IntegrityError, OperationalError
+from django_recaptcha.fields import ReCaptchaField
 from django.urls import path, reverse
 from django.utils import translation
 
@@ -83,6 +84,20 @@ REGISTRATION = _texts(
   'You only need an account if you want to edit or add information, or if '
   'you want to manage your collection with my.comics.org.',
   'You might need to also check your spam folder.',
+  'Once you register, you will not be able to log in until you confirm '
+  'your email address.  You will receive an automatic email telling you '
+  'how to do that within a few hours (typically only a few minutes) of '
+  'submitting this form.',
+  'If you have other setups to prevent unsolicited email please make sure '
+  'that our automatic email gets through, you may have to temporarily turn '
+  'these off. Some email setups allow a white list, where you could put our '
+  'domain comics.org.',
+  'If you <span class="font-bold">did not receive</span> an email please '
+  'change some of the mentioned email setups. Afterwards, just register '
+  'again with your email-address and you will get another confirmation '
+  'email. In such a case of re-registering it is enough for you to fill in '
+  'only the required fields since the other information is already stored '
+  'in the database.',
   'Number up to which reprints are shown unfolded on the issue page.')
 REGISTRATION_LABELS = _texts(
   'Email', 'Password', 'Confirm password', 'First name', 'Last name',
@@ -115,19 +130,59 @@ NO_NAME, IN_USE, DISPOSABLE, NO_MATCH = _texts(
   '%(contact)s if you believe this message is in error.',
   'Password and confirm password do not match.')
 CONFIRMATION_TITLE, = _texts('New Account Confirmation')
+# The paragraph of both pages about the confirmation mail.
+CONFIRM_BY_MAIL, = _texts(
+  'Before you can start using your account, we need confirmation of your '
+  'email address.  We have sent an automatic email to the address you '
+  'supplied with a URL that will activate your account.  Please visit that '
+  'URL within the number of days specified in the email.  As soon as you do '
+  'that, you can start using your account!')
 CONFIRMATION = _texts(
   'Thank you for creating a GCD Account!',
   'You might need to check your spam folder.',
   'If you have other setups to prevent unsolicited email please make sure '
-  'that our automatic email is not stuck there.')
+  'that our automatic email is not stuck there.') + (CONFIRM_BY_MAIL,)
 RESENT = _texts(
   'Thank you for interest in a GCD Account!',
   'You already registered an account with this email address, but did not '
-  'confirm it so far.')
+  'confirm it so far.') + (CONFIRM_BY_MAIL,)
 WELCOME = _texts(
   'You may also ask questions in the Comments sections of any submissions '
   'you make.',
-  'You can also edit your profile from that page.')
+  'You can also edit your profile from that page.',
+  'You are now registered as a new Indexer! You may now make changes to our '
+  'information and submit them for approval, a process we call indexing.',
+  'To help you make your first submission, please read the '
+  '<a class="font-bold" href="https://docs.comics.org/wiki/Indexing">'
+  'Introduction To Indexing</a> or the <a class="font-bold" '
+  'href="https://docs.comics.org/wiki/OI_Tutorial">Tutorial</a>.',
+  'If you wish to submit cover scans, please read <a class="font-bold" '
+  'href="https://docs.comics.org/wiki/Covers_FAQ">covers FAQ</a>.',
+  'As a new user, during the indexing process an Editor will be assigned as '
+  'your mentor <span class="font-bold">after</span> your first submission.',
+  'This mentoring Editor will then contact you regarding your submission '
+  'with any questions and suggestions to help you to ensure our data '
+  'quality standards are maintained.',
+  'As a new user, while you may upload as many covers as you like, you are '
+  'initially limited to making data changes to <span class="font-bold">one '
+  'issue</span> and must wait for this one to be approved before you can do '
+  'more.',
+  'This is to allow an <a class="font-bold" '
+  'href="https://docs.comics.org/wiki/List_of_editors">Editor</a> to help '
+  'you and answer any questions with your first few data contributions.',
+  'The number of data changes you can make at a time will automatically '
+  'increase starting with your first approval, after which you can also '
+  'reserve all new issues in a series as well as making changes one issue '
+  'at a time.',
+  'Please consider signing up for our main <a class="font-bold" '
+  'href="http://groups.google.com/group/gcd-main">mailing list</a> or one '
+  'of the <a class="font-bold" href="https://docs.comics.org/wiki/'
+  'Email_Lists_FAQ#International_mailing_lists"> international ones</a>.',
+  'There is more mailing list information given at our '
+  '<a class="font-bold" href="https://docs.comics.org/wiki/'
+  'Email_Lists_FAQ">Email Lists FAQ</a>.',
+  'We appreciate your interest in the GCD and look forward to working with '
+  'you on your contributions to the project!')
 WELCOME_TO, REGARDS, PROFILE_LINK = _texts(
   'Welcome to the %(site_name)s!',
   'Best regards, <br>the %(site_name)s team',
@@ -148,7 +203,25 @@ CONTACT = _texts(
   'GrandComicsDatabase/gcd-django/wiki/FAQ">extended FAQ</a>.',
   'Cloudfare messages when visiting our site:',
   'To send an e-mail to us, please enter your name, email, and message and '
-  'press submit.')
+  'press submit.',
+  'We do NOT buy, sell, or trade comics. We are a database of information '
+  'ABOUT comics only. We suggest you find either a local comic shop or an '
+  'online retailer.',
+  'We do NOT publish any type of blog and therefore have no need for '
+  'articles. If you are inquiring about posting blog articles, we will not '
+  'reply to you.',
+  'Our data is available for anyone to use, even commercially, at no cost, '
+  'providing the user links back and attributes the data to the GCD from '
+  'any end use.',
+  'To have technical exchange with other users, please join the tech e-mail '
+  'list at <a href="https://groups.google.com/g/gcd-tech">'
+  'https://groups.google.com/g/gcd-tech</a>.',
+  'Unfortunately, we are often hit with a large amount of bot traffic, '
+  'which impacts our legitimate users. To prevent this, we are using '
+  'Cloudflare, an intermediary that helps to stabilize our web servers.',
+  'Recommendations one can find for people who have issues with Cloudflare '
+  'can be found in our <a href="https://github.com/GrandComicsDatabase/'
+  'gcd-django/wiki/FAQ">extended FAQ</a>.')
 CONTACT_RECEIVED, = _texts(
   'We received your message and will get back to you.')
 ERROR_TITLE, ERROR_HEADING, UNKNOWN_ERROR, GO_BACK = _texts(
@@ -172,6 +245,27 @@ LOCK_CONFLICT, READ_ONLY = _texts(
   'again.',
   'Online editing is currently turned off, no user can login. We are '
   "working on the site. More information on the <a href='/'>main page</a>.")
+# The messages that hold a link: the page must show the link as a link.
+EXPIRED_ACCOUNT, NO_USERNAME, INACTIVE, KEY_EXPIRED = _texts(
+  'The account with the email "%(email)s" was never confirmed and has '
+  'expired.  You may <a href="%(url)s">re-register</a>.  ',
+  'Could not create unique internal account name.  This is a very unlikely '
+  'error, and it will probably go away if you try to register again.  We '
+  'apologize for the inconvenience.  If it does not go away, please email '
+  '<a href="mailto:%(contact)s">%(contact)s</a>.',
+  'Your account has already been confirmed, but it is marked as inactive.  '
+  'Please <a href="mailto:%(contact)s">contact us</a> if you would like to '
+  're-activate it.',
+  'Your confirmation key has expired. You may '
+  '<a href="%(url)s">re-register</a>.  ')
+ACTIVE_ACCOUNT, DEACTIVATED = _texts(
+  'You already have an active account with this email address.  If you have '
+  'forgotten your password, you may <a href="%(url)s">reset it</a>.  If you '
+  'feel you need a second account with this email, please '
+  '<a href="mailto:%(contact)s">contact us</a>.',
+  'An account with this email address already exists, but is deactivated.  '
+  'Please <a href="mailto:%(contact)s">contact us</a> if you would like to '
+  'reactivate it.')
 
 
 def _failing_view(request):
@@ -217,17 +311,24 @@ def _label(lang):
         return '>%s' + translation.gettext(':') + '</label>'
 
 
-def _page(client, address, lang, data=None):
+def _html(client, address, lang, data=None):
     """
-    The page at the address as a reader gets it, on one line: asked in that
+    The HTML of the page at the address, on one line: asked in that
     language with a GET, or with a POST of the data, after its redirects.
+    The tags in it stay as the server sent them, so a link that the page
+    escapes shows here as text and not as a link.
     """
     address += '?lang=' + lang
     if data is None:
         response = client.get(address, follow=True)
     else:
         response = client.post(address, data, follow=True)
-    return ' '.join(html.unescape(response.content.decode()).split())
+    return ' '.join(response.content.decode().split())
+
+
+def _page(client, address, lang, data=None):
+    """The page at the address as a reader reads it, on one line."""
+    return html.unescape(_html(client, address, lang, data))
 
 
 def _missing(page, lang, texts, around='%s', **values):
@@ -282,19 +383,24 @@ def member():
     return _member('indexer', imps=20)
 
 
-def _registration_errors(lang, **changes):
-    """
-    The messages of the registration form sent with the changes, each on
-    one line, as a page in that language shows them.
-    """
+def _registration_data(**changes):
+    """A filled registration form, with the changes."""
     data = {'email': 'new@example.com', 'password': 'a password',
             'confirm_password': 'a password', 'first_name': 'New',
             'last_name': 'Member', 'country': Country.objects.get_or_create(
               code='XZZ', name='Test Country')[0].id,
             'seen_privacy_policy': 'on', 'issue_detail': '1'}
     data.update(changes)
+    return data
+
+
+def _registration_errors(lang, **changes):
+    """
+    The messages of the registration form sent with the changes, each on
+    one line, as a page in that language shows them.
+    """
     with translation.override(lang):
-        form = forms.RegistrationForm(data)
+        form = forms.RegistrationForm(_registration_data(**changes))
         form.is_valid()
         return [' '.join(str(error).split())
                 for errors in form.errors.values() for error in errors]
@@ -458,3 +564,98 @@ def test_length_of_a_new_password(monkeypatch, member, lang, number, form):
 
     assert shown == [_shown_for(PASSWORD_LENGTH, lang, form, min=6,
                                 max=number)]
+
+
+@EACH_LANGUAGE
+def test_links_in_the_messages_of_the_log_in(client, settings, lang):
+    """
+    The messages of a log in to an account that was never confirmed show
+    their links as links.
+    """
+    waiting = _member('waiting',
+                      registration_expires=date.today() + timedelta(2))
+    expired = _member('expired',
+                      registration_expires=date.today() - timedelta(2))
+
+    not_confirmed = _html(client, reverse('login'), lang,
+                          {'username': waiting.email,
+                           'password': 'some password'})
+    too_late = _html(client, reverse('login'), lang,
+                     {'username': expired.email, 'password': 'some password'})
+
+    assert not _missing(not_confirmed, lang, [NOT_CONFIRMED],
+                        email=waiting.email, contact=settings.EMAIL_CONTACT)
+    assert not _missing(too_late, lang, [EXPIRED_ACCOUNT],
+                        email=expired.email, url=reverse('register'))
+
+
+@EACH_LANGUAGE
+def test_links_in_the_messages_of_the_confirmation(client, settings, lang):
+    """
+    The messages of a confirmation link of an inactive account and of an
+    expired one show their links as links.
+    """
+    inactive = _member('inactive', registration_key='abc789')
+    inactive.is_active = False
+    inactive.save()
+    _member('late', registration_key='def012',
+            registration_expires=date.today() - timedelta(1))
+
+    marked = _html(client, reverse('confirm', args=['abc789']), lang)
+    expired = _html(client, reverse('confirm', args=['def012']), lang)
+
+    assert not _missing(marked, lang, [INACTIVE],
+                        contact=settings.EMAIL_CONTACT)
+    assert not _missing(expired, lang, [KEY_EXPIRED], url=reverse('register'))
+
+
+@pytest.fixture
+def captcha_passes(monkeypatch):
+    """
+    The captcha of the registration form accepts the form without a call
+    to the captcha service, which a test cannot reach.
+    """
+    monkeypatch.setattr(ReCaptchaField, 'validate', lambda field, value: None)
+
+
+@EACH_LANGUAGE
+def test_links_in_the_messages_of_the_registration(client, settings,
+                                                   member, captcha_passes,
+                                                   lang):
+    """
+    The messages of a registration with the email address of an active or
+    a deactivated account show their links as links.
+    """
+    sleeping = _member('sleeping')
+    sleeping.is_active = False
+    sleeping.save()
+
+    active = _html(client, reverse('register'), lang,
+                   _registration_data(email=member.email))
+    deactivated = _html(client, reverse('register'), lang,
+                        _registration_data(email=sleeping.email))
+
+    assert not _missing(active, lang, [ACTIVE_ACCOUNT],
+                        url=reverse('forgot_password'),
+                        contact=settings.EMAIL_CONTACT)
+    assert not _missing(deactivated, lang, [DEACTIVATED],
+                        contact=settings.EMAIL_CONTACT)
+
+
+@EACH_LANGUAGE
+def test_link_in_the_message_for_no_free_account_name(
+      client, settings, monkeypatch, captcha_passes, lang):
+    """
+    The message for a registration that finds no free internal account
+    name shows its link as a link.
+    """
+    def name_taken(*args, **kwargs):
+        """Refuses the account as the database does for a name in use."""
+        raise IntegrityError(1062, 'Duplicate entry from the test')
+
+    monkeypatch.setattr(User.objects, 'create_user', name_taken)
+
+    page = _html(client, reverse('register'), lang, _registration_data())
+
+    assert not _missing(page, lang, [NO_USERNAME],
+                        contact=settings.EMAIL_CONTACT)
