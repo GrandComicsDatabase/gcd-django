@@ -794,6 +794,17 @@ def checklist_by_id(request, creator_id, series_id=None, character_id=None,
     """
     Provides checklists for a Creator. These include results for all
     CreatorNames and for the overall House Name all uses of that House Name.
+
+    With a feature, the list holds the issues where a sequence of the
+    feature has an active credit of the creator of a type under 6. As in
+    feature_issues, the chosen story types, by default the core types,
+    depend on the type of the feature. For a feature of type 1 (a story)
+    they are asked of that sequence. The other types (letter column, ad,
+    in-house column) are only on letters pages, ads and in-house
+    columns, never of a core type: so the story types are asked of any
+    sequence of the issue, and the list holds the issues that the
+    Creator List of the feature and the Feature List of the creator
+    count and link to it.
     """
     creator = get_gcd_object(Creator, creator_id)
     creator_names = _get_creator_names_for_checklist(creator)
@@ -889,22 +900,29 @@ def checklist_by_id(request, creator_id, series_id=None, character_id=None,
         issues = _issues_of_stories_credited(Story.objects.filter(**query),
                                              creator_names, story_types)
     elif feature_id or story_arc_id:
-        # an active credit of the creator of a type under 6, in a
-        # sequence of these types, is already of one of creator_names
-        # (a name with credits is never deleted): no second condition
+        # an active credit of the creator of a type under 6 is already
+        # of one of creator_names (a name with credits is never deleted):
+        # no second condition on the names
         credits = StoryCredit.objects.filter(creator__creator=creator,
                                              credit_type__id__lt=6,
                                              deleted=False)
-        stories = Story.objects.filter(type__id__in=story_types,
-                                       deleted=False,
+        stories = Story.objects.filter(deleted=False,
                                        id__in=credits.values('story_id'))
         if feature_id:
             feature = get_gcd_object(Feature, feature_id)
             stories = stories.filter(feature_name__feature=feature)
+            if feature.feature_type_id == 1:
+                stories = stories.filter(type__id__in=story_types)
+            else:
+                # as feature_issues: the story types on any sequence of
+                # the issue, which needs no credit of the creator
+                stories = stories.filter(
+                  issue__story__type__id__in=story_types)
             heading = 'for creator %s on feature %s' % (creator, feature)
         else:
             story_arc = get_gcd_object(StoryArc, story_arc_id)
-            stories = stories.filter(story_arc=story_arc)
+            stories = stories.filter(story_arc=story_arc,
+                                     type__id__in=story_types)
             heading = 'for creator %s on story arc %s' % (creator,
                                                           story_arc)
         issues = _issues_of_stories(stories)
@@ -1011,12 +1029,14 @@ def _issues_of_stories(stories, publisher_id=None):
     and publishers; with publisher_id, only the issues of this publisher.
 
     Used by character_issues, character_issues_story_arc,
-    feature_issues, feature_name_issues and checklist_by_id (the list of
+    feature_issues, feature_name_issues, checklist_by_id (the list of
     a creator, also in a
     country, a language, for a publisher, with a feature or a story arc,
     and through _issues_of_stories_credited with a character or a group)
-    for the issues they give to filter_issues and
-    _table_issues_list_or_grid (feature_name_issues to its own table).
+    and creator_name_checklist (the list of a name of a creator with a
+    letter column, an ad or an in-house column) for the issues they give
+    to filter_issues and _table_issues_list_or_grid (feature_name_issues
+    to its own table, creator_name_checklist without filter_issues).
     The ids of the issues are read once, in one query of the sequences
     and their appearances, feature names or credits; the issues are then
     read by these ids. So no
@@ -1345,6 +1365,15 @@ def creator_name_checklist(request, creator_name_id, character_id=None,
                            publisher_id=None):
     """
     Provides checklists for a CreatorNameDetail.
+
+    With a feature, a sequence of the feature needs an active credit of
+    the name of a type under 6. For a feature of type 1 (a story) the
+    name also needs such a credit in a sequence of a core type of the
+    issue. The other types (letter column, ad, in-house column) are only
+    on letters pages, ads and in-house columns, never of a core type: so
+    the core types are asked of any sequence of the issue, as in
+    checklist_by_id, and the list holds the issues that the Creator Name
+    List of the feature counts and links to it.
     """
     creator = get_gcd_object(CreatorNameDetail, creator_name_id)
     issues = Issue.objects.filter(story__credits__creator=creator,
@@ -1396,10 +1425,21 @@ def creator_name_checklist(request, creator_name_id, character_id=None,
         issues = issues.filter(**query).distinct()
     if feature_id:
         feature = get_gcd_object(Feature, feature_id)
-        issues = issues.filter(story__credits__creator=creator,
-                               story__credits__credit_type__id__lt=6,
-                               story__credits__deleted=False,
-                               story__feature_name__feature=feature)
+        if feature.feature_type_id == 1:
+            issues = issues.filter(story__credits__creator=creator,
+                                   story__credits__credit_type__id__lt=6,
+                                   story__credits__deleted=False,
+                                   story__feature_name__feature=feature)
+        else:
+            # these issues replace the ones above: the core types on any
+            # sequence of the issue, which needs no credit of the name
+            credits = StoryCredit.objects.filter(creator=creator,
+                                                 credit_type__id__lt=6,
+                                                 deleted=False)
+            issues = _issues_of_stories(Story.objects.filter(
+              feature_name__feature=feature, deleted=False,
+              issue__story__type__id__in=CORE_TYPES,
+              id__in=credits.values('story_id')))
         heading_addon = 'on feature %s' % (feature)
     if series_id:
         series = get_gcd_object(Series, series_id)
