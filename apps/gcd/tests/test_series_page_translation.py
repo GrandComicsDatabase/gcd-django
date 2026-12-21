@@ -13,6 +13,7 @@ import polib
 import pytest
 from django.contrib.auth.models import Permission, User
 from django.urls import reverse
+from django.utils import translation
 
 from apps.gcd.models import (
     Award, Brand, Character, CharacterNameDetail, Cover, CreditType,
@@ -21,6 +22,7 @@ from apps.gcd.models import (
 from apps.gcd.models.creator import Creator, CreatorNameDetail
 from apps.gcd.models.issue import INDEXED as INDEX_STATUS
 from apps.gcd.models.story import StoryCharacter
+from apps.gcd.views.details import _get_scan_table
 from apps.indexer.models import Indexer
 from apps.oi.models import OngoingReservation
 from apps.stddata.models import Country, Date, Language, Script
@@ -91,6 +93,8 @@ LISTS = (
   'Year', 'Issues', 'Covers', 'Published', 'Publisher', 'First Appearance',
   'First Credit', 'Role', 'No Covers', 'Gallery (%(count)d)',
   'Have %(count)d', 'Need %(count)d', 'Add')
+# The image text of the random cover of a series.
+COVER_ALT = 'Random Cover from Series'
 # The texts with a singular and a plural form.
 MIGRATE = ("<a href='%(page_url)s'>%(counter)s issue</a> with content to "
            "migrate.",
@@ -164,7 +168,7 @@ def message_files(settings, tmp_path):
     page asked with ?lang=<code> uses it.
     """
     texts = sorted(set(SERIES_PAGE + LEGENDS + DETAILS + TIMELINE +
-                       COLUMNS + LISTS))
+                       COLUMNS + LISTS + (COVER_ALT,)))
     for code, (forms, _) in RULES.items():
         language = _Language(code)
         catalog = polib.POFile()
@@ -645,3 +649,41 @@ def test_issue_counts_link_to_their_issues(client, catalog):
         response = client.get(link)
         assert response.status_code == 200
         assert response.context['page'].paginator.count == count, link
+
+
+def _cover_alts(page):
+    """The image texts of the random covers of the page."""
+    return [html.unescape(alt) for alt in re.findall('alt="([^"]*)"', page)
+            if 'Random Cover from' in alt]
+
+
+@pytest.mark.parametrize('tr', LANGUAGES, ids=CODES)
+@pytest.mark.django_db
+def test_random_cover_of_the_series_page(client, message_files, catalog,
+                                         tr):
+    """
+    The image text of the random cover of the series page is in the
+    language of the page. The annual has one cover, so the random pick is
+    always that cover; the cover is shown, not held back.
+    """
+    Cover.objects.filter(id=9632).update(limit_display=False)
+
+    page = _get(client, _url('show_series', catalog['annual']), tr)
+
+    assert _cover_alts(page) == [tr(COVER_ALT)]
+
+
+@pytest.mark.parametrize('tr', LANGUAGES, ids=CODES)
+@pytest.mark.django_db
+def test_random_cover_of_the_series_preview(message_files, catalog, tr):
+    """
+    The preview of a change to a series (show_series with preview=True)
+    takes its random cover from _get_scan_table: its image text is in the
+    language of the page too.
+    """
+    Cover.objects.filter(id=9632).update(limit_display=False)
+
+    with translation.override(tr.code):
+        image_tag = _get_scan_table(catalog['annual'])[1]
+
+    assert _cover_alts(image_tag) == [tr(COVER_ALT)]
