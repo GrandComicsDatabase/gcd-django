@@ -46,6 +46,22 @@ def test_notice_links_to_the_real_site_in_the_language_of_the_page(
 
 
 @pytest.mark.django_db
+def test_notice_links_to_the_plain_real_site_for_an_unknown_language(
+        client, settings):
+    """
+    A ?lang= code that is no language of the GCD gives a front page
+    without a language: the link is the plain address of the real site
+    and never repeats the value of the request.
+    """
+    settings.BETA = True
+
+    response = client.get('/', {'lang': 'xx'})
+
+    assert response.status_code == 200
+    assert real_site_href(response) == 'https://www.comics.org/'
+
+
+@pytest.mark.django_db
 def test_front_page_of_the_real_site_has_no_notice(client, settings):
     """Only the BETA site shows the notice."""
     settings.BETA = False
