@@ -332,3 +332,26 @@ def test_pictures_beside_their_name_have_an_empty_alt(request, place):
     page.feed(str(html_of(request.getfixturevalue(fixture))))
 
     assert [alt for src, alt, link in page.pictures] == ['']
+
+
+# The words of the gatefold upload page that ask for the part of the cover
+# that the preview shows.
+GATEFOLD_ASK = 'Please select the front part of the cover'
+
+
+def test_gatefold_preview_says_it_shows_the_front_part():
+    """
+    After a gatefold upload the script shows a preview of the part the
+    editor selects; its alt names that part with the words of the page.
+    """
+    script = (ROOT / 'static/js/oi/gatefoldcover.js').read_text(
+        encoding='utf-8')
+    page = (ROOT / 'templates/oi/edit/upload_gatefold_cover.html'
+            ).read_text(encoding='utf-8')
+    preview = [tag.group() for tag in IMG.finditer(script)
+               if 'id="preview"' in tag.group()]
+    assert len(preview) == 1
+    alt = re.search(r'\salt="([^"]*)"', preview[0])
+
+    assert GATEFOLD_ASK in page
+    assert alt and alt.group(1) == 'Front part of the cover'
