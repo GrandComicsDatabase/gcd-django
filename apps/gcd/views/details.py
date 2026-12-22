@@ -2190,7 +2190,15 @@ def show_printer(request, printer, preview=False):
 def printer_issues(request, printer_id):
     printer = get_gcd_object(Printer, printer_id)
 
-    issues = printer.active_issues().select_related('series__publisher')
+    # each row shows the flag of its publisher's country, the issue of an
+    # unnamed variant and the publisher code number: read with the page,
+    # not with queries for each row
+    publisher_codes = PublisherCodeNumber.objects.filter(
+      number_type_id=1, deleted=False).only('issue_id', 'number')
+    issues = printer.active_issues().select_related(
+      'series__publisher__country').prefetch_related(
+      'variant_of', Prefetch('code_number', queryset=publisher_codes,
+                             to_attr='_story_search_publisher_codes'))
     filter, issues = filter_issues(request, issues)
 
     context = {
