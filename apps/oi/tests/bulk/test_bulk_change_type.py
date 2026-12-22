@@ -1,0 +1,176 @@
+"""The bulk change type: queues, approval, clearing and history."""
+import re
+from datetime import timedelta
+from types import SimpleNamespace
+
+import pytest
+
+from django.contrib.auth.models import Permission
+from django.template.loader import render_to_string
+from django.urls import reverse
+from django.utils import timezone
+from django.utils.html import escape
+
+from apps.gcd.models import (
+    Creator, CreatorNameDetail, CreditType, Issue, IssueCredit)
+from apps.gcd.models.story import CREDIT_TYPES
+from apps.gcd.templatetags.display import changed_fields
+from apps.oi import states
+from apps.oi.models import (
+    Changeset, IssueCreditRevision, RevisionLock, ACTION_MODIFY, CTYPES,
+    CTYPES_INLINE)
+from apps.stddata.models import Script
+
+# What the queues call a change that is not edited inline, by its type;
+# they call any other such change 'issue variant add (with base)'.
+QUEUE_LABELS = {
+    CTYPES['issue']: 'issue',
+    CTYPES['issue_add']: 'issue skeletons',
+    CTYPES['issue_bulk']: 'issue bulk changes',
+    CTYPES['bulk']: 'bulk changes',
+}
+
+
+@pytest.mark.django_db
+def test_bulk_change_in_the_pending_queue(client, bulk_change,
+                                          approved_issues, any_approver):
+    """The pending queue lists the change among the bulk changes."""
+    changeset = bulk_change(approved_issues, price='0.25 USD')
+    changeset.submit()
+    client.force_login(any_approver)
+
+    content = client.get(reverse('pending')).content.decode()
+
+    assert 'Bulk Changes' in content
+    assert 'Issue Bulk Changes' not in content
+    assert escape('%s and 2 other issues' % approved_issues[0]) in content
+    assert '[BULK]' in content
+    assert ACTION_MODIFY in content
+
+
+@pytest.mark.django_db
+def test_queue_labels_of_every_change_type(monkeypatch, any_indexer):
+    """
+    Each change type keeps its label in the queues, linked to its
+    compare page; a change edited inline names the type of its object.
+    """
+    monkeypatch.setattr(Changeset, 'changeset_action',
+                        lambda self: 'action')
+    monkeypatch.setattr(Changeset, '__str__', lambda self: 'Change')
+    monkeypatch.setattr(
+      Changeset, 'inline_revision',
+      lambda self, cache_safe=False: SimpleNamespace(
+        source_name='object %d' % self.change_type, source=None))
+    changesets = [Changeset.objects.create(indexer=any_indexer,
+                                           state=states.APPROVED,
+                                           change_type=change_type)
+                  for change_type in sorted(CTYPES.values())]
+
+    html = render_to_string('oi/bits/activity_queues.html',
+                            {'items': changesets, 'CTYPES': CTYPES,
+                             'no_indexer': True})
+
+    labels = [' '.join(cell.split()) for cell in re.findall(
+      r'<tr class="hover:bg-blue-50[^"]*">\s*<td class="action">(.*?)</td>',
+      html, re.S)]
+    assert labels == [
+      '<a href="%s">%s</a>' % (
+        reverse('compare', kwargs={'id': changeset.id}),
+        'object %d' % changeset.change_type
+        if changeset.change_type in CTYPES_INLINE else
+        QUEUE_LABELS.get(changeset.change_type,
+                         'issue variant add (with base)'))
+      for changeset in changesets]
+
+
+@pytest.mark.django_db
+def test_approval(bulk_change, approved_issues, approve_change):
+    """
+    Approval writes the values, frees every lock and gives the points:
+    three changed prices are one field; volume and its flag in two issues
+    are one more; a rating in the second issue only is a third.
+    """
+    changeset = bulk_change(approved_issues, price='0.25 USD')
+    first, second = changeset.issuerevisions.order_by('id')[:2]
+    first.volume = '2'
+    first.save()
+    second.no_volume = False
+    second.rating = 'All Ages'
+    second.save()
+
+    approve_change(changeset)
+
+    assert changeset.state == states.APPROVED
+    assert set(Issue.objects.filter(id__in=[issue.id for issue
+                                            in approved_issues])
+                            .values_list('price', flat=True)) == \
+        {'0.25 USD'}
+    assert not RevisionLock.objects.filter(changeset=changeset).exists()
+    assert changeset.imps == 3
+
+
+@pytest.mark.django_db
+def test_old_bulk_change_is_discarded_not_submitted(
+        client, bulk_change, approved_issues, any_approver):
+    """The clearing of old reservations never submits a bulk change."""
+    changeset = bulk_change(approved_issues, price='0.25 USD')
+    Changeset.objects.filter(id=changeset.id).update(
+      created=timezone.now() - timedelta(weeks=4))
+    any_approver.user_permissions.add(Permission.objects.get(
+      content_type__app_label='oi', codename='change_ongoingreservation'))
+    client.force_login(any_approver)
+
+    client.get(reverse('clear_issues'))
+
+    changeset.refresh_from_db()
+    assert changeset.state == states.DISCARDED
+    assert not RevisionLock.objects.filter(changeset=changeset).exists()
+    assert changeset.comments.filter(
+      text='This is an automatic discard of a bulk change which was not '
+           'submitted in time.').exists()
+
+
+@pytest.mark.django_db
+def test_issue_credits_stay_unchanged(bulk_change, approved_issues,
+                                      any_adding_changeset):
+    """A bulk change of issues keeps their credits, unchanged."""
+    issue = approved_issues[0]
+    name = CreatorNameDetail.objects.create(
+      name='Test Creator', creator=Creator.objects.create(
+        gcd_official_name='Test Creator', sort_name='Test Creator'),
+      in_script=Script.objects.get_or_create(code='Tst', number=999,
+                                             name='Test Script')[0])
+    editing = CreditType.objects.get_or_create(
+      id=CREDIT_TYPES['editing'],
+      defaults={'name': 'editing', 'sort_code': 6})[0]
+    credit = IssueCredit.objects.create(issue=issue, creator=name,
+                                        credit_type=editing)
+    IssueCreditRevision.objects.create(
+      changeset=any_adding_changeset, issue_credit=credit, creator=name,
+      credit_type=editing,
+      issue_revision=issue.revisions.get(committed=True))
+    revision = bulk_change([issue], price='0.25 USD').issuerevisions.get()
+
+    revision.compare_changes()
+
+    assert [field for field, changed in revision.changed.items()
+            if changed] == ['price']
+
+
+@pytest.mark.django_db
+def test_history_lists_the_exact_changes(bulk_change, approved_issues):
+    """
+    The history of a bulk change lists its exact changes, as its page
+    shows them, a change of spaces too; the other change types keep
+    comparing without spaces.
+    """
+    issue = approved_issues[0]
+    edit = bulk_change([issue], price='0.25 USD',
+                       indicia_frequency='monthly ')
+
+    for change_type in sorted(CTYPES.values()):
+        Changeset.objects.filter(id=edit.id).update(change_type=change_type)
+        changeset = Changeset.objects.get(id=edit.id)
+        assert changed_fields(changeset, issue) == (
+          'Indicia Frequency, Price' if change_type == CTYPES['bulk']
+          else 'Price')
