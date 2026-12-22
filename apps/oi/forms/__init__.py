@@ -2,9 +2,9 @@
 
 
 from django import forms
-from django.utils.translation import gettext_lazy as _
 from django.core.exceptions import ObjectDoesNotExist, MultipleObjectsReturned
 from django.contrib.contenttypes.forms import generic_inlineformset_factory
+from django.utils.translation import gettext_lazy as _
 
 from apps.oi.models import OngoingReservation, ExternalLinkRevision
 from apps.gcd.models import Series
@@ -210,10 +210,12 @@ class ForeignKeyField(forms.IntegerField):
             return self.queryset.get(id=id)
         except ObjectDoesNotExist:
             raise forms.ValidationError(
-                "%d is not the ID of a valid %s" % (id, self.target_name))
+                _("%(id)d is not the ID of a valid %(target)s") % {
+                  'id': id, 'target': self.target_name})
         except MultipleObjectsReturned:
             raise forms.ValidationError(
-                "%d matched multiple instances of %s" % (id, self.target_name))
+                _("%(id)d matched multiple instances of %(target)s") % {
+                  'id': id, 'target': self.target_name})
 
 
 class OngoingReservationForm(forms.ModelForm):
@@ -223,10 +225,10 @@ class OngoingReservationForm(forms.ModelForm):
     series = ForeignKeyField(
         queryset=Series.objects.filter(ongoing_reservation__isnull=True,
                                        is_current=True),
-        target_name='Available Series',
-        help_text='The numeric database ID of a '
-                  'series that does not already '
-                  'have an ongoing reservation')
+        target_name=_('Available Series'),
+        help_text=_('The numeric database ID of a '
+                    'series that does not already '
+                    'have an ongoing reservation'))
 
 
 def get_date_revision_form(revision=None, user=None, date_help_links=[]):
@@ -248,8 +250,9 @@ class DateRevisionForm(DateForm):
     def __init__(self, *args, **kwargs):
         super(DateRevisionForm, self).__init__(*args, **kwargs)
         add_data_source_fields(self, self.prefix)
-        self.fields['date'].help_text = 'Enter date as YYYY-MM-DD or parts '\
-          'thereof. A ? can be used in each part to indicate uncertainty.'
+        self.fields['date'].help_text = _(
+          'Enter date as YYYY-MM-DD or parts thereof. A ? can be used in '
+          'each part to indicate uncertainty.')
 
     def clean(self):
         cd = super(DateRevisionForm, self).clean()
@@ -259,7 +262,8 @@ class DateRevisionForm(DateForm):
             if not data_source_type or not data_source_description:
                 self.add_error(
                     '%s_source_description' % self.prefix,
-                    'Source description and source type must both be set.')
+                    _('Source description and source type must both be '
+                      'set.'))
         return cd
 
 

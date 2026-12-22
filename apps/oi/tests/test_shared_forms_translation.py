@@ -591,13 +591,16 @@ def test_reservation_and_date_texts(languages, award, language):
                           'award').clean, award.id)
         reservation = OngoingReservationForm(data={'series': 0})
         reservation_help = str(reservation['series'].help_text)
-        reservation_errors = reservation.errors['series']
+        reservation_errors = [str(error)
+                              for error in reservation.errors['series']]
         date_form = DateRevisionForm(
           data={'birth_date-date': '2000',
                 'birth_date-birth_date_source_description': 'A book'},
           prefix='birth_date')
         date_help = str(date_form['date'].help_text)
-        date_errors = date_form.errors['birth_date_source_description']
+        # a lazy message is read here, in the language of the form
+        date_errors = [str(error) for error in
+                       date_form.errors['birth_date_source_description']]
 
     assert not_valid == [show(NO_VALID_ID) % {'id': award.id + 1,
                                               'target': 'award'}]
