@@ -306,8 +306,9 @@ def _imps_for_years(revision, field_name, year_began, year_ended):
 
 def _prefetched(instance, field_name):
     """
-    Whether the rows of the many-to-many field field_name of instance came
-    with the list of a page, so that walking .all() reads nothing.
+    Whether the rows of the many-to-many or reverse field field_name of
+    instance came with the list of a page or of a submit, so that walking
+    .all() reads nothing.
     """
     return field_name in getattr(instance, '_prefetched_objects_cache', {})
 
@@ -7375,16 +7376,43 @@ class StoryRevision(Revision):
                 # Just putting in a question mark isn't worth an IMP,
                 # replacing a value with it is.
                 # Note that the input data is already whitespace-stripped.
-                # Changed StoryCredits give also positive is_changed and
-                # therefore corresponding IMP here.
+                # Changed StoryCredits of this type give also positive
+                # is_changed and therefore corresponding IMP here.
                 if field_name == name and getattr(self, field_name) == '?':
                     previous = self.previous()
-                    if not self.story_credit_revisions.exists() and \
+                    if not self._credits_changed(name) and \
                        not (previous and
                             getattr(previous, field_name) not in ('', '?')):
                         return 0
                 return 1
         return 0
+
+    def _credits_changed(self, credit_type):
+        """Return whether a StoryCredit of the credit type changed.
+
+        A credit that had the type in its previous revision counts too,
+        so one given another type is a change of the type it had. Used by
+        _imps_for for a "?" in a credit field. A submit reads the credits
+        of all sequences with credit_prefetches(), so this reads nothing;
+        else the credits and their previous revisions come in one query,
+        whatever their number.
+        """
+        type_id = CREDIT_TYPES[credit_type]
+        credits = self.story_credit_revisions.all()
+        if not _prefetched(self, 'story_credit_revisions'):
+            credits = credits.select_related(
+              'creator', 'credit_type', 'signature',
+              'previous_revision__creator', 'previous_revision__credit_type',
+              'previous_revision__signature')
+        for credit in credits:
+            previous = credit.previous_revision
+            if type_id not in (credit.credit_type_id,
+                               previous and previous.credit_type_id):
+                continue
+            credit.compare_changes(previous)
+            if credit.is_changed:
+                return True
+        return False
 
     # we need two checks if relevant reprint revisions exist:
     # 1) revisions which are active and link self.story with a story/issue
