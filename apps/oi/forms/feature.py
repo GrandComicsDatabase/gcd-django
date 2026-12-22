@@ -25,6 +25,7 @@ from .support import (CharacterBaseForm, FEATURE_HELP_LINKS,
                       OfficialNameFormSetMixin,
                       _create_embedded_image_revision,
                       _save_runtime_embedded_image_revision)
+from .image import ImageUploadInput
 from .story import _genre_choices
 from .custom_layout_object import Formset, BaseField
 
@@ -256,7 +257,8 @@ class FeatureLogoRevisionForm(forms.ModelForm):
     def __init__(self, *args, **kwargs):
         super(FeatureLogoRevisionForm, self).__init__(*args, **kwargs)
         ordering = list(self.fields)
-        ordering.insert(3, 'feature_logo_image')
+        ordering.remove('feature_logo_image')
+        ordering.insert(ordering.index('comments'), 'feature_logo_image')
         new_fields = OrderedDict([(f, self.fields[f]) for f in ordering])
         self.fields = new_fields
 
@@ -272,7 +274,7 @@ class FeatureLogoRevisionForm(forms.ModelForm):
                   "a specific visual appearance of the name."
     )
 
-    feature_logo_image = forms.ImageField(widget=forms.FileInput,
+    feature_logo_image = forms.ImageField(widget=ImageUploadInput,
                                           required=False)
 
     comments = _get_comments_form_field()

@@ -39,6 +39,7 @@ from .support import (GENERIC_ERROR_MESSAGE, OFFICIAL_NAME_MESSAGE,
                       _create_embedded_image_revision,
                       _save_runtime_embedded_image_revision, _strip_list,
                       BaseForm, HiddenInputWithHelp, ModifiedPagedownWidget)
+from .image import ImageUploadInput
 
 
 # if we want/need to have more specific control, we can use
@@ -410,13 +411,13 @@ class CreatorSignatureRevisionForm(forms.ModelForm):
     def __init__(self, *args, **kwargs):
         super(CreatorSignatureRevisionForm, self).__init__(*args, **kwargs)
         ordering = list(self.fields)
-        ordering.insert(1, 'signature')
-        insert_data_source_fields('', ordering, self.fields,
-                                  'signature')
+        insert_data_source_fields('', ordering, self.fields, 'name')
+        ordering.remove('signature')
+        ordering.insert(ordering.index('comments'), 'signature')
         new_fields = OrderedDict([(f, self.fields[f]) for f in ordering])
         self.fields = new_fields
 
-    signature = forms.ImageField(widget=forms.FileInput, required=False)
+    signature = forms.ImageField(widget=ImageUploadInput, required=False)
 
     comments = _get_comments_form_field()
 
