@@ -83,7 +83,7 @@ The above sequence was moved from the following issue.
     <div class="edit">
     <h2> Series moved from <span class="comparison_highlight">{{ revision.previous.publisher }}</span> to <span class="comparison_highlight">{{ revision.publisher }}</span> </h2>
 
-{% with own_count=revision.series.issue_count|sub_int:revision.series.also_known_as_records.count %}
+{% with own_count=revision.series.own_issue_count %}
   The <span class="comparison_highlight">
   {{ own_count|sub_int:revision.series.brand_info_counts.unknown }} set</span>
   brands and <span class="comparison_highlight">

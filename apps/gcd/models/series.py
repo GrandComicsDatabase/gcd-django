@@ -177,10 +177,18 @@ class Series(GcdData):
     def also_known_as_records(self):
         """
         The also known as records of this series. Used by Details by
-        Issue and by the compare page of a series that moves.
+        Issue and by own_issue_count.
         """
         return self.active_issues().filter(
             relation_type=IssueRelationType.ALSO_KNOWN_AS)
+
+    def own_issue_count(self):
+        """
+        The issue count without the also known as records, which hold no
+        brand or indicia publisher. The compare page of a series that moves
+        tells how many of these issues have one set.
+        """
+        return self.issue_count - self.also_known_as_records().count()
 
     def active_base_issues(self):
         """
