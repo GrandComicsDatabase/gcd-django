@@ -5,13 +5,14 @@ import re
 import calendar
 import os
 import glob
+from collections import Counter, defaultdict
 from stdnum import isbn
 from datetime import timedelta
 
 from django import forms
 from django.conf import settings
 from django.db import models, transaction, IntegrityError
-from django.db.models import F, Manager
+from django.db.models import Case, F, Manager, Value, When
 from django.db.models.fields import Field, related
 from django.contrib.auth.models import User
 from django.urls import reverse
@@ -4153,11 +4154,6 @@ class IssueCreditRevision(Revision):
         # imps already come from IssueRevision, since is_changed is True there
         return 0
 
-    def old_text_credit(self):
-        """Return the text credit this row was migrated from, or None."""
-        return _old_text_credit(self, self.issue_revision,
-                                self.issue_revision.issue_credit_revisions)
-
 
 def _removed_related_objects(removed_objects, source_type):
     for removed_object in removed_objects:
@@ -4192,48 +4188,99 @@ def _text_credit_names(credit):
     return [name.strip(' ?'), note[note.find(' ') + 1:].strip(' ]')]
 
 
-def _old_text_credit(credit_revision, revision, credit_revisions):
+def _gone_text_credits(revision):
     """
-    Return the old text credit a credit row was migrated from, or None.
+    Return the credits of the approved text gone from the current text.
 
-    Migration records no link, so it is inferred: from the approved text of
-    the credit type, the credits gone from the current text which name the
-    creator of the row. It takes exactly one such credit, and exactly one
-    row without a source for that creator and type, or the result is None.
+    The result maps a credit type id to the list of those credits of its
+    text field, in their old order; a type with none is left out.
     """
-    field = _TEXT_CREDIT_FIELDS.get(credit_revision.credit_type_id)
-    if (field is None or credit_revision.is_sourced or credit_revision.source
-            or revision.source is None):
-        return None
-    creator = credit_revision.creator.creator
-    if credit_revisions.filter(
-      credit_type_id=credit_revision.credit_type_id, creator__creator=creator,
-      **{credit_revision.source_name: None}).count() != 1:
-        return None
-    current = [_normal_text_credit(credit)
-               for credit in _text_credits(revision, field)]
-    names = creator.active_names()
-    found = [credit for credit in _text_credits(revision.previous(), field)
-             if _normal_text_credit(credit) not in current
-             and names.filter(name__in=_text_credit_names(credit)).exists()]
-    return found[0] if len(found) == 1 else None
+    previous = revision.previous()
+    gone = {}
+    for type_id, field in _TEXT_CREDIT_FIELDS.items():
+        current = [_normal_text_credit(credit)
+                   for credit in _text_credits(revision, field)]
+        credits = [credit for credit in _text_credits(previous, field)
+                   if _normal_text_credit(credit) not in current]
+        if credits:
+            gone[type_id] = credits
+    return gone
 
 
-def _restore_text_credit(revision, credit_revision):
+def _old_text_credits(revision, credit_revisions):
+    """
+    Return the old text credits the credit rows were migrated from, by row.
+
+    The credits formset of the edit form of a sequence or an issue reads
+    this once for all its rows, for their Revert migration box. Migration
+    records no link, so it is inferred: from the approved text of a credit
+    type, the credits gone from the current text which name the creator of
+    a row. A row takes its credit only when exactly one such credit names
+    its creator, and it is the only row without a source for that creator
+    and type, with no source mark and no signature. The names are compared
+    in the database, whose collation ignores case and accents as migration
+    does. At most four queries, whatever the number of rows.
+    """
+    if revision.source is None:
+        return {}
+    gone = _gone_text_credits(revision)
+    if not gone:
+        return {}
+    rows = list(credit_revisions.filter(
+      credit_type_id__in=gone,
+      **{credit_revisions.model.source_name: None}).select_related('creator'))
+    counts = Counter((row.credit_type_id, row.creator.creator_id)
+                     for row in rows)
+    candidates = [row for row in rows
+                  if counts[row.credit_type_id, row.creator.creator_id] == 1
+                  and not row.is_sourced
+                  and not getattr(row, 'signature_id', None)]
+    if not candidates:
+        return {}
+    keys = {}
+    for type_id in {row.credit_type_id for row in candidates}:
+        for index, credit in enumerate(gone[type_id]):
+            keys['gone_%d_%d' % (type_id, index)] = (type_id, index, Case(
+              When(name__in=_text_credit_names(credit), then=Value(True)),
+              default=Value(False), output_field=models.BooleanField()))
+    named = defaultdict(set)
+    for name in CreatorNameDetail.objects.filter(
+      deleted=False,
+      creator_id__in={row.creator.creator_id for row in candidates}).annotate(
+      **{key: value[2] for key, value in keys.items()}).values(
+      'creator_id', *keys):
+        named[name['creator_id']].update(
+          value[:2] for key, value in keys.items() if name[key])
+    old_credits = {}
+    for row in candidates:
+        found = [index for type_id, index in named[row.creator.creator_id]
+                 if type_id == row.credit_type_id]
+        if len(found) == 1:
+            old_credits[row.id] = gone[row.credit_type_id][found[0]]
+    return old_credits
+
+
+def _restore_text_credit(revision, credit_revision, credit):
     """
     Undo the migration of a credit row, and return whether that was possible.
 
-    The old text credit goes back before those that followed it in the
-    approved text, keeping any other edit of the text. The row is deleted.
+    credit is the old text credit the credits formset traced the row to,
+    or None. It is refused when it is back in the current text, as when
+    another row of the same credit was reverted first, or is no longer in
+    the approved text. Else the old text credit goes back before those that
+    followed it in the approved text, keeping any other edit of the text,
+    and the row is deleted.
     """
-    credit = credit_revision.old_text_credit()
     if credit is None:
         return False
     field = _TEXT_CREDIT_FIELDS[credit_revision.credit_type_id]
     old = _text_credits(revision.previous(), field)
+    current = _text_credits(revision, field)
+    if credit not in old or _normal_text_credit(credit) in [
+      _normal_text_credit(other) for other in current]:
+        return False
     later = [_normal_text_credit(other)
              for other in old[old.index(credit) + 1:]]
-    current = _text_credits(revision, field)
     position = next((index for index, other in enumerate(current)
                      if _normal_text_credit(other) in later), len(current))
     current.insert(position, credit)
@@ -4866,7 +4913,8 @@ class IssueRevision(Revision):
         for form in credits_formset:
             if form.cleaned_data.get('revert_migration') \
                and form not in credits_formset.deleted_forms:
-                _restore_text_credit(self, form.cleaned_data['id'])
+                _restore_text_credit(self, form.cleaned_data['id'],
+                                     form.old_text_credit)
         removed_credits = credits_formset.deleted_forms
         if removed_credits:
             _removed_related_objects(removed_credits, 'issue_credit')
@@ -5768,13 +5816,6 @@ class StoryCreditRevision(Revision):
     def _imps_for(self, field_name):
         # imps already come from StoryRevision, since is_changed is True there
         return 0
-
-    def old_text_credit(self):
-        """Return the text credit this row was migrated from, or None."""
-        if self.signature_id:
-            return None
-        return _old_text_credit(self, self.story_revision,
-                                self.story_revision.story_credit_revisions)
 
 
 class StoryCharacterRevision(Revision):
@@ -6861,7 +6902,8 @@ class StoryRevision(Revision):
                and credit_form not in credits_formset.deleted_forms:
                 cd = credit_form.cleaned_data
                 if cd.get('revert_migration') \
-                   and _restore_text_credit(self, cd['id']):
+                   and _restore_text_credit(self, cd['id'],
+                                            credit_form.old_text_credit):
                     continue
                 if 'id' in cd and cd['id']:
                     credit_revision = credit_form.save()

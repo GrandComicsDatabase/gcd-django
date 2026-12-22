@@ -10,6 +10,7 @@ from django.core.files import File
 from django.db import IntegrityError
 from django.forms.utils import pretty_name
 from django.forms.widgets import TextInput
+from django.utils.functional import cached_property
 from django.utils.html import format_html
 from django.utils.safestring import mark_safe
 from markdownx.widgets import MarkdownxWidget
@@ -17,7 +18,8 @@ from markdownx.widgets import MarkdownxWidget
 from apps.gcd.models import ImageType, SourceType
 from apps.gcd.templatetags.credits import format_page_count
 from apps.oi import states
-from apps.oi.models import _get_revision_lock, ImageRevision
+from apps.oi.models import (_get_revision_lock, _old_text_credits,
+                            ImageRevision)
 from apps.oi.templatetags.editing import is_locked
 
 CREATOR_CREDIT_HELP = (
@@ -775,13 +777,42 @@ def _init_no_barcode(series, revision):
     return False
 
 
-def _init_revert_migration(form):
+class CreditRevisionFormSet(forms.BaseInlineFormSet):
+    """
+    Credits formset of the edit form of a sequence or an issue.
+
+    It reads the old text credits of all its saved rows at once, when the
+    first row is built, and hands them to each saved row for its Revert
+    migration box (see _init_revert_migration).
+    """
+
+    @cached_property
+    def old_text_credits(self):
+        """Return the old text credits of the saved rows, by row id."""
+        if self.instance.pk is None:
+            return {}
+        rows = self.model._default_manager.filter(
+          **{self.fk.name: self.instance})
+        return _old_text_credits(self.instance, rows)
+
+    def get_form_kwargs(self, index):
+        """Give a saved row the old text credits; new rows have none."""
+        kwargs = super().get_form_kwargs(index)
+        if index is not None and index < self.initial_form_count():
+            kwargs['old_text_credits'] = self.old_text_credits
+        return kwargs
+
+
+def _init_revert_migration(form, old_text_credits):
     """
     Keep the revert checkbox only on a row traced to one old text credit.
 
-    The help text shows that credit, and is escaped as it is rendered safe.
+    old_text_credits maps a row id to its old text credit, as the credits
+    formset read it, or is None. The credit is kept as old_text_credit for
+    the save, and the help text shows it, escaped as it is rendered safe.
     """
-    credit = form.instance.old_text_credit() if form.instance.pk else None
+    credit = (old_text_credits or {}).get(form.instance.pk)
+    form.old_text_credit = credit
     if credit is None:
         del form.fields['revert_migration']
     else:
