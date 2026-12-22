@@ -609,8 +609,10 @@ def test_preview_orders_the_links_and_awards_by_id_last(client, change):
     """
     Every order is unique (order_by(..., 'id')): the statements of the
     preview that read the links and the awards of the sequences end their
-    order with the id. MySQL gives the rows of a tie in the order of their
-    id, so no data on the page shows a missing 'id'; the statements do.
+    order with the id. So links or awards that are equal on every earlier
+    key come in the order of their ids. Without the id, MySQL is free to
+    give such rows in any order, and that order can also be the order of
+    the ids; so the test reads the statements, not the page.
     """
     _fill(change, 'edit, links', range(2))
 
