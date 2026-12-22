@@ -1,15 +1,19 @@
 # -*- coding: utf-8 -*-
 """Tests of undoing the migration of a text credit on the edit form."""
 
+import re
+
 import pytest
 
 from django.contrib.auth.models import Permission
+from django.core.signals import request_started
 from django.db import connection
 from django.forms import CheckboxInput
 from django.http import QueryDict
 from django.test import RequestFactory
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
+from django.utils.html import escape
 
 from apps.gcd.models import (Creator, CreatorNameDetail, CreatorSignature,
                              CreditType, StoryCredit)
@@ -835,3 +839,219 @@ def test_a_form_sent_back_shows_the_creator_picked_in_it(client, indexer,
     assert response.status_code == 200
     assert ('<option value="%d" selected>Carla Gamma</option>' % other.id
             in response.content.decode())
+
+
+def _edit_page(client, revision):
+    """Return the text of the edit page of the revision."""
+    return client.get(reverse('edit_revision', kwargs={
+      'id': revision.id,
+      'model_name': revision.source_name})).content.decode()
+
+
+def _options(page, name):
+    """Return the value and the label of each choice the page has in name."""
+    listed = re.search('<select name="%s".*?</select>' % re.escape(name),
+                       page, re.DOTALL)
+    return re.findall('<option value="([^"]*)"[^>]*>([^<]*)</option>',
+                      listed.group())
+
+
+@pytest.mark.django_db
+def test_a_creator_value_that_is_no_record_gets_the_error_on_its_row(
+        client, indexer, migrated):
+    """A row whose creator is the id of no record gets the field error."""
+    row = _rows(_refetch(migrated))[0]
+    gone = _creator('Gone Person')
+    CreatorNameDetail.objects.filter(id=gone.id).delete()
+
+    response = _save(client, indexer, migrated,
+                     **{row.add_prefix('creator'): str(gone.id)})
+
+    assert response.status_code == 200
+    errors = [form.errors for form in response.context['credits_formset']]
+    assert list(errors[0]) == ['creator']
+    assert 'Select a valid choice' in errors[0]['creator'][0]
+    assert not any(errors[1:])
+    assert _credits(_refetch(migrated)) == [ANNA, BOB]
+
+
+@pytest.mark.django_db
+def test_the_box_of_a_row_has_the_empty_choice_and_its_own_creator(
+        client, indexer, any_edited):
+    """With two rows, each creator box has the empty choice, then its own."""
+    revision = _with_rows(any_edited, 2, migrated=False)
+    rows = _rows(revision)
+    assert len(rows) == 2
+
+    page = _edit_page(client, revision)
+
+    for row in rows:
+        creator = row.instance.creator
+        assert _options(page, row.add_prefix('creator')) == [
+          ('', '---------'), (str(creator.id), escape(str(creator)))]
+
+
+@pytest.mark.django_db
+def test_only_the_type_list_of_a_new_row_starts_with_the_empty_choice(
+        client, indexer, migrated):
+    """A saved row of a sequence must keep a type; a new row has none yet."""
+    formset = _refetch(migrated).extra_forms(RequestFactory().get('/'))[
+      'credits_formset']
+
+    page = _edit_page(client, migrated)
+
+    saved = _options(page, formset.initial_forms[0].add_prefix('credit_type'))
+    new = _options(page, formset.extra_forms[0].add_prefix('credit_type'))
+    assert saved
+    assert '' not in [value for value, label in saved]
+    assert new == [('', '---------')] + saved
+
+
+@pytest.mark.django_db
+def test_no_revert_when_the_name_in_the_text_is_deleted(
+        issue_change, any_edit_story_rev, names):
+    """A deleted name does not trace its creator to the old text credit."""
+    anna = names['Anna Alpha']
+    other = CreatorNameDetail.objects.create(
+      name='A. Alpha', creator=anna.creator, in_script=anna.in_script)
+    revision = _migrated_with(any_edit_story_rev, script='A. Alpha')
+    assert _offered(revision) == [('A. Alpha', 'script')]
+
+    CreatorNameDetail.objects.filter(id=other.id).update(deleted=True)
+
+    assert _credits(revision) == [('A. Alpha', 'script')]
+    assert _offered(revision) == []
+
+
+@pytest.mark.django_db
+def test_no_revert_of_the_row_left_of_two_credits_of_the_creator(
+        issue_change, any_edit_story_rev, names):
+    """One row left cannot tell which of the two old credits is its own."""
+    revision = _migrated_with(any_edit_story_rev,
+                              script='Anna Alpha; Anna Alpha (plot)')
+    assert _credits(revision) == [ANNA, ANNA]
+
+    StoryCreditRevision.objects.filter(
+      id=revision.story_credit_revisions.first().id).delete()
+
+    assert _credits(revision) == [ANNA]
+    assert _offered(revision) == []
+
+
+def _request_queries(send):
+    """
+    Return the response of send() and the queries of its request, without
+    the queries that build the data of the request.
+    """
+    starts = []
+
+    def note_start(**kwargs):
+        """Keep the number of queries made before the request."""
+        starts.append(len(connection.queries_log))
+
+    request_started.connect(note_start)
+    try:
+        with CaptureQueriesContext(connection) as context:
+            response = send()
+    finally:
+        request_started.disconnect(note_start)
+    queries = context.captured_queries[starts[-1] - context.initial_queries:]
+    return response, [query['sql'] for query in queries]
+
+
+def _sent_form_queries(client, user, revision, **changes):
+    """
+    Return the response and the queries of the Save button of the edit
+    page, from its second press, so that what one request keeps for the
+    next is not counted.
+    """
+    _save(client, user, revision, **changes)
+    return _request_queries(lambda: _save(client, user, revision, **changes))
+
+
+def _row_writes(queries):
+    """Return the queries that write a credit row."""
+    return [sql for sql in queries
+            if sql.startswith('UPDATE') and '_credit_revision' in sql]
+
+
+@pytest.mark.django_db
+def test_the_check_of_submit_reads_its_credit_rows_at_once(indexer,
+                                                           any_edited):
+    """
+    Ten credit rows take the same queries as one on the check of the forms
+    that runs on submit: the records the rows hold are read for all rows
+    at once.
+    """
+    request = RequestFactory().get('/')
+    request.user = indexer
+    counts = []
+    for count in (1, 10):
+        revision = _with_rows(any_edited, count, migrated=True)
+        assert len(_credits(revision)) == count
+        assert validate_revision_for_transition(_refetch(revision),
+                                                request) == []
+        counts.append(_queries(lambda: validate_revision_for_transition(
+          _refetch(revision), request)))
+
+    assert counts[0] == counts[1]
+
+
+@pytest.mark.django_db
+def test_a_form_with_an_error_reads_its_credit_rows_at_once(client, indexer,
+                                                            any_edited):
+    """
+    Ten credit rows take the same queries as one when Save finds an error
+    and the page shows the form again.
+    """
+    counts = []
+    for count in (1, 10):
+        revision = _with_rows(any_edited, count, migrated=True)
+        assert len(_credits(revision)) == count
+        response, queries = _sent_form_queries(client, indexer, revision,
+                                               page_count='not a number')
+        assert response.status_code == 200
+        assert len(response.context['credits_formset'].initial_forms) == count
+        counts.append(len(queries))
+
+    assert counts[0] == counts[1]
+
+
+@pytest.mark.django_db
+def test_a_save_reads_its_credit_rows_at_once(client, indexer, any_edited):
+    """
+    A Save of ten credit rows writes each row once. Its other queries are
+    as many as for one row: the records the rows hold are read for all
+    rows at once.
+    """
+    counts = []
+    for count in (1, 10):
+        revision = _with_rows(any_edited, count, migrated=True)
+        assert len(_credits(revision)) == count
+        response, queries = _sent_form_queries(client, indexer, revision)
+        assert response.status_code == 302
+        assert len(_row_writes(queries)) == count
+        counts.append(len(queries) - count)
+
+    assert counts[0] == counts[1]
+
+
+@pytest.mark.django_db
+def test_a_save_reads_the_signatures_at_once(client, indexer, issue_change,
+                                             any_edit_story_rev):
+    """
+    A Save of ten signed credit rows writes each row once. Its other
+    queries are as many as for one signed row.
+    """
+    counts = []
+    for count in (1, 10):
+        revision = _with_rows(any_edit_story_rev, count, migrated=False)
+        _sign_rows(revision)
+        response, queries = _sent_form_queries(client, indexer, revision)
+        assert response.status_code == 302
+        assert revision.story_credit_revisions.filter(
+          signature__isnull=False).count() == count
+        assert len(_row_writes(queries)) == count
+        counts.append(len(queries) - count)
+
+    assert counts[0] == counts[1]
