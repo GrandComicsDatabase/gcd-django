@@ -826,8 +826,8 @@ def _clean_fields_not_read(row, exclude=None):
     again, one row at a time, only to see that it exists.
     """
     read = {field.name for field in row._meta.concrete_fields
-            if field.is_relation and field.is_cached(row)
-            and getattr(row, field.name) is not None}
+            if field.is_relation
+            and field.get_cached_value(row, None) is not None}
     type(row).clean_fields(row, exclude={*(exclude or ()), *read})
 
 
