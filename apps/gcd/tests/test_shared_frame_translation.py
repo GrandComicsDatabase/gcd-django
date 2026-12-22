@@ -31,7 +31,7 @@ EDITOR_BAR = ('Help', 'Editing', 'Pending', 'Covers', 'Reviewing',
               'Voting')
 TO_TOP = 'go to the top'
 TO_BOTTOM = 'go to the bottom'
-ICON = 'bars-3-bottom-left'
+ICON = 'Menu'
 
 ERROR = 'Error'
 ERROR_PAGE = ('Sorry, an error occurred.', 'Unknown error.', 'Go Back')
