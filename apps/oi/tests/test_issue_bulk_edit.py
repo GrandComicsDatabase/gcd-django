@@ -16,7 +16,8 @@ from apps.indexer.models import Indexer
 from apps.mycomics.models import Collector, ConditionGradeScale
 from apps.oi import states
 from apps.oi.models import CTYPES, Changeset, IssueCreditRevision, \
-                           IssueRevision
+                           IssueRevision, PreviewIssue
+from apps.oi.templatetags.compare import field_value
 from apps.stddata.models import Date, Script
 
 SEARCH = {'target': 'issue', 'method': 'icontains', 'logic': 'False'}
@@ -434,6 +435,20 @@ def _preview(client, user, revision):
       'model_name': 'issue', 'id': revision.id})).content.decode()
 
 
+def _change_with_a_removed_credit(user, issue, change_type):
+    """A change of an issue that keeps one editing credit and removes one."""
+    changeset = Changeset.objects.create(
+      indexer=user, state=states.OPEN, change_type=CTYPES[change_type])
+    revision = IssueRevision.objects.create(
+      changeset=changeset, issue=issue, series=issue.series,
+      number=issue.number)
+    _add_editing_credit(_creator_name('Kept Editor'), revision)
+    _add_editing_credit(_creator_name('Removed Editor'), revision)
+    revision.issue_credit_revisions.filter(
+      creator__name='Removed Editor').update(deleted=True)
+    return revision
+
+
 @pytest.mark.django_db
 @pytest.mark.parametrize('change_type', ['issue_bulk', 'issue'])
 def test_preview_shows_the_credit_revisions_of_the_change(
@@ -442,16 +457,8 @@ def test_preview_shows_the_credit_revisions_of_the_change(
     A bulk change that writes credit revisions, and a change of one issue,
     show their own credits: the kept one, not the removed one.
     """
-    changeset = Changeset.objects.create(
-      indexer=searching_indexer, state=states.OPEN,
-      change_type=CTYPES[change_type])
-    revision = IssueRevision.objects.create(
-      changeset=changeset, issue=any_added_issue,
-      series=any_added_issue.series, number=any_added_issue.number)
-    _add_editing_credit(_creator_name('Kept Editor'), revision)
-    _add_editing_credit(_creator_name('Removed Editor'), revision)
-    revision.issue_credit_revisions.filter(
-      creator__name='Removed Editor').update(deleted=True)
+    revision = _change_with_a_removed_credit(
+      searching_indexer, any_added_issue, change_type)
 
     page = _preview(client, searching_indexer, revision)
 
@@ -487,3 +494,29 @@ def test_preview_of_an_added_issue_without_credits(
       'model_name': 'issue', 'id': any_added_issue_rev.id}))
 
     assert response.status_code == 200
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('change_type', ['issue_bulk', 'issue'])
+def test_compare_changes_shows_the_kept_credit_revision(
+  any_added_issue, searching_indexer, change_type):
+    """The Editing value on Compare Changes has no removed credit."""
+    revision = _change_with_a_removed_credit(
+      searching_indexer, any_added_issue, change_type)
+
+    value = field_value(revision, 'editing')
+
+    assert 'Kept Editor' in value
+    assert 'Removed Editor' not in value
+
+
+@pytest.mark.django_db
+def test_preview_issue_has_the_kept_credits(kept_credits):
+    """The issue of the Preview has the credits that the bulk change kept."""
+    source, target, bulk_change = kept_credits
+    revision = bulk_change.issuerevisions.get(issue=target)
+    preview = PreviewIssue(target)
+    preview.revision = revision
+
+    assert list(preview.active_credits) == list(target.active_credits)
+    assert list(preview.credits) == list(target.active_credits)
