@@ -560,6 +560,28 @@ def test_compare_skips_a_kept_link_approved_after_the_change(
         assert _items(cell, _names(s)) == [[], [('in', 'C')]]
 
 
+def test_compare_skips_a_kept_link_deleted_before_the_change(
+        client, editor, stories):
+    """
+    A link of the sequence that a change approved before the compared
+    change deleted is not listed among the kept links, as on beta (the
+    kept links exclude deleted link revisions).
+    """
+    s = stories
+    _add_reprint(editor, s['S'], s['A'])
+    gone = _add_reprint(editor, s['S'], s['C'])
+    deletion = Changeset.objects.create(state=states.OPEN, indexer=editor,
+                                        change_type=CTYPES['reprint'])
+    _edited_link(deletion, gone, deleted=True)
+    _approve(deletion, editor, 'approved')
+    changeset = _reserve(client, editor, s['base'])
+
+    cells = _reprint_cells(_compare(client, editor, changeset))
+
+    for cell in cells[1]:
+        assert _items(cell, _names(s)) == [[], [('in', 'A')]]
+
+
 def _codes(issue, codes):
     """Publisher code numbers of issue: (number, type, deleted) each."""
     for number, number_type, deleted in codes:

@@ -572,6 +572,26 @@ def test_numbers_are_written_without_the_other_columns(change):
     assert 'Their Title' in written(changeset)
 
 
+def test_numbers_are_written_without_the_mark_to_delete(change):
+    """
+    The sequences were read before the numbers are written: a Mark To
+    Delete that another request saved in between stays, and the sequence
+    keeps its number.
+    """
+    changeset = change.changeset
+    early = list(change.active_stories())
+    changeset.storyrevisions.filter(title='Second').update(
+        deleted=True, modified=OLD)
+
+    _reorder_children(None, change, early[::-1], 'sequence_number',
+                      change.active_stories(), commit=True, unique=False)
+
+    assert by_title(changeset) == {'Third': 0, 'Second': 1, 'First': 2}
+    assert {revision.title
+            for revision in changeset.storyrevisions.filter(
+                deleted=True)} == {'Second'}
+
+
 def test_reorder_of_issues_saves_each_issue(any_added_series):
     """
     The issues of a series are saved one by one when they are ordered
