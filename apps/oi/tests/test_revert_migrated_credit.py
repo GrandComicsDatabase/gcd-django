@@ -4,17 +4,21 @@
 import pytest
 
 from django.contrib.auth.models import Permission
+from django.db import connection
 from django.forms import CheckboxInput
 from django.http import QueryDict
 from django.test import RequestFactory
+from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
 from apps.gcd.models import (Creator, CreatorNameDetail, CreatorSignature,
                              CreditType, StoryCredit)
 from apps.gcd.models.story import CREDIT_TYPES
 from apps.oi.forms import get_revision_form
+from apps.oi.forms.story import StoryRevisionFormSet
 from apps.oi.models import (CTYPES, IssueCreditRevision, IssueRevision,
                             StoryCreditRevision, StoryRevision)
+from apps.oi.views import validate_revision_for_transition
 from apps.stddata.models import Date, Script
 
 SCRIPT = 'Anna Alpha; Some Stranger; Bob Beta'
@@ -570,3 +574,196 @@ def test_revert_traces_every_way_of_writing_a_name(
 
     assert response.status_code == 302
     assert _refetch(revision).script == credit
+
+
+def _queries(action):
+    """Return the number of database queries the action makes."""
+    with CaptureQueriesContext(connection) as context:
+        action()
+    return len(context.captured_queries)
+
+
+def _text_field(revision):
+    """Return the credit field the tests of an edit fill in."""
+    return 'script' if isinstance(revision, StoryRevision) else 'editing'
+
+
+def _with_rows(revision, count, migrated):
+    """
+    Give the revision credit rows for count other creators, and no other
+    rows: migrated from its approved text, or added by hand to an empty
+    text which did not change.
+    """
+    revision = _refetch(revision)
+    rows = revision.story_credit_revisions \
+        if isinstance(revision, StoryRevision) \
+        else revision.issue_credit_revisions
+    rows.all().delete()
+    field = _text_field(revision)
+    first = CreatorNameDetail.objects.count()
+    names = [_creator('Person %d %s' % (first, chr(ord('A') + number)))
+             for number in range(count)]
+    if migrated:
+        return _migrated_with(revision,
+                              **{field: '; '.join(n.name for n in names)})
+    type(revision).objects.filter(
+      id__in=[revision.id, revision.previous_revision_id]).update(
+      **{field: ''})
+    for name in names:
+        rows.create(changeset=revision.changeset, creator=name,
+                    credit_type_id=CREDIT_TYPES[field])
+    return _refetch(revision)
+
+
+def _page_queries(client, user, revision):
+    """
+    Return the queries of building the credit rows, of the edit page and of
+    the check of the forms that runs on submit, for the stored revision.
+    """
+    request = RequestFactory().get('/')
+    request.user = user
+    page = reverse('edit_revision', kwargs={
+      'id': revision.id, 'model_name': revision.source_name})
+    return (
+      _queries(lambda: _rows(_refetch(revision))),
+      _queries(lambda: client.get(page)),
+      _queries(lambda: validate_revision_for_transition(_refetch(revision),
+                                                        request)))
+
+
+@pytest.fixture(params=['sequence', 'issue'])
+def any_edited(request, issue_change):
+    """An edited sequence or an edited issue, in an open change."""
+    if request.param == 'sequence':
+        return request.getfixturevalue('any_edit_story_rev')
+    return IssueRevision.clone(request.getfixturevalue('any_added_issue'),
+                               issue_change)
+
+
+@pytest.mark.django_db
+def test_ten_migrated_rows_read_their_old_credits_once(client, indexer,
+                                                       any_edited):
+    """
+    Ten migrated rows take no more queries than one, beyond what ten rows
+    added by hand take: on building the rows, on the edit page and on the
+    check of submit. The old text credits are read once per form.
+    """
+    counts = {}
+    for migrated in (True, False):
+        for count in (1, 10):
+            revision = _with_rows(any_edited, count, migrated)
+            assert len(_credits(revision)) == count
+            assert len(_offered(revision)) == (count if migrated else 0)
+            counts[migrated, count] = _page_queries(client, indexer,
+                                                    revision)
+
+    for measure in range(3):
+        assert (counts[True, 10][measure] - counts[True, 1][measure]
+                == counts[False, 10][measure] - counts[False, 1][measure])
+
+
+def _table_queries(action):
+    """Return the queries of the action on credit rows and creator names."""
+    with CaptureQueriesContext(connection) as context:
+        action()
+    tables = ('credit_revision', 'gcd_creator_name_detail')
+    return {table: sum(table in query['sql']
+                       for query in context.captured_queries)
+            for table in tables}
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('case', ['no source', 'nothing gone'])
+def test_rows_with_nothing_to_revert_read_no_rows_or_names(
+        issue_change, any_added_story_rev, any_edit_story_rev, names, case):
+    """
+    A new sequence, and a text with no credit gone, read the rows only for
+    the formset itself, and no creator name.
+    """
+    if case == 'no source':
+        any_added_story_rev.script = SCRIPT
+        any_added_story_rev.save()
+        any_added_story_rev.migrate_credits()
+        revision = _refetch(any_added_story_rev)
+    else:
+        revision = _with_rows(any_edit_story_rev, 3, migrated=False)
+    assert len(_credits(revision)) == {'no source': 2, 'nothing gone': 3}[case]
+
+    counts = _table_queries(lambda: _rows(_refetch(revision)))
+
+    assert counts == {'credit_revision': 1, 'gcd_creator_name_detail': 0}
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('credit', ['anna alpha', 'Anna \u00c1lpha'])
+def test_a_name_in_other_case_or_accents_is_still_traced(
+        client, indexer, issue_change, any_edit_story_rev, names, credit):
+    """Names compare as migration compares them, in the database."""
+    revision = _migrated_with(any_edit_story_rev, script=credit)
+    assert _credits(revision) == [ANNA]
+    assert _offered(revision) == [ANNA]
+
+    response = _save(client, indexer, revision, revert=[ANNA])
+
+    assert response.status_code == 302
+    assert _refetch(revision).script == credit
+
+
+@pytest.mark.django_db
+def test_two_rows_ticked_on_one_credit_put_it_back_once(
+        client, indexer, issue_change, any_edit_story_rev, names):
+    """The second row finds its credit back in the text, and stays."""
+    revision = _migrated_with(any_edit_story_rev,
+                              script='Bob Beta [as Anna Alpha]')
+    revision.story_credit_revisions.all().delete()
+    for name in names.values():
+        StoryCreditRevision.objects.create(
+          changeset=revision.changeset, story_revision=revision,
+          creator=name, credit_type_id=CREDIT_TYPES['script'])
+    assert _offered(revision) == [ANNA, BOB]
+
+    response = _save(client, indexer, revision, revert=[ANNA, BOB])
+
+    assert response.status_code == 302
+    revision = _refetch(revision)
+    assert revision.script == 'Bob Beta [as Anna Alpha]'
+    assert _credits(revision) == [BOB]
+
+
+@pytest.mark.django_db
+def test_a_deleted_second_row_of_the_creator_still_counts(migrated, names):
+    """A deleted row of the same creator and type makes it ambiguous."""
+    StoryCreditRevision.objects.create(
+      changeset=migrated.changeset, story_revision=migrated,
+      creator=names['Anna Alpha'], credit_type_id=CREDIT_TYPES['script'],
+      deleted=True)
+
+    assert _credits(migrated) == [ANNA, BOB]
+    assert _offered(migrated) == [BOB]
+
+
+@pytest.mark.django_db
+def test_a_tick_is_judged_on_the_text_the_form_sends(client, indexer,
+                                                     migrated):
+    """A credit typed back in the same save has nothing left to restore."""
+    response = _save(client, indexer, migrated, revert=[ANNA],
+                     script='Anna Alpha; Some Stranger')
+
+    assert response.status_code == 302
+    migrated = _refetch(migrated)
+    assert migrated.script == 'Anna Alpha; Some Stranger'
+    assert _credits(migrated) == [ANNA, BOB]
+
+
+@pytest.mark.django_db
+def test_new_rows_and_the_empty_form_have_no_box(migrated):
+    """Only saved rows can be traced: not a new sequence, not a new row."""
+    new_sequence = StoryRevisionFormSet(instance=StoryRevision())
+    formset = _refetch(migrated).extra_forms(RequestFactory().get('/'))[
+      'credits_formset']
+
+    for form in [*new_sequence.forms, new_sequence.empty_form,
+                 *formset.extra_forms, formset.empty_form]:
+        assert 'revert_migration' not in form.fields
+    assert [_key(form) for form in formset.initial_forms
+            if 'revert_migration' in form.fields] == [ANNA, BOB]
