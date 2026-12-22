@@ -30,7 +30,9 @@
     <input type="hidden" name="comments">
   </form>
     {% else %}
-  {% trans "This type of changeset may not be retracted for further editing." %}
+  {% blocktrans trimmed %}
+    This type of changeset may not be retracted for further editing.
+  {% endblocktrans %}
     {% endif %}
   {% endif %}
 {% endif %}
