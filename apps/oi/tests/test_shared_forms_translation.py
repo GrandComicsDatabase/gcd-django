@@ -195,10 +195,11 @@ def _form_of(language, count):
     return int(count != 1)
 
 
-def _module_texts():
+def _module_texts(keys=None):
     """
-    Return the English module texts of support that a form shows, by
-    their name and their key in a dictionary (None for a plain text).
+    Return the module texts of support that a form shows, in the active
+    language, by their name and their key in a dictionary (None for a
+    plain text). With keys, only the texts of those keys.
     """
     texts = {}
     for name in MODULE_TEXTS:
@@ -208,7 +209,16 @@ def _module_texts():
                 texts[name, key] = str(text)
         else:
             texts[name, None] = str(value)
+    if keys is not None:
+        texts = {key: text for key, text in texts.items() if key in keys}
     return texts
+
+
+# The keys of the texts that the module support writes, read when the
+# tests are collected: the issue forms add to its dictionaries, in place,
+# keys of their own ('after', 'reservation_requested') each time they
+# build the form that adds an issue, which are not texts of support.
+SUPPORT_KEYS = frozenset(_module_texts())
 
 
 @pytest.fixture
@@ -218,7 +228,7 @@ def languages(settings, tmp_path):
     translation of each text of the module support, of the pages and of
     the messages, and each plural form of the texts with a number.
     """
-    texts = set(TEXTS) | set(_module_texts().values())
+    texts = set(TEXTS) | set(_module_texts(SUPPORT_KEYS).values())
     for language in LANGUAGES:
         catalog = polib.POFile()
         catalog.metadata = {'Content-Type': 'text/plain; charset=UTF-8',
@@ -355,10 +365,10 @@ def _received_award_url(award, issue):
 @pytest.mark.parametrize('language', LANGUAGES)
 def test_module_texts_in_each_language(languages, language):
     """Each help text and label of the module support is translated."""
-    english = _module_texts()
+    english = _module_texts(SUPPORT_KEYS)
 
     with translation.override(language):
-        translated = _module_texts()
+        translated = _module_texts(SUPPORT_KEYS)
 
     assert [(key, text) for key, text in translated.items()
             if text != _in(language, english[key])] == []
