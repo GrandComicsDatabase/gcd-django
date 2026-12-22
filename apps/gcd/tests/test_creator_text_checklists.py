@@ -1,5 +1,14 @@
 # -*- coding: utf-8 -*-
-"""The two checklists of a creator found by the text of the credits."""
+"""
+The two checklists of a creator found by the text of the credits.
+
+The checklists read the text credits of the sequences in one query of
+the sequences alone, and check in Python that a sequence is not deleted
+and, outside the route of the sequences to be migrated, of a core type.
+They list the same issues as before.
+"""
+
+import re
 
 import pytest
 from django.contrib.auth.models import User
@@ -8,8 +17,9 @@ from django.db import connection
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
-from apps.gcd.models import (Creator, CreatorNameDetail, Issue, Publisher,
-                             Series, Story, StoryType)
+from apps.gcd.models import (Creator, CreatorNameDetail, CreditType, Issue,
+                             Publisher, Series, Story, StoryCredit,
+                             StoryType)
 from apps.gcd.models.story import STORY_TYPES
 from apps.indexer.models import Indexer
 from apps.stddata.models import Country, Date, Language, Script
@@ -117,3 +127,253 @@ def test_member_gets_the_checklist(client, member, issue, creator,
     content = response.content.decode()
     assert title in content
     assert issue.get_absolute_url() in content
+
+
+# The three states of the view: a creator has the name as official name,
+# no creator has the name, and the route of the sequences to be migrated.
+STATES = ['creator', 'no_creator', 'migrate']
+TEXT_FIELDS = ['script', 'pencils', 'inks', 'colors', 'letters', 'editing']
+ISSUE_LINK = re.compile(r'href="/issue/(\d+)/"')
+SHOWN_COUNT = re.compile(r' of (\d+) issues?\b')
+TEXT_READ = re.compile(r'`gcd_story`\.`(%s)` LIKE' % '|'.join(TEXT_FIELDS))
+TABLE = re.compile(r'`(gcd_\w+)`\.')
+
+
+@pytest.fixture
+def state(request, member, issue):
+    """
+    Return the state of the parameter; in 'creator' and 'migrate' a
+    creator has NAME as official name.
+    """
+    if request.param != 'no_creator':
+        request.getfixturevalue('creator')
+    return request.param
+
+
+def _story_type(type_name):
+    """Return the story type `type_name` of STORY_TYPES."""
+    type_id = STORY_TYPES[type_name]
+    return StoryType.objects.get_or_create(
+        id=type_id, defaults={'name': type_name, 'sort_code': type_id})[0]
+
+
+def _text_story(issue, sequence_number, text=NAME, field='script',
+                type_name='comic story', deleted=False):
+    """Return a new sequence of `issue` with `text` in its `field`."""
+    return Story.objects.create(
+        issue=issue, type=_story_type(type_name),
+        sequence_number=sequence_number, deleted=deleted, **{field: text})
+
+
+def _text_issue(series, number, **story):
+    """Return a new issue of `series` with one sequence of _text_story."""
+    issue = Issue.objects.create(
+        number=str(number), series=series, sort_code=number,
+        publication_date='1965', key_date='1965-01-00')
+    _text_story(issue, 0, **story)
+    return issue
+
+
+def _state_page(client, member, state, name=NAME, **path):
+    """
+    Return the issue ids the checklist of `name` in `state` links to, in
+    page order, the issue counts it shows and the SQL of its queries.
+    """
+    client.force_login(member)
+    url_name = ('creator_migrate_checklist' if state == 'migrate'
+                else 'checklist_by_name')
+    url = reverse(url_name, kwargs=dict(path, creator=name))
+    with CaptureQueriesContext(connection) as queries:
+        response = client.get(url)
+    assert response.status_code == 200
+    content = response.content.decode()
+    shown = []
+    for issue_id in ISSUE_LINK.findall(content):
+        if int(issue_id) not in shown:
+            shown.append(int(issue_id))
+    counts = {int(count) for count in SHOWN_COUNT.findall(content)}
+    return shown, counts, [query['sql'] for query in queries]
+
+
+def _text_reads(sqls):
+    """Return the queries that read a text credit of the sequences."""
+    return [sql for sql in sqls if TEXT_READ.search(sql)]
+
+
+@pytest.mark.parametrize('state', STATES, indirect=True)
+def test_checklist_reads_the_text_credits_once(client, member, issue,
+                                               state):
+    """
+    In each state of the view the page reads the text credits of the
+    sequences in one query.
+    """
+    shown, counts, sqls = _state_page(client, member, state)
+
+    assert len(_text_reads(sqls)) == 1, _text_reads(sqls)
+    assert shown == [issue.id]
+    assert counts == {1}
+
+
+@pytest.mark.parametrize('state', STATES, indirect=True)
+def test_text_credit_query_reads_only_the_sequences(client, member, issue,
+                                                    state):
+    """
+    The query of the text credits names only the table of the sequences,
+    and its condition asks only the text of the six credits.
+
+    On the whole catalog a condition on `deleted`, an indexed flag, makes
+    MySQL read the 4.6 million sequences one by one through that index;
+    without it MySQL reads the table in sequence, about five times
+    faster. So the view checks the deleted flag and the type of the few
+    sequences it finds.
+    """
+    reads = _text_reads(_state_page(client, member, state)[2])
+
+    assert reads
+    read = reads[0]
+    where = read.split(' WHERE ', 1)[1]
+    assert set(TABLE.findall(read)) == {'gcd_story'}, read
+    assert 'JOIN' not in read, read
+    assert '`deleted`' not in where, where
+    assert '`type_id`' not in where, where
+
+
+@pytest.mark.parametrize('state', STATES, indirect=True)
+def test_checklist_queries_do_not_grow_with_the_sequences(client, member,
+                                                          issue, state):
+    """The page runs as many queries for 1 sequence found as for 30."""
+    one = len(_state_page(client, member, state)[2])
+    for number in range(2, 31):
+        _text_issue(issue.series, number)
+
+    shown, counts, sqls = _state_page(client, member, state)
+
+    assert counts == {30}
+    assert len(sqls) == one
+
+
+@pytest.mark.parametrize('state', STATES, indirect=True)
+def test_deleted_sequence_lists_no_issue(client, member, issue, state):
+    """The issue of a deleted sequence with the name is not listed."""
+    _text_issue(issue.series, 2, deleted=True)
+
+    shown, counts, sqls = _state_page(client, member, state)
+
+    assert shown == [issue.id]
+    assert counts == {1}
+
+
+@pytest.mark.parametrize('state', STATES, indirect=True)
+def test_sequence_of_other_type_is_listed_only_to_migrate(client, member,
+                                                          issue, state):
+    """
+    A sequence that is not of a core type, here a letters page, lists its
+    issue only on the route of the sequences to be migrated.
+    """
+    letters = _text_issue(issue.series, 2, type_name='letters_page')
+
+    shown = set(_state_page(client, member, state)[0])
+
+    if state == 'migrate':
+        assert shown == {issue.id, letters.id}
+    else:
+        assert shown == {issue.id}
+
+
+@pytest.mark.parametrize('state', STATES, indirect=True)
+def test_issue_with_two_sequences_counts_once(client, member, issue,
+                                              state):
+    """
+    An issue with the name in two sequences is one row: the count shown
+    is the number of issues.
+    """
+    _text_story(issue, 1, field='pencils')
+    second = _text_issue(issue.series, 2)
+
+    shown, counts, sqls = _state_page(client, member, state)
+
+    assert set(shown) == {issue.id, second.id}
+    assert counts == {2}
+
+
+@pytest.mark.parametrize('field', TEXT_FIELDS)
+@pytest.mark.parametrize('state', STATES, indirect=True)
+def test_name_is_found_in_each_credit_in_any_case(client, member, issue,
+                                                  state, field):
+    """
+    The name is found inside the text of each of the six credits, in any
+    letter case of the address and of the text.
+    """
+    found = _text_issue(issue.series, 2, field=field,
+                        text='Other Writer; %s (signed)' % NAME.swapcase())
+
+    shown = set(_state_page(client, member, state, name=NAME.lower())[0])
+
+    assert shown == {issue.id, found.id}
+
+
+@pytest.mark.parametrize('state', ['no_creator', 'migrate'], indirect=True)
+def test_percent_and_underscore_match_only_themselves(client, member, issue,
+                                                      state):
+    """
+    A % or a _ in the name matches only that sign, never any text or any
+    letter: the issue of NAME is not listed for Text_Credit%Writer.
+    """
+    name = 'Text_Credit%Writer'
+    signs = _text_issue(issue.series, 2, text=name)
+    _text_issue(issue.series, 3, text='TextXCreditXXWriter')
+
+    shown = set(_state_page(client, member, state, name=name)[0])
+
+    assert shown == {signs.id}
+
+
+def test_text_and_linked_credit_show_the_issue_once(client, member, issue,
+                                                    creator):
+    """
+    On the checklist of a creator an issue with the name as text and as
+    a linked credit is one row, next to an issue with a linked credit
+    only.
+    """
+    credit_type = CreditType.objects.get_or_create(
+        id=1, defaults={'name': 'script', 'sort_code': 1})[0]
+    name = CreatorNameDetail.objects.get(creator=creator)
+    only_linked = _text_issue(issue.series, 2, text='')
+    for story in (_text_story(issue, 1, text=''),
+                  Story.objects.get(issue=only_linked)):
+        StoryCredit.objects.create(creator=name, story=story,
+                                   credit_type=credit_type)
+
+    shown, counts, sqls = _state_page(client, member, 'creator')
+
+    assert set(shown) == {issue.id, only_linked.id}
+    assert counts == {2}
+
+
+@pytest.mark.parametrize('path', [{'country': 'q3'}, {'language': 'q4'}],
+                         ids=['country', 'language'])
+@pytest.mark.parametrize('state', ['creator', 'no_creator'], indirect=True)
+def test_country_and_language_keep_their_issues(client, member, issue,
+                                                state, path):
+    """
+    The address of a country or of a language lists only the issues of
+    its series: the issue of a series of another country and language
+    is listed only without them.
+    """
+    away = Country.objects.get_or_create(
+        id=931, defaults={'code': 'q5', 'name': 'Testland U'})[0]
+    language = Language.objects.get_or_create(
+        id=931, defaults={'code': 'q6', 'name': 'Testish U'})[0]
+    series = Series.objects.create(
+        name='Text Checklist Away', sort_name='Text Checklist Away',
+        year_began=1965, country=away, language=language,
+        publisher=issue.series.publisher, is_comics_publication=True,
+        has_gallery=False, publication_dates='1965')
+    away_issue = _text_issue(series, 1)
+
+    everywhere = set(_state_page(client, member, state)[0])
+    shown, counts, sqls = _state_page(client, member, state, **path)
+
+    assert everywhere == {issue.id, away_issue.id}
+    assert shown == [issue.id]
+    assert counts == {1}
