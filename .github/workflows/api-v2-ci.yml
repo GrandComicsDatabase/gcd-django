@@ -85,6 +85,9 @@ jobs:
           cat > settings_ci.py <<'EOF'
           from settings import *
 
+          # Match settings_dev: Cloudflare appends the client address.
+          REST_FRAMEWORK.setdefault('NUM_PROXIES', 1)
+
           DATABASES = {
               'default': {
                   'ENGINE': 'django.db.backends.mysql',

@@ -102,5 +102,29 @@ Date of the last update and size of each file:
   <button><input class="btn-blue-editing" type="submit" name="name-value" value="Download Name-Value Dump"></button>
   <button><input class="btn-blue-editing" type="submit" name="sqlite" value="Download SQLite Dump"></button>
 </form>
+{% if terms_version %}
+<h2>Automatic SQLite downloads</h2>
+<p>Allow applications using your GCD account to download the full SQLite
+catalog and weekly updates through API v2. Each file counts toward the
+same download limit as the SQLite dump above. You can turn this off here
+at any time. If the terms change, downloads stop until you accept again.</p>
+<form method="post" action="{% url 'stats:download' %}">
+  {% csrf_token %}
+  <input type="hidden" name="terms_version" value="{{ terms_version }}">
+  {% if automation_enabled %}
+    <p>Automatic downloads are on for terms version {{ terms_version }}.</p>
+    <button type="submit" name="automation" value="revoke"
+            class="btn-blue-editing">Turn off automatic downloads</button>
+  {% else %}
+    <p><label>
+      <input type="checkbox" name="accept_automation" required>
+      I accept the GCD data license and crediting guidelines above
+      (version {{ terms_version }}) for automatic SQLite downloads.
+    </label></p>
+    <button type="submit" name="automation" value="grant"
+            class="btn-blue-editing">Allow automatic downloads</button>
+  {% endif %}
+</form>
+{% endif %}
 {% endblock %}
 
