@@ -159,10 +159,12 @@ class Series(GcdData):
         another series by a Series Bond.
 
         Used in the Tracking box of the series page: only then it links
-        to the page series_numbering.
+        to the page series_numbering. A bond from the series to itself
+        (bond 6477, left by an issue that moved) is no continuation in
+        another series, so it gives no link.
         """
         return self.to_series_bond.filter(
-          bond_type_id__in=NUMBERING_TRACKING).exists()
+          bond_type_id__in=NUMBERING_TRACKING).exclude(target=self).exists()
 
     def numbering_order(self):
         """
