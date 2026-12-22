@@ -506,6 +506,26 @@ def test_tracking_to_itself_does_not_link(client, make_series):
     assert 'href="%s"' % url not in page
 
 
+def test_tracking_to_itself_and_on_links(client, make_series):
+    """
+    A bond to itself does not take the link from a real continuation.
+
+    The series has a numbering bond to itself and one to another
+    series. Its numbering continues in the other series (wiki Tracking
+    (Series Bond): "Numbering continuation from one series to
+    another"), so the link stays.
+    """
+    series = make_series('A', ['1', '2'])
+    other = make_series('B', ['3'])
+    _bond(series, series, MINOR, target_issue='2')
+    _bond(series, other, MINOR)
+    url = reverse('series_numbering', kwargs={'series_id': series.id})
+
+    page = client.get(series.get_absolute_url()).content.decode()
+
+    assert 'href="%s"' % url in page
+
+
 def _page_queries(client, series):
     """Return the number of queries of the page of the numbering."""
     url = reverse('series_numbering', kwargs={'series_id': series.id})
