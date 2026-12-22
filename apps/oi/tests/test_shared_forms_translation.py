@@ -31,7 +31,8 @@ from apps.indexer.models import Indexer
 from apps.gcd.templatetags.display import absolute_url, show_story_short
 from apps.mycomics.models import Collector, ConditionGradeScale
 from apps.oi import states
-from apps.oi.forms import ExternalLinkRevisionForm
+from apps.oi.forms import (DateRevisionForm, ExternalLinkRevisionForm,
+                           ForeignKeyField, OngoingReservationForm)
 from apps.oi.forms import support
 from apps.oi.models import (CTYPES, AwardRevision, Changeset,
                             ChangesetComment, IssueRevision,
@@ -101,6 +102,13 @@ SITE, LINK = 'Site', 'Link'
 BOTH_NAMES = 'Award name and no award name checkbox cannot both be filled in.'
 NO_NAME = 'Either enter the award name or check no award name.'
 SOURCE_BOTH = 'Source description and source type must both be set.'
+# The texts of the form that reserves the new issues of a series and of
+# the form of a date of a record.
+ONGOING_TARGET = 'Available Series'
+ONGOING_HELP = ('The numeric database ID of a series that does not already '
+                'have an ongoing reservation')
+DATE_HELP = ('Enter date as YYYY-MM-DD or parts thereof. A ? can be used in '
+             'each part to indicate uncertainty.')
 AWARD_FIELDS = ('Award', 'Award name', 'No award name', 'Award year',
                 'Award year uncertain', NOTES)
 # The texts of the frames.
@@ -159,7 +167,8 @@ TEXTS = (
     DESCRIPTION_HELP, YEAR_RANGE, YEAR_BEGAN, YEAR_ENDED, YEAR_ORDER,
     YEAR_OVERALL_ORDER, KEYWORD_CHARACTERS, KEYWORD_LENGTH, EXTRA_SEMICOLON,
     NO_VALID_ID, MULTIPLE_IDS, KEYWORDS_FIELD, MATCHING, SITE, LINK,
-    BOTH_NAMES, NO_NAME, SOURCE_BOTH, CANCEL, ADD_ANOTHER, REMOVE_ABOVE,
+    BOTH_NAMES, NO_NAME, SOURCE_BOTH, ONGOING_TARGET, ONGOING_HELP,
+    DATE_HELP, CANCEL, ADD_ANOTHER, REMOVE_ABOVE,
     ADDING_AWARD, SUBMIT_AWARD, ADDING_RECEIVED, SUBMIT_RECEIVED, ISSUE,
     ADDING_PUBLISHER, SUBMIT_PUBLISHER, ADDING_ISSUE, SUBMIT_ISSUE,
     ADDING_ISSUE_TITLE, COPY_ISSUE, ADDING_CREATOR, SUBMIT_CREATOR,
@@ -560,6 +569,45 @@ def test_external_link_texts(languages, language):
     assert labels == [show(SITE), show(LINK)]
     assert errors == [show(MATCHING) % {
       'phrase': 'wikipedia.org', 'site': 'Wikipedia', 'link': link}]
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('language', (None,) + LANGUAGES)
+def test_reservation_and_date_texts(languages, award, language):
+    """
+    The form that reserves the new issues of a series and the form of a
+    date of a record show their help texts and messages in the language,
+    and the database ID that finds no record or more than one record too.
+    """
+    show = (lambda text: _in(language, text)) if language else str
+    with translation.override(language or 'en'):
+        not_valid = _messages(
+          ForeignKeyField(Award.objects.all(), 'award').clean, award.id + 1)
+        for name in ('First Prize', 'Second Prize'):
+            award.receivedaward_set.create(award_name=name, notes='')
+        # the award comes once for each of its received awards
+        multiple = _messages(
+          ForeignKeyField(Award.objects.filter(receivedaward__notes=''),
+                          'award').clean, award.id)
+        reservation = OngoingReservationForm(data={'series': 0})
+        reservation_help = str(reservation['series'].help_text)
+        reservation_errors = reservation.errors['series']
+        date_form = DateRevisionForm(
+          data={'birth_date-date': '2000',
+                'birth_date-birth_date_source_description': 'A book'},
+          prefix='birth_date')
+        date_help = str(date_form['date'].help_text)
+        date_errors = date_form.errors['birth_date_source_description']
+
+    assert not_valid == [show(NO_VALID_ID) % {'id': award.id + 1,
+                                              'target': 'award'}]
+    assert multiple == [show(MULTIPLE_IDS) % {'id': award.id,
+                                              'target': 'award'}]
+    assert reservation_help == show(ONGOING_HELP)
+    assert reservation_errors == [show(NO_VALID_ID) % {
+      'id': 0, 'target': show(ONGOING_TARGET)}]
+    assert date_help == show(DATE_HELP)
+    assert date_errors == [show(SOURCE_BOTH)]
 
 
 @pytest.mark.django_db
