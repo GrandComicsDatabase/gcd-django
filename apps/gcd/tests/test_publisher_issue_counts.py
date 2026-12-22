@@ -357,6 +357,14 @@ def test_a_publisher_with_series_and_the_counts_0_cannot_be_deleted(
     assert not publisher.deletable()
 
 
+def test_a_publisher_with_only_deleted_series_can_be_deleted(records):
+    """A deleted series does not keep its publisher from deletion."""
+    publisher = _publisher_with_counts_0(records)
+
+    assert not publisher.active_series().exists()
+    assert publisher.deletable()
+
+
 def test_the_delete_page_refuses_a_publisher_with_series_and_the_counts_0(
         client, records, indexer):
     """

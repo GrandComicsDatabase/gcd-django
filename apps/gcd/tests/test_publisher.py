@@ -82,17 +82,20 @@ def test_update_cached_counts_subtract(f_mock):
 @pytest.fixture
 def pub_dep_mocks():
     p = '%s.Publisher' % PATH
-    with mock.patch('%s.active_brands' % p) as ab_mock, \
+    with mock.patch('%s.active_series' % p) as as_mock, \
+            mock.patch('%s.active_brands' % p) as ab_mock, \
             mock.patch('%s.brand_group_revisions' % p) as bg_mock, \
             mock.patch('%s.brand_use_revisions' % p) as bu_mock, \
             mock.patch('%s.indicia_publisher_revisions' % p) as ip_mock, \
             mock.patch('%s.series_revisions' % p) as s_mock:
 
+        as_mock.return_value.exists.return_value = False
         ab_mock.return_value.exists.return_value = False
 
         for m in (bg_mock, bu_mock, ip_mock, s_mock):
             m.active_set.return_value.exists.return_value = False
         yield {
+            'as': as_mock,
             'ab': ab_mock,
             'bg': bg_mock.active_set,
             'bu': bu_mock.active_set,
@@ -111,7 +114,7 @@ def test_pub_has_no_dependents(pub_dep_mocks):
         m.return_value.exists.assert_called_once_with()
 
 
-@pytest.mark.parametrize('which_exists', ['ab', 'bg', 'bu', 'ip', 's'])
+@pytest.mark.parametrize('which_exists', ['as', 'ab', 'bg', 'bu', 'ip', 's'])
 def test_pub_has_dependents_revs_exist(pub_dep_mocks, which_exists):
     pub_dep_mocks[which_exists].return_value.exists.return_value = True
     pub = Publisher()

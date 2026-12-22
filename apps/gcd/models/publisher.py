@@ -115,9 +115,11 @@ class Publisher(BasePublisher):
         return self.series_set.exclude(deleted=True)
 
     def has_dependents(self):
+        # the stored counts can be 0 for a publisher with series
         return bool(self.series_count or
                     self.issue_count or
                     self.brand_count or
+                    self.active_series().exists() or
                     self.active_brands().exists() or
                     self.brand_group_revisions.active_set().exists() or
                     self.brand_use_revisions.active_set().exists() or
