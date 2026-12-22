@@ -1,0 +1,256 @@
+"""
+Checks that the Feature and the Genre fields of an Advanced Query find
+the sequences linked to a feature through its names.
+
+Since the feature names (#741) the sequence form links a sequence to a
+name of a feature (Story.feature_name); nothing writes the older link
+to the feature itself (Story.feature_object) any more. The Feature
+field matches the linked name or the name of its feature, so a second
+name of a feature and the feature's own name both find the sequence.
+The Genre field matches the genre of the sequence or of its linked
+feature (the wiki, Feature: the genre may stand on the feature).
+
+The expected values come from the fixture data below, not from the code
+under test.
+"""
+
+import pytest
+from django.urls import reverse
+
+from apps.gcd.models import Issue, Publisher, Series, Story, StoryType
+from apps.gcd.models.feature import Feature, FeatureNameDetail, FeatureType
+from apps.stddata.models import Country, Language
+
+PROCESS = reverse('process_advanced_search')
+QUERY = {'method': 'icontains', 'logic': 'False'}
+
+
+@pytest.fixture
+def country(db):
+    """A country for the publisher and the series."""
+    return Country.objects.get_or_create(
+        code='zq', defaults={'name': 'Testland Q'})[0]
+
+
+@pytest.fixture
+def language(db):
+    """A language for the series and the features."""
+    return Language.objects.get_or_create(
+        code='zq', defaults={'name': 'Testish Q'})[0]
+
+
+@pytest.fixture
+def series(country, language):
+    """One series for the issues of the tests."""
+    publisher = Publisher.objects.create(
+        name='Feature Test Publisher', country=country, year_began=1950)
+    return Series.objects.create(
+        name='Feature Test Series', sort_name='Feature Test Series',
+        year_began=1960, country=country, language=language,
+        publisher=publisher, is_comics_publication=True,
+        has_gallery=False, publication_dates='1960')
+
+
+@pytest.fixture
+def story_type(db):
+    """The type of the sequences of the tests."""
+    return StoryType.objects.get_or_create(
+        name='Feature Test Story Type', defaults={'sort_code': 99071})[0]
+
+
+@pytest.fixture
+def make_feature(language):
+    """
+    Return a maker of a feature with its official name, the same as the
+    name of the feature, and optional further names; it returns the
+    feature and its names in the order given.
+    """
+    feature_type = FeatureType.objects.get_or_create(
+        name='Feature Test Type')[0]
+
+    def make(name, *other_names, genre=''):
+        feature = Feature.objects.create(
+            name=name, sort_name=name, genre=genre, language=language,
+            feature_type=feature_type, description='', notes='')
+        names = [FeatureNameDetail.objects.create(
+            feature=feature, name=name, sort_name=name,
+            is_official_name=True)]
+        for other in other_names:
+            names.append(FeatureNameDetail.objects.create(
+                feature=feature, name=other, sort_name=other))
+        return feature, names
+    return make
+
+
+@pytest.fixture
+def make_story(series, story_type):
+    """
+    Return a maker of a sequence in a new issue of the series, with a
+    text feature, a genre and linked feature names; a given issue holds
+    the sequence instead of a new one.
+    """
+    counter = iter(range(1, 1000))
+
+    def make(text_feature='', genre='', names=(), issue=None):
+        number = next(counter)
+        if issue is None:
+            issue = Issue.objects.create(
+                series=series, number=str(number), sort_code=number)
+        story = Story.objects.create(
+            issue=issue, type=story_type, sequence_number=number,
+            title='Feature Test Tale %d' % number, feature=text_feature,
+            genre=genre)
+        story.feature_name.add(*names)
+        return story
+    return make
+
+
+def _search(client, **terms):
+    """Run the Advanced Query of terms; return the count and shown ids."""
+    response = client.get(PROCESS, dict(QUERY, **terms))
+    assert response.status_code == 200
+    shown = [row.record.pk
+             for row in response.context['table'].paginated_rows]
+    return response.context['page'].paginator.count, shown
+
+
+@pytest.mark.django_db
+def test_linked_feature_name_finds_the_sequence(client, make_feature,
+                                                make_story):
+    """
+    Feature with linked features only finds a sequence linked to the
+    feature name, without a text feature; an unlinked one stays out.
+    """
+    __, names = make_feature('Moonfang Rider')
+    linked = make_story(names=names)
+    make_story(text_feature='Other Rider')
+
+    assert _search(client, target='sequence', feature='Moonfang',
+                   feature_is_linked='True') == (1, [linked.pk])
+
+
+@pytest.mark.django_db
+def test_linked_or_text_feature_finds_both(client, make_feature,
+                                           make_story):
+    """
+    Feature with both linked and text features finds the linked sequence
+    and the one with the text feature only.
+    """
+    __, names = make_feature('Moonfang Rider')
+    linked = make_story(names=names)
+    text = make_story(text_feature='Moonfang Rider')
+    make_story(text_feature='Other Rider')
+
+    assert _search(client, target='sequence', feature='Moonfang') == (
+        2, [linked.pk, text.pk])
+
+
+@pytest.mark.django_db
+def test_text_feature_only_leaves_out_the_linked_sequence(
+        client, make_feature, make_story):
+    """Feature with text features only finds the text feature only."""
+    __, names = make_feature('Moonfang Rider')
+    make_story(names=names)
+    text = make_story(text_feature='Moonfang Rider')
+
+    assert _search(client, target='sequence', feature='Moonfang',
+                   feature_is_linked='False') == (1, [text.pk])
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('term', ['Jinete Lunar', 'Moonfang'],
+                         ids=['second-name', 'feature-name'])
+def test_second_name_and_feature_name_both_find_it(
+        client, make_feature, make_story, term):
+    """
+    A sequence linked to a second name of a feature is found by that
+    name and by the name of its feature, as the old link to the feature
+    was found by the feature's name.
+    """
+    __, names = make_feature('Moonfang Rider', 'Jinete Lunar')
+    linked = make_story(names=[names[1]])
+
+    assert _search(client, target='sequence', feature=term,
+                   feature_is_linked='True') == (1, [linked.pk])
+
+
+@pytest.mark.django_db
+def test_linked_feature_finds_the_issue(client, make_feature, make_story):
+    """The Issues target finds the issue of a linked sequence."""
+    __, names = make_feature('Moonfang Rider')
+    linked = make_story(names=names)
+    make_story(text_feature='Other Rider')
+
+    assert _search(client, target='issue', feature='Moonfang',
+                   feature_is_linked='True') == (1, [linked.issue_id])
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('target', ['sequence', 'issue'])
+def test_two_matching_features_give_one_row(client, make_feature,
+                                            make_story, target):
+    """
+    A sequence linked to two features whose names both match, and a
+    second such sequence in the same issue, give one row each for the
+    sequences and one row for their issue, also in the count.
+    """
+    __, first = make_feature('Moonfang Rider')
+    __, second = make_feature('Moonfang Kid')
+    story = make_story(names=first + second)
+    other = make_story(names=first + second, issue=story.issue)
+
+    expected = ((2, [story.pk, other.pk]) if target == 'sequence'
+                else (1, [story.issue_id]))
+    assert _search(client, target=target, feature='Moonfang',
+                   feature_is_linked='True') == expected
+
+
+@pytest.mark.django_db
+def test_no_matching_feature_name_finds_nothing(client, make_feature,
+                                                make_story):
+    """
+    A feature that no name matches gives an empty list, linked only and
+    linked or text; the text feature still counts in the second.
+    """
+    __, names = make_feature('Moonfang Rider')
+    make_story(names=names)
+    text = make_story(text_feature='Zebrastripe')
+
+    assert _search(client, target='sequence', feature='Zebrastripe',
+                   feature_is_linked='True') == (0, [])
+    assert _search(client, target='sequence',
+                   feature='Zebrastripe') == (1, [text.pk])
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('target', ['sequence', 'issue'])
+def test_genre_only_on_the_linked_feature(client, make_feature, make_story,
+                                          target):
+    """
+    Genre finds a sequence with an empty genre whose linked feature has
+    that genre, and leaves out a sequence of a feature of another genre.
+    """
+    __, names = make_feature('Moonfang Rider', genre='martial arts')
+    __, others = make_feature('Quiet Days', genre='humor')
+    linked = make_story(names=names)
+    make_story(names=others)
+
+    expected = linked.pk if target == 'sequence' else linked.issue_id
+    assert _search(client, target=target, genre='martial arts') == (
+        1, [expected])
+
+
+@pytest.mark.django_db
+def test_genre_on_sequence_and_feature_gives_one_row(client, make_feature,
+                                                     make_story):
+    """
+    A sequence with its own genre and a linked feature of the same genre
+    counts and shows once; a sequence with only its own genre is found.
+    """
+    __, names = make_feature('Moonfang Rider', 'Jinete Lunar',
+                             genre='martial arts')
+    both = make_story(genre='martial arts', names=names)
+    own = make_story(genre='martial arts')
+
+    assert _search(client, target='sequence', genre='martial arts') == (
+        2, [both.pk, own.pk])
