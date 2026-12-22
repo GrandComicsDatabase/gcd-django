@@ -84,29 +84,56 @@
 
     <div class="space-y-3 border-t border-gray-200 p-4">
       {% if issue_revision.issue and not issue_revision.variant_of %}
-        {% if not changeset.storyrevisions.count %}
-      <form data-import method="POST" enctype="multipart/form-data" action="{% url 'import_issue' issue_id=issue_revision.issue.id changeset_id=changeset.id %}" class="w-full min-w-0">
-        {% csrf_token %}
-        <label data-dropzone class="block cursor-pointer rounded-lg border-2 border-dashed border-gray-300 bg-gray-50 px-4 py-3 text-center hover:border-blue-500 focus-within:ring-2 focus-within:ring-blue-500">
-          <span class="block text-sm font-semibold">Import issue: drop file here or click to browse</span>
-          <span class="block text-xs text-gray-500">Issue fields and sequences from CSV / TSV / JSON / YAML</span>
-          <input type="file" name="flatfile" accept=".csv,.tsv,.json,.yaml,.yml" class="sr-only" aria-label="Import issue from CSV, TSV, JSON or YAML">
-        </label>
-      </form>
-        {% endif %}
-      <form data-import method="POST" enctype="multipart/form-data" action="{% url 'import_stories' issue_id=issue_revision.issue.id changeset_id=changeset.id %}" class="w-full min-w-0">
-        {% csrf_token %}
-        <label data-dropzone class="block cursor-pointer rounded-lg border-2 border-dashed border-gray-300 bg-gray-50 px-4 py-3 text-center hover:border-blue-500 focus-within:ring-2 focus-within:ring-blue-500">
-          <span class="block text-sm font-semibold">Drop file here or click to browse</span>
-          <span class="block text-xs text-gray-500">Import sequences from CSV / TSV / JSON / YAML</span>
-          <input type="file" name="flatfile" accept=".csv,.tsv,.json,.yaml,.yml" class="sr-only" aria-label="Import sequences from CSV, TSV, JSON or YAML">
-        </label>
-      </form>
-      <a class="text-xs underline" href="https://docs.comics.org/wiki/Indexing_Offline" target="_blank" rel="noopener">File format guide</a>
+      <div class="flex flex-wrap items-center gap-3">
+        <div class="flex-1 min-w-fit space-y-3">
+          {% with issue_id=issue_revision.issue.id %}
+            {% if not changeset.storyrevisions.count %}
+          <form data-import method="POST" enctype="multipart/form-data"
+                action="{% url 'import_issue' issue_id changeset.id %}"
+                class="w-full min-w-0">
+            {% csrf_token %}
+            <label data-dropzone class="block cursor-pointer rounded-lg
+                   border-2 border-dashed border-gray-300 bg-gray-50 px-4
+                   py-1 hover:border-blue-500 focus-within:ring-2
+                   focus-within:ring-blue-500">
+              <span class="font-semibold">Import issue:</span>
+              drop file here or click to browse (CSV / TSV / JSON / YAML)
+              <input type="file" name="flatfile"
+                     accept=".csv,.tsv,.json,.yaml,.yml" class="sr-only"
+                     aria-label="Import issue from CSV, TSV, JSON or YAML">
+            </label>
+          </form>
+            {% endif %}
+          <form data-import method="POST" enctype="multipart/form-data"
+                action="{% url 'import_stories' issue_id changeset.id %}">
+            {% csrf_token %}
+            <label data-dropzone class="block cursor-pointer rounded-lg
+                   border-2 border-dashed border-gray-300 bg-gray-50 px-4
+                   py-1 hover:border-blue-500 focus-within:ring-2
+                   focus-within:ring-blue-500">
+              <span class="font-semibold">Import sequences:</span>
+              drop file here or click to browse (CSV / TSV / JSON / YAML)
+              <input type="file" name="flatfile"
+                     accept=".csv,.tsv,.json,.yaml,.yml" class="sr-only"
+                     aria-label="Import sequences from CSV, TSV, JSON or YAML">
+            </label>
+          </form>
+          {% endwith %}
+        </div>
+        <a class="underline" target="_blank" rel="noopener"
+           href="https://docs.comics.org/wiki/Indexing_Offline">File format
+          guide</a>
+      </div>
       {% endif %}
-      <form class="flex flex-wrap items-center gap-2" method="GET" action="{% url 'move_issue' issue_revision_id=issue_revision.id series_id=0 %}">
-        <label for="move-series-{{ issue_revision.id }}" class="text-sm">Move to Series ID</label>
-        <input id="move-series-{{ issue_revision.id }}" type="number" min="1" required name="series_id" class="w-24 rounded-md border-gray-300" title="Series ID from /series/ID/. Brand and indicia publisher may reset.">
+      <form class="flex flex-wrap items-center gap-2" method="GET"
+            action="{% url 'move_issue' issue_revision.id 0 %}">
+        <label for="move-series-{{ issue_revision.id }}">Move to Series
+          ID</label>
+        <input id="move-series-{{ issue_revision.id }}" type="number"
+               min="1" required name="series_id"
+               class="w-24 rounded-md border-gray-300"
+               title="Series ID from /series/ID/.
+Brand and indicia publisher may reset.">
         <button class="btn-blue-editing" type="submit">Move</button>
       </form>
     </div>
