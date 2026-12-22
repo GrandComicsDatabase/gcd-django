@@ -14,7 +14,7 @@ from django.db.models import Q, Count, Min, Case, When, Value, F, Exists, \
                              OuterRef, prefetch_related_objects, \
                              CharField, TextField, Lookup
 from django.conf import settings
-from django.http import HttpResponseRedirect
+from django.http import HttpResponse, HttpResponseRedirect
 import django.urls as urlresolvers
 from django.shortcuts import render
 from django.utils.safestring import mark_safe
@@ -1766,6 +1766,10 @@ def process_advanced(request, export_csv=False, *, preview=False):
     """
     Runs advanced searches.
     """
+    if export_csv and not request.user.is_authenticated:
+        return HttpResponse(
+          "Login required to download the search results as CSV file.",
+          status=403)
 
     known_count = None
     try:
@@ -1785,16 +1789,6 @@ def process_advanced(request, export_csv=False, *, preview=False):
             # nullify imposed ordering, use db one
             item = items.order_by()[select]
             return HttpResponseRedirect(item.get_absolute_url())
-
-    if export_csv:
-        fields = [f.name for f in items.model._meta.get_fields()
-                  if f.auto_created is False]
-        fields = [f for f in fields if f not in {'created', 'modified',
-                                                 'deleted', 'keywords',
-                                                 'tagged_items'}]
-        fields.insert(0, 'id')
-        return render_to_csv_response(items.values(*fields),
-                                      append_datestamp=True)
 
     # Store the URL minus the page setting so that we can use
     # it to build the URLs for the links to other pages.
@@ -1819,6 +1813,16 @@ def process_advanced(request, export_csv=False, *, preview=False):
           '<a href="%s?%s">Return to %s</a>' % (
             return_url, query_string, return_label),
           redirect=False, is_safe=True)
+
+    if export_csv:
+        fields = [f.name for f in items.model._meta.get_fields()
+                  if f.auto_created is False]
+        fields = [f for f in fields if f not in {'created', 'modified',
+                                                 'deleted', 'keywords',
+                                                 'tagged_items'}]
+        fields.insert(0, 'id')
+        return render_to_csv_response(items.values(*fields),
+                                      append_datestamp=True)
 
     heading = mark_safe('matching your <a href="#search_terms">query</a>')
 
@@ -1895,37 +1899,6 @@ def process_advanced(request, export_csv=False, *, preview=False):
 
     return generic_sortable_list(request, items, table, template, context,
                                  known_count=total_results)
-
-    raise ValueError
-
-    heading = target.title() + ' Search Results'
-
-    item_name = target
-    plural_suffix = 's'
-    if item_name == 'sequence':
-        item_name = 'content item'
-    elif item_name == 'feature':
-        item_name = 'content_series'
-        plural_suffix = ''
-    elif item_name == 'series':
-        plural_suffix = ''
-
-    context = {
-        'advanced_search': True,
-        'item_name': item_name,
-        'plural_suffix': plural_suffix,
-        'heading': heading,
-        'query_string': query_string,
-    }
-
-    template = 'gcd/search/%s_list.html' % item_name
-
-    context['target'] = display_target
-    context['method'] = method
-    context['logic'] = logic
-    context['used_search_terms'] = used_search_terms
-
-    return paginate_response(request, items, template, context)
 
 
 def combine_q(data, *qobjs):
