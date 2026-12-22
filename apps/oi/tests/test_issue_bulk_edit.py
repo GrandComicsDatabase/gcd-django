@@ -540,17 +540,69 @@ def test_preview_issue_has_the_kept_credits(
     assert list(preview.credits) == list(target.active_credits)
 
 
+def _remove_the_removed_editor(revision):
+    """Remove the credit of Removed Editor in a change of an issue."""
+    revision.issue_credit_revisions.filter(
+      creator__name='Removed Editor').update(deleted=True)
+
+
+def _kept_credits_after_a_removed_credit(client, any_added_issue,
+                                         any_added_issue_rev,
+                                         searching_indexer, approver):
+    """
+    Two issues with an editor each and an approved bulk change of their
+    price. The first issue had a second editor, Removed Editor: an approved
+    change after the bulk change removed that credit, and the issue keeps
+    the row of the credit as deleted.
+    """
+    _add_editing_credit(_creator_name('Removed Editor'), any_added_issue_rev)
+    source, target, bulk_change = _kept_credits(
+      client, any_added_issue, any_added_issue_rev, searching_indexer)
+    _approve_by(bulk_change, approver)
+    _approved_change(client, source, approver, _remove_the_removed_editor)
+    assert source.credits.get(deleted=True).creator.name == 'Removed Editor'
+    return source, target
+
+
+@pytest.mark.django_db
+def test_open_bulk_change_does_not_show_a_removed_credit(
+  client, any_added_issue, any_added_issue_rev, searching_indexer,
+  any_country):
+    """
+    The Preview and the Editing value of an open bulk change show the
+    editor that the issue has, and not the editor that the change before
+    the bulk change removed.
+    """
+    source, target = _kept_credits_after_a_removed_credit(
+      client, any_added_issue, any_added_issue_rev, searching_indexer,
+      _approver(any_country))
+    bulk_change = _bulk_change_of_the_price(client, searching_indexer,
+                                            '0.50 USD')
+    revision = bulk_change.issuerevisions.get(issue=source)
+
+    page = _preview(client, searching_indexer, revision)
+    value = field_value(revision, 'editing')
+
+    assert revision.committed is None
+    for shown in (page, value):
+        assert 'Source Editor' in shown
+        assert 'Removed Editor' not in shown
+
+
 @pytest.mark.django_db
 def test_copy_from_an_issue_of_a_bulk_change_skips_a_deleted_credit(
   client, any_added_issue, any_added_issue_rev, searching_indexer,
   any_country):
-    """A deleted credit of the other issue is not among its kept credits."""
-    source, target, bulk_change = _kept_credits(
-      client, any_added_issue, any_added_issue_rev, searching_indexer)
-    IssueCredit.objects.create(
-      issue=source, creator=_creator_name('Deleted Editor'),
-      credit_type=source.credits.get().credit_type, deleted=True)
-    _approve(bulk_change, any_country)
+    """
+    A credit that the change before a bulk change removed is not among the
+    credits that the approved bulk change kept: the copy does not copy it.
+    """
+    approver = _approver(any_country)
+    source, target = _kept_credits_after_a_removed_credit(
+      client, any_added_issue, any_added_issue_rev, searching_indexer,
+      approver)
+    _approve_by(_bulk_change_of_the_price(client, searching_indexer,
+                                          '0.50 USD'), approver)
     client.post(reverse('reserve_revision',
                         kwargs={'model_name': 'issue', 'id': target.id}))
     revision = IssueRevision.objects.get(
