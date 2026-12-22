@@ -9,7 +9,8 @@ from django.db import connection
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
-from apps.gcd.models import Cover, Issue, Reprint, Story, StoryType
+from apps.gcd.models import (
+    Cover, Issue, Reprint, Series, Story, StoryType)
 from apps.gcd.models.story import STORY_TYPES
 from apps.oi import states
 from apps.oi.models import (
@@ -252,3 +253,72 @@ def test_preview_falls_back_for_new_moved_edited_or_locked_reprints(
                                             locked, foreign)}
     assert observed == {'from': expected_fallback, 'to': expected_fallback}
     assert all(plain.pk not in seen for seen in observed.values())
+
+
+def _issue_in_new_series(issue, name):
+    """
+    Make an Issue with sort code 0 in a new series named ``name``.
+
+    The series has the publisher, country and language of the series of
+    ``issue``, so that only the series tells the new Issues apart.
+    """
+    series = Series.objects.create(
+        name=name, sort_name=name, publisher=issue.series.publisher,
+        country=issue.series.country, language=issue.series.language,
+        year_began=1940, is_comics_publication=True)
+    return Issue.objects.create(series=series, number='1', sort_code=0,
+                                key_date='1945-01-00')
+
+
+def test_preview_issue_level_link_revisions_keep_one_issue_together(
+        client, preview_data):
+    """
+    The Preview of an issue change shows "Parts of this issue are
+    reprinted" from the link revisions of the change in the order of
+    the Issue page: sort code of the other Issue, the other Issue, the
+    id of the link revision.
+
+    'From': three new link revisions with no sequence on the previewed
+    side, L1 from a sequence of an Issue of Series One, L2 from an
+    Issue of Series Two made before it, L3 from a second sequence of
+    the Issue of Series One.  'In': two new link revisions to the
+    Issues of Series Three and Series Four, the one to the Issue made
+    last created first.  The statements that read the link revisions
+    end their order with the other Issue and the id.
+    """
+    issue, change, url, _, story, _ = preview_data
+    series_two = _issue_in_new_series(issue, 'Series Two')
+    series_one = _issue_in_new_series(issue, 'Series One')
+    for label, origin in (
+            ('L1', story('Series One first', obj=series_one)),
+            ('L2', story('Series Two only', obj=series_two)),
+            ('L3', story('Series One second', obj=series_one))):
+        ReprintRevision.objects.create(
+            changeset=change, origin=origin, origin_issue=origin.issue,
+            target_issue=issue, notes=f'Issue link revision {label}')
+    series_three = _issue_in_new_series(issue, 'Series Three')
+    series_four = _issue_in_new_series(issue, 'Series Four')
+    for label, target in (('Four', series_four), ('Three', series_three)):
+        ReprintRevision.objects.create(
+            changeset=change, origin_issue=issue, target_issue=target,
+            notes=f'Issue link revision to {label}')
+
+    body, queries = _preview(client, url)
+
+    shown_from = [body.index(f'Issue link revision {label}'.encode())
+                  for label in ('L2', 'L1', 'L3')]
+    assert shown_from == sorted(shown_from)
+    assert (body.index(b'Issue link revision to Three')
+            < body.index(b'Issue link revision to Four'))
+    table = ReprintRevision._meta.db_table
+    orders = [row['sql'].rsplit(' ORDER BY ', 1)[-1].strip()
+              for row in queries
+              if f'FROM `{table}`' in row['sql']
+              and ' ORDER BY ' in row['sql']]
+    # The lists of the sequences order by key date first; these two
+    # lists of whole Issue links start with the sort code.
+    orders = [order for order in orders if 'key_date' not in order]
+    assert len(orders) == 2, orders
+    for other in ('origin_issue_id', 'target_issue_id'):
+        ends = f'`{table}`.`{other}` ASC, `{table}`.`id` ASC'
+        assert sum(order.endswith(ends) for order in orders) == 1, orders

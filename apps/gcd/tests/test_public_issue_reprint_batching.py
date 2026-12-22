@@ -351,3 +351,117 @@ def test_issue_preview_does_not_load_public_reprints(rf, catalog):
         response = details.show_issue(request, issue, preview=True)
     assert response.status_code == 200
     loader.assert_not_called()
+
+
+def _ordered_reprint_reads(queries):
+    """
+    Return the reprint reads of ``queries`` that sort their rows.
+
+    Each read is a pair: its WHERE clause and its ORDER BY clause, as
+    the tests below find the read of one list and check its last keys.
+    """
+    table = Reprint._meta.db_table
+    reads = []
+    for query in queries:
+        sql = query['sql']
+        if f'FROM `{table}`' in sql and ' ORDER BY ' in sql:
+            where, order = sql.rsplit(' ORDER BY ', 1)
+            reads.append((where, order.strip()))
+    return reads
+
+
+def test_sequence_modal_reads_its_reprints_up_to_their_id(client, catalog):
+    """
+    The sequence modal reads the reprint links of its sequence without
+    the rows of the Issue page.  Its four reads (the links from and in
+    the sequence, and the further links of the two sequences they lead
+    to) end their order with the id of the link, so that links that tie
+    on key date, series and sort code come in one order, the order of
+    the Issue page.
+    """
+    make_issue, story = catalog
+    shown = story(make_issue('1950-01-00'), 'Modal sequence')
+    source = story(make_issue('1940-01-00'), 'Modal source')
+    target = story(make_issue('1960-01-00'), 'Modal target')
+    Reprint.objects.create(origin=source, target=shown, notes='Modal from')
+    Reprint.objects.create(origin=shown, target=target, notes='Modal in')
+
+    with CaptureQueriesContext(connection) as queries:
+        response = client.get(reverse('show_story_modal', args=[shown.pk]))
+
+    assert response.status_code == 200
+    assert b'Modal from' in response.content
+    assert b'Modal in' in response.content
+    orders = [order for _, order in _ordered_reprint_reads(queries)]
+    assert len(orders) == 4, orders
+    table = Reprint._meta.db_table
+    for order in orders:
+        assert order.endswith(f'`{table}`.`id` ASC'), order
+
+
+def _other_issue(shown, name):
+    """
+    Make an Issue with sort code 0 in a new series named ``name``.
+
+    The series has the publisher, country and language of the Issue
+    ``shown``, so that only the series tells the new Issues apart.
+    """
+    series = Series.objects.create(
+        name=name, sort_name=name, publisher=shown.series.publisher,
+        country=shown.series.country, language=shown.series.language,
+        year_began=1940, is_comics_publication=True)
+    return Issue.objects.create(series=series, number='1', sort_code=0,
+                                key_date='1945-01-00')
+
+
+def test_issue_level_reprints_keep_one_issue_together_up_to_their_id(
+        client, catalog):
+    """
+    "Parts of this issue are reprinted" on the Issue page shows the
+    links to one other Issue together, and its two lists have one
+    defined order: sort code of the other Issue, the other Issue, the
+    id of the link.
+
+    A sort code orders the Issues of one series only, so Issues of two
+    series can have the same sort code.  'From': three links with no
+    sequence on the shown side, L1 from a sequence of an Issue of
+    Series One, L2 from an Issue of Series Two made before it, L3 from
+    a second sequence of the Issue of Series One.  'In': two links to
+    the Issues of Series Three and Series Four, the link to the Issue
+    made last created first.  The statements of both lists end their
+    order with the other Issue and the id, so that links that tie on
+    every earlier key come in one order on every database plan.
+    """
+    make_issue, story = catalog
+    shown = make_issue('1950-01-00')
+    series_two = _other_issue(shown, 'Series Two')
+    series_one = _other_issue(shown, 'Series One')
+    links = (
+        ('L1', story(series_one, 'Series One first')),
+        ('L2', story(series_two, 'Series Two only')),
+        ('L3', story(series_one, 'Series One second')),
+    )
+    for label, origin in links:
+        Reprint.objects.create(origin=origin, target_issue=shown,
+                               notes=f'Issue link {label}')
+    series_three = _other_issue(shown, 'Series Three')
+    series_four = _other_issue(shown, 'Series Four')
+    for label, target in (('Four', series_four), ('Three', series_three)):
+        Reprint.objects.create(origin_issue=shown, target_issue=target,
+                               notes=f'Issue link to {label}')
+
+    html, queries = _published(client, shown)
+
+    shown_from = [html.index(f'Issue link {label}'.encode())
+                  for label in ('L2', 'L1', 'L3')]
+    assert shown_from == sorted(shown_from)
+    assert (html.index(b'Issue link to Three')
+            < html.index(b'Issue link to Four'))
+    table = Reprint._meta.db_table
+    for empty, other in (('target_id', 'origin_issue_id'),
+                         ('origin_id', 'target_issue_id')):
+        orders = [order for where, order in _ordered_reprint_reads(queries)
+                  if f'`{table}`.`{empty}` IS NULL' in where]
+        assert len(orders) == 1, orders
+        assert orders[0].endswith(
+            f'`{table}`.`{other}` ASC, `{table}`.`id` ASC'), orders[0]
