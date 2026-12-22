@@ -9,10 +9,12 @@ are dumped a chunk at a time with their related records fetched for the
 whole chunk, so the number of queries does not grow with the sequences.
 """
 
+import datetime
 import io
 import logging
 
 import pytest
+from django.conf import settings
 from django.db import connection
 from django.db.models import Max
 from django.test.utils import CaptureQueriesContext
@@ -20,6 +22,7 @@ from django.test.utils import CaptureQueriesContext
 from apps.gcd.models import (Brand, BrandGroup, Cover, Feature,
                              FeatureNameDetail, FeatureType, Issue,
                              Publisher, Series, Story, StoryType)
+from apps.gcd.models.issue import VCS_Codes
 from apps.stddata.models import Country, Language
 from scripts import name_value
 
@@ -293,3 +296,192 @@ def test_issues_file_queries_do_not_grow_with_the_issues(issue, run_main):
     assert len(queries) == one
     for variant in variants:
         assert '"%d"\t"variant_of"\t"%d"' % (variant.id, issue.id) in lines
+
+
+# The covers file of the dump (<name>_covers.tsv): for each issue the
+# image URL, the upload date and the wraparound flag of the cover that the
+# issue page shows first.
+
+UPLOADED = datetime.datetime(2020, 1, 2, 3, 4, 5,
+                             tzinfo=datetime.timezone.utc)
+
+
+def image_url(cover):
+    """The address that the covers file gives for the cover."""
+    return '%s%s%d/w400/%d.jpg' % (settings.IMAGE_SERVER_URL,
+                                   settings.COVERS_DIR, cover.id // 1000,
+                                   cover.id)
+
+
+def cover_lines(lines, issue):
+    """The lines of the covers file for the issue."""
+    return [line for line in lines if line.startswith('"%d"\t' % issue.id)]
+
+
+@pytest.mark.django_db(transaction=True)
+def test_main_writes_the_covers_file(issue, run_main):
+    """main writes the three files; an issue with one cover gets its image
+    URL and its upload date, and no wraparound line for a cover that is not
+    a wraparound."""
+    cover = Cover.objects.create(issue=issue, last_upload=UPLOADED)
+
+    files = run_main()
+
+    assert '"%d"\t"series name"\t"Dump Test Series"' % issue.id \
+        in files['issues']
+    assert '"%d"\t"1"\t"type"\t"comic story"' % issue.id \
+        in files['sequences']
+    assert cover_lines(files['covers'], issue) == [
+        '"%d"\t"image_url"\t"%s"' % (issue.id, image_url(cover)),
+        '"%d"\t"last_upload"\t"2020-01-02 03:04:05+00:00"' % issue.id]
+
+
+@pytest.mark.django_db(transaction=True)
+def test_covers_file_leaves_out_deleted_covers(issue, run_main):
+    """A deleted cover is not in the file, even when its position puts it
+    first; an issue with only deleted covers has no line."""
+    active = Cover.objects.create(issue=issue, last_upload=UPLOADED)
+    Cover.objects.create(issue=issue, last_upload=UPLOADED, position=-1,
+                         deleted=True)
+    other = make_issue(issue, 2)
+    Cover.objects.create(issue=other, last_upload=UPLOADED, deleted=True)
+
+    files = run_main()
+
+    assert '"%d"\t"image_url"\t"%s"' % (issue.id, image_url(active)) \
+        in cover_lines(files['covers'], issue)
+    assert cover_lines(files['covers'], other) == []
+
+
+@pytest.mark.django_db(transaction=True)
+def test_covers_file_gives_the_cover_shown_first(issue, run_main):
+    """Of two covers, the file gives the one that Show first put first
+    (lowest position), with its own wraparound flag."""
+    Cover.objects.create(issue=issue, last_upload=UPLOADED)
+    first = Cover.objects.create(issue=issue, last_upload=UPLOADED,
+                                 position=-1, is_wraparound=True)
+
+    files = run_main()
+
+    assert cover_lines(files['covers'], issue) == [
+        '"%d"\t"image_url"\t"%s"' % (issue.id, image_url(first)),
+        '"%d"\t"last_upload"\t"2020-01-02 03:04:05+00:00"' % issue.id,
+        '"%d"\t"is_wraparound"\t"True"' % issue.id]
+
+
+@pytest.mark.django_db(transaction=True)
+def test_covers_file_leaves_out_a_deleted_issue(issue, run_main):
+    """A deleted issue has no line, even with an active cover."""
+    deleted = make_issue(issue, 2, deleted=True)
+    Cover.objects.create(issue=deleted, last_upload=UPLOADED)
+    Cover.objects.create(issue=issue, last_upload=UPLOADED)
+
+    files = run_main()
+
+    assert cover_lines(files['covers'], deleted) == []
+    assert cover_lines(files['covers'], issue) != []
+
+
+@pytest.mark.django_db(transaction=True)
+def test_covers_file_has_no_upload_line_for_a_cover_without_date(
+        issue, run_main):
+    """A cover with no upload date gets no line "last_upload", as the file
+    leaves out every empty value; its image URL stays."""
+    cover = Cover.objects.create(issue=issue, last_upload=None)
+
+    files = run_main()
+
+    assert cover_lines(files['covers'], issue) == [
+        '"%d"\t"image_url"\t"%s"' % (issue.id, image_url(cover))]
+
+
+def make_variant(base, status, name='Dump Variant'):
+    """A variant of the base issue with the given variant cover status."""
+    return make_issue(base, base.number, variant_of=base,
+                      variant_name=name, variant_cover_status=status)
+
+
+@pytest.mark.django_db(transaction=True)
+def test_covers_file_gives_a_no_difference_variant_its_base_cover(
+        issue, run_main):
+    """A variant with the status "No Difference" shows the cover of its
+    base issue (wiki page Variant_Cover_Status), so the file gives it the
+    lines of the cover that the base shows first, under its own id."""
+    cover = Cover.objects.create(issue=issue, last_upload=UPLOADED,
+                                 is_wraparound=True)
+    variant = make_variant(issue, VCS_Codes.NO_DIFFERENCE)
+
+    files = run_main()
+
+    assert cover_lines(files['covers'], variant) == [
+        '"%d"\t"image_url"\t"%s"' % (variant.id, image_url(cover)),
+        '"%d"\t"last_upload"\t"2020-01-02 03:04:05+00:00"' % variant.id,
+        '"%d"\t"is_wraparound"\t"True"' % variant.id]
+
+
+@pytest.mark.django_db(transaction=True)
+def test_covers_file_gives_no_base_cover_to_other_variants(issue, run_main):
+    """Variants with the status "Only Scan Difference" or "Artwork
+    Difference" show their own scan, so with no scan they have no line,
+    even when their base issue has a cover."""
+    Cover.objects.create(issue=issue, last_upload=UPLOADED)
+    scan = make_variant(issue, VCS_Codes.ONLY_SCAN_DIFFERENCE, 'Dump Scan')
+    artwork = make_variant(issue, VCS_Codes.ARTWORK_DIFFERENCE, 'Dump Art')
+
+    files = run_main()
+
+    assert cover_lines(files['covers'], issue) != []
+    assert cover_lines(files['covers'], scan) == []
+    assert cover_lines(files['covers'], artwork) == []
+
+
+@pytest.mark.django_db(transaction=True)
+def test_covers_file_no_difference_variant_of_base_without_cover(
+        issue, run_main):
+    """A "No Difference" variant whose base issue has only deleted covers
+    has no line, and its base none either."""
+    Cover.objects.create(issue=issue, last_upload=UPLOADED, deleted=True)
+    variant = make_variant(issue, VCS_Codes.NO_DIFFERENCE)
+
+    files = run_main()
+
+    assert cover_lines(files['covers'], issue) == []
+    assert cover_lines(files['covers'], variant) == []
+
+
+@pytest.mark.django_db(transaction=True)
+def test_covers_file_queries_do_not_grow_with_the_covers(issue, run_main):
+    """main takes as many queries for one "No Difference" variant as for
+    three under one base issue, and as for five under three base issues,
+    each base with a cover; each variant gets the cover of its base."""
+    covers = {issue: Cover.objects.create(issue=issue,
+                                          last_upload=UPLOADED)}
+    variants = []
+
+    def add_variant(base):
+        variants.append((make_variant(base, VCS_Codes.NO_DIFFERENCE,
+                                      'Dump Variant %d' % len(variants)),
+                         base))
+
+    def queries():
+        with CaptureQueriesContext(connection) as captured:
+            files = run_main()
+        return files['covers'], len(captured)
+
+    add_variant(issue)
+    _, one = queries()
+    add_variant(issue)
+    add_variant(issue)
+    _, three = queries()
+    for number in (2, 3):
+        base = make_issue(issue, number)
+        covers[base] = Cover.objects.create(issue=base,
+                                            last_upload=UPLOADED)
+        add_variant(base)
+    lines, five = queries()
+
+    assert three == one
+    assert five == one
+    for variant, base in variants:
+        assert '"%d"\t"image_url"\t"%s"' % (
+            variant.id, image_url(covers[base])) in lines
