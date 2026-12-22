@@ -953,6 +953,31 @@ def test_two_sent_rows_with_one_id_remove_the_row_once(client, indexer,
 
 
 @pytest.mark.django_db
+@pytest.mark.parametrize('ticked, changed, script', [
+  (ANNA, BOB, 'Anna Alpha; Some Stranger'),
+  (BOB, ANNA, 'Some Stranger; Bob Beta')],
+  ids=['first row ticked', 'second row ticked'])
+def test_the_box_is_judged_on_the_rows_before_the_save(
+        client, indexer, migrated, ticked, changed, script):
+    """
+    A save ticks one row and gives the other row the creator of the first.
+
+    The ticked row is reverted, and the changed row stays: two rows of one
+    creator after the save do not take away the box of the ticked row.
+    """
+    rows = {_key(row): row for row in _rows(_refetch(migrated))}
+    creator = str(rows[ticked].instance.creator_id)
+
+    response = _save(client, indexer, migrated, revert=[ticked],
+                     **{rows[changed].add_prefix('creator'): creator})
+
+    assert response.status_code == 302
+    migrated = _refetch(migrated)
+    assert migrated.script == script
+    assert _credits(migrated) == [ticked]
+
+
+@pytest.mark.django_db
 def test_the_row_of_a_credit_form_refuses_an_empty_creator(migrated):
     """The row of a form has the check of a record field with no record."""
     row = _rows(_refetch(migrated))[0].instance
