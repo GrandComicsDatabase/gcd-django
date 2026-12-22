@@ -30,7 +30,7 @@
               {{ printer.active_indicia_printers.count }}</li>
             <li><span class="font-bold">Number of Issues:</span>
               <a href='{% url "printer_issues" printer_id=printer.id %}'>{{ printer.issue_count }}</a>
-              {% trans "(not counting variants or non-comics publications)" %}
+              (not counting variants or non-comics publications)
             </li>
           </ul>
         </div>
@@ -67,8 +67,8 @@
   <thead>
     <tr class="bg-blue-100 [&>th]:px-1">
       <th> Indicia Printer </th>
-      <th> {% trans "Issues" %}
-        {% trans "(not counting variants or non-comics publications)" %} </th>
+      <th> Issues
+        (not counting variants or non-comics publications) </th>
       <th> Began</th>
       <th> Ended</th>
     </tr>
