@@ -6,6 +6,7 @@ choice applies where the covers of one issue are listed; galleries over
 many issues keep their order.
 """
 from datetime import datetime, timezone
+from unittest import mock
 
 import pytest
 
@@ -70,6 +71,33 @@ def test_editor_shows_the_second_cover_first(client, any_added_issue,
     assert response.url == reverse('edit_covers',
                                    kwargs={'issue_id': any_added_issue.id})
     assert _order(any_added_issue) == [second.id, first.id]
+    assert list(Cover.objects.filter(issue=any_added_issue)
+                             .values_list('modified', flat=True)) == [OLD, OLD]
+
+
+@pytest.mark.django_db
+def test_editor_choice_updates_issue_modified(client, any_added_issue,
+                                              any_country):
+    """The issue gets a new modified time; its covers keep theirs."""
+    first, second = _two_covers(any_added_issue)
+    Issue.objects.filter(id=any_added_issue.id).update(modified=OLD)
+    editor = _user('editor', any_country, editor=True)
+    save = Issue.save
+
+    # another request changes the notes right before the save, to verify
+    # that only the modified field is written
+    def another_request_first(instance, *args, **kwargs):
+        Issue.objects.filter(id=instance.id).update(notes='Their notes')
+        return save(instance, *args, **kwargs)
+
+    with mock.patch.object(Issue, 'save', autospec=True,
+                           side_effect=another_request_first) as saved:
+        _show_first(client, editor, any_added_issue, second.id)
+
+    saved.assert_called_once_with(any_added_issue, update_fields=['modified'])
+    issue = Issue.objects.get(id=any_added_issue.id)
+    assert issue.modified != OLD
+    assert issue.notes == 'Their notes'
     assert list(Cover.objects.filter(issue=any_added_issue)
                              .values_list('modified', flat=True)) == [OLD, OLD]
 
