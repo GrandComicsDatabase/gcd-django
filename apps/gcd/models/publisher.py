@@ -7,8 +7,6 @@ from django.db.models import F
 import django.urls as urlresolvers
 from django.contrib.contenttypes.fields import GenericRelation
 from django.utils.safestring import mark_safe
-from django.utils.text import format_lazy
-from django.utils.translation import gettext_lazy as _
 
 from taggit.managers import TaggableManager
 import django_tables2 as tables
@@ -519,9 +517,8 @@ class PublisherBaseTable(tables.Table):
     year_began = tables.Column(verbose_name='Began')
     year_ended = tables.Column(verbose_name='Ended')
     issue_count = tables.Column(
-      verbose_name=format_lazy(
-        '{} {}', _('Issues'),
-        _('(not counting variants or non-comics publications)')),
+      verbose_name='Issues (not counting variants or non-comics '
+                   'publications)',
       initial_sort_descending=True,
       attrs={'td': {'class': TW_COLUMN_ALIGN_RIGHT + ' sm:min-w-44'}})
 
