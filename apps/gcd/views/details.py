@@ -2195,10 +2195,10 @@ def printer_issues(request, printer_id):
     # not with queries for each row
     publisher_codes = PublisherCodeNumber.objects.filter(
       number_type_id=1, deleted=False).only('issue_id', 'number')
-    issues = printer.active_issues().select_related(
-      'series__publisher__country').prefetch_related(
-      'variant_of', Prefetch('code_number', queryset=publisher_codes,
-                             to_attr='_story_search_publisher_codes'))
+    issues = printer.active_issues().prefetch_related(
+      'series__publisher__country', 'variant_of',
+      Prefetch('code_number', queryset=publisher_codes,
+               to_attr='_story_search_publisher_codes'))
     filter, issues = filter_issues(request, issues)
 
     context = {
