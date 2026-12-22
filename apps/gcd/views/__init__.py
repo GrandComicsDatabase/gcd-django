@@ -19,12 +19,15 @@ from .alpha_pagination import AlphaPaginator
 
 from apps.stddata.models import Language
 from apps.stats.models import CountStats
+from apps.gcd.markdown_extension import keep_gcd_references, \
+                                        read_gcd_references
 from apps.gcd.models import Creator
 
 ORDER_ALPHA = "alpha"
 ORDER_CHRONO = "chrono"
 
 
+@keep_gcd_references()
 def index(request):
     """Generates the front index page."""
 
@@ -107,6 +110,9 @@ def index(request):
                     break
         creators = creators[:end_listed]
         cache.set(cache_key, creators, 3600)
+    # The timeline shows the biography of each creator: the records of
+    # all their GCD links are read together.
+    read_gcd_references(creator.bio for creator in creators)
 
     template_vars.update({
         'stats': stats,
