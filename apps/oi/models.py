@@ -5745,7 +5745,9 @@ class StoryCharacterRevision(Revision):
         Given an existing character appearance, create a new revision based
         on it for a new character appearance with the copied character and data
         but a different translation. A translation in kept, a set of pairs
-        of character id and universe id, gets no revision.
+        of character id and universe id, gets no revision: the result is
+        False, while it is None when there is not one translation, so that
+        compare_stories_copy puts only the latter into the characters text.
         """
         language = story_revision.language
         translations = character.character.character.translations(
@@ -5754,7 +5756,8 @@ class StoryCharacterRevision(Revision):
            character.character.character.translated_from():
             translations = character.character.character.translated_from()\
                                               .translations(language)
-        if translations.count() == 1 and \
+        single = translations.count() == 1
+        if single and \
            (translations.get().id, character.universe_id) not in kept:
             character.character = translations.get()\
                                               .official_name()
@@ -5782,7 +5785,7 @@ class StoryCharacterRevision(Revision):
                         new_character.group_universe = None
                         new_character.save()
             return new_character
-        return None
+        return False if single else None
 
     def show_character_notes(self):
         from apps.gcd.models.story import character_notes
