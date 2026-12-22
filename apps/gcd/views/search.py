@@ -2705,7 +2705,7 @@ def search_stories(data, op, *, issue_preview=False, use_story_ids=False):
         if data['feature_is_linked'] is False:
             q_and_only.append(text_feature)
         else:
-            names = _linked_feature_name_ids(data['feature'], op) or [-1]
+            names = _linked_feature_name_ids(data['feature'], op)
             # The sequences of the names as a subquery: a join of the
             # links under the OR with the text made MySQL look up the
             # links of every sequence that it read.
