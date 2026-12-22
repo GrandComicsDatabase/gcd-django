@@ -5,7 +5,9 @@ from urllib.parse import urlencode
 import pytest
 
 from django.contrib.auth.models import Permission, User
+from django.db import connection
 from django.forms import ModelMultipleChoiceField
+from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
 from apps.gcd.models import CreditType, Issue
@@ -757,3 +759,31 @@ def test_discarded_bulk_change_shows_the_credits_that_it_kept(
 
     assert not source.active_credits.exists()
     assert 'Source Editor' in page
+
+
+@pytest.mark.django_db
+def test_preview_of_a_bulk_change_reads_more_editors_in_the_same_queries(
+  client, any_added_issue, any_added_issue_rev, searching_indexer):
+    """
+    The Preview of an issue of an open bulk change reads the editors of the
+    issue in the same number of queries for one editor as for two.
+    """
+    source, target, bulk_change = _kept_credits(
+      client, any_added_issue, any_added_issue_rev, searching_indexer)
+    url = reverse('preview_revision', kwargs={
+      'model_name': 'issue',
+      'id': bulk_change.issuerevisions.get(issue=target).id})
+    client.get(url)
+    queries = []
+    for editor in ('', 'Second Editor'):
+        if editor:
+            IssueCredit.objects.create(
+              issue=target, creator=_creator_name(editor),
+              credit_name='editor', credit_type_id=CREDIT_TYPES['editing'])
+        with CaptureQueriesContext(connection) as captured:
+            page = client.get(url).content.decode()
+        queries.append(len(captured))
+
+    assert 'Target Editor' in page
+    assert 'Second Editor' in page
+    assert queries[1] == queries[0]
