@@ -14,6 +14,7 @@ from django.utils.html import escape
 from django.utils.safestring import mark_safe
 from django.utils.text import format_lazy
 from django.utils.translation import gettext_lazy as _
+from django.utils.translation import pgettext_lazy
 from markdownx.widgets import MarkdownxWidget
 
 from apps.gcd.models import ImageType, SourceType
@@ -571,12 +572,41 @@ SERIES_HELP_TEXTS = {
         KEYWORDS_HELP,
 }
 
+# The labels that Django makes from the field names are written out, so
+# that they can be translated. The credit sense of "Editing" has its own
+# context: the plain message is the editing of the database.
 ISSUE_LABELS = {
+    'reservation_requested': _('Reservation requested'),
+    'number': _('Number'),
+    'variant_name': _('Variant name'),
+    'variant_cover_status': _('Variant cover status'),
+    'title': _('Title'),
+    'no_title': _('No title'),
+    'volume': _('Volume'),
+    'no_volume': _('No volume'),
+    'volume_not_printed': _('Volume not printed'),
+    'display_volume_with_number': _('Display volume with number'),
     'indicia_publisher': _('Indicia/colophon publisher'),
     'indicia_pub_not_printed': _('Indicia/colophon pub. not printed'),
+    'publication_date': _('Publication date'),
+    'year_on_sale': _('Year on sale'),
+    'month_on_sale': _('Month on sale'),
+    'day_on_sale': _('Day on sale'),
+    'on_sale_date_uncertain': _('On sale date uncertain'),
     'key_date': _('Keydate'),
+    'indicia_frequency': _('Indicia frequency'),
+    'no_indicia_frequency': _('No indicia frequency'),
+    'price': _('Price'),
+    'page_count': _('Page count'),
+    'page_count_uncertain': _('Page count uncertain'),
+    'editing': pgettext_lazy('credit', 'Editing'),
+    'no_editing': _('No editing'),
+    'indicia_printer_not_printed': _('Indicia printer not printed'),
+    'indicia_printer_sourced_by': _('Indicia printer sourced by'),
     'isbn': _('ISBN'),
     'no_isbn': _('No ISBN'),
+    'barcode': _('Barcode'),
+    'no_barcode': _('No barcode'),
     'rating': _("Publisher's age guidelines"),
     'no_rating': _("No publisher's age guidelines"),
     'brand_emblem': _("Publisher's brand emblem"),
