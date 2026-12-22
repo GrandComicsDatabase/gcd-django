@@ -15,7 +15,7 @@ should include a comment explaining the deletion.
     <th> Changed Fields </th>
   </tr>
   <tbody class="sortable_listing [&_td]:align-top">
-{% for changeset in changesets %}
+{% for changeset in object|history_changesets %}
   <tr>
     {% localize off %}
     <td><a href="{% if MYCOMICS %}https://www.comics.org{% endif %}{% url "compare" id=changeset.id %}?collapse=1"> {{ changeset.modified }} </a></td>

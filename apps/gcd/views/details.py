@@ -2936,12 +2936,30 @@ def keyword(request, keyword, model_name=''):
                                  'gcd/search/tw_list_sortable.html', context)
 
 
+def _keep_series_bond_histories(series):
+    """
+    Read the series bonds of the change history page of a series, to and
+    from other series, with what their headings show, and the approved
+    changes of all of them together, so that the page takes the same
+    queries for any number of bonds. The template then reads the bonds,
+    and has_series_bonds whether there are any, from what is kept here.
+    """
+    bonds = SeriesBond.objects.select_related(
+      'origin', 'target', 'origin_issue__series',
+      'target_issue__series').order_by('id')
+    prefetch_related_objects([series],
+                             Prefetch('to_series_bond', queryset=bonds),
+                             Prefetch('from_series_bond', queryset=bonds))
+    Changeset.keep_histories(list(series.to_series_bond.all()) +
+                             list(series.from_series_bond.all()))
+
+
 def change_history(request, model_name, id):
     """
     Displays the change history of the given object of the type
     specified by model_name.
     """
-    from apps.oi.views import DISPLAY_CLASSES, REVISION_CLASSES
+    from apps.oi.views import DISPLAY_CLASSES
     if model_name not in ['publisher', 'brand_group', 'brand',
                           'indicia_printer', 'printer', 'story_arc',
                           'indicia_publisher', 'series', 'issue', 'cover',
@@ -2970,28 +2988,28 @@ def change_history(request, model_name, id):
 
     if model_name == 'imprint':
         object = get_object_or_404(Publisher, id=id)
-        filter_string = 'publisherrevisions__publisher'
 
     else:
         object = get_object_or_404(DISPLAY_CLASSES[model_name], id=id)
 
-        # filter is publisherrevisions__publisher, seriesrevisions__series, etc
-        filter_string = '%ss__%s' % (
-          REVISION_CLASSES[model_name].__name__.lower(), model_name)
-
-    kwargs = {str(filter_string): object, 'state': states.APPROVED}
-    changesets = Changeset.objects.filter(**kwargs).order_by('-modified',
-                                                             '-id')
-
+    # each table of the page reads its changes with the history_changesets
+    # filter, in a few queries for any number of changes
     if model_name == 'issue':
         [prev_issue, next_issue] = object.get_prev_next_issue()
+        if request.user.has_perm('indexer.can_vote'):
+            # the tables of the cover scans, which only members see, read
+            # their changes together, in the same queries for any number
+            # of covers
+            prefetch_related_objects([object], 'cover_set')
+            Changeset.keep_histories(object.cover_set.all())
+    elif model_name == 'series':
+        _keep_series_bond_histories(object)
 
     return render(
       request, template,
       {
         'description': model_name.replace('_', ' ').title(),
         'object': object,
-        'changesets': changesets,
         'prev_issue': prev_issue,
         'next_issue': next_issue,
       })
