@@ -1,7 +1,9 @@
 {% extends "gcd/tw_object_base.html" %}
+{% load i18n %}
 
 {% block title %}
-  GCD :: Creator NonComicWork :: {{ creator_non_comic_work.publication_title }}
+  GCD :: {% trans "Creator NonComicWork" %} ::
+  {{ creator_non_comic_work.publication_title }}
 {% endblock %}
 
 {% block header %}
@@ -17,34 +19,34 @@
       <div class="flex">
         <div>
           <ul>
-            <li><span class="font-bold">Publication Title:</span>
+            <li><span class="font-bold">{% trans "Publication Title:" %}</span>
               {{ creator_non_comic_work.publication_title }}</li>
   {% if creator_non_comic_work.work_type %}
-            <li><span class="font-bold">Work Type:</span>
+            <li><span class="font-bold">{% trans "Work Type:" %}</span>
               {{ creator_non_comic_work.work_type }}</li>
   {% endif %}
   {% if creator_non_comic_work.employer_name %}
-            <li><span class="font-bold">Employer Name:</span>
+            <li><span class="font-bold">{% trans "Employer Name:" %}</span>
               {{ creator_non_comic_work.employer_name }}</li>
   {% endif %}
   {% if creator_non_comic_work.work_title %}
-            <li><span class="font-bold">Work Title:</span>    
+            <li><span class="font-bold">{% trans "Work Title:" %}</span>
               {{ creator_non_comic_work.work_title }}</li>
   {% endif %}
   {% if creator_non_comic_work.work_role %}
-            <li><span class="font-bold">Work Role:</span>    
+            <li><span class="font-bold">{% trans "Work Role:" %}</span>
               {{ creator_non_comic_work.work_role }}</li>
   {% endif %}
   {% if creator_non_comic_work.display_years %}
-            <li><span class="font-bold">Work Years:</span>    
+            <li><span class="font-bold">{% trans "Work Years:" %}</span>
               {{ creator_non_comic_work.display_years }}</li>
   {% endif %}
   {% if creator_non_comic_work.work_urls %}
-            <li><span class="font-bold">Work URLs:</span>    
+            <li><span class="font-bold">{% trans "Work URLs:" %}</span>
               {{ creator_non_comic_work.work_urls|urlize|linebreaksbr }}</li>
   {% endif %}
   {% if creator_non_comic_work.notes %}
-            <li><span class="font-bold">Notes:</span>
+            <li><span class="font-bold">{% trans "Notes:" %}</span>
             {{ creator_non_comic_work.notes|urlizetrunc:75|linebreaksbr }}
   {% endif %}
   {% with creator_non_comic_work.data_source.all as data_sources %}

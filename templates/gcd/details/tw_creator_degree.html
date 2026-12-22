@@ -1,7 +1,9 @@
 {% extends "gcd/tw_object_base.html" %}
+{% load i18n %}
 
 {% block title %}
-  GCD :: Creator Degree :: {{ creator_degree.creator }} - {{ creator_degree.degree }}
+  GCD :: {% trans "Creator Degree" %} ::
+  {{ creator_degree.creator }} - {{ creator_degree.degree }}
 {% endblock %}
 
 {% block header %}
@@ -17,17 +19,17 @@
       <div class="flex">
         <div>
           <ul>
-            <li><span class="font-bold">School:</span>
+            <li><span class="font-bold">{% trans "School:" %}</span>
               <a href="{{ creator_degree.school.get_absolute_url }}">{{ creator_degree.school }}</a>
             </li>
-            <li><span class="font-bold">Degree:</span>
+            <li><span class="font-bold">{% trans "Degree:" %}</span>
               {{ creator_degree.degree }}</li>
   {% if creator_degree.degree_year or creator_degree.degree_year_uncertain %}
-            <li><span class="font-bold">Year:</span>
+            <li><span class="font-bold">{% trans "Year:" %}</span>
               {{ creator_degree.degree_year|default:'' }} {% if creator_degree.degree_year_uncertain %}?{% endif %}
   {% endif %}
   {% if creator_degree.notes %}
-            <li><span class="font-bold">Notes:</span>
+            <li><span class="font-bold">{% trans "Notes:" %}</span>
             {{ creator_degree.notes|urlizetrunc:75|linebreaksbr }}
   {% endif %}
   {% with creator_degree.data_source.all as data_sources %}
