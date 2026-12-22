@@ -70,7 +70,11 @@ Creator Name List of the feature opens a list with this number of
 issues; the list of a creator asks a story type, of any sequence of the
 issue, only when one is chosen, and its form shows the types it asks. No
 query of their issues joins the sequences, and two more issues add no
-query.
+query. A story type chosen in the filter adds no join of the sequences
+to the queries of the issues. The lists of a creator, or of one of its
+names, with a character, a group or a feature of two names show the
+issues of both names. A list without the Publisher column also sorts
+the ids of its page and reads the rows by these ids.
 """
 import re
 
@@ -762,6 +766,57 @@ def test_issue_list_count_and_choices_with_a_filter(client, counted, page,
         == {counted['countries'][key] for key in keys}
     assert set(form.fields['publisher'].queryset) \
         == {counted['publishers'][key] for key in keys}
+
+
+# the counted lists that read the ids of their issues from the sequences
+# and then the issues by these ids; the other counted lists join the
+# sequences in the query of their issues
+BY_ID_PAGES = ['character_issues', 'feature_issues', 'creator_issues',
+               'creator_migrate_checklist', 'story_arc_character_issues']
+
+
+@pytest.mark.parametrize('page', [page for page in COUNTED_PAGES
+                                  if page not in NO_STORY_TYPE_PAGES])
+def test_story_type_choice_adds_no_join_of_the_sequences(client, counted,
+                                                         page):
+    """
+    With a story type chosen in the filter, the issue list shows the
+    issues with a sequence of that type, and the choice adds no join of
+    the sequences to the queries of the issues: the lists of BY_ID_PAGES
+    read the issues by their ids without the sequences, the others join
+    the sequences once, where the view keeps the chosen types.
+    """
+    content, sqls, _ = _counted_page(client, counted, page,
+                                     {'story_type': STORY_TYPES['ad']})
+
+    assert set(_shown_ids(content)) \
+        == {counted['issues'][label].id for label in _counted_left('ad')}
+    joins = 0 if page in BY_ID_PAGES else 1
+    issue_queries = [sql for sql in sqls if 'FROM `gcd_issue`' in sql]
+    assert issue_queries, sqls
+    for sql in issue_queries:
+        assert sql.count('JOIN `gcd_story` ') <= joins, sql
+
+
+@pytest.mark.parametrize('credited_list', [
+    'creator_character_ad', 'creator_feature_ad', 'story_arc_creator_ad'])
+def test_creator_subject_lists_with_a_story_type_read_issues_by_id(
+        client, credited, credited_list):
+    """
+    The issue lists of a creator with a character, a feature or a story
+    arc, with the type ad chosen in the filter, show the issue whose ad
+    sequence has the subject and the credit, and no query of the issues
+    joins the sequences: the view keeps the chosen type on the sequence
+    with the credit, and the issues are read by their ids.
+    """
+    content, sqls, _, expected = _credited_page(client, credited,
+                                                credited_list)
+
+    assert set(_shown_ids(content)) == expected
+    issue_queries = [sql for sql in sqls if 'FROM `gcd_issue`' in sql]
+    assert issue_queries, sqls
+    for sql in issue_queries:
+        assert '`gcd_story`' not in sql, sql
 
 
 def test_issue_filter_counts_a_sorted_list_once(rf, counted):
@@ -2702,3 +2757,119 @@ def test_names_that_used_a_shared_name_are_read_apart(client, credited,
     assert names, sqls
     for sql in names:
         assert ' OR ' not in sql, sql
+
+
+# the lists of a creator, or of its official name, with a character, a
+# group or a feature: the URL name, the entry of the credited catalog in
+# the address, True for the list of a name, and the issues the list
+# shows before the subject gets a second name
+SECOND_NAME_LISTS = [
+    ('creator_character_issues', 'character', False, CREDITED_APPEARANCES),
+    ('character_creator_issues', 'character', False, CREDITED_APPEARANCES),
+    ('group_creator_issues', 'group', False, CREDITED_APPEARANCES),
+    ('creator_feature_issues', 'feature', False, CREDITED_SEQUENCES),
+    ('feature_creator_issues', 'feature', False, CREDITED_SEQUENCES),
+    ('character_creator_name_issues', 'character', True,
+     ['twice', 'universe']),
+    ('group_creator_name_issues', 'group', True, ['twice', 'universe']),
+    ('feature_creator_name_issues', 'feature', True, ['twice']),
+]
+
+
+def _second_subject_name(credited, entry):
+    """
+    Give the character, the group or the feature of the credited catalog
+    a second name, which sorts before its first one, and return a new
+    issue whose one sequence has only that second name and a pencils
+    credit of the official name of the creator.
+    """
+    subject = credited[entry]
+    if entry == 'character':
+        name = CharacterNameDetail.objects.create(
+            name='Credited Alias', sort_name='Credited Alias',
+            character=subject)
+    elif entry == 'group':
+        name = GroupNameDetail.objects.create(
+            name='Credited Alias', sort_name='Credited Alias', group=subject)
+    else:
+        name = FeatureNameDetail.objects.create(
+            feature=subject, name='Credited Alias',
+            sort_name='Credited Alias', is_official_name=False)
+    issue = Issue.objects.create(
+        number='97', series=credited['series'], sort_code=97,
+        key_date='1960-01-00', publication_date='1960')
+    story = _story(issue, 'comic story')
+    if entry == 'character':
+        StoryCharacter.objects.create(story=story, character=name)
+    elif entry == 'group':
+        StoryGroup.objects.create(story=story, group_name=name)
+    else:
+        story.feature_name.add(name)
+    StoryCredit.objects.create(
+        creator=credited['names']['official'], story=story,
+        credit_type=credited['credit_types'][2])
+    return issue
+
+
+@pytest.mark.parametrize('url_name, entry, by_name, labels',
+                         SECOND_NAME_LISTS)
+def test_creator_subject_lists_find_every_name_of_the_subject(
+        client, credited, url_name, entry, by_name, labels):
+    """
+    The issue list of a creator, or of its official name, with a
+    character, a group or a feature with two names shows the issues of
+    both names: those of its first name and the issue where only its
+    second name appears with a credit of the creator, and their number.
+    """
+    issue = _second_subject_name(credited, entry)
+    if by_name:
+        creator = {'creator_name_id': credited['names']['official'].id}
+    else:
+        creator = {'creator_id': credited['creator'].id}
+
+    content, _ = _page(client, reverse(url_name, kwargs={
+        **creator, '%s_id' % entry: credited[entry].id}))
+
+    expected = {credited['issues'][label].id for label in labels}
+    expected.add(issue.id)
+    shown = _shown_ids(content)
+    assert set(shown) == expected
+    assert len(shown) == len(expected)
+    assert ' of %d issues' % len(expected) in content
+
+
+def test_list_without_publisher_column_reads_rows_by_id(client, catalog):
+    """
+    An issue list without the Publisher column, here the issues of a
+    series with text credits to migrate, shown as a list, sorts the ids
+    of the page without reading the notes of the issues, and then reads
+    the shown issues with all their columns (the notes too) once, by
+    their ids.
+    """
+    series = catalog['series']
+    third = catalog['issues']['third']
+    story = third.story_set.first()
+    story.script = 'Some Writer'
+    story.save()
+    other = Issue.objects.create(
+        number='8', series=series, sort_code=8, key_date='1975-01-00',
+        publication_date='1975')
+    story = _story(other, 'comic story')
+    story.pencils = 'Some Penciller'
+    story.save()
+
+    content, sqls = _page(client, reverse(
+        'series_migrate', kwargs={'series_id': series.id}))
+
+    shown = set(_shown_ids(content))
+    assert shown == {third.id, other.id}
+    assert '`gcd_issue`.`notes`' not in _ordered_page_query(sqls)
+    row_queries = []
+    for sql in sqls:
+        if 'FROM `gcd_issue`' not in sql \
+                or '`gcd_issue`.`notes`' not in sql:
+            continue
+        for id_list in ID_LIST.findall(sql):
+            if shown <= {int(item) for item in id_list.split(',')}:
+                row_queries.append(sql)
+    assert len(row_queries) == 1, sqls

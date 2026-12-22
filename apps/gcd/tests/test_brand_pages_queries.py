@@ -7,7 +7,8 @@ uses of an emblem with their publishers, issue counts and reservations,
 the brand groups of an emblem with their parents, and the issues. The
 issue lists sort the ids of the issues and read the rows of the page by
 these ids. The pages show the same numbers, rows and reservations as
-before.
+before; the number of issues of a brand use counts also the issues
+without a cover.
 """
 import re
 
@@ -497,6 +498,33 @@ def test_brand_use_page_count_and_random_cover(client, db):
         assert re.search(r'Number of Issues:</span>\s*3\s*</li>', content)
         random_issue = re.search(r'href="/issue/(\d+)/cover/4/"', content)
         assert int(random_issue.group(1)) in covered
+
+
+@pytest.mark.parametrize('covers', [0, 1])
+def test_brand_use_page_counts_the_issues_without_a_cover(client, db,
+                                                          covers):
+    """
+    The number of issues of the brand use page counts its issues with a
+    cover and those without one: of three issues, one with a cover or
+    none, the page shows 3, and its random cover is the covered issue,
+    or there is none.
+    """
+    publisher = _publisher('Few Covers')
+    emblem = Brand.objects.create(name='Emblem Few Covers', year_began=1950)
+    use = BrandUse.objects.create(publisher=publisher, emblem=emblem,
+                                  year_began=1990, year_ended=1999)
+    series = _series(publisher, 'Few Covers')
+    issues = [_issue(series, '199%d-01-00' % number, emblem)
+              for number in range(3)]
+    for issue in issues[:covers]:
+        Cover.objects.create(issue=issue)
+
+    content, _, _ = _page(client, use.get_absolute_url())
+
+    assert re.search(r'Number of Issues:</span>\s*3\s*</li>', content)
+    random_issues = re.findall(r'href="/issue/(\d+)/cover/4/"', content)
+    assert [int(issue_id) for issue_id in random_issues] \
+        == [issue.id for issue in issues[:covers]]
 
 
 @pytest.mark.parametrize('sort', ['brand_emblem', '-brand_emblem'])
