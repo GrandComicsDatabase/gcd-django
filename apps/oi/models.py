@@ -4393,6 +4393,40 @@ class IssueRevision(Revision):
             ('indicia_printer',),
         })
 
+    @property
+    def active_credits(self):
+        """
+        The credits of the issue with this revision. The Preview shows them
+        (PreviewIssue), Compare Changes shows them as the Editing value
+        (field_value), compare_changes compares the Editing of a later
+        revision with them, and Copy Selected Values copies them
+        (compare_issues_copy). A bulk change without credit revisions
+        keeps the credits of the issue: while it is open the credits of the
+        issue now, after its approval or discard the credits of the latest
+        approved revision of the issue up to it that is not of such a bulk
+        change. One query finds that revision and reads its credits with
+        their creators, so that bulk changes in a row and more credits do
+        not add queries.
+        """
+        if self.changeset.change_type == CTYPES['issue_bulk'] and \
+           not self.changeset.issuecreditrevisions.exists():
+            if self.committed is None:
+                credits = self.issue.active_credits
+            else:
+                with_credits = ~models.Q(
+                  changeset__change_type=CTYPES['issue_bulk']) | \
+                  models.Exists(IssueCreditRevision.objects.filter(
+                    changeset=models.OuterRef('changeset')))
+                kept_by = IssueRevision.objects.filter(
+                  with_credits, issue=self.issue_id,
+                  changeset__state=states.APPROVED,
+                  created__lte=self.created).order_by('-created', '-id')
+                credits = IssueCreditRevision.objects.filter(
+                  issue_revision=models.Subquery(
+                    kept_by.values('id')[:1])).exclude(deleted=True)
+            return credits.select_related('creator__creator')
+        return self.issue_credit_revisions.exclude(deleted=True)
+
     def compare_changes(self, compare_revision=None):
         super(IssueRevision, self).compare_changes(
           compare_revision=compare_revision)
@@ -4405,7 +4439,7 @@ class IssueRevision(Revision):
             if not compare_revision:
                 compare_revision = self.previous()
             if not credits and compare_revision and \
-               compare_revision.issue_credit_revisions.filter(
+               compare_revision.active_credits.filter(
                   credit_type__id=6).exists():
                 # compare against other issue, either we get it or we fetch it
                 self.changed['editing'] = True
@@ -5449,11 +5483,21 @@ class PreviewIssue(Issue):
 
     @property
     def credits(self):
-        return self.revision.issue_credit_revisions.exclude(deleted=True)
+        """
+        The credits of the issue with the previewed revision, for the
+        editing credits that show_credit (apps/gcd/templatetags/credits.py)
+        shows on the Preview page.
+        """
+        return self.revision.active_credits
 
     @property
     def active_credits(self):
-        return self.revision.issue_credit_revisions.exclude(deleted=True)
+        """
+        The credits of the issue with the previewed revision. They take the
+        place of Issue.active_credits, so that code which reads the active
+        credits of the issue of a Preview page gets those of the revision.
+        """
+        return self.revision.active_credits
 
     def active_printers(self):
         return self.revision.indicia_printer.all()
