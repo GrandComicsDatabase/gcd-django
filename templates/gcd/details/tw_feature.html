@@ -5,7 +5,7 @@
 {% load django_tables2 %}
 
 {% block title %}
-GCD :: Feature :: {{ feature.name }}
+GCD :: {% trans "Feature" %} :: {{ feature.name }}
 {% endblock %}
 
 {% block header %}
@@ -31,57 +31,72 @@ GCD :: Feature :: {{ feature.name }}
           <table class="[&_:is(th,td):where(:nth-child(1),)]:align-top [&_:is(th,td):where(:nth-child(1),)]:text-right [&_:is(th,td):where(:nth-child(1),)]:font-bold">
 {% if feature.disambiguation %}
             <tr>
-              <td>Disambiguation:</td>
+              <td>{% trans "Disambiguation:" %}</td>
               <td>{{ feature.disambiguation }}</td>
             </tr>
 {% endif %}
 {% if feature.genre %}
             <tr>
-              <td>Genre:</td>
+              <td>{% trans "Genre:" %}</td>
               <td>{{ feature.genre }}</td>
             </tr>
 {% endif %}
 {% if not feature.feature_type.id == 1 %}
             <tr>
-              <td>Type:</td>
+              <td>{% trans "Type:" %}</td>
               <td>{{ feature.feature_type }}</td>
             </tr>
 {% endif %}
 {% if feature.year_first_published %}
             <tr>
-              <td class="sm:w-36">First Published in:</td>
+              <td class="sm:w-36">{% trans "First Published in:" %}</td>
               <td>{{ feature.display_year_first_published }}</td>
             </tr>
 {% endif %}
 {% if feature.has_keywords %}
             <tr>
-              <td>Keywords:</td>
+              <td>{% trans "Keywords:" %}</td>
               <td>{{ feature|show_keywords:'feature' }}</td>
             </tr>
 {% endif %}
           </table>  
           <ul class="object-page-link-list">
-            <li><a href='{% url "feature_creators" feature_id=feature.id %}'>Creator List</a></li>
-            <li><a href='{% url "feature_creator_names" feature_id=feature.id %}'>Creator Name List</a></li>
-            <li><a href='{% url "feature_issues" feature_id=feature.id %}'>Issue List</a></li>
+            {% url "feature_creators" feature_id=feature.id as link %}
+            <li><a href='{{ link }}'>{% trans "Creator List" %}</a></li>
+            {% url "feature_creator_names" feature_id=feature.id as link %}
+            <li><a href='{{ link }}'>{% trans "Creator Name List" %}</a></li>
+            {% url "feature_issues" feature_id=feature.id as link %}
+            <li><a href='{{ link }}'>{% trans "Issue List" %}</a></li>
 {% if feature.feature_type.id == 1%}
-            <li><a href='{% url "feature_overview" feature_id=feature.id %}'>Issue Overview </a></li>
+            {% url "feature_overview" feature_id=feature.id as link %}
+            <li><a href='{{ link }}'>{% trans "Issue Overview" %} </a></li>
 {% endif %}
-            <li><a href='{% url "feature_issues_to_migrate" feature_id=feature.id %}'>Issues to be Migrated (text search for "{{ feature.name }}")</a></li>
-            <li><a href='{% url "feature_covers" feature_id=feature.id %}'>Cover List</a></li>
-            <li><a href='{% url "feature_characters" feature_id=feature.id %}'>Character List</a></li>
-            <li><a href='{% url "feature_sequences" feature_id=feature.id %}'>Sequences List</a></li>
-            <li><a href='{% url "feature_reprints_in_language" feature_id=feature.id %}'>Reprints in a Language</a></li>
+            {% url "feature_issues_to_migrate" feature_id=feature.id as link %}
+            {% with name=feature.name %}
+            <li><a href='{{ link }}'>{% blocktrans trimmed %}
+              Issues to be Migrated (text search for "{{ name }}")
+            {% endblocktrans %}</a></li>
+            {% endwith %}
+            {% url "feature_covers" feature_id=feature.id as link %}
+            <li><a href='{{ link }}'>{% trans "Cover List" %}</a></li>
+            {% url "feature_characters" feature_id=feature.id as link %}
+            <li><a href='{{ link }}'>{% trans "Character List" %}</a></li>
+            {% url "feature_sequences" feature_id=feature.id as link %}
+            <li><a href='{{ link }}'>{% trans "Sequences List" %}</a></li>
+            {% url "feature_reprints_in_language" feature.id as link %}
+            <li><a href='{{ link }}'>{% blocktrans trimmed %}
+              Reprints in a Language
+            {% endblocktrans %}</a></li>
           </ul>
 {% with object=feature %}
   {% include "gcd/bits/external_links.html" %}
 {% endwith %}
-        <h3>Name:</h3>
+        <h3>{% trans "Name:" %}</h3>
           <ol class="ps-4">
             <a href='{% url "feature_name_issues" feature_name_id=feature.official_name.id %}'>{{ feature.official_name.name }}</a>
           </ol>
       {% if additional_names %}
-        <h3>Additional Names:</h3>
+        <h3>{% trans "Additional Names:" %}</h3>
           <ol class="ps-6 object-page-numbered-list">
         {% for name in additional_names %}
             <li class="break-inside-avoid-column">
@@ -103,29 +118,31 @@ GCD :: Feature :: {{ feature.name }}
   {% endwith %}
   {% if request.user.is_authenticated %}
   <btn class="btn btn-blue-editing"><a href="{% url 'add_feature_logo' feature_id=feature.id %}">
-    Add Feature Logo</a></btn>
+    {% trans "Add Feature Logo" %}</a></btn>
   {% endif %}
   {% if request.user.is_authenticated %}
   <btn class="btn btn-blue-editing"><a href="{% url 'add_feature_relation' feature_id=feature.id %}">
-    Add Feature Relation</a></btn>
+    {% trans "Add Feature Relation" %}</a></btn>
   {% endif %}
 {% endblock %}
 
 {% block content %}
 {% if feature.description %}
-<h3 class="mt-2">Description:</h3>
+<h3 class="mt-2">{% trans "Description:" %}</h3>
 {{ feature.description|render_markdown }}
 {% endif %}
 {% if feature.notes %}
-<h3 class="mt-2">Notes:</h3>
+<h3 class="mt-2">{% trans "Notes:" %}</h3>
 {{ feature.notes|render_markdown }}
 {% endif %}
 {% if page.object_list.count %}
 <hr>
   {% if feature.feature_type.id == 1 %}
-<h2> Feature Logos</h2>
+<h2> {% trans "Feature Logos" %}</h2>
   {%  else %}
-<h2> {{ feature.feature_type.name|title }} Logos</h2>
+<h2> {% blocktrans trimmed with type=feature.feature_type.name|title %}
+  {{ type }} Logos
+{% endblocktrans %}</h2>
   {% endif %}
 <div>
   {% render_table table %}
@@ -134,7 +151,7 @@ GCD :: Feature :: {{ feature.name }}
 
 {% if feature.from_related_feature.count or feature.to_related_feature.count %}
 <hr>
-<h2> Feature Relations </h2>
+<h2> {% trans "Feature Relations" %} </h2>
 <ol class="object-page-numbered-list list-disc">
   {% for relation in feature.from_related_feature.all %}
   <li class="break-inside-avoid-column">
@@ -145,7 +162,9 @@ GCD :: Feature :: {{ feature.name }}
   {% if feature.other_translations %}
     {% for relation in feature.other_translations %}
     <li class="break-inside-avoid-column">
-      other {{ feature.language }} translation: {{ relation.to_feature|absolute_url }}
+      {% blocktrans trimmed with language=feature.language %}
+        other {{ language }} translation:
+      {% endblocktrans %} {{ relation.to_feature|absolute_url }}
     </li>
   {% endfor %}
   {% endif  %}
@@ -161,7 +180,7 @@ GCD :: Feature :: {{ feature.name }}
 
 {% block www_my_comics_cross_link %}
   {% url "show_feature" feature_id=feature.id as object_url %}
-  {% with model_name='Feature' object_url=object_url %}
+  {% with model_name=_('Feature') object_url=object_url %}
     {{ block.super }}
   {% endwith %}
 {% endblock %}

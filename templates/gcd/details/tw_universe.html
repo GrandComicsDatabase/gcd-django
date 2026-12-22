@@ -6,7 +6,7 @@
 {% load credits %}
 
 {% block title %}
-GCD :: Universe :: {{ universe.name }}
+GCD :: {% trans "Universe" %} :: {{ universe.name }}
 {% endblock %}
 
 {% block header %}
@@ -22,16 +22,19 @@ GCD :: Universe :: {{ universe.name }}
       <div class="flex">
         <div>
           <ul class="[&_span]:font-bold">
-            <li><span>Multiverse:</span> <a href="{{ universe.verse.get_absolute_url }}">{{ universe.verse }}</a></li>
-            <li><span>First Published In:</span>
+            {% with verse=universe.verse %}
+            <li><span>{% trans "Multiverse:" %}</span>
+              <a href="{{ verse.get_absolute_url }}">{{ verse }}</a></li>
+            {% endwith %}
+            <li><span>{% trans "First Published In:" %}</span>
               {{ universe.year_first_published }}</li>
           </ul>
   {% if universe.description %}
-          <h3>Description:</h3>
+          <h3>{% trans "Description:" %}</h3>
     {{ universe.description|render_markdown }}
   {% endif %}
   {% if universe.notes %}
-          <h3>Notes:</h3>
+          <h3>{% trans "Notes:" %}</h3>
     {{ universe.notes|render_markdown }}
   {% endif %}
         </div>
@@ -44,10 +47,14 @@ GCD :: Universe :: {{ universe.name }}
 {% block content %}
 <hr>
 <ul class="object-page-link-list">
-  <li><a href='{% url "universe_characters" universe_id=universe.id %}'>Characters from this universe</a></li>
-  <li><a href='{% url "universe_groups" universe_id=universe.id %}'>Groups from this universe</a></li>
-  <li><a href='{% url "universe_issues" universe_id=universe.id %}'>Issues in this universe</a></li>
-  <li><a href='{% url "universe_sequences" universe_id=universe.id %}'>Sequences in this universe</a></li>
+  {% url "universe_characters" universe_id=universe.id as link %}
+  <li><a href='{{ link }}'>{% trans "Characters from this universe" %}</a></li>
+  {% url "universe_groups" universe_id=universe.id as link %}
+  <li><a href='{{ link }}'>{% trans "Groups from this universe" %}</a></li>
+  {% url "universe_issues" universe_id=universe.id as link %}
+  <li><a href='{{ link }}'>{% trans "Issues in this universe" %}</a></li>
+  {% url "universe_sequences" universe_id=universe.id as link %}
+  <li><a href='{{ link }}'>{% trans "Sequences in this universe" %}</a></li>
 </ul>
 {% endblock %}
 
