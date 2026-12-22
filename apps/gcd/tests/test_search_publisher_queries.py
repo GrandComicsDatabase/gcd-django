@@ -80,7 +80,12 @@ class _SearchEngine:
         self.model = model
         return self
 
-    def values_list(self, *fields, **kwargs):
+    @property
+    def query(self):
+        """The query of the search, which reads the ids of the matches."""
+        return self
+
+    def run_ids(self):
         """Return the ids of the matching records, as the engine does."""
         return list(self.model.objects.filter(name__startswith=NAME)
                                       .values_list('pk', flat=True))
