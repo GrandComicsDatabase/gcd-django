@@ -381,7 +381,11 @@ def test_pages_of_a_ballot_where_every_voter_abstains(
             ranks = dict(re.findall(r'name="(option_\d+)">(\w+)', page))
             data = {field: '1' if option == 'Abstain' else ''
                     for field, option in ranks.items()}
-        assert client.post(reverse('vote'), data).status_code == 302
+        response = client.post(reverse('vote'), data)
+        # An accepted vote goes back to the ballot page.  A refused vote
+        # also answers 302, but to the error page of render_error.
+        assert (response.status_code, response.url) == (302, ballot_url)
+        assert topic.has_vote_from(voter)
     Topic.objects.filter(id=topic.id).update(
       deadline=now - datetime.timedelta(hours=1))
 
