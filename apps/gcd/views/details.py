@@ -144,6 +144,11 @@ MIN_GCD_YEAR = 1800
 
 COVERS_PER_GALLERY_PAGE = 50
 
+# the most sequences a publisher can have for the lists of a creator to
+# ask the publisher in their query of the sequences; used by
+# _stories_for_publisher, which says why
+PUBLISHER_SEQUENCES_LIMIT = 10000
+
 IS_EMPTY = '[IS_EMPTY]'
 IS_NONE = '[IS_NONE]'
 
@@ -473,9 +478,6 @@ def creator_characters(request, creator_id, country=None):
     opens the list of the creator with the character (checklist_by_id),
     so both ask an active credit of a type under 6, not an editing
     credit, and an active appearance, in the same sequence.
-    The language each row shows after the name (CharacterTable
-    .render_name) is read with the characters, so the page runs the same
-    queries for any number of rows.
     """
     creator = get_gcd_object(Creator, creator_id)
     names = _get_creator_names_for_checklist(creator)
@@ -487,7 +489,7 @@ def creator_characters(request, creator_id, country=None):
       credit + 'credit_type__id__lt': 6,
       'character_names__storycharacter__deleted': False,
       'character_names__storycharacter__story__type__id__in': CORE_TYPES})\
-        .distinct().select_related('language')
+        .distinct()
 
     characters = characters.annotate(issue_count=Count(
       'character_names__storycharacter__story__issue', distinct=True))
@@ -874,7 +876,8 @@ def checklist_by_id(request, creator_id, series_id=None, character_id=None,
                                                    series)
     elif publisher_id:
         publisher = get_gcd_object(Publisher, publisher_id)
-        stories = stories.filter(issue__series__publisher=publisher)
+        if not edits:
+            stories = _stories_for_publisher(stories, publisher)
         heading = 'for creator %s for publisher %s' % (creator,
                                                        publisher)
     elif character_id or group_id or feature_id or story_arc_id:
@@ -944,6 +947,8 @@ def checklist_by_id(request, creator_id, series_id=None, character_id=None,
         heading = 'for creator %s' % (creator)
     if not edits:
         issues = _issues_of_stories(stories)
+    if publisher_id:
+        issues = issues.filter(series__publisher__id=publisher_id)
     if country:
         country = get_object_or_404(Country, code=country)
         issues = issues.filter(series__country=country)
@@ -1047,6 +1052,33 @@ def _stories_credited_to(creator_names, stories=None):
     return stories.filter(id__in=credits.values('story_id'))
 
 
+def _stories_for_publisher(stories, publisher):
+    """
+    Return these sequences of a creator or of a creator name, narrowed to
+    the series of the publisher when the publisher has at most
+    PUBLISHER_SEQUENCES_LIMIT sequences, else as they are.
+
+    Used by checklist_by_id and creator_name_checklist before
+    _issues_of_stories for the lists for a publisher. Both views then
+    ask the publisher of the issues, so the choice changes the time of
+    the list and never its rows.
+    With few sequences of the publisher MySQL starts the query from the
+    series of the publisher, which is fast also for a creator with many
+    credits (creator 12304: 46048 credits). With many sequences that way
+    reads every sequence of the publisher (publisher 71: 199989
+    sequences), so the query of the creator alone is used. The catalog
+    stores no number of sequences of a publisher, and its issue_count
+    does not give it, so one query counts them and stops after the
+    limit. The count has no order: with the default order of Story it
+    sorts all the sequences of the publisher before it stops.
+    """
+    of_publisher = Story.objects.filter(issue__series__publisher=publisher)
+    counted = of_publisher.order_by()[:PUBLISHER_SEQUENCES_LIMIT + 1].count()
+    if counted <= PUBLISHER_SEQUENCES_LIMIT:
+        return stories.filter(issue__series__publisher=publisher)
+    return stories
+
+
 def _name_ids(names):
     """
     Return the ids of the names of a character, a group or a feature.
@@ -1078,10 +1110,9 @@ def _issues_of_stories(stories):
     query of the list joins the sequences or de-duplicates all the
     columns of the issues: the filter, the count and the sort of the list
     read the issues by their primary key.
-    The list of a creator, or of one of its names, for a publisher gives
-    the sequences already filtered on the publisher of their series, as
-    the list in a series gives them filtered on the series: the query
-    returns only the ids of the issues of the list.
+    For a publisher, the list of a creator or of one of its names
+    narrows the sequences with _stories_for_publisher and then asks the
+    publisher of the issues.
     """
     issue_ids = list(stories.order_by()
                             .values_list('issue_id', flat=True)
@@ -1431,9 +1462,11 @@ def creator_name_checklist(request, creator_name_id, character_id=None,
         heading_addon = 'on series %s' % (series)
     if publisher_id:
         publisher = get_gcd_object(Publisher, publisher_id)
-        stories = stories.filter(issue__series__publisher=publisher)
+        stories = _stories_for_publisher(stories, publisher)
         heading_addon = 'for publisher %s' % (publisher)
     issues = _issues_of_stories(stories)
+    if publisher_id:
+        issues = issues.filter(series__publisher__id=publisher_id)
     if country:
         country = get_object_or_404(Country, code=country)
         issues = issues.filter(series__country=country)

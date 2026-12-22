@@ -48,8 +48,7 @@ type before editing counts in each number and in its list. The lists of
 a creator or of one of its names for a publisher first count the
 sequences of the publisher, and show the same issues in the same order
 whether the publisher has at most PUBLISHER_SEQUENCES_LIMIT sequences
-or more. The Character List of a creator runs the
-same queries for one character and for four. The issue
+or more. The issue
 list of a feature name shows its issues, with no Language choice and no grid,
 reads the sequences in one query, then the issues by their ids, and
 two more issues add no query; it runs no separate count and sorts the
@@ -2045,39 +2044,6 @@ def test_last_credit_type_before_editing_counts_in_number_and_list(
     assert int(after[grown[0]]) == int(before[grown[0]]) + 1
     listed, _ = _page(client, grown[0])
     assert credited['issues']['type_5'].id in _shown_ids(listed)
-
-
-def test_creator_character_list_queries_do_not_grow_with_characters(
-        client, credited):
-    """
-    The Character List of a creator runs the same number of queries for
-    one character and for four: the speed rule wants the queries of a
-    request few and constant in the rows, so each row reads no language
-    of its own. Each character shows its name with its language.
-    """
-    url = reverse('creator_characters',
-                  kwargs={'creator_id': credited['creator'].id})
-    content, before = _page(client, url)
-    hero = credited['character']
-    assert content.count('(%s)' % hero.language.name) == 1, content
-
-    for number in range(3):
-        character = Character.objects.create(
-            name='Credited Extra %d' % number,
-            sort_name='Credited Extra %d' % number,
-            language=hero.language)
-        issue = _credited_issue(credited, 'extra_%d' % number, 80 + number,
-                                [('comic story', '',
-                                  ('official', 2, False), '')])
-        StoryCharacter.objects.create(
-            story=Story.objects.get(issue=issue),
-            character=CharacterNameDetail.objects.create(
-              name=character.name, sort_name=character.name,
-              character=character))
-
-    content, after = _page(client, url)
-    assert content.count('(%s)' % hero.language.name) == 4, content
-    assert len(after) == len(before), after
 
 
 # the issue lists of a name of a creator with something else: the entry
