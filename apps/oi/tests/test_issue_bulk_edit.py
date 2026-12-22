@@ -581,3 +581,123 @@ def test_bulk_change_with_credit_revisions_shows_only_them(
     assert 'Issue Editor' not in page
     assert 'Issue Editor' not in field_value(without_credits, 'editing')
     assert 'Changed Editor' in field_value(with_credits, 'editing')
+
+
+def _approver(country):
+    """An editor of its own who approves the changes of a test."""
+    approver = User.objects.create_user('approver')
+    Indexer.objects.create(user=approver, country=country)
+    return approver
+
+
+def _approve_by(changeset, approver):
+    """Approve a submitted change as the given editor."""
+    changeset.assign(approver=approver, notes='')
+    changeset.approve(notes='')
+
+
+def _approved_change(client, issue, approver, edit):
+    """
+    Reserve a change of an issue as the logged-in indexer, let edit change
+    its revision, submit the change and approve it. Return its revision.
+    """
+    client.post(reverse('reserve_revision',
+                        kwargs={'model_name': 'issue', 'id': issue.id}))
+    revision = IssueRevision.objects.get(issue=issue,
+                                         changeset__state=states.OPEN)
+    edit(revision)
+    revision.changeset.submit(notes='')
+    _approve_by(revision.changeset, approver)
+    return IssueRevision.objects.get(id=revision.id)
+
+
+def _add_a_note(revision):
+    """Give the issue of a change a note, and nothing else."""
+    revision.notes = 'A note'
+    revision.save()
+
+
+def _remove_the_credits(revision):
+    """Remove all the credits of the issue in a change."""
+    revision.issue_credit_revisions.update(deleted=True)
+
+
+def _add_a_later_editor(revision):
+    """Give the issue of a change a new editing credit."""
+    IssueCreditRevision.objects.create(
+      issue_revision=revision, changeset=revision.changeset,
+      creator=_creator_name('Later Editor'),
+      credit_type=CreditType.objects.get(id=CREDIT_TYPES['editing']),
+      credit_name='editor')
+
+
+@pytest.mark.django_db
+def test_later_editor_does_not_change_an_old_change_after_a_bulk_change(
+  client, any_added_issue, any_added_issue_rev, searching_indexer,
+  any_country):
+    """
+    An approved change of an issue without editors follows a bulk change.
+    A later change gives the issue an editor. The old change still does
+    not change Editing.
+    """
+    third = Issue.objects.create(
+      number='3', series=any_added_issue.series,
+      sort_code=any_added_issue.sort_code + 2)
+    IssueRevision.objects.create(
+      changeset=any_added_issue_rev.changeset, issue=third,
+      series=third.series, number=third.number)
+    source, target, bulk_change = _kept_credits(
+      client, any_added_issue, any_added_issue_rev, searching_indexer)
+    approver = _approver(any_country)
+    _approve_by(bulk_change, approver)
+    note = _approved_change(client, third, approver, _add_a_note)
+    _approved_change(client, third, approver, _add_a_later_editor)
+
+    note.compare_changes()
+
+    assert third.active_credits.get().creator.name == 'Later Editor'
+    assert not note.changed['editing']
+
+
+@pytest.mark.django_db
+def test_change_after_the_removal_of_the_editor_does_not_change_editing(
+  client, any_added_issue, any_added_issue_rev, searching_indexer,
+  any_country):
+    """
+    A change removes the only editor of an issue. A later change of a note
+    does not change Editing.
+    """
+    _add_editing_credit(_creator_name('Removed Editor'), any_added_issue_rev)
+    _allow_reserving(searching_indexer)
+    client.force_login(searching_indexer)
+    approver = _approver(any_country)
+    _approved_change(client, any_added_issue, approver, _remove_the_credits)
+    later = _approved_change(client, any_added_issue, approver, _add_a_note)
+
+    later.compare_changes()
+
+    assert not any_added_issue.active_credits.exists()
+    assert not later.changed['editing']
+
+
+@pytest.mark.django_db
+def test_approved_bulk_change_shows_the_credits_that_it_kept(
+  client, any_added_issue, any_added_issue_rev, searching_indexer,
+  any_country):
+    """
+    A later change removes the editor of an issue. The Preview and the
+    Editing value of an approved bulk change before it still show that
+    editor, which the bulk change kept.
+    """
+    source, target, bulk_change = _kept_credits(
+      client, any_added_issue, any_added_issue_rev, searching_indexer)
+    approver = _approver(any_country)
+    _approve_by(bulk_change, approver)
+    _approved_change(client, target, approver, _remove_the_credits)
+    revision = bulk_change.issuerevisions.get(issue=target)
+
+    page = _preview(client, searching_indexer, revision)
+
+    assert not target.active_credits.exists()
+    assert 'Target Editor' in page
+    assert 'Target Editor' in field_value(revision, 'editing')
