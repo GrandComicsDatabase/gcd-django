@@ -56,9 +56,15 @@ ISSUE_FIELDS = {
 
 
 def _show_genre(story):
+    """
+    The genre of a sequence for the field "genre" of the dump: its own
+    genre, then each genre of its features that it does not have already.
+    The features are those of the names in the field "feature"
+    (Story.feature_name, fetched with STORY_PREFETCH).
+    """
     genres = story.genre.lower()
-    for feature in story.feature_object.all():
-        for genre in feature.genre.split(';'):
+    for name in story.feature_name.all():
+        for genre in name.feature.genre.split(';'):
             genre = genre.strip()
             if genre not in genres:
                 if genres == '':
@@ -111,7 +117,7 @@ STORY_FIELDS = {'sequence_number': lambda s: s.sequence_number,
 
 # The related records that STORY_FIELDS read for each sequence, fetched
 # for a chunk of sequences together by main when it dumps the sequences.
-STORY_PREFETCH = ('feature_object', 'credits__creator__creator',
+STORY_PREFETCH = ('feature_name__feature', 'credits__creator__creator',
                   'credits__creator__type',
                   'appearing_characters__character')
 
