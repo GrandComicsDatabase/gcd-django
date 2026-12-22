@@ -194,6 +194,24 @@ def logout(request):
                         _('Cannot logout because you are not logged in.'))
 
 
+def _confirmation_mail_body(link_paragraph):
+    """
+    The body of the mail with the confirmation link of a new account, in
+    the language of the request: used by register for the first mail and
+    by handle_existing_account for the mail sent again.  The paragraph
+    with the link and the number of days differs between the two and is
+    given by the caller.
+    """
+    site = {'site': settings.SITE_NAME, 'site_url': settings.SITE_URL}
+    return '\n%s\n\n  %s\n\n  %s\n\n%s\n' % (
+      _('Hello from the %(site)s!') % site,
+      link_paragraph,
+      _('If you did not register for an account, then someone else is '
+        'trying to\nuse your email address.  In that case, simply do not '
+        'confirm the account.'),
+      _('thanks,\n-the %(site)s team\n%(site_url)s') % site)
+
+
 @sensitive_post_parameters('password', 'confirm_password')
 def register(request):
     """
@@ -291,33 +309,23 @@ def register(request):
     if cd['languages']:
         indexer.languages.add(*cd['languages'])
 
-    email_body = """
-Hello from the %s!
-
-  We've received a request for an account using this email
-address.  If you did indeed register an account with us,
-please confirm your account by going to:
-
-%s
-
-within the next %d days.
-
-  If you did not register for an account, then someone else is trying to
-use your email address.  In that case, simply do not confirm the account.
-
-thanks,
--the %s team
-%s
-""" % (settings.SITE_NAME,
-       settings.SITE_URL.rstrip('/') +
-       urlresolvers.reverse('confirm', kwargs={'key': key}),
-       settings.REGISTRATION_EXPIRATION_DELTA,
-       settings.SITE_NAME,
-       settings.SITE_URL)
+    days = settings.REGISTRATION_EXPIRATION_DELTA
+    email_body = _confirmation_mail_body(ngettext(
+      "We've received a request for an account using this email\n"
+      "address.  If you did indeed register an account with us,\n"
+      "please confirm your account by going to:\n\n%(url)s\n\n"
+      "within the next %(days)d day.",
+      "We've received a request for an account using this email\n"
+      "address.  If you did indeed register an account with us,\n"
+      "please confirm your account by going to:\n\n%(url)s\n\n"
+      "within the next %(days)d days.", days) % {
+        'url': settings.SITE_URL.rstrip('/') +
+        urlresolvers.reverse('confirm', kwargs={'key': key}),
+        'days': days})
 
     send_mail(from_email=settings.EMAIL_NEW_ACCOUNTS_FROM,
               recipient_list=[new_user.email],
-              subject='GCD new account confirmation',
+              subject=_('GCD new account confirmation'),
               message=email_body,
               fail_silently=(not settings.BETA))
 
@@ -410,7 +418,7 @@ Mentor this indexer: %s
 
         send_mail(from_email=settings.EMAIL_NEW_ACCOUNTS_FROM,
                   recipient_list=[indexer.user.email],
-                  subject='GCD successful registration',
+                  subject=_('GCD successful registration'),
                   message=get_template('indexer/welcome_mail.html').render(
                     {'site_name': settings.SITE_NAME}),
                   fail_silently=(not settings.BETA))
@@ -472,33 +480,25 @@ def handle_existing_account(request, users):
               timedelta(settings.REGISTRATION_EXPIRATION_DELTA)
             user.indexer.save()
 
-            email_body = """
-Hello from the %s!
-
-  We've received a request for resending the confirmation information
-for an account using this email address.  If you did indeed register
-an account with us, please confirm your account by going to:
-
-%s
-
-within the next %d days.
-
-  If you did not register for an account, then someone else is trying to
-use your email address.  In that case, simply do not confirm the account.
-
-thanks,
--the %s team
-%s
-            """ % (settings.SITE_NAME,
-                   settings.SITE_URL.rstrip('/') + urlresolvers.reverse(
-                     'confirm', kwargs={'key': user.indexer.registration_key}),
-                   settings.REGISTRATION_EXPIRATION_DELTA,
-                   settings.SITE_NAME,
-                   settings.SITE_URL)
+            days = settings.REGISTRATION_EXPIRATION_DELTA
+            email_body = _confirmation_mail_body(ngettext(
+              "We've received a request for resending the confirmation "
+              "information\nfor an account using this email address.  If "
+              "you did indeed register\nan account with us, please confirm "
+              "your account by going to:\n\n%(url)s\n\n"
+              "within the next %(days)d day.",
+              "We've received a request for resending the confirmation "
+              "information\nfor an account using this email address.  If "
+              "you did indeed register\nan account with us, please confirm "
+              "your account by going to:\n\n%(url)s\n\n"
+              "within the next %(days)d days.", days) % {
+                'url': settings.SITE_URL.rstrip('/') + urlresolvers.reverse(
+                  'confirm', kwargs={'key': user.indexer.registration_key}),
+                'days': days})
 
             send_mail(from_email=settings.EMAIL_NEW_ACCOUNTS_FROM,
                       recipient_list=[user.email],
-                      subject='GCD new account confirmation - resend',
+                      subject=_('GCD new account confirmation - resend'),
                       message=email_body,
                       fail_silently=(not settings.BETA))
 

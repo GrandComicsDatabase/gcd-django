@@ -941,9 +941,12 @@ def test_welcome_mail_in_the_language_of_the_page(client, settings, lang):
     """
     The link of a confirmation mail, opened in a language, sends the
     welcome mail in that language: its subject and each of its lines.
+    The space that the closing line "Best regards," keeps after it, as in
+    English, is no part of the text.
     """
     welcome = _confirmation_mails(client, lang)[1]
-    lines = welcome.body.replace('\r\n', '\n').split('\n')
+    lines = [line.rstrip(' ')
+             for line in welcome.body.replace('\r\n', '\n').split('\n')]
 
     assert welcome.subject == _translated(WELCOME_SUBJECT, lang)
     for text in WELCOME_MAIL_LINES:
