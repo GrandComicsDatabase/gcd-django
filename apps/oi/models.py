@@ -4396,12 +4396,20 @@ class IssueRevision(Revision):
     @property
     def active_credits(self):
         """
-        The credits of the issue with this revision. A bulk change without
-        credit revisions keeps the credits of the issue.
+        The credits of the issue with this revision. The Preview shows them
+        (PreviewIssue), Compare Changes shows them as the Editing value
+        (field_value), compare_changes compares the Editing of a later
+        revision with them, and Copy Selected Values copies them
+        (compare_issues_copy). A bulk change without credit revisions
+        keeps the credits of the issue: while it is open the credits of the
+        issue now, after its approval or discard the credits of the revision
+        before it.
         """
         if self.changeset.change_type == CTYPES['issue_bulk'] and \
            not self.changeset.issuecreditrevisions.exists():
-            return self.issue.active_credits
+            if self.committed is None:
+                return self.issue.active_credits
+            return self.previous().active_credits
         return self.issue_credit_revisions.exclude(deleted=True)
 
     def compare_changes(self, compare_revision=None):
@@ -5460,12 +5468,20 @@ class PreviewIssue(Issue):
 
     @property
     def credits(self):
-        """The credits of the issue with the previewed revision."""
+        """
+        The credits of the issue with the previewed revision, for the
+        editing credits that show_credit (apps/gcd/templatetags/credits.py)
+        shows on the Preview page.
+        """
         return self.revision.active_credits
 
     @property
     def active_credits(self):
-        """The credits of the issue with the previewed revision."""
+        """
+        The credits of the issue with the previewed revision. They take the
+        place of Issue.active_credits, so that code which reads the active
+        credits of the issue of a Preview page gets those of the revision.
+        """
         return self.revision.active_credits
 
     def active_printers(self):
