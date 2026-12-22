@@ -73,8 +73,13 @@ def item_url(item, collection):
 
 @register.filter
 def show_cover_tag(issue, zoom_level=ZOOM_SMALL):
+    """
+    The cover of the issue, for the subscriptions, reading lists and items
+    of My Comics; for an also known as record the cover of the issue it
+    names, since a record has none of its own (#1179).
+    """
     if issue:
-        return get_image_tags_per_issue(issue, alt_text='',
+        return get_image_tags_per_issue(issue.indexed_issue, alt_text='',
                                         zoom_level=zoom_level)
     else:
         return ""
