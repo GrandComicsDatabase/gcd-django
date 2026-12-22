@@ -1,0 +1,38 @@
+{% load i18n %}
+<form action="{% url 'edit_item' item.id collection.id %}" method="POST">
+  {% csrf_token %}
+  <table class="editing">
+    {{ item_form.as_table }}
+    {% if acquisition_date_form %}
+      {% trans "Today (acquisition date)" as today %}
+      {% with field=acquisition_date_form.date %}
+        {% include "mycomics/bits/tw_collection_item_date.html" %}
+      {% endwith %}
+    {% endif %}
+    {% if sell_date_form %}
+      {% trans "Today (sell date)" as today %}
+      {% with field=sell_date_form.date %}
+        {% include "mycomics/bits/tw_collection_item_date.html" %}
+      {% endwith %}
+    {% endif %}
+  </table>
+  <input class="btn-blue-editing inline w-24" type="submit" name="submit"
+         value="{% trans "Submit" %}">
+  {% if dialog %}
+  <button class="btn-blue-editing inline w-24" type="button"
+          _="on click trigger closeModal">{% trans "Cancel" %}</button>
+  {% else %}
+  <button class="btn-blue-editing inline w-24" type="submit" name="cancel"
+          formnovalidate>{% trans "Cancel" %}</button>
+  {% endif %}
+</form>
+<script>
+  function set_today(field_id) {
+    // Write today's date, in the visitor's own time, into a date field.
+    var now = new Date();
+    var month = ('0' + (now.getMonth() + 1)).slice(-2);
+    var day = ('0' + now.getDate()).slice(-2);
+    document.getElementById(field_id).value =
+      now.getFullYear() + '-' + month + '-' + day;
+  }
+</script>
