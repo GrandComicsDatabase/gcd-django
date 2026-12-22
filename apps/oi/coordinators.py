@@ -4,7 +4,7 @@ from django.conf import settings
 import django.urls as urlresolvers
 from django.shortcuts import render
 from django.contrib.auth.decorators import permission_required
-from django.utils import timezone
+from django.utils import timezone, translation
 from django.utils.html import format_html
 from django.utils.safestring import mark_safe
 
@@ -124,12 +124,15 @@ def clear_reservations(request=None, changes=None):
             notes = ('This is an automatic submit for an old reservation. If '
                      'the change contains useful information but needs '
                      'correction please reserve and edit after approval.')
-            invalid = validate_changeset_revisions(changeset, request)
+            # The reasons go into the stored comment, which stays English
+            # whatever the language of the page.
+            with translation.override('en'):
+                invalid = validate_changeset_revisions(changeset, request)
+                reasons = '; '.join('%s: %s' % (revision, ' '.join(messages))
+                                    for revision, messages in invalid)
             if invalid:
                 # Its indexer is not here to correct it, as the submit view
                 # would ask: the approver gets the reasons instead.
-                reasons = '; '.join('%s: %s' % (revision, ' '.join(messages))
-                                    for revision, messages in invalid)
                 notes += '\nThe saved data does not pass the edit form: ' + \
                     reasons
                 info_text = format_html('{} The saved data does not pass the '
