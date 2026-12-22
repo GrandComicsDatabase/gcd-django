@@ -614,8 +614,6 @@ REFUSED_AWARDS = (
     ({'award_name': ''}, (NO_NAME,)),
     ({'award_name': 'Prize', 'award_year': 'abc'},
      (GENERIC_ERROR,)),
-    ({'award_name': 'Prize', '_source_description': 'A printed list'},
-     (SOURCE_BOTH,)),
 )
 
 

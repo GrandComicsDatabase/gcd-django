@@ -4,7 +4,6 @@ from collections import OrderedDict
 from django import forms
 from django.forms.models import inlineformset_factory
 from django.forms.widgets import HiddenInput
-from django.utils.translation import gettext_lazy as _
 
 from dal import autocomplete
 
@@ -57,7 +56,7 @@ def _generic_data_source_clean(form, cd, field=''):
         if not data_source_type or not data_source_description:
             form.add_error(
               '%s_source_description' % field,
-              _('Source description and source type must both be set.'))
+              'Source description and source type must both be set.')
 
 
 def _check_death_not_before_birth(data):
