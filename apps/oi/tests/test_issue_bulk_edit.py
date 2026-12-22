@@ -787,3 +787,45 @@ def test_preview_of_a_bulk_change_reads_more_editors_in_the_same_queries(
     assert 'Target Editor' in page
     assert 'Second Editor' in page
     assert queries[1] == queries[0]
+
+
+def _statements(client, url):
+    """The number of statements of the second request of a page."""
+    client.get(url)
+    with CaptureQueriesContext(connection) as captured:
+        response = client.get(url)
+    assert response.status_code == 200
+    return len(captured)
+
+
+@pytest.mark.django_db
+def test_bulk_changes_in_a_row_do_not_add_statements(
+  client, any_added_issue, any_added_issue_rev, searching_indexer,
+  any_country):
+    """
+    Compare Changes of a bulk change, open and approved, and the Preview
+    of an issue of the approved one take the same number of statements
+    after one earlier bulk change without credit revisions as after four,
+    and the Preview still shows the editor that the bulk changes kept.
+    """
+    source, target, earlier = _kept_credits(
+      client, any_added_issue, any_added_issue_rev, searching_indexer)
+    approver = _approver(any_country)
+    _approve_by(earlier, approver)
+    statements = {}
+    for bulk_changes_before in (1, 2, 3, 4):
+        bulk_change = _bulk_change_of_the_price(
+          client, searching_indexer, '1.%d0 USD' % bulk_changes_before)
+        compare = reverse('compare', kwargs={'id': bulk_change.id})
+        preview = reverse('preview_revision', kwargs={
+          'model_name': 'issue',
+          'id': bulk_change.issuerevisions.get(issue=target).id})
+        while_open = _statements(client, compare)
+        _approve_by(bulk_change, approver)
+        statements[bulk_changes_before] = {
+          'Compare Changes, open': while_open,
+          'Compare Changes, approved': _statements(client, compare),
+          'Preview, approved': _statements(client, preview)}
+
+    assert 'Target Editor' in client.get(preview).content.decode()
+    assert statements[4] == statements[1]
