@@ -5188,8 +5188,8 @@ class IssueRevision(Revision):
         The credits of the issue in this change that are not deleted, in
         the order of the model, with what display_credit reads to show
         the name of each. Compare Changes (the field_value filter) and
-        the Preview (PreviewIssue.credits and active_credits) show the
-        Editing credits from it.
+        the Preview (PreviewIssue.credits, read by the credits template
+        tags) show the Editing credits from it.
         """
         return self.issue_credit_revisions.filter(deleted=False)\
                    .select_related('creator__creator', 'creator__type',
@@ -5484,7 +5484,7 @@ class PreviewIssue(Issue):
 
     @property
     def active_credits(self):
-        return self.revision.active_credit_revisions()
+        return self.revision.issue_credit_revisions.exclude(deleted=True)
 
     def active_printers(self):
         return self.revision.indicia_printer.all()
