@@ -340,3 +340,28 @@ def test_a_printer_counts_each_of_its_issues_once(records):
     records.issue.indicia_printer.add(second)
 
     assert records.printer.show_issue_count() == 3
+
+
+def _rows(html):
+    """Return the rows of the body of the table of `html`."""
+    body = re.search(r'<tbody\b.*?</tbody>', html, re.DOTALL).group()
+    return re.findall(r'<tr\b.*?</tr>', body, re.DOTALL)
+
+
+def test_the_list_of_a_printer_shows_each_of_its_issues_once(client,
+                                                             records):
+    """
+    The list /printer/N/issues/ shows an issue with two indicia printers
+    of that printer in one row, as show_issue_count() counts it.
+    """
+    second = IndiciaPrinter.objects.create(
+        country=records.country, parent=records.printer, issue_count=0,
+        name=NAME + ' Two', year_began=1965)
+    records.issue.indicia_printer.add(second)
+
+    html = _page(client, records.printer.get_absolute_url() + 'issues/')
+
+    rows = _rows(html)
+    assert len(rows) == 3
+    assert len([row for row in rows
+                if 'href="/issue/%d/"' % records.issue.id in row]) == 1
