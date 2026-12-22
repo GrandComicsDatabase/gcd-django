@@ -91,14 +91,14 @@ KEYWORD_CHARACTERS = ('The following characters are not allowed in a '
                       'keyword: < > { } : / \\ | @ , ’ Also a linebreak is '
                       'not allowed.')
 KEYWORD_LENGTH = 'A keyword cannot be longer than 100 characters.'
-EXTRA_SEMICOLON = 'An extra ";" needs to removed.'
+EXTRA_SEMICOLON = 'An extra ";" needs to be removed.'
 NO_VALID_ID = '%(id)d is not the ID of a valid %(target)s'
 MULTIPLE_IDS = '%(id)d matched multiple instances of %(target)s'
 KEYWORDS_FIELD = 'The following characters are not allowed in a keyword: '
 MATCHING = 'Matching phrase "%(phrase)s" from "%(site)s" is not in "%(link)s".'
 SITE, LINK = 'Site', 'Link'
 # The messages of the form of a received award.
-BOTH_NAMES = 'Award name and no award name checkbox cannot be both filled in.'
+BOTH_NAMES = 'Award name and no award name checkbox cannot both be filled in.'
 NO_NAME = 'Either enter the award name or check no award name.'
 AWARD_FIELDS = ('Award', 'Award name', 'No award name', 'Award year',
                 'Award year uncertain', NOTES)

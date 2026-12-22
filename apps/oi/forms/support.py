@@ -36,7 +36,7 @@ KEYWORDS_HELP = _(
     'Search terms for significant objects, locations, or themes depicted '
     'in the content, such as <i>Phantom Zone</i>, <i>red kryptonite</i>, '
     '<i>Vietnam</i>, or <i>time travel</i>. Multiple entries are to be '
-    'separated by semi-colons.')
+    'separated by semicolons.')
 
 NOTES_HELP = _(
     'The notes field is for information that does not fit in other fields, '
@@ -365,14 +365,14 @@ GROUP_HELP_LINKS = {
 
 CREATOR_HELP_TEXTS = {
     'disambiguation':
-        _('If needed a short phrase for disambiguation of very similar '
-          'creator names can be added.'),
+        _('If needed, add a short phrase for the disambiguation of very '
+          'similar creator names.'),
     'bio':
         _("A short biography (1-4 paragraphs) noting highlights of the career "
           "of the creator, which might include a list of characters created."
-          "For visual structure, one can use the "
+          " For visual structure, one can use the "
           "<a href='https://commonmark.org/help/'>markdown syntax</a>."
-          "See below after notes for more information."),
+          " See below after notes for more information."),
     'whos_who':
         _("Link to the old Who’s Who, if available."),
 }
@@ -422,8 +422,8 @@ CREATOR_SIGNATURE_HELP_TEXTS = {
     'name': _("The text of the signature with an optional description of the "
               "visual of the associated scan."),
     'generic': _("A generic signature is used to record the text of a "
-                 "signature without being specific of the individual visual "
-                 "form.")
+                 "signature without being specific about the individual "
+                 "visual form.")
 }
 
 FEATURE_HELP_LINKS = {
@@ -463,7 +463,7 @@ PUBLISHER_HELP_TEXTS = {
     'keywords':
         KEYWORDS_HELP,
     'url':
-        _('The official web site of the publisher.  Must include "http://" or '
+        _('The official website of the publisher.  Must include "http://" or '
           '"https://", for example "https://www.example.com" not '
           '"www.example.com"'), }
 
@@ -486,7 +486,7 @@ PRINTER_HELP_TEXTS.update({
         _('Check if you are not certain of the ending year, or if you '
           'are not certain whether the printer is still active.'),
     'url':
-        _('The official web site of the printer.  Must include "http://" or '
+        _('The official website of the printer.  Must include "http://" or '
           '"https://", for example "https://www.example.com" not '
           '"www.example.com"')
 })
@@ -652,7 +652,7 @@ ISSUE_HELP_TEXTS = {
         _('Check this box if there is no printer given in the issue.'),
     'price':
         _('Price in ISO format (<i>0.50 USD</i> for 50 cents (U.S.), '
-          '<i>2.99 CAD</i> for $2.99 Canadian.  Use a format like '
+          '<i>2.99 CAD</i> for $2.99 Canadian).  Use a format like '
           '<i>2/6 [0-2-6 GBP]</i> for pre-decimal British pounds. '
           'Use <i>0.00 FREE</i> for free issues. '
           'Separate multiple prices with a semicolon.  Use parentheses '
@@ -693,13 +693,13 @@ ISSUE_HELP_TEXTS = {
     'isbn':
         _('The ISBN as printed on the item. Do not use this field for '
           'numbering systems other than ISBN. If both ISBN 10 and '
-          'ISBN 13 are listed, separate them with a semi-colon. '
+          'ISBN 13 are listed, separate them with a semicolon. '
           ' Example: <i>978-0-307-29063-2; 0-307-29063-8</i>.'),
     'no_isbn':
         _("Check this box if there is no ISBN."),
     'barcode':
         _('The barcode as printed on the item with no spaces. In case '
-          'two barcodes are present, separate them with a semi-colon.'),
+          'two barcodes are present, separate them with a semicolon.'),
     'no_barcode':
         _('Check this box if there is no barcode.'),
 
@@ -868,7 +868,7 @@ def _clean_keywords(cleaned_data):
                     _('A keyword cannot be longer than 100 characters.'))
             if keyword.strip() == '':
                 raise forms.ValidationError(
-                  _('An extra ";" needs to removed.'))
+                  _('An extra ";" needs to be removed.'))
     return keywords
 
 

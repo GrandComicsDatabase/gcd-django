@@ -86,7 +86,7 @@ class ReceivedAwardRevisionForm(forms.ModelForm):
 
         if (cd['award_name'] != '' and cd['no_award_name']):
             raise forms.ValidationError(
-              [_('Award name and no award name checkbox cannot be both '
+              [_('Award name and no award name checkbox cannot both be '
                  'filled in.')])
 
         if (not cd['award_name'] and not cd['no_award_name']):

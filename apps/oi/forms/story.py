@@ -969,7 +969,7 @@ class StoryRevisionForm(KeywordBaseForm):
                   'please use the above autocomplete to link to the creator '
                   'records. If needed, you can enter the relevant creator '
                   'credits in the following fields, where multiple credits '
-                  'are separated by semi-colons.<br>If the credit applies to a'
+                  'are separated by semicolons.<br>If the credit applies to a'
                   ' sequence type, but the creator is unknown enter a question'
                   ' mark.<p>Existing text credits should be migrated, either '
                   'using the migrate button on the issue change overview page'
