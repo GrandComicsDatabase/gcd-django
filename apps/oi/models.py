@@ -11,7 +11,7 @@ from datetime import timedelta
 from django import forms
 from django.conf import settings
 from django.db import models, transaction, IntegrityError
-from django.db.models import F, Manager
+from django.db.models import F, Manager, prefetch_related_objects
 from django.db.models.fields import Field, related
 from django.contrib.auth.models import User
 from django.urls import reverse
@@ -6323,21 +6323,37 @@ class StoryRevision(Revision):
                 if revision.added:
                     revision.delete()
 
-    def add_characters_as_text(self, appearances):
+    def add_appearances_as_text(self, characters, groups):
         """
-        Write the character appearances that could not be copied as links,
-        as their characters have no translation, in front of the characters
-        text: the name and role of each. Save when there is any.
+        Write the appearances that could not be copied as links, as their
+        characters and groups have no translation, in front of the
+        characters text: the name of each group, once, with those of the
+        characters that are its members in square brackets, then the other
+        characters. A character has its name and role. Save when there is
+        any.
         """
-        characters = []
-        for character in appearances:
-            characters.append(character.character.character.name)
+        names = {group.group_name_id: group.group_name.group.name
+                 for group in groups}
+        members = {name_id: [] for name_id in names}
+        alone = []
+        prefetch_related_objects(characters, 'group_name')
+        for character in characters:
+            text = character.character.character.name
             if character.role:
-                characters[-1] += ' (%s)' % character.role.name
-        if characters:
+                text += ' (%s)' % character.role.name
+            member_of = [name.id for name in character.group_name.all()
+                         if name.id in names]
+            for name_id in member_of:
+                members[name_id].append(text)
+            if not member_of:
+                alone.append(text)
+        texts = ['%s [%s]' % (name, '; '.join(members[name_id]))
+                 if members[name_id] else name
+                 for name_id, name in names.items()] + alone
+        if texts:
             if self.characters:
-                characters.append(self.characters)
-            self.characters = '; '.join(characters)
+                texts.append(self.characters)
+            self.characters = '; '.join(texts)
             self.save()
 
     @classmethod
@@ -6424,6 +6440,7 @@ class StoryRevision(Revision):
                                       exclude=exclude)
         if copy_characters:
             untranslated = []
+            untranslated_groups = []
             if issue_revision.series.language == story.issue.series.language:
                 same_language = True
             else:
@@ -6439,7 +6456,6 @@ class StoryRevision(Revision):
                       character, revision)
                     if translated is None:
                         untranslated.append(character)
-            revision.add_characters_as_text(untranslated)
 
             for group in story.active_groups:
                 if same_language:
@@ -6462,6 +6478,10 @@ class StoryRevision(Revision):
                         StoryGroupRevision.clone(
                           group, revision.changeset, fork=True,
                           story_revision=revision)
+                    else:
+                        untranslated_groups.append(group)
+            revision.add_appearances_as_text(untranslated,
+                                             untranslated_groups)
         return revision
 
     @classmethod

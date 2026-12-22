@@ -4166,8 +4166,8 @@ def compare_stories_copy(request, story_revision_id, story_id=None,
             - Characters and groups (with language-aware handling)
         - When copying characters/groups between different languages, attempts
           to find appropriate translations
-        - A character without one goes into the characters text, unless
-          the characters of the target are kept
+        - A character or group without one goes into the characters text,
+          unless the characters of the target are kept
         - Removes existing credits/characters/groups that weren't in the
           source when copying
     """
@@ -4286,6 +4286,7 @@ def compare_stories_copy(request, story_revision_id, story_id=None,
             existing_characters = existing_characters.none()
 
         untranslated = []
+        untranslated_groups = []
         for character in characters:
             if kept and (character.character.character_id,
                          character.universe_id) in kept:
@@ -4320,7 +4321,6 @@ def compare_stories_copy(request, story_revision_id, story_id=None,
                 # as in the copy of a sequence, unless keeping
                 elif not keep_characters:
                     untranslated.append(character)
-        revision.add_characters_as_text(untranslated)
 
         for existing_character in existing_characters:
             if existing_character.story_character:
@@ -4372,6 +4372,9 @@ def compare_stories_copy(request, story_revision_id, story_id=None,
                       story_revision=revision)
                     existing_groups = existing_groups.exclude(
                       id=new_group.id)
+                elif not keep_characters:
+                    untranslated_groups.append(group)
+        revision.add_appearances_as_text(untranslated, untranslated_groups)
 
         for existing_group in existing_groups:
             if existing_group.story_group:
