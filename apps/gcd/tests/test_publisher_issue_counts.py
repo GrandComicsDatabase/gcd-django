@@ -7,6 +7,7 @@ that is in use, so they do not decide alone whether it can be deleted.
 """
 
 import re
+from html import unescape
 
 import pytest
 from django.conf import settings
@@ -327,6 +328,71 @@ def test_a_record_with_only_deleted_issues_can_be_deleted(records, kind):
     record.refresh_from_db()
 
     assert record.deletable()
+
+
+def _publisher_with_counts_0(records, kept=None):
+    """
+    Return the publisher of `records` with its three stored counts 0, its
+    brand group deleted and only the series named `kept` not deleted, as
+    the publishers whose series approvals did not add to the counts.
+    """
+    BrandGroup.objects.update(deleted=True)
+    kept_pk = getattr(records, kept).pk if kept else None
+    Series.objects.exclude(pk=kept_pk).update(deleted=True)
+    Publisher.objects.update(series_count=0, issue_count=0, brand_count=0)
+    records.publisher.refresh_from_db()
+    return records.publisher
+
+
+@pytest.mark.parametrize('kept', ('series', 'other_series'))
+def test_a_publisher_with_series_and_the_counts_0_cannot_be_deleted(
+        records, kept):
+    """
+    The stored counts can be 0 for a publisher with a series of comics or
+    of a non-comics publication; the series keeps it from deletion.
+    """
+    publisher = _publisher_with_counts_0(records, kept)
+
+    assert list(publisher.active_series()) == [getattr(records, kept)]
+    assert not publisher.deletable()
+
+
+def test_the_delete_page_refuses_a_publisher_with_series_and_the_counts_0(
+        client, records, indexer):
+    """
+    The delete page of a publisher with a series and the counts 0 refuses
+    it, and a sent deletion makes no change.
+    """
+    publisher = _publisher_with_counts_0(records, 'series')
+    url = reverse('delete_revision', kwargs={'model_name': 'publisher',
+                                             'id': publisher.id})
+    client.force_login(indexer)
+
+    shown = unescape(_text(_page(client, url)))
+
+    assert '"%s" cannot be deleted.' % publisher in shown
+
+    sent = _text(client.post(url, {'comments': 'Not in use'},
+                             follow=True).content.decode())
+
+    assert 'This object fails the requirements for deletion.' in sent
+    assert not PublisherRevision.objects.filter(deleted=True).exists()
+
+
+def test_the_page_of_a_publisher_with_series_and_the_counts_0_has_delete_off(
+        client, records, indexer):
+    """
+    An editor sees the Delete button of a publisher with a series and the
+    counts 0 greyed out, with no link to the delete page.
+    """
+    publisher = _publisher_with_counts_0(records, 'series')
+    client.force_login(indexer)
+
+    page = _page(client, publisher.get_absolute_url())
+
+    assert reverse('delete_revision', kwargs={
+        'model_name': 'publisher', 'id': publisher.id}) not in page
+    assert re.search(r'btn-blue-disabled">Delete\b', page)
 
 
 def test_a_printer_counts_each_of_its_issues_once(records):
