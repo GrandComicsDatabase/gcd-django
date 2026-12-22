@@ -326,6 +326,40 @@ def test_compare_reads_the_links_of_both_issues_once(
     assert _link_reads(queries) == few == 1
 
 
+@pytest.mark.parametrize('change_type', ['issue_bulk', 'issue_add'])
+def test_compare_of_several_issues_reads_no_links(
+        client, any_indexer, any_added_issue, any_added_variant, linked,
+        change_type):
+    """Compare Changes of a bulk change or of new issues reads no links.
+
+    The page of a bulk change, and that of several new issues, leaves out
+    the notes of the issues and shows no sequences: the links in the notes
+    of their changes are not read, as no text of the page holds them.
+    """
+    client.force_login(any_indexer)
+    changeset = Changeset.objects.create(
+        indexer=any_indexer, state=states.OPEN,
+        change_type=CTYPES[change_type])
+    pairs = []
+    for issue in (any_added_issue, any_added_variant):
+        if change_type == 'issue_bulk':
+            revision = IssueRevision.clone(data_object=issue,
+                                           changeset=changeset)
+        else:
+            revision = IssueRevision.objects.create(
+                changeset=changeset, series=issue.series,
+                number='9%d' % issue.id)
+        pair, revision.notes = linked()
+        revision.save()
+        pairs.append(pair)
+
+    html, queries = _compare(client, changeset)
+    for pair in pairs:
+        for printer in pair:
+            assert printer.get_absolute_url() not in html
+    assert _link_reads(queries) == 0
+
+
 def _copy_page(client, revision, stories, covers=()):
     """Return the page that confirms the copy of the sequences.
 
