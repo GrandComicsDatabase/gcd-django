@@ -301,6 +301,36 @@ def test_keeping_on_a_reprint_leaves_the_text_alone(
 
 
 @pytest.mark.django_db
+def test_keeping_on_a_reprint_with_no_text_puts_the_untranslated_in_it(
+      indexer_client, source, reprint, any_language, french):
+    """
+    With no text to keep, the text gets what has no translation, as without
+    keeping; a translation that the target already has stays out of it.
+    """
+    reprint_characters(source, reprint, any_language, french)
+    alone = group('Alone', any_language)
+    group_appears(alone, source, 'theirs')
+    source.story_character_revisions.get(
+      character__name='Untranslated').group_name.add(alone)
+    team = group('Team', any_language)
+    equipe = group('Equipe', french)
+    group_translated(team, equipe)
+    group_appears(team, source, 'theirs')
+    group_appears(equipe, reprint, 'mine')
+    source.characters = 'Theirs'
+    source.save()
+    reprint.characters = ''
+    reprint.save()
+
+    copied = copy(indexer_client, source, reprint, KEEP)
+
+    assert copied.characters == 'Alone [Untranslated]; Theirs'
+    assert characters(copied) == [('Araignee', 'mine'), ('Hulk FR', 'theirs'),
+                                  ('Only FR', 'mine')]
+    assert groups(copied) == [('Equipe', 'mine')]
+
+
+@pytest.mark.django_db
 def test_keeping_on_a_reprint_adds_only_missing_translations(
       indexer_client, source, reprint, any_language, french):
     """A translation already there is not added twice."""
