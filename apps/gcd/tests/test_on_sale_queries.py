@@ -718,7 +718,10 @@ def test_calendar_counts_only_its_page(client, catalog, name, issues,
     response, statements = _calendar(client, catalog, name, year, month)
 
     when = date(year, month, 1).strftime('%B %Y') if issues > 50 else ''
-    assert _shown(response, name, when) == sorted(numbers)[:50]
+    # The page holds the first 50 by issue order; _shown sorts them as
+    # text.
+    assert _shown(response, name, when) == \
+        sorted(sorted(numbers, key=int)[:50])
     assert _checks(statements)[:len(checks)] == checks
 
 

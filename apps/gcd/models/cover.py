@@ -324,19 +324,13 @@ class CoverIssueStoryTable(IssueTable):
         official names of the creators and, for a ghost, house, joint or
         studio name, its relation to the creator it stands for.
         """
-        from .creator import CreatorNameDetail
-        from .image import Image
+        from .creator import CreatorNameDetail, CreatorSignature
         from .story import StoryCredit
-        # type 7 is the scan of a signature
-        signature_images = Prefetch(
-          'signature__image_resources',
-          queryset=Image.objects.filter(deleted=False, type_id=7),
-          to_attr='signature_images')
         return Prefetch('credits', queryset=StoryCredit.objects
                         .select_related('creator__creator', 'creator__type',
                                         'signature')
                         .prefetch_related(
-                          signature_images,
+                          CreatorSignature.scan_prefetch(),
                           *CreatorNameDetail.credit_name_prefetches()))
 
     def _longest_story(self, record, rows):

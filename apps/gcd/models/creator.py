@@ -398,7 +398,7 @@ class CreatorNameDetail(GcdData):
               to_attr='active_name_list'))
 
     @classmethod
-    def credit_name_prefetches(cls):
+    def credit_name_prefetches(cls, path=''):
         """
         Return the prefetches, for a queryset of story or issue credits,
         of what display_credit reads for a credit under a name that is
@@ -407,14 +407,17 @@ class CreatorNameDetail(GcdData):
         ghost, house, joint or studio name as active_relations.
         CoverIssueStoryTable._credits uses them for the credits of the
         sequences (issue page, on-sale lists), the issue view for the
-        credits of the issue.
+        credits of the issue, Compare Changes and the Preview for the
+        credits of a change. For a queryset of rows that have credits,
+        path is the lookup from a row to its credits, with the two
+        underscores that end it.
         """
         official_names = Prefetch(
-          'creator__creator__creator_names',
+          path + 'creator__creator__creator_names',
           queryset=cls.objects.filter(is_official_name=True).order_by(),
           to_attr='official_names')
         relations = Prefetch(
-          'creator__creator_relation',
+          path + 'creator__creator_relation',
           queryset=cls.relations_for_credit(),
           to_attr='active_relations')
         return [official_names, relations]
@@ -824,6 +827,24 @@ class CreatorSignature(GcdData):
             return None
 
     signature = property(_signature)
+
+    @staticmethod
+    def scan_prefetch(path=''):
+        """
+        Return the prefetch, for a queryset of story credits, of the scan
+        of the signature of each credit as signature_images, which the
+        signature property reads when display_credit shows a signed
+        credit. CoverIssueStoryTable._credits uses it for the credits of
+        the sequences, Compare Changes and the Preview for those of a
+        change. For a queryset of rows that have credits, path is the
+        lookup from a row to its credits, with the two underscores that
+        end it.
+        """
+        # type 7 is the scan of a signature
+        return Prefetch(
+          path + 'signature__image_resources',
+          queryset=Image.objects.filter(deleted=False, type_id=7),
+          to_attr='signature_images')
 
     def has_dependents(self):
         if self.credits.filter(deleted=False).exists():

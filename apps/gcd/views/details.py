@@ -11,7 +11,7 @@ from random import randint, choice
 
 from django.db.models import F, Q, Min, Count, Sum, Case, When, Value, \
                              Exists, OuterRef, Subquery, Prefetch, \
-                             ExpressionWrapper, BooleanField, \
+                             ExpressionWrapper, BooleanField, Max, \
                              prefetch_related_objects
 from django.db.models.functions import Coalesce
 from django.conf import settings
@@ -1551,6 +1551,16 @@ def _filter_issues_year_month(objects, year, month,
     return objects
 
 
+def _over_50(objects):
+    """
+    Tell whether objects has more than 50 rows by looking for the 51st
+    alone. publisher_monthly_covers chooses with it between all the
+    issues or covers of a publisher, those of a year and those of a
+    month, where a count would read every one of them.
+    """
+    return objects[50:51].exists()
+
+
 def publisher_monthly_covers(request,
                              publisher_id,
                              year=None,
@@ -1625,11 +1635,10 @@ def publisher_monthly_covers(request,
         heading = ''
         issues = Issue.objects.filter(series__publisher=publisher,
                                       variant_of=None, deleted=False)\
-                              .select_related('series')\
-                              .prefetch_related('cover_set')
+                              .select_related('series')
         continue_processing = False
         # overall more than 50
-        if issues.count() > 50:
+        if _over_50(issues):
             if use_on_sale:
                 heading += 'on-sale in '
             else:
@@ -1638,7 +1647,7 @@ def publisher_monthly_covers(request,
                                                use_on_sale, yearly=True)
             continue_processing = True
         # in this year more than 50
-        if issues.count() > 50:
+        if continue_processing and _over_50(issues):
             issues = _filter_issues_year_month(issues, year, month,
                                                use_on_sale)
         # otherwise we have less 50 for this year, modify links, etc.
@@ -1663,18 +1672,19 @@ def publisher_monthly_covers(request,
             heading += '%d ' % year
             continue_processing = False
         # there are none in the current month, redirect
-        if not issues.exists() and year == date.today().year and \
-           month == date.today().month:
+        if year == date.today().year and month == date.today().month and \
+           not issues.exists():
             issues = Issue.objects.filter(series__publisher=publisher,
                                           variant_of=None, deleted=False)
             if use_on_sale:
                 issues = issues.exclude(on_sale_date__contains='?')
-            if issues.exists():
-                if use_on_sale:
-                    latest_issues_date = issues.latest('on_sale_date')\
-                                               .on_sale_date
-                else:
-                    latest_issues_date = issues.latest('key_date').key_date
+                latest_field = 'on_sale_date'
+            else:
+                latest_field = 'key_date'
+            # the dates are never null: no latest one means no issue
+            latest_issues_date = issues.aggregate(
+              latest=Max(latest_field))['latest']
+            if latest_issues_date is not None:
                 year = latest_issues_date[:4]
                 month = latest_issues_date[5:7]
                 if not month or month == '00':
@@ -1745,7 +1755,7 @@ def publisher_monthly_covers(request,
         covers = Cover.objects.filter(issue__series__publisher=publisher,
                                       deleted=False).select_related('issue')
         continue_processing = False
-        if covers.count() > 50:
+        if _over_50(covers):
             if use_on_sale:
                 heading += 'on-sale in '
             else:
@@ -1754,7 +1764,7 @@ def publisher_monthly_covers(request,
                                                use_on_sale, cover=True,
                                                yearly=True)
             continue_processing = True
-        if covers.count() > 50:
+        if continue_processing and _over_50(covers):
             covers = _filter_issues_year_month(covers, year, month,
                                                use_on_sale, cover=True)
         elif continue_processing:
@@ -1777,19 +1787,19 @@ def publisher_monthly_covers(request,
                                  'month': 1})
             heading += '%d ' % year
             continue_processing = False
-        if not covers.exists() and year == date.today().year and \
-           month == date.today().month:
+        if year == date.today().year and month == date.today().month and \
+           not covers.exists():
             covers = Cover.objects.filter(
               issue__series__publisher=publisher, deleted=False)
             if use_on_sale:
                 covers = covers.exclude(issue__on_sale_date__contains='?')
-            if covers.exists():
-                if use_on_sale:
-                    latest_issues_date = covers.latest('issue__on_sale_date')\
-                                               .issue.on_sale_date
-                else:
-                    latest_issues_date = covers.latest('issue__key_date')\
-                                               .issue.key_date
+                latest_field = 'issue__on_sale_date'
+            else:
+                latest_field = 'issue__key_date'
+            # the dates are never null: no latest one means no cover
+            latest_issues_date = covers.aggregate(
+              latest=Max(latest_field))['latest']
+            if latest_issues_date is not None:
                 year = latest_issues_date[:4]
                 month = latest_issues_date[5:7]
                 if not month or month == '00':

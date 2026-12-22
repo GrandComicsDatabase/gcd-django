@@ -4400,8 +4400,13 @@ class IssueRevision(Revision):
             if self.changeset.change_type == CTYPES['issue_bulk']:
                 if not self.changeset.issuecreditrevisions.exists():
                     return
-            credits = self.issue_credit_revisions.filter(
-                           credit_type__id=6)
+            # one read for the check and the loop below, with the rows
+            # that comparing each credit with its previous revision reads
+            credits = list(self.issue_credit_revisions.filter(
+                           credit_type__id=6).select_related(
+                             'previous_revision__creator',
+                             'previous_revision__credit_type',
+                             'creator', 'credit_type'))
             if not compare_revision:
                 compare_revision = self.previous()
             if not credits and compare_revision and \
@@ -5149,22 +5154,48 @@ class IssueRevision(Revision):
         return self.changeset.storyrevisions.filter(issue=self.source)\
                              .select_related('changeset', 'issue', 'type')
 
-    def ordered_story_revisions(self):
+    def _credited_story_revisions(self):
         """
-        The sequence revisions in order, with their credits; a slice of it
-        reads the credits of the slice only, and a count or a sum none.
+        The sequence revisions in order, with their credits: the part that
+        ordered_story_revisions and listed_story_revisions share.
         """
         # a deleted sequence can keep the number of another one, the id
         # makes the order unique
         return self._story_revisions().order_by('sequence_number', 'id')\
                    .prefetch_related(*StoryRevision.credit_prefetches())
 
+    def ordered_story_revisions(self):
+        """
+        The sequence revisions in order, with their credits and with what
+        Compare Changes and the Preview read to show the name of each
+        credit; a slice of it reads the credits of the slice only, and a
+        count or a sum none.
+        """
+        return self._credited_story_revisions().prefetch_related(
+          *StoryRevision.credit_name_prefetches())
+
     def listed_story_revisions(self):
         """
         The sequence revisions in order, with their credits and the feature
-        names that the edit page shows in its list of them.
+        names that the edit page shows in its list of them; it shows no
+        creator name there, so it loads none.
         """
-        return self.ordered_story_revisions().prefetch_related('feature_name')
+        return self._credited_story_revisions().prefetch_related(
+          'feature_name')
+
+    def active_credit_revisions(self):
+        """
+        The credits of the issue in this change that are not deleted, in
+        the order of the model, with what display_credit reads to show
+        the name of each. Compare Changes (the field_value filter) and
+        the Preview (PreviewIssue.credits and active_credits) show the
+        Editing credits from it.
+        """
+        return self.issue_credit_revisions.filter(deleted=False)\
+                   .select_related('creator__creator', 'creator__type',
+                                   'credit_type')\
+                   .prefetch_related(
+                     *CreatorNameDetail.credit_name_prefetches())
 
     def code_number_revisions(self):
         return self.changeset.publishercodenumberrevisions.filter(
@@ -5449,11 +5480,11 @@ class PreviewIssue(Issue):
 
     @property
     def credits(self):
-        return self.revision.issue_credit_revisions.exclude(deleted=True)
+        return self.revision.active_credit_revisions()
 
     @property
     def active_credits(self):
-        return self.revision.issue_credit_revisions.exclude(deleted=True)
+        return self.revision.active_credit_revisions()
 
     def active_printers(self):
         return self.revision.indicia_printer.all()
@@ -6290,6 +6321,25 @@ class StoryRevision(Revision):
         return (models.Prefetch('story_credit_revisions', queryset=compared),
                 models.Prefetch('previous_revision__story_credit_revisions',
                                 queryset=shown))
+
+    @staticmethod
+    def credit_name_prefetches():
+        """
+        The prefetches of what display_credit reads to show the name of a
+        credit (the official name of the creator, the relation of a ghost,
+        house, joint or studio name, the scan of the signature), for the
+        credits of sequence revisions and of their previous revisions.
+        They follow credit_prefetches(), which loads those credits, in
+        the same queryset: IssueRevision.ordered_story_revisions adds
+        them for Compare Changes and the Preview, compare_stories_copy
+        for the two sequences of Compare & Copy.
+        """
+        prefetches = []
+        for path in ('story_credit_revisions__',
+                     'previous_revision__story_credit_revisions__'):
+            prefetches.extend(CreatorNameDetail.credit_name_prefetches(path))
+            prefetches.append(CreatorSignature.scan_prefetch(path))
+        return prefetches
 
     @staticmethod
     def many_to_many_prefetches(previous=True):
