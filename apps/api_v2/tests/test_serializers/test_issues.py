@@ -3,11 +3,17 @@
 
 """Tests for the issue serializers."""
 
+import base64
+import hmac
+import time
+import urllib.parse
 from decimal import Decimal
+from hashlib import sha256
 
 from apps.api_v2.serializers.issues import (
     IssueDetailSerializer,
     IssueListSerializer,
+    _hmac_sign_url,
 )
 from apps.gcd.models import (
     Brand,
@@ -184,3 +190,41 @@ def test_issue_list_serializer_descriptor_includes_publisher_code_number(
     data = IssueListSerializer(issue).data
 
     assert data['descriptor'] == issue.full_descriptor
+
+
+SIGNED_URL = 'https://images.example.org/img/w400/1.jpg'
+SIGN_SECRET = 'test-secret'
+
+
+def _signed(timestamp):
+    """Return the test address signed with ``timestamp``."""
+    message = f'/img/w400/1.jpg{timestamp}'.encode()
+    digest = hmac.new(SIGN_SECRET.encode('utf8'), message, sha256)
+    token = urllib.parse.quote_plus(base64.b64encode(digest.digest()))
+    return f'{SIGNED_URL}?verify={timestamp}-{token}'
+
+
+def _sign_at(monkeypatch, now):
+    """Sign the test address as if the clock read ``now``."""
+    monkeypatch.setattr(time, 'time', lambda: now)
+    return _hmac_sign_url(SIGNED_URL, SIGN_SECRET)
+
+
+def test_signed_cover_url_carries_the_current_second_by_default(
+    monkeypatch,
+):
+    """By default every signature carries the second it was made in."""
+    assert _sign_at(monkeypatch, 1764410405.4) == _signed(1764410405)
+    assert _sign_at(monkeypatch, 1764410406.0) == _signed(1764410406)
+
+
+def test_signed_cover_url_stays_the_same_within_a_window(
+    monkeypatch,
+    settings,
+):
+    """With a window the signature carries the window's start."""
+    settings.URL_SIGN_WINDOW = 3600
+
+    assert _sign_at(monkeypatch, 1764410405.4) == _signed(1764410400)
+    assert _sign_at(monkeypatch, 1764413999.9) == _signed(1764410400)
+    assert _sign_at(monkeypatch, 1764414000.0) == _signed(1764414000)
