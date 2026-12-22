@@ -28,11 +28,15 @@ def _printer_with_rows(name, rows):
     """
     Add a printer whose indicia printer prints `rows` unnamed variants,
     each of its own publisher, country and series, each with an active
-    and a deleted publisher code number. Return the printer and the
-    texts that the rows of its list show.
+    and a deleted publisher code number and an active code number of
+    another type. Return the printer and the texts that the rows of its
+    list show.
     """
     code_type = CodeNumberType.objects.get_or_create(
         id=1, defaults={'name': 'Test Code'})[0]
+    # Issue._publisher_code_suffix() shows the type-1 code only
+    other_type = CodeNumberType.objects.get_or_create(
+        name='Other Test Code')[0]
     printer = Printer.objects.create(
         name=name, year_began=1950,
         country=Country.objects.create(code='zz-%s' % name[8],
@@ -71,6 +75,8 @@ def _printer_with_rows(name, rows):
         PublisherCodeNumber.objects.create(
             issue=issue, number_type=code_type, number='Old %s' % label,
             deleted=True)
+        PublisherCodeNumber.objects.create(
+            issue=issue, number_type=other_type, number='X-%s' % label)
         shown += [series.name, '[unnamed variant] (C-%s)' % label,
                   publisher.name, country.name]
     return printer, shown
@@ -96,7 +102,7 @@ def test_queries_do_not_grow_with_the_rows(client, printers, sort):
     """
     The list with several rows runs as many queries as the list with
     one row, and shows each row with its publisher, country, series and
-    issue number.
+    issue number, with the type-1 code number only.
     """
     (few, _), (many, shown) = printers
     # the first page also fills the caches of the site
@@ -109,3 +115,4 @@ def test_queries_do_not_grow_with_the_rows(client, printers, sort):
     for text in shown:
         assert text in page
     assert 'Old ' + MANY not in page
+    assert 'X-' + MANY not in page

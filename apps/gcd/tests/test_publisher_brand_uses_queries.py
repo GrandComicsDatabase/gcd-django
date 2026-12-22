@@ -15,8 +15,9 @@ import pytest
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
 
-from apps.gcd.models import Brand, BrandGroup, BrandUse, Publisher
-from apps.stddata.models import Country
+from apps.gcd.models import (Brand, BrandGroup, BrandUse, Issue,
+                             Publisher, Series)
+from apps.stddata.models import Country, Language
 
 NAME = 'Brand Use Query Test'
 
@@ -129,3 +130,85 @@ def test_rows_with_the_same_values_come_in_the_order_of_their_ids(
                             response.content.decode())
 
     assert shown == in_id_order
+
+
+# the sorts of the list: no sort (by name), the link of the publisher
+# page (chrono) and the column titles
+SORTS = [None, 'chrono', 'name', '-name', 'year_began', '-year_began',
+         'issue_count', '-issue_count']
+
+
+def _rows(client, publisher, sort):
+    """Return the response of the list in the sort and its rows."""
+    address = publisher.get_absolute_url() + 'brand_uses/'
+    if sort:
+        address += '?sort=' + sort
+    response = client.get(address)
+    assert response.status_code == 200
+    return response, response.context['table'].paginated_rows
+
+
+@pytest.mark.parametrize('sort, expected', [
+    (None, 'AMZ'), ('name', 'AMZ'), ('-name', 'ZMA'),
+    ('chrono', 'MZA'), ('year_began', 'MZA'), ('-year_began', 'AZM'),
+    ('issue_count', 'MAZ'), ('-issue_count', 'ZAM')])
+def test_each_sort_puts_the_rows_in_its_order(client, publisher, sort,
+                                              expected):
+    """
+    Three uses differ in the name of their emblem, the year they began
+    and the number of their issues at the publisher. Each sort puts them
+    in the order of its column, up or down.
+    """
+    series = Series.objects.create(
+        name=NAME + ' Series', sort_name=NAME + ' Series', year_began=1970,
+        country=_country(), publisher=publisher,
+        language=Language.objects.get_or_create(
+            code='zz', defaults={'name': 'Usish'})[0],
+        is_comics_publication=True, has_gallery=False, issue_count=3)
+    uses = {}
+    # letter of the emblem name, year began, issues inside the years
+    for letter, year, issues in (('M', 1970, 0), ('A', 1990, 1),
+                                 ('Z', 1980, 2)):
+        emblem = Brand.objects.create(name='%s Ordered Emblem' % letter,
+                                      year_began=year)
+        uses[letter] = BrandUse.objects.create(
+            publisher=publisher, emblem=emblem, year_began=year)
+        for number in range(issues):
+            issue = Issue.objects.create(
+                number='%s%d' % (letter, number), series=series,
+                sort_code=Issue.objects.count(),
+                key_date='%d-01-00' % (year + 1))
+            issue.brand_emblem.add(emblem)
+
+    response, rows = _rows(client, publisher, sort)
+
+    by_id = {use.pk: letter for letter, use in uses.items()}
+    assert ''.join(by_id[row.record.pk] for row in rows) == expected
+    page = response.content.decode()
+    for letter, number in (('M', 0), ('A', 1), ('Z', 2)):
+        assert 'href="%s">%d</a>' % (uses[letter].get_absolute_url(),
+                                     number) in page
+
+
+@pytest.mark.parametrize('sort', SORTS)
+def test_the_values_of_the_order_tell_every_two_rows_apart(
+        client, publisher, sort):
+    """
+    The values by which the list orders its rows differ for every two
+    rows, also for 130 uses of one emblem that began in one year
+    (maintainer rule D4: orders are unique), so the database cannot put
+    rows with the same values in one order at a request and in another
+    at the next.
+    """
+    emblem = Brand.objects.create(name=NAME + ' Emblem', year_began=1965)
+    BrandUse.objects.bulk_create(
+        [BrandUse(publisher=publisher, emblem=emblem, year_began=1970)
+         for number in range(130)])
+
+    response, _ = _rows(client, publisher, sort)
+
+    ordered = response.context['table'].data.data
+    fields = [field.lstrip('-') for field in ordered.query.order_by]
+    values = list(ordered.values_list(*fields))
+    assert len(values) == 130
+    assert len(set(values)) == len(values), fields
