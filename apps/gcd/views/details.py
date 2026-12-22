@@ -2294,6 +2294,27 @@ def _load_series_index_reservations(issues):
             issue._series_detail_active_revision_state = state
 
 
+def _load_series_collection_items(series, issues, user):
+    """
+    Read the collection items of a user for the issues of a series.
+
+    Collection Status, on the series page of my.comics.org, colors each
+    issue by the items in the collections of the logged-in user. One
+    query reads the items of the series, oldest first, and each issue
+    gets its own in `_series_detail_collection_items`: there the
+    collection_status filter reads them with no query for the issue.
+    """
+    items = {}
+    # An item in two collections of the user comes twice: the color of
+    # its issue is the same, so the query has no DISTINCT.
+    for item in CollectionItem.objects.filter(
+            issue__series=series, collections__collector__user=user,
+    ).order_by('id').only('issue_id', 'own'):
+        items.setdefault(item.issue_id, []).append(item)
+    for issue in issues:
+        issue._series_detail_collection_items = items.get(issue.id, [])
+
+
 # The fields of an issue that the grids of the series page read: label,
 # link, color and order of each cell, and the date of the issue of the
 # random gallery cover.
@@ -2375,6 +2396,7 @@ def show_series(request, series, preview=False):
                                  filter=Q(image_resources__deleted=False)))\
                        .order_by('sort_code')
         index_status_issues = series.active_base_issues()
+        collection_status_issues = series.active_issues()
         active_issue_count = series.active_issues().count()
     else:
         issues, scans, image_tag, issue = _series_grid_issues(series)
@@ -2433,6 +2455,11 @@ def show_series(request, series, preview=False):
             Prefetch('code_number', queryset=publisher_codes,
                      to_attr='_series_detail_publisher_codes'),
         )
+        # Collection Status shows every active issue: the same objects,
+        # with the label parts read above.
+        collection_status_issues = issues
+        if settings.MYCOMICS and request.user.is_authenticated:
+            _load_series_collection_items(series, issues, request.user)
 
     return render(
       request, 'gcd/details/tw_series.html',
@@ -2440,6 +2467,7 @@ def show_series(request, series, preview=False):
         'series': series,
         'scans': scans,
         'index_status_issues': index_status_issues,
+        'collection_status_issues': collection_status_issues,
         'image_resources': images,
         'image_tag': image_tag,
         'image_issue': issue,

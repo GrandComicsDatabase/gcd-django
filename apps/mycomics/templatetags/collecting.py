@@ -110,13 +110,22 @@ def is_default_collection(collection):
 
 @register.filter
 def collection_status(issue, user):
-    items = item_collections(issue, user)
-    if items.count() == 0:
+    """
+    Return the color class of an issue in Collection Status.
+
+    The series page of my.comics.org colors each issue by its items in
+    the collections of the user: owned, wanted, both, in a collection
+    with neither answer, or in none. show_series() reads the items of
+    all its issues with one query and gives each issue its own; an issue
+    from another read gets them here.
+    """
+    items = getattr(issue, '_series_detail_collection_items', None)
+    if items is None:
+        items = list(item_collections(issue, user))
+    if not items:
         return ""
-    if items.count() >= 2:
-        if len(set(items.values_list('own',
-                                     flat=True).exclude(own=None))) == 2:
-            return "bg-yellow-400"
+    if len({item.own for item in items if item.own is not None}) == 2:
+        return "bg-yellow-400"
     if items[0].own:
         return "bg-green-600"
     if items[0].own is False:
