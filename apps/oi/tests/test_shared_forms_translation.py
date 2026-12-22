@@ -10,6 +10,7 @@ forms, which differ in French, Serbian and Japanese.
 """
 import html
 import io
+import re
 from datetime import date
 from types import SimpleNamespace
 
@@ -26,7 +27,8 @@ from django.utils import translation
 from django.utils.html import escape, escapejs
 from PIL import Image as pyImage
 
-from apps.gcd.models import Award, ExternalSite, Image, ImageType, Issue
+from apps.gcd.models import (Award, ExternalSite, Image, ImageType, Issue,
+                             Series)
 from apps.indexer.models import Indexer
 from apps.gcd.templatetags.display import absolute_url, show_story_short
 from apps.mycomics.models import Collector, ConditionGradeScale
@@ -161,6 +163,48 @@ PLURALS = (MATCH, UNRESERVED, RESERVED)
 # of the last page asked).
 GENERIC_ERROR = ('Please correct the field errors.  Scroll down to see '
                  'the specific error message(s) next to each field.')
+
+
+# The labels of the fields of the issue forms that Django made from the
+# field names, by field name; the credit sense of "Editing" has its own
+# context in the message files.
+ISSUE_FIELD_LABELS = {
+    'reservation_requested': 'Reservation requested',
+    'number': 'Number',
+    'variant_name': 'Variant name',
+    'variant_cover_status': 'Variant cover status',
+    'title': 'Title',
+    'no_title': 'No title',
+    'volume': 'Volume',
+    'no_volume': 'No volume',
+    'volume_not_printed': 'Volume not printed',
+    'display_volume_with_number': 'Display volume with number',
+    'publication_date': 'Publication date',
+    'year_on_sale': 'Year on sale',
+    'month_on_sale': 'Month on sale',
+    'day_on_sale': 'Day on sale',
+    'on_sale_date_uncertain': 'On sale date uncertain',
+    'indicia_frequency': 'Indicia frequency',
+    'no_indicia_frequency': 'No indicia frequency',
+    'price': 'Price',
+    'page_count': 'Page count',
+    'page_count_uncertain': 'Page count uncertain',
+    'editing': 'Editing',
+    'no_editing': 'No editing',
+    'indicia_printer_not_printed': 'Indicia printer not printed',
+    'indicia_printer_sourced_by': 'Indicia printer sourced by',
+    'barcode': 'Barcode',
+    'no_barcode': 'No barcode',
+}
+VARIANT_KEYS = ('variant_name', 'variant_cover_status')
+# Those that the bulk change of issues shows: the others belong to one
+# issue.
+BULK_KEYS = ('no_title', 'volume', 'no_volume', 'volume_not_printed',
+             'display_volume_with_number', 'publication_date',
+             'indicia_frequency', 'no_indicia_frequency', 'price',
+             'page_count', 'page_count_uncertain', 'editing', 'no_editing',
+             'indicia_printer_not_printed', 'indicia_printer_sourced_by',
+             'no_barcode')
 TEXTS = (
     TITLE, TITLE_CASE, TITLE_CASE_TIP, TITLE_WARNING, CREDIT_DESCRIPTION,
     LOWER_CASE, NAME, NOTES, COMMENTS, KEYWORDS, DESCRIPTION, COMMENTS_HELP,
@@ -237,7 +281,10 @@ def languages(settings, tmp_path):
     translation of each text of the module support, of the pages and of
     the messages, and each plural form of the texts with a number.
     """
-    texts = set(TEXTS) | set(_module_texts(SUPPORT_KEYS).values())
+    texts = set(TEXTS) | {
+      text for key, text in _module_texts(SUPPORT_KEYS).items()
+      if key != ('ISSUE_LABELS', 'editing')} | {
+      text for key, text in ISSUE_FIELD_LABELS.items() if key != 'editing'}
     for language in LANGUAGES:
         catalog = polib.POFile()
         catalog.metadata = {'Content-Type': 'text/plain; charset=UTF-8',
@@ -245,6 +292,9 @@ def languages(settings, tmp_path):
         for text in sorted(texts):
             catalog.append(polib.POEntry(msgid=text,
                                          msgstr=_in(language, text)))
+        catalog.append(polib.POEntry(
+          msgctxt='credit', msgid=ISSUE_FIELD_LABELS['editing'],
+          msgstr=_in(language, ISSUE_FIELD_LABELS['editing'])))
         forms_count = int(PLURAL_FORMS[language].split(';')[0][-1])
         for singular, plural in PLURALS:
             catalog.append(polib.POEntry(
@@ -744,6 +794,52 @@ def test_add_issue_page(indexer_client, languages, any_added_series,
     assert title.strip() == show(ADDING_ISSUE_TITLE)
     assert _not_on_page(page, [show(text) for text in (
       SUBMIT_ISSUE, COPY_ISSUE, CANCEL)]) == []
+
+
+def _labels(page, keys):
+    """
+    Return the label of each field of a page, by field name, without the
+    link to its wiki page and the colon.
+    """
+    labels = {}
+    for key in keys:
+        match = re.search(r'<label for="id_%s"[^>]*>(.*?)(?:<a |:|</label>)'
+                          % key, page, re.S)
+        labels[key] = match.group(1).strip() if match else None
+    return labels
+
+
+def _labels_in(language, keys):
+    """Return the labels of the fields in a language, by field name."""
+    if not language:
+        return {key: ISSUE_FIELD_LABELS[key] for key in keys}
+    return {key: _in(language, ISSUE_FIELD_LABELS[key]) for key in keys}
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('language', (None,) + LANGUAGES)
+def test_issue_field_labels(indexer_client, languages, any_added_issue,
+                            language):
+    """
+    The pages that add an issue, add a variant and change issues in bulk
+    show the labels of the issue fields in the language, and in English
+    the same labels as before.
+    """
+    issue = any_added_issue
+    # the fields of the printer show only for a series that has them
+    Series.objects.filter(id=issue.series.id).update(
+      has_indicia_printer=True)
+    adding = [key for key in ISSUE_FIELD_LABELS if key not in VARIANT_KEYS]
+    page = _content(_get(indexer_client, reverse(
+      'add_issue', kwargs={'series_id': issue.series.id}), language))
+    assert _labels(page, adding) == _labels_in(language, adding)
+
+    page = _content(_get(indexer_client, reverse(
+      'add_variant_issue', kwargs={'issue_id': issue.id}), language))
+    assert _labels(page, VARIANT_KEYS) == _labels_in(language, VARIANT_KEYS)
+
+    page = _bulk_page(indexer_client, issue.series, language)
+    assert _labels(page, BULK_KEYS) == _labels_in(language, BULK_KEYS)
 
 
 @pytest.mark.django_db
