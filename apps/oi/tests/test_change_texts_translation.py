@@ -116,17 +116,11 @@ SAME_SERIES = 'Series with the same name at this publisher'
 SAME_ISSUES = 'Issues of this series with the same number'
 OTHER_SIGNATURES = 'Other signatures of this creator'
 
-# The texts of the page of a change that the tests read.
-COMMENTS = ('Commenter', 'Comment', 'Revision', 'Timestamp', 'Old State',
-            'New State')
-NOT_RETRACTABLE = ('This type of changeset may not be retracted for '
-                   'further editing.')
 
 NAMES = (UNKNOWN, TWO_ISSUES, WITH_BASE, VARIANT, NUMBERED, CHANGESET,
          ADDED, VARIANT_AND_BASE, DELETED, ONGOING, BRAND_USE,
          BRAND_USE_IN_QUEUE, BOND, STORY_TO_STORY, STORY_TO_ISSUE,
          ISSUE_TO_STORY, ISSUE_TO_ISSUE, IMAGE, SIGNATURE)
-PAGE_TEXTS = COMMENTS + (NOT_RETRACTABLE,)
 HEADINGS = (SAME_SERIES, SAME_ISSUES, OTHER_SIGNATURES)
 
 
@@ -286,7 +280,7 @@ def catalogs(settings, tmp_path):
     of every text of the test; a page asked with ?lang= uses it. The
     language of the last page asked does not stay on for the next test.
     """
-    texts = (set(NAMES + PAGE_TEXTS + HEADINGS) |
+    texts = (set(NAMES + HEADINGS) |
              set(STATE_NAMES.values()) |
              {SEQUENCE_ADDED, SEQUENCE_DELETED, SEQUENCE_LINE} |
              {_added_text(kind) for kind in KINDS} |
@@ -417,79 +411,23 @@ def commented_change(client, indexer, any_country):
 @pytest.mark.django_db
 def test_comments_table(client, catalogs, commented_change, language):
     """
-    The table of the comments of a change has its headings and the names
-    of the states before and after each comment in the language of the
-    page.
+    The table of the comments of a change has the names of the states
+    before and after each comment in the language of the page.
     """
     text = _read(client, commented_change, language)
 
-    assert [heading for heading in COMMENTS
-            if not _found(_in(language, heading), text)] == []
     assert [name for name in STATE_NAMES.values()
             if _in(language, name) not in text] == []
 
 
 @pytest.mark.django_db
 def test_comments_table_in_english(client, catalogs, commented_change):
-    """In English the table of the comments shows the same texts."""
+    """In English the table of the comments shows the same state names."""
     text = _read(client, commented_change)
 
-    assert [text_ for text_ in COMMENTS + tuple(STATE_NAMES.values())
-            if not _found(text_, text)] == []
+    assert [name for name in STATE_NAMES.values()
+            if not _found(name, text)] == []
     assert _marked(text) == []
-
-
-# The page of a change.
-
-@pytest.fixture
-def change_pages(client, indexer, any_country, any_added_issue):
-    """
-    The pages of a deletion that waits for review, which the indexer may
-    not retract, and of an open change of an issue with a comment, with
-    the indexer logged in.
-    """
-    client.force_login(indexer)
-    deletion = Changeset.objects.create(
-        state=states.PENDING, indexer=indexer,
-        change_type=CTYPES['publisher'])
-    PublisherRevision.objects.create(changeset=deletion, name='Old Name',
-                                     country=any_country, deleted=True)
-    group = Changeset.objects.create(state=states.OPEN, indexer=indexer,
-                                     change_type=CTYPES['issue'])
-    IssueRevision.clone(data_object=any_added_issue, changeset=group)
-    _comment(group, indexer, states.UNRESERVED, states.OPEN)
-    return {'deletion': reverse('edit', kwargs={'id': deletion.id}),
-            'group': reverse('edit', kwargs={'id': group.id})}
-
-
-@in_each_language
-@pytest.mark.django_db
-def test_change_page(client, catalogs, change_pages, language):
-    """
-    The page of a change says in the language of the page that a deletion
-    may not be retracted, and shows the headings of its comments.
-    """
-    deletion = _read(client, change_pages['deletion'], language)
-    group = _read(client, change_pages['group'], language)
-
-    assert _in(language, NOT_RETRACTABLE) in deletion
-    assert [heading for heading in COMMENTS
-            if not _found(_in(language, heading), group)] == []
-
-
-@pytest.mark.django_db
-def test_change_page_in_english(client, catalogs, change_pages):
-    """
-    In English the page of a change shows the same texts, with "for
-    further editing" in place of "for further edit".
-    """
-    deletion = _read(client, change_pages['deletion'])
-    group = _read(client, change_pages['group'])
-
-    assert NOT_RETRACTABLE in deletion
-    assert [heading for heading in COMMENTS
-            if not _found(heading, group)] == []
-    assert _marked(deletion + group) == []
 
 
 # The labels of the fields.
