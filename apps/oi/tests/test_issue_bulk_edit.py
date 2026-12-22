@@ -814,6 +814,72 @@ def test_discarded_bulk_change_shows_the_credits_that_it_kept(
 
 
 @pytest.mark.django_db
+def test_bulk_change_after_a_discarded_change_shows_the_kept_credits(
+  client, any_added_issue, any_added_issue_rev, searching_indexer,
+  any_country):
+    """
+    An indexer removes the editor of an issue in a change and discards the
+    change: the issue keeps its editor. The Preview of an approved bulk
+    change after the discarded change shows that editor.
+    """
+    source, target, first = _kept_credits(
+      client, any_added_issue, any_added_issue_rev, searching_indexer)
+    approver = _approver(any_country)
+    _approve_by(first, approver)
+    client.post(reverse('reserve_revision',
+                        kwargs={'model_name': 'issue', 'id': target.id}))
+    discarded = IssueRevision.objects.get(issue=target,
+                                          changeset__state=states.OPEN)
+    _remove_the_credits(discarded)
+    discarded.changeset.discard(searching_indexer, notes='')
+    second = _bulk_change_of_the_price(client, searching_indexer,
+                                       '0.50 USD')
+    _approve_by(second, approver)
+
+    page = _preview(client, searching_indexer,
+                    second.issuerevisions.get(issue=target))
+
+    assert discarded.issue_credit_revisions.get().deleted
+    assert target.active_credits.get().creator.name == 'Target Editor'
+    assert 'Target Editor' in page
+
+
+@pytest.mark.django_db
+def test_bulk_change_after_one_with_credit_revisions_shows_its_credits(
+  client, any_added_issue, any_added_issue_rev, searching_indexer,
+  any_country):
+    """
+    Two issues have the same editor, and an approved bulk change gives
+    them a second editor: it has credit revisions. A change then gives the
+    second issue one more editor, and a second bulk change, now without
+    credit revisions, is approved. The Preview of the first issue in the
+    second bulk change shows the editor that the first bulk change added.
+    """
+    _allow_reserving(searching_indexer)
+    client.force_login(searching_indexer)
+    other = _credits_of_one_creator(any_added_issue, any_added_issue_rev,
+                                    ['editor'])[1].issue
+    # the bulk change page has the Price field for issues with one price
+    Issue.objects.filter(id=other.id).update(price=any_added_issue.price)
+    approver = _approver(any_country)
+    _post_bulk_edit(client, added=(_creator_name('Added Editor'), 'editor'))
+    first = searching_indexer.changesets.filter(
+      change_type=CTYPES['issue_bulk']).latest('id')
+    _approve_by(first, approver)
+    _approved_change(client, other, approver, _add_a_later_editor)
+    second = _bulk_change_of_the_price(client, searching_indexer,
+                                       '0.50 USD')
+    _approve_by(second, approver)
+
+    page = _preview(client, searching_indexer,
+                    second.issuerevisions.get(issue=any_added_issue))
+
+    assert first.issuecreditrevisions.filter(
+      issue_revision__issue=any_added_issue).count() == 2
+    assert 'Added Editor' in page
+
+
+@pytest.mark.django_db
 def test_preview_of_a_bulk_change_reads_more_editors_in_the_same_queries(
   client, any_added_issue, any_added_issue_rev, searching_indexer):
     """
