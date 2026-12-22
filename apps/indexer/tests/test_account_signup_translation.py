@@ -1,6 +1,6 @@
 """
 The pages of the way into an account (log in, registration, confirmation,
-welcome), the contact page, the error page and the notices of the
+welcome), the contact page, the account messages and the notices of the
 middleware show their texts in the language of the page when the message
 file translates them, and in English otherwise.  Six languages with
 different plural rules stand for all of them.
@@ -224,8 +224,6 @@ CONTACT = _texts(
   'gcd-django/wiki/FAQ">extended FAQ</a>.')
 CONTACT_RECEIVED, = _texts(
   'We received your message and will get back to you.')
-ERROR_TITLE, ERROR_HEADING, UNKNOWN_ERROR, GO_BACK = _texts(
-  'Error', 'Sorry, an error occurred.', 'Unknown error.', 'Go Back')
 NOT_LOGGED_IN, INVALID_URL, CONFIRMED_BEFORE = _texts(
   'Cannot logout because you are not logged in.',
   'Invalid confirmation URL.  Please make certain that you copied the URL '
@@ -504,18 +502,15 @@ def test_contact_page(client, lang):
 @EACH_LANGUAGE
 def test_error_pages(client, lang):
     """
-    The error page, and the messages of the account views, kept for the
-    page that the view sends to.
+    The messages of the account views, kept for the error page that the
+    view sends to. The texts of the error page itself are in the shared
+    frame PR.
     """
-    unknown = _page(client, reverse('error'), lang)
     logout = _page(client, reverse('logout'), lang)
     confirm = _page(client, reverse('confirm', args=['abc123']), lang)
     _member('confirmed', registration_key='def456')
     confirmed = _page(client, reverse('confirm', args=['def456']), lang)
 
-    assert not _missing(unknown, lang, [ERROR_TITLE], TITLE)
-    assert not _missing(unknown, lang, [ERROR_HEADING, UNKNOWN_ERROR])
-    assert not _missing(unknown, lang, [GO_BACK], LINK)
     assert not _missing(logout, lang, [NOT_LOGGED_IN])
     assert not _missing(confirm, lang, [INVALID_URL])
     assert not _missing(confirmed, lang, [CONFIRMED_BEFORE])

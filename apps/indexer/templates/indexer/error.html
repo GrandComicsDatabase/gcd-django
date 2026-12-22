@@ -1,16 +1,15 @@
 {% extends "gcd/tw_base_view.html" %}
-{% load i18n %}
 {% load static %}
 {% load display %}
 
 {% block title %}
-  GCD :: {% trans "Error" %}
+  GCD :: Error
 {% endblock %}
 
 {% block view_body %}
 <div>
   <h1 class="item_id search_id">
-  {% trans "Sorry, an error occurred." %}
+  Sorry, an error occurred.
   </h1>
 </div>
 
@@ -18,8 +17,7 @@
 {{ error_text }}
 </div>
 
-<a class="btn-blue-editing w-28"
-  href="{% back_url %}">{% trans "Go Back" %}</a>
+<a class="btn-blue-editing w-28" href="{% back_url %}">Go Back</a>
 
 {% endblock %}
 

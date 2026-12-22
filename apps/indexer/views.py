@@ -103,7 +103,7 @@ def error_view(request, error_text=''):
     """
     if error_text == '':
         if 'error_key' not in request.GET:
-            error_text = _('Unknown error.')
+            error_text = 'Unknown error.'
         else:
             key = request.GET['error_key']
             errors = Error.objects.filter(error_key=key)
@@ -113,7 +113,7 @@ def error_view(request, error_text=''):
                     error_text = mark_safe(error_text)
                 errors[0].delete()
             else:
-                error_text = _('Unknown error.')
+                error_text = 'Unknown error.'
     return render(request, 'indexer/error.html', {'error_text': error_text})
 
 
