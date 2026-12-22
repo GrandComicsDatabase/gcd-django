@@ -206,6 +206,19 @@ class CharacterGroupBase(GcdData):
     def object_markdown_name(self):
         return self.descriptor(language=False, disambiguation=True, year=False)
 
+    def meta_description(self):
+        """
+        Return one sentence on the record for link previews and search
+        engines: what it is, language and year of first publication.
+        It does not say comics: the record has no comics flag, only a
+        series has one.
+        """
+        text = '%s in %s' % (self.meta_kind, self.language.name)
+        if self.year_first_published:
+            text += ', first published in %s' % (
+              self.display_year_first_published())
+        return text + '.'
+
     def __str__(self):
         return self.descriptor(language=True, disambiguation=True)
 
@@ -237,6 +250,7 @@ class Character(CharacterGroupBase):
         ]
         verbose_name_plural = 'Characters'
 
+    meta_kind = 'Character'
     external_link = models.ManyToManyField(ExternalLink)
 
     def active_names(self):
@@ -455,6 +469,8 @@ class Group(CharacterGroupBase):
             ),
         ]
         verbose_name_plural = 'Groups'
+
+    meta_kind = 'Group of characters'
 
     def active_names(self):
         return self.group_names.exclude(deleted=True)

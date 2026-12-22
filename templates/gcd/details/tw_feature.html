@@ -4,6 +4,13 @@
 {% load credits %}
 {% load django_tables2 %}
 
+{% block head %}
+  {{ block.super }}
+  <meta property="og:title" content="{{ feature }}">
+  <meta name="description" property="og:description"
+        content="{{ feature.meta_description }}">
+{% endblock %}
+
 {% block title %}
 GCD :: Feature :: {{ feature.name }}
 {% endblock %}
