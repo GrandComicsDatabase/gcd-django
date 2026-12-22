@@ -2,6 +2,8 @@
 import pytest
 
 from django.contrib.auth.models import Permission
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
 from apps.gcd.models import CharacterRole, Issue, Series
@@ -328,6 +330,81 @@ def test_keeping_on_a_reprint_with_no_text_puts_the_untranslated_in_it(
     assert characters(copied) == [('Araignee', 'mine'), ('Hulk FR', 'theirs'),
                                   ('Only FR', 'mine')]
     assert groups(copied) == [('Equipe', 'mine')]
+
+
+@pytest.mark.django_db
+def test_keeping_with_no_text_leaves_out_one_of_several_translations(
+      indexer_client, source, reprint, any_language, french):
+    """
+    A character or group with several translations has none to copy; with
+    one of them in the target it stays out of the text, else it goes in.
+    """
+    linked = character('Linked', any_language)
+    une = character('Une', french)
+    for name in (une, character('Deux', french)):
+        translated(linked, name)
+    other = character('Other', any_language)
+    for name in ('Trois', 'Quatre'):
+        translated(other, character(name, french))
+    appears(linked, source, 'theirs')
+    appears(other, source, 'theirs')
+    appears(une, reprint, 'mine')
+    team = group('Team', any_language)
+    equipe = group('Equipe', french)
+    for name in (equipe, group('Bande', french)):
+        group_translated(team, name)
+    split = group('Split', any_language)
+    for name in ('Cinq', 'Six'):
+        group_translated(split, group(name, french))
+    group_appears(team, source, 'theirs')
+    group_appears(split, source, 'theirs')
+    group_appears(equipe, reprint, 'mine')
+    source.characters = 'Theirs'
+    source.save()
+    reprint.characters = ''
+    reprint.save()
+
+    copied = copy(indexer_client, source, reprint, KEEP)
+
+    assert copied.characters == 'Split; Other; Theirs'
+    assert characters(copied) == [('Une', 'mine')]
+    assert groups(copied) == [('Equipe', 'mine')]
+
+
+@pytest.mark.django_db
+def test_text_of_the_untranslated_takes_the_same_queries_for_any_number(
+      source, target, any_language):
+    """
+    The text costs no query for each character or group, read as the copy
+    reads them: their names were already read to look for a translation.
+    """
+    role = CharacterRole.objects.create(name='Test Role', sort_code=1)
+    for number in range(3):
+        name = group('Team %d' % number, any_language)
+        group_appears(name, source)
+        appears(character('Member %d' % number, any_language), source,
+                role=role)
+        source.story_character_revisions.get(
+          character__name='Member %d' % number).group_name.add(name)
+
+    def queries(count):
+        """Return the queries of the text of count characters and groups."""
+        characters = list(source.story_character_revisions.order_by('id'))
+        groups = list(source.story_group_revisions.order_by('id'))
+        for appearance in characters:
+            appearance.character.character.name
+        for appearance in groups:
+            appearance.group_name.group.name
+        with CaptureQueriesContext(connection) as captured:
+            target.add_appearances_as_text(characters[:count],
+                                           groups[:count])
+        return len(captured)
+
+    assert queries(1) == queries(3)
+    assert target.characters == (
+      'Team 0 [Member 0 (Test Role)]; Team 1 [Member 1 (Test Role)]; '
+      'Team 2 [Member 2 (Test Role)]; Team 0 [Member 0 (Test Role)]; '
+      'Blah Blah [Whatever]')
 
 
 @pytest.mark.django_db
