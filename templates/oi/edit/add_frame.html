@@ -1,10 +1,9 @@
 {% extends "oi/base_view.html" %}
 {% load static %}
 {% load crispy_forms_tags %}
-{% load i18n editing %}
 
 {% block title %}
-{% adding_title object_name %}
+Adding {{ object_name }}
 {% endblock %}
 
 {% block css_raw %}
@@ -15,7 +14,7 @@
 {% include "oi/bits/jquery.html" %}
 {{ credits_formset.media }}
 {{ form.media }}
-<h1>{% adding_heading object_name extra_adding_info %}</h1>
+<h1>Adding {{ object_name }} {{ extra_adding_info }}</h1>
 
 <div class="mb-1">
 <form action="{{ object_url }}" method="POST" enctype="multipart/form-data">
@@ -28,19 +27,14 @@
   {% endif %}
   </table>
   <div class="sticky-action-bar">
-  <button class="btn-blue-editing inline" type="submit"
-          name="add">{% adding_button action_label object_name %}</button>
+  <button class="btn-blue-editing inline" type="submit" name="add">{{ action_label}} {{ object_name }}</button>
 {% if alternative_action %}
-  <button class="btn-blue-editing inline" type="submit"
-          name="{{ alternative_action }}"
-          >{% adding_alternative alternative_label %}</button>
+  <button class="btn-blue-editing inline" type="submit" name="{{ alternative_action }}">{{ alternative_label }}</button>
 {% endif %}
 {% if object_name == "Story" %}
-  <button class="btn-blue-editing inline" type="submit"
-          name="cancel_return" formnovalidate>{% trans "Cancel" %}</button>
+  <button class="btn-blue-editing inline" type="submit" name="cancel_return" formnovalidate>Cancel</button>
 {% else %}
-  <button class="btn-blue-editing inline" type="submit"
-          name="cancel" formnovalidate>{% trans "Cancel" %}</button>
+  <button class="btn-blue-editing inline" type="submit" name="cancel" formnovalidate>Cancel</button>
 {% endif %}
   </div>
 </form>

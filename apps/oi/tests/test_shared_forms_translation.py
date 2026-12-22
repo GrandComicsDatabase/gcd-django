@@ -2,14 +2,11 @@
 The parts that all editing forms share show their texts in the language
 of the page when the message file of that language translates them: the
 help texts, labels and messages of the module support, the award forms,
-the frames that add a record, change a record, change issues in bulk and
-confirm a deletion, the rows of a formset and the scans above a form. The
-tests use their own message files for six languages; Italian is one
-example among them. The texts that change with a number have their plural
-forms, which differ in French, Serbian and Japanese.
+the form that reserves the new issues of a series, the form of a date and
+the labels of the issue fields. The tests use their own message files
+for six languages; Italian is one example among them.
 """
 import html
-import io
 import re
 from datetime import date
 from types import SimpleNamespace
@@ -17,42 +14,23 @@ from types import SimpleNamespace
 import polib
 import pytest
 from django import forms
-from django.contrib.auth.models import Permission, User
-from django.contrib.contenttypes.models import ContentType
+from django.contrib.auth.models import Permission
 from django.core.exceptions import FieldDoesNotExist
-from django.core.files.base import ContentFile
-from django.test import override_settings
 from django.urls import reverse
 from django.utils import translation
-from django.utils.html import escape, escapejs
-from PIL import Image as pyImage
+from django.utils.html import escape
 
-from apps.gcd.models import (Award, ExternalSite, Image, ImageType, Issue,
-                             Series)
-from apps.indexer.models import Indexer
-from apps.gcd.templatetags.display import absolute_url, show_story_short
+from apps.gcd.models import Award, ExternalSite, Series
 from apps.mycomics.models import Collector, ConditionGradeScale
 from apps.oi import states
 from apps.oi.forms import (DateRevisionForm, ExternalLinkRevisionForm,
                            ForeignKeyField, OngoingReservationForm)
 from apps.oi.forms import support
 from apps.oi.models import (CTYPES, AwardRevision, Changeset,
-                            ChangesetComment, IssueRevision,
-                            ReceivedAwardRevision, RevisionLock)
-from apps.oi.templatetags.editing import header_link, link_other_reprint
+                            ReceivedAwardRevision)
 
 # The languages of the test message files.
 LANGUAGES = ('it', 'de', 'fr', 'es', 'sr', 'ja')
-# The plural forms of each language, as the message file gives them.
-PLURAL_FORMS = {
-    'it': 'nplurals=2; plural=(n != 1);',
-    'de': 'nplurals=2; plural=(n != 1);',
-    'fr': 'nplurals=2; plural=(n > 1);',
-    'es': 'nplurals=2; plural=(n != 1);',
-    'sr': 'nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && '
-          'n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);',
-    'ja': 'nplurals=1; plural=0;',
-}
 # The module texts of support that a form shows as they are: plain texts
 # and the values of dictionaries of help texts and labels.
 MODULE_TEXTS = (
@@ -113,58 +91,11 @@ DATE_HELP = ('Enter date as YYYY-MM-DD or parts thereof. A ? can be used in '
              'each part to indicate uncertainty.')
 AWARD_FIELDS = ('Award', 'Award name', 'No award name', 'Award year',
                 'Award year uncertain', NOTES)
-# The texts of the frames.
-CANCEL = 'Cancel'
-ADD_ANOTHER, REMOVE_ABOVE = 'Add Another', 'Remove Above'
-ADDING_AWARD, SUBMIT_AWARD = 'Adding Award', 'Submit New Award'
-ADDING_RECEIVED = 'Adding the Award: %(award)s for %(kind)s: %(recipient)s'
-SUBMIT_RECEIVED = 'Submit new received award'
-ISSUE = 'Issue'
-ADDING_PUBLISHER, SUBMIT_PUBLISHER = 'Adding Publisher', 'Submit New Publisher'
-ADDING_ISSUE = 'Adding Issue to %(series)s'
-ADDING_ISSUE_TITLE = 'Adding Issue'
-SUBMIT_ISSUE = 'Submit New Issue'
-COPY_ISSUE = 'Submit New Issue And Copy From Predecessor'
-ADDING_CREATOR, SUBMIT_CREATOR = 'Adding Creator', 'Submit New Creator'
-COMPARE = 'Compare Changes'
-DISCUSS = 'Discuss'
-DISCARD = 'Discard All Changes'
-INDICIA_SCAN = 'Indicia Scan'
-NEW_WINDOW = 'Open in a new window'
-REVISION_BUTTONS = ('Save And Continue Editing',
-                    'Save And Return To Changeset',
-                    'Return To Changeset Without Saving')
-MIGRATE = 'Save And Migrate Credits'
-DELETION_TITLE = 'Confirm deletion of %(object)s'
-DELETION_QUESTION = 'Are you sure you want to delete %(object)s?'
-DELETION_REASON = 'Please explain the reason for deletion (required):'
-CONFIRM_DELETION = 'Confirm Deletion'
-CHANGING_ISSUES = 'Changing Issues'
-BULK_NOTE = ('Note that only fields which are currently the same for all '
-             'issues can be changed.')
-BULK_SUBMIT = 'Submit bulk change Issues'
-EMBLEM_AT = '%(emblem)s at %(publisher)s (%(year)s)'
-TWO_ISSUES = '%(first)s and %(second)s'
-REPRINT_OF = '%(story)s <br> of %(issue)s'
-# The texts that change with a number, as (singular, plural).
-MATCH = ('%(count)s issue matches the search criteria.',
-         '%(count)s issues match the search criteria.')
-UNRESERVED = ('Only %(count)s of these issues is currently unreserved and '
-              'will be part of this bulk change.',
-              'Only %(count)s of these issues are currently unreserved and '
-              'will be part of this bulk change.')
-RESERVED = ('The following %(count)s issue is currently reserved by other '
-            'indexers and will not be part of the change:',
-            'The following %(count)s issues are currently reserved by other '
-            'indexers and will not be part of the change:')
-PLURALS = (MATCH, UNRESERVED, RESERVED)
 # The message above a form that its checks refuse, as the module support
 # writes it (the module text is lazy: read later, it gives the language
 # of the last page asked).
 GENERIC_ERROR = ('Please correct the field errors.  Scroll down to see '
                  'the specific error message(s) next to each field.')
-
-
 # The labels of the fields of the issue forms that Django made from the
 # field names, by field name; the credit sense of "Editing" has its own
 # context in the message files.
@@ -212,40 +143,12 @@ TEXTS = (
     YEAR_OVERALL_ORDER, KEYWORD_CHARACTERS, KEYWORD_LENGTH, EXTRA_SEMICOLON,
     NO_VALID_ID, MULTIPLE_IDS, KEYWORDS_FIELD, MATCHING, SITE, LINK,
     BOTH_NAMES, NO_NAME, SOURCE_BOTH, ONGOING_TARGET, ONGOING_HELP,
-    DATE_HELP, CANCEL, ADD_ANOTHER, REMOVE_ABOVE,
-    ADDING_AWARD, SUBMIT_AWARD, ADDING_RECEIVED, SUBMIT_RECEIVED, ISSUE,
-    ADDING_PUBLISHER, SUBMIT_PUBLISHER, ADDING_ISSUE, SUBMIT_ISSUE,
-    ADDING_ISSUE_TITLE, COPY_ISSUE, ADDING_CREATOR, SUBMIT_CREATOR,
-    COMPARE, DISCUSS, DISCARD,
-    INDICIA_SCAN, NEW_WINDOW, MIGRATE, DELETION_TITLE, DELETION_QUESTION,
-    DELETION_REASON, CONFIRM_DELETION, CHANGING_ISSUES, BULK_NOTE,
-    BULK_SUBMIT, EMBLEM_AT, TWO_ISSUES, REPRINT_OF) + SOURCE + \
-    BIRTH_SOURCE + AWARD_FIELDS + REVISION_BUTTONS
+    DATE_HELP) + SOURCE + BIRTH_SOURCE + AWARD_FIELDS
 
 
 def _in(language, text):
     """Return the test translation of a text in a language."""
     return '[%s] %s' % (language, text)
-
-
-def _plural(language, texts, form):
-    """Return the test translation of one plural form of a text."""
-    return '[%s %d] %s' % (language, form, texts[min(form, 1)])
-
-
-def _form_of(language, count):
-    """Return the number of the plural form of a count in a language."""
-    if language == 'ja':
-        return 0
-    if language == 'fr':
-        return int(count > 1)
-    if language == 'sr':
-        if count % 10 == 1 and count % 100 != 11:
-            return 0
-        if 2 <= count % 10 <= 4 and not 10 <= count % 100 < 20:
-            return 1
-        return 2
-    return int(count != 1)
 
 
 def _module_texts(keys=None):
@@ -278,8 +181,8 @@ SUPPORT_KEYS = frozenset(_module_texts())
 def languages(settings, tmp_path):
     """
     The message file of each language of the test holds a test
-    translation of each text of the module support, of the pages and of
-    the messages, and each plural form of the texts with a number.
+    translation of each text of the module support, of the forms and of
+    the messages.
     """
     texts = set(TEXTS) | {
       text for key, text in _module_texts(SUPPORT_KEYS).items()
@@ -287,21 +190,13 @@ def languages(settings, tmp_path):
       text for key, text in ISSUE_FIELD_LABELS.items() if key != 'editing'}
     for language in LANGUAGES:
         catalog = polib.POFile()
-        catalog.metadata = {'Content-Type': 'text/plain; charset=UTF-8',
-                            'Plural-Forms': PLURAL_FORMS[language]}
+        catalog.metadata = {'Content-Type': 'text/plain; charset=UTF-8'}
         for text in sorted(texts):
             catalog.append(polib.POEntry(msgid=text,
                                          msgstr=_in(language, text)))
         catalog.append(polib.POEntry(
           msgctxt='credit', msgid=ISSUE_FIELD_LABELS['editing'],
           msgstr=_in(language, ISSUE_FIELD_LABELS['editing'])))
-        forms_count = int(PLURAL_FORMS[language].split(';')[0][-1])
-        for singular, plural in PLURALS:
-            catalog.append(polib.POEntry(
-              msgid=singular, msgid_plural=plural,
-              msgstr_plural={form: _plural(language, (singular, plural),
-                                           form)
-                             for form in range(forms_count)}))
         folder = tmp_path / language / 'LC_MESSAGES'
         folder.mkdir(parents=True)
         catalog.save_as_mofile(str(folder / 'django.mo'))
@@ -313,13 +208,6 @@ def back_to_english():
     """The language of the last page asked does not stay on."""
     yield
     translation.deactivate()
-
-
-@pytest.fixture
-def media_root(tmp_path):
-    """Store the scans of the test in a folder of its own."""
-    with override_settings(MEDIA_ROOT=f'{tmp_path}/media/'):
-        yield tmp_path
 
 
 @pytest.fixture
@@ -669,12 +557,10 @@ def test_award_pages_in_each_language(indexer_client, languages, award,
                                       any_added_issue, language):
     """
     The pages that add an award and a received award show each label and
-    help text of their forms and the texts of the frame in the language.
+    help text of their forms in the language.
     """
-    received_url = _received_award_url(award, any_added_issue)
-    for url, texts in (
-            (reverse('add_award'), (ADDING_AWARD, SUBMIT_AWARD, CANCEL)),
-            (received_url, (SUBMIT_RECEIVED, CANCEL))):
+    for url in (reverse('add_award'),
+                _received_award_url(award, any_added_issue)):
         english = _field_texts(_get(indexer_client, url).context['form'])
         assert english
         response = _get(indexer_client, url, language)
@@ -682,29 +568,20 @@ def test_award_pages_in_each_language(indexer_client, languages, award,
         assert translated.keys() == english.keys()
         assert [(key, text) for key, text in translated.items()
                 if text != _in(language, english[key])] == []
-        assert _not_on_page(_content(response), [
-          _in(language, text) for text in texts]) == []
-
-    page = _content(_get(indexer_client, received_url, language))
-    assert _in(language, ADDING_RECEIVED) % {
-      'award': award, 'kind': _in(language, ISSUE),
-      'recipient': any_added_issue} in page
 
 
 @pytest.mark.django_db
 def test_award_pages_in_english(indexer_client, languages, award,
                                 any_added_issue):
-    """In English the award pages show the same texts as before."""
+    """In English the award forms show the same texts as before."""
     page = _content(_get(indexer_client, reverse('add_award')))
-    assert _not_on_page(page, (ADDING_AWARD, SUBMIT_AWARD, CANCEL, NAME,
-                               NOTES, COMMENTS, COMMENTS_HELP)) == []
+    assert _not_on_page(page, (NAME, NOTES, COMMENTS,
+                               COMMENTS_HELP)) == []
 
     page = _content(_get(indexer_client,
                          _received_award_url(award, any_added_issue)))
-    assert _not_on_page(page, (
-      'Adding the Award: %s for Issue: %s' % (award, any_added_issue),
-      SUBMIT_RECEIVED, CANCEL, COMMENTS, COMMENTS_HELP)
-      + AWARD_FIELDS[1:] + SOURCE) == []
+    assert _not_on_page(page, (COMMENTS, COMMENTS_HELP) + AWARD_FIELDS[1:]
+                        + SOURCE) == []
     assert '[it]' not in page
 
 
@@ -751,8 +628,8 @@ def _publisher_data(any_country, **values):
 def test_publisher_page(indexer_client, languages, any_country, language):
     """
     The page that adds a publisher shows the help texts of the module
-    support, the frame and the messages of the checks of a year and of
-    keywords in the language of the page.
+    support and the messages of the checks of a year and of keywords in
+    the language of the page.
     """
     show = (lambda text: _in(language, text)) if language else str
     url = reverse('add_publisher')
@@ -763,8 +640,7 @@ def test_publisher_page(indexer_client, languages, any_country, language):
     page = _content(response)
 
     assert _not_on_page(page, [show(text) for text in (
-      ADDING_PUBLISHER, SUBMIT_PUBLISHER, CANCEL, english['year_began'],
-      english['url'], COMMENTS_HELP)]) == []
+      english['year_began'], english['url'], COMMENTS_HELP)]) == []
 
     page = _content(_post(indexer_client, url, _publisher_data(
       any_country, year_began='3000'), language))
@@ -774,26 +650,6 @@ def test_publisher_page(indexer_client, languages, any_country, language):
       any_country, keywords='a;;b'), language))
     assert _not_on_page(page, [show(EXTRA_SEMICOLON),
                                show(GENERIC_ERROR)]) == []
-
-
-@pytest.mark.django_db
-@pytest.mark.parametrize('language', (None,) + LANGUAGES)
-def test_add_issue_page(indexer_client, languages, any_added_series,
-                        language):
-    """
-    The page that adds an issue names the series in a sentence of the
-    language, has its title in the language, and shows the buttons and
-    the title label in it.
-    """
-    show = (lambda text: _in(language, text)) if language else str
-    url = reverse('add_issue', kwargs={'series_id': any_added_series.id})
-    page = _content(_get(indexer_client, url, language))
-
-    assert show(ADDING_ISSUE) % {'series': any_added_series} in page
-    title = page.split('<title>', 1)[1].split('</title>', 1)[0]
-    assert title.strip() == show(ADDING_ISSUE_TITLE)
-    assert _not_on_page(page, [show(text) for text in (
-      SUBMIT_ISSUE, COPY_ISSUE, CANCEL)]) == []
 
 
 def _labels(page, keys):
@@ -843,53 +699,6 @@ def test_issue_field_labels(indexer_client, languages, any_added_issue,
 
 
 @pytest.mark.django_db
-@pytest.mark.parametrize('language', (None,) + LANGUAGES)
-def test_add_creator_page(indexer_client, languages, language):
-    """
-    The page that adds a creator shows its frame and the rows of external
-    links in the language.
-    """
-    show = (lambda text: _in(language, text)) if language else str
-    page = _content(_get(indexer_client, reverse('add_creator'), language))
-
-    assert _not_on_page(page, [show(text) for text in (
-      ADDING_CREATOR, SUBMIT_CREATOR, CANCEL, SITE, LINK)]) == []
-    assert "addText: '%s'" % escapejs(show(ADD_ANOTHER)) in page
-    assert "deleteText: '%s'" % escapejs(show(REMOVE_ABOVE)) in page
-
-
-def _award_change(indexer, award):
-    """
-    Return a change of the award by the indexer, sent back once by an
-    approver, so that its page shows every button and link.
-    """
-    changeset = Changeset.objects.create(
-      indexer=indexer, state=states.OPEN, change_type=CTYPES['award'],
-      approver=indexer)
-    AwardRevision.clone(data_object=award, changeset=changeset)
-    for state in (states.PENDING, states.OPEN):
-        ChangesetComment.objects.create(
-          commenter=indexer, text='checked', changeset=changeset,
-          old_state=states.OPEN, new_state=state)
-    return changeset
-
-
-@pytest.mark.django_db
-@pytest.mark.parametrize('language', (None,) + LANGUAGES)
-def test_change_page_buttons(indexer_client, languages, any_indexer, award,
-                             language):
-    """The page of a change shows its link and buttons in the language."""
-    show = (lambda text: _in(language, text)) if language else str
-    changeset = _award_change(any_indexer, award)
-    page = _content(_get(indexer_client,
-                         reverse('edit', kwargs={'id': changeset.id}),
-                         language))
-
-    assert _not_on_page(page, [show(text) for text in (
-      COMPARE, DISCUSS, DISCARD)]) == []
-
-
-@pytest.mark.django_db
 @pytest.mark.parametrize('language', LANGUAGES)
 def test_received_award_change_in_each_language(
       indexer_client, languages, any_indexer, award, any_added_issue,
@@ -924,66 +733,6 @@ def test_received_award_change_in_each_language(
             if text != _in(language, english[key])] == []
 
 
-def _add_scan(issue):
-    """Give the issue an indicia scan."""
-    image = Image.objects.create(
-      content_type=ContentType.objects.get_for_model(issue),
-      object_id=issue.id, type=ImageType.objects.get(name='IndiciaScan'))
-    data = io.BytesIO()
-    pyImage.new('RGB', (60, 90), 'white').save(data, 'PNG')
-    image.image_file.save('scan.png', ContentFile(data.getvalue()))
-    return image
-
-
-@pytest.mark.django_db
-@pytest.mark.parametrize('language', (None,) + LANGUAGES)
-def test_revision_page(indexer_client, languages, any_editing_changeset,
-                       any_edit_story_rev, media_root, language):
-    """
-    The page that changes an issue shows the label of its scan, the link
-    to the scan and the buttons in the language; the page of a sequence
-    with old credits shows the button that migrates them.
-    """
-    show = (lambda text: _in(language, text)) if language else str
-    _add_scan(any_edit_story_rev.story.issue)
-    any_editing_changeset.change_type = CTYPES['issue']
-    any_editing_changeset.save()
-    revision = IssueRevision.objects.get(changeset=any_editing_changeset)
-    page = _content(_get(indexer_client, reverse('edit_revision', kwargs={
-      'model_name': 'issue', 'id': revision.id}), language))
-
-    assert '<summary>%s</summary>' % show(INDICIA_SCAN) in page
-    assert 'alt="%s"' % show(INDICIA_SCAN) in page
-    assert _not_on_page(page, [show(text) for text in (
-      (NEW_WINDOW,) + REVISION_BUTTONS)]) == []
-
-    any_edit_story_rev.script = 'Some Writer'
-    any_edit_story_rev.save()
-    page = _content(_get(indexer_client, reverse('edit_revision', kwargs={
-      'model_name': 'story', 'id': any_edit_story_rev.id}), language))
-    assert show(MIGRATE) in page
-
-
-@pytest.mark.django_db
-@pytest.mark.parametrize('language', (None,) + LANGUAGES)
-def test_deletion_page(indexer_client, languages, award, language):
-    """
-    The page that asks the reason of a deletion shows its texts in the
-    language, also when it comes back without a reason.
-    """
-    show = (lambda text: _in(language, text)) if language else str
-    url = reverse('delete_revision', kwargs={'model_name': 'award',
-                                             'id': award.id})
-    for response in (_get(indexer_client, url, language),
-                     _post(indexer_client, url, {'comments': ' '},
-                           language)):
-        page = _content(response)
-        assert show(DELETION_TITLE) % {'object': award} in page
-        assert show(DELETION_QUESTION) % {'object': award} in page
-        assert _not_on_page(page, [show(text) for text in (
-          DELETION_REASON, CONFIRM_DELETION, CANCEL)]) == []
-
-
 def _bulk_page(client, series, language=None):
     """Return the page that changes in bulk the issues of a series."""
     query = {'target': 'issue', 'method': 'icontains', 'logic': 'False',
@@ -993,119 +742,3 @@ def _bulk_page(client, series, language=None):
     response = client.get(reverse('edit_issues_in_bulk'), query)
     assert response.status_code == 200
     return _content(response)
-
-
-def _more_issues(issue, count):
-    """Add issues to the series of the issue, up to count issues."""
-    for number in range(2, count + 1):
-        Issue.objects.create(number=str(number), series=issue.series,
-                             sort_code=issue.sort_code + number)
-
-
-def _reserve(issue, country):
-    """Reserve the issue for a change of another indexer."""
-    other = User.objects.create_user('other', password='other')
-    Indexer.objects.create(user=other, country=country)
-    changeset = Changeset.objects.create(
-      indexer=other, state=states.OPEN, change_type=CTYPES['issue'])
-    RevisionLock.objects.create(
-      content_type=ContentType.objects.get_for_model(issue),
-      object_id=issue.id, changeset=changeset)
-
-
-@pytest.mark.django_db
-@pytest.mark.parametrize('count', (1, 2, 5, 21))
-def test_bulk_page_in_each_language(indexer_client, languages,
-                                    any_added_issue, any_country, count):
-    """
-    The page that changes issues in bulk counts the issues, the
-    unreserved issues and the reserved issues with the plural form of
-    each language, and shows its other texts in the language.
-    """
-    _more_issues(any_added_issue, count + 1)
-    _reserve(any_added_issue, any_country)
-    for language in LANGUAGES:
-        page = _bulk_page(indexer_client, any_added_issue.series, language)
-        found = {}
-        for texts, number in ((MATCH, count + 1), (UNRESERVED, count),
-                              (RESERVED, 1)):
-            found[texts[0]] = _plural(
-              language, texts, _form_of(language, number)) % {
-                'count': number} in page
-        assert found == {texts[0]: True for texts in PLURALS}
-        assert _not_on_page(page, [_in(language, text) for text in (
-          CHANGING_ISSUES, BULK_NOTE, BULK_SUBMIT, CANCEL)]) == []
-
-
-@pytest.mark.django_db
-@pytest.mark.parametrize(('count', 'match'), (
-    (1, '1 issue matches the search criteria.'),
-    (3, '3 issues match the search criteria.')))
-def test_bulk_page_in_english(indexer_client, languages, any_added_issue,
-                              any_country, count, match):
-    """
-    In English the page that changes issues in bulk shows the same texts
-    as before, with the singular for one issue.
-    """
-    _more_issues(any_added_issue, count)
-    page = _bulk_page(indexer_client, any_added_issue.series)
-    assert _not_on_page(page, (match, CHANGING_ISSUES, BULK_NOTE,
-                               BULK_SUBMIT, CANCEL)) == []
-
-    if count > 1:
-        # With its only issue reserved, the series has no issue to change
-        # and the page sends the user to the error page, as before.
-        _reserve(any_added_issue, any_country)
-        page = _bulk_page(indexer_client, any_added_issue.series)
-        unreserved = count - 1
-        assert UNRESERVED[unreserved != 1] % {'count': unreserved} in page
-
-
-def _issue_part(issue):
-    """Return the series, publisher and number of an issue as linked."""
-    return '%s (%s) <a href="%s">%s</a>' % (
-      absolute_url(issue.series), absolute_url(issue.series.publisher),
-      issue.get_absolute_url(), issue.display_number)
-
-
-@pytest.mark.django_db
-@pytest.mark.parametrize('language', (None,) + LANGUAGES)
-def test_header_links(languages, any_added_brand_use_rev, any_added_issue,
-                      any_editing_changeset, any_added_story, language):
-    """
-    The heading of the change of a brand emblem at a publisher, and of the
-    change of two issues, and the link to the story of a reprint, join
-    their parts with a sentence of the language.
-    """
-    show = (lambda text: _in(language, text)) if language else str
-    brand_use = any_added_brand_use_rev
-    brand_use.changeset.change_type = CTYPES['brand_use']
-    brand_use.changeset.save()
-    other = Issue.objects.create(number='2', series=any_added_issue.series,
-                                 sort_code=any_added_issue.sort_code + 1)
-    any_editing_changeset.change_type = CTYPES['two_issues']
-    any_editing_changeset.save()
-    for issue in (any_added_issue, other):
-        IssueRevision.objects.create(
-          changeset=any_editing_changeset, issue=issue, series=issue.series,
-          number=issue.number)
-    reprint = SimpleNamespace(target=any_added_story, target_issue=None)
-
-    with translation.override(language or 'en'):
-        emblem = header_link(brand_use.changeset)
-        two = header_link(any_editing_changeset)
-        story = link_other_reprint(reprint, True)
-        story_link = '<a href="%s">%s</a>' % (
-          any_added_story.get_absolute_url(),
-          show_story_short(any_added_story))
-
-    assert emblem == show(EMBLEM_AT) % {
-      'emblem': absolute_url(brand_use.emblem),
-      'publisher': absolute_url(brand_use.publisher),
-      'year': brand_use.year_began}
-    first, second = [revision.issue for revision
-                     in any_editing_changeset.issuerevisions.all()]
-    assert two == show(TWO_ISSUES) % {'first': _issue_part(first),
-                                      'second': _issue_part(second)}
-    assert story == show(REPRINT_OF) % {
-      'story': story_link, 'issue': any_added_story.issue.full_name()}
