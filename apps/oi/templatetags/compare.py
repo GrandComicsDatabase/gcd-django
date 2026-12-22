@@ -1,5 +1,5 @@
 from django import template
-from django.db.models import Sum
+from django.db.models import Count, Q, Sum
 from diff_match_patch import diff_match_patch
 from django.conf import settings
 from django.template.defaultfilters import yesno, linebreaksbr, urlize, \
@@ -21,8 +21,8 @@ from apps.gcd.views import ResponsePaginator
 from apps.oi import states
 from apps.oi.models import remove_leading_article, validated_isbn, CTYPES, \
                            ReprintRevision, StoryRevision, IssueRevision, \
-                           IssueCreditRevision
-from apps.gcd.models import CREDIT_TYPES, VARIANT_COVER_STATUS
+                           IssueCreditRevision, publisher_year_side
+from apps.gcd.models import CREDIT_TYPES, Publisher, VARIANT_COVER_STATUS
 from apps.oi.templatetags.editing import is_locked
 
 register = template.Library()
@@ -76,24 +76,65 @@ def key_date_years_note(revision, item, label):
 
 def publisher_years_note(revision, field):
     '''
-    Note when a year of an indicia publisher or brand group revision is
-    outside the years of its publisher. The year is compared with both
-    years of the publisher. A missing or uncertain year cannot show a
-    problem, so that side is not compared.
+    Note when a year of an indicia publisher, brand group, brand use,
+    series or added brand emblem revision is outside the years of its
+    publisher. The year is compared with both years of the publisher. A
+    missing or uncertain year cannot show a problem, so that side is not
+    compared. The years of a publisher are those of its comics, so a
+    non-comics series is not compared. The approval of an added emblem
+    writes its years into a brand use at the publisher of each of its
+    groups, so its years are compared until then. A change of an emblem
+    leaves its brand uses alone.
+    '''
+    if revision.source_name == 'brand':
+        publishers = Publisher.objects.filter(
+          brandgroup__in=revision.group.all()).distinct().order_by('id') \
+          if revision.added and revision.open else []
+    elif revision.source_name == 'series':
+        publishers = [revision.publisher] \
+          if revision.is_comics_publication else []
+    elif revision.source_name == 'brand_use':
+        publishers = [revision.publisher]
+    else:
+        publishers = [revision.parent]
+    for publisher in publishers:
+        side = publisher_year_side(publisher, getattr(revision, field),
+                                   getattr(revision, field + '_uncertain'))
+        if side:
+            return ' (note: %s)' % side
+    return ''
+
+
+def children_years_note(revision, field):
+    '''
+    Note how many records of the publisher of a publisher revision, its
+    indicia publishers, brand groups, brand uses and comics series
+    together, have a year before the first year or after the last year of
+    the revision. A missing (blank or 0) or uncertain year cannot show a
+    problem, so it is not compared.
     '''
     year = getattr(revision, field)
-    publisher = revision.parent
+    publisher = revision.publisher
     if not year or not publisher or getattr(revision, field + '_uncertain'):
         return ''
-    if publisher.year_began and not publisher.year_began_uncertain \
-       and year < publisher.year_began:
-        return ' (note: before the first year %d of the publisher)' % \
-               publisher.year_began
-    if publisher.year_ended and not publisher.year_ended_uncertain \
-       and year > publisher.year_ended:
-        return ' (note: after the last year %d of the publisher)' % \
-               publisher.year_ended
-    return ''
+    if field == 'year_began':
+        side, years = 'before', (1, year - 1)
+    else:
+        side, years = 'after', (year + 1, 9999)
+    outside = Q(year_began__range=years, year_began_uncertain=False) | \
+        Q(year_ended__range=years, year_ended_uncertain=False)
+    # The condition on deleted goes into the count: in the filter, MySQL reads
+    # the index of deleted for the whole table, four times the time.
+    series = publisher.series_set.aggregate(outside=Count(
+      'id', filter=outside & Q(deleted=False, is_comics_publication=True)))
+    total = (publisher.active_indicia_publishers().filter(outside).count() +
+             publisher.active_brand_groups().filter(outside).count() +
+             publisher.branduse_set.filter(outside).count() +
+             series['outside'])
+    if not total:
+        return ''
+    return ' (note: records of the publisher with a year %s it: %d)' % (
+      side, total)
 
 
 # check to return True for yellow css compare highlighting
@@ -173,8 +214,13 @@ def field_value(revision, field):
                                       res_holder.last_name)
         return yesno(value, 'Yes,No') + res_holder_display
     elif field in ['year_began', 'year_ended'] and \
-            revision.source_name in ['indicia_publisher', 'brand_group']:
-        note = publisher_years_note(revision, field)
+            revision.source_name in ['indicia_publisher', 'brand_group',
+                                     'brand', 'brand_use', 'series',
+                                     'publisher']:
+        if revision.source_name == 'publisher':
+            note = children_years_note(revision, field)
+        else:
+            note = publisher_years_note(revision, field)
         if note:
             return '%d%s' % (value, note)
     elif field == 'indicia_publisher':
