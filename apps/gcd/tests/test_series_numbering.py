@@ -486,6 +486,26 @@ def test_tracking_links_to_the_page(client, make_series):
     assert 'numbering/' not in page
 
 
+def test_tracking_to_itself_does_not_link(client, make_series):
+    """
+    A series whose only numbering bond goes to itself has no link.
+
+    Its numbering does not continue in another series (wiki Tracking
+    (Series Bond): "Numbering continuation from one series to
+    another"), so the page would list only its own issues. Real case:
+    bond 6477 of series 79247, left by an issue that moved.
+    """
+    series = make_series('A', ['1', '2'])
+    _bond(series, series, MINOR, target_issue='2')
+    url = reverse('series_numbering', kwargs={'series_id': series.id})
+
+    page = client.get(series.get_absolute_url()).content.decode()
+
+    # the bond still shows in the Tracking box, only the link goes
+    assert 'Tracking' in page
+    assert 'href="%s"' % url not in page
+
+
 def _page_queries(client, series):
     """Return the number of queries of the page of the numbering."""
     url = reverse('series_numbering', kwargs={'series_id': series.id})
