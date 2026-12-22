@@ -5,7 +5,7 @@ from django.contrib.contenttypes.models import ContentType
 from django.contrib.contenttypes.fields import GenericRelation
 import django.urls as urlresolvers
 from django.utils.safestring import mark_safe
-from django.utils.html import conditional_escape as esc
+from django.utils.html import conditional_escape as esc, format_html
 
 from taggit.managers import TaggableManager
 
@@ -410,9 +410,9 @@ class FeatureLogoTable(tables.Table):
 
     def render_logo(self, record):
         if not settings.FAKE_IMAGES and record.logo:
-            return mark_safe('<a href="%s"><img src="%s"></a>' %
-                             (record.get_absolute_url(),
-                              record.logo.thumbnail_url))
+            return format_html('<a href="{}"><img src="{}" alt="{}"></a>',
+                               record.get_absolute_url(),
+                               record.logo.thumbnail_url, record.name)
 
     def render_name(self, record):
         name_link = '<a href="%s">%s</a>' % (record.get_absolute_url(),
