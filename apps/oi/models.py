@@ -4403,13 +4403,16 @@ class IssueRevision(Revision):
         (compare_issues_copy). A bulk change without credit revisions
         keeps the credits of the issue: while it is open the credits of the
         issue now, after its approval or discard the credits of the revision
-        before it.
+        before it. Their creators come in the same query, so that the pages
+        read more credits in the same number of queries.
         """
         if self.changeset.change_type == CTYPES['issue_bulk'] and \
            not self.changeset.issuecreditrevisions.exists():
             if self.committed is None:
-                return self.issue.active_credits
-            return self.previous().active_credits
+                credits = self.issue.active_credits
+            else:
+                credits = self.previous().active_credits
+            return credits.select_related('creator__creator')
         return self.issue_credit_revisions.exclude(deleted=True)
 
     def compare_changes(self, compare_revision=None):
