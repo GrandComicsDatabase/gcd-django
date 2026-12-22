@@ -473,6 +473,9 @@ def creator_characters(request, creator_id, country=None):
     opens the list of the creator with the character (checklist_by_id),
     so both ask an active credit of a type under 6, not an editing
     credit, and an active appearance, in the same sequence.
+    The language each row shows after the name (CharacterTable
+    .render_name) is read with the characters, so the page runs the same
+    queries for any number of rows.
     """
     creator = get_gcd_object(Creator, creator_id)
     names = _get_creator_names_for_checklist(creator)
@@ -484,7 +487,7 @@ def creator_characters(request, creator_id, country=None):
       credit + 'credit_type__id__lt': 6,
       'character_names__storycharacter__deleted': False,
       'character_names__storycharacter__story__type__id__in': CORE_TYPES})\
-        .distinct()
+        .distinct().select_related('language')
 
     characters = characters.annotate(issue_count=Count(
       'character_names__storycharacter__story__issue', distinct=True))
@@ -870,8 +873,8 @@ def checklist_by_id(request, creator_id, series_id=None, character_id=None,
         heading = 'for creator %s in series %s' % (creator,
                                                    series)
     elif publisher_id:
-        # _issues_of_stories keeps only the issues of the publisher
         publisher = get_gcd_object(Publisher, publisher_id)
+        stories = stories.filter(issue__series__publisher=publisher)
         heading = 'for creator %s for publisher %s' % (creator,
                                                        publisher)
     elif character_id or group_id or feature_id or story_arc_id:
@@ -940,7 +943,7 @@ def checklist_by_id(request, creator_id, series_id=None, character_id=None,
     else:
         heading = 'for creator %s' % (creator)
     if not edits:
-        issues = _issues_of_stories(stories, publisher_id)
+        issues = _issues_of_stories(stories)
     if country:
         country = get_object_or_404(Country, code=country)
         issues = issues.filter(series__country=country)
@@ -1055,10 +1058,10 @@ def _name_ids(names):
     return list(names.values_list('id', flat=True))
 
 
-def _issues_of_stories(stories, publisher_id=None):
+def _issues_of_stories(stories):
     """
     Return the issues of these sequences, each once, with their series
-    and publishers; with publisher_id, only the issues of this publisher.
+    and publishers.
 
     Used by character_issues, character_issues_story_arc,
     feature_issues, feature_name_issues, checklist_by_id (the list of
@@ -1075,23 +1078,14 @@ def _issues_of_stories(stories, publisher_id=None):
     query of the list joins the sequences or de-duplicates all the
     columns of the issues: the filter, the count and the sort of the list
     read the issues by their primary key.
-    With publisher_id (the list of a creator, or of one of its names, for
-    a publisher), the same
-    query also reads the publisher of each issue, and only the ids of
-    this publisher are kept here. The query has no filter on the
-    publisher, so MySQL starts from the credits of the creator: its
-    time depends on the size of the creator, as for the whole list of
-    the creator, and never on the number of issues of the publisher.
+    The list of a creator, or of one of its names, for a publisher gives
+    the sequences already filtered on the publisher of their series, as
+    the list in a series gives them filtered on the series: the query
+    returns only the ids of the issues of the list.
     """
-    if publisher_id is None:
-        issue_ids = list(stories.order_by()
-                                .values_list('issue_id', flat=True)
-                                .distinct())
-    else:
-        rows = stories.order_by().values_list(
-          'issue_id', 'issue__series__publisher_id').distinct()
-        issue_ids = [issue_id for issue_id, publisher in rows
-                     if publisher == publisher_id]
+    issue_ids = list(stories.order_by()
+                            .values_list('issue_id', flat=True)
+                            .distinct())
     return Issue.objects.filter(id__in=issue_ids)\
                         .select_related('series__publisher')
 
@@ -1437,8 +1431,9 @@ def creator_name_checklist(request, creator_name_id, character_id=None,
         heading_addon = 'on series %s' % (series)
     if publisher_id:
         publisher = get_gcd_object(Publisher, publisher_id)
+        stories = stories.filter(issue__series__publisher=publisher)
         heading_addon = 'for publisher %s' % (publisher)
-    issues = _issues_of_stories(stories, publisher_id)
+    issues = _issues_of_stories(stories)
     if country:
         country = get_object_or_404(Country, code=country)
         issues = issues.filter(series__country=country)
