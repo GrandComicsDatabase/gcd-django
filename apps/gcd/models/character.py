@@ -727,35 +727,56 @@ class CharacterTable(tables.Table):
     name = tables.Column(verbose_name='Character')
     year_first_published = tables.Column(verbose_name='First Published')
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, data, *args, **kwargs):
+        """
+        Set up the table of characters or groups (group=True) on the
+        queryset data.
+
+        The name column shows the language of each row, so the rows of
+        the page are read with their language in the same query, and not
+        with one query per row. This serves every Character List and
+        Group List, the search results and the daily changes.
+        """
         self.group = kwargs.pop('group', None)
         if self.group:
             self.base_columns['name'].verbose_name = 'Group'
             self.group = False
         else:
             self.base_columns['name'].verbose_name = 'Character'
-        super(CharacterTable, self).__init__(*args, **kwargs)
+        super(CharacterTable, self).__init__(data.select_related('language'),
+                                             *args, **kwargs)
 
+    # each order ends with the id, so that rows equal in all the columns
+    # keep one order from page to page and no row shows on two pages
     def order_year_first_published(self, query_set, is_descending):
+        """
+        Sort by year of first publication, then name and language; used
+        by the keyword lists of characters and groups and by the daily
+        changes.
+        """
         if is_descending:
             query_set = query_set.order_by(F('year_first_published')
                                            .desc(nulls_last=True),
                                            'sort_name',
-                                           'language__code')
+                                           'language__code', 'id')
         else:
             query_set = query_set.order_by(F('year_first_published')
                                            .asc(nulls_last=True),
                                            'sort_name',
-                                           'language__code')
+                                           'language__code', 'id')
         return (query_set, True)
 
     def order_name(self, query_set, is_descending):
+        """
+        Sort by name, disambiguation, year and language; used by the
+        keyword lists of characters and groups and by the daily changes.
+        """
         direction = '-' if is_descending else ''
         query_set = query_set.order_by(direction + 'sort_name',
                                        direction + 'disambiguation',
                                        F('year_first_published')
                                        .asc(nulls_last=True),
-                                       'language__code')
+                                       'language__code', 'id')
         return (query_set, True)
 
     def render_name(self, record):
@@ -779,6 +800,8 @@ class CharacterSearchTable(CharacterTable):
                                               TW_COLUMN_ALIGN_RIGHT +
                                               'shadow-md p-2'}})
 
+    # each order ends with the id, so that rows equal in all the columns
+    # keep one order from page to page and no row shows on two pages
     def order_name(self, query_set, is_descending):
         direction = '-' if is_descending else ''
         query_set = query_set.order_by(direction + 'sort_name',
@@ -786,7 +809,7 @@ class CharacterSearchTable(CharacterTable):
                                        F('year_first_published')
                                        .asc(nulls_last=True),
                                        '-issue_count',
-                                       'language__code')
+                                       'language__code', 'id')
         return (query_set, True)
 
     def order_issue_count(self, query_set, is_descending):
@@ -796,7 +819,7 @@ class CharacterSearchTable(CharacterTable):
                                        'disambiguation',
                                        F('year_first_published')
                                        .asc(nulls_last=True),
-                                       'language__code')
+                                       'language__code', 'id')
         return (query_set, True)
 
     def order_year_first_published(self, query_set, is_descending):
@@ -806,14 +829,14 @@ class CharacterSearchTable(CharacterTable):
                                            'sort_name',
                                            'disambiguation',
                                            '-issue_count',
-                                           'language__code')
+                                           'language__code', 'id')
         else:
             query_set = query_set.order_by(F('year_first_published')
                                            .asc(nulls_last=True),
                                            'sort_name',
                                            'disambiguation',
                                            '-issue_count',
-                                           'language__code')
+                                           'language__code', 'id')
         return (query_set, True)
 
     def render_issue_count(self, record):
@@ -838,12 +861,16 @@ class CreatorCharacterTable(CharacterSearchTable):
         super(CreatorCharacterTable, self).__init__(*args, **kwargs)
 
     def order_first_credit(self, query_set, is_descending):
+        """
+        Sort the Character List of a creator by the date of the first
+        credit of the creator, then name.
+        """
         direction = '-' if is_descending else ''
         query_set = query_set.order_by(direction + 'first_credit',
                                        'sort_name',
                                        'disambiguation',
                                        '-issue_count',
-                                       'language__code')
+                                       'language__code', 'id')
         return (query_set, True)
 
     def render_first_credit(self, value):
@@ -888,7 +915,7 @@ class UniverseCharacterTable(CharacterSearchTable):
         query_set = query_set.order_by(direction + 'first_appearance',
                                        'sort_name',
                                        '-issue_count',
-                                       'language__code')
+                                       'language__code', 'id')
         return (query_set, True)
 
     def render_first_appearance(self, value):
@@ -916,11 +943,15 @@ class UniverseGroupTable(CharacterSearchTable):
         super(UniverseGroupTable, self).__init__(*args, **kwargs)
 
     def order_first_appearance(self, query_set, is_descending):
+        """
+        Sort the Group List of a universe or a character by first
+        appearance, then name.
+        """
         direction = '-' if is_descending else ''
         query_set = query_set.order_by(direction + 'first_appearance',
                                        'sort_name',
                                        '-issue_count',
-                                       'language__code')
+                                       'language__code', 'id')
         return (query_set, True)
 
     def render_first_appearance(self, value):

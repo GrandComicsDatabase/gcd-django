@@ -7,8 +7,9 @@ from django.contrib.auth.decorators import login_required, \
                                            permission_required
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.contrib.contenttypes.models import ContentType
-from django.db.models import BooleanField, Exists, ExpressionWrapper, \
-                             OuterRef, Q, Value, IntegerField, F
+from django.db.models import BooleanField, Count, Exists, \
+                             ExpressionWrapper, OuterRef, Q, Value, \
+                             IntegerField, F
 from django.db.models.functions import Replace
 import django.urls as urlresolvers
 from django.http import HttpResponse, HttpResponseBadRequest, \
@@ -1550,10 +1551,23 @@ def process_story_type_filter_from_request(request):
 
 
 class CommonFilter(FilterSet):
+    """
+    Filter of a list by country, language or publisher, used by the list
+    views, whose form offers only the values of the listed objects.
+
+    country, language and publisher name the field of the listed objects
+    that holds the value. With count_items=True the query that reads the
+    values also counts the listed objects, into self.count; the view then
+    gives it to generic_sortable_list as known_count, so the paginator
+    does not count the list again. Use it only when each listed object
+    has one value of each named field (a field of the object itself or
+    of a single related object).
+    """
     def __init__(self, *args, **kwargs):
         country = kwargs.pop('country', None)
         language = kwargs.pop('language', None)
         publisher = kwargs.pop('publisher', None)
+        count_items = kwargs.pop('count_items', False)
         super(CommonFilter, self).__init__(*args, **kwargs)
         needed_values = []
         if country:
@@ -1562,7 +1576,14 @@ class CommonFilter(FilterSet):
             needed_values.append(language)
         if publisher:
             needed_values.append(publisher)
-        data = set(self.qs.values_list(*needed_values))
+        if count_items:
+            # one row per value, with its number of listed objects
+            rows = list(self.qs.order_by().values_list(*needed_values)
+                        .annotate(items=Count('pk', distinct=True)))
+            data = [row[:-1] for row in rows]
+            self.count = sum(row[-1] for row in rows)
+        else:
+            data = set(self.qs.values_list(*needed_values))
         countries = []
         languages = []
         publishers = []
@@ -1789,15 +1810,34 @@ def filter_covers(request, covers):
     return filter, covers
 
 
-def filter_sequences(request, sequences, language_filter=True):
+def filter_sequences(request, sequences, language_filter=True,
+                     count_items=False):
+    """
+    The Country, Language, Publisher and Story Type filter of a list of
+    sequences, by the series of the issue of each sequence, for the
+    sequence lists of creators, characters, features, keywords and the
+    search results. Returns the filter, whose form the page shows, and
+    the filtered sequences; with no sequence left the form offers no
+    country, language or publisher choices.
+
+    With count_items=True the filter counts the filtered sequences with
+    the query that reads the choices (CommonFilter), into filter.count:
+    the view gives it to generic_sortable_list as known_count, and the
+    test for an empty list reads it and needs no query of its own.
+    """
     filter = SequenceFilter(request.GET,
                             queryset=sequences,
                             country='issue__series__country',
                             language='issue__series__language',
                             publisher='issue__series__publisher',
-                            language_filter=language_filter)
+                            language_filter=language_filter,
+                            count_items=count_items)
     sequences = filter.qs
-    if not sequences.exists():
+    if count_items:
+        empty = filter.count == 0
+    else:
+        empty = not sequences.exists()
+    if empty:
         filter.form.fields.pop('publisher', None)
         filter.form.fields.pop('country', None)
         filter.form.fields.pop('language', None)
