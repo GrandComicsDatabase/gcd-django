@@ -54,6 +54,7 @@ def catalog(db):
                                      sort_code=2)
 
     def dated(number, sort_code, month):
+        """Make an issue of the second series with a key date in 1995."""
         return Issue.objects.create(series=second, number=number,
                                     sort_code=sort_code,
                                     key_date='1995-%02d-00' % month)
@@ -75,11 +76,13 @@ class _Ids(HTMLParser):
     """Collect the id attributes and the GET forms of a page."""
 
     def __init__(self):
+        """Start with no id values and no forms."""
         super().__init__()
         self.ids = []
         self.forms = []
 
     def handle_starttag(self, tag, attrs):
+        """Keep the id of a tag and the fields and options of each form."""
         attrs = dict(attrs)
         if attrs.get('id'):
             self.ids.append(attrs['id'])
@@ -97,6 +100,7 @@ class _Ids(HTMLParser):
 
 
 def _issue_page(client, issue):
+    """Return the response of the issue page of an issue."""
     return client.get(issue.get_absolute_url())
 
 

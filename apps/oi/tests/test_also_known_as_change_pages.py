@@ -120,12 +120,14 @@ class _Comparison(HTMLParser):
     of class "comparison", its rows as lists of (tag, text) cells."""
 
     def __init__(self):
+        """Start with no tables and no open cell."""
         super().__init__(convert_charrefs=True)
         self.tables = []
         self._open = []
         self._cell = None
 
     def handle_starttag(self, tag, attrs):
+        """Open a comparison table, a row of it or a cell of that row."""
         attrs = dict(attrs)
         if tag == 'table':
             classes = (attrs.get('class') or '').split()
@@ -141,6 +143,7 @@ class _Comparison(HTMLParser):
             self._cell = (tag, [])
 
     def handle_endtag(self, tag):
+        """Close a table, or keep the tag and text of a closed cell."""
         if tag == 'table' and self._open:
             self._open.pop()
         elif tag in ('td', 'th') and self._cell is not None:
@@ -150,6 +153,7 @@ class _Comparison(HTMLParser):
             self._cell = None
 
     def handle_data(self, data):
+        """Add the text to the open cell."""
         if self._cell is not None:
             self._cell[1].append(data)
 
@@ -170,10 +174,12 @@ def _field_rows(table):
 
 
 def _field_names(table):
+    """Return the field names of the rows of a compare table."""
     return [row[0][1] for row in _field_rows(table)]
 
 
 def _text(response):
+    """Return the text of a response with its spaces collapsed."""
     return _read(response).text
 
 
@@ -218,6 +224,7 @@ def _approve(changeset, approver):
 
 
 def _base_revision(changeset, issue):
+    """Return the revision of an issue in a changeset."""
     return changeset.issuerevisions.get(issue=issue)
 
 
@@ -243,15 +250,18 @@ def _add_variant(client, changeset, issue):
 
 
 def _compare(client, changeset):
+    """Return the response of the compare page of a changeset."""
     return client.get(reverse('compare', kwargs={'id': changeset.id}))
 
 
 def _preview_url(revision):
+    """Return the address of the preview page of an issue revision."""
     return reverse('preview_revision',
                    kwargs={'model_name': 'issue', 'id': revision.id})
 
 
 def _record_revision(changeset):
+    """Return the also known as revision of a changeset."""
     return changeset.issuerevisions.get(relation_type=ALSO_KNOWN_AS)
 
 

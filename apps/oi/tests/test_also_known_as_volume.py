@@ -63,10 +63,12 @@ class _Names(HTMLParser):
     """Collect the field names of each form, ticked or not."""
 
     def __init__(self):
+        """Start with no forms."""
         super().__init__()
         self.forms = []
 
     def handle_starttag(self, tag, attrs):
+        """Keep a form and the names of its fields."""
         attrs = dict(attrs)
         if tag == 'form':
             self.forms.append((attrs.get('action') or '', set()))

@@ -177,6 +177,7 @@ def subscription(issues, collection):  # noqa: F811
 
 
 def _new_issues(client, collection):
+    """Return the response of the new issues page of a collection."""
     return client.get(reverse('subscribed_into_collection',
                               kwargs={'collection_id': collection.id}))
 

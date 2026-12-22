@@ -94,6 +94,7 @@ class _Page(HTMLParser):
     """Collect the text, the links, the menus and the tables of a page."""
 
     def __init__(self):
+        """Start with no text, links, menus or tables."""
         super().__init__(convert_charrefs=True)
         self.chunks = []
         self.links = []
@@ -104,6 +105,7 @@ class _Page(HTMLParser):
         self._cell = None
 
     def handle_starttag(self, tag, attrs):
+        """Open a link, a menu, an option, a table, a row or a cell."""
         attrs = dict(attrs)
         if tag == 'a':
             self._link = [attrs.get('href') or '', []]
@@ -119,6 +121,7 @@ class _Page(HTMLParser):
             self._cell = []
 
     def handle_endtag(self, tag):
+        """Keep the text of a link, an option or a cell when it closes."""
         if tag == 'a' and self._link is not None:
             self.links.append((self._link[0], _squeeze(self._link[1])))
             self._link = None
@@ -132,6 +135,7 @@ class _Page(HTMLParser):
             self._cell = None
 
     def handle_data(self, data):
+        """Add the text to the page and to the open link, cell or option."""
         self.chunks.append(data)
         for part in (self._link, self._cell):
             if part is not None:
@@ -141,6 +145,7 @@ class _Page(HTMLParser):
 
     @property
     def text(self):
+        """Return the text of the page with its spaces collapsed."""
         return _squeeze(self.chunks)
 
 
@@ -164,6 +169,7 @@ def _path(href):
 
 
 def _issue_page(client, issue):
+    """Return the parsed issue page of an issue."""
     return _read(client.get(reverse('show_issue',
                                     kwargs={'issue_id': issue.id})))
 

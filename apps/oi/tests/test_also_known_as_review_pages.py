@@ -89,6 +89,7 @@ def catalog(any_indexer, any_country, any_language):
 
 
 def _text(response):
+    """Return the text of a response with its spaces collapsed."""
     return _read(response).text
 
 
@@ -101,6 +102,7 @@ def _form_to(response, url):
 
 
 def _open_changeset(issue):
+    """Return the open changeset that holds a revision of an issue."""
     return Changeset.objects.get(state=states.OPEN,
                                  issuerevisions__issue=issue)
 
@@ -115,6 +117,7 @@ def _add_pending_record(client, indexer, base, series, after, number):
 
 
 def _compare(client, changeset):
+    """Return the response of the compare page of a changeset."""
     return client.get(reverse('compare', kwargs={'id': changeset.id}))
 
 
@@ -268,6 +271,7 @@ def test_changeset_page_of_an_added_record(client, indexer, catalog):
 
 @pytest.fixture
 def pending_reader(indexer):
+    """Give the indexer the can_reserve permission for the queue."""
     indexer.user_permissions.add(Permission.objects.get(
         codename='can_reserve', content_type__app_label='indexer'))
     return indexer
@@ -285,6 +289,7 @@ def _pending_edit(indexer, issue, deleted=False):
 
 
 def _queue(client):
+    """Return the text and the query count of the pending queue."""
     reset_queries()
     with CaptureQueriesContext(connection) as queries:
         response = client.get(reverse('pending'))
@@ -406,6 +411,7 @@ def _typed_url(client, issue, model_revision):
 
 
 def _no_record_revision(changeset):
+    """Return True when a changeset has no also known as revision."""
     return not IssueRevision.objects.filter(
         changeset=changeset, relation_type=ALSO_KNOWN_AS).exists()
 

@@ -52,6 +52,7 @@ def pair(db):
     second = _series(publisher, 'Second Series', 1995, 4)
 
     def issue(series, number, sort_code, **fields):
+        """Make an issue with this number and sort code in a series."""
         return Issue.objects.create(series=series, number=number,
                                     sort_code=sort_code, **fields)
 
@@ -73,6 +74,7 @@ def pair(db):
 
 
 def _issue_page(client, issue):
+    """Return the parsed issue page of an issue."""
     return _read(client.get(reverse('show_issue',
                                     kwargs={'issue_id': issue.id})))
 
@@ -83,11 +85,13 @@ def _menu(*entries):
 
 
 def _menus(page):
+    """Return the (value, selected) pairs of each menu of a page."""
     return [[(value, selected) for value, selected, _ in select['options']]
             for select in page.selects]
 
 
 def _links(page):
+    """Return the (path, text) pairs of the links of a page."""
     return {(_path(href), text) for href, text in page.links}
 
 

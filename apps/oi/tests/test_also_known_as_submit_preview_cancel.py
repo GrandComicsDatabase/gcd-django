@@ -168,6 +168,7 @@ def _issue_form(client, changeset, revision):
 
 
 def _names(form):
+    """Return the names of the fields and menus of a form."""
     return {name for name, _ in form['fields']} | set(form['selects'])
 
 

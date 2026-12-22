@@ -68,11 +68,13 @@ class _Cells(_Page):
     """A parsed page that also keeps the links of each table cell."""
 
     def __init__(self):
+        """Start with no cell links and no open cell."""
         super().__init__()
         self.cell_links = []
         self._hrefs = None
 
     def handle_starttag(self, tag, attrs):
+        """Open the link list of a cell and keep the href of its links."""
         super().handle_starttag(tag, attrs)
         if tag in ('td', 'th') and self._cell is not None:
             self._hrefs = []
@@ -80,6 +82,7 @@ class _Cells(_Page):
             self._hrefs.append(dict(attrs).get('href') or '')
 
     def handle_endtag(self, tag):
+        """Keep the link list of a cell with its table, row and column."""
         if tag in ('td', 'th') and self._hrefs is not None:
             row = self.tables[-1][-1]
             self.cell_links.append((len(self.tables) - 1,
@@ -110,6 +113,7 @@ def _details(response):
 
 
 def _details_of(client, series):
+    """Return the parsed Details by Issue page of a series."""
     return _details(client.get(reverse('series_details',
                                        kwargs={'series_id': series.id})))
 

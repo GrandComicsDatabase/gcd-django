@@ -101,12 +101,14 @@ class _Forms(HTMLParser):
     """Collect the forms of a page with the values a browser sends."""
 
     def __init__(self):
+        """Start with no forms and no open menu or text area."""
         super().__init__(convert_charrefs=True)
         self.forms = []
         self._select = None
         self._textarea = None
 
     def handle_starttag(self, tag, attrs):
+        """Keep a form and the fields, buttons and menus a browser sends."""
         attrs = dict(attrs)
         if tag == 'form':
             self.forms.append({
@@ -142,10 +144,12 @@ class _Forms(HTMLParser):
             self._textarea = (name, [])
 
     def handle_data(self, data):
+        """Add the text to the open text area."""
         if self._textarea is not None:
             self._textarea[1].append(data)
 
     def handle_endtag(self, tag):
+        """Close a menu with its chosen value, or keep a text area value."""
         if tag == 'select' and self._select is not None:
             chosen = self._select['chosen']
             if not chosen and not self._select['multiple'] \
@@ -181,6 +185,7 @@ def _data(form, submit=None, **values):
 
 
 def _edit_page(client, changeset):
+    """Return the response of the edit page of a changeset."""
     return client.get(reverse('edit', kwargs={'id': changeset.id}))
 
 

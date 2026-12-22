@@ -120,6 +120,7 @@ def _more_records(catalog, count):
 
 
 def _series_page(client, series):
+    """Return the parsed series page of a series."""
     return _read(client.get(series.get_absolute_url()))
 
 
@@ -446,6 +447,7 @@ def test_series_of_records_only_has_no_brand_blocks(client, catalog):
 
 
 def _overview(client, series):
+    """Return the response of the overview page of a series."""
     return client.get(reverse('series_overview',
                               kwargs={'series_id': series.id}))
 

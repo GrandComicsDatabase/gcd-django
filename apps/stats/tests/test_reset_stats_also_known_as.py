@@ -29,6 +29,7 @@ def two_series(db):
         name='Test Publisher', country=country, year_began=1990)
 
     def series(name):
+        """Make a comics series with this name in the test country."""
         return Series.objects.create(
             name=name, sort_name=name, year_began=1990, country=country,
             language=language, publisher=publisher,
@@ -44,6 +45,7 @@ def two_series(db):
 
 
 def _stat(name, **where):
+    """Return the count of the CountStats row with this name."""
     return CountStats.objects.get(name=name, **where).count
 
 

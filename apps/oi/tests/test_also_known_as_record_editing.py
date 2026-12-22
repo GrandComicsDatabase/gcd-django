@@ -89,6 +89,7 @@ def _form_to(response, url):
 
 
 def _base_page(client, catalog):
+    """Return the response of the issue page of the base issue."""
     return client.get(catalog.base.get_absolute_url())
 
 
@@ -99,11 +100,13 @@ def _field_names(form):
 
 
 def _reserve_url(issue):
+    """Return the address that reserves an issue for an edit."""
     return reverse('reserve_revision',
                    kwargs={'model_name': 'issue', 'id': issue.id})
 
 
 def _delete_url(issue):
+    """Return the address that deletes an issue."""
     return reverse('delete_revision',
                    kwargs={'model_name': 'issue', 'id': issue.id})
 
@@ -292,6 +295,7 @@ def test_base_page_with_the_banner_keeps_its_queries(client, indexer,
     1 s on production, queries few and constant in the items.
     """
     def counted():
+        """Return the query count of the base page with its reserve form."""
         reset_queries()
         with CaptureQueriesContext(connection) as context:
             response = _base_page(client, catalog)

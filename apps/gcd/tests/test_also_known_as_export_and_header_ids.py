@@ -98,10 +98,12 @@ class _Ids(HTMLParser):
     """Collect the value of every id attribute of a page."""
 
     def __init__(self):
+        """Start with no id values."""
         super().__init__(convert_charrefs=True)
         self.ids = []
 
     def handle_starttag(self, tag, attrs):
+        """Keep the value of the id attribute of a tag."""
         for name, value in attrs:
             if name == 'id':
                 self.ids.append(value)

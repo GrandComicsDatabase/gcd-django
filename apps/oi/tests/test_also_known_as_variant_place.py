@@ -77,6 +77,7 @@ def _expected_order(catalog):
 
 
 def _order(series):
+    """Return the (number, variant name) of the issues in sort order."""
     return list(series.active_issues().order_by('sort_code')
                       .values_list('number', 'variant_name'))
 
@@ -103,6 +104,7 @@ def _post_variant(client, form):
 
 
 def _approve_new_variant(indexer):
+    """Submit, assign and approve the change of the new Cover B."""
     revision = IssueRevision.objects.get(variant_name='Cover B')
     changeset = revision.changeset
     if changeset.state == states.OPEN:
