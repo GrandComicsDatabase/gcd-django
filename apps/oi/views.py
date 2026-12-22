@@ -3396,7 +3396,7 @@ def compare_issues_copy(request, issue_revision_id, issue_id):
                                    .exclude(deleted=True)
         for credit in credits:
             q_vals = {}
-            for field in IssueCreditRevision._get_single_value_fields():
+            for field in credit._get_single_value_fields():
                 q_vals[field] = getattr(credit, field)
             credit_revision = revision.issue_credit_revisions.filter(
                                        Q(**q_vals), deleted=False)
