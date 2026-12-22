@@ -318,6 +318,23 @@ def cover_lines(lines, issue):
     return [line for line in lines if line.startswith('"%d"\t' % issue.id)]
 
 
+def later_issue_with_cover(issue):
+    """An issue with a cover, made after the other issues of the test, so
+    that it has a higher id in the same range of ids. A range stops at
+    the first issue whose cover is missing (the IndexError handler of
+    _dump_table), so the line of this issue shows that main did not
+    pick the issues of the test with no line."""
+    later = make_issue(issue, 99)
+    return later, Cover.objects.create(issue=later, last_upload=UPLOADED)
+
+
+def assert_later_issue_dumped(lines, later):
+    """The covers file gives the image URL of the later issue."""
+    issue, cover = later
+    assert '"%d"\t"image_url"\t"%s"' % (issue.id, image_url(cover)) \
+        in cover_lines(lines, issue)
+
+
 @pytest.mark.django_db(transaction=True)
 def test_main_writes_the_covers_file(issue, run_main):
     """main writes the three files; an issue with one cover gets its image
@@ -339,18 +356,21 @@ def test_main_writes_the_covers_file(issue, run_main):
 @pytest.mark.django_db(transaction=True)
 def test_covers_file_leaves_out_deleted_covers(issue, run_main):
     """A deleted cover is not in the file, even when its position puts it
-    first; an issue with only deleted covers has no line."""
+    first; an issue with only deleted covers has no line, and the issue
+    after it has its line."""
     active = Cover.objects.create(issue=issue, last_upload=UPLOADED)
     Cover.objects.create(issue=issue, last_upload=UPLOADED, position=-1,
                          deleted=True)
     other = make_issue(issue, 2)
     Cover.objects.create(issue=other, last_upload=UPLOADED, deleted=True)
+    later = later_issue_with_cover(issue)
 
     files = run_main()
 
     assert '"%d"\t"image_url"\t"%s"' % (issue.id, image_url(active)) \
         in cover_lines(files['covers'], issue)
     assert cover_lines(files['covers'], other) == []
+    assert_later_issue_dumped(files['covers'], later)
 
 
 @pytest.mark.django_db(transaction=True)
@@ -423,30 +443,55 @@ def test_covers_file_gives_a_no_difference_variant_its_base_cover(
 def test_covers_file_gives_no_base_cover_to_other_variants(issue, run_main):
     """Variants with the status "Only Scan Difference" or "Artwork
     Difference" show their own scan, so with no scan they have no line,
-    even when their base issue has a cover."""
+    even when their base issue has a cover; the issue after them has its
+    line."""
     Cover.objects.create(issue=issue, last_upload=UPLOADED)
     scan = make_variant(issue, VCS_Codes.ONLY_SCAN_DIFFERENCE, 'Dump Scan')
     artwork = make_variant(issue, VCS_Codes.ARTWORK_DIFFERENCE, 'Dump Art')
+    later = later_issue_with_cover(issue)
 
     files = run_main()
 
     assert cover_lines(files['covers'], issue) != []
     assert cover_lines(files['covers'], scan) == []
     assert cover_lines(files['covers'], artwork) == []
+    assert_later_issue_dumped(files['covers'], later)
 
 
 @pytest.mark.django_db(transaction=True)
 def test_covers_file_no_difference_variant_of_base_without_cover(
         issue, run_main):
     """A "No Difference" variant whose base issue has only deleted covers
-    has no line, and its base none either."""
+    has no line, and its base none either; the issue after them has its
+    line."""
     Cover.objects.create(issue=issue, last_upload=UPLOADED, deleted=True)
     variant = make_variant(issue, VCS_Codes.NO_DIFFERENCE)
+    later = later_issue_with_cover(issue)
 
     files = run_main()
 
     assert cover_lines(files['covers'], issue) == []
     assert cover_lines(files['covers'], variant) == []
+    assert_later_issue_dumped(files['covers'], later)
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize('base_cover', [True, False])
+def test_covers_file_gives_an_artwork_variant_its_own_cover(
+        issue, run_main, base_cover):
+    """A variant with the status "Artwork Difference" shows its own scan
+    (wiki page Variant_Cover_Status), so the file gives it the lines of
+    its own cover, whether its base issue has another cover or none."""
+    if base_cover:
+        Cover.objects.create(issue=issue, is_wraparound=True)
+    variant = make_variant(issue, VCS_Codes.ARTWORK_DIFFERENCE, 'Dump Art')
+    own = Cover.objects.create(issue=variant, last_upload=UPLOADED)
+
+    files = run_main()
+
+    assert cover_lines(files['covers'], variant) == [
+        '"%d"\t"image_url"\t"%s"' % (variant.id, image_url(own)),
+        '"%d"\t"last_upload"\t"2020-01-02 03:04:05+00:00"' % variant.id]
 
 
 @pytest.mark.django_db(transaction=True)
