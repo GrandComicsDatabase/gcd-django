@@ -60,6 +60,7 @@ from apps.gcd.models.story import show_feature, show_feature_as_text, \
                                   _build_character_identity_cache, \
                                   AD_TYPES, CharacterThroughOrder
 from apps.gcd.models.image import CropToFace
+from apps.gcd.search_signals import linked_data_changed
 from apps.indexer.views import ErrorWithMessage
 
 from functools import reduce
@@ -2128,6 +2129,16 @@ class Revision(models.Model):
         """
         pass
 
+    def _search_linked_data_changed(self):
+        """
+        True when this approval changes data that the search documents of
+        other objects copy, such as the series name in the title of its
+        issues (apps/gcd/search_indexes.py); commit_to_display then sends
+        linked_data_changed, and the search index of those objects is
+        updated. Called before the fields are copied to the source.
+        """
+        return False
+
     def _handle_dependent_image_revision(self):
         """
         align image from ModelRevision to Model
@@ -2167,6 +2178,7 @@ class Revision(models.Model):
 
         self._handle_prerequisites(changes)
         old_stats = {} if self.added else self.source.stat_counts()
+        search_linked = self._search_linked_data_changed()
 
         if self.deleted:
             deleted_source = self.source
@@ -2226,6 +2238,9 @@ class Revision(models.Model):
             new_stats = self.source.stat_counts()
             self._adjust_stats(changes, old_stats, new_stats)
         self._handle_dependents(changes)
+        if search_linked:
+            linked_data_changed.send(sender=self.source_class,
+                                     instance=self.source)
 
     # #####################################################################
     # Methods not involved in the Revision lifecycle.
@@ -2759,6 +2774,16 @@ class PublisherRevision(PublisherRevisionBase):
             self.publisher.sort_name = remove_leading_article(self.name)
         else:
             self.publisher.sort_name = self.name
+
+    def _search_linked_data_changed(self):
+        """
+        The publisher name is copied into the search documents of its
+        series, issues, stories, indicia publishers, brand groups and
+        brands.
+        """
+        if self.added:
+            return False
+        return self.name != self.publisher.name
 
     def _do_create_dependent_revisions(self, delete=False):
         if delete:
@@ -3778,6 +3803,20 @@ class SeriesRevision(Revision):
         if self.leading_article:
             return remove_leading_article(self.name)
         return self.name
+
+    def _search_linked_data_changed(self):
+        """
+        The name, sort name, country, language and publisher of a series
+        are copied into the search documents of its issues and stories.
+        """
+        if self.added:
+            return False
+        series = self.series
+        return (self.name != series.name or
+                self._sort_name() != series.sort_name or
+                self.country_id != series.country_id or
+                self.language_id != series.language_id or
+                self.publisher_id != series.publisher_id)
 
     def objects_to_compare(self):
         """
