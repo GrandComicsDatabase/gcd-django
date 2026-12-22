@@ -19,7 +19,12 @@ from various smaller templates that are managed via django-templatesadmin.
     <h3>This is the BETA site.</h3>
     <p>
     If you have no particular reason to visit our BETA site, you probably want
-    to use the <a href="{% url 'home' %}?lang={{ language.code }}">real site.</a>
+    to use the
+    {% if language %}
+    <a href="https://www.comics.org/?lang={{ language.code }}">real site.</a>
+    {% else %}
+    <a href="https://www.comics.org/">real site.</a>
+    {% endif %}
     </p>
   </div>
 {% endif %} {# BETA #}
