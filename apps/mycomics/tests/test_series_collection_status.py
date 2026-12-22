@@ -2,6 +2,7 @@
 import importlib
 import re
 
+import polib
 import pytest
 from django.conf import settings
 from django.contrib.auth.models import User
@@ -18,6 +19,8 @@ from apps.mycomics.models import CollectionItem, Collector, \
                                  ConditionGradeScale
 from apps.mycomics.templatetags.collecting import collection_status
 from apps.stddata.models import Country, Language
+
+TITLE = 'Collection Status'
 
 OWNED, WANTED, BOTH, LISTED, ABSENT = (
   'bg-green-600', 'bg-red-400', 'bg-yellow-400', 'bg-indigo-200', '')
@@ -124,6 +127,22 @@ def site(db, client, mycomics_site):
     return {'reader': reader, 'small': small, 'large': large}
 
 
+@pytest.fixture
+def german_title(settings, tmp_path):
+    """
+    A German message file with a test translation of the title.
+
+    A page asked with ?lang=de takes its texts from this file.
+    """
+    messages = polib.POFile()
+    messages.metadata = {'Content-Type': 'text/plain; charset=UTF-8'}
+    messages.append(polib.POEntry(msgid=TITLE, msgstr='[de] ' + TITLE))
+    folder = tmp_path / 'de' / 'LC_MESSAGES'
+    folder.mkdir(parents=True)
+    messages.save_as_mofile(str(folder / 'django.mo'))
+    settings.LOCALE_PATHS = [str(tmp_path)]
+
+
 def _collection_status(client, series):
     """
     Return the series page and the cells of its Collection Status grid.
@@ -180,3 +199,21 @@ def test_collection_status_colors_an_issue_read_outside_the_page(site):
 
     assert [collection_status(issue, site['reader']) for issue in issues] \
         == [color for color, items in CASES]
+
+
+def test_collection_status_title_is_in_the_language_of_the_page(
+        client, site, german_title):
+    """
+    The title of Collection Status is in the language of the page.
+
+    The series page of my.comics.org shows the title above the grid to a
+    reader who is logged in. In German the page takes it from the German
+    message file, in English it stays as written.
+    """
+    address = reverse('show_series', kwargs={'series_id': site['small'].id})
+
+    german = client.get(address + '?lang=de').content.decode()
+    english = client.get(address).content.decode()
+
+    assert '<h3 class="my-1"> [de] %s </h3>' % TITLE in german
+    assert '<h3 class="my-1"> %s </h3>' % TITLE in english
