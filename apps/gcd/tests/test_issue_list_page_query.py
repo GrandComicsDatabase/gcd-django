@@ -44,7 +44,10 @@ of one of its names name a character, a group or a feature by the ids of
 its names and leave out the deleted credits as an exclusion, so MySQL
 starts from the smaller side. The names that used a house or a joint
 name are read apart from the names of the creator. A credit of the last
-type before editing counts in each number and in its list. The issue
+type before editing counts in each number and in its list. The lists of
+a creator or of one of its names for a publisher ask the publisher in
+the query of the sequences. The Character List of a creator runs the
+same queries for one character and for four. The issue
 list of a feature name shows its issues, with no Language choice and no grid,
 reads the sequences in one query, then the issues by their ids, and
 two more issues add no query; it runs no separate count and sorts the
@@ -1229,11 +1232,11 @@ def test_creator_publisher_issue_list_reads_the_publisher_with_sequences(
         client, listed):
     """
     The issue list of a creator for one publisher reads the sequences in
-    one query, which also reads the publisher of each issue and does not
-    filter on it: MySQL then starts from the credits of the creator, so
-    a publisher with many issues costs no more than the whole list of
-    the creator. No query of the issues joins the sequences or
-    de-duplicates the rows of the issues.
+    one query, which asks the publisher of the series of each issue:
+    the catalog gives only the ids of the issues of this publisher, so a
+    creator with many credits and none for the publisher costs no more
+    than the issues of the publisher. No query of the issues joins the
+    sequences or de-duplicates the rows of the issues.
     """
     content, sqls, _, expected = _listed_page(client, listed,
                                               'creator_publisher')
@@ -1242,8 +1245,10 @@ def test_creator_publisher_issue_list_reads_the_publisher_with_sequences(
     sequences = [sql for sql in sqls if '`gcd_story`' in sql]
     assert len(sequences) == 1, sequences
     columns, conditions = sequences[0].split(' WHERE ', 1)
-    assert '`gcd_series`.`publisher_id`' in columns, sequences[0]
-    assert '`publisher_id`' not in conditions, sequences[0]
+    assert '`publisher_id`' not in columns, sequences[0]
+    assert '`gcd_series`.`publisher_id` = %d' % (
+        listed['issues']['away'].series.publisher_id) in conditions, \
+        sequences[0]
     for sql in sqls:
         if 'FROM `gcd_issue`' in sql:
             assert '`gcd_story`' not in sql, sql
@@ -1987,6 +1992,39 @@ def test_last_credit_type_before_editing_counts_in_number_and_list(
     assert credited['issues']['type_5'].id in _shown_ids(listed)
 
 
+def test_creator_character_list_queries_do_not_grow_with_characters(
+        client, credited):
+    """
+    The Character List of a creator runs the same number of queries for
+    one character and for four: the speed rule wants the queries of a
+    request few and constant in the rows, so each row reads no language
+    of its own. Each character shows its name with its language.
+    """
+    url = reverse('creator_characters',
+                  kwargs={'creator_id': credited['creator'].id})
+    content, before = _page(client, url)
+    hero = credited['character']
+    assert content.count('(%s)' % hero.language.name) == 1, content
+
+    for number in range(3):
+        character = Character.objects.create(
+            name='Credited Extra %d' % number,
+            sort_name='Credited Extra %d' % number,
+            language=hero.language)
+        issue = _credited_issue(credited, 'extra_%d' % number, 80 + number,
+                                [('comic story', '',
+                                  ('official', 2, False), '')])
+        StoryCharacter.objects.create(
+            story=Story.objects.get(issue=issue),
+            character=CharacterNameDetail.objects.create(
+              name=character.name, sort_name=character.name,
+              character=character))
+
+    content, after = _page(client, url)
+    assert content.count('(%s)' % hero.language.name) == 4, content
+    assert len(after) == len(before), after
+
+
 # the issue lists of a name of a creator with something else: the entry
 # of the catalog in the address besides the name, the issues of the
 # official name and those of the second name
@@ -2095,6 +2133,28 @@ def test_creator_name_issue_lists_leave_out_other_series_and_publishers(
 
     assert set(_shown_ids(content)) == {credited['issues'][label].id
                                         for label in labels}
+
+
+def test_creator_name_publisher_issue_list_asks_the_publisher(client,
+                                                              credited):
+    """
+    The issue list of a name of a creator for one publisher asks the
+    publisher of the series in its one query of the sequences, as the
+    list of a creator for a publisher does, so the catalog gives only the
+    ids of the issues of this publisher.
+    """
+    publisher = credited['series'].publisher
+
+    _, sqls = _page(client, reverse('publisher_creator_name_issues', kwargs={
+        'creator_name_id': credited['names']['official'].id,
+        'publisher_id': publisher.id}))
+
+    sequences = [sql for sql in sqls if '`gcd_story`' in sql]
+    assert len(sequences) == 1, sequences
+    columns, conditions = sequences[0].split(' WHERE ', 1)
+    assert '`publisher_id`' not in columns, sequences[0]
+    assert '`gcd_series`.`publisher_id` = %d' % publisher.id \
+        in conditions, sequences[0]
 
 
 @pytest.mark.parametrize('url_name', NUMBER_PAGES)
