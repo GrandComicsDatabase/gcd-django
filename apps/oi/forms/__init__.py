@@ -2,6 +2,7 @@
 
 
 from django import forms
+from django.utils.translation import gettext_lazy as _
 from django.core.exceptions import ObjectDoesNotExist, MultipleObjectsReturned
 from django.contrib.contenttypes.forms import generic_inlineformset_factory
 
@@ -266,14 +267,16 @@ class ExternalLinkRevisionForm(forms.ModelForm):
     class Meta:
         model = ExternalLinkRevision
         fields = ['site', 'link']
+        labels = {'site': _('Site'), 'link': _('Link')}
 
     def clean(self):
         cd = self.cleaned_data
         if 'link' in cd and cd['link'] and 'site' in cd and \
            cd['site'].matching not in cd['link']:
             raise forms.ValidationError(
-              ['Matching phrase "%s" from "%s" is not in "%s".' % (
-                cd['site'].matching, cd['site'], cd['link'])])
+              [_('Matching phrase "%(phrase)s" from "%(site)s" is not in '
+                 '"%(link)s".') % {'phrase': cd['site'].matching,
+                                   'site': cd['site'], 'link': cd['link']}])
 
 
 ExternalLinkRevisionFormSet = generic_inlineformset_factory(

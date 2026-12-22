@@ -1,4 +1,5 @@
 {% load crispy_forms_tags %}
+{% load i18n %}
 <form action="{% url "process" id=changeset.id %}" method="POST" enctype="multipart/form-data">
   {% csrf_token %}
   <table class="editing">
@@ -10,7 +11,8 @@
   </table>
   {% if changeset.comments.count > 1 %} {% comment %} change was sent back {% endcomment %}
   <p>
-    <a href="{% url "compare" id=changeset.id %}">Compare Changes</a>
+    <a href="{% url "compare" id=changeset.id %}"
+      >{% trans "Compare Changes" %}</a>
   </p>
   {% endif %}
   {% with changeset.comments as comments %}
@@ -18,18 +20,25 @@
   {% endwith %}
   <div class="sticky-action-bar">
   {% if revision.source_label == "story" %}
-<button class="btn-blue-editing inline" type="submit" name="save">Save And Continue Editing</button>
-<button class="btn-blue-editing inline" type="submit" name="save_return">Save And Return To Issue</button>
-<button class="btn-blue-editing inline" type="submit" name="cancel_return">Return to issue without saving</button>
+<button class="btn-blue-editing inline" type="submit"
+        name="save">{% trans "Save And Continue Editing" %}</button>
+<button class="btn-blue-editing inline" type="submit"
+        name="save_return">{% trans "Save And Return To Issue" %}</button>
+<button class="btn-blue-editing inline" type="submit"
+        name="cancel_return"
+        >{% trans "Return To Issue Without Saving" %}</button>
   {% else %}
     {% if revision.source_label == "issue" %}
-<button class="btn-blue-editing inline" type="submit" name="save">Save And Continue Editing</button>
+<button class="btn-blue-editing inline" type="submit"
+        name="save">{% trans "Save And Continue Editing" %}</button>
     {% endif %}
 <button class="btn-blue-editing inline" type="submit" name="submit">{{ workflow_action_labels.submit }}</button>
     {% if changeset.approver %}
-<button class="btn-blue-editing inline" type="submit" name="discuss">Discuss</button>
+<button class="btn-blue-editing inline" type="submit"
+        name="discuss">{% trans "Discuss" %}</button>
   {% endif %}
-<button class="btn-blue-editing inline" type="submit" name="discard">Discard All Changes</button>
+<button class="btn-blue-editing inline" type="submit"
+        name="discard">{% trans "Discard All Changes" %}</button>
   {% endif %}
   </div>
 </form>

@@ -1,22 +1,29 @@
 {% extends "oi/base_view.html" %}
 
 {% load static %}
+{% load i18n %}
 
 {% block title %}
-Confirm deletion of {{ object }}
+{% blocktrans %}Confirm deletion of {{ object }}{% endblocktrans %}
 {% endblock %}
 
 {% block view_body %}
-<h2>Are you sure you want to delete {{ object }}?</h2>
+<h2>{% blocktrans trimmed %}
+  Are you sure you want to delete {{ object }}?
+{% endblocktrans %}</h2>
 
 <form id="comments" action="{% url "delete_revision" model_name=model_name id=id %}" method="POST">
   {% csrf_token %}
   <div {% if no_comment %}class="error_message_text"{% endif %}>
-    <label for="comments">Please explain the reason for deletion (required):</label>
+    <label for="comments">{% blocktrans trimmed %}
+      Please explain the reason for deletion (required):
+    {% endblocktrans %}</label>
     <br>
     <textarea name="comments" class="w-full lg:w-4/5" rows="5"></textarea>
   </div>
-  <button><input class="btn-blue-editing" type="submit" name="delete" value="Confirm Deletion"></button>
-  <button><input class="btn-blue-editing" type="submit" name="cancel" value="Cancel"></button>
+  <button><input class="btn-blue-editing" type="submit"
+    name="delete" value="{% trans "Confirm Deletion" %}"></button>
+  <button><input class="btn-blue-editing" type="submit"
+    name="cancel" value="{% trans "Cancel" %}"></button>
 </form>
 {% endblock %}

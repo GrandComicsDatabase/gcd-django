@@ -72,8 +72,8 @@ TITLE_WARNING = ('The title was in capitals only: check the abbreviations '
 CREDIT_DESCRIPTION = 'Credit description'
 LOWER_CASE = 'To Lower Case'
 # The labels and help texts of the fields of the shared forms.
-NOTES, COMMENTS, KEYWORDS, DESCRIPTION = (
-    'Notes', 'Comments', 'Keywords', 'Description')
+NAME, NOTES, COMMENTS, KEYWORDS, DESCRIPTION = (
+    'Name', 'Notes', 'Comments', 'Keywords', 'Description')
 COMMENTS_HELP = ('Information about the changes submitted. Will not be '
                  'displayed, but is stored in the change history.')
 DESCRIPTION_HELP = (
@@ -146,9 +146,14 @@ RESERVED = ('The following %(count)s issue is currently reserved by other '
             'The following %(count)s issues are currently reserved by other '
             'indexers and will not be part of the change:')
 PLURALS = (MATCH, UNRESERVED, RESERVED)
+# The message above a form that its checks refuse, as the module support
+# writes it (the module text is lazy: read later, it gives the language
+# of the last page asked).
+GENERIC_ERROR = ('Please correct the field errors.  Scroll down to see '
+                 'the specific error message(s) next to each field.')
 TEXTS = (
     TITLE, TITLE_CASE, TITLE_CASE_TIP, TITLE_WARNING, CREDIT_DESCRIPTION,
-    LOWER_CASE, NOTES, COMMENTS, KEYWORDS, DESCRIPTION, COMMENTS_HELP,
+    LOWER_CASE, NAME, NOTES, COMMENTS, KEYWORDS, DESCRIPTION, COMMENTS_HELP,
     DESCRIPTION_HELP, YEAR_RANGE, YEAR_BEGAN, YEAR_ENDED, YEAR_ORDER,
     YEAR_OVERALL_ORDER, KEYWORD_CHARACTERS, KEYWORD_LENGTH, EXTRA_SEMICOLON,
     NO_VALID_ID, MULTIPLE_IDS, KEYWORDS_FIELD, MATCHING, SITE, LINK,
@@ -577,7 +582,7 @@ def test_award_pages_in_english(indexer_client, languages, award,
                                 any_added_issue):
     """In English the award pages show the same texts as before."""
     page = _content(_get(indexer_client, reverse('add_award')))
-    assert _not_on_page(page, (ADDING_AWARD, SUBMIT_AWARD, CANCEL, 'Name',
+    assert _not_on_page(page, (ADDING_AWARD, SUBMIT_AWARD, CANCEL, NAME,
                                NOTES, COMMENTS, COMMENTS_HELP)) == []
 
     page = _content(_get(indexer_client,
@@ -595,7 +600,7 @@ REFUSED_AWARDS = (
     ({'award_name': 'Prize', 'no_award_name': 'on'}, (BOTH_NAMES,)),
     ({'award_name': ''}, (NO_NAME,)),
     ({'award_name': 'Prize', 'award_year': 'abc'},
-     (support.GENERIC_ERROR_MESSAGE,)),
+     (GENERIC_ERROR,)),
 )
 
 
@@ -654,7 +659,7 @@ def test_publisher_page(indexer_client, languages, any_country, language):
     page = _content(_post(indexer_client, url, _publisher_data(
       any_country, keywords='a;;b'), language))
     assert _not_on_page(page, [show(EXTRA_SEMICOLON),
-                               show(support.GENERIC_ERROR_MESSAGE)]) == []
+                               show(GENERIC_ERROR)]) == []
 
 
 @pytest.mark.django_db
@@ -884,11 +889,13 @@ def test_bulk_page_in_english(indexer_client, languages, any_added_issue,
     assert _not_on_page(page, (match, CHANGING_ISSUES, BULK_NOTE,
                                BULK_SUBMIT, CANCEL)) == []
 
-    _reserve(any_added_issue, any_country)
-    page = _bulk_page(indexer_client, any_added_issue.series)
-    unreserved = count - 1
-    assert (UNRESERVED[unreserved != 1] % {'count': unreserved}
-            in page) is (count > 1)
+    if count > 1:
+        # With its only issue reserved, the series has no issue to change
+        # and the page sends the user to the error page, as before.
+        _reserve(any_added_issue, any_country)
+        page = _bulk_page(indexer_client, any_added_issue.series)
+        unreserved = count - 1
+        assert UNRESERVED[unreserved != 1] % {'count': unreserved} in page
 
 
 def _issue_part(issue):

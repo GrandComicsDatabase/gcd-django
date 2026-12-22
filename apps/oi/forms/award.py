@@ -2,6 +2,7 @@
 
 from collections import OrderedDict
 from django import forms
+from django.utils.translation import gettext_lazy as _
 
 from apps.oi.models import AwardRevision, ReceivedAwardRevision, \
                            DataSourceRevision, _check_year
@@ -28,6 +29,7 @@ class AwardRevisionForm(forms.ModelForm):
     class Meta:
         model = AwardRevision
         fields = model._base_field_list
+        labels = {'name': _('Name'), 'notes': _('Notes')}
 
     comments = _get_comments_form_field()
 
@@ -59,6 +61,14 @@ class ReceivedAwardRevisionForm(forms.ModelForm):
     class Meta:
         model = ReceivedAwardRevision
         fields = model._base_field_list
+        labels = {
+            'award': _('Award'),
+            'award_name': _('Award name'),
+            'no_award_name': _('No award name'),
+            'award_year': _('Award year'),
+            'award_year_uncertain': _('Award year uncertain'),
+            'notes': _('Notes'),
+        }
         #fields.pop(fields.index('award'))
 
     def __init__(self, *args, **kwargs):
@@ -75,10 +85,13 @@ class ReceivedAwardRevisionForm(forms.ModelForm):
         cd = self.cleaned_data
 
         if (cd['award_name'] != '' and cd['no_award_name']):
-            raise forms.ValidationError(['Award name and no award name checkbox cannot be both filled in.'])
+            raise forms.ValidationError(
+              [_('Award name and no award name checkbox cannot be both '
+                 'filled in.')])
 
         if (not cd['award_name'] and not cd['no_award_name']):
-             raise forms.ValidationError(['Either enter the award name or check no award name.'])
+            raise forms.ValidationError(
+              [_('Either enter the award name or check no award name.')])
 
         if self._errors:
             raise forms.ValidationError(GENERIC_ERROR_MESSAGE)
