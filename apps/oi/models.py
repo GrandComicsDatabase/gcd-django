@@ -666,7 +666,7 @@ class Changeset(models.Model):
             ir_count = self.issuerevisions.count()
             if self.change_type == CTYPES['issue_bulk']:
                 return ngettext(
-                  '%(issue)s and %(count)d other issues',
+                  '%(issue)s and %(count)d other issue',
                   '%(issue)s and %(count)d other issues', ir_count - 1) % {
                     'issue': self.issuerevisions.all()[0],
                     'count': ir_count - 1}
