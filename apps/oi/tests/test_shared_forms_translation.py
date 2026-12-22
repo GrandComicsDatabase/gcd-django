@@ -62,7 +62,15 @@ DESCRIPTION_HELP = (
     'structure, one can use the <a href="https://commonmark.org/help/">'
     'markdown syntax</a>. See below after notes for more information.')
 SOURCE = ('source description', 'source type')
-BIRTH_SOURCE = ('Birth date source description', 'Birth date source type')
+# The labels of the source fields of each sourced field of a creator.
+SOURCED = {
+  'birth_date': ('Birth date source description', 'Birth date source type'),
+  'death_date': ('Death date source description', 'Death date source type'),
+  'birth_place': ('Birth place source description',
+                  'Birth place source type'),
+  'death_place': ('Death place source description',
+                  'Death place source type'),
+}
 # The messages of the checks of the module support.
 YEAR_RANGE = '%(field)s must be between 1700 and %(year)d.'
 YEAR_BEGAN, YEAR_ENDED = 'Year began', 'Year ended'
@@ -143,7 +151,7 @@ TEXTS = (
     YEAR_OVERALL_ORDER, KEYWORD_CHARACTERS, KEYWORD_LENGTH, EXTRA_SEMICOLON,
     NO_VALID_ID, MULTIPLE_IDS, KEYWORDS_FIELD, MATCHING, SITE, LINK,
     BOTH_NAMES, NO_NAME, SOURCE_BOTH, ONGOING_TARGET, ONGOING_HELP,
-    DATE_HELP) + SOURCE + BIRTH_SOURCE + AWARD_FIELDS
+    DATE_HELP) + SOURCE + sum(SOURCED.values(), ()) + AWARD_FIELDS
 
 
 def _in(language, text):
@@ -371,7 +379,7 @@ def _shared_fields():
         for name, field in form.base_fields.items():
             fields[form.__name__, name] = (
               str(field.label), str(field.help_text or ''))
-    for sourced in ('', 'birth_date'):
+    for sourced in ('',) + tuple(SOURCED):
         form = SimpleNamespace(fields={})
         support.add_data_source_fields(form, sourced)
         for name, field in form.fields.items():
@@ -404,11 +412,10 @@ def test_shared_fields_in_each_language(languages, language):
         _in(language, DESCRIPTION), _in(language, DESCRIPTION_HELP)),
       ('source', '_source_description'): (_in(language, SOURCE[0]), ''),
       ('source', '_source_type'): (_in(language, SOURCE[1]), ''),
-      ('source', 'birth_date_source_description'): (
-        _in(language, BIRTH_SOURCE[0]), ''),
-      ('source', 'birth_date_source_type'): (
-        _in(language, BIRTH_SOURCE[1]), ''),
-    }
+    } | {
+      ('source', '%s_source_%s' % (sourced, part)): (_in(language, text), '')
+      for sourced, labels in SOURCED.items()
+      for part, text in zip(('description', 'type'), labels)}
 
 
 def _year_form(**years):
