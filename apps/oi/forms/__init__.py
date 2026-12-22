@@ -40,7 +40,8 @@ from .character import (get_universe_revision_form,
                         get_character_relation_revision_form,
                         get_group_relation_revision_form,
                         GroupMembershipRevisionForm, CharacterRevisionFormSet,
-                        GroupRevisionFormSet)
+                        GroupRevisionFormSet, get_topic_revision_form,
+                        TopicRevisionFormSet, AddTopicRevisionFormSet)
 from .image import (get_cover_revision_form,
                     UploadScanForm,
                     UploadVariantScanForm,
@@ -151,6 +152,9 @@ def get_revision_form(revision=None, model_name=None, **kwargs):
 
     if model_name == 'group_membership':
         return get_group_membership_revision_form(revision, **kwargs)
+
+    if model_name == 'topic':
+        return get_topic_revision_form(revision, **kwargs)
 
     if model_name == 'biblio_entry':
         return get_biblio_revision_form(revision, **kwargs)

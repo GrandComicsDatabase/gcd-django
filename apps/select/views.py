@@ -1336,6 +1336,35 @@ class KeywordAutocomplete(LoginRequiredMixin,
         return super(KeywordAutocomplete, self).validate(text)
 
 
+class TopicKeywordAutocomplete(LoginRequiredMixin,
+                               autocomplete.Select2QuerySetView):
+    """
+    Menu of the existing keywords for the names of a topic, in Add Topic
+    and in the edit of a topic.
+
+    It never creates a keyword: a name of a topic is a keyword already on
+    the records. Each entry is the text of its keyword, as in the menu of
+    the keywords of a story.
+    """
+
+    def get_queryset(self):
+        """
+        Returns the keywords that contain the typed text, the keyword with
+        exactly the text first, then by text and id.
+        """
+        text = (self.q or '').strip()
+        named = ExpressionWrapper(Q(name=text), output_field=BooleanField())
+        return Tag.objects.filter(name__icontains=text)\
+                          .annotate(named=named)\
+                          .order_by('-named', 'name', 'id')
+
+    def has_add_permission(self, request):
+        """
+        Returns False: the menu offers no new keyword.
+        """
+        return False
+
+
 class FewResultsMixin:
     """
     List the first values of a menu, and say so below them if there are others.
