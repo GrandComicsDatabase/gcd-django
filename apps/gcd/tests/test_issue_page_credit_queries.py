@@ -282,6 +282,7 @@ def test_house_credit_matches_a_name_without_case_or_accents(
   ('S\u00f8ren \u0141ukasz', 'Soren Lukasz'),
   ('Ragne N\u00e6ss Man\u0153uvre', 'Ragne Naess Manoeuvre'),
   ('\u0110or\u0111e \u0126al', 'Dorde Hal'),
+  ('Ei\u00f0ur \u00d0an', 'Eidur Dan'),
   ('\u4e45\u5bff\u5ddd\u306a\u308b\u304a',
    '\u4e45\u5bff\u5ddd\u30ca\u30eb\u30aa'),
   ('Jean Roba\u200e', 'Jean Roba')])
@@ -292,10 +293,11 @@ def test_house_credit_matches_a_name_with_letters_the_collation_folds(
     house name that the collation of the name column (utf8mb4_0900_ai_ci)
     finds equal to the house name, also where the two differ in letters
     that have no accent to remove: o and l with a stroke, d and h with a
-    bar, the ligatures ae and oe, hiragana against katakana, and a left
-    to right mark. The GCD data has names of one creator that differ in
-    all of these ways but d and h with a bar. These two letters are in
-    the test because the collation finds them equal to d and h.
+    bar, the letter eth, the ligatures ae and oe, hiragana against
+    katakana, and a left to right mark. The GCD data has names of one
+    creator that differ in all of these ways but d and h with a bar and
+    eth. These three letters are in the test because the collation finds
+    them equal to d and h.
     """
     _add_credits(sequence, 'house', 0, 1)
     CreatorNameDetail.objects.filter(name='Artist Alias house 0')\

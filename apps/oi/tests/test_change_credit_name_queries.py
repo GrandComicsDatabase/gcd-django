@@ -40,7 +40,7 @@ KINDS = ISSUE_KINDS + ('signed',)
 NAME_TABLES = ('oi_story_credit_revision', 'oi_issue_credit_revision',
                'gcd_issue_credit', 'gcd_creator_name_detail', 'gcd_creator',
                'gcd_credit_type', 'gcd_creator_relation',
-               'gcd_creator_signature', 'gcd_image')
+               'gcd_creator_signature', 'gcd_image', 'gcd_name_type')
 # the text of a credit of each kind on Compare Changes, for the label of
 # the credit
 COMPARE_TEXT = {
@@ -448,8 +448,8 @@ def test_edit_page_reads_no_names(client, editor, shared, any_added_issue,
                                   change):
     """
     The edit page of the change lists the sequences without the names of
-    their creators: it reads no creator, name, relation, signature or
-    scan, however many credits there are.
+    their creators: it reads no creator, name, name type, relation,
+    signature or scan, however many credits there are.
     """
     changeset = _add(client, editor, any_added_issue, shared, KINDS, 2, 2,
                      editing=2)
