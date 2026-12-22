@@ -206,9 +206,8 @@ def _approve(changeset, country):
     changeset.approve(notes='')
 
 
-@pytest.fixture
-def kept_credits(client, any_added_issue, any_added_issue_rev,
-                 searching_indexer):
+def _kept_credits(client, any_added_issue, any_added_issue_rev,
+                  searching_indexer):
     """
     Two issues with an editor each and the bulk change of their price. A
     bulk change of issues with different credits has no credit revisions,
@@ -238,10 +237,11 @@ def kept_credits(client, any_added_issue, any_added_issue_rev,
 
 
 @pytest.mark.django_db
-def test_preview_of_a_bulk_change_shows_the_kept_credits(client,
-                                                         kept_credits):
+def test_preview_of_a_bulk_change_shows_the_kept_credits(
+  client, any_added_issue, any_added_issue_rev, searching_indexer):
     """The preview of each issue has its own editor, not the other one."""
-    source, target, bulk_change = kept_credits
+    source, target, bulk_change = _kept_credits(
+      client, any_added_issue, any_added_issue_rev, searching_indexer)
     for issue, editor, other in (
       (source, 'Source Editor', 'Target Editor'),
       (target, 'Target Editor', 'Source Editor')):
@@ -253,10 +253,12 @@ def test_preview_of_a_bulk_change_shows_the_kept_credits(client,
 
 
 @pytest.mark.django_db
-def test_editing_differs_from_the_kept_credits(client, kept_credits,
-                                               any_country):
+def test_editing_differs_from_the_kept_credits(
+  client, any_added_issue, any_added_issue_rev, searching_indexer,
+  any_country):
     """Without an editor, the target differs from the kept credits."""
-    source, target, bulk_change = kept_credits
+    source, target, bulk_change = _kept_credits(
+      client, any_added_issue, any_added_issue_rev, searching_indexer)
     _approve(bulk_change, any_country)
     target.credits.update(deleted=True)
     client.post(reverse('reserve_revision',
@@ -272,9 +274,11 @@ def test_editing_differs_from_the_kept_credits(client, kept_credits,
 
 @pytest.mark.django_db
 def test_copy_from_an_issue_of_a_bulk_change_takes_its_credits(
-  client, kept_credits, any_country):
+  client, any_added_issue, any_added_issue_rev, searching_indexer,
+  any_country):
     """Copying the editing of an issue takes its kept credits."""
-    source, target, bulk_change = kept_credits
+    source, target, bulk_change = _kept_credits(
+      client, any_added_issue, any_added_issue_rev, searching_indexer)
     _approve(bulk_change, any_country)
     client.post(reverse('reserve_revision',
                         kwargs={'model_name': 'issue', 'id': target.id}))
@@ -511,12 +515,69 @@ def test_compare_changes_shows_the_kept_credit_revision(
 
 
 @pytest.mark.django_db
-def test_preview_issue_has_the_kept_credits(kept_credits):
+def test_preview_issue_has_the_kept_credits(
+  client, any_added_issue, any_added_issue_rev, searching_indexer):
     """The issue of the Preview has the credits that the bulk change kept."""
-    source, target, bulk_change = kept_credits
+    source, target, bulk_change = _kept_credits(
+      client, any_added_issue, any_added_issue_rev, searching_indexer)
     revision = bulk_change.issuerevisions.get(issue=target)
     preview = PreviewIssue(target)
     preview.revision = revision
 
     assert list(preview.active_credits) == list(target.active_credits)
     assert list(preview.credits) == list(target.active_credits)
+
+
+@pytest.mark.django_db
+def test_copy_from_an_issue_of_a_bulk_change_skips_a_deleted_credit(
+  client, any_added_issue, any_added_issue_rev, searching_indexer,
+  any_country):
+    """A deleted credit of the other issue is not among its kept credits."""
+    source, target, bulk_change = _kept_credits(
+      client, any_added_issue, any_added_issue_rev, searching_indexer)
+    IssueCredit.objects.create(
+      issue=source, creator=_creator_name('Deleted Editor'),
+      credit_type=source.credits.get().credit_type, deleted=True)
+    _approve(bulk_change, any_country)
+    client.post(reverse('reserve_revision',
+                        kwargs={'model_name': 'issue', 'id': target.id}))
+    revision = IssueRevision.objects.get(
+      issue=target, changeset__change_type=CTYPES['issue'])
+
+    client.post(reverse('compare_issues_copy', kwargs={
+      'issue_revision_id': revision.id, 'issue_id': source.id}),
+      {'field_to_copy': ['editing'], 'copy_select': 'Copy Selected Values'})
+
+    assert dict(revision.issue_credit_revisions.values_list(
+      'creator__name', 'deleted')) == {'Source Editor': False,
+                                       'Target Editor': True}
+
+
+@pytest.mark.django_db
+def test_bulk_change_with_credit_revisions_shows_only_them(
+  client, any_added_issue, any_added_issue_rev, searching_indexer):
+    """
+    A bulk change with credit revisions shows for each issue its own
+    credit revisions, as Compare Changes did before: an issue of it
+    without credit revisions shows no credit of the issue.
+    """
+    other = Issue.objects.create(
+      number='2', series=any_added_issue.series,
+      sort_code=any_added_issue.sort_code + 1)
+    changeset = Changeset.objects.create(
+      indexer=searching_indexer, state=states.OPEN,
+      change_type=CTYPES['issue_bulk'])
+    with_credits, without_credits = (
+      IssueRevision.objects.create(
+        changeset=changeset, issue=issue, series=issue.series,
+        number=issue.number) for issue in (any_added_issue, other))
+    _add_editing_credit(_creator_name('Changed Editor'), with_credits)
+    issue_credit = _add_editing_credit(_creator_name('Issue Editor'),
+                                       without_credits)
+    issue_credit.revisions.all().delete()
+
+    page = _preview(client, searching_indexer, without_credits)
+
+    assert 'Issue Editor' not in page
+    assert 'Issue Editor' not in field_value(without_credits, 'editing')
+    assert 'Changed Editor' in field_value(with_credits, 'editing')
