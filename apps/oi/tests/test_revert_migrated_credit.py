@@ -767,3 +767,71 @@ def test_new_rows_and_the_empty_form_have_no_box(migrated):
         assert 'revert_migration' not in form.fields
     assert [_key(form) for form in formset.initial_forms
             if 'revert_migration' in form.fields] == [ANNA, BOB]
+
+
+def _edit_page_queries(client, revision):
+    """
+    Return the queries of the edit page of the revision, from its second
+    load, so that what one load keeps for the next is not counted.
+    """
+    page = reverse('edit_revision', kwargs={
+      'id': revision.id, 'model_name': revision.source_name})
+    client.get(page)
+    return _queries(lambda: client.get(page))
+
+
+def _sign_rows(revision):
+    """Give every credit row of the sequence a signature of its creator."""
+    for row in revision.story_credit_revisions.all():
+        row.is_signed = True
+        row.signature = CreatorSignature.objects.create(
+          name='Signature', creator=row.creator.creator, notes='',
+          generic=True)
+        row.save()
+
+
+@pytest.mark.django_db
+def test_the_edit_page_reads_its_credit_rows_at_once(client, indexer,
+                                                     any_edited):
+    """
+    Ten credit rows added by hand take the same queries on the edit page as
+    one: the creator names and the credit types are read for all rows at
+    once.
+    """
+    counts = []
+    for count in (1, 10):
+        revision = _with_rows(any_edited, count, migrated=False)
+        assert len(_credits(revision)) == count
+        counts.append(_edit_page_queries(client, revision))
+
+    assert counts[0] == counts[1]
+
+
+@pytest.mark.django_db
+def test_the_edit_page_reads_the_signatures_at_once(
+        client, indexer, issue_change, any_edit_story_rev):
+    """Ten signed credit rows take the same queries on the edit page as one."""
+    counts = []
+    for count in (1, 10):
+        revision = _with_rows(any_edit_story_rev, count, migrated=False)
+        _sign_rows(revision)
+        assert revision.story_credit_revisions.filter(
+          signature__isnull=False).count() == count
+        counts.append(_edit_page_queries(client, revision))
+
+    assert counts[0] == counts[1]
+
+
+@pytest.mark.django_db
+def test_a_form_sent_back_shows_the_creator_picked_in_it(client, indexer,
+                                                         migrated):
+    """A row whose creator the editor changed shows the new creator."""
+    row = _rows(_refetch(migrated))[0]
+    other = _creator('Carla Gamma')
+
+    response = _save(client, indexer, migrated, page_count='not a number',
+                     **{row.add_prefix('creator'): str(other.id)})
+
+    assert response.status_code == 200
+    assert ('<option value="%d" selected>Carla Gamma</option>' % other.id
+            in response.content.decode())
