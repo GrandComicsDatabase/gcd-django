@@ -172,9 +172,13 @@ def _all_fields():
     The fields of every kind of revision that a compare page or the change
     history can name. A revision of an issue names its fields from the
     series and the change; its whole list comes from the issue field list
-    and "after".
+    and "after". A revision names four more fields only when they changed:
+    the series of a moved issue, the publisher of a moved series, and the
+    variant name and cover status of a variant.
     """
-    fields = set(get_issue_field_list()) | {'after'}
+    fields = set(get_issue_field_list()) | {
+        'after', 'series', 'publisher', 'variant_name',
+        'variant_cover_status'}
     for kind in _revision_classes():
         if kind is not IssueRevision:
             fields |= set(kind()._field_list())
