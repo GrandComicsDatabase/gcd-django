@@ -1,6 +1,10 @@
+import secrets
+
+from django.forms import BooleanField, DateTimeField, HiddenInput
 from django.forms import ModelForm, Form, ChoiceField, Select, RadioSelect, \
                          ValidationError, ModelChoiceField
 from django.db.models import Q
+from django.utils import timezone
 
 from apps.gcd.models import Issue
 from apps.mycomics.models import Collector, Collection, CollectionItem, \
@@ -34,9 +38,17 @@ class CollectionForm(ModelForm):
           choices=((True, "comic is for sale"),
                    (False, "comic is not for sale"))), }
 
+    shared = BooleanField(
+      required=False,
+      label="Collection can be viewed by anyone with its secret link",
+      help_text="Unchecking it withdraws the link, checking it again makes "
+                "a new link.")
+    field_order = ['name', 'description', 'keywords', 'public', 'shared']
+
     def __init__(self, *args, **kwargs):
         super(CollectionForm, self).__init__(*args, **kwargs)
         instance = kwargs['instance']
+        self.fields['shared'].initial = bool(instance.share_key)
         self.fields['location_default'].queryset = \
             instance.collector.location_set.all()
         self.fields['purchase_location_default'].queryset = \
@@ -64,6 +76,17 @@ class CollectionForm(ModelForm):
             raise ValidationError('To use "Default purchase location" the '
                                   '"Show purchase location" needs to be '
                                   'activated.')
+
+    def save(self, commit=True):
+        """
+        Creates the key of the secret link when the box is checked and drops
+        it when the box is unchecked, so the withdrawn link stops working.
+        """
+        if not self.cleaned_data['shared']:
+            self.instance.share_key = ''
+        elif not self.instance.share_key:
+            self.instance.share_key = secrets.token_urlsafe(32)
+        return super(CollectionForm, self).save(commit)
 
 
 class LocationForm(ModelForm):
@@ -107,6 +130,12 @@ class CollectionItemForm(ModelForm):
                    'own': Select(choices=((None, "---"),
                                           (True, "I own this comic."),
                                           (False, "I want this comic."))), }
+
+    # The time the form was shown with its Issue list, sent back with the
+    # form; edit_item saves it as the variants_checked of the item, so a
+    # variant added to the GCD while the form is open stays in the notices.
+    shown = DateTimeField(widget=HiddenInput, initial=timezone.now,
+                          required=False)
 
     def __init__(self, user, *args, **kwargs):
         super(CollectionItemForm, self).__init__(*args, **kwargs)
