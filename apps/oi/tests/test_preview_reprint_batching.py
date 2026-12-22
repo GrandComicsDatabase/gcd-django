@@ -315,9 +315,11 @@ def test_preview_issue_level_link_revisions_keep_one_issue_together(
               for row in queries
               if f'FROM `{table}`' in row['sql']
               and ' ORDER BY ' in row['sql']]
-    # The lists of the sequences order by key date first; these two
-    # lists of whole Issue links start with the sort code.
-    orders = [order for order in orders if 'key_date' not in order]
+    # The lists of the sequences order by key date first, and the look
+    # ups of earlier revisions by their creation time; only the two
+    # lists of whole Issue links order by the sort code.
+    orders = [order for order in orders
+              if 'key_date' not in order and 'sort_code' in order]
     assert len(orders) == 2, orders
     for other in ('origin_issue_id', 'target_issue_id'):
         ends = f'`{table}`.`{other}` ASC, `{table}`.`id` ASC'
