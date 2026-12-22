@@ -6,6 +6,7 @@ import re
 import pytest
 
 from django.contrib.auth.models import Permission
+from django.core.exceptions import ValidationError
 from django.core.signals import request_started
 from django.db import connection
 from django.forms import CheckboxInput
@@ -949,6 +950,18 @@ def test_two_sent_rows_with_one_id_remove_the_row_once(client, indexer,
 
     assert response.status_code == 302
     assert _credits(_refetch(migrated)) == [BOB]
+
+
+@pytest.mark.django_db
+def test_the_row_of_a_credit_form_refuses_an_empty_creator(migrated):
+    """The row of a form has the check of a record field with no record."""
+    row = _rows(_refetch(migrated))[0].instance
+    row.creator = None
+
+    with pytest.raises(ValidationError) as refused:
+        row.clean_fields()
+
+    assert 'creator' in refused.value.message_dict
 
 
 def _request_queries(send):
