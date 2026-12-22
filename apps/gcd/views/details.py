@@ -1315,6 +1315,14 @@ def checklist_by_name(request, creator, country=None, language=None,
     The checklist also adds the linked credits of a creator of that name.
     The text search runs over the credits of all sequences, so only
     signed-in users get it.
+
+    The text credits are read in one query of the sequences whose
+    condition holds only the text of the six credits. A condition on the
+    deleted flag or on the type lets MySQL read the sequences one by one
+    through the index of that column, millions of rows on the catalog;
+    without it the table is read in sequence. So the deleted flag and,
+    except on the route of the sequences to be migrated, the core type
+    are checked here on the few sequences found.
     """
     creator = creator.replace('+', ' ').title()
     context = {
@@ -1323,18 +1331,17 @@ def checklist_by_name(request, creator, country=None, language=None,
         'heading': 'for creator ' + creator,
     }
     prefix = 'story__'
-    op = 'icontains'
 
     q_objs_text = Q()
     for field in ('script', 'pencils', 'inks', 'colors', 'letters', 'editing'):
-        if to_be_migrated:
-            q_objs_text |= Q(**{'%s%s__%s' % (prefix, field, op): creator,
-                                '%sdeleted' % (prefix): False})
-        else:
-            q_objs_text |= Q(**{'%s%s__%s' % (prefix, field, op): creator,
-                                '%stype__id__in' % (prefix): CORE_TYPES,
-                                '%sdeleted' % (prefix): False})
-    issues = Issue.objects.filter(q_objs_text).distinct()
+        q_objs_text |= Q(**{'%s__icontains' % field: creator})
+    text_stories = Story.objects.filter(q_objs_text).order_by() \
+                                .values_list('issue_id', 'type_id', 'deleted')
+    text_issue_ids = set()
+    for issue_id, type_id, deleted in text_stories:
+        if not deleted and (to_be_migrated or type_id in CORE_TYPES):
+            text_issue_ids.add(issue_id)
+    issues = Issue.objects.filter(id__in=text_issue_ids)
     creator = Creator.objects.filter(gcd_official_name__iexact=creator)
     if creator and not to_be_migrated:
         q_objs_credits = Q(**{
@@ -1360,8 +1367,10 @@ def checklist_by_name(request, creator, country=None, language=None,
         id1.extend(items2.values_list('id', flat=True))
         issues = Issue.objects.filter(id__in=id1)
         filter = None
+        known_count = len(set(id1))
     else:
         filter, issues = filter_issues(request, issues)
+        known_count = filter.issue_count
         context['heading'] = 'to be migrated ' + context['heading']
 
     template = 'gcd/search/tw_list_sortable.html'
@@ -1372,7 +1381,6 @@ def checklist_by_name(request, creator, country=None, language=None,
     else:
         context['filter_form'] = filter.form
 
-    known_count = filter.issue_count if filter else None
     return generic_sortable_list(request, issues, table, template, context,
                                  known_count=known_count)
 
