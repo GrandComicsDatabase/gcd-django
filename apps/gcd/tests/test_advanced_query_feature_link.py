@@ -187,6 +187,27 @@ def test_linked_feature_finds_the_issue(client, make_feature, make_story):
 
 @pytest.mark.django_db
 @pytest.mark.parametrize('target', ['sequence', 'issue'])
+def test_every_matching_name_finds_its_sequences(client, make_feature,
+                                                 make_story, target):
+    """
+    Each name that matches finds the sequences linked to it: the names
+    of two features, and the second name of one of them, each with a
+    sequence of its own in an issue of its own.
+    """
+    __, first = make_feature('Moonfang Rider', 'Jinete Lunar')
+    __, second = make_feature('Moonfang Kid')
+    stories = [make_story(names=[first[0]]), make_story(names=[first[1]]),
+               make_story(names=second)]
+
+    found = sorted(story.pk if target == 'sequence' else story.issue_id
+                   for story in stories)
+    count, shown = _search(client, target=target, feature='Moonfang',
+                           feature_is_linked='True')
+    assert (count, sorted(shown)) == (3, found)
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('target', ['sequence', 'issue'])
 def test_two_matching_features_give_one_row(client, make_feature,
                                             make_story, target):
     """
