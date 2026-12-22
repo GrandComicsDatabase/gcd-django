@@ -411,7 +411,8 @@ Mentor this indexer: %s
         send_mail(from_email=settings.EMAIL_NEW_ACCOUNTS_FROM,
                   recipient_list=[indexer.user.email],
                   subject='GCD successful registration',
-                  message=get_template('indexer/welcome_mail.html').render(),
+                  message=get_template('indexer/welcome_mail.html').render(
+                    {'site_name': settings.SITE_NAME}),
                   fail_silently=(not settings.BETA))
 
         return HttpResponseRedirect(urlresolvers.reverse('welcome'))
