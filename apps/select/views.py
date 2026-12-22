@@ -1,4 +1,5 @@
 import hashlib
+import sys
 from random import random
 
 from haystack.forms import FacetedSearchForm
@@ -11,7 +12,7 @@ from django.db.models import BooleanField, Exists, ExpressionWrapper, \
                              OuterRef, Q, Value, IntegerField, F
 from django.db.models.functions import Replace
 import django.urls as urlresolvers
-from django.http import HttpResponse, HttpResponseBadRequest, \
+from django.http import Http404, HttpResponse, HttpResponseBadRequest, \
                         HttpResponseRedirect, JsonResponse
 from django.conf import settings
 from django.shortcuts import get_object_or_404, render
@@ -22,6 +23,7 @@ from django import forms
 
 from django_filters import FilterSet, ModelChoiceFilter, \
                            ModelMultipleChoiceFilter
+from django_tables2.paginators import LazyPaginator
 
 from dal import autocomplete
 from taggit.models import Tag
@@ -1207,6 +1209,20 @@ class CharacterAutocomplete(LoginRequiredMixin,
 
 class CharacterNameAutocomplete(LoginRequiredMixin,
                                 autocomplete.Select2QuerySetView):
+    def get_paginator(self, queryset, per_page, **kwargs):
+        """Select2 only needs to know whether another match follows."""
+        try:
+            page = int(self.request.GET.get(self.page_kwarg) or 1)
+        except ValueError:
+            # Django handles "last" and rejects non-numeric page numbers.
+            return super().get_paginator(queryset, per_page, **kwargs)
+
+        # LazyPaginator treats zero as page one and slices before checking
+        # the upper bound. Keep invalid offsets out of the database.
+        if not 1 <= page <= sys.maxsize // per_page:
+            raise Http404
+        return LazyPaginator(queryset, per_page, **kwargs)
+
     def get_queryset(self):
         qs = CharacterNameDetail.objects.filter(deleted=False)
         qs = qs.exclude(character__universe__isnull=False,
