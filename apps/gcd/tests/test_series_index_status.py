@@ -354,6 +354,39 @@ def test_series_page_queries_do_not_grow_with_the_issues(client):
 
 
 @pytest.mark.django_db
+def test_series_page_queries_do_not_grow_with_titled_issues(client):
+    """
+    The series page runs as many queries for 12 titled issues as for 2.
+
+    A series with issue titles shows an issue as "1 - Title 1", and the
+    label asks the series of the issue whether its issues have titles.
+    The issues of the grids carry the series of the page, so no cell
+    reads that series again: a query for each titled issue would make a
+    long series slow, and each request must stay within 1 s.
+    """
+    small, large = _comics_series(2), _comics_series(12)
+    Series.objects.update(has_issue_title=True)
+    issues = list(Issue.objects.order_by('series', 'sort_code'))
+    for issue in issues:
+        issue.title = 'Title %s' % issue.number
+    Issue.objects.bulk_update(issues, ['title'])
+    Cover.objects.bulk_create(Cover(issue=issue) for issue in issues[::2])
+    _series_page(client, small)
+
+    with CaptureQueriesContext(connection) as small_queries:
+        _series_page(client, small)
+    with CaptureQueriesContext(connection) as large_queries:
+        response = _series_page(client, large)
+
+    assert response.status_code == 200
+    page = response.content.decode()
+    for number in range(1, 13):
+        # Index Status, Image Resources Status and Cover Status
+        assert page.count('>%d - Title %d</a>' % (number, number)) == 3
+    assert len(large_queries) == len(small_queries)
+
+
+@pytest.mark.django_db
 def test_cover_status_cells_widen_for_variant_names(client):
     """
     The Cover Status cells widen when an issue has a variant name.
