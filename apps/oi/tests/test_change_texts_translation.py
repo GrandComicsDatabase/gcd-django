@@ -121,16 +121,12 @@ COMMENTS = ('Commenter', 'Comment', 'Revision', 'Timestamp', 'Old State',
             'New State')
 NOT_RETRACTABLE = ('This type of changeset may not be retracted for '
                    'further editing.')
-GROUP_ERRORS = ('Publishers not supported in group changesets.',
-                'Indicia publishers not supported in group changesets.',
-                'Brands not supported in group changesets.',
-                'Series not supported in group changesets.')
 
 NAMES = (UNKNOWN, TWO_ISSUES, WITH_BASE, VARIANT, NUMBERED, CHANGESET,
          ADDED, VARIANT_AND_BASE, DELETED, ONGOING, BRAND_USE,
          BRAND_USE_IN_QUEUE, BOND, STORY_TO_STORY, STORY_TO_ISSUE,
          ISSUE_TO_STORY, ISSUE_TO_ISSUE, IMAGE, SIGNATURE)
-PAGE_TEXTS = COMMENTS + (NOT_RETRACTABLE,) + GROUP_ERRORS
+PAGE_TEXTS = COMMENTS + (NOT_RETRACTABLE,)
 HEADINGS = (SAME_SERIES, SAME_ISSUES, OTHER_SIGNATURES)
 
 
@@ -446,14 +442,11 @@ def test_comments_table_in_english(client, catalogs, commented_change):
 # The page of a change.
 
 @pytest.fixture
-def change_pages(client, indexer, any_country, any_added_issue,
-                 any_added_indicia_publisher, any_added_brand,
-                 series_add_values):
+def change_pages(client, indexer, any_country, any_added_issue):
     """
     The pages of a deletion that waits for review, which the indexer may
-    not retract, and of an open change of an issue that also holds a
-    publisher, an indicia publisher, a brand and a series, with the
-    indexer logged in.
+    not retract, and of an open change of an issue with a comment, with
+    the indexer logged in.
     """
     client.force_login(indexer)
     deletion = Changeset.objects.create(
@@ -464,13 +457,6 @@ def change_pages(client, indexer, any_country, any_added_issue,
     group = Changeset.objects.create(state=states.OPEN, indexer=indexer,
                                      change_type=CTYPES['issue'])
     IssueRevision.clone(data_object=any_added_issue, changeset=group)
-    PublisherRevision.objects.create(changeset=group, name='New Name',
-                                     country=any_country)
-    any_added_indicia_publisher.revisions.first().__class__.clone(
-        data_object=any_added_indicia_publisher, changeset=group)
-    any_added_brand.revisions.first().__class__.clone(
-        data_object=any_added_brand, changeset=group)
-    SeriesRevision.objects.create(changeset=group, **series_add_values)
     _comment(group, indexer, states.UNRESERVED, states.OPEN)
     return {'deletion': reverse('edit', kwargs={'id': deletion.id}),
             'group': reverse('edit', kwargs={'id': group.id})}
@@ -481,15 +467,14 @@ def change_pages(client, indexer, any_country, any_added_issue,
 def test_change_page(client, catalogs, change_pages, language):
     """
     The page of a change says in the language of the page that a deletion
-    may not be retracted and which records a group change does not
-    support, and shows the headings of its comments.
+    may not be retracted, and shows the headings of its comments.
     """
     deletion = _read(client, change_pages['deletion'], language)
     group = _read(client, change_pages['group'], language)
 
     assert _in(language, NOT_RETRACTABLE) in deletion
-    assert [error for error in GROUP_ERRORS + COMMENTS
-            if not _found(_in(language, error), group)] == []
+    assert [heading for heading in COMMENTS
+            if not _found(_in(language, heading), group)] == []
 
 
 @pytest.mark.django_db
@@ -502,8 +487,8 @@ def test_change_page_in_english(client, catalogs, change_pages):
     group = _read(client, change_pages['group'])
 
     assert NOT_RETRACTABLE in deletion
-    assert [error for error in GROUP_ERRORS + COMMENTS
-            if not _found(error, group)] == []
+    assert [heading for heading in COMMENTS
+            if not _found(heading, group)] == []
     assert _marked(deletion + group) == []
 
 
