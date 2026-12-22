@@ -1,9 +1,10 @@
-"""The pictures of the templates have a text for screen readers."""
+"""The pictures of the site have a text for screen readers."""
 
 import io
 import re
 from html.parser import HTMLParser
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from PIL import Image as pyImage
@@ -14,14 +15,30 @@ from django.core.files.base import ContentFile
 from django.templatetags.static import static
 from django.test import override_settings
 
-from apps.gcd.models import Creator, CreatorNameDetail, Image, ImageType
+from apps.gcd.models import (Brand, BrandUse, Creator, CreatorNameDetail,
+                             CreatorSignature, FeatureLogo, Image,
+                             ImageType, Publisher)
+from apps.gcd.models.creator import CreatorPortraitTable
+from apps.gcd.models.feature import FeatureLogoTable
+from apps.gcd.models.publisher import (BrandEmblemGroupTable,
+                                       BrandEmblemPublisherTable,
+                                       BrandEmblemSearchTable)
+from apps.gcd.templatetags.display import absolute_url
 from apps.oi import states
 from apps.oi.models import CTYPES, Changeset, ImageRevision
-from apps.stddata.models import Date, Script
+from apps.oi.templatetags.compare import field_value
+from apps.select.views import (BrandEmblemAutocomplete,
+                               CreatorSignatureAutocomplete,
+                               FeatureLogoAutocomplete)
+from apps.stddata.models import Country, Date, Script
 
 ROOT = Path(__file__).resolve().parents[3]
-TEMPLATES = sorted([*ROOT.glob('templates/**/*.html'),
-                    *ROOT.glob('apps/*/templates/**/*.html')])
+# The templates and the scripts of the site that write a page; a .min.js
+# is a copy of a library, not code of the site.
+SOURCES = sorted([*ROOT.glob('templates/**/*.html'),
+                  *ROOT.glob('apps/*/templates/**/*.html'),
+                  *(path for path in ROOT.glob('static/js/**/*.js')
+                    if not path.name.endswith('.min.js'))])
 # An <img> start tag; a {% %} or {{ }} inside it may hold a ">".
 IMG = re.compile(r'<img\b(?:\{%.*?%\}|\{\{.*?\}\}|[^>])*>',
                  re.IGNORECASE | re.DOTALL)
@@ -34,10 +51,10 @@ ALT = re.compile(r'\salt\s*=', re.IGNORECASE)
 def _pictures_without_alt():
     """
     Return the place, as 'file:line', and the text of each <img> of the
-    templates that shows a picture and has no alt attribute.
+    templates and scripts that shows a picture and has no alt attribute.
     """
     missing = []
-    for path in TEMPLATES:
+    for path in SOURCES:
         text = path.read_text(encoding='utf-8')
         for tag in IMG.finditer(text):
             html = ' '.join(tag.group().split())
@@ -48,7 +65,7 @@ def _pictures_without_alt():
     return missing
 
 
-def test_every_picture_of_the_templates_has_an_alt():
+def test_every_picture_of_the_templates_and_scripts_has_an_alt():
     """
     A picture needs an alt: empty when the text next to it says the
     same, else what it shows or, alone in a link, where the link leads.
@@ -167,3 +184,151 @@ def test_creator_page_placeholder_portrait_is_no_link(client, creator):
 
     assert [picture for picture in page.pictures
             if picture[0] == avatar] == [(avatar, '', None)]
+
+
+# A name that breaks the page when it is written without its escapes.
+QUOTED_NAME = 'The "Best" & Co\'s'
+
+
+def _cell(table, column):
+    """Return the cell of column in the first row of table, read."""
+    page = _Pictures()
+    page.feed(str(table.rows[0].get_cell(column)))
+    return page
+
+
+def _picture_of(record, type_id, type_name):
+    """Give record an image of the type type_id, with a real PNG file."""
+    image_type, _ = ImageType.objects.get_or_create(
+        id=type_id, defaults={'name': type_name,
+                              'description': type_name})
+    image = Image.objects.create(
+        content_type=ContentType.objects.get_for_model(record),
+        object_id=record.id, type=image_type)
+    data = io.BytesIO()
+    pyImage.new('RGB', (60, 80), 'white').save(data, 'PNG')
+    image.image_file.save('picture.png', ContentFile(data.getvalue()))
+    return image
+
+
+@pytest.fixture
+def media(tmp_path):
+    """Real image files under tmp_path, shown as on the site."""
+    with override_settings(MEDIA_ROOT=f'{tmp_path}/', FAKE_IMAGES=False):
+        yield
+
+
+@pytest.fixture
+def brand(db, media):
+    """A brand emblem with a quoted name and its emblem picture."""
+    brand = Brand.objects.create(name=QUOTED_NAME, year_began=1960)
+    _picture_of(brand, 3, 'BrandScan')
+    return brand
+
+
+@pytest.fixture
+def brand_use(brand):
+    """The use of the brand emblem by a publisher."""
+    publisher = Publisher.objects.create(
+        name='Some Publisher', year_began=1960,
+        country=Country.objects.get_or_create(
+            id=914, defaults={'code': 'r4', 'name': 'Testland T'})[0])
+    return BrandUse.objects.create(emblem=brand, publisher=publisher,
+                                   year_began=1960, notes='')
+
+
+@pytest.fixture
+def logo(db, media):
+    """A feature logo with a quoted name and its logo picture."""
+    logo = FeatureLogo.objects.create(name=QUOTED_NAME,
+                                      sort_name=QUOTED_NAME, notes='')
+    _picture_of(logo, 6, 'FeatureLogo')
+    return logo
+
+
+@pytest.fixture
+def signature(creator, media):
+    """A signature of the creator with its picture."""
+    signature = CreatorSignature.objects.create(
+        name='Some Creator Signature', creator=creator, notes='')
+    _picture_of(signature, 7, 'CreatorSignature')
+    return signature
+
+
+@pytest.mark.parametrize('with_portrait', [False, True],
+                         ids=['placeholder', 'portrait'])
+def test_creator_grid_portrait_names_the_creator(request, creator,
+                                                 with_portrait):
+    """
+    In the grid of the creator lists the portrait is alone in a link to
+    the creator page, so its alt is the creator's name next to it.
+    """
+    if with_portrait:
+        request.getfixturevalue('portrait')
+    creator.gcd_official_name = QUOTED_NAME
+    creator.save()
+
+    cell = _cell(CreatorPortraitTable([creator]), 'creator')
+
+    assert [(alt, link) for src, alt, link in cell.pictures
+            if src == creator.get_portrait_url()] == [
+      (str(creator), creator.get_absolute_url())]
+
+
+@pytest.mark.parametrize('table_class', [
+  BrandEmblemSearchTable, BrandEmblemGroupTable, BrandEmblemPublisherTable])
+def test_emblem_lists_name_the_brand(brand, brand_use, table_class):
+    """
+    In the Emblem column of the brand lists the emblem is alone in a link,
+    so its alt is the name of the brand emblem.
+    """
+    record = brand_use if table_class is BrandEmblemPublisherTable \
+        else brand
+
+    cell = _cell(table_class([record]), 'emblem')
+
+    assert cell.pictures == [(brand.emblem.thumbnail_url, brand.name,
+                              record.get_absolute_url())]
+
+
+def test_feature_logo_list_names_the_logo(logo):
+    """
+    In the logo table of the feature page the logo is alone in a link,
+    so its alt is the name of the logo.
+    """
+    cell = _cell(FeatureLogoTable([logo], feature_id=1), 'logo')
+
+    assert cell.pictures == [(logo.logo.thumbnail_url, logo.name,
+                              logo.get_absolute_url())]
+
+
+# Each writes a picture next to the name it shows: (fixture, function of
+# the fixture's record that returns the HTML).
+BESIDE_THE_NAME = {
+  'issue page emblem popup': (
+    'brand', lambda brand: absolute_url(brand, brand.emblem)),
+  'compare changes brand emblem': (
+    'brand', lambda brand: field_value(
+      SimpleNamespace(brand_emblem=SimpleNamespace(all=lambda: [brand])),
+      'brand_emblem')),
+  'signature field': (
+    'signature', CreatorSignatureAutocomplete().get_result_label),
+  'feature logo field': (
+    'logo', FeatureLogoAutocomplete().get_result_label),
+  'brand emblem field': (
+    'brand', BrandEmblemAutocomplete().get_result_label),
+}
+
+
+@pytest.mark.parametrize('place', BESIDE_THE_NAME)
+def test_pictures_beside_their_name_have_an_empty_alt(request, place):
+    """
+    A picture next to the name it belongs to has an empty alt: the name
+    already says it, so a screen reader does not read it twice.
+    """
+    fixture, html_of = BESIDE_THE_NAME[place]
+    page = _Pictures()
+
+    page.feed(str(html_of(request.getfixturevalue(fixture))))
+
+    assert [alt for src, alt, link in page.pictures] == ['']
