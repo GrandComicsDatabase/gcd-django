@@ -11,7 +11,7 @@ from datetime import timedelta
 from django import forms
 from django.conf import settings
 from django.db import models, transaction, IntegrityError
-from django.db.models import F, Manager
+from django.db.models import F, Manager, prefetch_related_objects
 from django.db.models.fields import Field, related
 from django.contrib.auth.models import User
 from django.urls import reverse
@@ -5744,8 +5744,11 @@ class StoryCharacterRevision(Revision):
         """
         Given an existing character appearance, create a new revision based
         on it for a new character appearance with the copied character and data
-        but a different translation. A translation in kept, a set of pairs
-        of character id and universe id, gets no revision.
+        but a different translation. With a translation in kept, a set of
+        pairs of character id and universe id, there is no revision and the
+        result is False, also when it is one of several; it is None when
+        there is not one translation, so that compare_stories_copy puts
+        only the latter into the characters text.
         """
         language = story_revision.language
         translations = character.character.character.translations(
@@ -5754,8 +5757,11 @@ class StoryCharacterRevision(Revision):
            character.character.character.translated_from():
             translations = character.character.character.translated_from()\
                                               .translations(language)
-        if translations.count() == 1 and \
-           (translations.get().id, character.universe_id) not in kept:
+        ids = list(translations.values_list('id', flat=True))
+        if kept and any((translation, character.universe_id) in kept
+                        for translation in ids):
+            return False
+        if len(ids) == 1:
             character.character = translations.get()\
                                               .official_name()
             new_character = StoryCharacterRevision.clone(
@@ -6323,6 +6329,39 @@ class StoryRevision(Revision):
                 if revision.added:
                     revision.delete()
 
+    def add_appearances_as_text(self, characters, groups):
+        """
+        Write the appearances that could not be copied as links, as their
+        characters and groups have no translation, in front of the
+        characters text: the name of each group, once, with those of the
+        characters that are its members in square brackets, then the other
+        characters. A character has its name and role. Save when there is
+        any.
+        """
+        names = {group.group_name_id: group.group_name.group.name
+                 for group in groups}
+        members = {name_id: [] for name_id in names}
+        alone = []
+        prefetch_related_objects(characters, 'group_name', 'role')
+        for character in characters:
+            text = character.character.character.name
+            if character.role:
+                text += ' (%s)' % character.role.name
+            member_of = [name.id for name in character.group_name.all()
+                         if name.id in names]
+            for name_id in member_of:
+                members[name_id].append(text)
+            if not member_of:
+                alone.append(text)
+        texts = ['%s [%s]' % (name, '; '.join(members[name_id]))
+                 if members[name_id] else name
+                 for name_id, name in names.items()] + alone
+        if texts:
+            if self.characters:
+                texts.append(self.characters)
+            self.characters = '; '.join(texts)
+            self.save()
+
     @classmethod
     def copied_revision(cls, story, changeset, issue_revision,
                         copy_credit_info=False,
@@ -6406,7 +6445,8 @@ class StoryRevision(Revision):
                                       fork=True, story_revision=revision,
                                       exclude=exclude)
         if copy_characters:
-            characters = []
+            untranslated = []
+            untranslated_groups = []
             if issue_revision.series.language == story.issue.series.language:
                 same_language = True
             else:
@@ -6421,14 +6461,7 @@ class StoryRevision(Revision):
                     translated = StoryCharacterRevision.copied_translation(
                       character, revision)
                     if translated is None:
-                        characters.append(character.character.character.name)
-                        if character.role:
-                            characters[-1] += ' (%s)' % character.role.name
-            if characters:
-                if revision.characters:
-                    characters.append(revision.characters)
-                revision.characters = '; '.join(characters)
-                revision.save()
+                        untranslated.append(character)
 
             for group in story.active_groups:
                 if same_language:
@@ -6451,6 +6484,10 @@ class StoryRevision(Revision):
                         StoryGroupRevision.clone(
                           group, revision.changeset, fork=True,
                           story_revision=revision)
+                    else:
+                        untranslated_groups.append(group)
+            revision.add_appearances_as_text(untranslated,
+                                             untranslated_groups)
         return revision
 
     @classmethod
