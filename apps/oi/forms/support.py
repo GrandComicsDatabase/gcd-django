@@ -4,7 +4,6 @@ import re
 from datetime import date
 
 from django import forms
-from django.conf import settings
 from django.contrib.contenttypes.models import ContentType
 from django.core.exceptions import ObjectDoesNotExist, MultipleObjectsReturned
 from django.core.files import File
@@ -70,6 +69,44 @@ TITLE_CASE_WARNING = (
 GENERIC_ERROR_MESSAGE = (
     'Please correct the field errors.  Scroll down to see the specific error '
     'message(s) next to each field.')
+
+# shown by the names formsets of characters, groups, creators and features
+OFFICIAL_NAME_MESSAGE = (
+    "Exactly one name needs to be marked with 'Is official name'.")
+
+
+class OfficialNameFormSetMixin:
+    """
+    Ticks 'Is official name' on the first name row of a new record.
+
+    Used by the names formsets of characters, groups, creators and
+    features, whose clean() asks for exactly one official name. A new
+    record has no name rows yet, so its first row is the official name
+    unless the user ticks another one. Rows that exist, and rows added
+    with 'Add Another', keep their own value.
+    """
+
+    def get_form_kwargs(self, index):
+        """
+        Return the keyword arguments of the form of row index.
+
+        The first row of a new record shows its box ticked. On the POST
+        the initial value of that box is the value sent, so the box alone
+        never makes the row changed: a first row with no name, ticked or
+        unticked, is left out, as an empty row is, and clean() counts the
+        official name among the other rows.
+        """
+        kwargs = super().get_form_kwargs(index)
+        if index == 0 and self.initial_form_count() == 0:
+            ticked = True
+            if self.is_bound:
+                box = self.form.base_fields['is_official_name'].widget
+                ticked = box.value_from_datadict(
+                  self.data, self.files,
+                  '%s-is_official_name' % self.add_prefix(index))
+            kwargs['initial'] = {'is_official_name': ticked}
+        return kwargs
+
 
 DOC_URL = 'https://docs.comics.org/wiki/'
 
@@ -995,22 +1032,6 @@ class KeywordsField(forms.CharField):
         keywords = [k for k in self._SPLIT_RE.split(value) if k]
         keywords.sort()
         return keywords
-
-
-class BrandEmblemSelect(forms.Select):
-    option_template_name = 'forms/widgets/select_brand.html'
-
-    def create_option(self, name, value, label, selected, index, subindex=None,
-                      attrs=None):
-        option_dict = super(BrandEmblemSelect, self)\
-                      .create_option(name, value, label, selected, index,
-                                     subindex=subindex, attrs=attrs)
-        if value:
-            brand = value.instance
-            if brand.emblem and not settings.FAKE_IMAGES:
-                option_dict['url'] = brand.emblem.icon_url
-                option_dict['image_width'] = brand.emblem.icon.width
-        return option_dict
 
 
 class ModifiedPagedownWidget(MarkdownxWidget):
