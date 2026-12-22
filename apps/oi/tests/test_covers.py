@@ -457,6 +457,40 @@ def test_upload_keeps_color_profile(client, any_indexer, any_added_issue,
 
 
 @pytest.mark.django_db
+def test_upload_drops_profile_of_four_inks(client, any_indexer,
+                                           any_added_issue, media_root):
+    """The profile of a scan in four inks describes inks, not the RGB
+    colors of the trimmed cover: the cover has no profile."""
+    profile = ImageCms.ImageCmsProfile(
+      ImageCms.createProfile('sRGB')).tobytes()
+    scan = _draw_scan().convert('CMYK')
+    client.force_login(any_indexer)
+
+    response = _upload(client, _new_cover_url(any_added_issue),
+                       _file(scan, icc_profile=profile), _corners(TILTED))
+
+    with pyImage.open(_stored(response)) as cover:
+        assert cover.mode == 'RGB'
+        assert 'icc_profile' not in cover.info
+
+
+@pytest.mark.django_db
+def test_upload_refuses_slant_larger_than_scan(
+        client, any_indexer, any_added_issue, media_root):
+    """Corners of a slant no cover can have, which would make a cover of
+    1167 x 5641 pixels, more than three times the scan, are refused."""
+    client.force_login(any_indexer)
+
+    response = _upload(client, _new_cover_url(any_added_issue),
+                       _file(_draw_scan()),
+                       '188,315 195,93 1109,336 391,1256')
+
+    assert response.status_code == 200
+    assert REFUSED in response.content.decode()
+    assert _files(media_root) == []
+
+
+@pytest.mark.django_db
 @pytest.mark.parametrize('corners', [
   'corners', '1,2', '0,0 900,0 900,900', '0,0 9,0 9,9 0,9 0,5',
   '0,0 900 900,900 0,900', '0,0,0 900,0,0 900,900,0 0,900,0',
