@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 
 import re
+from copy import copy
 from datetime import date
 from functools import partial
 
@@ -786,8 +787,8 @@ def _render_known_choices(widget, known, selected_choices):
     It stands for filter_choices_to_render of the ModelSelect2 widget of a
     credit row (see CreditRevisionFormSet.add_fields). The chosen choices
     come from known(), the choices the formset read for all its rows at
-    once, when it holds them all; else ModelSelect2 reads them, as for a
-    value that no row of the formset holds.
+    once. ModelSelect2 reads them only for a value that is none of them:
+    a value that is the id of no record.
     """
     chosen = [choice for choice in selected_choices if choice]
     choices = known()
@@ -799,6 +800,37 @@ def _render_known_choices(widget, known, selected_choices):
     widget.choices = empty + [choices[choice] for choice in chosen]
 
 
+def _known_record(field, known, value):
+    """
+    Return the record of the value a credit row sent in a record field.
+
+    It stands for to_python of the field of a sent form (see
+    CreditRevisionFormSet.add_fields). The record is a copy of the one in
+    known(), the records the formset read for all its rows at once, so
+    that each row has its own, as from the field. A value that is none
+    of them goes to the field, which reads it or refuses it.
+    """
+    record = known().get(str(value))
+    if record is None:
+        return type(field).to_python(field, value)
+    return copy(record)
+
+
+def _clean_fields_not_read(row, exclude=None):
+    """
+    Check the fields of the credit row, but not the records it holds.
+
+    It stands for clean_fields of the credit row of a sent form (see
+    CreditRevisionFormSet.add_fields). The row holds the record of each
+    record field that its form read. The model would read that record
+    again, one row at a time, only to see that it exists.
+    """
+    read = {field.name for field in row._meta.concrete_fields
+            if field.is_relation and field.is_cached(row)
+            and getattr(row, field.name) is not None}
+    type(row).clean_fields(row, exclude={*(exclude or ()), *read})
+
+
 class CreditRevisionFormSet(forms.BaseInlineFormSet):
     """
     Credits formset of the edit form of a sequence or an issue.
@@ -807,28 +839,40 @@ class CreditRevisionFormSet(forms.BaseInlineFormSet):
     first row is built, and hands them to each saved row for its Revert
     migration box (see _init_revert_migration). It also reads at once the
     records its rows offer or have chosen: the credit types of a plain
-    list, and the creators and signatures of the autocomplete boxes (see
-    add_fields), so that the queries of the page do not grow with its rows.
+    list, the creators and signatures of the autocomplete boxes and, in a
+    sent form, the record of each value of its rows (see add_fields), so
+    that the reads of the page, of its check and of its Save do not grow
+    with its rows. Save writes each row.
     """
 
-    # The relations that the label of the record of an autocomplete box
-    # follows (CreatorNameDetail and CreatorSignature: the creator and
-    # its birth year), read in the same query as the records.
+    # The relations that the form follows from the record of an
+    # autocomplete box (CreatorNameDetail and CreatorSignature: the
+    # creator and its birth year, for the label of the record and for the
+    # check of the signature), read in the same query as the records.
     label_related = {'creator': ['creator__birth_date'],
                      'signature': ['creator__birth_date']}
 
     def add_fields(self, form, index):
         """
-        Share the choices of the record fields of the row with all rows.
+        Share the records of the record fields of the row with all rows.
 
         A plain list (the credit type) gets the choices the formset read
         for the first row with the same records offered. A ModelSelect2
         box gets the choices of the values the rows hold, read at its first
         rendering. The box keeps its class, whose name is the CSS class
-        that the page writes for it.
+        that the page writes for it. Each record field (the row itself, its
+        creator, credit type and signature) takes the record of a sent
+        value from one read for all rows, and the model does not read that
+        record again.
         """
         super().add_fields(form, index)
+        form.instance.clean_fields = partial(_clean_fields_not_read,
+                                             form.instance)
         for name, field in form.fields.items():
+            if isinstance(field, forms.ModelChoiceField):
+                field.to_python = partial(
+                  _known_record, field,
+                  partial(self._chosen_records, name, field))
             if isinstance(field.widget, autocomplete.ModelSelect2):
                 field.widget.filter_choices_to_render = partial(
                   _render_known_choices, field.widget,
@@ -858,20 +902,36 @@ class CreditRevisionFormSet(forms.BaseInlineFormSet):
         """
         Return the choices of the values the rows hold in field name.
 
-        They are read in one query at the first call, with the relations
-        the label of the record follows, and kept by the value as text.
-        A value that is no record id is left out, so that its row falls
-        back to ModelSelect2.
+        They are made at the first call from the records of those values
+        (see _chosen_records), and kept by the value as text.
         """
         known = self._known_choices.get(name)
         if known is None:
-            values = {str(form[name].value()) for form in self.forms}
-            ids = [value for value in values if value.isdigit()]
-            records = field.queryset.filter(pk__in=ids).select_related(
-              *self.label_related.get(name, []))
             iterator = field.iterator(field)
             known = self._known_choices[name] = {
-              str(record.pk): iterator.choice(record) for record in records}
+              value: iterator.choice(record) for value, record
+              in self._chosen_records(name, field).items()}
+        return known
+
+    def _chosen_records(self, name, field):
+        """
+        Return the records of the values the rows hold in field name.
+
+        They are read in one query at the first call, with the relations
+        the form follows from the record, and kept by the value as text.
+        A value that is no record id is left out, so that its row falls
+        back to the field or to ModelSelect2.
+        """
+        known = self._known_records.get(name)
+        if known is None:
+            values = {str(form[name].value()) for form in self.forms}
+            records = field.queryset.filter(
+              pk__in=[value for value in values if value.isdigit()])
+            related = self.label_related.get(name)
+            if related:
+                records = records.select_related(*related)
+            known = self._known_records[name] = {
+              str(record.pk): record for record in records}
         return known
 
     @cached_property
@@ -882,6 +942,11 @@ class CreditRevisionFormSet(forms.BaseInlineFormSet):
     @cached_property
     def _known_choices(self):
         """Return the choices of the autocomplete boxes, by field name."""
+        return {}
+
+    @cached_property
+    def _known_records(self):
+        """Return the records of the values of the rows, by field name."""
         return {}
 
     @cached_property
