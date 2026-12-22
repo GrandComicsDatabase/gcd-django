@@ -23,8 +23,8 @@ from django.template.defaultfilters import title
 from django.urls import reverse
 from django.utils import timezone, translation
 
-from apps.gcd.models import (Creator, ImageType, Issue, SeriesBond,
-                             StoryType)
+from apps.gcd.models import (Creator, ImageType, Issue, Publisher,
+                             SeriesBond, StoryType)
 from apps.gcd.models.story import show_title
 from apps.gcd.templatetags.display import (changed_fields,
                                            changed_story_list, field_name)
@@ -537,8 +537,9 @@ def test_field_labels_in_english(catalogs):
 @pytest.fixture
 def series_change(client, indexer, any_added_series):
     """
-    The compare page of an open change of the name and the notes of a
-    series, with the indexer logged in.
+    The compare page of an open change of the name, the notes and the
+    publisher of a series, with the indexer logged in: a series moved to
+    another publisher shows the publisher among its fields.
     """
     client.force_login(indexer)
     changeset = Changeset.objects.create(
@@ -547,6 +548,9 @@ def series_change(client, indexer, any_added_series):
                                     changeset=changeset)
     revision.name = 'Another Name'
     revision.notes = 'Other notes.'
+    revision.publisher = Publisher.objects.create(
+        name='Other Publisher', country=any_added_series.country,
+        year_began=1940)
     revision.save()
     return reverse('compare', kwargs={'id': changeset.id})
 
