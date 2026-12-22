@@ -261,13 +261,14 @@ def _names(stories):
 
 def test_compare_keeps_the_order_of_the_kept_links(client, editor, stories):
     """
-    The links of other approved changes that an edit keeps are listed as
-    on beta, where the order of their query is the one MySQL gives to the
-    union of the links from the sequence and the links to it: first the
-    links from the sequence, then those to it, each part by id; a link of
-    the sequence to itself only once, in the first part. The key dates of
-    the issues go the other way. A link cannot join a sequence to itself
-    (a link joins two issues), so no link is in both parts.
+    The links of other approved changes that an edit keeps are listed
+    in the order that beta gives them today: first the links from the
+    sequence, then those to it, each part by id. On beta the filter
+    sends a UNION of the two parts with no ORDER BY around it; MySQL
+    drops the ORDER BY key_date of each part, which has no LIMIT, and
+    reads each part by its index on origin_id or target_id, so the ids
+    come in order without MySQL promising it. The key dates of the
+    issues go against the ids, so a list by key date fails.
     """
     s = stories
     for origin, target in ((s['S'], s['A']), (s['B'], s['S']),
@@ -283,6 +284,51 @@ def test_compare_keeps_the_order_of_the_kept_links(client, editor, stories):
     previous, current = cells[1]
     assert _items(previous, _names(s)) == [[], kept]
     assert _items(current, _names(s)) == [[], kept]
+
+
+def _issue_items(cell, stories):
+    """
+    The links listed in cell, as _items gives them, for links of whole
+    issues: each link is its direction and the name of the story of the
+    stories fixture whose issue it names.
+    """
+    names = {story.issue_id: name for name, story in stories.items()
+             if name != 'base'}
+    parts = cell.split(NOT_PART)
+    if len(parts) == 1:
+        parts.append('')
+    return [[(item.split()[0],
+              names[int(re.search(r'/issue/(\d+)/', item).group(1))])
+             for item in re.findall(r'<li>(.*?)</li>', part, re.S)]
+            for part in parts]
+
+
+def test_compare_keeps_the_order_of_the_kept_links_of_an_issue(
+        client, editor, stories):
+    """
+    The links of other approved changes that an issue edit keeps are
+    listed as for a sequence: first the links from the issue, then those
+    to it, each part by id. The links join the whole issues; the key
+    dates of the issues go against the ids, so a list by key date or one
+    that mixes the two parts fails.
+    """
+    s = stories
+    base = s['base']
+    for origin, target in ((base, s['A'].issue), (s['B'].issue, base),
+                           (base, s['C'].issue), (s['D'].issue, base),
+                           (base, s['E'].issue)):
+        moved_tests._approved_change(editor, ReprintRevision,
+                                     origin_issue=origin,
+                                     target_issue=target)
+    changeset = _reserve(client, editor, base)
+
+    cells = _reprint_cells(_compare(client, editor, changeset))
+
+    kept = [('in', 'A'), ('in', 'C'), ('in', 'E'), ('from', 'B'),
+            ('from', 'D')]
+    previous, current = cells[0]
+    assert _issue_items(previous, s) == [[], kept]
+    assert _issue_items(current, s) == [[], kept]
 
 
 def test_compare_keeps_the_order_of_the_links_of_the_change(

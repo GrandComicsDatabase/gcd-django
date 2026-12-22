@@ -1,5 +1,5 @@
 from django import template
-from django.db.models import Prefetch, Sum
+from django.db.models import Prefetch, Sum, Value
 from diff_match_patch import diff_match_patch
 from django.conf import settings
 from django.template.defaultfilters import yesno, linebreaksbr, urlize, \
@@ -629,8 +629,9 @@ def _reprint_links(object_type, changeset):
     """
     The reprint links that compare_current_reprints lists for object_type:
     the links of the change in their order, the links of other approved
-    changes that it keeps, and the ids of the kept reprints that a change
-    holds, or None to check each one with is_locked.
+    changes that it keeps (those from it by id, then those to it by id),
+    and the ids of the kept reprints that a change holds, or None to check
+    each one with is_locked.
 
     They come from StoryRevision.compare_reprints when sequences_page
     stored them on the revision; else, as for an issue revision, from
@@ -706,10 +707,17 @@ def _reprint_links(object_type, changeset):
                     'origin_revision__issue')
     active_origin = active_origin.order_by('target_issue__key_date')
 
-    kept_target = kept_target.order_by('origin_issue__key_date')
-    kept_origin = kept_origin.order_by('target_issue__key_date')
-    return (active_origin | active_target), \
-        kept_origin.union(kept_target), None
+    # the kept links from the sequence or issue by id, then those to it
+    # by id, as StoryRevision.compare_reprints lists them; a link from it
+    # to itself comes in both parts and is listed once, in the first
+    kept = []
+    listed = set()
+    for link in kept_origin.annotate(part=Value(0)).union(
+      kept_target.annotate(part=Value(1))).order_by('part', 'id'):
+        if link.id not in listed:
+            listed.add(link.id)
+            kept.append(link)
+    return (active_origin | active_target), kept, None
 
 
 @register.filter
