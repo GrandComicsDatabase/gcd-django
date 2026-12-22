@@ -938,6 +938,19 @@ def test_no_revert_of_the_row_left_of_two_credits_of_the_creator(
     assert _offered(revision) == []
 
 
+@pytest.mark.django_db
+def test_two_sent_rows_with_one_id_remove_the_row_once(client, indexer,
+                                                       migrated):
+    """Each sent row has its own copy of its record, also of one id twice."""
+    rows = _rows(_refetch(migrated))
+
+    response = _save(client, indexer, migrated, remove=[ANNA, BOB],
+                     **{rows[1].add_prefix('id'): str(rows[0].instance.id)})
+
+    assert response.status_code == 302
+    assert _credits(_refetch(migrated)) == [BOB]
+
+
 def _request_queries(send):
     """
     Return the response of send() and the queries of its request, without
