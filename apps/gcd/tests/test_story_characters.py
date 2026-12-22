@@ -450,6 +450,54 @@ def test_characters_are_shown_as_before(client, cast, variant):
     assert _shown(client, story) == EXPECTED[variant]
 
 
+# What the credit, the text and the compare cell showed on beta for a
+# member of a team with his civilian identity in the sequence.
+EXPECTED_MEMBER = {
+  'linked': (
+    '<a href="/group/id/"><b>Some Team</b></a>: <a '
+    'href="/character/id/">Masked Member</a> [<a '
+    'href="/character/id/">Member Person</a>]<br>a crowd'),
+  'text': 'Some Team [Masked Member [Member Person]]; a crowd',
+  'compare': (
+    '<a href="/group/id/"><b>Some Team</b></a>: <a '
+    'href="/character/id/">Masked Member</a> [<a '
+    'href="/character/id/">Member Person</a>]<br>a crowd<br><br>For '
+    'information, linked characters with disambiguation and '
+    'universe:<br>Some Team - Some Universe: <br>&nbsp;&nbsp; Masked '
+    'Member [Member Person] - Some Multiverse : Some '
+    'Universe<br><br><br><br>Note: Universe "Some Multiverse : Some '
+    'Universe" used before its year first published 1950.'),
+}
+
+
+@pytest.mark.django_db
+def test_group_member_shows_his_civilian_identity(cast):
+    """
+    A member of a team whose civilian identity appears in the same
+    universe without a group: the credit, the text and the compare cell
+    show the civilian identity after the member, as on beta.
+    """
+    member = cast._name('Masked Member', '')
+    person = cast._name('Member Person', '')
+    cast._identity(member, person)
+    story = Story.objects.create(issue=cast.issues[0], type=cast.comic,
+                                 sequence_number=1, characters='a crowd')
+    story.universe.set([cast.universe])
+    _appear(story, member, cast.universe, group_universe=cast.universe,
+            groups=[cast.team])
+    _appear(story, person, cast.universe)
+    StoryGroup.objects.create(story=story, group_name=cast.team,
+                              universe=cast.universe, notes='')
+    shown = {
+      'linked': _masked(Story.objects.get(id=story.id)
+                        .show_characters(css_style=False)),
+      'text': Story.objects.get(id=story.id).show_characters_as_text(),
+      'compare': _masked(show_characters(Story.objects.get(id=story.id),
+                                         css_style=False, compare=True)),
+    }
+    assert shown == EXPECTED_MEMBER
+
+
 # The displays of _shown, as they are called.
 DISPLAYS = {
   'linked': lambda client, story: story.show_characters(css_style=False),
