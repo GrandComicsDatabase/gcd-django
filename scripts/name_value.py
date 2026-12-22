@@ -11,19 +11,36 @@ import sys
 import logging
 import itertools
 from django.db import connection, models
-from django.db.models import prefetch_related_objects
-from apps.gcd.models import Issue, Story
+from django.db.models import Prefetch, prefetch_related_objects
+from apps.gcd.models import Brand, BrandGroup, Issue, Story
 from apps.gcd.models.story import show_feature, character_notes
 from apps.gcd.templatetags.credits import show_creator_credit
 
 
-def _brand_group_name(issue):
-    if issue.brand:
-        groups = ''
-        for group in issue.brand.group.all():
-            groups += group.name + ', '
-        return groups[:-2]
-    return ''
+def _brand_emblem_names(issue):
+    """
+    The field "brand name" of the issues file: the names of the brand
+    emblems of the issue in name order, separated by "; " as on the issue
+    page and in the API. The emblems come from ISSUE_PREFETCH.
+    """
+    return '; '.join(emblem.name for emblem in issue.brand_emblem.all())
+
+
+def _brand_group_names(issue):
+    """
+    The field "brand group names" of the issues file: the brand groups of
+    the emblems of the issue, those of the first emblem first, each group
+    once, separated by ", " as when an issue had one brand. The emblems
+    and their groups come from ISSUE_PREFETCH.
+    """
+    seen = set()
+    names = []
+    for emblem in issue.brand_emblem.all():
+        for group in emblem.group.all():
+            if group.id not in seen:
+                seen.add(group.id)
+                names.append(group.name)
+    return ', '.join(names)
 
 
 # Map moderately human-friendly field names to functions producing the data
@@ -35,15 +52,15 @@ ISSUE_FIELDS = {
     'no volume': lambda i: i.no_volume,
     'display number': lambda i: i.display_number,
     'variant name': lambda i: i.variant_name if i.variant_name else '',
-    'variant_of': lambda i: i.variant_of_id if i.variant_of else '',
+    'variant_of': lambda i: i.variant_of_id or '',
     'price': lambda i: i.price or '',
     'issue page count': lambda i: i.page_count if i.page_count else '',
     'issue page count uncertain': lambda i: i.page_count_uncertain,
     'publication date': lambda i: i.publication_date or '',
     'key date': lambda i: i.key_date or '',
     'publisher name': lambda i: i.series.publisher.name,
-    'brand name': lambda i: i.brand.name if i.brand else '',
-    'brand group names': _brand_group_name,
+    'brand name': _brand_emblem_names,
+    'brand group names': _brand_group_names,
     'indicia publisher name': lambda i: i.indicia_publisher.name if
                                         i.indicia_publisher else '',
     'format': lambda i: i.series.format,
@@ -53,6 +70,14 @@ ISSUE_FIELDS = {
     'isbn': lambda i: i.isbn if i.isbn else '',
     'barcode': lambda i: i.barcode if i.barcode else ''
 }
+
+# The brand emblems of each issue and the brand groups of each emblem, in
+# a unique order, read by _brand_emblem_names and _brand_group_names and
+# fetched for a chunk of issues together by main when it dumps the issues.
+ISSUE_PREFETCH = (
+    Prefetch('brand_emblem', queryset=Brand.objects.order_by('name', 'id')),
+    Prefetch('brand_emblem__group',
+             queryset=BrandGroup.objects.order_by('name', 'id')))
 
 
 def _show_genre(story):
@@ -292,7 +317,6 @@ def main(*args):
                       .order_by() \
                       .select_related('series',
                                       'series__publisher',
-                                      'brand',
                                       'indicia_publisher',
                                       'series__language',
                                       'series__country',
@@ -300,8 +324,7 @@ def main(*args):
         max = issues.aggregate(models.Max('id'))['id__max']
 
         _dump_table(dumpfile_issues, issues, max, ISSUE_FIELDS,
-                    lambda i: i.id,
-                    'brand__group')
+                    lambda i: i.id, *ISSUE_PREFETCH)
 
         stories = Story.objects.filter(type__name__in=STORY_TYPES,
                                        deleted=False) \
