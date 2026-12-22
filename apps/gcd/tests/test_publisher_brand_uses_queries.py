@@ -6,6 +6,8 @@ It loads them with the uses, so its number of queries does not grow with
 the number of rows.
 """
 
+from html import unescape
+
 import pytest
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
@@ -74,3 +76,24 @@ def test_queries_do_not_grow_with_the_rows(client, publisher):
     five_rows = _queries(client, publisher, 5)
 
     assert five_rows == one_row
+
+
+def test_the_list_counts_its_rows_without_their_issues(client, publisher):
+    """
+    The pages of the list count the uses of the publisher alone: the count
+    does not join the issues of their emblems, which only the numbers of
+    issues of the rows need.
+    """
+    for number in (1, 2):
+        _use(publisher, number)
+
+    with CaptureQueriesContext(connection) as context:
+        response = client.get(publisher.get_absolute_url() + 'brand_uses/')
+
+    assert response.status_code == 200
+    text = ' '.join(unescape(response.content.decode()).split())
+    assert "1 to 2 of 2 publisher's brand emblems" in text
+    counts = [query['sql'] for query in context.captured_queries
+              if query['sql'].startswith('SELECT COUNT(*)')]
+    assert counts
+    assert [sql for sql in counts if 'gcd_issue' in sql] == []
