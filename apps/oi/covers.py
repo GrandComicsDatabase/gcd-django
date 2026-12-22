@@ -547,7 +547,6 @@ def trim_scan(scan, corners):
     points = np.float32([pair.split(',') for pair in corners.split()])
     if points.shape != (4, 2):
         raise ValueError('four corners needed: %s' % corners)
-    scan.seek(0)
     with pyImage.open(scan) as im:
         # The profile of other modes does not describe RGB colors.
         profile = im.info.get('icc_profile') \
