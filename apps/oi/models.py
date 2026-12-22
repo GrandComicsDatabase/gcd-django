@@ -5744,10 +5744,11 @@ class StoryCharacterRevision(Revision):
         """
         Given an existing character appearance, create a new revision based
         on it for a new character appearance with the copied character and data
-        but a different translation. A translation in kept, a set of pairs
-        of character id and universe id, gets no revision: the result is
-        False, while it is None when there is not one translation, so that
-        compare_stories_copy puts only the latter into the characters text.
+        but a different translation. With a translation in kept, a set of
+        pairs of character id and universe id, there is no revision and the
+        result is False, also when it is one of several; it is None when
+        there is not one translation, so that compare_stories_copy puts
+        only the latter into the characters text.
         """
         language = story_revision.language
         translations = character.character.character.translations(
@@ -5756,9 +5757,11 @@ class StoryCharacterRevision(Revision):
            character.character.character.translated_from():
             translations = character.character.character.translated_from()\
                                               .translations(language)
-        single = translations.count() == 1
-        if single and \
-           (translations.get().id, character.universe_id) not in kept:
+        if kept and any((translation, character.universe_id) in kept
+                        for translation in translations.values_list(
+                          'id', flat=True)):
+            return False
+        if translations.count() == 1:
             character.character = translations.get()\
                                               .official_name()
             new_character = StoryCharacterRevision.clone(
@@ -5785,7 +5788,7 @@ class StoryCharacterRevision(Revision):
                         new_character.group_universe = None
                         new_character.save()
             return new_character
-        return False if single else None
+        return None
 
     def show_character_notes(self):
         from apps.gcd.models.story import character_notes
@@ -6339,7 +6342,7 @@ class StoryRevision(Revision):
                  for group in groups}
         members = {name_id: [] for name_id in names}
         alone = []
-        prefetch_related_objects(characters, 'group_name')
+        prefetch_related_objects(characters, 'group_name', 'role')
         for character in characters:
             text = character.character.character.name
             if character.role:

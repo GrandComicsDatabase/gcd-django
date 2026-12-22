@@ -4367,16 +4367,20 @@ def compare_stories_copy(request, story_revision_id, story_id=None,
                    group.group_name.group.translated_from():
                     translations = group.group_name.group.translated_from()\
                                                    .translations(language)
-                single = translations.count() == 1
-                if single and \
-                   (translations.get().id, group.universe_id) not in kept:
+                # a group the target has, also as one of several
+                # translations, is neither copied nor put into the text
+                if kept and any((translation, group.universe_id) in kept
+                                for translation in translations.values_list(
+                                  'id', flat=True)):
+                    continue
+                if translations.count() == 1:
                     group.group_name = translations.get().official_name()
                     new_group = StoryGroupRevision.clone(
                       group, revision.changeset, fork=True,
                       story_revision=revision)
                     existing_groups = existing_groups.exclude(
                       id=new_group.id)
-                elif not (single or keep_text):
+                elif not keep_text:
                     untranslated_groups.append(group)
         revision.add_appearances_as_text(untranslated, untranslated_groups)
 
