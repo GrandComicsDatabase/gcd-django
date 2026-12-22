@@ -224,16 +224,26 @@ def _kept_credits(client, any_added_issue, any_added_issue_rev,
       series=target.series, number=target.number)
     _add_editing_credit(_creator_name('Source Editor'), any_added_issue_rev)
     _add_editing_credit(_creator_name('Target Editor'), target_revision)
+    bulk_change = _bulk_change_of_the_price(client, searching_indexer,
+                                            '0.25 USD')
+    return source, target, bulk_change
+
+
+def _bulk_change_of_the_price(client, indexer, price):
+    """
+    Submit on the bulk change page a new price for the issues of the series
+    with different editors: the change has no credit revisions.
+    """
     url = reverse('edit_issues_in_bulk')
     search = dict(SEARCH, series='Series for Issues')
     page = client.get(url, search)
     assert page.context['credits_formset'] is None
     client.post(url + '?' + urlencode(search),
-                dict(_browser_post(page.context['form']), price='0.25 USD'))
-    bulk_change = searching_indexer.changesets.get(
-      change_type=CTYPES['issue_bulk'])
+                dict(_browser_post(page.context['form']), price=price))
+    bulk_change = indexer.changesets.filter(
+      change_type=CTYPES['issue_bulk']).latest('id')
     assert not bulk_change.issuecreditrevisions.exists()
-    return source, target, bulk_change
+    return bulk_change
 
 
 @pytest.mark.django_db
@@ -701,3 +711,49 @@ def test_approved_bulk_change_shows_the_credits_that_it_kept(
     assert not target.active_credits.exists()
     assert 'Target Editor' in page
     assert 'Target Editor' in field_value(revision, 'editing')
+
+
+@pytest.mark.django_db
+def test_second_approved_bulk_change_shows_the_credits_that_it_kept(
+  client, any_added_issue, any_added_issue_rev, searching_indexer,
+  any_country):
+    """
+    Two approved bulk changes follow each other, then a later change
+    removes the editor of an issue. The Preview of the second bulk change
+    still shows that editor.
+    """
+    source, target, first = _kept_credits(
+      client, any_added_issue, any_added_issue_rev, searching_indexer)
+    approver = _approver(any_country)
+    _approve_by(first, approver)
+    second = _bulk_change_of_the_price(client, searching_indexer,
+                                       '0.50 USD')
+    _approve_by(second, approver)
+    _approved_change(client, target, approver, _remove_the_credits)
+
+    page = _preview(client, searching_indexer,
+                    second.issuerevisions.get(issue=target))
+
+    assert 'Target Editor' in page
+
+
+@pytest.mark.django_db
+def test_discarded_bulk_change_shows_the_credits_that_it_kept(
+  client, any_added_issue, any_added_issue_rev, searching_indexer,
+  any_country):
+    """
+    A bulk change is discarded, then a later change removes the editor of
+    an issue. The Preview of the discarded bulk change still shows that
+    editor.
+    """
+    source, target, bulk_change = _kept_credits(
+      client, any_added_issue, any_added_issue_rev, searching_indexer)
+    bulk_change.discard(searching_indexer, notes='')
+    _approved_change(client, source, _approver(any_country),
+                     _remove_the_credits)
+
+    page = _preview(client, searching_indexer,
+                    bulk_change.issuerevisions.get(issue=source))
+
+    assert not source.active_credits.exists()
+    assert 'Source Editor' in page
