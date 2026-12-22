@@ -11,6 +11,7 @@ from datetime import date, timedelta
 import polib
 import pytest
 from django.contrib.auth.models import User
+from django.core import mail
 from django.db import IntegrityError, OperationalError
 from django_recaptcha.fields import ReCaptchaField
 from django.urls import path, reverse
@@ -654,3 +655,30 @@ def test_link_in_the_message_for_no_free_account_name(
 
     assert not _missing(page, lang, [NO_USERNAME],
                         contact=settings.EMAIL_CONTACT)
+
+
+def _confirmation_mails(client, lang):
+    """
+    The mails that the link of a confirmation mail sends, opened in that
+    language: the one to the staff lists, then the welcome mail to the
+    new member.
+    """
+    _member('newcomer', registration_key='fed345',
+            registration_expires=date.today() + timedelta(1),
+            interests='Golden Age westerns', from_where='a friend')
+    _page(client, reverse('confirm', args=['fed345']), lang)
+    staff, welcome = mail.outbox
+    return staff, welcome
+
+
+def test_site_name_in_the_welcome_mail(client, settings):
+    """
+    The welcome mail names the site on its first line and on its last
+    line; with no site name these lines read "Welcome to the !" and
+    "the  team".
+    """
+    welcome = _confirmation_mails(client, 'en')[1]
+    lines = welcome.body.strip().splitlines()
+
+    assert lines[0] == 'Welcome to the %s!' % settings.SITE_NAME
+    assert lines[-1] == 'the %s team' % settings.SITE_NAME
