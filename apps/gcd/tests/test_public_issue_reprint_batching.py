@@ -465,3 +465,45 @@ def test_issue_level_reprints_keep_one_issue_together_up_to_their_id(
         assert len(orders) == 1, orders
         assert orders[0].endswith(
             f'`{table}`.`{other}` ASC, `{table}`.`id` ASC'), orders[0]
+
+
+def test_issue_level_reprints_list_lower_sort_codes_first(client, catalog):
+    """
+    "Parts of this issue are reprinted" on the Issue page lists the
+    other Issues by their sort code, the lowest first, in both lists.
+
+    The Issue with sort code 2 is made first in each list, so that the
+    id of the other Issue alone would put it first.  'From': a sequence
+    of the Issue with sort code 2 and a sequence of the Issue with sort
+    code 1 are reprinted in the shown Issue.  'In': the shown Issue is
+    reprinted in the Issue with sort code 2 and in the Issue with sort
+    code 1.
+    """
+    make_issue, story = catalog
+    shown = make_issue('1950-01-00')
+
+    def other_issue(name, sort_code):
+        series = Series.objects.create(
+            name=name, sort_name=name, publisher=shown.series.publisher,
+            country=shown.series.country, language=shown.series.language,
+            year_began=1940, is_comics_publication=True)
+        return Issue.objects.create(series=series, number='1',
+                                    sort_code=sort_code,
+                                    key_date='1945-01-00')
+
+    for sort_code in (2, 1):
+        origin = story(other_issue(f'From series {sort_code}', sort_code),
+                       f'From story {sort_code}')
+        Reprint.objects.create(origin=origin, target_issue=shown,
+                               notes=f'Reprinted from sort code {sort_code}')
+    for sort_code in (2, 1):
+        target = other_issue(f'In series {sort_code}', sort_code)
+        Reprint.objects.create(origin_issue=shown, target_issue=target,
+                               notes=f'Reprinted in sort code {sort_code}')
+
+    html, _ = _published(client, shown)
+
+    for kind in ('from', 'in'):
+        first = html.index(f'Reprinted {kind} sort code 1'.encode())
+        second = html.index(f'Reprinted {kind} sort code 2'.encode())
+        assert first < second, kind
