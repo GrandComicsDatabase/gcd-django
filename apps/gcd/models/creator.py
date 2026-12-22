@@ -460,6 +460,24 @@ class Creator(GcdData):
 
     samplescan = property(_samplescan)
 
+    def _picture_sources(self, field):
+        """
+        Return the sources of a picture of the creator, each with its type,
+        which the creator page shows under the picture.
+        """
+        return self.data_source.filter(field=field)\
+                               .select_related('source_type')
+
+    @property
+    def portrait_sources(self):
+        """The sources of the portrait."""
+        return self._picture_sources('portrait')
+
+    @property
+    def samplescan_sources(self):
+        """The sources of the sample scan."""
+        return self._picture_sources('sample_scan')
+
     def full_name(self):
         return str(self)
 
