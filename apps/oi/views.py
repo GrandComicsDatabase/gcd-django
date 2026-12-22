@@ -6335,8 +6335,8 @@ def remove_story_revision(request, id):
         if not story.page_count:
             story.page_count_uncertain = True
         comment.text += '\nThe StoryRevision "%s" for which this comment was'\
-                        ' entered was removed.' % in_english(
-                          show_revision_short, story, markup=False)
+                        ' entered was removed.' % show_revision_short(
+                          story, markup=False)
         comment.revision_id = None
         comment.save()
     elif story.changeset.approver:
@@ -6345,7 +6345,7 @@ def remove_story_revision(request, id):
         story.changeset.comments.create(
           commenter=story.changeset.indexer,
           text='The StoryRevision "%s" was removed.'
-               % in_english(show_revision_short, story, markup=False),
+               % show_revision_short(story, markup=False),
           old_state=story.changeset.state,
           new_state=story.changeset.state)
     story.delete()
@@ -6365,8 +6365,7 @@ def _detach_comments(revision):
         comment.text += '\nThe %s "%s" for which this comment was entered ' \
                         'was removed.' % (
                           type(revision).__name__,
-                          in_english(show_revision_short, revision,
-                                     markup=False))
+                          show_revision_short(revision, markup=False))
         comment.revision_id = None
         comment.save()
     return len(comments)
@@ -6431,8 +6430,7 @@ def remove_variant_revision(request, id):
         # changeset already was submitted once since it has an approver
         changeset.comments.create(
           commenter=changeset.indexer,
-          text='The IssueRevision "%s" was removed.'
-               % in_english(str, revision),
+          text='The IssueRevision "%s" was removed.' % revision,
           old_state=changeset.state,
           new_state=changeset.state)
     # A sequence has no foreign key to its new variant, only issue=None. If
