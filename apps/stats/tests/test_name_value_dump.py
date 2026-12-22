@@ -10,13 +10,15 @@ whole chunk, so the number of queries does not grow with the sequences.
 """
 
 import io
+import logging
 
 import pytest
 from django.db import connection
 from django.db.models import Max
 from django.test.utils import CaptureQueriesContext
 
-from apps.gcd.models import (Feature, FeatureNameDetail, FeatureType, Issue,
+from apps.gcd.models import (Brand, BrandGroup, Cover, Feature,
+                             FeatureNameDetail, FeatureType, Issue,
                              Publisher, Series, Story, StoryType)
 from apps.stddata.models import Country, Language
 from scripts import name_value
@@ -162,3 +164,132 @@ def test_dump_queries_do_not_grow_with_the_sequences(issue, monkeypatch):
     _, ten = dump_sequences(issue, monkeypatch)
 
     assert ten == two
+
+
+# The tests below run main of the script as the dump job runs it. main
+# sends BEGIN itself, which on MySQL commits the transaction of a test, so
+# these tests run with transaction=True and make every row they need, the
+# story type too: the flush at their end empties the rows that the
+# migrations load.
+
+@pytest.fixture
+def run_main(issue, tmp_path, monkeypatch):
+    """main of the script as the dump job runs it, with all ids in one
+    chunk; it gives the lines of each of its three files. The issue gets
+    one sequence and another issue of its series one cover: main stops
+    with an error on a table with no rows, which no table of the site is.
+    The logging that main sets up is undone after the test."""
+    monkeypatch.setattr(name_value, 'DELTA', 10 ** 9)
+    StoryType.objects.get_or_create(name='comic story',
+                                    defaults={'sort_code': 19})
+    make_story(issue, 1, '')
+    Cover.objects.create(issue=make_issue(issue, 'Dump Cover Issue'))
+    root = logging.getLogger()
+    handlers, level = root.handlers[:], root.level
+
+    def run():
+        name = str(tmp_path / 'gcd')
+        name_value.main(name)
+        files = {}
+        for part in ('issues', 'sequences', 'covers'):
+            with open('%s_%s.tsv' % (name, part), 'rb') as dumped:
+                files[part] = dumped.read().decode('utf-8').splitlines()
+        return files
+
+    yield run
+    for handler in root.handlers[:]:
+        if handler not in handlers:
+            root.removeHandler(handler)
+            handler.close()
+    root.handlers[:] = handlers
+    root.setLevel(level)
+
+
+def make_issue(issue, number, **fields):
+    """Another issue of the series of the issue, after the last one: a
+    series has one issue for each sort code, variants and deleted issues
+    included."""
+    last = Issue.objects.filter(series=issue.series) \
+                        .aggregate(Max('sort_code'))
+    return Issue.objects.create(series=issue.series, number=str(number),
+                                sort_code=last['sort_code__max'] + 1,
+                                **fields)
+
+
+def brand_emblems(issue):
+    """Two brand emblems of the publisher of the issue: "Dump Helix" in
+    the groups "Dump Zeta Group" and "Dump Alpha Group", "Dump Beta" in
+    "Dump Zeta Group" only. Helix is made before Beta and Zeta before
+    Alpha, so an order by id gives other lines than the order by name."""
+    publisher = issue.series.publisher
+    zeta = BrandGroup.objects.create(name='Dump Zeta Group',
+                                     parent=publisher, year_began=2001)
+    alpha = BrandGroup.objects.create(name='Dump Alpha Group',
+                                      parent=publisher, year_began=2001)
+    helix = Brand.objects.create(name='Dump Helix', year_began=2001)
+    helix.group.add(zeta, alpha)
+    beta = Brand.objects.create(name='Dump Beta', year_began=2001)
+    beta.group.add(zeta)
+    return helix, beta
+
+
+def brand_lines(lines, issue):
+    """The lines of the issues file with the brand fields of the issue."""
+    return [line for line in lines
+            if line.startswith('"%d"\t"brand ' % issue.id)]
+
+
+@pytest.mark.django_db(transaction=True)
+def test_issues_file_gives_the_brand_emblems_and_their_groups(
+        issue, run_main):
+    """The field "brand name" gives the names of the brand emblems of an
+    issue in name order, separated by "; " as on the issue page; "brand
+    group names" gives their groups, those of the first emblem first,
+    each group once, separated by ", ". An issue with no emblem has no
+    brand line."""
+    helix, beta = brand_emblems(issue)
+    one = make_issue(issue, 2)
+    one.brand_emblem.add(helix)
+    two = make_issue(issue, 3)
+    two.brand_emblem.add(helix, beta)
+
+    lines = run_main()['issues']
+
+    assert brand_lines(lines, issue) == []
+    assert brand_lines(lines, one) == [
+        '"%d"\t"brand name"\t"Dump Helix"' % one.id,
+        '"%d"\t"brand group names"\t"Dump Alpha Group, Dump Zeta Group"'
+        % one.id]
+    assert brand_lines(lines, two) == [
+        '"%d"\t"brand name"\t"Dump Beta; Dump Helix"' % two.id,
+        '"%d"\t"brand group names"\t"Dump Zeta Group, Dump Alpha Group"'
+        % two.id]
+
+
+@pytest.mark.django_db(transaction=True)
+def test_issues_file_queries_do_not_grow_with_the_issues(issue, run_main):
+    """main takes as many queries for an issue and four variants of it,
+    each with two brand emblems and their groups, as for the issue and one
+    variant; each variant has the line of the issue it is a variant of."""
+    helix, beta = brand_emblems(issue)
+    issue.brand_emblem.add(beta)
+    variants = []
+
+    def add_variant():
+        variant = make_issue(issue, 1, variant_of=issue,
+                             variant_name='Dump Variant %d' % len(variants))
+        variant.brand_emblem.add(helix, beta)
+        variants.append(variant)
+
+    add_variant()
+    with CaptureQueriesContext(connection) as queries:
+        run_main()
+    one = len(queries)
+    for _ in range(3):
+        add_variant()
+    with CaptureQueriesContext(connection) as queries:
+        lines = run_main()['issues']
+
+    assert len(queries) == one
+    for variant in variants:
+        assert '"%d"\t"variant_of"\t"%d"' % (variant.id, issue.id) in lines
