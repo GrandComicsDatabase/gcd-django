@@ -22,6 +22,7 @@ from django.shortcuts import get_object_or_404, render, redirect
 from django.db import transaction, IntegrityError
 from django.db.models import Min, Max, Count, F, Prefetch, Q
 from django.db.models.fields import Field
+from django.utils import timezone
 from django.utils.html import (mark_safe, conditional_escape as esc,
                                format_html, format_html_join)
 from django.utils.translation import gettext as _, gettext_lazy
@@ -74,7 +75,7 @@ from apps.oi.models import (
     CoverRevision, ImageRevision, IndiciaPublisherRevision, IssueRevision,
     PublisherRevision, ReprintRevision, SeriesBondRevision, SeriesRevision,
     StoryRevision, BiblioEntryRevision, CharacterOrderRevision,
-    OngoingReservation, RevisionLock,
+    OngoingReservation, Revision, RevisionLock,
     _get_revision_lock, _free_revision_lock, CTYPES,
     get_issue_field_list, set_series_first_last,
     AwardRevision, ReceivedAwardRevision, IssueCreditRevision,
@@ -6806,6 +6807,33 @@ def _save_sort_field(child, sort_field):
     child.save(update_fields=fields)
 
 
+def _save_sort_fields(children, sort_field):
+    """
+    Save sort_field, and the time of the change, of the children that the
+    loop of _reorder_children has numbered.
+
+    The rows of a change (revisions, such as the sequences of an issue
+    after Add Sequence, Copy Sequence, Move To Other Issue or Reorder Issue
+    Sequences) are written with one statement for all of them, so that the
+    statements of the request do not grow with the sequences of the issue.
+    They all get the same time of change.
+
+    The other records are saved one by one with _save_sort_field: each save
+    of an issue of a series sends the signal that updates its entry in the
+    search index, and a single statement sends no signal.
+    """
+    if children and isinstance(children[0], Revision):
+        now = timezone.now()
+        for child in children:
+            # one statement for many rows does not set the time by itself
+            child.modified = now
+        type(children[0]).objects.bulk_update(children,
+                                              [sort_field, 'modified'])
+    else:
+        for child in children:
+            _save_sort_field(child, sort_field)
+
+
 def _reorder_children(request, parent, children, sort_field, child_set,
                       commit, unique=True, skip=None, extras=None):
     """
@@ -6861,6 +6889,7 @@ def _reorder_children(request, parent, children, sort_field, child_set,
         current_code = 0
 
     child_list = []
+    to_save = []
     found_skip = False
     for child in children:
         if skip is not None:
@@ -6871,10 +6900,11 @@ def _reorder_children(request, parent, children, sort_field, child_set,
                 current_code += 1
         if commit:
             setattr(child, sort_field, current_code)
-            _save_sort_field(child, sort_field)
+            to_save.append(child)
         else:
             child_list.append((child, current_code))
         current_code += 1
+    _save_sort_fields(to_save, sort_field)
 
     # special case if there were no children and therefore for loop did nothing
     if not children and skip is not None:
