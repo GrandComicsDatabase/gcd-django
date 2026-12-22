@@ -8,7 +8,7 @@ from django.contrib.auth.models import User
 from taggit.managers import TaggableManager
 
 from apps.gcd.models.gcddata import GcdData
-from apps.oi.models import Revision
+from apps.oi.models import Changeset, Revision
 
 
 # Make a non-abstract classes that act like Revisions, but con be
@@ -54,7 +54,24 @@ class OtherDummy(GcdData):
     name = models.CharField(max_length=255)
 
 
-class DummyRevision(Revision):
+class TablelessRevision(Revision):
+    """
+    Base of the test revisions below, which have no table.
+
+    Deleting a changeset deletes its revisions of every kind, and so reads
+    the tables of these ones too, which do not exist. It happens once this
+    module is loaded, as in a run of all the tests, when a test deletes a
+    changeset: the cover upload does it when it refuses a scan. Here the
+    changeset leaves these revisions alone.
+    """
+    class Meta:
+        abstract = True
+
+    changeset = models.ForeignKey(Changeset, on_delete=models.DO_NOTHING,
+                                  related_name='%(class)ss')
+
+
+class DummyRevision(TablelessRevision):
     class Meta:
         app_label = 'oi'
         managed = False
@@ -97,7 +114,7 @@ class DummyRevision(Revision):
 
 
 # A revision with a source but no parent / conditional / etc. fields declared.
-class OtherDummyRevision(Revision):
+class OtherDummyRevision(TablelessRevision):
     class Meta:
         app_label = 'oi'
         managed = False
@@ -124,7 +141,7 @@ class SimpleSource(models.Model):
         managed = False
 
 
-class SimpleSourceRevision(Revision):
+class SimpleSourceRevision(TablelessRevision):
     class Meta:
         app_label = 'oi'
         managed = False
@@ -134,7 +151,7 @@ class SimpleSourceRevision(Revision):
 
 # The simplest possible revision, without a source hooked up.
 # Used to test the non-overridden abstract base methods.
-class SimplestRevision(Revision):
+class SimplestRevision(TablelessRevision):
     class Meta:
         app_label = 'oi'
         managed = False

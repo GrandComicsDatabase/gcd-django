@@ -88,6 +88,8 @@ function setupImageUpload(card) {
     }
     const file = scanInput.files[0];
     shownFile = file || null;
+    // For cover_corners.js: what was set on the previous file is void.
+    card.dispatchEvent(new Event('newfile'));
     show(choose, !file);
     show(selected, Boolean(file));
     if (!file) {

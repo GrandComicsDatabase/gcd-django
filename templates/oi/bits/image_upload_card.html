@@ -5,6 +5,8 @@
     prompt    the bold line of the drop zone; "Upload an image" if left out
     min_side  optional, the least number of pixels of the shorter side: adds
               the hint in the drop zone and the warning
+    corners   optional, under BETA adds the link to the dialog of
+              templates/oi/bits/cover_corners.html, for the cover pages
   The closest ancestor with data-dragging gets those classes while a file is
   dragged over it.
   Icons: Heroicons v2 (https://heroicons.com), Copyright (c) Tailwind Labs,
@@ -33,4 +35,16 @@
       </div>
     </div>
   </div>
+  {% if corners and BETA %}
+  <button type="button" data-corners="open"
+          class="mt-2 hidden font-medium text-blue-700 underline">
+    <svg class="me-1 inline h-5 w-5 align-top" fill="none"
+         viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor"
+         aria-hidden="true"><path stroke-linecap="round"
+         stroke-linejoin="round" d="M6 3v13h15M18 21V8H3"/>
+    </svg>Trim or Rotate the Image
+  </button>
+  <p data-corners="note" class="hidden text-gray-600">The cover is trimmed
+    when you upload it.</p>
+  {% endif %}
 </div>

@@ -1,5 +1,9 @@
 # -*- coding: utf-8 -*-
 import PIL.Image as pyImage
+import PIL.ImageOps as pyImageOps
+import cv2
+import io
+import numpy as np
 import os
 import re
 import shutil
@@ -9,6 +13,7 @@ import django.urls as urlresolvers
 from django.conf import settings
 from django.shortcuts import render, get_object_or_404
 from django.core.files import File
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.utils.safestring import mark_safe
 from django.utils.html import conditional_escape as esc
 from django.db.models import Min
@@ -498,6 +503,80 @@ def process_edited_gatefold_cover(request):
     return finish_cover_revision(request, revision, cd)
 
 
+def cover_size(points, image_size):
+    """
+    Return (width, height) of the flat cover seen as the four points.
+
+    A photo taken at a slant shortens one side of the cover: its true
+    proportion follows from the perspective (Zhang and He, "Whiteboard
+    scanning and image enhancement", 2007). A scan has no perspective and
+    keeps the lengths of its sides. Used by trim_scan.
+    """
+    top, right, bottom, left = np.linalg.norm(
+        points - np.roll(points, -1, axis=0), axis=1)
+    width, height = max(top, bottom), max(left, right)
+    p, q, r, s = np.column_stack([points - np.array(image_size) / 2,
+                                  np.ones(4)])
+    across = np.linalg.det([p, r, s]) / np.linalg.det([q, r, s]) * q - p
+    down = np.linalg.det([p, r, q]) / np.linalg.det([s, r, q]) * s - p
+    slant = across[2] * down[2]
+    focal = -(across[:2] @ down[:2]) / slant if slant else 0
+    # A photo turned about one axis only keeps two sides parallel and tells
+    # no focal length, nor does a scan: the usual one of a phone camera,
+    # three quarters of the long side, stands in. With little perspective
+    # it changes almost nothing.
+    if not (.3 * max(image_size)) ** 2 < focal < (3 * max(image_size)) ** 2:
+        focal = (.75 * max(image_size)) ** 2
+    weights = [1, 1, focal]
+    ratio = np.sqrt(across ** 2 @ weights / (down ** 2 @ weights))
+    width, height = max(width, height * ratio), max(height, width / ratio)
+    return round(width), round(height)
+
+
+def trim_scan(scan, corners):
+    """
+    Return the uploaded scan cut along four corners and straightened.
+
+    corners: "x,y x,y x,y x,y", pixels of the upright image, clockwise from
+    the corner that becomes the top left one, so their order also turns the
+    cover. The result is a JPEG, the format the cover guidelines ask for.
+    Raise ValueError if the corners are not those of a cover in the scan.
+    Used by handle_uploaded_cover for the corners set in the dialog of
+    templates/oi/bits/cover_corners.html.
+    """
+    points = np.float32([pair.split(',') for pair in corners.split()])
+    if points.shape != (4, 2):
+        raise ValueError('four corners needed: %s' % corners)
+    with pyImage.open(scan) as im:
+        # The profile of other modes does not describe RGB colors.
+        profile = im.info.get('icc_profile') \
+          if im.mode in ('RGB', 'RGBA', 'P') else None
+        pyImageOps.exif_transpose(im, in_place=True)
+        pixels = np.asarray(im if im.mode == 'RGB' else im.convert('RGB'))
+        size = im.size
+    if not ((points >= 0) & (points <= size)).all():
+        raise ValueError('corners outside the scan: %s' % corners)
+    x, y = (np.roll(points, -1, axis=0) - points).T
+    if not (x * np.roll(y, -1) > y * np.roll(x, -1)).all():
+        raise ValueError('corners not clockwise: %s' % corners)
+    width, height = cover_size(points, size)
+    # Corners no cover can have would ask for an image of any size, and
+    # OpenCV counts the pixels of a side in 16 bits.
+    if not 0 < width * height <= 2 * size[0] * size[1] \
+       or max(size + (width, height)) >= 32767:
+        raise ValueError('no cover of this size: %s' % corners)
+    target = np.float32([(0, 0), (width, 0), (width, height), (0, height)])
+    del im  # a large scan needs its memory twice
+    pixels = cv2.warpPerspective(
+      pixels, cv2.getPerspectiveTransform(points, target), (width, height),
+      flags=cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE)
+    output = io.BytesIO()
+    pyImage.fromarray(pixels).save(output, 'JPEG', quality=95,
+                                   icc_profile=profile)
+    return SimpleUploadedFile(os.path.splitext(scan.name)[0] + '.jpg',
+                              output.getvalue())
+
+
 def handle_gatefold_cover(request, cover, issue, form):
     ''' process the uploaded file in case of a gatefold cover '''
 
@@ -533,8 +612,6 @@ def handle_gatefold_cover(request, cover, issue, form):
             'comments': comments, 'real_width': im.size[0]}
     if cover:
         vars['cover_id'] = cover.id
-        #  gatefold cover replacement might not be done till the end
-        _free_revision_lock(cover)
 
     form = GatefoldScanForm(initial=vars)
 
@@ -561,8 +638,21 @@ def handle_uploaded_cover(request, cover, issue, variant=False,
         return render_error(request, error_text, redirect=False,
                             is_safe=True)
 
-    if not form.is_valid():
+    info_text = ''
+    if form.is_valid() and form.cleaned_data['corners']:
+        scan = form.cleaned_data['scan']
+        try:
+            form.cleaned_data['scan'] = trim_scan(
+              scan, form.cleaned_data['corners'])
+        except ValueError:
+            info_text = 'The corners do not fit the scan. Please choose ' \
+                        'the scan again and set its corners.'
+        except OSError:
+            info_text = 'Error: File "' + scan.name + \
+                        '" is not a valid picture.'
+    if info_text or not form.is_valid():
         return _display_cover_upload_form(request, form, cover, issue,
+                                          info_text=info_text,
                                           variant=variant)
 
     # process form
@@ -821,8 +911,13 @@ def upload_cover(request, cover_id=None, issue_id=None):
 
     # current request is an upload
     if request.method == 'POST':
-        return handle_uploaded_cover(request, cover, issue,
-                                     revision_lock=revision_lock)
+        response = handle_uploaded_cover(request, cover, issue,
+                                         revision_lock=revision_lock)
+        if revision_lock and not revision_lock.changeset:
+            # the form is shown again, or the front of a gatefold is still
+            # to be selected: the next request needs the lock
+            _free_revision_lock(cover)
+        return response
     # request is a GET for the form
     else:
         if 'oi_file_source' in request.session:

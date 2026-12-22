@@ -1,0 +1,58 @@
+{% comment %}
+  Dialog to trim and turn the chosen cover scan, opened by the link of
+  image_upload_card.html on the page oi/edit/upload_cover.html, used with
+  static/js/oi/cover_corners.js. The browser only sends the four corners;
+  trim_scan of apps/oi/covers.py cuts the scan after the upload.
+{% endcomment %}
+{% load static compress %}
+<dialog id="cover_corners" aria-labelledby="cover_corners_title"
+        class="hidden h-screen w-full flex-col rounded-xl border
+               border-gray-300 bg-white shadow-md">
+  <div class="flex-none border-b border-gray-200 px-4 py-3">
+    <h2 id="cover_corners_title" class="text-gray-900">Trim the cover</h2>
+    <p class="text-gray-600">Drag each corner onto a corner of the cover.
+      The cover is trimmed when you upload it.</p>
+  </div>
+  <div class="relative min-w-0 flex-1 overflow-hidden bg-black">
+    <svg data-corners="stage" class="absolute left-0" width="100%"
+         height="100%" xmlns="http://www.w3.org/2000/svg">
+      <g id="cover_corners_picture" data-corners="picture">
+        <image/>
+        <polygon fill="none" stroke="#3b82f6" stroke-width="2"
+                 vector-effect="non-scaling-stroke"/>
+        <g class="cursor-move" fill="none" pointer-events="all"
+           stroke="#3b82f6" stroke-width="2">
+          <circle tabindex="0" role="button" aria-label="Top left corner"
+                  vector-effect="non-scaling-stroke"/>
+          <circle tabindex="0" role="button" aria-label="Top right corner"
+                  vector-effect="non-scaling-stroke"/>
+          <circle tabindex="0" role="button"
+                  aria-label="Bottom right corner"
+                  vector-effect="non-scaling-stroke"/>
+          <circle tabindex="0" role="button"
+                  aria-label="Bottom left corner"
+                  vector-effect="non-scaling-stroke"/>
+        </g>
+      </g>
+    </svg>
+  </div>
+  <div class="flex flex-none items-center border-t border-gray-200 px-4
+              py-2">
+    <svg data-corners="loupe" aria-hidden="true" width="128" height="128"
+         class="mr-auto border-2 border-gray-200 bg-black"
+         xmlns="http://www.w3.org/2000/svg">
+      <use href="#cover_corners_picture"/>
+    </svg>
+    <div class="flex flex-col sm:flex-row">
+      <button type="button" value="turn"
+              class="btn-blue-editing">Rotate Right</button>
+      <button type="button" value="remove"
+              class="btn-blue-editing">Keep Original</button>
+      <button type="button" value="trim"
+              class="btn-blue-editing">Trim</button>
+    </div>
+  </div>
+</dialog>
+{% compress js %}
+  <script src="{% static 'js/oi/cover_corners.js' %}"></script>
+{% endcompress %}

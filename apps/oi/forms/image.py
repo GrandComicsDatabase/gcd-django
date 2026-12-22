@@ -45,6 +45,10 @@ class UploadScanForm(forms.Form):
     """ Form for cover uploads. """
 
     scan = forms.ImageField(widget=forms.FileInput)
+    # set by static/js/oi/cover_corners.js, checked and used by trim_scan
+    corners = forms.CharField(
+        required=False,
+        widget=forms.HiddenInput(attrs={'autocomplete': 'off'}))
     source = forms.CharField(
         label='Source',
         required=True,
