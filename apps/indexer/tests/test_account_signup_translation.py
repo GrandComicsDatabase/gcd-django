@@ -682,3 +682,342 @@ def test_site_name_in_the_welcome_mail(client, settings):
 
     assert lines[0] == 'Welcome to the %s!' % settings.SITE_NAME
     assert lines[-1] == 'the %s team' % settings.SITE_NAME
+
+
+# The mails to the new member, as the site sends them in English: the
+# texts of upstream/beta, with the site name of settings.py.
+CONFIRMATION_MAIL = """
+Hello from the Grand Comics Database!
+
+  We've received a request for an account using this email
+address.  If you did indeed register an account with us,
+please confirm your account by going to:
+
+https://www.comics.org/accounts/confirm/%(key)s/
+
+within the next 2 days.
+
+  If you did not register for an account, then someone else is trying to
+use your email address.  In that case, simply do not confirm the account.
+
+thanks,
+-the Grand Comics Database team
+https://www.comics.org/
+"""
+RESEND_MAIL = """
+Hello from the Grand Comics Database!
+
+  We've received a request for resending the confirmation information
+for an account using this email address.  If you did indeed register
+an account with us, please confirm your account by going to:
+
+https://www.comics.org/accounts/confirm/%(key)s/
+
+within the next 2 days.
+
+  If you did not register for an account, then someone else is trying to
+use your email address.  In that case, simply do not confirm the account.
+
+thanks,
+-the Grand Comics Database team
+https://www.comics.org/
+"""
+WELCOME_MAIL = (
+  'Welcome to the Grand Comics Database!\n'
+  '\n'
+  'You are now registered as a new Indexer! You may now make changes to '
+  'our information and submit them for approval, a process we call '
+  'indexing.\n'
+  '\n'
+  'To help you make your first submission, please read the Introduction '
+  'To Indexing at https://docs.comics.org/wiki/Indexing or the Tutorial '
+  'at https://docs.comics.org/wiki/OI_Tutorial.\n'
+  'If you wish to submit cover scans, please read covers FAQ at '
+  'https://docs.comics.org/wiki/Covers_FAQ.\n'
+  '\n'
+  'As a new user, during the indexing process an Editor will be assigned '
+  'as your mentor after your first submission. This mentoring Editor will '
+  'then contact you regarding your submission with any questions and '
+  'suggestions to help you to ensure our data quality standards are '
+  'maintained. You may also ask questions in the Comments sections of any '
+  'submissions you make.\n'
+  '\n'
+  'As a new user, while you may upload as many covers as you like, you '
+  'are initially limited to making data changes to one issue and must '
+  'wait for this one to be approved before you can do more. This is to '
+  'allow an Editor to help you and answer any questions with your first '
+  'few data contributions.\n'
+  '\n'
+  'The number of data changes you can make at a time will automatically '
+  'increase starting with your first approval, after which you can also '
+  'reserve all new issues in a series as well as making changes one issue '
+  'at a time. You can see your current maximum allowed changes on your '
+  'profile page, from where you can also edit your profile.\n'
+  '\n'
+  'Please consider signing up for our main mailing list '
+  'http://groups.google.com/group/gcd-main. There is more mailing list '
+  'information given at our Email Lists FAQ, where you also find at list '
+  'of our international mailing lists.\n'
+  '\n'
+  'We appreciate your interest in the GCD and look forward to working '
+  'with you on your contributions to the project!\n'
+  '\n'
+  'Best regards, \n'
+  'the Grand Comics Database team\n'
+  '\n')
+# The mail to the staff lists stays in English in every language of the
+# page: the editors and the PR team read it, not the new member.
+STAFF_MAIL = """
+We have a new Indexer!
+
+Name: Some Newcomer
+Country: Test Country
+Languages: Test Language
+Interests:
+   Golden Age westerns
+
+Where heard about us: a friend
+Mentor this indexer: https://testserver/accounts/mentor/%(id)d/
+        """
+CONFIRMATION_SUBJECT, WELCOME_SUBJECT, RESEND_SUBJECT = _texts(
+  'GCD new account confirmation', 'GCD successful registration',
+  'GCD new account confirmation - resend')
+# The parts of the confirmation mail and of the resend mail.
+HELLO, NOT_YOU, THANKS = _texts(
+  'Hello from the %(site)s!',
+  'If you did not register for an account, then someone else is trying '
+  'to\nuse your email address.  In that case, simply do not confirm the '
+  'account.',
+  'thanks,\n-the %(site)s team\n%(site_url)s')
+CONFIRM_LINK = _counted(
+  "We've received a request for an account using this email\naddress.  "
+  "If you did indeed register an account with us,\nplease confirm your "
+  "account by going to:\n\n%(url)s\n\nwithin the next %(days)d day.",
+  "We've received a request for an account using this email\naddress.  "
+  "If you did indeed register an account with us,\nplease confirm your "
+  "account by going to:\n\n%(url)s\n\nwithin the next %(days)d days.")
+RESEND_LINK = _counted(
+  "We've received a request for resending the confirmation information\n"
+  "for an account using this email address.  If you did indeed "
+  "register\nan account with us, please confirm your account by going "
+  "to:\n\n%(url)s\n\nwithin the next %(days)d day.",
+  "We've received a request for resending the confirmation information\n"
+  "for an account using this email address.  If you did indeed "
+  "register\nan account with us, please confirm your account by going "
+  "to:\n\n%(url)s\n\nwithin the next %(days)d days.")
+# The lines of the welcome mail; two of them are texts of the welcome
+# page too (WELCOME_TO and the WELCOME texts).
+WELCOME_MAIL_LINES = _texts(
+  'Welcome to the %(site_name)s!',
+  'You are now registered as a new Indexer! You may now make changes to '
+  'our information and submit them for approval, a process we call '
+  'indexing.',
+  'To help you make your first submission, please read the Introduction '
+  'To Indexing at https://docs.comics.org/wiki/Indexing or the Tutorial '
+  'at https://docs.comics.org/wiki/OI_Tutorial.',
+  'If you wish to submit cover scans, please read covers FAQ at '
+  'https://docs.comics.org/wiki/Covers_FAQ.',
+  'As a new user, during the indexing process an Editor will be assigned '
+  'as your mentor after your first submission. This mentoring Editor will '
+  'then contact you regarding your submission with any questions and '
+  'suggestions to help you to ensure our data quality standards are '
+  'maintained. You may also ask questions in the Comments sections of any '
+  'submissions you make.',
+  'As a new user, while you may upload as many covers as you like, you '
+  'are initially limited to making data changes to one issue and must '
+  'wait for this one to be approved before you can do more. This is to '
+  'allow an Editor to help you and answer any questions with your first '
+  'few data contributions.',
+  'The number of data changes you can make at a time will automatically '
+  'increase starting with your first approval, after which you can also '
+  'reserve all new issues in a series as well as making changes one issue '
+  'at a time. You can see your current maximum allowed changes on your '
+  'profile page, from where you can also edit your profile.',
+  'Please consider signing up for our main mailing list '
+  'http://groups.google.com/group/gcd-main. There is more mailing list '
+  'information given at our Email Lists FAQ, where you also find at list '
+  'of our international mailing lists.',
+  'We appreciate your interest in the GCD and look forward to working '
+  'with you on your contributions to the project!',
+  'Best regards,',
+  'the %(site_name)s team')
+# The plural form that each test language takes for the 2 days of SITE.
+FORM_OF_TWO = {'it': 1, 'de': 1, 'es': 1, 'fr': 1, 'sr': 1, 'ja': 0}
+SITE = {'SITE_NAME': 'Grand Comics Database',
+        'SITE_URL': 'https://www.comics.org/',
+        'REGISTRATION_EXPIRATION_DELTA': 2}
+
+
+def _registration_mail(client, lang):
+    """
+    The confirmation mail that a registration of a new member, sent from
+    a page in that language, sends to the address of the form; and the
+    key of its link.  The thresholds and the items per page hold the
+    values that the form shows, as the page sends them.
+    """
+    _html(client, reverse('register'), lang, _registration_data(
+      variant_threshold='5', reprint_threshold='6', items_per_page='-1'))
+    sent, = mail.outbox
+    assert sent.to == ['new@example.com']
+    return sent, Indexer.objects.get(user__email='new@example.com') \
+        .registration_key
+
+
+def _resend_mail(client, lang):
+    """
+    The mail that a registration again with the address of an account not
+    yet confirmed, sent from a page in that language, sends to it; and the
+    key of its link.
+    """
+    waiting = _member('waiting', registration_key='bead78',
+                      registration_expires=date.today() + timedelta(1))
+    waiting.is_active = False
+    waiting.save()
+    _html(client, reverse('register'), lang,
+          _registration_data(email=waiting.email))
+    sent, = mail.outbox
+    assert sent.to == [waiting.email]
+    return sent, 'bead78'
+
+
+def _link_parts(lang, link_texts, form, key, settings):
+    """
+    The parts of a confirmation or resend mail as that language writes
+    them, with the link of the key and the number of days of the form.
+    """
+    site = {'site': settings.SITE_NAME, 'site_url': settings.SITE_URL}
+    url = settings.SITE_URL.rstrip('/') + reverse('confirm', args=[key])
+    days = settings.REGISTRATION_EXPIRATION_DELTA
+    if lang == 'en':
+        link = link_texts[1 if form else 0]
+        parts = [HELLO % site, NOT_YOU, THANKS % site]
+    else:
+        link = _translated(link_texts[1], lang, form)
+        parts = [_translated(HELLO, lang) % site, _translated(NOT_YOU, lang),
+                 _translated(THANKS, lang) % site]
+    return [link % {'url': url, 'days': days}] + parts
+
+
+@pytest.mark.parametrize('lang', PLURALS)
+def test_confirmation_mail_in_the_language_of_the_page(
+      client, settings, captcha_passes, lang):
+    """
+    A registration from a page in a language sends the confirmation mail
+    in that language: its subject and each of its paragraphs, with the
+    link of the new account and the number of days in it.
+    """
+    for name, value in SITE.items():
+        setattr(settings, name, value)
+
+    sent, key = _registration_mail(client, lang)
+
+    assert sent.subject == _translated(CONFIRMATION_SUBJECT, lang)
+    for part in _link_parts(lang, CONFIRM_LINK, FORM_OF_TWO[lang],
+                            key, settings):
+        assert part in sent.body
+
+
+@pytest.mark.parametrize('lang', PLURALS)
+def test_resend_mail_in_the_language_of_the_page(
+      client, settings, captcha_passes, lang):
+    """
+    A registration again from a page in a language, with the address of
+    an account not yet confirmed, sends the mail with the link again in
+    that language: its subject and each of its paragraphs.
+    """
+    for name, value in SITE.items():
+        setattr(settings, name, value)
+
+    sent, key = _resend_mail(client, lang)
+
+    assert sent.subject == _translated(RESEND_SUBJECT, lang)
+    for part in _link_parts(lang, RESEND_LINK, FORM_OF_TWO[lang],
+                            key, settings):
+        assert part in sent.body
+
+
+@pytest.mark.parametrize('lang', PLURALS)
+def test_welcome_mail_in_the_language_of_the_page(client, settings, lang):
+    """
+    The link of a confirmation mail, opened in a language, sends the
+    welcome mail in that language: its subject and each of its lines.
+    """
+    welcome = _confirmation_mails(client, lang)[1]
+    lines = welcome.body.replace('\r\n', '\n').split('\n')
+
+    assert welcome.subject == _translated(WELCOME_SUBJECT, lang)
+    for text in WELCOME_MAIL_LINES:
+        line = _translated(text, lang) % {'site_name': settings.SITE_NAME}
+        assert line in lines
+
+
+def test_mails_in_english_as_before(client, settings, captcha_passes):
+    """
+    In English the three mails to the new member keep the subjects and
+    the texts that the site sends today, line for line.  The resend mail
+    loses only the spaces after its last line.
+    """
+    for name, value in SITE.items():
+        setattr(settings, name, value)
+
+    confirmation, key = _registration_mail(client, 'en')
+    mail.outbox.clear()
+    resend, resend_key = _resend_mail(client, 'en')
+    mail.outbox.clear()
+    welcome = _confirmation_mails(client, 'en')[1]
+
+    assert confirmation.subject == 'GCD new account confirmation'
+    assert confirmation.body == CONFIRMATION_MAIL % {'key': key}
+    assert resend.subject == 'GCD new account confirmation - resend'
+    assert resend.body.rstrip(' ') == RESEND_MAIL % {'key': resend_key}
+    assert welcome.subject == 'GCD successful registration'
+    assert welcome.body.replace('\r\n', '\n') == WELCOME_MAIL
+
+
+@pytest.mark.parametrize('beta, subject', [
+  (False, 'New Indexer: Some Newcomer'),
+  (True, 'New BETA Indexer: Some Newcomer')])
+def test_staff_mail_stays_in_english(client, settings, beta, subject):
+    """
+    The link of a confirmation mail, opened from a page in Italian, sends
+    the mail about the new member to the staff lists in English, as
+    today.
+    """
+    settings.BETA = beta
+
+    staff = _confirmation_mails(client, 'it')[0]
+
+    assert staff.to == [settings.EMAIL_EDITORS, settings.EMAIL_PRTEAM]
+    assert staff.subject == subject
+    assert staff.body == STAFF_MAIL % {
+      'id': User.objects.get(username='newcomer').id}
+
+
+@EACH_NUMBER
+def test_days_in_the_confirmation_mail(client, settings, captcha_passes,
+                                       lang, number, form):
+    """
+    The confirmation mail gives the number of days of its link in the
+    singular or plural form that the language takes for that number.
+    """
+    settings.REGISTRATION_EXPIRATION_DELTA = number
+
+    sent, key = _registration_mail(client, lang)
+
+    assert _link_parts(lang, CONFIRM_LINK, form, key, settings)[0] in (
+      sent.body)
+
+
+@EACH_NUMBER
+def test_days_in_the_resend_mail(client, settings, captcha_passes, lang,
+                                 number, form):
+    """
+    The resend mail gives the number of days of its link in the singular
+    or plural form that the language takes for that number.
+    """
+    settings.REGISTRATION_EXPIRATION_DELTA = number
+
+    sent, key = _resend_mail(client, lang)
+
+    assert _link_parts(lang, RESEND_LINK, form, key, settings)[0] in (
+      sent.body)
