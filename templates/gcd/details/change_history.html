@@ -73,7 +73,7 @@
 
 {% if description == "Series" and object.has_series_bonds %}
 <h3>Change History For Series Bonds</h3>
-  {% for bond in object.to_series_bond.all %}
+  {% for bond in object.bonds_to_other_series %}
 <h3>{{ bond }}</h3>
     {% with object=bond changesets=bond.approved_changesets %}
       {% include "gcd/bits/change_history_details.html" %}

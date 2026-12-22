@@ -123,6 +123,19 @@ class Series(GcdData):
     def has_series_bonds(self):
         return self.to_series_bond.exists() or self.from_series_bond.exists()
 
+    def bonds_to_other_series(self):
+        """
+        Returns the bonds with this series at their origin, without a bond
+        from the series to itself. Such a bond, e.g. after an issue moved
+        into the series at the other end of its bond, is given once, from
+        its target side, by from_series_bond.
+
+        Used by series_relative_bonds for the Tracking box, by the change
+        history of the series (gcd/details/change_history.html) and by
+        the list of its bonds to edit (oi/edit/list_series_bonds.html).
+        """
+        return self.to_series_bond.exclude(target=self)
+
     def series_relative_bonds(self, **filter_args):
         """
         Returns an unsorted list (not queryset!) of SeriesRelativeBond objects.
@@ -135,14 +148,15 @@ class Series(GcdData):
         The rows come with what the sorting and the Tracking box of
         show_series_tracking read of them: bond type, series, issues and
         default issues with their series and publishers. Two queries for
-        any number of bonds.
+        any number of bonds. A bond from the series to itself is given
+        once, from its target side (see bonds_to_other_series).
         """
         related = ('bond_type', 'origin__publisher', 'target__publisher',
                    'origin_issue__series__publisher',
                    'target_issue__series__publisher',
                    'origin__last_issue__series__publisher',
                    'target__first_issue__series__publisher')
-        to_bonds = self.to_series_bond.filter(**filter_args)
+        to_bonds = self.bonds_to_other_series().filter(**filter_args)
         from_bonds = self.from_series_bond.filter(**filter_args)
         bonds = [SeriesRelativeBond(self, b)
                  for b in to_bonds.select_related(*related)]

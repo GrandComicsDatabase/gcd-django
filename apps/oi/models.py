@@ -4588,6 +4588,16 @@ class IssueRevision(Revision):
     def _post_save_object(self, changes):
         self.series.set_first_last_issues()
         if self.series_changed:
+            # series bonds on the issue, and their open changes, follow it
+            # to its new series; update() does not set the modified date,
+            # which the API compares
+            now = timezone.now()
+            for bonds in (SeriesBond.objects,
+                          SeriesBondRevision.objects.active_set()):
+                bonds.filter(origin_issue=self.issue)\
+                     .update(origin=self.series, modified=now)
+                bonds.filter(target_issue=self.issue)\
+                     .update(target=self.series, modified=now)
             old_series = self.previous_revision.series
             old_series.set_first_last_issues()
 
