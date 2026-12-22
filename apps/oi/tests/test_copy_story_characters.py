@@ -372,6 +372,110 @@ def test_keeping_with_no_text_leaves_out_one_of_several_translations(
 
 
 @pytest.mark.django_db
+def test_keeping_with_no_text_looks_for_each_of_several_translations(
+      indexer_client, source, reprint, any_language, french):
+    """
+    The target that links the second of several translations has the
+    character or group as the one that links the first.
+    """
+    linked = character('Linked', any_language)
+    deux = character('Deux', french)
+    for name in (character('Une', french), deux):
+        translated(linked, name)
+    appears(linked, source, 'theirs')
+    appears(deux, reprint, 'mine')
+    team = group('Team', any_language)
+    bande = group('Bande', french)
+    for name in (group('Equipe', french), bande):
+        group_translated(team, name)
+    group_appears(team, source, 'theirs')
+    group_appears(bande, reprint, 'mine')
+    source.characters = 'Theirs'
+    source.save()
+    reprint.characters = ''
+    reprint.save()
+
+    copied = copy(indexer_client, source, reprint, KEEP)
+
+    assert copied.characters == 'Theirs'
+    assert characters(copied) == [('Deux', 'mine')]
+    assert groups(copied) == [('Bande', 'mine')]
+
+
+@pytest.mark.django_db
+def test_keeping_with_no_text_tells_universes_of_translations_apart(
+      indexer_client, source, reprint, any_language, french):
+    """
+    A translation that the target links in another universe is another
+    appearance: the character or group goes into the text.
+    """
+    universe = Universe.objects.create(
+      multiverse='Test', name='Other', designation='1', description='',
+      notes='')
+    linked = character('Linked', any_language)
+    une = character('Une', french)
+    for name in (une, character('Deux', french)):
+        translated(linked, name)
+    appears(linked, source, 'theirs')
+    appears(une, reprint, 'mine', universe)
+    team = group('Team', any_language)
+    equipe = group('Equipe', french)
+    for name in (equipe, group('Bande', french)):
+        group_translated(team, name)
+    group_appears(team, source, 'theirs')
+    StoryGroupRevision.objects.create(
+      changeset=reprint.changeset, story_revision=reprint, group_name=equipe,
+      notes='mine', universe=universe)
+    source.characters = 'Theirs'
+    source.save()
+    reprint.characters = ''
+    reprint.save()
+
+    copied = copy(indexer_client, source, reprint, KEEP)
+
+    assert copied.characters == 'Team; Linked; Theirs'
+    assert characters(copied) == [('Une', 'mine')]
+    assert groups(copied) == [('Equipe', 'mine')]
+
+
+@pytest.mark.django_db
+def test_keeping_takes_no_query_more_for_each_of_several_translations(
+      indexer_client, any_adding_changeset, story_add_values, reprint,
+      any_language, french):
+    """
+    Looking in the target for a character or group with several
+    translations costs no query of its own: for each of them a keep copy
+    into a target with links takes the queries of one into a target with
+    none, where there is nothing to look for.
+    """
+    def queries(linked, count):
+        """Return the queries of a keep copy of count such characters."""
+        source = story_revision(any_adding_changeset, story_add_values)
+        target = story_revision(any_adding_changeset, story_add_values,
+                                issue=reprint.issue)
+        if linked:
+            appears(character('Mine', french), target, 'mine')
+            group_appears(group('Ours', french), target, 'mine')
+        for number in range(count):
+            name = character('Split %d' % number, any_language)
+            team = group('Team %d' % number, any_language)
+            for other in ('Une', 'Deux'):
+                other = '%s %d' % (other, number)
+                translated(name, character(other, french))
+                group_translated(team, group(other, french))
+            appears(name, source)
+            group_appears(team, source)
+        with CaptureQueriesContext(connection) as captured:
+            copy(indexer_client, source, target, KEEP)
+        return len(captured)
+
+    # the first request reads what later ones find in the caches
+    queries(True, 1)
+    assert queries(True, 3) - queries(True, 1) == (
+      queries(False, 3) - queries(False, 1))
+
+
+@pytest.mark.django_db
 def test_text_of_the_untranslated_takes_the_same_queries_for_any_number(
       source, target, any_language):
     """
