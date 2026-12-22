@@ -88,7 +88,9 @@ function setupCoverCorners(dialog) {
   }
 
   // A finger on the stage moves a corner, it does not scroll the page.
-  stage.style.touchAction = 'none';
+  stage.addEventListener('touchmove', function (event) {
+    event.preventDefault();
+  }, {passive: false});
   // The corners never outlive the file they were set on.
   save('');
   card.addEventListener('newfile', function () {
