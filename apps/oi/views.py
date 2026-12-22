@@ -4369,11 +4369,11 @@ def compare_stories_copy(request, story_revision_id, story_id=None,
                                                    .translations(language)
                 # a group the target has, also as one of several
                 # translations, is neither copied nor put into the text
+                ids = list(translations.values_list('id', flat=True))
                 if kept and any((translation, group.universe_id) in kept
-                                for translation in translations.values_list(
-                                  'id', flat=True)):
+                                for translation in ids):
                     continue
-                if translations.count() == 1:
+                if len(ids) == 1:
                     group.group_name = translations.get().official_name()
                     new_group = StoryGroupRevision.clone(
                       group, revision.changeset, fork=True,

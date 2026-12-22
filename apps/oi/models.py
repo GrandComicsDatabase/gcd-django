@@ -5757,11 +5757,11 @@ class StoryCharacterRevision(Revision):
            character.character.character.translated_from():
             translations = character.character.character.translated_from()\
                                               .translations(language)
+        ids = list(translations.values_list('id', flat=True))
         if kept and any((translation, character.universe_id) in kept
-                        for translation in translations.values_list(
-                          'id', flat=True)):
+                        for translation in ids):
             return False
-        if translations.count() == 1:
+        if len(ids) == 1:
             character.character = translations.get()\
                                               .official_name()
             new_character = StoryCharacterRevision.clone(
