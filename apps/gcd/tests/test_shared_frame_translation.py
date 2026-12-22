@@ -74,7 +74,8 @@ class _Page(HTMLParser):
     Reads a page: the text of its title, the texts of its body, the names
     of its drawings, the links of each text and each list of links that
     holds the link to the top or to the bottom of the page, the editing
-    bar.
+    bar, and the address of each link whose class marks it as the queue
+    of the page.
     """
 
     def __init__(self, content):
@@ -84,6 +85,7 @@ class _Page(HTMLParser):
         self.text = ''
         self.icons = []
         self.links = {}
+        self.marked = []
         self.bars = []
         self._inside = []
         self._bar = None
@@ -103,6 +105,8 @@ class _Page(HTMLParser):
             self._bar = {'texts': [], 'title': None}
         if tag == 'a':
             self._link = [attributes.get('href'), '']
+            if 'bg-blue-400' in (attributes.get('class') or '').split():
+                self.marked.append(attributes['href'])
             if self._bar and attributes.get('name') in ('top', 'bottom'):
                 self._bar['title'] = (attributes['href'],
                                       attributes['title'])
@@ -263,6 +267,23 @@ def test_editing_bar_of_an_editor(client, catalogs, language):
 
     _check_bars(_read(client, reverse('add'), language), EDITOR_BAR,
                 language)
+
+
+@pytest.mark.parametrize('queue', ['add', 'editing', 'pending',
+                                   'pending_covers', 'reviewing',
+                                   'editor_log', 'approved', 'commented',
+                                   'mentoring'])
+@pytest.mark.django_db
+def test_editing_bar_marks_the_queue_of_the_page(client, catalogs, queue):
+    """
+    On the page of a queue, the editing bar above and below the content
+    marks the link to that queue, and no other link.
+    """
+    _member(client, ('can_reserve', 'can_approve', 'can_mentor'))
+
+    page = _read(client, reverse(queue), 'it')
+
+    assert page.marked == [reverse(queue)] * 2
 
 
 @pytest.mark.django_db
