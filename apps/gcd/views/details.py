@@ -32,6 +32,7 @@ from django.utils.safestring import mark_safe
 from django.utils.translation.trans_real import parse_accept_lang_header
 
 from django_tables2 import RequestConfig
+from django_tables2.data import TableQuerysetData
 from django_tables2.paginators import LazyPaginator
 from django_tables2.export.export import TableExport
 import django_tables2 as tables
@@ -394,13 +395,106 @@ def show_creator(request, creator, preview=False):
     # the page shows the type of each other name
     other_names = creator.active_names().filter(is_official_name=False)\
                          .select_related('type')
+    names = _creator_names_to_clarify(creator)
+    sequences_to_clarify = _credits_to_clarify(StoryCredit, names)\
+        .filter(story__deleted=False).exists()
+    issues_to_clarify = _credits_to_clarify(IssueCredit, names)\
+        .filter(issue__deleted=False).exists()
     vars = {'creator': creator,
             'gcd_name': gcd_name,
             'other_names': other_names,
+            'sequences_to_clarify': sequences_to_clarify,
+            'issues_to_clarify': issues_to_clarify,
             'error_subject': creator,
             'preview': preview,
             'studio_types': [2, 3]}
     return render(request, 'gcd/details/tw_creator.html', vars)
+
+
+def _creator_names_to_clarify(creator):
+    """
+    Return the ids of the names of `creator` whose credits get the note
+    "Non-official name selected without credited-flag" on the compare
+    page: the other names, not house, studio, ghost or joint names, in
+    the script of the official name. In the preview of a change
+    `creator` has the id of the changed creator, or 0 for a new one,
+    which has no credits yet.
+    """
+    names = CreatorNameDetail.objects.filter(creator_id=creator.id,
+                                             deleted=False)
+    scripts = names.filter(is_official_name=True).values('in_script')
+    no_note = [NAME_TYPES[name_type]
+               for name_type in ('house', 'studio', 'ghost', 'joint')]
+    # a list, as MySQL needs the ids to choose a fast plan for the credits
+    return list(names.filter(is_official_name=False, in_script__in=scripts)
+                .exclude(type_id__in=no_note).values_list('id', flat=True))
+
+
+def _credits_to_clarify(credit_model, names):
+    """
+    Return the credits, from StoryCredit or IssueCredit, that use one of
+    `names` (_creator_names_to_clarify) without the "credited" flag.
+    """
+    return credit_model.objects.filter(creator__in=names, is_credited=False,
+                                       deleted=False)
+
+
+class _CreditsToClarifyData(TableQuerysetData):
+    """
+    The rows of creator_credits_to_clarify. Rows that are equal in the sort
+    of the table, as the sequences of one issue by date, follow by id, so
+    that each row shows on one page only and none is missed.
+    """
+
+    def order_by(self, aliases):
+        """Sort as the table does, then by id."""
+        super().order_by(aliases)
+        self.data = self.data.order_by(*self.data.query.order_by, 'id')
+
+
+def creator_credits_to_clarify(request, creator_id, edits=False):
+    """
+    List the sequences, or with `edits` the issues, whose credits under
+    a non-official name of the creator, not credited, are to be clarified
+    (_credits_to_clarify).
+    """
+    creator = get_gcd_object(Creator, creator_id)
+    names = _creator_names_to_clarify(creator)
+    # what the rows show is read after the page, as in keyword(); the
+    # name of an issue shows its publisher code number
+    issues = Issue.objects.prefetch_related(
+      'series__publisher__country', 'variant_of', Prefetch(
+        'code_number', queryset=PublisherCodeNumber.objects.filter(
+          number_type_id=1, deleted=False).only('issue_id', 'number'),
+        to_attr='_story_search_publisher_codes'))
+    if edits:
+        credits = _credits_to_clarify(IssueCredit, names)
+        objs = issues.filter(id__in=credits.values('issue'), deleted=False)
+        filter, objs = filter_issues(request, objs)
+        table = IssuePublisherTable(_CreditsToClarifyData(objs),
+                                    template_name=TW_SORT_TABLE_TEMPLATE,
+                                    order_by=('publication_date'))
+    else:
+        credits = _credits_to_clarify(StoryCredit, names)
+        objs = Story.objects.filter(id__in=credits.values('story'),
+                                    deleted=False)\
+                            .select_related('type').prefetch_related(
+                              'feature_name', Prefetch('issue', issues))
+        filter, objs = filter_sequences(request, objs)
+        table = StoryTable(_CreditsToClarifyData(objs),
+                           attrs={'class': 'sortable_listing'},
+                           template_name=TW_SORT_TABLE_TEMPLATE,
+                           order_by=('issue'))
+    context = {
+        'result_disclaimer': MIGRATE_DISCLAIMER,
+        'item_name': 'issue' if edits else 'sequence',
+        'plural_suffix': 's',
+        'heading': 'with non-official name credits to clarify for '
+                   'creator %s' % creator,
+        'filter_form': filter.form
+    }
+    return generic_sortable_list(request, objs, table,
+                                 'gcd/search/tw_list_sortable.html', context)
 
 
 def creator_sequences(request, creator_id, series_id=None,

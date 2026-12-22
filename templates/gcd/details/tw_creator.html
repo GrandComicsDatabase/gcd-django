@@ -46,6 +46,14 @@
             <li><a href='{% url "creator_characters" creator_id=creator.id %}'>Character List</a></li>
             <li><a href='{% url "creator_features" creator_id=creator.id %}'>Feature List</a></li>
             <li><a href='{% url "creator_sequences" creator_id=creator.id %}'>Sequence List</a></li>
+            {% if sequences_to_clarify %}
+            {% url "creator_sequences_to_clarify" creator.id as link %}
+            <li><a href='{{ link }}'>Sequences to be Clarified</a></li>
+            {% endif %}
+            {% if issues_to_clarify %}
+            {% url "creator_edited_issues_to_clarify" creator.id as link %}
+            <li><a href='{{ link }}'>Issues to be Clarified</a></li>
+            {% endif %}
             <li><a href='{% url "creator_creators" creator_id=creator.id %}'>Co-Creator List</a></li>
 
           </ul>
