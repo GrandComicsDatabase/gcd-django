@@ -417,15 +417,13 @@ class Printer(BasePublisher):
         each once.
 
         The one query of these issues: the delete check, the list
-        /printer/N/issues/ and show_issue_count() use it. The issues are
-        taken by their ids in the links to the indicia printers, so an
-        issue with two of them comes once without distinct(), which made
-        MySQL copy every row to a temporary table.
+        /printer/N/issues/ and show_issue_count() use it. The list keeps
+        this query, the one it had before, because the order of its rows
+        with equal sort values comes from the query.
         """
         from .issue import Issue
-        links = Issue.indicia_printer.through.objects.filter(
-            indiciaprinter__parent=self).values('issue_id')
-        return Issue.objects.filter(id__in=links, deleted=False)
+        return Issue.objects.filter(indicia_printer__parent=self,
+                                    deleted=False).distinct()
 
     def has_dependents(self):
         # the count is 0 if all the issues are variants or non-comics

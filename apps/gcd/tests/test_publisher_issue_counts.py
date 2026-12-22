@@ -425,3 +425,29 @@ def test_a_printer_without_issues_can_be_deleted(records):
 
     assert unused.deletable()
     assert not records.printer.deletable()
+
+
+def test_the_list_of_a_printer_counts_its_rows(client, records):
+    """
+    The count line of /printer/N/issues/ counts an issue with two indicia
+    printers of the printer once, and with a filter of the publisher it
+    counts only the rows that the filter leaves.
+    """
+    second = IndiciaPrinter.objects.create(
+        country=records.country, parent=records.printer, issue_count=0,
+        name=NAME + ' Two', year_began=1965)
+    records.issue.indicia_printer.add(second)
+    other_publisher = Publisher.objects.create(
+        country=records.country, name=NAME + ' Other', year_began=1965)
+    other_series = records._series(NAME + ' Other')
+    Series.objects.filter(pk=other_series.pk).update(
+        publisher=other_publisher)
+    other_series.refresh_from_db()
+    records._issue(other_series)
+    url = records.printer.get_absolute_url() + 'issues/'
+
+    all_rows = _text(_page(client, url))
+    filtered = _text(_page(client, url, publisher=records.publisher.id))
+
+    assert '1 to 4 of 4 issues' in all_rows
+    assert '1 to 3 of 3 issues' in filtered

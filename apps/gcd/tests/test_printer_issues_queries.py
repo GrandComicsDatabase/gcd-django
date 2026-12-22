@@ -116,3 +116,23 @@ def test_queries_do_not_grow_with_the_rows(client, printers, sort):
         assert text in page
     assert 'Old ' + MANY not in page
     assert 'X-' + MANY not in page
+
+
+def test_the_list_counts_its_rows_without_their_texts(client, printers):
+    """
+    The pages of the list count the issues of the printer by their ids:
+    the count does not read the texts of the issues, such as their notes,
+    which only the rows of the page need.
+    """
+    (_, _), (many, _) = printers
+
+    with CaptureQueriesContext(connection) as context:
+        response = client.get(many.get_absolute_url() + 'issues/')
+
+    assert response.status_code == 200
+    text = ' '.join(response.content.decode().split())
+    assert '1 to %d of %d issues' % (MANY_ROWS, MANY_ROWS) in text
+    counts = [query['sql'] for query in context.captured_queries
+              if query['sql'].startswith('SELECT COUNT(*)')]
+    assert counts
+    assert [sql for sql in counts if '`notes`' in sql] == []

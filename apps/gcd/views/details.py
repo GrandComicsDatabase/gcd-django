@@ -2195,7 +2195,8 @@ def printer_issues(request, printer_id):
     # not with queries for each row
     publisher_codes = PublisherCodeNumber.objects.filter(
       number_type_id=1, deleted=False).only('issue_id', 'number')
-    issues = printer.active_issues().prefetch_related(
+    issues = printer.active_issues().select_related(
+      'series__publisher').prefetch_related(
       'series__publisher__country', 'variant_of',
       Prefetch('code_number', queryset=publisher_codes,
                to_attr='_story_search_publisher_codes'))
@@ -2211,7 +2212,10 @@ def printer_issues(request, printer_id):
     table = IssuePublisherTable(issues,
                                 template_name=TW_SORT_TABLE_TEMPLATE,
                                 order_by=('publication_date'))
-    return generic_sortable_list(request, issues, table, template, context)
+    # the count by the ids: the paginator's own count of the distinct
+    # issues reads every column of every issue, the long texts too
+    return generic_sortable_list(request, issues, table, template, context,
+                                 known_count=issues.values('id').count())
 
 
 def indicia_printer(request, indicia_printer_id):
