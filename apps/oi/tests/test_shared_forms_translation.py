@@ -112,6 +112,7 @@ SUBMIT_RECEIVED = 'Submit new received award'
 ISSUE = 'Issue'
 ADDING_PUBLISHER, SUBMIT_PUBLISHER = 'Adding Publisher', 'Submit New Publisher'
 ADDING_ISSUE = 'Adding Issue to %(series)s'
+ADDING_ISSUE_TITLE = 'Adding Issue'
 SUBMIT_ISSUE = 'Submit New Issue'
 COPY_ISSUE = 'Submit New Issue And Copy From Predecessor'
 ADDING_CREATOR, SUBMIT_CREATOR = 'Adding Creator', 'Submit New Creator'
@@ -161,7 +162,8 @@ TEXTS = (
     BOTH_NAMES, NO_NAME, SOURCE_BOTH, CANCEL, ADD_ANOTHER, REMOVE_ABOVE,
     ADDING_AWARD, SUBMIT_AWARD, ADDING_RECEIVED, SUBMIT_RECEIVED, ISSUE,
     ADDING_PUBLISHER, SUBMIT_PUBLISHER, ADDING_ISSUE, SUBMIT_ISSUE,
-    COPY_ISSUE, ADDING_CREATOR, SUBMIT_CREATOR, COMPARE, DISCUSS, DISCARD,
+    ADDING_ISSUE_TITLE, COPY_ISSUE, ADDING_CREATOR, SUBMIT_CREATOR,
+    COMPARE, DISCUSS, DISCARD,
     INDICIA_SCAN, NEW_WINDOW, MIGRATE, DELETION_TITLE, DELETION_QUESTION,
     DELETION_REASON, CONFIRM_DELETION, CHANGING_ISSUES, BULK_NOTE,
     BULK_SUBMIT, EMBLEM_AT, TWO_ISSUES, REPRINT_OF) + SOURCE + \
@@ -671,13 +673,16 @@ def test_add_issue_page(indexer_client, languages, any_added_series,
                         language):
     """
     The page that adds an issue names the series in a sentence of the
-    language, and shows the buttons and the title label in it.
+    language, has its title in the language, and shows the buttons and
+    the title label in it.
     """
     show = (lambda text: _in(language, text)) if language else str
     url = reverse('add_issue', kwargs={'series_id': any_added_series.id})
     page = _content(_get(indexer_client, url, language))
 
     assert show(ADDING_ISSUE) % {'series': any_added_series} in page
+    title = page.split('<title>', 1)[1].split('</title>', 1)[0]
+    assert title.strip() == show(ADDING_ISSUE_TITLE)
     assert _not_on_page(page, [show(text) for text in (
       SUBMIT_ISSUE, COPY_ISSUE, CANCEL)]) == []
 
