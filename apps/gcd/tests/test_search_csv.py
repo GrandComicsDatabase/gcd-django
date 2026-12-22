@@ -15,7 +15,7 @@ from django.urls import reverse
 
 from apps.gcd.models import (Brand, IndiciaPrinter, Issue, Printer,
                              Publisher, Series)
-from apps.gcd.views import search
+from apps.gcd.views import search_preview
 from apps.indexer.models import Indexer
 from apps.mycomics.models import Collector, ConditionGradeScale
 from apps.stddata.models import Country, Language
@@ -63,12 +63,8 @@ def found_series(country, language):
 
 @pytest.fixture
 def many_results(monkeypatch):
-    """Make the advanced search count more than 50,000 results."""
-    def counted(items):
-        """Report a count over the limit for the real search."""
-        return 50001
-
-    monkeypatch.setattr(search, '_advanced_result_count', counted)
+    """Lower the results limit to 0, so that one result is over it."""
+    monkeypatch.setattr(search_preview, 'ISSUE_RESULT_LIMIT', 0)
 
 
 def _csv(client):
