@@ -109,6 +109,12 @@ STORY_FIELDS = {'sequence_number': lambda s: s.sequence_number,
                 'type': lambda s: s.type.name,
                 'characters': lambda s: _show_characters(s)}
 
+# The related records that STORY_FIELDS read for each sequence, fetched
+# for a chunk of sequences together by main when it dumps the sequences.
+STORY_PREFETCH = ('feature_object', 'credits__creator__creator',
+                  'credits__creator__type',
+                  'appearing_characters__character')
+
 
 # The story types to include in the data.  This is intended to pick up various
 # sorts of illustrations that may provide an interesting art credit.
@@ -300,10 +306,7 @@ def main(*args):
         # to be able to do prefetching for credits and characters we need to
         # filter in python
         _dump_table(dumpfile_sequences, stories, max, STORY_FIELDS,
-                    lambda s: s.issue_id,
-                    'feature_object', 'credits__creator__creator',
-                    'credits__creator__type',
-                    'appearing_characters__character')
+                    lambda s: s.issue_id, *STORY_PREFETCH)
 
         covers = Issue.objects \
                       .filter(deleted=False) \
