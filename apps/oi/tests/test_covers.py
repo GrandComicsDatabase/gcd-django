@@ -475,6 +475,174 @@ def test_upload_drops_profile_of_four_inks(client, any_indexer,
 
 
 @pytest.mark.django_db
+@pytest.mark.parametrize('mode', ['RGBA', 'P'])
+def test_upload_keeps_color_profile_of_png(client, any_indexer,
+                                           any_added_issue, media_root,
+                                           mode):
+    """The profile of a PNG with transparency or a palette describes its
+    RGB colors: the trimmed cover keeps it."""
+    profile = ImageCms.ImageCmsProfile(
+      ImageCms.createProfile('sRGB')).tobytes()
+    scan = _draw_scan().convert(mode)
+    client.force_login(any_indexer)
+
+    response = _upload(client, _new_cover_url(any_added_issue),
+                       _file(scan, 'scan.png', icc_profile=profile),
+                       _corners(TILTED))
+
+    with pyImage.open(_stored(response)) as cover:
+        assert cover.info.get('icc_profile') == profile
+
+
+def _bands(size, width=3):
+    """Returns a picture of black and white squares of the width."""
+    down, across = np.mgrid[:size[1], :size[0]]
+    squares = (across // width + down // width) % 2
+    return pyImage.fromarray((squares * 255).astype(np.uint8)).convert('RGB')
+
+
+@pytest.mark.django_db
+def test_upload_with_corners_on_the_edges_keeps_the_scan(
+        client, any_indexer, any_added_issue, media_root):
+    """Trim without moving a corner sends the four corners of the image,
+    two of them on its right and bottom edges: the stored cover is the
+    scan, pixel by pixel but for what JPEG changes at the quality of the
+    other trimmed covers."""
+    scan = _bands(SCAN_SIZE)
+    client.force_login(any_indexer)
+
+    response = _upload(client, _new_cover_url(any_added_issue),
+                       _file(scan, 'scan.png'),
+                       '0,0 1200,0 1200,1500 0,1500')
+
+    with pyImage.open(_stored(response)) as cover:
+        assert cover.size == SCAN_SIZE
+        found = np.asarray(cover.convert('RGB'), dtype=int)
+    difference = np.abs(found - np.asarray(scan, dtype=int))
+    assert difference.mean() < 2
+    assert difference[-200:, :200].mean() < 2
+
+
+@pytest.mark.django_db
+def test_upload_cover_up_to_the_edges_has_no_dark_border(
+        client, any_indexer, any_added_issue, media_root):
+    """A photo whose cover fills it up to its edges keeps the color of
+    the cover in the last rows and columns of the trimmed cover."""
+    color = COLORS[3]
+    client.force_login(any_indexer)
+
+    response = _upload(client, _new_cover_url(any_added_issue),
+                       _file(pyImage.new('RGB', SCAN_SIZE, color),
+                             'scan.png'),
+                       '0,0 1200,0 1150,1500 50,1500')
+
+    with pyImage.open(_stored(response)) as cover:
+        found = np.asarray(cover.convert('RGB'), dtype=int)
+    assert np.abs(found - np.array(color)).max() < 12
+
+
+@pytest.mark.django_db
+def test_upload_straightens_lines_without_steps(
+        client, any_indexer, any_added_issue, media_root):
+    """The edge of a cover drawn half black and half white, photographed
+    turned by 7 degrees, comes out straight: in each row of the trimmed
+    cover it is where the rows around it place it, not a pixel off."""
+    upright = pyImage.new('RGB', (2400, 3000), 'white')
+    ImageDraw.Draw(upright).rectangle((0, 0, 1199, 2999), fill='black')
+    # Turned and halved, so the edge is smooth as in a real photo.
+    photo = upright.rotate(7, resample=pyImage.Resampling.BICUBIC,
+                           expand=True, fillcolor='white')
+    width, height = photo.size
+    photo = photo.resize((width // 2, height // 2),
+                         pyImage.Resampling.LANCZOS)
+    turn = np.radians(7)
+    corners = [((np.cos(turn) * x + np.sin(turn) * y + width / 2) / 2,
+                (-np.sin(turn) * x + np.cos(turn) * y + height / 2) / 2)
+               for x, y in [(-1200, -1500), (1200, -1500), (1200, 1500),
+                            (-1200, 1500)]]
+    client.force_login(any_indexer)
+
+    response = _upload(client, _new_cover_url(any_added_issue),
+                       _file(photo, 'scan.png'),
+                       _corners(np.round(corners).astype(int)))
+
+    with pyImage.open(_stored(response)) as cover:
+        grey = np.asarray(cover.convert('L'), dtype=float)
+    # The share of black in 80 pixels around the edge places it in a row.
+    edge = (1 - grey[100:-100, 560:640] / 255).sum(axis=1)
+    rows = np.arange(len(edge))
+    line = np.polyval(np.polyfit(rows, edge, 1), rows)
+    assert abs(edge.mean() - 40) < 1
+    assert np.abs(edge - line).max() < .2
+
+
+@pytest.mark.django_db
+def test_upload_size_is_nearest_whole_pixel(
+        client, any_indexer, any_added_issue, media_root):
+    """A square cover with sides of 800.56 pixels in the scan becomes a
+    cover of 801 x 801 pixels."""
+    points = [(100, 100), (899, 150), (849, 949), (50, 899)]
+    client.force_login(any_indexer)
+
+    response = _upload(client, _new_cover_url(any_added_issue),
+                       _file(_draw_scan(points)), _corners(points))
+
+    side = round(np.hypot(799, 50))
+    with pyImage.open(_stored(response)) as cover:
+        assert cover.size == (side, side) == (801, 801)
+
+
+@pytest.mark.django_db
+def test_upload_photo_filled_by_slanted_cover(
+        client, any_indexer, any_added_issue, media_root):
+    """A phone photo of a cover of 2 to 3 lying on a table, taken at 35
+    degrees and filled by it, makes a cover larger than the photo
+    (1190 x 1771 pixels): it is not refused."""
+    points = [(5, 19), (1195, 19), (915, 1137), (285, 1137)]
+    client.force_login(any_indexer)
+
+    response = _upload(client, _new_cover_url(any_added_issue),
+                       _file(_draw_scan(points)), _corners(points))
+
+    with pyImage.open(_stored(response)) as cover:
+        assert cover.width * cover.height > SCAN_SIZE[0] * SCAN_SIZE[1]
+        assert cover.width / cover.height == pytest.approx(2 / 3, rel=.01)
+        _assert_colors(_corner_colors(cover), COLORS)
+
+
+@pytest.mark.django_db
+def test_upload_refuses_cover_more_than_twice_the_scan(
+        client, any_indexer, any_added_issue, media_root):
+    """Corners whose cover would be 1200 x 3802 pixels, two and a half
+    times the scan, are refused."""
+    client.force_login(any_indexer)
+
+    response = _upload(client, _new_cover_url(any_added_issue),
+                       _file(_draw_scan()),
+                       '420,150 780,150 1200,1500 0,1500')
+
+    assert response.status_code == 200
+    assert REFUSED in response.content.decode()
+    assert _files(media_root) == []
+
+
+@pytest.mark.django_db
+def test_upload_refuses_corners_in_scan_one_pixel_too_long(
+        client, any_indexer, any_added_issue, media_root):
+    """A picture of 32767 pixels, the first length the cut cannot take,
+    gets the message of the corners, not an error of the site."""
+    client.force_login(any_indexer)
+
+    response = _upload(client, _new_cover_url(any_added_issue),
+                       _file(pyImage.new('L', (32767, 500)), 'scan.png'),
+                       '0,0 32767,0 32767,500 0,500')
+
+    assert response.status_code == 200
+    assert REFUSED in response.content.decode()
+    assert _files(media_root) == []
+
+
+@pytest.mark.django_db
 def test_upload_refuses_slant_larger_than_scan(
         client, any_indexer, any_added_issue, media_root):
     """Corners of a slant no cover can have, which would make a cover of
