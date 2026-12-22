@@ -227,9 +227,8 @@ def test_two_matching_features_give_one_row(client, make_feature,
 
 
 @pytest.mark.django_db
-@pytest.mark.parametrize('target', ['sequence', 'issue'])
 def test_no_matching_feature_name_finds_nothing(client, make_feature,
-                                                make_story, target):
+                                                make_story):
     """
     A feature that no name matches gives an empty list, linked only and
     linked or text; the text feature still counts in the second.
@@ -237,12 +236,29 @@ def test_no_matching_feature_name_finds_nothing(client, make_feature,
     __, names = make_feature('Moonfang Rider')
     make_story(names=names)
     text = make_story(text_feature='Zebrastripe')
-    found = text.pk if target == 'sequence' else text.issue.pk
 
-    assert _search(client, target=target, feature='Zebrastripe',
+    assert _search(client, target='sequence', feature='Zebrastripe',
                    feature_is_linked='True') == (0, [])
-    assert _search(client, target=target,
-                   feature='Zebrastripe') == (1, [found])
+    assert _search(client, target='sequence',
+                   feature='Zebrastripe') == (1, [text.pk])
+
+
+@pytest.mark.django_db
+def test_no_matching_feature_name_finds_no_issue(client, make_feature,
+                                                 make_story):
+    """
+    On the Issues target a feature that no name matches gives an empty
+    list for linked features only; with linked or text features the
+    issue of the text feature still counts.
+    """
+    __, names = make_feature('Moonfang Rider')
+    make_story(names=names)
+    text = make_story(text_feature='Zebrastripe')
+
+    assert _search(client, target='issue', feature='Zebrastripe',
+                   feature_is_linked='True') == (0, [])
+    assert _search(client, target='issue',
+                   feature='Zebrastripe') == (1, [text.issue.pk])
 
 
 @pytest.mark.django_db
