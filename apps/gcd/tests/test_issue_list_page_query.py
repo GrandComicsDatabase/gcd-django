@@ -45,8 +45,10 @@ its names and leave out the deleted credits as an exclusion, so MySQL
 starts from the smaller side. The names that used a house or a joint
 name are read apart from the names of the creator. A credit of the last
 type before editing counts in each number and in its list. The lists of
-a creator or of one of its names for a publisher ask the publisher in
-the query of the sequences. The Character List of a creator runs the
+a creator or of one of its names for a publisher first count the
+sequences of the publisher, and show the same issues in the same order
+whether the publisher has at most PUBLISHER_SEQUENCES_LIMIT sequences
+or more. The Character List of a creator runs the
 same queries for one character and for four. The issue
 list of a feature name shows its issues, with no Language choice and no grid,
 reads the sequences in one query, then the issues by their ids, and
@@ -92,6 +94,7 @@ from apps.gcd.models.creator import (NAME_TYPES, Creator,
 from apps.gcd.models.feature import (Feature, FeatureLogo,
                                      FeatureNameDetail, FeatureType)
 from apps.gcd.models.story import CORE_TYPES, STORY_TYPES
+from apps.gcd.views import details
 from apps.select.views import filter_issues
 from apps.stddata.models import Country, Date, Language, Script
 
@@ -1228,31 +1231,83 @@ def test_issue_list_choices_only_with_issues(client, listed, creator,
     assert bool(_shown_ids(response.content.decode())) is choices
 
 
-def test_creator_publisher_issue_list_reads_the_publisher_with_sequences(
-        client, listed):
-    """
-    The issue list of a creator for one publisher reads the sequences in
-    one query, which asks the publisher of the series of each issue:
-    the catalog gives only the ids of the issues of this publisher, so a
-    creator with many credits and none for the publisher costs no more
-    than the issues of the publisher. No query of the issues joins the
-    sequences or de-duplicates the rows of the issues.
-    """
-    content, sqls, _, expected = _listed_page(client, listed,
-                                              'creator_publisher')
+# the two sides of the limit of the sequences of a publisher, as the
+# value to add to the count of its sequences for PUBLISHER_SEQUENCES_LIMIT
+LIMIT_SIDES = [('at_limit', 0), ('above_limit', -1)]
 
-    assert set(_shown_ids(content)) == expected
+
+def _widest_id_list(sqls):
+    """
+    Return the ids of the widest list of issue ids that the queries of a
+    page give, as a set: the issues that the query of the sequences gave
+    to the queries of the issues.
+    """
+    return max(({int(issue_id) for issue_id in ids.split(',')}
+                for sql in sqls for ids in ID_LIST.findall(sql)), key=len)
+
+
+@pytest.mark.parametrize('side, offset', LIMIT_SIDES)
+def test_creator_publisher_issue_list_on_both_sides_of_the_limit(
+        client, listed, monkeypatch, side, offset):
+    """
+    The issue list of a creator for one publisher shows the same issues
+    in the same order, and their number, when the publisher has at most
+    PUBLISHER_SEQUENCES_LIMIT sequences and when it has more. A second
+    issue of the series of the publisher and an issue of another
+    publisher of the same country and language have a credit of the
+    creator; the issue of the other publisher sorts between the two.
+    The page counts the sequences of the publisher in one query without
+    a sort, and reads the sequences of the creator in one more query.
+    At the limit the sequences are only those of the publisher, so the
+    queries of the issues get only its issues. Above it they are all the
+    sequences of the creator, and the queries of the issues ask the
+    publisher. No query of the issues joins the sequences or
+    de-duplicates the rows of the issues.
+    """
+    away = listed['issues']['away']
+    publisher = away.series.publisher
+    later = Issue.objects.create(
+        number='90', series=away.series, sort_code=90,
+        key_date='1961-01-00', publication_date='1961')
+    elsewhere = Issue.objects.create(
+        number='91', sort_code=91, key_date='1960-06-00',
+        publication_date='1960', series=Series.objects.create(
+          name='Series Elsewhere', sort_name='Series Elsewhere',
+          year_began=1950, country=away.series.country,
+          language=away.series.language, is_comics_publication=True,
+          has_gallery=False, publication_dates='1950',
+          publisher=Publisher.objects.create(
+            name='Publisher Elsewhere', country=publisher.country,
+            year_began=1950)))
+    official = listed['creator'].creator_names.get(is_official_name=True)
+    for issue in [later, elsewhere]:
+        StoryCredit.objects.create(creator=official,
+                                   story=_story(issue, 'comic story'),
+                                   credit_type=CreditType.objects.get(id=1))
+    counted = Story.objects.filter(issue__series__publisher=publisher).count()
+    monkeypatch.setattr(details, 'PUBLISHER_SEQUENCES_LIMIT',
+                        counted + offset, raising=False)
+
+    content, sqls, _, _ = _listed_page(client, listed, 'creator_publisher')
+
+    assert _shown_ids(content) == [away.id, later.id]
+    assert ' of 2 issues' in content
     sequences = [sql for sql in sqls if '`gcd_story`' in sql]
-    assert len(sequences) == 1, sequences
-    columns, conditions = sequences[0].split(' WHERE ', 1)
-    assert '`publisher_id`' not in columns, sequences[0]
-    assert '`gcd_series`.`publisher_id` = %d' % (
-        listed['issues']['away'].series.publisher_id) in conditions, \
-        sequences[0]
+    assert len(sequences) == 2, sequences
+    counts = [sql for sql in sequences if '`gcd_story_credit`' not in sql]
+    assert len(counts) == 1, sequences
+    assert 'ORDER BY' not in counts[0], counts[0]
     for sql in sqls:
         if 'FROM `gcd_issue`' in sql:
             assert '`gcd_story`' not in sql, sql
             assert not sql.startswith('SELECT DISTINCT'), sql
+    if side == 'at_limit':
+        assert _widest_id_list(sqls) == {away.id, later.id}
+    else:
+        creator_labels = LISTED_LISTS['creator'][3]
+        assert _widest_id_list(sqls) == {
+            listed['issues'][label].id for label in creator_labels} | {
+            later.id, elsewhere.id}
 
 
 @pytest.mark.parametrize('listed_list', [
@@ -2057,7 +2112,8 @@ def test_creator_name_issue_lists_show_their_issues(client, credited,
     a credit type under 6 in an active sequence of a core type, and the
     character, the group or the feature must be in the same sequence. The
     list reads the sequences in one query, and no query of the issues
-    joins the sequences or de-duplicates the rows of the issues.
+    joins the sequences or de-duplicates the rows of the issues. For a
+    publisher one more query counts the sequences of the publisher.
     """
     entries, *names = CREDITED_NAME_LISTS[url_name]
     credited['publisher'] = credited['series'].publisher
@@ -2072,7 +2128,8 @@ def test_creator_name_issue_lists_show_their_issues(client, credited,
                               for label in labels}
         assert len(shown) == len(labels)
         sequences = [sql for sql in sqls if '`gcd_story`' in sql]
-        assert len(sequences) == 1, sequences
+        assert len(sequences) == (2 if entries == ['publisher'] else 1), \
+            sequences
         for sql in sqls:
             if 'FROM `gcd_issue`' in sql:
                 assert '`gcd_story`' not in sql, sql
@@ -2102,18 +2159,12 @@ def test_creator_name_issue_lists_show_an_issue_with_only_a_cover(
     assert issue.id in _shown_ids(content)
 
 
-@pytest.mark.parametrize('url_name', [
-    'creator_name_issues', 'series_creator_name_issues',
-    'publisher_creator_name_issues'])
-def test_creator_name_issue_lists_leave_out_other_series_and_publishers(
-        client, credited, url_name):
+def _credited_elsewhere(credited):
     """
-    The issue list of a name of a creator in a series or for a publisher
-    leaves out an issue with a credit of the name in another series, of
-    another publisher.
+    Return a new issue with a credit of the official name of the creator
+    of the credited catalog, in a series of another publisher of the
+    same country and language as the series of the catalog.
     """
-    [entry], labels, _ = CREDITED_NAME_LISTS[url_name]
-    credited['publisher'] = credited['series'].publisher
     issue = _credited_issue(credited, 'elsewhere', 99, [
         ('comic story', 'cgfa', ('official', 2, False), '')])
     publisher = Publisher.objects.create(
@@ -2126,6 +2177,22 @@ def test_creator_name_issue_lists_leave_out_other_series_and_publishers(
         is_comics_publication=True, has_gallery=False,
         publication_dates='1950')
     issue.save()
+    return issue
+
+
+@pytest.mark.parametrize('url_name', [
+    'creator_name_issues', 'series_creator_name_issues',
+    'publisher_creator_name_issues'])
+def test_creator_name_issue_lists_leave_out_other_series_and_publishers(
+        client, credited, url_name):
+    """
+    The issue list of a name of a creator in a series or for a publisher
+    leaves out an issue with a credit of the name in another series, of
+    another publisher.
+    """
+    [entry], labels, _ = CREDITED_NAME_LISTS[url_name]
+    credited['publisher'] = credited['series'].publisher
+    _credited_elsewhere(credited)
 
     content, _ = _page(client, reverse(url_name, kwargs={
         'creator_name_id': credited['names']['official'].id,
@@ -2135,26 +2202,39 @@ def test_creator_name_issue_lists_leave_out_other_series_and_publishers(
                                         for label in labels}
 
 
-def test_creator_name_publisher_issue_list_asks_the_publisher(client,
-                                                              credited):
+@pytest.mark.parametrize('side, offset', LIMIT_SIDES)
+def test_creator_name_publisher_issue_list_on_both_sides_of_the_limit(
+        client, credited, monkeypatch, side, offset):
     """
-    The issue list of a name of a creator for one publisher asks the
-    publisher of the series in its one query of the sequences, as the
-    list of a creator for a publisher does, so the catalog gives only the
-    ids of the issues of this publisher.
+    The issue list of a name of a creator for one publisher shows the
+    same issues when the publisher has at most PUBLISHER_SEQUENCES_LIMIT
+    sequences and when it has more, though the name also has a credit in
+    an issue of another publisher of the same country and language. The
+    page counts the sequences of the publisher in one query and reads the
+    sequences of the name in one more. At the limit the queries of the
+    issues get only the issues of the publisher; above it they get all
+    the issues of the name, and ask the publisher.
     """
     publisher = credited['series'].publisher
+    elsewhere = _credited_elsewhere(credited)
+    counted = Story.objects.filter(issue__series__publisher=publisher).count()
+    monkeypatch.setattr(details, 'PUBLISHER_SEQUENCES_LIMIT',
+                        counted + offset, raising=False)
 
-    _, sqls = _page(client, reverse('publisher_creator_name_issues', kwargs={
+    url = reverse('publisher_creator_name_issues', kwargs={
         'creator_name_id': credited['names']['official'].id,
-        'publisher_id': publisher.id}))
+        'publisher_id': publisher.id})
 
+    content, sqls = _page(client, url)
+
+    listed = {credited['issues'][label].id for label in NAME_SERIES}
+    assert set(_shown_ids(content)) == listed
     sequences = [sql for sql in sqls if '`gcd_story`' in sql]
-    assert len(sequences) == 1, sequences
-    columns, conditions = sequences[0].split(' WHERE ', 1)
-    assert '`publisher_id`' not in columns, sequences[0]
-    assert '`gcd_series`.`publisher_id` = %d' % publisher.id \
-        in conditions, sequences[0]
+    assert len(sequences) == 2, sequences
+    if side == 'at_limit':
+        assert _widest_id_list(sqls) == listed
+    else:
+        assert _widest_id_list(sqls) == listed | {elsewhere.id}
 
 
 @pytest.mark.parametrize('url_name', NUMBER_PAGES)
