@@ -1,15 +1,33 @@
+{% load i18n list_items %}
 <select class="bg-blue-100 px-1" name="search_object">
-  <option value="all"> All </option>
+  <option value="all"> {% trans "All" %} </option>
 {% if allowed_selects and not multiple_selects %}
   {% for kind in allowed_selects %}
-  <option value="{{ kind }}" {% if selected_model == 'facet_model_name_exact:'|add:kind %}selected{% endif %}> {{ kind|capfirst }} </option>
+  {% with key='facet_model_name_exact:'|add:kind %}
+  <option value="{{ kind }}" {% if selected_model == key %}selected{% endif %}>
+    {{ kind|record_kind|capfirst }} </option>
+  {% endwith %}
   {% endfor %}
 {% else %}
-  <option value="story" {% if 'facet_model_name_exact:story' in form.selected_facets %}selected{% endif %}> Story </option>
-  <option value="issue" {% if 'facet_model_name_exact:issue' in form.selected_facets %}selected{% endif %}> Issue </option>
-  <option value="series" {% if 'facet_model_name_exact:series' in form.selected_facets %}selected{% endif %}> Series </option>
-  <option value="publisher" {% if 'facet_model_name_exact:publisher' in form.selected_facets %}selected{% endif %}> Publisher </option>
-  <option value="printer" {% if 'facet_model_name_exact:printer' in form.selected_facets %}selected{% endif %}> Printer </option>
-  <option value="creator" {% if 'facet_model_name_exact:creator' in form.selected_facets %}selected{% endif %}> Creator </option>
+  {% with facets=form.selected_facets %}
+  <option value="story"
+    {% if 'facet_model_name_exact:story' in facets %}selected{% endif %}>
+    {% trans "Story" %} </option>
+  <option value="issue"
+    {% if 'facet_model_name_exact:issue' in facets %}selected{% endif %}>
+    {% trans "Issue" %} </option>
+  <option value="series"
+    {% if 'facet_model_name_exact:series' in facets %}selected{% endif %}>
+    {% trans "Series" %} </option>
+  <option value="publisher"
+    {% if 'facet_model_name_exact:publisher' in facets %}selected{% endif %}>
+    {% trans "Publisher" %} </option>
+  <option value="printer"
+    {% if 'facet_model_name_exact:printer' in facets %}selected{% endif %}>
+    {% trans "Printer" %} </option>
+  <option value="creator"
+    {% if 'facet_model_name_exact:creator' in facets %}selected{% endif %}>
+    {% trans "Creator" %} </option>
+  {% endwith %}
 {% endif %}
 </select>

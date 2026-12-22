@@ -2,6 +2,7 @@ import shlex
 from datetime import date
 from urllib.parse import parse_qsl, urlencode
 from django.utils.encoding import smart_str as uni
+from django.utils.translation import gettext as _
 
 from haystack.views import FacetedSearchView
 from apps.gcd.views import ResponsePaginator
@@ -302,8 +303,12 @@ class PaginatedFacetedSearchView(FacetedSearchView):
         self.selected = []
         if self.query:
             self.filter_form = self.filter_form(request.GET)
-            self.filter_form['type'].label = 'Sequence'
-            self.filter_form['dates'].label = 'Year'
+            self.filter_form['country'].label = _('Country')
+            self.filter_form['language'].label = _('Language')
+            self.filter_form['publisher'].label = _('Publisher')
+            self.filter_form['type'].label = _('Sequence')
+            self.filter_form['feature'].label = _('Feature')
+            self.filter_form['dates'].label = _('Year')
             filter_fields.append('dates')
             for field in filter_fields:
                 if field in request.GET:

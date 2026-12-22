@@ -4,6 +4,7 @@
 {% load credits %}
 {% load display %}
 {% load django_tables2 %}
+{% load i18n list_items %}
 
 {% block title %}
   GCD :: {{ heading }}
@@ -20,12 +21,25 @@
 
 {% block view_body %}
 <div>
-  {% block refine_search %}Refine your query using an <a href="{% url 'advanced_search' %}?{{ query_string }}">advanced query</a> or go to the <a href="{% url "haystack_search" %}?q={{ search_term }}">standard search</a>.{% endblock %}
+  {% block refine_search %}{% url 'advanced_search' as advanced_url %}
+  {% url "haystack_search" as search_url %}
+  {% blocktrans trimmed %}
+    Refine your query using an
+    <a href="{{ advanced_url }}?{{ query_string }}">advanced query</a> or go
+    to the <a href="{{ search_url }}?q={{ search_term }}">standard search</a>.
+  {% endblocktrans %}{% endblock %}
   {% if bulk_edit and page.paginator.count %}
     {% if page.paginator.num_pages == 1 %}
-  &nbsp;Use this search result for a <a href="{{ bulk_edit }}?{{ query_string }}">bulk change</a>.
+  &nbsp;{% blocktrans trimmed %}
+    Use this search result for a
+    <a href="{{ bulk_edit }}?{{ query_string }}">bulk change</a>.
+  {% endblocktrans %}
     {% else %}
-  &nbsp;Note that for a bulk change the number of {{ item_name }}{{ page.paginator.count|pluralize:plural_suffix }} cannot be larger than 100.
+  {% item_noun item_name plural_suffix page.paginator.count as noun %}
+  &nbsp;{% blocktrans trimmed %}
+    Note that for a bulk change the number of {{ noun }} cannot be larger
+    than 100.
+  {% endblocktrans %}
     {% endif %}
   {% endif %}
 </div>
@@ -33,7 +47,8 @@
   {% if page.paginator.count %}
   {% render_table table %}
   {% else %}
-  <p>No {{ item_name }}{{ 0|pluralize:plural_suffix }} found.</p>
+  {% item_noun item_name plural_suffix 0 as noun %}
+  <p>{% blocktrans %}No {{ noun }} found.{% endblocktrans %}</p>
   {% endif %}
 </div>
 
