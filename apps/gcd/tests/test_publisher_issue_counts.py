@@ -365,3 +365,63 @@ def test_the_list_of_a_printer_shows_each_of_its_issues_once(client,
     assert len(rows) == 3
     assert len([row for row in rows
                 if 'href="/issue/%d/"' % records.issue.id in row]) == 1
+
+
+def _other_printer(records, name):
+    """
+    Add a printer with its own indicia printer and one issue of its own in
+    the series of the records; return the printer and that issue.
+    """
+    printer = Printer.objects.create(
+        country=records.country, issue_count=1, name=name, year_began=1965)
+    indicia_printer = IndiciaPrinter.objects.create(
+        country=records.country, parent=printer, issue_count=1, name=name,
+        year_began=1965)
+    issue = Issue.objects.create(
+        number='2', series=records.series,
+        sort_code=Issue.objects.count(), key_date='1970-02-00')
+    issue.indicia_printer.add(indicia_printer)
+    return printer, issue
+
+
+def test_the_list_of_a_printer_shows_only_its_own_issues(client, records):
+    """
+    The list /printer/N/issues/ of a printer leaves out the issue of
+    another printer, and the list of that printer shows only that issue.
+    """
+    other, other_issue = _other_printer(records, NAME + ' Other')
+    link = 'href="/issue/%d/"' % other_issue.id
+
+    rows = _rows(_page(client,
+                       records.printer.get_absolute_url() + 'issues/'))
+    other_rows = _rows(_page(client, other.get_absolute_url() + 'issues/'))
+
+    assert len(rows) == 3
+    assert not [row for row in rows if link in row]
+    assert len(other_rows) == 1
+    assert link in other_rows[0]
+
+
+def test_a_printer_counts_only_its_own_issues(records):
+    """
+    show_issue_count() of a printer leaves out the issue of another
+    printer, and that printer counts only that issue.
+    """
+    other = _other_printer(records, NAME + ' Other')[0]
+
+    assert records.printer.show_issue_count() == 3
+    assert other.show_issue_count() == 1
+
+
+def test_a_printer_without_issues_can_be_deleted(records):
+    """
+    A printer with no issue, no stored count and no pending change can be
+    deleted while other printers have issues.
+    """
+    _other_printer(records, NAME + ' Other')
+    unused = Printer.objects.create(
+        country=records.country, issue_count=0, name=NAME + ' Unused',
+        year_began=1965)
+
+    assert unused.deletable()
+    assert not records.printer.deletable()
