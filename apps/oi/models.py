@@ -4402,16 +4402,28 @@ class IssueRevision(Revision):
         revision with them, and Copy Selected Values copies them
         (compare_issues_copy). A bulk change without credit revisions
         keeps the credits of the issue: while it is open the credits of the
-        issue now, after its approval or discard the credits of the revision
-        before it. Their creators come in the same query, so that the pages
-        read more credits in the same number of queries.
+        issue now, after its approval or discard the credits of the latest
+        approved revision of the issue up to it that is not of such a bulk
+        change. One query finds that revision and reads its credits with
+        their creators, so that bulk changes in a row and more credits do
+        not add queries.
         """
         if self.changeset.change_type == CTYPES['issue_bulk'] and \
            not self.changeset.issuecreditrevisions.exists():
             if self.committed is None:
                 credits = self.issue.active_credits
             else:
-                credits = self.previous().active_credits
+                with_credits = ~models.Q(
+                  changeset__change_type=CTYPES['issue_bulk']) | \
+                  models.Exists(IssueCreditRevision.objects.filter(
+                    changeset=models.OuterRef('changeset')))
+                kept_by = IssueRevision.objects.filter(
+                  with_credits, issue=self.issue_id,
+                  changeset__state=states.APPROVED,
+                  created__lte=self.created).order_by('-created', '-id')
+                credits = IssueCreditRevision.objects.filter(
+                  issue_revision=models.Subquery(
+                    kept_by.values('id')[:1])).exclude(deleted=True)
             return credits.select_related('creator__creator')
         return self.issue_credit_revisions.exclude(deleted=True)
 
