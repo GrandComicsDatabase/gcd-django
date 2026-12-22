@@ -100,7 +100,7 @@ def test_every_icon_of_the_templates_has_an_alt():
 
 
 def test_the_drawing_of_three_bars_is_hidden_from_screen_readers():
-    """Its title, "bars-3-bottom-left", was read out as a name."""
+    """Its title, once "bars-3-bottom-left", was read out as a name."""
     drawing = get_template('gcd/bits/tw_three_bars.html').render()
 
     svg = re.search(START_TAG % 'svg', drawing, re.DOTALL).group()

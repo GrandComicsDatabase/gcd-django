@@ -1,16 +1,23 @@
-{% load static %}
+{% load static i18n %}
 <!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.0//EN">
 <html>
 <head>
-  <title>GCD :: Internal Server Error</title>
+  <title>GCD :: {% trans "Internal Server Error" %}</title>
   <link rel="shortcut icon" href="{% static "img/favicon.ico" %}">
 </head>
-<h2>Internal Server Error</h2>
-Something is wrong. We don't really know what.<br/> If the problem persists
-please <a href="{% url 'contact_form' %}">let us know.</a>
+<h2>{% trans "Internal Server Error" %}</h2>
+{% trans "Something is wrong. We don't really know what." %}<br/>
+{% url 'contact_form' as contact_url %}
+{% blocktrans trimmed %}
+If the problem persists
+please <a href="{{ contact_url }}">let us know.</a>
+{% endblocktrans %}
+{% with gh="https://github.com/GrandComicsDatabase/gcd-django/issues/new" %}
+{% blocktrans trimmed with issue_url=gh %}
 For a problem in the code of the site you can also
-<a href="https://github.com/GrandComicsDatabase/gcd-django/issues/new">open
-an issue on GitHub</a>.
+<a href="{{ issue_url }}">open an issue on GitHub</a>.
+{% endblocktrans %}
+{% endwith %}
 <body>
 </body>
 </html>
