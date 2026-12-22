@@ -631,3 +631,23 @@ def test_heading_and_title_of_a_list(world, client, name, item):
     assert ' '.join(title.split()) == 'GCD :: ' + heading
     text = ' '.join(re.sub(r'<[^>]*>', ' ', page).split())
     assert '1 to 1 of 1 %s %s' % (item, heading) in text
+
+
+@pytest.mark.parametrize('name', LISTS)
+def test_a_list_shows_the_sortable_table_of_the_site(world, client, name):
+    """
+    Each list shows its rows in the sortable table of the site's other
+    lists (gcd/bits/tw_sortable_table.html): the heading row with a sort
+    link on each column and the body of the listing, not the plain table
+    of django_tables2.
+    """
+    _issue_credit(world, _credit(world, 'S. Writer').creator)
+
+    page = client.get(reverse(name, args=[world['creator'].id]))
+
+    page = ' '.join(page.content.decode().split())
+    assert '<thead class="sortable_heading md:sticky">' in page
+    assert '<tbody class="sortable_listing align-top">' in page
+    sort = re.findall(r'<th class="px-1"> <a class="visited:text-link-gcd" '
+                      r'href="\?sort=\w+">', page)
+    assert len(sort) > 1
