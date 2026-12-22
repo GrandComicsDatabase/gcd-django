@@ -1,0 +1,16 @@
+{% load i18n %}
+<tr>
+  <th>{{ field.label_tag }}</th>
+  <td>
+    {{ field.errors }}
+    {{ field }}
+    <button type="button" class="btn-blue-editing inline w-24"
+            onclick="set_today('{{ field.auto_id }}');"
+            aria-label="{{ today }}">
+      {% trans "Today" %}
+    </button>
+    <br>
+    <span class="helptext" id="{{ field.auto_id }}_helptext"
+      >{{ field.help_text }}</span>
+  </td>
+</tr>
