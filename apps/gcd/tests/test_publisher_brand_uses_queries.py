@@ -3,10 +3,13 @@
 The list /publisher/N/brand_uses/ shows for each use its emblem, the
 image of the emblem, its brand groups and the publishers of these groups.
 It loads them with the uses, so its number of queries does not grow with
-the number of rows.
+the number of rows. Its order is unique: rows with the same values in
+the sort columns come in the order of their ids, so a row is on the same
+page at each request.
 """
 
 from html import unescape
+import re
 
 import pytest
 from django.db import connection
@@ -97,3 +100,32 @@ def test_the_list_counts_its_rows_without_their_issues(client, publisher):
               if query['sql'].startswith('SELECT COUNT(*)')]
     assert counts
     assert [sql for sql in counts if 'gcd_issue' in sql] == []
+
+
+@pytest.mark.parametrize('sort', ['chrono', 'year_began', '-year_began',
+                                  'name', '-name', 'issue_count',
+                                  '-issue_count'])
+def test_rows_with_the_same_values_come_in_the_order_of_their_ids(
+        client, publisher, sort):
+    """
+    130 uses of one emblem in one year have the same values in all the
+    sort columns. In each order of the list, its two pages of 100 rows
+    show each use once, in the order of their ids.
+    """
+    emblem = Brand.objects.create(name=NAME + ' Emblem', year_began=1965)
+    BrandUse.objects.bulk_create(
+        [BrandUse(publisher=publisher, emblem=emblem, year_began=1970,
+                  notes='Same values use %d;' % number)
+         for number in range(1, 131)])
+    in_id_order = list(BrandUse.objects.filter(publisher=publisher)
+                       .order_by('id').values_list('notes', flat=True))
+
+    shown = []
+    for page in (1, 2):
+        response = client.get(publisher.get_absolute_url() +
+                              'brand_uses/?sort=%s&page=%d' % (sort, page))
+        assert response.status_code == 200
+        shown += re.findall(r'Same values use \d+;',
+                            response.content.decode())
+
+    assert shown == in_id_order
