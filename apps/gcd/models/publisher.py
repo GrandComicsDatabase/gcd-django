@@ -304,15 +304,16 @@ class Brand(BasePublisher):
     image_resources = GenericRelation(Image)
 
     @staticmethod
-    def emblem_prefetch():
+    def emblem_prefetch(path=''):
         """
         Return the prefetch of the image of each emblem of a list.
 
         The emblems of a list that prefetches it show their images
-        without a query each.
+        without a query each. `path` leads from the records of the list
+        to their emblems: 'emblem__' for the brand uses of a publisher.
         """
         return models.Prefetch(
-          'image_resources', to_attr='emblem_images',
+          path + 'image_resources', to_attr='emblem_images',
           queryset=Image.objects.filter(type__id=3, deleted=False))
 
     @property

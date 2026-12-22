@@ -2095,7 +2095,10 @@ def publisher_brand_uses(request, publisher_id):
                                kwargs={'model_name': 'publisher',
                                        'id': publisher_id}))
 
-    brand_uses = publisher.branduse_set.all()
+    # the table shows the emblem of each use, its image, its groups and
+    # their publishers: read with the uses, not with a query per row
+    brand_uses = publisher.branduse_set.prefetch_related(
+      'emblem__group__parent__country', Brand.emblem_prefetch('emblem__'))
 
     sort = request.GET.get('sort', None)
     if (sort == ORDER_CHRONO):
@@ -2122,7 +2125,8 @@ def publisher_brand_uses(request, publisher_id):
       order_by=(order_by))
     template = 'gcd/search/tw_list_sortable.html'
     return generic_sortable_list(request, brand_uses, table, template,
-                                 context)
+                                 context,
+                                 known_count=publisher.branduse_set.count())
 
 
 def publisher_indicia_publishers(request, publisher_id):
