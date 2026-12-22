@@ -14,6 +14,7 @@ from django.db.models import Q, Count, Min, Case, When, Value, F, Exists, \
                              OuterRef, Prefetch, prefetch_related_objects, \
                              CharField, TextField, Lookup
 from django.conf import settings
+from django.core.exceptions import EmptyResultSet
 from django.db import connections
 from django.http import HttpResponse, HttpResponseRedirect
 import django.urls as urlresolvers
@@ -1781,15 +1782,19 @@ class _AdvancedQueryTableData(TableQuerysetData):
             self.data = self.data.order_by(*order, 'id')
 
 
-# The memory of the range optimizer of MySQL for the read of the ids of
-# a page among the listed matching ids: 64 MB.
+# The memory of the range optimizer of MySQL for the two reads of an
+# Advanced Query that hold a long list of ids: the ids of a page among
+# the listed matching ids, and the ids of the issues found by a story
+# term, whose filter holds the ids of the stories of a credit: 64 MB.
 ID_LIST_RANGE_MEMORY = 64 * 1024 * 1024
 
 
 def _range_memory_for_id_lists(execute, sql, params, many, context):
     """
     Give the range optimizer of MySQL ID_LIST_RANGE_MEMORY for the one
-    statement of sql; an execute_wrapper of _AdvancedPageData.__getitem__.
+    statement of sql; an execute_wrapper of _AdvancedPageData.__getitem__
+    (the ids of a page) and of _advanced_matching_ids (the ids of the
+    issues found by a story term).
 
     The page of an Advanced Query is read among the ids of its matches
     (process_advanced for stories, search_preview.project_issues for
@@ -1800,12 +1805,58 @@ def _range_memory_for_id_lists(execute, sql, params, many, context):
     of the story table. 64 MB holds the 50,001 ids of the limit. MySQL
     reads the hint only right after the first SELECT. MariaDB has no
     such limit and no such variable: its SQL stays as it is.
+
+    The issues found by a story term have their ids read once and their
+    page read among those ids too (process_advanced). The read of their
+    ids holds a list of the same kind when a credit is searched: the
+    ids of the credited stories, which the credit puts in the filter.
+    MySQL applies the hint of the first SELECT to the whole statement,
+    the derived table of that read included.
     """
     if (not context['connection'].mysql_is_mariadb
             and sql.startswith('SELECT ')):
         sql = 'SELECT /*+ SET_VAR(range_optimizer_max_mem_size=%d) */ %s' % (
             ID_LIST_RANGE_MEMORY, sql[len('SELECT '):])
     return execute(sql, params, many, context)
+
+
+def _filter_reads_stories(items):
+    """
+    Say whether the filter of items joins the story table, as a search
+    by a feature, a title, a genre or a credit of a story does.
+
+    No index serves a text condition on a story, so each statement with
+    such a filter reads the whole story table.
+    """
+    return Story._meta.db_table in items.query.alias_map
+
+
+def _advanced_matching_ids(items, limit):
+    """
+    Return the ids of the rows that items matches, each once and at most
+    limit + 1 of them: the ids that _advanced_result_count counts, read
+    by one statement.
+
+    The ids come from a derived table and the limit stands after it.
+    With the limit inside, MySQL walked the story table through its
+    index on deleted, which matches almost every row. The statement
+    runs under _range_memory_for_id_lists for the list of ids that a
+    credit puts in the filter. A filter that can match nothing (an
+    empty list of names: EmptyResultSet) has no SQL to send; the count
+    gave 0 for it, so it gives no ids.
+    """
+    ids = items.order_by().values('pk').distinct()
+    try:
+        sql, params = ids.query.get_compiler(items.db).as_sql()
+    except EmptyResultSet:
+        return []
+    # sql holds the %s of its parameters: it is joined, never formatted.
+    outside = ') matching LIMIT %d' % (limit + 1)
+    database = connections[items.db]
+    with database.execute_wrapper(_range_memory_for_id_lists):
+        with database.cursor() as cursor:
+            cursor.execute('SELECT * FROM (' + sql + outside, params)
+            return [row[0] for row in cursor.fetchall()]
 
 
 class _AdvancedPageData(_AdvancedQueryTableData):
@@ -1925,6 +1976,19 @@ def process_advanced(request, export_csv=False, *, preview=False):
         known_count = len(story_ids)
         if known_count <= limit:
             items = items.filter(pk__in=story_ids)
+    elif (target == 'issue' and known_count is None
+            and _filter_reads_stories(items)):
+        # The issues found by a story term had the same two scans. Read
+        # their ids once, one past the limit, with the limit outside the
+        # read (_advanced_matching_ids); the count is their number and
+        # the page is read among them. An Issues search with no story
+        # term keeps its count: to read and send back the ids of a long
+        # list costs more than to count it.
+        limit = search_preview.ISSUE_RESULT_LIMIT
+        issue_ids = _advanced_matching_ids(items, limit)
+        known_count = len(issue_ids)
+        if known_count <= limit:
+            items = items.filter(pk__in=issue_ids)
 
     total_results = (_advanced_result_count(items)
                      if known_count is None else known_count)
