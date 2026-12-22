@@ -46,7 +46,7 @@ from apps.gcd.models import Publisher, Series, Issue, IssueCredit, Cover, \
 from apps.gcd.models.character import CharacterSearchTable
 from apps.gcd.models.cover import CoverIssuePublisherEditTable
 from apps.gcd.models.creator import CreatorSearchTable
-from apps.gcd.models.feature import FeatureSearchTable
+from apps.gcd.models.feature import FeatureNameDetail, FeatureSearchTable
 from apps.gcd.models.issue import INDEXED, IssuePublisherTable, \
                                   BarcodePublisherIssueTable, \
                                   ISBNPublisherIssueTable, \
@@ -2588,6 +2588,23 @@ def _linked_story_ids(creator, credit_field, op):
         .values_list('id', flat=True))
 
 
+def _linked_feature_name_ids(feature, op):
+    """
+    Return the ids of the feature names that the Feature field of an
+    Advanced Query finds as linked features (search_stories).
+
+    A sequence links to a name of a feature (Story.feature_name), so a
+    name matches by its own text, such as a second name of the feature,
+    or by the name of its feature, as the older link to the feature
+    did. The ids are read first, as _linked_story_ids does, so that the
+    query of the sequences holds no search over the names.
+    """
+    return list(FeatureNameDetail.objects.filter(
+        Q(**{'name__%s' % op: feature}) |
+        Q(**{'feature__name__%s' % op: feature}))
+        .values_list('id', flat=True))
+
+
 def _linked_story_credit_filters(search_value, credit_field, prefix, op):
     creator_names = [creator.strip()
                      for creator in search_value.split(';')
@@ -2684,19 +2701,21 @@ def search_stories(data, op, *, issue_preview=False, use_story_ids=False):
                           Q(**{'%sid__in' % prefix: links.values('target')}))
 
     if data['feature']:
-        if data['feature_is_linked'] is None:
-            q_and_only.append(Q(**{'%s%s__%s' % (prefix,
-                                                 'feature_object__name', op):
-                              data['feature']}) |
-                              Q(**{'%s%s__%s' % (prefix, 'feature', op):
-                                   data['feature']}))
-        elif data['feature_is_linked'] is True:
-            q_and_only.append(Q(**{'%s%s__%s' % (prefix,
-                                                 'feature_object__name', op):
-                              data['feature']}))
+        text_feature = Q(**{'%sfeature__%s' % (prefix, op): data['feature']})
+        if data['feature_is_linked'] is False:
+            q_and_only.append(text_feature)
         else:
-            q_and_only.append(Q(**{'%s%s__%s' % (prefix, 'feature', op):
-                                   data['feature']}))
+            names = _linked_feature_name_ids(data['feature'], op) or [-1]
+            # The sequences of the names as a subquery: a join of the
+            # links under the OR with the text made MySQL look up the
+            # links of every sequence that it read.
+            linked = Story.feature_name.through.objects.filter(
+                featurenamedetail_id__in=names).values('story_id')
+            linked_feature = Q(**{'%sid__in' % prefix: linked})
+            if data['feature_is_linked'] is None:
+                q_and_only.append(linked_feature | text_feature)
+            else:
+                q_and_only.append(linked_feature)
 
     if data['type']:
         q_and_only.append(Q(**{'%stype__in' % prefix: data['type']}))
@@ -2704,8 +2723,8 @@ def search_stories(data, op, *, issue_preview=False, use_story_ids=False):
     if data['genre']:
         for genre in data['genre']:
             q_and_only.append(Q(**{'%sgenre__icontains' % prefix: genre}) |
-                              Q(**{'%sfeature_object__genre__icontains' %
-                                   prefix: genre}))
+                              Q(**{'%sfeature_name__feature__genre__icontains'
+                                   % prefix: genre}))
 
     if data['story_reprinted'] != '':
         if data['story_reprinted'] == 'from':
