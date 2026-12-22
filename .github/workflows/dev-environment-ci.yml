@@ -114,6 +114,17 @@ jobs:
             fi
           done
 
+          # The editor load and save modules can be reverted independently.
+          story_editor_tests=()
+          for test_file in \
+            apps/oi/tests/test_story_editor_load.py \
+            apps/oi/tests/test_story_editor_save.py; do
+            if [[ -f "$test_file" ]]; then
+              echo "Including $test_file"
+              story_editor_tests+=("$test_file")
+            fi
+          done
+
           ./bin/dev --runtime native test -q \
             apps/gcd/tests/test_dev_environment_core.py \
             apps/gcd/tests/test_dev_environment.py \
@@ -133,6 +144,7 @@ jobs:
             apps/gcd/tests/test_series.py \
             apps/gcd/tests/test_issue.py \
             apps/gcd/tests/test_story.py \
+            "${story_editor_tests[@]}" \
             apps/gcd/tests/test_reprint.py \
             apps/stats/tests/test_countstats.py \
             "${series_tests[@]}"
