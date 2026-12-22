@@ -281,6 +281,37 @@ def test_copy_to_a_reprint_puts_the_untranslated_groups_in_the_text(
 
 
 @pytest.mark.django_db
+def test_copy_to_a_reprint_links_what_is_translated_through_its_original(
+      indexer_client, source, reprint, any_language, french):
+    """
+    A character or group with no translation of its own, whose original
+    has one in the language of the target, is linked by that translation
+    and stays out of the Characters text.
+    """
+    german = Language.objects.create(code='XZG', name='Test German')
+    spinne = character('Spinne', german)
+    ragno = character('Ragno', any_language)
+    translated(spinne, ragno)
+    translated(spinne, character('Araignee', french))
+    bande = group('Bande', german)
+    squadra = group('Squadra', any_language)
+    group_translated(bande, squadra)
+    group_translated(bande, group('Equipe', french))
+    appears(ragno, source, 'theirs')
+    group_appears(squadra, source, 'theirs')
+    source.characters = 'Theirs'
+    source.save()
+    reprint.characters = 'Mine'
+    reprint.save()
+
+    copied = copy(indexer_client, source, reprint, COPY)
+
+    assert characters(copied) == [('Araignee', 'theirs')]
+    assert groups(copied) == [('Equipe', 'theirs')]
+    assert copied.characters == 'Theirs'
+
+
+@pytest.mark.django_db
 def test_keeping_on_a_reprint_leaves_the_groups_out_of_the_text(
       indexer_client, source, reprint, any_language):
     """The text kept already holds what the target had, groups too."""
@@ -445,24 +476,35 @@ def test_keeping_takes_no_query_more_for_each_of_several_translations(
     """
     Looking in the target for a character or group with several
     translations costs no query of its own: for each of them a keep copy
-    into a target with links takes the queries of one into a target with
-    none, where there is nothing to look for.
+    grows by the same queries whether the target links one of its
+    translations (the look ends there), another character and group, or
+    nothing. Only the growths from one to three are compared, so the
+    test holds no number of queries per character or group.
     """
-    def queries(linked, count):
-        """Return the queries of a keep copy of count such characters."""
+    def queries(scene, count):
+        """
+        Return the queries of a keep copy of count such characters and
+        groups, into a target that links, by scene, nothing ('none'),
+        another character and group ('other'), or one translation of
+        each of them ('translation').
+        """
         source = story_revision(any_adding_changeset, story_add_values)
         target = story_revision(any_adding_changeset, story_add_values,
                                 issue=reprint.issue)
-        if linked:
+        if scene == 'other':
             appears(character('Mine', french), target, 'mine')
             group_appears(group('Ours', french), target, 'mine')
         for number in range(count):
             name = character('Split %d' % number, any_language)
             team = group('Team %d' % number, any_language)
             for other in ('Une', 'Deux'):
-                other = '%s %d' % (other, number)
-                translated(name, character(other, french))
-                group_translated(team, group(other, french))
+                other_name = character('%s %d' % (other, number), french)
+                other_team = group('%s %d' % (other, number), french)
+                translated(name, other_name)
+                group_translated(team, other_team)
+                if scene == 'translation' and other == 'Une':
+                    appears(other_name, target, 'mine')
+                    group_appears(other_team, target, 'mine')
             appears(name, source)
             group_appears(team, source)
         with CaptureQueriesContext(connection) as captured:
@@ -470,9 +512,10 @@ def test_keeping_takes_no_query_more_for_each_of_several_translations(
         return len(captured)
 
     # the first request reads what later ones find in the caches
-    queries(True, 1)
-    assert queries(True, 3) - queries(True, 1) == (
-      queries(False, 3) - queries(False, 1))
+    queries('other', 1)
+    growth = {scene: queries(scene, 3) - queries(scene, 1)
+              for scene in ('none', 'other', 'translation')}
+    assert growth['translation'] == growth['other'] == growth['none']
 
 
 @pytest.mark.django_db
