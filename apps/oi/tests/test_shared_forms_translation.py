@@ -100,6 +100,7 @@ SITE, LINK = 'Site', 'Link'
 # The messages of the form of a received award.
 BOTH_NAMES = 'Award name and no award name checkbox cannot both be filled in.'
 NO_NAME = 'Either enter the award name or check no award name.'
+SOURCE_BOTH = 'Source description and source type must both be set.'
 AWARD_FIELDS = ('Award', 'Award name', 'No award name', 'Award year',
                 'Award year uncertain', NOTES)
 # The texts of the frames.
@@ -157,7 +158,7 @@ TEXTS = (
     DESCRIPTION_HELP, YEAR_RANGE, YEAR_BEGAN, YEAR_ENDED, YEAR_ORDER,
     YEAR_OVERALL_ORDER, KEYWORD_CHARACTERS, KEYWORD_LENGTH, EXTRA_SEMICOLON,
     NO_VALID_ID, MULTIPLE_IDS, KEYWORDS_FIELD, MATCHING, SITE, LINK,
-    BOTH_NAMES, NO_NAME, CANCEL, ADD_ANOTHER, REMOVE_ABOVE,
+    BOTH_NAMES, NO_NAME, SOURCE_BOTH, CANCEL, ADD_ANOTHER, REMOVE_ABOVE,
     ADDING_AWARD, SUBMIT_AWARD, ADDING_RECEIVED, SUBMIT_RECEIVED, ISSUE,
     ADDING_PUBLISHER, SUBMIT_PUBLISHER, ADDING_ISSUE, SUBMIT_ISSUE,
     COPY_ISSUE, ADDING_CREATOR, SUBMIT_CREATOR, COMPARE, DISCUSS, DISCARD,
@@ -601,6 +602,8 @@ REFUSED_AWARDS = (
     ({'award_name': ''}, (NO_NAME,)),
     ({'award_name': 'Prize', 'award_year': 'abc'},
      (GENERIC_ERROR,)),
+    ({'award_name': 'Prize', '_source_description': 'A printed list'},
+     (SOURCE_BOTH,)),
 )
 
 
