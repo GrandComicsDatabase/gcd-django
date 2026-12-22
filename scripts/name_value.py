@@ -11,8 +11,10 @@ import sys
 import logging
 import itertools
 from django.db import connection, models
-from django.db.models import Prefetch, prefetch_related_objects
-from apps.gcd.models import Brand, BrandGroup, Issue, Story
+from django.db.models import (Exists, OuterRef, Prefetch, Q,
+                              prefetch_related_objects)
+from apps.gcd.models import Brand, BrandGroup, Cover, Issue, Story
+from apps.gcd.models.issue import VCS_Codes
 from apps.gcd.models.story import show_feature, character_notes
 from apps.gcd.templatetags.credits import show_creator_credit
 
@@ -163,24 +165,38 @@ STORY_TYPES = ('comic story',
                'character profile')
 
 
+def _shown_cover(issue):
+    """
+    The cover that the issue page shows first, for the covers file of the
+    Name-Value dump: the active cover of lowest position, then id. A
+    variant with the status "No Difference" shows the cover of its base
+    issue (wiki page Variant_Cover_Status). The covers come from
+    COVER_PREFETCH; main selects only issues that have such a cover.
+    """
+    if issue.variant_of_id and \
+       issue.variant_cover_status == VCS_Codes.NO_DIFFERENCE:
+        return issue.variant_of.cover_set.all()[0]
+    return issue.cover_set.all()[0]
+
+
 def _get_cover_image_url(issue):
-    for cover in issue.cover_set.all():
-        if not cover.deleted:
-            break
+    cover = _shown_cover(issue)
     return cover.get_base_url() + ("/w400/%d.jpg" % (cover.id))
 
 
 def _get_cover_last_upload(issue):
-    for cover in issue.cover_set.all():
-        if not cover.deleted:
-            break
+    """
+    The field "last_upload" of the covers file; a cover with no upload date
+    gets no line, as the dump leaves out every empty value.
+    """
+    cover = _shown_cover(issue)
+    if cover.last_upload is None:
+        return ''
     return "%s" % cover.last_upload
 
 
 def _is_wraparound(issue):
-    for cover in issue.cover_set.all():
-        if not cover.deleted:
-            break
+    cover = _shown_cover(issue)
     if cover.is_wraparound:
         return "True"
     else:
@@ -193,6 +209,14 @@ COVER_FIELDS = {'image_url': lambda s: _get_cover_image_url(s),
                 'last_upload': lambda s: _get_cover_last_upload(s),
                 'is_wraparound': lambda s: _is_wraparound(s),
                 }
+
+# The active covers of each issue and of the base issue of a variant, in
+# the order that the issue page and API v2 show them, read by _shown_cover
+# for the covers file and fetched for a chunk of issues together by main.
+COVER_PREFETCH = tuple(
+    Prefetch(lookup, queryset=Cover.objects.filter(deleted=False)
+                                           .order_by('position', 'id'))
+    for lookup in ('cover_set', 'variant_of__cover_set'))
 
 DELTA = 10000
 
@@ -304,6 +328,12 @@ def main(*args):
         logging.error("Error opening output file '%s': %s" % (filename,
                                                               e.strerror))
         sys.exit(-1)
+    try:
+        dumpfile_covers = open(filename + '_covers.tsv', 'wb')
+    except (IOError, OSError) as e:
+        logging.error("Error opening output file '%s': %s" % (filename,
+                                                              e.strerror))
+        sys.exit(-1)
 
     cursor = connection.cursor()
     cursor.execute('BEGIN')
@@ -337,15 +367,24 @@ def main(*args):
         _dump_table(dumpfile_sequences, stories, max, STORY_FIELDS,
                     lambda s: s.issue_id, *STORY_PREFETCH)
 
+        # The issues for which the issue page shows a cover: an active
+        # cover of their own, or for a variant with the status "No
+        # Difference" an active cover of its base issue.
+        shared = Q(variant_of__isnull=False,
+                   variant_cover_status=VCS_Codes.NO_DIFFERENCE)
+        own = Exists(Cover.objects.filter(issue=OuterRef('pk'),
+                                          deleted=False))
+        base = Exists(Cover.objects.filter(issue=OuterRef('variant_of_id'),
+                                           deleted=False))
         covers = Issue.objects \
                       .filter(deleted=False) \
-                      .exclude(cover=None) \
+                      .filter((~shared & own) | (shared & base)) \
+                      .select_related('variant_of') \
                       .order_by()
         max = covers.aggregate(models.Max('id'))['id__max']
 
-        # to be able to do prefetching for covers we need to filter in python
         _dump_table(dumpfile_covers, covers, max, COVER_FIELDS,
-                    lambda i: i.id, 'cover_set')
+                    lambda i: i.id, *COVER_PREFETCH)
 
     finally:
         # We shouldn't have anything to commit or roll back, so just to be
