@@ -139,15 +139,13 @@ TEXT_READ = re.compile(r'`gcd_story`\.`(%s)` LIKE' % '|'.join(TEXT_FIELDS))
 TABLE = re.compile(r'`(gcd_\w+)`\.')
 
 
-@pytest.fixture
-def state(request, member, issue):
+def _set_up_state(request, state):
     """
-    Return the state of the parameter; in 'creator' and 'migrate' a
-    creator has NAME as official name.
+    Give `state` its data: in 'creator' and 'migrate' a creator has NAME
+    as official name; in 'no_creator' no creator has it.
     """
-    if request.param != 'no_creator':
+    if state != 'no_creator':
         request.getfixturevalue('creator')
-    return request.param
 
 
 def _story_type(type_name):
@@ -200,13 +198,14 @@ def _text_reads(sqls):
     return [sql for sql in sqls if TEXT_READ.search(sql)]
 
 
-@pytest.mark.parametrize('state', STATES, indirect=True)
+@pytest.mark.parametrize('state', STATES)
 def test_checklist_reads_the_text_credits_once(client, member, issue,
-                                               state):
+                                               state, request):
     """
     In each state of the view the page reads the text credits of the
     sequences in one query.
     """
+    _set_up_state(request, state)
     shown, counts, sqls = _state_page(client, member, state)
 
     assert len(_text_reads(sqls)) == 1, _text_reads(sqls)
@@ -214,9 +213,9 @@ def test_checklist_reads_the_text_credits_once(client, member, issue,
     assert counts == {1}
 
 
-@pytest.mark.parametrize('state', STATES, indirect=True)
+@pytest.mark.parametrize('state', STATES)
 def test_text_credit_query_reads_only_the_sequences(client, member, issue,
-                                                    state):
+                                                    state, request):
     """
     The query of the text credits names only the table of the sequences,
     and its condition asks only the text of the six credits.
@@ -227,6 +226,7 @@ def test_text_credit_query_reads_only_the_sequences(client, member, issue,
     faster. So the view checks the deleted flag and the type of the few
     sequences it finds.
     """
+    _set_up_state(request, state)
     reads = _text_reads(_state_page(client, member, state)[2])
 
     assert reads
@@ -238,10 +238,12 @@ def test_text_credit_query_reads_only_the_sequences(client, member, issue,
     assert '`type_id`' not in where, where
 
 
-@pytest.mark.parametrize('state', STATES, indirect=True)
+@pytest.mark.parametrize('state', STATES)
 def test_checklist_queries_do_not_grow_with_the_sequences(client, member,
-                                                          issue, state):
+                                                          issue, state,
+                                                          request):
     """The page runs as many queries for 1 sequence found as for 30."""
+    _set_up_state(request, state)
     one = len(_state_page(client, member, state)[2])
     for number in range(2, 31):
         _text_issue(issue.series, number)
@@ -252,9 +254,11 @@ def test_checklist_queries_do_not_grow_with_the_sequences(client, member,
     assert len(sqls) == one
 
 
-@pytest.mark.parametrize('state', STATES, indirect=True)
-def test_deleted_sequence_lists_no_issue(client, member, issue, state):
+@pytest.mark.parametrize('state', STATES)
+def test_deleted_sequence_lists_no_issue(client, member, issue, state,
+                                         request):
     """The issue of a deleted sequence with the name is not listed."""
+    _set_up_state(request, state)
     _text_issue(issue.series, 2, deleted=True)
 
     shown, counts, sqls = _state_page(client, member, state)
@@ -263,13 +267,15 @@ def test_deleted_sequence_lists_no_issue(client, member, issue, state):
     assert counts == {1}
 
 
-@pytest.mark.parametrize('state', STATES, indirect=True)
+@pytest.mark.parametrize('state', STATES)
 def test_sequence_of_other_type_is_listed_only_to_migrate(client, member,
-                                                          issue, state):
+                                                          issue, state,
+                                                          request):
     """
     A sequence that is not of a core type, here a letters page, lists its
     issue only on the route of the sequences to be migrated.
     """
+    _set_up_state(request, state)
     letters = _text_issue(issue.series, 2, type_name='letters_page')
 
     shown = set(_state_page(client, member, state)[0])
@@ -280,13 +286,14 @@ def test_sequence_of_other_type_is_listed_only_to_migrate(client, member,
         assert shown == {issue.id}
 
 
-@pytest.mark.parametrize('state', STATES, indirect=True)
+@pytest.mark.parametrize('state', STATES)
 def test_issue_with_two_sequences_counts_once(client, member, issue,
-                                              state):
+                                              state, request):
     """
     An issue with the name in two sequences is one row: the count shown
     is the number of issues.
     """
+    _set_up_state(request, state)
     _text_story(issue, 1, field='pencils')
     second = _text_issue(issue.series, 2)
 
@@ -297,13 +304,14 @@ def test_issue_with_two_sequences_counts_once(client, member, issue,
 
 
 @pytest.mark.parametrize('field', TEXT_FIELDS)
-@pytest.mark.parametrize('state', STATES, indirect=True)
+@pytest.mark.parametrize('state', STATES)
 def test_name_is_found_in_each_credit_in_any_case(client, member, issue,
-                                                  state, field):
+                                                  state, field, request):
     """
     The name is found inside the text of each of the six credits, in any
     letter case of the address and of the text.
     """
+    _set_up_state(request, state)
     found = _text_issue(issue.series, 2, field=field,
                         text='Other Writer; %s (signed)' % NAME.swapcase())
 
@@ -312,13 +320,14 @@ def test_name_is_found_in_each_credit_in_any_case(client, member, issue,
     assert shown == {issue.id, found.id}
 
 
-@pytest.mark.parametrize('state', ['no_creator', 'migrate'], indirect=True)
+@pytest.mark.parametrize('state', ['no_creator', 'migrate'])
 def test_percent_and_underscore_match_only_themselves(client, member, issue,
-                                                      state):
+                                                      state, request):
     """
     A % or a _ in the name matches only that sign, never any text or any
     letter: the issue of NAME is not listed for Text_Credit%Writer.
     """
+    _set_up_state(request, state)
     name = 'Text_Credit%Writer'
     signs = _text_issue(issue.series, 2, text=name)
     _text_issue(issue.series, 3, text='TextXCreditXXWriter')
@@ -352,14 +361,15 @@ def test_text_and_linked_credit_show_the_issue_once(client, member, issue,
 
 @pytest.mark.parametrize('path', [{'country': 'q3'}, {'language': 'q4'}],
                          ids=['country', 'language'])
-@pytest.mark.parametrize('state', ['creator', 'no_creator'], indirect=True)
+@pytest.mark.parametrize('state', ['creator', 'no_creator'])
 def test_country_and_language_keep_their_issues(client, member, issue,
-                                                state, path):
+                                                state, path, request):
     """
     The address of a country or of a language lists only the issues of
     its series: the issue of a series of another country and language
     is listed only without them.
     """
+    _set_up_state(request, state)
     away = Country.objects.get_or_create(
         id=931, defaults={'code': 'q5', 'name': 'Testland U'})[0]
     language = Language.objects.get_or_create(
