@@ -388,7 +388,8 @@ def _registration_data(**changes):
             'confirm_password': 'a password', 'first_name': 'New',
             'last_name': 'Member', 'country': Country.objects.get_or_create(
               code='XZZ', name='Test Country')[0].id,
-            'seen_privacy_policy': 'on', 'issue_detail': '1'}
+            'seen_privacy_policy': 'on', 'issue_detail': '1',
+            'variant_threshold': '6', 'reprint_threshold': '5'}
     data.update(changes)
     return data
 

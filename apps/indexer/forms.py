@@ -283,11 +283,11 @@ class AccountForm(forms.Form):
         'keeps your current cache. A smaller limit applies the next time you '
         'remember an object, removing the oldest entries in that category.'))
     variant_threshold = forms.IntegerField(
-      initial=5, required=False, label=_('Variant threshold'),
+      initial=6, required=True, label=_('Variant threshold'),
       help_text=_('Number up to which '
                   'the variant covers are shown unfolded on the issue page.'))
     reprint_threshold = forms.IntegerField(
-      initial=6, required=False, label=_('Reprint threshold'),
+      initial=5, required=True, label=_('Reprint threshold'),
       help_text=_('Number up to which '
                   'reprints are shown unfolded on the issue page.'))
 

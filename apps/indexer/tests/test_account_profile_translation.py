@@ -275,7 +275,9 @@ def _profile_data(user, **changes):
     data = {'email': user.email, 'first_name': user.first_name,
             'last_name': user.last_name, 'country': user.indexer.country.id,
             'seen_privacy_policy': 'on', 'issue_detail': '1',
-            'cache_size': '3'}
+            'cache_size': '3',
+            'variant_threshold': user.indexer.variant_threshold,
+            'reprint_threshold': user.indexer.reprint_threshold}
     data.update(changes)
     return data
 
