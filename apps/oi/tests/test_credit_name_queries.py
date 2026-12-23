@@ -13,6 +13,8 @@ The speed rule: every request within 1 s on production, the queries of a
 request few and constant in the items, never proportional to them.
 """
 
+import re
+
 import pytest
 from django.contrib.auth.models import Group
 from django.core.management import call_command
@@ -434,5 +436,145 @@ def test_the_variant_cover_beside_a_base_without_one_reads_names_at_once(
     """
     client.force_login(editor)
     reads = _own_cover_reads(client, any_added_variant_rev, 'comic story')
+
+    assert reads[1] == reads[0]
+
+
+# The tables of the credits, the creators, their names and their
+# portraits, which the grid view of the preview reads for its cards.
+GRID_TABLES = CREDIT_TABLES + ('gcd_image',)
+# A card of the grid view (gcd/details/tw_single_story.html): the link to
+# the creator, the credit as display_credit shows it and the role text.
+GRID_CARD = re.compile(
+    r"<a href='(/creator/\d+/)'></a>.*?<div>\s*(.*?)\s*</div>\s*"
+    r"<div>\s*(.*?)\s*</div>", re.DOTALL)
+
+
+def _page_reads(client, url, display, tables):
+    """
+    Return the content of the page at url in the display view ('list' or
+    'grid'), as a reader of English gets it, and the number of its
+    statements on each of tables, after a first request that fills the
+    caches of the site.
+    """
+    client.get(url, {'display': display}, HTTP_ACCEPT_LANGUAGE='en')
+    with CaptureQueriesContext(connection) as queries:
+        response = client.get(url, {'display': display},
+                              HTTP_ACCEPT_LANGUAGE='en')
+    assert response.status_code == 200
+    return response.content.decode(), {
+        table: len(_statements(queries, table)) for table in tables}
+
+
+@pytest.mark.django_db
+def test_the_preview_grid_reads_the_credits_of_more_sequences_at_once(
+      client, editor, any_added_issue):
+    """
+    The grid view of the preview of an issue change of three sequences,
+    each with a credited credit set to the Cyrillic name of a Latin
+    official creator, reads the tables of the credits, the creators,
+    their names and their portraits (GRID_TABLES) as often as that of a
+    change of one such sequence, and shows one card per credit, with the
+    link to its creator and the role "pencils".
+    """
+    reads = []
+    for issue, sequences in ((any_added_issue, 1),
+                             (_another_issue(editor, any_added_issue), 3)):
+        changeset, texts = _add_credited(client, editor, issue, sequences,
+                                         1)
+        content, counts = _page_reads(client, _preview_url(changeset),
+                                      'grid', GRID_TABLES)
+        creators = [credit.creator.creator.get_absolute_url()
+                    for credit in StoryCreditRevision.objects.filter(
+                      changeset=changeset).order_by('story_revision__'
+                                                    'sequence_number')]
+        cards = GRID_CARD.findall(content)
+        assert [(card[0], card[2]) for card in cards] == \
+            [(creator, 'pencils') for creator in creators]
+        reads.append(counts)
+
+    assert reads[1] == reads[0]
+
+
+@pytest.mark.django_db
+def test_the_preview_grid_shows_the_credits_in_order_with_their_roles(
+      client, editor, any_added_issue):
+    """
+    The grid view of the preview of an issue change of one sequence with
+    a pencils credit with the credit name "breakdowns", added first, and
+    a script credit of another creator shows the script card first, then
+    the pencils card with the role "pencils (breakdowns)", as before;
+    the list of the credits below still shows the credit name, since the
+    grid works on copies of the credits.
+    """
+    changeset, _ = _add_credited(client, editor, any_added_issue, 1, 1)
+    pencils = StoryCreditRevision.objects.get(changeset=changeset)
+    pencils.credit_name = 'breakdowns'
+    pencils.save()
+    script = StoryCreditRevision.objects.create(
+      changeset=changeset, story_revision=pencils.story_revision,
+      creator=_cyrillic_name(1), is_credited=True,
+      credit_type=CreditType.objects.get(id=CREDIT_TYPES['script']))
+
+    content, _ = _page_reads(client, _preview_url(changeset), 'grid', ())
+
+    cards = list(GRID_CARD.finditer(content))
+    assert [(card[1], card[3]) for card in cards] == [
+        (script.creator.creator.get_absolute_url(), 'script'),
+        (pencils.creator.creator.get_absolute_url(),
+         'pencils (breakdowns)')]
+    # the list of the credits follows the last card
+    assert 'breakdowns' in content[cards[-1].end():]
+
+
+def _base_sequences(issue, first, count):
+    """
+    Add to issue, published, count comic stories numbered first and on,
+    each with a credited pencils credit set to the Cyrillic name of a
+    Latin official creator of its own. Return the texts the credits show
+    to a reader of English.
+    """
+    texts = []
+    for number in range(first, first + count):
+        story = Story.objects.create(
+            issue=issue, sequence_number=number,
+            type=StoryType.objects.get(name='comic story'),
+            title='Base %d' % number, page_count=1)
+        StoryCredit.objects.create(
+            creator=_cyrillic_name(number), story=story, is_credited=True,
+            credit_type=CreditType.objects.get(id=CREDIT_TYPES['pencils']))
+        texts.append('%s %d [%s %d]</a> (credited)' % (
+            CYRILLIC, number, OFFICIAL, number))
+    return texts
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('display', ['list', 'grid'])
+def test_the_variant_preview_reads_the_credits_of_more_base_sequences(
+      client, editor, any_added_variant_rev, display):
+    """
+    The preview of a variant-add change whose base issue is not in the
+    change shows the published sequences of the base issue. In the list
+    and in the grid view, to a reader of English, it reads the tables
+    of the credits, the creators, their names and their portraits as
+    often when the base issue has three sequences, each with a credited
+    credit set to the Cyrillic name of a Latin official creator, as when
+    it has one, and shows every credit as "<Cyrillic> [<Latin>]
+    (credited)".
+    """
+    tables = ('gcd_story_credit',) + GRID_TABLES
+    url = reverse('preview_revision',
+                  kwargs={'model_name': 'issue',
+                          'id': any_added_variant_rev.id})
+    client.force_login(editor)
+    base = any_added_variant_rev.variant_of
+    texts = []
+    reads = []
+    for first, count in ((1, 1), (2, 2)):
+        texts += _base_sequences(base, first, count)
+        content, counts = _page_reads(client, url, display, tables)
+        for text in texts:
+            assert text in content
+        reads.append(counts)
 
     assert reads[1] == reads[0]
