@@ -20,7 +20,8 @@ from django.contrib.contenttypes.fields import GenericForeignKey, \
                                                GenericRelation
 from django.utils import timezone, translation
 from django.utils.safestring import mark_safe
-from django.utils.translation import gettext as _, ngettext
+from django.utils.translation import gettext as _, ngettext, \
+    gettext_lazy
 from django.utils.html import conditional_escape as esc
 from django.core.validators import RegexValidator, URLValidator
 from django.core.exceptions import ValidationError, FieldDoesNotExist
@@ -2602,8 +2603,8 @@ class ExternalLinkRevision(Revision):
                                       null=True)
     site = models.ForeignKey(
       'gcd.ExternalSite', on_delete=models.CASCADE,
-      help_text='External site, links to its pages that are directly related'
-                ' to this record can be added.')
+      help_text=gettext_lazy('External site, links to its pages that are '
+                             'directly related to this record can be added.'))
     link = models.URLField(max_length=2000)
 
     source_name = 'external_link'

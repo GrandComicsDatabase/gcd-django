@@ -232,6 +232,13 @@ def show_issue(issue):
 
 @register.filter
 def show_series_tracking(series):
+    """
+    The lines of the Tracking block of a series page, one for each bond
+    of numbering, merge or reboot, in the language of the page: "numbering
+    continues in Cowboy Comics", "merges after 12 into Cowboy Comics #13".
+    The texts of the series and issues at the other end are links, and a
+    note of a bond follows its line.
+    """
     tracking_line = ""
     if not series.has_series_bonds():
         return mark_safe(tracking_line)
@@ -249,43 +256,47 @@ def show_series_tracking(series):
             break
 
     for srbond in srbonds:
+        # Each text is one whole message, so that a translator can put the
+        # words in the order of the language.
         if series == srbond.bond.target:
-            near_issue_preposition = "with"
-            far_issue_preposition = "from"
-            far_preposition = "from"
+            near_issue_text = gettext('with %(number)s')
+            far_issue_text = gettext('from %(issue)s')
+            far_series_text = gettext('from %(series)s')
         elif series == srbond.bond.origin:
-            near_issue_preposition = "after"
-            far_issue_preposition = "with"
-            far_preposition = "in"
+            near_issue_text = gettext('after %(number)s')
             if srbond.bond.bond_type.id in MERGE_TRACKING:
-                far_issue_preposition = "into"
-                far_preposition = "into"
+                far_issue_text = gettext('into %(issue)s')
+                far_series_text = gettext('into %(series)s')
+            else:
+                far_issue_text = gettext('with %(issue)s')
+                far_series_text = gettext('in %(series)s')
         else:
             # Wait, why are we here?  Should we assert on this?
             continue
 
         if srbond.bond.bond_type.id == SUBNUMBER_TRACKING:
-            tracking_line += '<li> subnumbering continues '
+            kind = gettext('subnumbering continues')
         elif srbond.bond.bond_type.id in MERGE_TRACKING:
-            tracking_line += '<li> merges '
+            kind = gettext('merges')
         elif srbond.bond.bond_type.id in REBOOT_TRACKING:
-            tracking_line += '<li> reboots '
+            kind = gettext('reboots')
         else:
-            tracking_line += '<li> numbering continues '
+            kind = gettext('numbering continues')
+        tracking_line += '<li> %s ' % esc(kind)
         if (srbond.near_issue != srbond.near_issue_default):
-            tracking_line += '%s %s ' % (
-                near_issue_preposition, srbond.near_issue.display_number)
+            tracking_line += '%s ' % (esc(near_issue_text) % {
+                'number': srbond.near_issue.display_number})
         if srbond.has_explicit_far_issue:
-            tracking_line += '%s %s' % (
-                far_issue_preposition, srbond.far_issue.full_name_with_link())
+            tracking_line += esc(far_issue_text) % {
+                'issue': srbond.far_issue.full_name_with_link()}
         else:
-            tracking_line += '%s %s' % (
-                far_preposition, srbond.far_series.full_name_with_link())
+            tracking_line += esc(far_series_text) % {
+                'series': srbond.far_series.full_name_with_link()}
 
         if srbond.bond.notes:
             tracking_line += (
-                '<dl class="bond_notes"><dt>Note:</dt><dd>%s</dd></dl>' %
-                esc(srbond.bond.notes))
+                '<dl class="bond_notes"><dt>%s</dt><dd>%s</dd></dl>' %
+                (esc(gettext('Note:')), esc(srbond.bond.notes)))
         elif has_interior_notes:
             # Put in a blank dl to make the spacing uniform.
             tracking_line += '<dl></dl>'
