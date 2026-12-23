@@ -2680,6 +2680,16 @@ def handle_numbers(field, data, prefix):
 
 
 def _linked_story_ids(creator, credit_field, op):
+    """
+    Return the ids of the stories with a linked credit of credit_field
+    for a creator name that matches creator by op, for the id IN list
+    of a credit term of an Advanced Query (_linked_story_credit_filters).
+
+    Neither read is sorted: an IN list needs no order, and the default
+    order of the creator names (sort name, then birth year) made the
+    read of the names for Script "Stan Lee" about twice as slow on a
+    copy of the catalog.
+    """
     creator_q_obj = Q(**{'name__%s' % op: creator})
     creator_q_obj |= Q(**{
         'creator__gcd_official_name__%s' % op: creator,
@@ -2687,12 +2697,12 @@ def _linked_story_ids(creator, credit_field, op):
     # Materialize the ids; MySQL optimizes IN (subquery) poorly. See
     # https://docs.djangoproject.com/en/5.2/ref/models/querysets/#nested-queries-performance
     creators = list(CreatorNameDetail.objects.filter(creator_q_obj)
-                    .values_list('id', flat=True))
+                    .order_by().values_list('id', flat=True))
     return list(Story.objects.filter(
         credits__creator__id__in=creators,
         credits__deleted=False,
         credits__credit_type__id=CREDIT_TYPES[credit_field])
-        .values_list('id', flat=True))
+        .order_by().values_list('id', flat=True))
 
 
 def _linked_feature_name_ids(feature, op):
