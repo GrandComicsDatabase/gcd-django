@@ -709,7 +709,7 @@ def test_added_and_deleted_record_in_each_language(client, history_catalogs,
 STATE_CONTEXT = 'change state'
 STATES = ('Pending Review', 'Under Review', 'In Discussion')
 COVER_TAGS = ('[DELETED]', '[REPLACEMENT]', '[SUGGESTED REPLACEMENT]',
-              '[VARIANT]', '[ADDITIONAL]', '[ADDED]')
+              '[VARIANT]', '[ADDITIONAL]', '[ADDED]', '[VARIANT + BASE]')
 
 
 @pytest.fixture
@@ -717,7 +717,7 @@ def state_catalogs(catalogs, settings):
     """
     The message file of each language of catalogs also translates the
     names of the states of a change, with their context, and the tags of
-    the pending covers.
+    the pending covers and of the changes of the queues.
     """
     folder = settings.LOCALE_PATHS[0]
     for language in LANGUAGES:
@@ -764,3 +764,19 @@ def test_tag_of_each_cover_in_each_language(client, state_catalogs, editor,
         texts = _read(client, 'pending_covers', language)
         assert _in(language, '{[ADDED]') in texts, language
     assert '[ADDED]' in _read(client, 'pending_covers')
+
+
+@pytest.mark.django_db
+def test_tag_of_each_change_in_each_language(client, state_catalogs, editor,
+                                             queues):
+    """
+    The pending queue tags the name of a change that adds a record, here
+    a publisher, in the language of the page; in English the tag stays
+    as before.
+    """
+    client.force_login(editor)
+
+    for language in LANGUAGES:
+        texts = _read(client, 'pending', language)
+        assert _in(language, '{[ADDED]') in texts, language
+    assert '[ADDED]' in _read(client, 'pending')
