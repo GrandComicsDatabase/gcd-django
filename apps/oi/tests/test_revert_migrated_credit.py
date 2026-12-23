@@ -20,6 +20,7 @@ from apps.gcd.models import (Creator, CreatorNameDetail, CreatorSignature,
                              CreditType, StoryCredit)
 from apps.gcd.models.story import CREDIT_TYPES
 from apps.oi.forms import get_revision_form
+from apps.oi.forms.issue import IssueRevisionFormSet
 from apps.oi.forms.story import StoryRevisionFormSet
 from apps.oi.models import (CTYPES, IssueCreditRevision, IssueRevision,
                             StoryCreditRevision, StoryRevision)
@@ -906,6 +907,31 @@ def test_only_the_type_list_of_a_new_row_starts_with_the_empty_choice(
     assert saved
     assert '' not in [value for value, label in saved]
     assert new == [('', '---------')] + saved
+
+
+def _type_lists(formset):
+    """Return the credit types that each row of the formset offers."""
+    return [[label for value, label in form.fields['credit_type'].choices
+             if value != ''] for form in [*formset.forms, formset.empty_form]]
+
+
+@pytest.mark.django_db
+def test_a_sequence_and_an_issue_each_offer_their_own_credit_types():
+    """The rows of an issue offer editing alone, those of a sequence all.
+
+    The formsets are made one after the other, so that the list one of
+    them reads cannot reach the rows of the next one.
+    """
+    every_type = [str(credit_type)
+                  for credit_type in CreditType.objects.all()]
+
+    first = _type_lists(StoryRevisionFormSet(instance=StoryRevision()))
+    issue = _type_lists(IssueRevisionFormSet(instance=IssueRevision()))
+    then = _type_lists(StoryRevisionFormSet(instance=StoryRevision()))
+
+    assert len(every_type) > 1
+    assert first and all(row == every_type for row in first + then)
+    assert issue and all(row == ['editing'] for row in issue)
 
 
 @pytest.mark.django_db
