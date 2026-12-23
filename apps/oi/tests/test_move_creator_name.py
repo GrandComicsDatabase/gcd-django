@@ -25,6 +25,7 @@ from apps.oi.models import (Changeset, CreatorNameDetailRevision,
                             CreatorRevision, CTYPES, StoryCreditRevision,
                             _get_revision_lock)
 from apps.oi.templatetags.editing import is_locked
+from apps.oi.tests.test_add_official_name import name_field, rendered_form
 from apps.stddata.models import Date, Script
 
 
@@ -355,6 +356,8 @@ def _try_to_approve(client, changeset, country):
     client.force_login(_editor('approver', country))
     url = reverse('process', kwargs={'id': changeset.id})
     client.post(url, {'assign': 'Assign', 'comments': ''})
+    changeset.refresh_from_db()
+    assert changeset.state == states.REVIEWING
     return client.post(url, {'approve': 'Approve', 'comments': ''})
 
 
@@ -454,6 +457,59 @@ def test_a_retracted_move_renamed_to_a_name_of_the_new_creator_stops_it(
     _assert_move_refused(response, name, wrong, changeset)
     name.refresh_from_db()
     assert name.name == 'J. Smith'
+
+
+@pytest.mark.django_db
+def test_an_edit_of_another_creator_that_adds_the_name_stops_no_move(
+        client, creators, editor, any_indexer, any_country):
+    """An edit of a third creator in the queue adds the same name.
+
+    The name is not on its way to the new creator, so the form takes the
+    move and the approval moves the name.
+    """
+    wrong, right = creators
+    name = _other_name(wrong)
+    third = _creator('Third Creator', any_indexer)
+    _pending_edit_that_adds(third, name.name, any_indexer)
+
+    changeset = _submit_move(client, name, right)
+    _approve(client, changeset, any_country)
+
+    name.refresh_from_db()
+    assert name.creator == right
+
+
+@pytest.mark.django_db
+def test_an_edit_opened_before_the_move_cannot_add_the_name_again(
+        client, creators, editor, any_country):
+    """An edit of the new creator opened before the move was approved.
+
+    The edit page has a form for each name that the creator had when the
+    edit opened. The moved name came later, so no form of the edit holds
+    it. A name typed in the empty row of the edit is still compared with
+    it, and the edit is refused.
+    """
+    Indexer.objects.filter(user=editor).update(max_reservations=2)
+    wrong, right = creators
+    name = _other_name(wrong)
+    client.post(reverse('reserve_revision',
+                        kwargs={'model_name': 'creator', 'id': right.id}))
+    edit = Changeset.objects.get(state=states.OPEN,
+                                 change_type=CTYPES['creator'],
+                                 creatorrevisions__creator=right)
+    _approve(client, _submit_move(client, name, right), any_country)
+    client.force_login(editor)
+    data = rendered_form(client.get(reverse('edit', kwargs={'id': edit.id})))
+    data[name_field(data, 1, 'name')] = name.name
+    data[name_field(data, 1, 'sort_name')] = name.name
+    data['submit'] = 'Submit'
+
+    response = client.post(reverse('process', kwargs={'id': edit.id}), data)
+
+    assert 'Name J. Smith is entered twice' in response.content.decode()
+    edit.refresh_from_db()
+    assert edit.state == states.OPEN
+    assert right.active_names().filter(name=name.name).count() == 1
 
 
 @pytest.mark.django_db
