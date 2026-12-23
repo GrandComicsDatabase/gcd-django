@@ -85,6 +85,35 @@ def test_number_field_of_row_to_delete_stays_off(two_rows_with_number_4):
     assert 'disabled' not in _number_field(tree, active).attrs
 
 
+def _step_buttons(tree, story):
+    """The up and down buttons of the row of the sequence, by data-step."""
+    rows = tree.root.find_all(
+        lambda e: e.tag == 'tr' and e.attrs.get('data-row') == str(story.id))
+    assert len(rows) == 1, 'no single row for sequence %d' % story.id
+    buttons = rows[0].find_all(
+        lambda e: e.tag == 'button' and 'data-step' in e.attrs)
+    return {button.attrs['data-step']: button for button in buttons}
+
+
+def test_up_and_down_of_row_to_delete_stay_off(two_rows_with_number_4):
+    """The up and down buttons of a row to delete are disabled.
+
+    The script skips a row marked to delete when it turns the buttons
+    on and off, so only the page as sent keeps them off.
+    """
+    changeset, active, deleted, user = two_rows_with_number_4
+    tree = _Tree(_page(changeset, user))
+
+    buttons = _step_buttons(tree, deleted)
+    assert sorted(buttons) == ['-1', '1']
+    assert 'disabled' in buttons['-1'].attrs
+    assert 'disabled' in buttons['1'].attrs
+    active_buttons = _step_buttons(tree, active)
+    assert sorted(active_buttons) == ['-1', '1']
+    assert 'disabled' not in active_buttons['-1'].attrs
+    assert 'disabled' not in active_buttons['1'].attrs
+
+
 def test_active_row_without_old_credits_shows_its_number(
         two_rows_with_number_4):
     """An active row with no credits to migrate shows its own number.
