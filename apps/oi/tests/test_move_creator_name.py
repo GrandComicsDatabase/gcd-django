@@ -8,6 +8,8 @@ from unittest.mock import patch
 import pytest
 
 from django.contrib.auth.models import Permission, User
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
 from apps.gcd.models import (Creator, CreatorRelation, CreatorSignature,
@@ -912,3 +914,34 @@ def test_the_creator_page_links_the_move_for_editors_only(client, creators,
     client.force_login(any_indexer)
     assert _url(name) not in client.get(
       wrong.get_absolute_url()).content.decode()
+
+
+def _page_queries(client, creator):
+    """Count the queries of the page of the creator, and return the html."""
+    with CaptureQueriesContext(connection) as queries:
+        response = client.get(creator.get_absolute_url())
+    assert response.status_code == 200
+    return len(queries), response.content.decode()
+
+
+@pytest.mark.django_db
+def test_the_move_links_ask_the_same_queries_for_any_number_of_names(
+      client, creators, editor):
+    """
+    The creator page checks for all its names at once whether each can move:
+    the queries that the links add are the same for 2 names and for 6.
+    The queries of the rest of the page come from the page of an anonymous
+    user, who sees no link, and are taken away.
+    """
+    added = []
+    for creator, count in zip(creators, (2, 6)):
+        names = [_other_name(creator, 'Name %d' % number)
+                 for number in range(count)]
+        client.force_login(editor)
+        approver, html = _page_queries(client, creator)
+        assert all(_url(name) in html for name in names)
+        client.logout()
+        anonymous, html = _page_queries(client, creator)
+        assert not any(_url(name) in html for name in names)
+        added.append(approver - anonymous)
+    assert added[0] == added[1]
