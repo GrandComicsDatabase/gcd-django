@@ -358,18 +358,24 @@ def test_runs_heading_shows_the_publisher_name_as_text(client, route):
 
 
 @pytest.mark.django_db
+@pytest.mark.parametrize('logged_in, status', [(False, 403), (True, 500)])
 @pytest.mark.parametrize('export', ['db_csv', 'db_json'])
-def test_runs_refuse_the_raw_database_fields(client, export):
+def test_runs_answer_the_raw_database_fields_as_other_lists(
+      client, export, logged_in, status):
     """
-    The runs are no database rows, so a request for the raw database
-    fields of the runs page is refused as not found, and not answered
-    with a server error.
+    The page has no download links. A typed request for the raw database
+    fields of the runs page gets the answer of generic_sortable_list, as
+    the other lists of beta built from a list: login required for a
+    visitor, a server error for a user who has logged in (the maintainer,
+    #1196 r4898067180: "A 500 answer is a reasonable response in such a
+    case."). No code of its own for it, so no 404.
     """
     series = _series(1)
     _story(series.active_issues().get(), 22, [_name('Some Writer')])
-    client.force_login(User.objects.create_user('runs_exporter'))
+    if logged_in:
+        client.force_login(User.objects.create_user('runs_exporter'))
     client.raise_request_exception = False
 
     response = client.get(_url(series), {'_export': export})
 
-    assert response.status_code == 404
+    assert response.status_code == status
