@@ -432,6 +432,30 @@ def test_each_order_puts_its_highest_count_first(client, italian, by):
     assert values and order == {value: ['zy', 'zx'] for value in values}
 
 
+@pytest.mark.parametrize('by', ['language', 'country'])
+def test_each_order_lists_the_statistics_that_the_site_makes(client,
+                                                             italian, by):
+    """Each choice of the order lists the boxes that init_stats makes.
+
+    The site makes the statistics rows of a language or a country with
+    CountStats.objects.init_stats; a choice with no such row gives a page
+    with no box.
+    """
+    model = Language if by == 'language' else Country
+    CountStats.objects.init_stats(
+        **{by: model.objects.create(code='zx', name='Aa Stats')})
+    url = '/international_stats_%s/' % by
+    values = re.findall(r'<option value="([^"]*)"', re.search(
+        r'<select name="object_choice".*?</select>',
+        client.get(url).content.decode(), re.DOTALL).group())
+
+    listed = {value: re.findall(r'&%s=(zx)"' % by, client.get(
+        url, {'object_choice': value, 'submit': 'Reorder'}
+    ).content.decode()) for value in values}
+
+    assert values and listed == {value: ['zx'] for value in values}
+
+
 def test_issue_page_translates_the_credit_labels(marked, client, sequence,
                                                  settings, tmp_path):
     """The labels of a sequence on its issue page show their entries."""
