@@ -479,8 +479,8 @@ class UserContactForm(ContactForm):
         message_dict['to'] = [target_user.email, ]
         message_dict['reply_to'] = [user.email, ]
         message_dict['body'] = self.message()
-        message_dict['subject'] = 'Message from %s via the GCD' % \
-                                  (user.get_full_name())
+        message_dict['subject'] = _('Message from %(name)s via the GCD') % {
+          'name': user.get_full_name()}
         message_dict.pop('message')
         message_dict.pop('recipient_list')
 
