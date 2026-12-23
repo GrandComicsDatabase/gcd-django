@@ -584,6 +584,63 @@ def test_date_order_of_the_overview_ends_with_the_id(
 
 
 @pytest.mark.parametrize('order, expected', [
+    ('publication_date', ['#11', '#12', '#13', '#34']),
+    ('-publication_date', ['#34', '#13', '#12', '#11']),
+    ('on_sale_date', ['#11', '#12', '#13', '#34']),
+    ('-on_sale_date', ['#34', '#13', '#12', '#11']),
+])
+def test_overview_orders_equal_dates_by_place_not_by_id(
+        client, catalog, order, expected):
+    """An issue added later at an earlier place (#11, entered after the
+    others, so with the highest id) stands at its place among the issues
+    of the same date, as in the series, not at the end."""
+    eleven = Issue.objects.create(
+        series=catalog.second, number='11', sort_code=11,
+        publication_date='ottobre 1965', key_date='1965-10-00')
+    Issue.objects.filter(id__in=[
+        catalog.base.id, catalog.twelve.id, catalog.thirteen.id,
+        eleven.id]).update(key_date='1965-10-00',
+                           on_sale_date='1965-09-20')
+
+    response = client.get(reverse(
+        'series_overview', kwargs={'series_id': catalog.second.id}),
+        {'sort': order})
+
+    page = _read(response)
+    assert [text for _, text in page.links
+            if text in ('#11', '#12', '#13', '#34')] == expected
+
+
+@pytest.mark.parametrize('method', ['order_publication_date',
+                                    'order_on_sale_date'])
+def test_date_order_of_issues_of_two_series_follows_the_series_name(
+        catalog, method):
+    """The issue lists of a feature, a character or a code number hold
+    issues of several series: on the same dates, the issues of a series
+    whose name sorts first come first, whatever their places and the
+    order in which they were entered."""
+    from apps.gcd.models.cover import CoverIssueStoryTable
+    later = _series(catalog.publisher, 'Zeta Series', 1965, 1966, 1)
+    earlier = _series(catalog.publisher, 'Alpha Series', 1965, 1966, 1)
+    # entered first and at an earlier place, in the series that sorts last
+    of_later = Issue.objects.create(
+        series=later, number='1', sort_code=1,
+        publication_date='novembre 1965', key_date='1965-11-00',
+        on_sale_date='1965-10-20')
+    of_earlier = Issue.objects.create(
+        series=earlier, number='5', sort_code=5,
+        publication_date='novembre 1965', key_date='1965-11-00',
+        on_sale_date='1965-10-20')
+    issues = Issue.objects.filter(id__in=[of_later.id, of_earlier.id])
+    table = CoverIssueStoryTable(issues)
+
+    ordered, done = getattr(table, method)(issues, False)
+
+    assert done
+    assert [issue.id for issue in ordered] == [of_earlier.id, of_later.id]
+
+
+@pytest.mark.parametrize('order, expected', [
     ('publication_date', ['#13', '#34', '#12']),
     ('-publication_date', ['#34', '#13', '#12']),
     ('on_sale_date', ['#34', '#13', '#12']),
