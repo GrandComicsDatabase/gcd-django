@@ -1,7 +1,7 @@
 """
 This module is just a place to define constants related to index status.
 """
-from django.utils.translation import gettext_lazy
+from django.utils.translation import pgettext_lazy
 
 """
 Used in old_state field when a reservation is created.
@@ -44,16 +44,19 @@ Approval was not granted, no further work will be done.
 """
 DISCARDED = 6
 
-# The name of each state on the pages, in the language of the page.
+"""
+The name of each state in the language of the page; the context keeps
+them apart from the same words elsewhere, such as Editing in the menu.
+"""
 DISPLAY_NAME = {
-    UNRESERVED: gettext_lazy('Available'),
-    BASELINE: gettext_lazy('Baseline'),
-    OPEN: gettext_lazy('Editing'),
-    PENDING: gettext_lazy('Pending Review'),
-    DISCUSSED: gettext_lazy('In Discussion'),
-    REVIEWING: gettext_lazy('Under Review'),
-    APPROVED: gettext_lazy('Approved'),
-    DISCARDED: gettext_lazy('Discarded'),
+    UNRESERVED: pgettext_lazy('change state', 'Available'),
+    BASELINE: pgettext_lazy('change state', 'Baseline'),
+    OPEN: pgettext_lazy('change state', 'Editing'),
+    PENDING: pgettext_lazy('change state', 'Pending Review'),
+    DISCUSSED: pgettext_lazy('change state', 'In Discussion'),
+    REVIEWING: pgettext_lazy('change state', 'Under Review'),
+    APPROVED: pgettext_lazy('change state', 'Approved'),
+    DISCARDED: pgettext_lazy('change state', 'Discarded'),
 }
 
 ACTIVE = (OPEN, PENDING, DISCUSSED, REVIEWING)

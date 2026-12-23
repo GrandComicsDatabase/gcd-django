@@ -11,7 +11,7 @@ from django import template
 from django import urls as urlresolvers
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.template.defaultfilters import title
-from django.utils.translation import gettext, gettext_lazy
+from django.utils.translation import gettext, gettext_lazy, pgettext_lazy
 
 from apps.oi import states
 from apps.oi.models import CTYPES
@@ -429,7 +429,9 @@ DELETED_TEXTS = {
 }
 
 # The label of each field of a revision on the compare page and in the
-# change history, by the name of the field.
+# change history, by the name of the field. A label that has the same
+# words as another text of the site, such as Editing in the menu, has
+# a context of its own.
 FIELD_LABELS = {
     'abstract': gettext_lazy('Abstract'),
     'after': gettext_lazy('Add Issue After'),
@@ -476,7 +478,7 @@ FIELD_LABELS = {
     'disambiguation': gettext_lazy('Disambiguation'),
     'display_volume_with_number': gettext_lazy('Display Volume With Number'),
     'doi': gettext_lazy('Doi'),
-    'editing': gettext_lazy('Editing'),
+    'editing': pgettext_lazy('field label', 'Editing'),
     'employer_name': gettext_lazy('Employer Name'),
     'family_name': gettext_lazy('Family Name'),
     'feature': gettext_lazy('Feature'),
