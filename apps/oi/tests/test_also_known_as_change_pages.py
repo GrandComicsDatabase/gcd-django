@@ -687,7 +687,10 @@ def test_submit_checks_a_page_count_made_certain(client, indexer, catalog,
     "Its other fields stay empty: cover, sequences and issue data are
     shown from the indexed issue"), so the issue keeps this check.
     """
+    # the approved sequence and its approved revision: 40 pages, uncertain
     Story.objects.filter(id=catalog.story.id).update(
+        page_count=40, page_count_uncertain=True)
+    StoryRevision.objects.filter(story=catalog.story).update(
         page_count=40, page_count_uncertain=True)
     changeset = _page_reserve(client, catalog.base)
     if with_record:
