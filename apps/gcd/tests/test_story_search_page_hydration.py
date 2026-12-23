@@ -17,6 +17,7 @@ from apps.gcd.models import (
 )
 from apps.gcd.models.creator import NAME_TYPES
 from apps.gcd.models.story import CREDIT_TYPES, HaystackMatchedStoryTable, HaystackStoryTable
+from apps.gcd.templatetags.credits import show_credit
 from apps.stddata.models import Country, Language, Script
 
 
@@ -223,6 +224,86 @@ def test_shared_issue_credit_formats_each_row_like_a_fresh_credit(story_hits, ta
         actual = [table.render_matched_search(row.record) for row in table.paginated_rows]
     assert actual == legacy
     assert len(queries) == 0
+
+
+def issue_editor_story(story_hits, **story_fields):
+    """A story of the hits whose issue has the editor 'Legacy Editor'.
+
+    The search index puts the editors of the issue in the 'editing' field
+    of each story of that issue, so a credit search on that name matches
+    the story also when the story itself has no editor.
+    """
+    story = story_hits[0].object
+    Issue.objects.filter(pk=story.issue_id).update(editing='Legacy Editor')
+    Story.objects.filter(pk=story.pk).update(**story_fields)
+    return Story.objects.get(pk=story.pk)
+
+
+def test_matched_editing_of_the_issue_shows_the_issue_editor(story_hits):
+    """Matched Search shows the issue editor for a story with no editor."""
+    story = issue_editor_story(story_hits)
+    story.matched_credits = ['editing']
+
+    html = show_credit(story, 'any:Legacy Editor', tailwind=True)
+
+    assert 'Issue Editing:</span>Legacy Editor' in html
+    assert not html.strip().startswith('<br>')
+    assert not html.endswith('<br>')
+
+
+def test_issue_editor_follows_the_other_matched_credits(story_hits):
+    """The issue editor shows also when the script matched too."""
+    story = issue_editor_story(story_hits, script='Some Writer')
+    story.matched_credits = ['script', 'editing']
+
+    html = show_credit(story, 'any:Legacy Editor', tailwind=True)
+
+    assert 'Script:</span>Some Writer' in html
+    assert 'Issue Editing:</span>Legacy Editor' in html
+    assert html.count('<br>') == 1
+    assert html.index('Some Writer') < html.index('<br>') < html.index(
+        'Issue Editing')
+
+
+def test_issue_editor_follows_other_credits_without_tailwind(story_hits):
+    """The credit list without tailwind also shows the issue editor."""
+    story = issue_editor_story(story_hits, script='Some Writer')
+    story.matched_credits = ['script', 'editing']
+
+    html = show_credit(story, 'any:Legacy Editor')
+
+    assert 'Some Writer' in html
+    assert 'Issue Editing' in html and 'Legacy Editor' in html
+
+
+def test_story_editor_shows_in_place_of_the_issue_editor(story_hits):
+    """A story with its own editor shows only that editor."""
+    story = issue_editor_story(story_hits, editing='Story Editor')
+    story.matched_credits = ['editing']
+
+    html = show_credit(story, 'any:Legacy Editor', tailwind=True)
+
+    assert 'Story Editor' in html
+    assert 'Issue Editing' not in html and 'Legacy Editor' not in html
+
+
+def test_search_hit_with_an_issue_editor_shows_it_in_its_row(story_hits):
+    """A hit of the search index with the issue editor shows that editor.
+
+    The index row of the story holds the issue editor in 'editing'; the
+    table finds the matched credits from it, as on the search page.
+    """
+    story = issue_editor_story(story_hits)
+    hit = SearchResult('gcd', 'story', str(story.pk), score=1,
+                       editing=['Legacy Editor'])
+    table = HaystackMatchedStoryTable([hit], target='any:Legacy Editor')
+
+    html = table.render_matched_search(hit)
+
+    assert hit.object.matched_credits == ['editing']
+    assert 'Issue Editing:</span>Legacy Editor' in html
+    assert not html.strip().startswith('<br>')
+    assert not html.endswith('<br>')
 
 
 @pytest.mark.parametrize('target', ['feature', 'characters:Batman'])
