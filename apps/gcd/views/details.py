@@ -769,7 +769,7 @@ def creator_series(request, creator_id, country=None, language=None):
         'result_disclaimer': ISSUE_CHECKLIST_DISCLAIMER + MIGRATE_DISCLAIMER,
         'item_name': 'series',
         'plural_suffix': '',
-        'heading': 'for creator %s' % (creator),
+        'heading': _('for creator %(creator)s') % {'creator': creator},
         'filter_form': filter.form
     }
     template = 'gcd/search/tw_list_sortable.html'
@@ -1504,7 +1504,8 @@ def show_publisher_current_series(request, publisher_id):
     context = {'object': publisher,
                'description': 'showing current series',
                'plural_suffix': '',
-               'heading': 'of current series for %s' % publisher
+               'heading': _('of current series for %(publisher)s') % {
+                 'publisher': publisher}
                }
     table = SeriesTable(current_series,
                         template_name=TW_SORT_TABLE_TEMPLATE,
@@ -5428,7 +5429,7 @@ def character_series(request, character_id, universe_id=None):
       universe_id, link_universe_id, query,
       'issue__story__appearing_characters__',
       'with character %s with origin %s',
-      'with character %s',
+      _('with character %s'),
       (character,))
 
     series = Series.objects.filter(**query).distinct()\
