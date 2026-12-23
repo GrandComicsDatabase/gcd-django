@@ -3789,14 +3789,12 @@ def _int_stats_orders():
     """
     The choices of the order: the statistics name and its translated text.
 
-    A country also has the counts of the first two, a language does not.
+    A country also has the count of the first one, a language does not.
     The context keeps the texts, which follow "ordered by number of", apart
     from the names after a count.
     """
     return [
         ("publishers", pgettext("ordered by number of", "publishers")),
-        ("indicia publishers",
-         pgettext("ordered by number of", "indicia publishers")),
         ("series", pgettext("ordered by number of", "series")),
         ("issues", pgettext("ordered by number of", "issues")),
         ("variant issues",
@@ -3812,7 +3810,7 @@ def int_stats_language(request):
     """
     Display the international stats by language
     """
-    return int_stats(request, Language, _int_stats_orders()[2:])
+    return int_stats(request, Language, _int_stats_orders()[1:])
 
 
 def int_stats_country(request):

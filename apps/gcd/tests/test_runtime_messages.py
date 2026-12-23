@@ -257,8 +257,8 @@ def test_editor_credit_label_from_the_credit_context(marked, settings,
 
 # The choices of the order on the international statistics pages.
 ORDER_CONTEXT = 'ordered by number of'
-ORDERS = ['publishers', 'indicia publishers', 'series', 'issues',
-          'variant issues', 'issues indexed', 'covers', 'stories']
+ORDERS = ['publishers', 'series', 'issues', 'variant issues',
+          'issues indexed', 'covers', 'stories']
 
 
 @pytest.fixture
@@ -381,7 +381,7 @@ def test_statistics_names_of_the_site_have_an_entry(italian):
     assert names and names <= {name for _, name in STAT_NAMES}
 
 
-@pytest.mark.parametrize('by, orders', [('language', ORDERS[2:]),
+@pytest.mark.parametrize('by, orders', [('language', ORDERS[1:]),
                                         ('country', ORDERS)])
 def test_international_pages_translate_the_orders(
         marked, client, italian, settings, tmp_path, by, orders):
