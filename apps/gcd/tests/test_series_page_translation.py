@@ -101,6 +101,9 @@ DOWNLOAD_LOGIN = ('Login required to download the shown data or the raw '
                   'database fields for the shown objects as JSON/YAML file.')
 # The image text of the random cover of a series.
 COVER_ALT = 'Random Cover from Series'
+# The indicia publisher cell of an issue whose indicia names none, and of
+# one whose publisher is not printed on it.
+NOT_PRINTED = ('[none printed]', '[not printed on item]')
 # The texts with a singular and a plural form.
 MIGRATE = ("<a href='%(page_url)s'>%(counter)s issue</a> with content to "
            "migrate.",
@@ -174,7 +177,7 @@ def message_files(settings, tmp_path):
     page asked with ?lang=<code> uses it.
     """
     texts = sorted(set(SERIES_PAGE + LEGENDS + DETAILS + TIMELINE +
-                       COLUMNS + LISTS + FRAME +
+                       COLUMNS + LISTS + FRAME + NOT_PRINTED +
                        (COVER_ALT, DOWNLOAD_LOGIN)))
     for code, (forms, _) in RULES.items():
         language = _Language(code)
@@ -582,6 +585,29 @@ def test_timeline_pages(client, message_files, catalog, tr):
     columns = [tr(column) for column in COLUMNS]
     first = columns[:11] + ['ISBN'] + columns[11:]
     assert _headers(pages['main']) == first + first[:5] + first[6:]
+
+
+@pytest.mark.parametrize('tr', LANGUAGES, ids=CODES)
+@pytest.mark.django_db
+def test_indicia_publisher_not_printed(client, message_files, catalog, tr):
+    """
+    On the details and the timeline page of a series, the Indicia Publisher
+    cell of an issue that prints none says so, and the cell of an issue
+    whose indicia publisher is not printed on it adds that note, in the
+    language of the page.
+    """
+    Issue.objects.filter(id__in=(9631, 9633)).update(
+      indicia_pub_not_printed=True)
+    none, not_on_item = (tr(text) for text in NOT_PRINTED)
+    cells = ['%s </td>' % none, 'Test Indicia Publisher</a> %s' % not_on_item]
+
+    details = _get(client, _url('series_details', catalog['main']), tr)
+    timeline = _get(client, _url('series_timeline', catalog['main']), tr)
+
+    assert _missing(details, ['>%s' % none, cells[1]]) == []
+    assert _missing(timeline, cells) == []
+    for page in (details, timeline):
+        assert _marks(page) == ({tr.code} - {'en'})
 
 
 @pytest.mark.parametrize('tr', LANGUAGES, ids=CODES)
