@@ -18,7 +18,7 @@ from django.utils import timezone
 from apps.gcd.models.cover import VALID_BOX_COVER
 from apps.gcd.models import (
     Character, CharacterNameDetail, CodeNumberType, Cover, CoverCharacterBox,
-    Issue,
+    Issue, Story,
     StoryCharacter, StoryType, Universe, STORY_TYPES)
 from apps.gcd.models.story import CharacterRole
 from apps.indexer.models import Indexer
@@ -1367,6 +1367,61 @@ def test_compare_page_reads_boxes_once_for_all_sequences(box_world,
     html, thirty_one = box_queries()
 
     assert html.count('Cut-out after') == 31
+    assert len(thirty_one) == len(one)
+
+
+@pytest.mark.django_db
+def test_change_list_reads_boxes_once_for_all_sequences(box_world,
+                                                        any_indexer):
+    """
+    The list of changes of the sequences, as the history shows it, reads
+    the boxes of all sequences at once: 31 sequences with boxes take the
+    same queries of the boxes as one.
+    """
+    appearance = box_world['appearance']
+    approved_sequence = appearance.revisions.get().story_revision
+    approved_change = box_world['box'].revisions.get().changeset
+
+    def reserved_change(count):
+        """
+        A reservation of the issue after count more approved sequences,
+        each with its approved revision, an appearance of Alpha and its
+        box on the cover; one box moved in the change.
+        """
+        for number in range(count):
+            story = Story.objects.get(pk=appearance.story_id)
+            story.pk = None
+            story.sequence_number = 100 + number
+            story.save()
+            sequence = StoryRevision.objects.get(pk=approved_sequence.pk)
+            sequence.pk = None
+            sequence.story = story
+            sequence.sequence_number = story.sequence_number
+            sequence.save()
+            make_box(make_appearance(appearance.character, sequence, story),
+                     box_world['cover'], approved_change)
+        changeset = issue_changeset(box_world['cover'].issue, any_indexer)
+        move_box(changeset.covercharacterboxrevisions.get(
+            cover_character_box=box_world['box']))
+        return changeset
+
+    def box_queries(changeset):
+        """The list and the queries that read the box revisions."""
+        with CaptureQueriesContext(connection) as captured:
+            listed = changed_story_list(changeset)
+        return listed, [
+            query['sql'] for query in captured.captured_queries
+            if 'oi_cover_character_box_revision' in query['sql']]
+
+    changeset = reserved_change(0)
+    listed, one = box_queries(changeset)
+    assert listed.count('Characters marked on cover') == 1
+    changeset.discard(any_indexer)
+    changeset = reserved_change(30)
+    listed, thirty_one = box_queries(changeset)
+
+    assert changeset.storyrevisions.count() == 31
+    assert listed.count('Characters marked on cover') == 1
     assert len(thirty_one) == len(one)
 
 
