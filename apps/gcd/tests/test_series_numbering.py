@@ -415,6 +415,70 @@ def test_tracking_box_is_unchanged(make_series):
       '<li> reboots in %s' % rebooted.full_name_with_link(), blank])
 
 
+TITLE = 'Tout pour <la> & "co"'
+ESCAPED_TITLE = 'Tout pour &lt;la&gt; &amp; &quot;co&quot;'
+
+
+@pytest.fixture
+def titled_bond(make_series):
+    """
+    Return two series T and U whose issues 2 have a title of markup
+    characters, as real titles have them (issue 2530398 'Tout pour
+    <la>'), and a numbering bond from issue 2 of T to issue 2 of U. Each
+    bond line names the issue of its own series by number and title,
+    because issue 2 is neither the last of T nor the first of U.
+    """
+    pair = []
+    for name in 'TU':
+        series = make_series(name, ['1', '2', '3'])
+        series.has_issue_title = True
+        series.save()
+        Issue.objects.filter(id=_issue(series, '2').id).update(title=TITLE)
+        pair.append(series)
+    _bond(pair[0], pair[1], MINOR, origin_issue='2', target_issue='2')
+    return pair
+
+
+def _unescaped_or_twice(html):
+    """Say whether the title is in the HTML raw or escaped twice."""
+    return '<la>' in html or '&amp;lt;' in html or '&amp;quot;' in html
+
+
+def test_tracking_box_escapes_the_issue_it_leaves_from(titled_bond):
+    """
+    The Tracking box of the origin series shows the number and title of
+    the issue the bond leaves from as text, escaped once, as
+    full_name_with_link shows the issue it arrives at.
+    """
+    line = show_series_tracking(titled_bond[0])
+
+    assert 'after #2 - %s with ' % ESCAPED_TITLE in line
+    assert not _unescaped_or_twice(line)
+
+
+def test_tracking_box_escapes_the_issue_it_arrives_at(titled_bond):
+    """
+    The Tracking box of the target series shows the number and title of
+    the issue the bond arrives at as text, escaped once (real case: bond
+    90, issue '#4 - Aghora & The Last Metabaron').
+    """
+    line = show_series_tracking(titled_bond[1])
+
+    assert 'continues with #2 - %s from ' % ESCAPED_TITLE in line
+    assert not _unescaped_or_twice(line)
+
+
+def test_page_escapes_the_issue_it_leaves_from(client, titled_bond):
+    """
+    The page of the numbering shows the bond line with the number and
+    title of the issue it leaves from as text, escaped once.
+    """
+    page = _page(client, titled_bond[0]).content.decode()
+
+    assert 'after #2 - %s with ' % ESCAPED_TITLE in page
+    assert not _unescaped_or_twice(page)
+
+
 def test_page_lists_the_numbering(client, make_series):
     """The page shows each issue as written, after the bond to it."""
     first = make_series('Albo', ['1', '2'])
