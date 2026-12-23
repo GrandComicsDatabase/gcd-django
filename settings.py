@@ -422,6 +422,9 @@ API_V2_MAX_PAGE_OFFSET = 10000
 API_V2_COUNT_CACHE_SECONDS = 300
 API_V2_COUNT_CACHE_MINIMUM = 10000
 
+# Maximum lookback for /api/v2/issues/recent-cover-uploads/, in days.
+API_V2_RECENT_COVER_UPLOAD_DAYS = 10
+
 #################################################################################
 # GCD site settings
 #################################################################################
