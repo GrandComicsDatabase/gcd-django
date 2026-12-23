@@ -1,8 +1,8 @@
 from datetime import date
 from haystack import indexes
 from haystack.fields import MultiValueField
-from apps.gcd.models import Issue, Series, Story, Publisher, IndiciaPublisher,\
-    Brand, BrandGroup, STORY_TYPES, Award, Creator, CreatorMembership, \
+from apps.gcd.models import Issue, Story, Publisher, IndiciaPublisher, Brand, \
+    Series,  BrandGroup, STORY_TYPES, Award, Creator, CreatorMembership, \
     CreatorArtInfluence, ReceivedAward, CreatorNonComicWork, Feature, \
     Printer, IndiciaPrinter, Character, Group, Universe, StoryArc, School
 
@@ -10,10 +10,9 @@ from apps.oi.models import on_sale_date_fields
 
 
 class ObjectIndex(object):
-    # def index_queryset(self, using=None):
-    #     """ Used when populating the queryset with db models """
-    #     """Used when the entire index for model is updated."""
-    #     return self.get_model().objects.filter(deleted=False)
+    def index_queryset(self, using=None):
+        """ Used when populating the search queryset with db models """
+        return self.get_model().objects.filter(deleted=False)
 
     def get_updated_field(self):
         return "modified"
@@ -32,18 +31,10 @@ class ObjectIndex(object):
 
         self.prepared_data = super(ObjectIndex, self).prepare(obj)
 
-        self.prepared_data['sort_name'] = \
-          self.prepared_data['sort_name'].lower()
+        self.prepared_data['sort_name'] = self.prepared_data['sort_name']\
+                                              .lower()
 
         return self.prepared_data
-
-    # this likely doesn't work
-    # use prepare with check on deleted, remove_object and raise SkipDocument ?
-    def should_update(self, instance, **kwargs):
-        """Overide to check if we need to remove an object from the index."""
-        if instance.object.deleted:
-            self.remove_object(instance, **kwargs)
-        return not instance.object.deleted
 
 
 class IssueIndex(ObjectIndex, indexes.SearchIndex, indexes.Indexable):
@@ -306,23 +297,14 @@ class StoryIndex(ObjectIndex, indexes.SearchIndex, indexes.Indexable):
             raise SkipDocument
         return super(StoryIndex, self).prepare(obj)
 
-    # I don't think we need this anymore, since we filter out blank
-    # stories in the above prepare method.
-    #
-    # def index_queryset(self, using=None):
-    #     """Used when the entire index for model is updated."""
-    #     return super(StoryIndex, self).index_queryset(using).exclude(
-    #       type=STORY_TYPES['blank'])
-
     def prepare_relations_weight(self, obj):
         return obj.to_all_reprints.count()
 
 
 class FeatureIndex(ObjectIndex, indexes.SearchIndex, indexes.Indexable):
-    text = indexes.CharField(document=True,
-                             use_template=True,
-                             template_name=
-                             'search/indexes/gcd/feature_text.txt')
+    text = indexes.CharField(
+      document=True, use_template=True,
+      template_name='search/indexes/gcd/feature_text.txt')
     name = indexes.CharField(model_attr="name")
     facet_model_name = indexes.CharField(faceted=True)
 
@@ -350,10 +332,9 @@ class FeatureIndex(ObjectIndex, indexes.SearchIndex, indexes.Indexable):
 
 
 class StoryArcIndex(ObjectIndex, indexes.SearchIndex, indexes.Indexable):
-    text = indexes.CharField(document=True,
-                             use_template=True,
-                             template_name=
-                             'search/indexes/gcd/story_arc_text.txt')
+    text = indexes.CharField(
+      document=True, use_template=True,
+      template_name='search/indexes/gcd/story_arc_text.txt')
     name = indexes.CharField(model_attr="name")
     facet_model_name = indexes.CharField(faceted=True)
 
@@ -376,10 +357,9 @@ class StoryArcIndex(ObjectIndex, indexes.SearchIndex, indexes.Indexable):
 
 
 class UniverseIndex(ObjectIndex, indexes.SearchIndex, indexes.Indexable):
-    text = indexes.CharField(document=True,
-                             use_template=True,
-                             template_name=
-                             'search/indexes/gcd/universe_text.txt')
+    text = indexes.CharField(
+      document=True, use_template=True,
+      template_name='search/indexes/gcd/universe_text.txt')
     name = indexes.CharField()
     facet_model_name = indexes.CharField(faceted=True)
 
@@ -406,10 +386,9 @@ class UniverseIndex(ObjectIndex, indexes.SearchIndex, indexes.Indexable):
 
 
 class CharacterIndex(ObjectIndex, indexes.SearchIndex, indexes.Indexable):
-    text = indexes.CharField(document=True,
-                             use_template=True,
-                             template_name=
-                             'search/indexes/gcd/character_text.txt')
+    text = indexes.CharField(
+      document=True, use_template=True,
+      template_name='search/indexes/gcd/character_text.txt')
     name = indexes.CharField(model_attr="name")
     facet_model_name = indexes.CharField(faceted=True)
 
@@ -438,10 +417,9 @@ class CharacterIndex(ObjectIndex, indexes.SearchIndex, indexes.Indexable):
 
 
 class GroupIndex(ObjectIndex, indexes.SearchIndex, indexes.Indexable):
-    text = indexes.CharField(document=True,
-                             use_template=True,
-                             template_name=
-                             'search/indexes/gcd/group_text.txt')
+    text = indexes.CharField(
+      document=True, use_template=True,
+      template_name='search/indexes/gcd/group_text.txt')
     name = indexes.CharField(model_attr="name")
     facet_model_name = indexes.CharField(faceted=True)
 
@@ -469,14 +447,13 @@ class GroupIndex(ObjectIndex, indexes.SearchIndex, indexes.Indexable):
 
 
 class PublisherIndex(ObjectIndex, indexes.SearchIndex, indexes.Indexable):
-    text = indexes.CharField(document=True,
-                             use_template=True,
-                             template_name=
-                             'search/indexes/gcd/publisher_text.txt')
+    text = indexes.CharField(
+      document=True, use_template=True,
+      template_name='search/indexes/gcd/publisher_text.txt')
     name = indexes.CharField(model_attr="name")
     facet_model_name = indexes.CharField(faceted=True)
 
-    sort_name = indexes.CharField(model_attr='name', indexed=False)
+    sort_name = indexes.CharField(model_attr="sort_name", indexed=False)
     year = indexes.IntegerField()
     country = indexes.CharField(model_attr='country__name', faceted=True,
                                 indexed=False)
@@ -497,10 +474,9 @@ class PublisherIndex(ObjectIndex, indexes.SearchIndex, indexes.Indexable):
 
 class IndiciaPublisherIndex(ObjectIndex, indexes.SearchIndex,
                             indexes.Indexable):
-    text = indexes.CharField(document=True,
-                             use_template=True,
-                             template_name=
-                             'search/indexes/gcd/publisher_text.txt')
+    text = indexes.CharField(
+      document=True, use_template=True,
+      template_name='search/indexes/gcd/publisher_text.txt')
     name = indexes.CharField(model_attr="name")
     facet_model_name = indexes.CharField(faceted=True)
 
@@ -519,10 +495,9 @@ class IndiciaPublisherIndex(ObjectIndex, indexes.SearchIndex,
 
 
 class BrandIndex(ObjectIndex, indexes.SearchIndex, indexes.Indexable):
-    text = indexes.CharField(document=True,
-                             use_template=True,
-                             template_name=
-                             'search/indexes/gcd/publisher_text.txt')
+    text = indexes.CharField(
+      document=True, use_template=True,
+      template_name='search/indexes/gcd/publisher_text.txt')
     name = indexes.CharField(model_attr="name")
     facet_model_name = indexes.CharField(faceted=True)
 
@@ -542,10 +517,9 @@ class BrandIndex(ObjectIndex, indexes.SearchIndex, indexes.Indexable):
 
 
 class BrandGroupIndex(ObjectIndex, indexes.SearchIndex, indexes.Indexable):
-    text = indexes.CharField(document=True,
-                             use_template=True,
-                             template_name=
-                             'search/indexes/gcd/publisher_text.txt')
+    text = indexes.CharField(
+      document=True, use_template=True,
+      template_name='search/indexes/gcd/publisher_text.txt')
     name = indexes.CharField(model_attr="name")
     facet_model_name = indexes.CharField(faceted=True)
 
@@ -564,10 +538,9 @@ class BrandGroupIndex(ObjectIndex, indexes.SearchIndex, indexes.Indexable):
 
 
 class PrinterIndex(ObjectIndex, indexes.SearchIndex, indexes.Indexable):
-    text = indexes.CharField(document=True,
-                             use_template=True,
-                             template_name=
-                             'search/indexes/gcd/publisher_text.txt')
+    text = indexes.CharField(
+      document=True, use_template=True,
+      template_name='search/indexes/gcd/publisher_text.txt')
     name = indexes.CharField(model_attr="name")
     facet_model_name = indexes.CharField(faceted=True)
 
@@ -584,21 +557,21 @@ class PrinterIndex(ObjectIndex, indexes.SearchIndex, indexes.Indexable):
 
 
 class SchoolIndex(ObjectIndex, indexes.SearchIndex, indexes.Indexable):
-    text = indexes.CharField(document=True,
-                             use_template=True,
-                             template_name=
-                             'search/indexes/gcd/school_text.txt')
+    text = indexes.CharField(
+      document=True, use_template=True,
+      template_name='search/indexes/gcd/school_text.txt')
     name = indexes.CharField(model_attr="school_name")
     facet_model_name = indexes.CharField(faceted=True)
 
     def get_model(self):
         return School
 
+    def index_queryset(self, using=None):
+        """ Used when populating the search queryset with db models """
+        return super(ObjectIndex, self).index_queryset(using=using)
+
     def prepare_facet_model_name(self, obj):
         return "school"
-
-    def should_update(self, instance, **kwargs):
-        return True
 
     def prepare(self, obj):
         self.prepared_data = super(ObjectIndex, self).prepare(obj)
@@ -607,10 +580,9 @@ class SchoolIndex(ObjectIndex, indexes.SearchIndex, indexes.Indexable):
 
 
 class IndiciaPrinterIndex(ObjectIndex, indexes.SearchIndex, indexes.Indexable):
-    text = indexes.CharField(document=True,
-                             use_template=True,
-                             template_name=
-                             'search/indexes/gcd/publisher_text.txt')
+    text = indexes.CharField(
+      document=True, use_template=True,
+      template_name='search/indexes/gcd/publisher_text.txt')
     name = indexes.CharField(model_attr="name")
     facet_model_name = indexes.CharField(faceted=True)
 
@@ -627,10 +599,9 @@ class IndiciaPrinterIndex(ObjectIndex, indexes.SearchIndex, indexes.Indexable):
 
 
 class AwardIndex(ObjectIndex, indexes.SearchIndex, indexes.Indexable):
-    text = indexes.CharField(document=True,
-                             use_template=True,
-                             template_name=
-                             'search/indexes/gcd/award_text.txt')
+    text = indexes.CharField(
+      document=True, use_template=True,
+      template_name='search/indexes/gcd/award_text.txt')
     name = indexes.CharField(model_attr="name")
     facet_model_name = indexes.CharField(faceted=True)
 
@@ -645,10 +616,9 @@ class AwardIndex(ObjectIndex, indexes.SearchIndex, indexes.Indexable):
 
 # TODO reconsider only award_name for name in index
 class ReceivedAwardIndex(ObjectIndex, indexes.SearchIndex, indexes.Indexable):
-    text = indexes.CharField(document=True,
-                             use_template=True,
-                             template_name=
-                             'search/indexes/gcd/received_award_text.txt')
+    text = indexes.CharField(
+      document=True, use_template=True,
+      template_name='search/indexes/gcd/received_award_text.txt')
     name = indexes.CharField(model_attr="award_name")
     facet_model_name = indexes.CharField(faceted=True)
 
@@ -679,10 +649,9 @@ class ReceivedAwardIndex(ObjectIndex, indexes.SearchIndex, indexes.Indexable):
 
 
 class CreatorIndex(ObjectIndex, indexes.SearchIndex, indexes.Indexable):
-    text = indexes.CharField(document=True,
-                             use_template=True,
-                             template_name=
-                             'search/indexes/gcd/creator_text.txt')
+    text = indexes.CharField(
+      document=True, use_template=True,
+      template_name='search/indexes/gcd/creator_text.txt')
     gcd_official_name = indexes.CharField(model_attr="gcd_official_name")
     name = MultiValueField()
     facet_model_name = indexes.CharField(faceted=True)
@@ -732,10 +701,9 @@ class CreatorIndex(ObjectIndex, indexes.SearchIndex, indexes.Indexable):
 
 class CreatorMembershipIndex(ObjectIndex, indexes.SearchIndex,
                              indexes.Indexable):
-    text = indexes.CharField(document=True,
-                             use_template=True,
-                             template_name=
-                             'search/indexes/gcd/creator_membership_text.txt')
+    text = indexes.CharField(
+      document=True, use_template=True,
+      template_name='search/indexes/gcd/creator_membership_text.txt')
     name = indexes.CharField(model_attr="organization_name")
     facet_model_name = indexes.CharField(faceted=True)
 
@@ -751,8 +719,9 @@ class CreatorMembershipIndex(ObjectIndex, indexes.SearchIndex,
 
 class CreatorArtInfluenceIndex(ObjectIndex, indexes.SearchIndex,
                                indexes.Indexable):
-    text = indexes.CharField(document=True, use_template=True,
-           template_name='search/indexes/gcd/creator_art_influence_text.txt')
+    text = indexes.CharField(
+      document=True, use_template=True,
+      template_name='search/indexes/gcd/creator_art_influence_text.txt')
     title = indexes.CharField(model_attr="influence")
     facet_model_name = indexes.CharField(faceted=True)
 
@@ -772,8 +741,9 @@ class CreatorArtInfluenceIndex(ObjectIndex, indexes.SearchIndex,
 
 class CreatorNonComicWorkIndex(ObjectIndex, indexes.SearchIndex,
                                indexes.Indexable):
-    text = indexes.CharField(document=True, use_template=True,
-           template_name='search/indexes/gcd/creator_non_comic_work_text.txt')
+    text = indexes.CharField(
+      document=True, use_template=True,
+      template_name='search/indexes/gcd/creator_non_comic_work_text.txt')
     facet_model_name = indexes.CharField(faceted=True)
 
     sort_name = indexes.CharField(model_attr='publication_title',

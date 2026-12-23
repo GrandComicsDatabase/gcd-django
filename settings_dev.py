@@ -54,12 +54,16 @@ RQ_QUEUES['default'].update({  # noqa: F405
     'PASSWORD': None,
 })
 
+# Requests come through Cloudflare, which appends the client's address
+# to X-Forwarded-For. The throttles take that last entry as the client,
+# rather than the whole header, which clients could fake. 
+# Throttles key on the last X-Forwarded-For entry (one proxy).
+REST_FRAMEWORK.setdefault('NUM_PROXIES', 1)  # noqa: F405
+
 if USE_ELASTICSEARCH:
     if 'django_rq' not in INSTALLED_APPS:  # noqa: F405
         INSTALLED_APPS += ('django_rq',)  # noqa: F405
-    HAYSTACK_SIGNAL_PROCESSOR = (
-        'haystack_rqueue.signals.RQueueSignalProcessor'
-    )
+    HAYSTACK_SIGNAL_PROCESSOR = 'apps.gcd.search_signals.RQueueSignalProcessor'
 
 SILENCED_SYSTEM_CHECKS = [
     'django_recaptcha.recaptcha_test_key_error',

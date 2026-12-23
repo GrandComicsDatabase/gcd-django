@@ -4,7 +4,7 @@ import re
 from unittest.mock import MagicMock
 
 import pytest
-from django.contrib.auth.models import AnonymousUser
+from django.contrib.auth.models import AnonymousUser, User
 from django.db import connection
 from django.db.models import QuerySet
 from django.http import HttpResponse
@@ -49,13 +49,13 @@ def test_advanced_issue_count_and_page_queries(client, count_series):
     matching = list(Issue.objects.filter(series=count_series, deleted=False)
                     .order_by('-sort_code'))
 
-    # Keep the existing table behavior for an out-of-range request: the
-    # header's paginator clamps to page two, while the table falls back
-    # to page one. The count reuse does not change either paginator.
+    # An out-of-range request shows the last page: the header's paginator
+    # clamps to page two and the table shows the rows of that page. The
+    # count reuse does not change either paginator.
     for requested_page, header_page, visible, absent, has_next, slice_count in (
         (1, 1, matching[:100], matching[100], True, 1),
         (2, 2, matching[-2:], matching[-3], False, 1),
-        (99, 2, matching[:100], matching[-1], True, 2),
+        (99, 2, matching[-2:], matching[-3], False, 1),
     ):
         with CaptureQueriesContext(connection) as captured:
             response = client.get(PROCESS, {
@@ -285,15 +285,34 @@ def test_guard_and_cover_page_sizes(monkeypatch, target, count, page_size):
         assert size == page_size
 
 
-def test_dedicated_csv_still_skips_the_result_count(monkeypatch):
+@pytest.mark.parametrize(('count', 'allowed'), [(50000, True), (50001, False)])
+def test_dedicated_csv_counts_issues_once(monkeypatch, count, allowed):
+    request = request_for()
+    request.user = User()
     items = MagicMock(model=Issue)
-    response = HttpResponse('csv')
-    render_csv = MagicMock(return_value=response)
-    monkeypatch.setattr(search, 'do_advanced_search', lambda req: (items, 'issue'))
+    cleared_order = items.order_by.return_value
+    id_count = cleared_order.values.return_value.distinct.return_value.count
+    id_count.return_value = count
+    render_csv = MagicMock(return_value=HttpResponse('csv'))
+    render_error = MagicMock(return_value=HttpResponse('too many'))
+    monkeypatch.setattr(search, 'do_advanced_search',
+                        lambda req: (items, 'issue'))
     monkeypatch.setattr(search, 'render_to_csv_response', render_csv)
+    monkeypatch.setattr(search, 'render_error', render_error)
 
-    assert search.process_advanced(request_for(), export_csv=True) is response
+    response = search.process_advanced(request, export_csv=True)
+    cleared_order.values.assert_called_once_with('pk')
+    id_count.assert_called_once_with()
     items.count.assert_not_called()
+    if not allowed:
+        assert response is render_error.return_value
+        assert 'More than 50,000 results' in render_error.call_args.args[1]
+        items.values.assert_not_called()
+        render_csv.assert_not_called()
+        return
+
+    assert response is render_csv.return_value
+    render_error.assert_not_called()
     assert items.values.call_args.args[0] == 'id'
     render_csv.assert_called_once_with(items.values.return_value,
                                        append_datestamp=True)

@@ -19,7 +19,7 @@ jobs:
   compatibility:
     name: Python 3.13 and MySQL 8.0+
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 45
 
     services:
       mysql:
@@ -104,13 +104,22 @@ jobs:
       - name: Run application smoke tests
         shell: bash
         run: |
-          # Each Series regression module can be removed by a separate revert.
-          series_tests=()
+          # The Story picker cancellation test skips if Node is unavailable.
+          story_picker_test=apps/oi/tests/test_story_character_picker.py
+          if [[ -f "$story_picker_test" ]]; then
+            node --version
+          fi
+
+          # A revert can remove any one of these regression modules.
+          optional_tests=()
           for test_file in \
             apps/gcd/tests/test_typed_series_search.py \
-            apps/gcd/tests/test_typed_series_page_counts.py; do
+            apps/gcd/tests/test_typed_series_page_counts.py \
+            apps/select/tests/test_picker_pages.py \
+            "$story_picker_test"; do
             if [[ -f "$test_file" ]]; then
-              series_tests+=("$test_file")
+              echo "Including $test_file"
+              optional_tests+=("$test_file")
             fi
           done
 
@@ -135,12 +144,38 @@ jobs:
             apps/gcd/tests/test_story.py \
             apps/gcd/tests/test_reprint.py \
             apps/stats/tests/test_countstats.py \
-            "${series_tests[@]}"
+            "${optional_tests[@]}"
 
       - name: Run API v2 tests when available
         run: |
           if [ -d apps/api_v2/tests ]; then
             ./bin/dev --runtime native test apps/api_v2/tests/ -q
+          fi
+
+      - name: Run Series detail batching regression tests when available
+        shell: bash
+        run: |
+          # The matching test module disappears when a batching commit is reverted.
+          series_detail_tests=()
+          for test_file in \
+            apps/gcd/tests/test_series_detail_publisher_codes.py \
+            apps/gcd/tests/test_series_detail_reservation_locks.py \
+            apps/gcd/tests/test_series_detail_variant_parents.py; do
+            if [[ -f "$test_file" ]]; then
+              series_detail_tests+=("$test_file")
+            fi
+          done
+
+          if (( ${#series_detail_tests[@]} )); then
+            ./bin/dev --runtime native test -q "${series_detail_tests[@]}"
+          fi
+
+      - name: Run public Issue character panel regression tests when available
+        run: |
+          # Reverting the character panel optimization removes this module.
+          test_file=apps/gcd/tests/test_public_issue_character_panels.py
+          if [ -f "$test_file" ]; then
+            ./bin/dev --runtime native test -q "$test_file"
           fi
 
       - name: Run Story search batching regression tests when available
@@ -166,6 +201,136 @@ jobs:
           if [ -f "$test_file" ]; then
             ./bin/dev --runtime native test -q "$test_file"
           fi
+
+      - name: Run Pending Review queue regression tests when available
+        run: |
+          # Reverting the Pending Review batching commit removes this module.
+          test_file=apps/oi/tests/test_pending_queue_counts.py
+          if [ -f "$test_file" ]; then
+            ./bin/dev --runtime native test -q "$test_file"
+          fi
+
+      - name: Run submission regression tests when available
+        shell: bash
+        run: |
+          submission_tests=()
+          for test_file in \
+            apps/oi/tests/test_submit_empty_change.py \
+            apps/oi/tests/test_sequence_credit_queries.py \
+            apps/oi/tests/test_sequence_feature_queries.py; do
+            if [[ -f "$test_file" ]]; then
+              submission_tests+=("$test_file")
+            fi
+          done
+
+          if (( ${#submission_tests[@]} )); then
+            ./bin/dev --runtime native test -q "${submission_tests[@]}"
+          fi
+
+      - name: Run Issue Preview reprint regression tests when available
+        run: |
+          # Reverting the Preview reprint batching removes this test module.
+          test_file=apps/oi/tests/test_preview_reprint_batching.py
+          if [ -f "$test_file" ]; then
+            ./bin/dev --runtime native test -q "$test_file"
+          fi
+
+      - name: Run public Issue reprint regression tests when available
+        run: |
+          # Reverting the public Issue batching commit removes this module.
+          test_file=apps/gcd/tests/test_public_issue_reprint_batching.py
+          if [ -f "$test_file" ]; then
+            ./bin/dev --runtime native test -q "$test_file"
+          fi
+
+      - name: Run public Issue Story arc and universe regression tests when available
+        shell: bash
+        run: |
+          # Each module can disappear when its batching commit is reverted.
+          issue_story_tests=()
+          for test_file in \
+            apps/gcd/tests/test_public_issue_story_arcs.py \
+            apps/gcd/tests/test_public_issue_story_universes.py; do
+            if [[ -f "$test_file" ]]; then
+              issue_story_tests+=("$test_file")
+            fi
+          done
+
+          if (( ${#issue_story_tests[@]} )); then
+            ./bin/dev --runtime native test -q "${issue_story_tests[@]}"
+          fi
+
+      - name: Run Advanced Search preview regression tests when available
+        run: |
+          # The hybrid suite imports fixtures from the preview suite.
+          preview_test=apps/gcd/tests/test_advanced_search_preview.py
+          if [ -f "$preview_test" ]; then
+            set -- "$preview_test"
+            for test_file in apps/gcd/tests/test_issue_preview_hybrid.py \
+                             apps/oi/tests/test_issue_bulk_edit.py; do
+              if [ -f "$test_file" ]; then
+                set -- "$@" "$test_file"
+              fi
+            done
+            ./bin/dev --runtime native test -q "$@"
+          fi
+
+  full-test-suite:
+    name: Full test suite
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: test
+          MYSQL_DATABASE: gcd_ci
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -ptest"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=12
+
+    env:
+      DJANGO_SETTINGS_MODULE: settings_dev
+      MYSQL_DATABASE: gcd_ci
+      MYSQL_HOST: 127.0.0.1
+      MYSQL_PASSWORD: test
+      MYSQL_PORT: 3306
+      MYSQL_USER: root
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+          cache: pip
+
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            build-essential \
+            default-libmysqlclient-dev \
+            git \
+            libicu-dev \
+            pkg-config
+
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip "setuptools<81"
+          python -m pip install -r requirements.txt
+
+      - name: Run all tests
+        run: python -m pytest apps -q
 
   devcontainer-smoke:
     name: Dev Container CLI lifecycle and Linux ownership

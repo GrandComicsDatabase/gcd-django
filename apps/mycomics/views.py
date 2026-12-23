@@ -18,9 +18,6 @@ from django.utils.html import conditional_escape as esc
 from django.utils.html import mark_safe
 from django.views.decorators.vary import vary_on_headers
 
-from django_tables2 import RequestConfig
-from django_tables2.paginators import LazyPaginator
-
 from djqscsv import render_to_csv_response
 import csv
 
@@ -30,6 +27,7 @@ from apps.gcd.models.issue import CollectionItemCoverTable, \
                                   ReadingOrderItemCoverTable
 from apps.gcd.views import ResponsePaginator, paginate_response
 from apps.gcd.views.details import TW_SORT_GRID_TEMPLATE
+from apps.gcd.views.details import configure_table
 from apps.gcd.templatetags.credits import show_keywords_comma
 from apps.gcd.views.search_haystack import PaginatedFacetedSearchView, \
     GcdSearchQuerySet
@@ -199,7 +197,7 @@ def view_collection(request, collection_id):
     paginator = ResponsePaginator(f.qs, vars=vars,
                                   per_page=get_default_per_page(request),
                                   alpha=True)
-    page_number = paginator.paginate(request).number
+    page = paginator.paginate(request)
     get_copy = request.GET.copy()
     get_copy.pop('page', None)
     if get_copy:
@@ -216,11 +214,7 @@ def view_collection(request, collection_id):
                                      template_name=TW_SORT_GRID_TEMPLATE,
                                      collection=collection,
                                      csrf_token=csrf_token)
-    # The table shows the page of the paginator above, which moves a page
-    # past the end to the last one; RequestConfig would take ?page as is.
-    RequestConfig(request, paginate=False).configure(table)
-    table.paginate(paginator_class=LazyPaginator,
-                   per_page=get_default_per_page(request), page=page_number)
+    configure_table(request, table, page)
     vars['table'] = table
 
     return render(request, COLLECTION_TEMPLATE, vars)
@@ -308,7 +302,7 @@ def delete_collection(request, collection_id):
     CollectionItem.objects.filter(collections=None).delete()
     messages.success(
       request,
-      mark_safe(_('Collection <b>%s</b> deleted.' % esc(collection.name))))
+      mark_safe(_('Collection <b>%s</b> deleted.') % esc(collection.name)))
     return HttpResponseRedirect(urlresolvers.reverse('collections_list'))
 
 
@@ -467,9 +461,9 @@ def delete_item(request, item_id, collection_id):
 
     messages.success(
       request,
-      mark_safe(_("Item <b>%s</b> removed from %s" % (
+      mark_safe(_("Item <b>%s</b> removed from %s") % (
                   esc(item.issue.full_name()),
-                  esc(collection)))))
+                  esc(collection))))
     if not remove_items_from_collection([item], collection):
         return HttpResponseRedirect(urlresolvers.reverse(
           'view_item',
@@ -520,7 +514,7 @@ def move_item(request, item_id, collection_id):
                       request,
                       mark_safe(_("Item status for own/want differed from"
                                   " default of new collection <b>%s</b> and "
-                                  "was changed." % esc(to_collection.name))))
+                                  "was changed.") % esc(to_collection.name)))
             if to_collection.for_sale_used and \
                to_collection.for_sale_default is True:
                 if to_collection.for_sale_default != item.for_sale:
@@ -529,8 +523,8 @@ def move_item(request, item_id, collection_id):
                     messages.warning(
                       request,
                       mark_safe(_("Item status is set to for sale due to "
-                                  "default of new collection <b>%s</b>."
-                                  % esc(to_collection.name))))
+                                  "default of new collection <b>%s</b>.")
+                                % esc(to_collection.name)))
             return HttpResponseRedirect(
               urlresolvers.reverse('view_item',
                                    kwargs={'item_id': item_id,
@@ -551,8 +545,8 @@ def move_item(request, item_id, collection_id):
                     messages.warning(
                       request,
                       mark_safe(_("Item status is set to for sale due to "
-                                  "default of new collection <b>%s</b>."
-                                  % esc(to_collection.name))))
+                                  "default of new collection <b>%s</b>.")
+                                % esc(to_collection.name)))
 
         else:
             messages.error(request, _("Item unchanged"))
@@ -741,17 +735,13 @@ def edit_item(request, item_id, collection_id):
         elif not all([form.is_valid() for form in date_forms]):
             messages.error(request, _('Date was entered in wrong format.'))
         else:
-            if sell_date_form:
-                sell_date = sell_date_form.save()
-            else:
-                sell_date = None
-            if acquisition_date_form:
-                acquisition_date = acquisition_date_form.save()
-            else:
-                acquisition_date = None
             item = item_form.save(commit=False)
-            item.acquisition_date = acquisition_date
-            item.sell_date = sell_date
+            # A date whose field no collection of the item shows has no
+            # form and keeps its value, as the other hidden fields do.
+            if sell_date_form:
+                item.sell_date = sell_date_form.save()
+            if acquisition_date_form:
+                item.acquisition_date = acquisition_date_form.save()
             item.save()
             item_form.save_m2m()
 
@@ -1130,15 +1120,25 @@ def add_series_issues_to_collection(request, series_id):
             for chunk in request.FILES['import_my_issues_to_series'].chunks():
                 os.write(tmpfile_handle, chunk)
             os.close(tmpfile_handle)
-            tmpfile = open(tmpfile_name)
+            with open(tmpfile_name, 'rb') as rawfile:
+                encoding = chardet.detect(rawfile.read())['encoding']
+            tmpfile = open(tmpfile_name, encoding=encoding)
             issue_numbers = []
-            for line in tmpfile:
-                issue_numbers.append(line.strip(' \n').lstrip('#'))
+            try:
+                for line in tmpfile:
+                    issue_numbers.append(line.strip(' \n').lstrip('#'))
+            except UnicodeDecodeError:
+                messages.error(request, _('The file could not be read. Please'
+                                          ' upload a text file with one'
+                                          ' issue number per line.'))
+                return HttpResponseRedirect(urlresolvers.reverse(
+                  'show_series', kwargs={'series_id': series_id}))
+            finally:
+                tmpfile.close()
+                os.remove(tmpfile_name)
             issues = Issue.objects.filter(series__id=series_id,
                                           number__in=issue_numbers)
             issues = issues.distinct()
-            tmpfile.close()
-            os.remove(tmpfile_name)
         elif 'which_issues' in request.GET:
             # allow user to choose which issues to add to selected collection
             if request.GET['which_issues'] == 'base_issues':
@@ -1216,16 +1216,16 @@ def subscribe_series(request, series_id):
     if subscription.exists():
         messages.error(
           request, mark_safe(_('%s is already subscribed for the '
-                             'collection %s.' % (esc(series),
-                                                 esc(collection)))))
+                             'collection %s.') % (esc(series),
+                                                  esc(collection))))
     elif series.is_current:
         Subscription.objects.create(series=series,
                                     collection=collection,
                                     last_pulled=datetime.today())
         messages.success(
           request, mark_safe(_('Series %s is now subscribed for the '
-                             'collection %s.' % (esc(series),
-                                                 esc(collection)))))
+                             'collection %s.') % (esc(series),
+                                                  esc(collection))))
     else:
         messages.error(request, _('Selected series is not ongoing.'))
 
@@ -1327,8 +1327,8 @@ def delete_reading_order(request, reading_order_id):
     # delete also deletes items due to delete cascade
     messages.success(
       request,
-      mark_safe(_('Reading Order <b>%s</b> deleted.'
-                  % esc(reading_order.name))))
+      mark_safe(_('Reading Order <b>%s</b> deleted.')
+                % esc(reading_order.name)))
     return HttpResponseRedirect(urlresolvers.reverse('reading_orders_list'))
 
 
@@ -1361,10 +1361,7 @@ def view_reading_order(request, reading_order_id):
     paginator = ResponsePaginator(items,
                                   per_page=get_default_per_page(request),
                                   vars=vars)
-    page_number = paginator.paginate(request).number
-    RequestConfig(request, paginate={"paginator_class": LazyPaginator,
-                                     'per_page': get_default_per_page(request),
-                                     'page': page_number}).configure(table)
+    configure_table(request, table, paginator.paginate(request))
 
     return render(request, READING_ORDER_TEMPLATE, vars)
 
@@ -1567,8 +1564,8 @@ def save_reading_order_item(request, item_id, reading_order_id):
                            'reading_order': reading_order})
         item = item_form.save(commit=False)
         item.save()
-        messages.success(request, _('Item %s saved.' %
-                                    esc(item.issue.full_name())))
+        messages.success(request, _('Item %s saved.') %
+                         esc(item.issue.full_name()))
 
         return HttpResponseRedirect(
             urlresolvers.reverse('view_reading_order',
@@ -1596,9 +1593,9 @@ def delete_reading_order_item(request, item_id, reading_order_id):
     item.delete()
     messages.success(
       request,
-      mark_safe(_("Item <b>%s</b> removed from Reading List %s" % (
+      mark_safe(_("Item <b>%s</b> removed from Reading List %s") % (
                   esc(item.issue.full_name()),
-                  esc(reading_order)))))
+                  esc(reading_order))))
     response = HttpResponse(urlresolvers.reverse('view_reading_order',
                             kwargs={'reading_order_id': reading_order.id}))
     response['HX-Refresh'] = 'true'

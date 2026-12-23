@@ -182,9 +182,11 @@ def get_civilian_identity(character, appearing_characters, url=True,
 
 def _get_reference_universe(story):
     reference_universe_id = None
-    if story.universe.count() == 1:
-        reference_universe_id = story.universe.get().id
-    elif story.universe.count() == 2:
+    # one read of the universes, or the ones prefetched with the sequences
+    universes = list(story.universe.all())
+    if len(universes) == 1:
+        reference_universe_id = universes[0].id
+    elif len(universes) == 2:
         reference_universe_id = -1
     else:
         if len(set(story.appearing_characters.exclude(universe__verse=None)
@@ -1104,6 +1106,8 @@ class Story(GcdData):
     def has_credits(self):
         """
         Simplifies UI checks for conditionals.  Credit fields.
+        The credits are read with credits.all(), so that a prefetch of
+        them serves this check without a query.
         """
         return self.script != '' or \
             self.pencils != '' or \
@@ -1111,7 +1115,7 @@ class Story(GcdData):
             self.colors != '' or \
             self.letters != '' or \
             self.editing != '' or \
-            self.active_credits.exists()
+            any(not credit.deleted for credit in self.credits.all())
 
     def has_content(self):
         """
@@ -1159,6 +1163,9 @@ class Story(GcdData):
         return self.feature != '' or self.feature_name.count() > 0
 
     def has_reprints(self, notes=True, ignore=STORY_TYPES['preview']):
+        if '_public_reprint_count' in self.__dict__:
+            return ((notes and self.reprint_notes)
+                    or self._public_reprint_count > 0)
         if self.type_id not in [STORY_TYPES['preview'],
                                 STORY_TYPES['comics-form ad']]:
             ignore = AD_TYPES
@@ -1170,6 +1177,8 @@ class Story(GcdData):
                                     .count() > 0)
 
     def reprint_count(self):
+        if '_public_reprint_count' in self.__dict__:
+            return self._public_reprint_count
         if self.type_id not in [STORY_TYPES['preview'],
                                 STORY_TYPES['comics-form ad']]:
             ignore = AD_TYPES
@@ -1190,6 +1199,8 @@ class Story(GcdData):
         return self.awards.exclude(deleted=True)
 
     def process_appearing_characters(self):
+        if getattr(self, '_public_empty_character_panel', False):
+            return [], []
         return process_appearing_characters(self)
 
     def _show_characters(cls, story, css_style=True, bare_value=False):
