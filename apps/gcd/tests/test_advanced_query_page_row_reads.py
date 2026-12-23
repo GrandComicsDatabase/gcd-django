@@ -23,7 +23,14 @@ from django.urls import reverse
 from apps.gcd.models import Issue, Publisher, Series, Story, StoryType
 from apps.gcd.models.feature import Feature, FeatureNameDetail, FeatureType
 from apps.gcd.models.issue import CodeNumberType, PublisherCodeNumber
+from apps.gcd.tests.test_advanced_query_story_ids_once import (
+    country, language, member,
+)
 from apps.stddata.models import Country, Language
+
+# The fixtures of the story file for the user of a download, shared
+# with it and not copied.
+__all__ = ['country', 'language', 'member']
 
 PROCESS = reverse('process_advanced_search')
 FEW = 'Row Reads Few'
@@ -163,6 +170,43 @@ def test_the_rows_show_the_code_the_variant_and_the_flag(client, row_sets,
         assert shown['flag'] in html
         for code in shown['hidden']:
             assert code not in html
+
+
+def _table_download(client, words):
+    """
+    Return the lines of the download of the shown table (?_export=csv)
+    of the issues found by a story title with words, and its number of
+    queries. The file is streamed, so it is read whole in the capture.
+    """
+    with CaptureQueriesContext(connection) as captured:
+        response = client.get(PROCESS, dict(_query('sequence', words),
+                                            target='issue',
+                                            _export='csv'))
+        content = response.getvalue().decode('utf-8-sig')
+    assert response.status_code == 200
+    return content.splitlines(), len(captured)
+
+
+def test_the_table_download_queries_do_not_grow_with_the_rows(
+        client, member, row_sets):
+    """
+    The download of the shown table of an issue query found by a story
+    title reads its rows by the matching ids with their series and
+    publishers: a download of more issues sends as many queries as one
+    of fewer issues. Each set of records holds two issues of its own
+    series and publisher, so a row that read them again would add
+    queries. The first request only fills the caches of the site.
+    """
+    client.force_login(member)
+    _table_download(client, FEW)
+    few_lines, few = _table_download(client, FEW)
+    many_lines, many = _table_download(client, MANY)
+    # The header line, then one line for each issue.
+    assert len(few_lines) == 1 + 2 * FEW_ROWS
+    assert len(many_lines) == 1 + 2 * MANY_ROWS
+    assert all('Publisher %s %d' % (MANY, row) in '\n'.join(many_lines)
+               for row in range(MANY_ROWS))
+    assert many == few, (few, many)
 
 
 def test_the_story_rows_show_their_feature_names_in_order(client, row_sets):
