@@ -211,6 +211,38 @@ def test_cover_status_draws_the_record_at_its_place(client, catalog):
     assert status[-1][0] == catalog.base_cover.get_status_url()
 
 
+def test_cover_status_cell_reads_its_cover_from_the_issue_model(catalog):
+    """The issue model names the cover that the cover status table of a
+    series shows for an issue without a cover of its own: for the
+    record, the cover of the indexed issue; for 13, none. The shared
+    template gcd/bits/scan_tables.html reads it and makes no record
+    choice of its own (the maintainer, #944: a shared template calls one
+    generic method)."""
+    assert getattr(catalog.record, 'status_cover', None) == \
+        catalog.base_cover
+    assert getattr(catalog.thirteen, 'status_cover', 'no method') is None
+
+
+def test_cover_status_of_a_record_without_cover_asks_it_of_its_issue(
+        client, catalog):
+    """When the indexed issue has no cover, the cell of the record asks
+    for one: it leads to a cover upload, which takes the indexed issue
+    whether it is opened with the id of the record or of that issue
+    (apps/oi/tests/test_also_known_as_chosen_issue.py), never to the
+    cover of another issue (#1179: "cover [...] shown from the indexed
+    issue")."""
+    catalog.base_cover.delete()
+
+    page = _series_page(client, catalog.second)
+
+    status = [href for href, text in page.links
+              if text == '34' and 'cover' in href]
+    assert len(status) == 1
+    assert _path(status[0]) in [
+        reverse('upload_cover', kwargs={'issue_id': issue.id})
+        for issue in (catalog.record, catalog.base)]
+
+
 @pytest.mark.parametrize('view, target', [
     (CLASSIC, 'issue'), (PREVIEW, 'issue'), (CLASSIC, 'series')])
 def test_search_for_covers_needed_leaves_out_the_record(client, catalog,
