@@ -4500,8 +4500,13 @@ class IssueRevision(Revision):
 
     def _pre_commit_check(self):
         # If any other issue from this series has been committed, we have
-        # already gone through this logic, so skip it.
-        if self._same_series_revisions().filter(committed=True).exists():
+        # already gone through this logic, so skip it. That issue also
+        # locked the series row in set_first_last_issues, and the lock
+        # stays until the approval ends: _post_save_object does not lock
+        # it again.
+        self._series_locked = self._same_series_revisions().filter(
+            committed=True).exists()
+        if self._series_locked:
             return
 
         # Verify that we have at most one uncommitted revision with this
@@ -4591,6 +4596,8 @@ class IssueRevision(Revision):
         # TODO rethink this handling, rethink F
         # TODO what if series changes publisher
         if stats_changed:
+            # the first of the issues just committed locked the series row
+            self._series_locked = True
             self.series.refresh_from_db()
 
     def _post_assign_fields(self, changes):
@@ -4620,7 +4627,7 @@ class IssueRevision(Revision):
                 self.issue.sort_code = 0
 
     def _post_save_object(self, changes):
-        self.series.set_first_last_issues()
+        self.series.set_first_last_issues(lock=not self._series_locked)
         if self.series_changed:
             old_series = self.previous_revision.series
             old_series.set_first_last_issues()
