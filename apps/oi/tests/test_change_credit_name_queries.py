@@ -538,3 +538,23 @@ def test_issue_credits_read_creators_with_the_credits(
     reads = _reads(client, editor, changeset, page)
 
     assert reads['gcd_creator'] == 0
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('changed', [False, True])
+def test_bulk_change_reads_creators_with_the_credits(
+      client, editor, shared, any_added_issue, changed):
+    """
+    Compare Changes of a bulk change of an issue with 5 Editing credits of
+    each kind reads the creators of their names (gcd_creator) in the same
+    statement as the credits: no statement of its own reads that table,
+    for the credits of the issue when the change holds no credit and for
+    those of the change when it does.
+    """
+    changeset = _bulk_change(editor, any_added_issue, shared, 5, changed)
+    # the first request fills the caches of the process
+    _page(client, editor, changeset, 'compare')
+
+    reads = _reads(client, editor, changeset, 'compare')
+
+    assert reads['gcd_creator'] == 0
