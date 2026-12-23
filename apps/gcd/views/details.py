@@ -244,22 +244,22 @@ def raw_export_response(items, export_format):
     a sortable table) and by process_advanced for the CSV download of an
     Advanced Query.
 
-    - Many-to-many and reverse relations are left out, as the note
-      beside the links says: values() gave one row per linked record
-      (an issue with two brand emblems came twice).
     - A ForeignKey is selected by its column (series_id), and the CSV
       header and the JSON keys keep the field name (series). Django
       sorts by a selected column of the same name as an order term
       ('series') rather than by the ordering of the related model, so
       the rows did not follow the order of the result pages.
+    - Every other field, a many-to-many one included, is selected by
+      its name, which is its JSON key; its CSV header is the one
+      render_to_csv_response gives it (brand_emblem for the brand
+      emblems of an issue).
     """
     fields = ['id']
     names = {}
     for field in items.model._meta.get_fields():
-        if (field.auto_created or field.name in RAW_EXPORT_LEFT_OUT
-                or field.many_to_many or field.one_to_many):
+        if field.auto_created or field.name in RAW_EXPORT_LEFT_OUT:
             continue
-        if field.is_relation and field.concrete:
+        if field.concrete and field.attname != field.name:
             fields.append(field.attname)
             names[field.attname] = field.name
         else:

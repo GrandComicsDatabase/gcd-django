@@ -167,24 +167,6 @@ def linked_issues(country, language):
 
 
 @pytest.mark.parametrize('download', RAW_DOWNLOADS)
-def test_each_issue_comes_once_in_a_raw_download(client, member,
-                                                 linked_issues, download):
-    """
-    The page note promises a raw download that "contains no
-    many-to-many relationships": an issue with two brand emblems or two
-    indicia printers is one row, as on the result page.
-    """
-    client.force_login(member)
-    query = {'target': 'issue', 'method': 'icontains', 'logic': 'False',
-             'series': 'Raw Test Series'}
-
-    _, rows = _raw(client, download, query)
-
-    assert sorted(_ids(rows)) == sorted(
-        issue.id for issue in linked_issues)
-
-
-@pytest.mark.parametrize('download', RAW_DOWNLOADS)
 def test_issues_by_series_follow_the_series_names(client, member, country,
                                                   language, download):
     """
@@ -247,8 +229,7 @@ def test_a_raw_download_names_a_relation_by_its_field(client, member,
     """
     Guard: the column of the series of an issue is named "series" and
     holds the id of the series, as the downloads did; there is no
-    "series_id" column, and no column of brand emblems or indicia
-    printers, which are many-to-many relations.
+    "series_id" column.
     """
     client.force_login(member)
     query = {'target': 'issue', 'method': 'icontains', 'logic': 'False',
@@ -260,5 +241,3 @@ def test_a_raw_download_names_a_relation_by_its_field(client, member,
     assert 'series_id' not in header
     assert {int(row['series']) for row in rows} == {
         linked_issues[0].series_id}
-    assert not {'brand_emblem', 'brand emblem', 'indicia_printer',
-                'indicia printer'} & set(header)
