@@ -1128,12 +1128,13 @@ def _get_revision_lock(object, changeset=None):
 
 def _read_source_locked(revision):
     """
-    Read the object of an edit or deletion again with its row locked, in
-    the transaction of an approval: an approval that changes it at this
+    Read the object of an edit again with its row locked, in the
+    transaction of an approval: an approval that changes it at this
     moment is waited for, and what it wrote, counts included, is not
     written back over.
     """
-    if revision.added or not transaction.get_connection().in_atomic_block:
+    if revision.added or revision.deleted or \
+       not transaction.get_connection().in_atomic_block:
         return
     source = revision.source
     if source is not None:
