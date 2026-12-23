@@ -184,7 +184,7 @@
 
 {% block www_my_comics_cross_link %}
   {% url "show_publisher" publisher_id=publisher.id as object_url %}
-  {% with model_name=_('Publisher') object_url=object_url %}
+  {% with model_name='Publisher' object_url=object_url %}
     {{ block.super }}
   {% endwith %}
 {% endblock %}

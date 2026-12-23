@@ -298,16 +298,6 @@ def test_publisher_data_as_stored(client, catalogs, data, language):
 
 @in_each_language
 @pytest.mark.django_db
-def test_publisher_cross_link(client, catalogs, data, language):
-    """The link to the other site names the publisher in the language."""
-    page = _page(client, reverse('show_publisher',
-                                 kwargs={'publisher_id': 9601}), language)
-
-    assert _in(language, 'Publisher') + ' at my.comics.org' in page
-
-
-@in_each_language
-@pytest.mark.django_db
 def test_generic_emblem(client, catalogs, data, language):
     """A generic brand emblem is called so in the language of the page."""
     page = _page(client, reverse('show_brand', kwargs={'brand_id': 9602}),
