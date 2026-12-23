@@ -118,6 +118,40 @@ def test_two_names_of_one_feature_give_its_genre_once(issue):
     assert dumped_genre(story) == 'western; humor'
 
 
+def test_feature_genre_inside_a_longer_genre_is_given(issue):
+    """A feature genre is compared with each whole genre already given,
+    not with a part of one: "animal" is a genre of its own beside
+    "anthropomorphic-funny animals" (wiki page Official_Genres_List), as
+    on Funny Pages #3 (1937), sequence 8, feature Dinky Pup."""
+    feature = make_feature(issue, 'Dump Pup', 'animal')
+    story = make_story(issue, 1, 'anthropomorphic-funny animals',
+                       *feature.feature_names.all())
+
+    assert dumped_genre(story) == 'anthropomorphic-funny animals; animal'
+
+
+def test_feature_genre_inside_the_genre_of_an_earlier_feature(issue):
+    """The genres of an earlier feature count as whole genres too: a
+    feature with "animal" after one with "anthropomorphic-funny animals"
+    gives "animal", as on Popular Comics #35, sequence 0."""
+    first = make_feature(issue, 'Dump A Jeff',
+                         'humor; anthropomorphic-funny animals')
+    second = make_feature(issue, 'Dump B Tippie', 'animal')
+    story = make_story(issue, 1, 'humor', *first.feature_names.all(),
+                       *second.feature_names.all())
+
+    assert dumped_genre(story) == \
+        'humor; anthropomorphic-funny animals; animal'
+
+
+def test_feature_with_no_genre_adds_nothing(issue):
+    """A feature with no genre adds no empty genre and no separator."""
+    feature = make_feature(issue, 'Dump Blank', '')
+    story = make_story(issue, 1, 'humor', *feature.feature_names.all())
+
+    assert dumped_genre(story) == 'humor'
+
+
 def dump_sequences(issue, monkeypatch):
     """The lines that main writes for the sequences of the issue, and the
     number of queries it took. One chunk holds them all, whatever their
