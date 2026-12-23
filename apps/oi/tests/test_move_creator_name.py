@@ -763,7 +763,10 @@ def test_cancel_closes_the_modal(client, creators, editor):
 @pytest.mark.django_db
 def test_the_creator_page_opens_the_move_in_a_modal(client, creators,
                                                     editor):
-    """The link loads the form into the page, with what the form needs."""
+    """The link loads the form into the page, with what the form needs.
+
+    The link has the address of the move, so the keyboard reaches it.
+    """
     name = _other_name(creators[0])
 
     html = client.get(creators[0].get_absolute_url()).content.decode()
@@ -773,7 +776,9 @@ def test_the_creator_page_opens_the_move_in_a_modal(client, creators,
     assert link
     assert 'hx-target="body"' in link.group(0)
     assert 'hx-swap="beforeend"' in link.group(0)
-    assert 'href=' not in link.group(0)
+    # A link without an address cannot be reached with the keyboard. htmx
+    # does not let the browser open the address: it opens the modal.
+    assert 'href="%s"' % _url(name) in link.group(0)
     # htmx, jQuery and the autocomplete come with the page, as the
     # autocomplete starts on the load of the page.
     assert 'js/htmx.min.js' in html
