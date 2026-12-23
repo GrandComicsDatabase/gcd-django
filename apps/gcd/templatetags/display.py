@@ -279,7 +279,7 @@ def _series_bond_line(series, srbond):
         tracking_line = 'numbering continues '
     if (srbond.near_issue != srbond.near_issue_default):
         tracking_line += '%s %s ' % (
-            near_issue_preposition, srbond.near_issue.display_number)
+            near_issue_preposition, esc(srbond.near_issue.display_number))
     if srbond.has_explicit_far_issue:
         tracking_line += '%s %s' % (
             far_issue_preposition, srbond.far_issue.full_name_with_link())
