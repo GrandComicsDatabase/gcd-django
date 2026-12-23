@@ -2,9 +2,11 @@ from django.utils.safestring import mark_safe
 
 from django import template
 from django.conf import settings
+from django.db.models import Q
 from django.template.defaultfilters import pluralize
 from apps.gcd.views.covers import get_image_tag, get_image_tags_per_issue
 from apps.gcd.models.cover import ZOOM_SMALL, ZOOM_MEDIUM
+from apps.gcd.models.issue import IssueRelationType
 from apps.mycomics.models import Collection, CollectionItem
 
 register = template.Library()
@@ -96,14 +98,22 @@ def show_series_cover_tag(series):
     Shows the first cover of the first issue of a series, as a medium cover
     on the grid of the series page. A cover with a limited display may only
     be shown small, so it is. An also known as record that comes first shows
-    the cover of the issue it names (#1179).
+    the cover of the issue it names (#1179). When the first issue has no
+    cover, the first issue with one is shown; a later record counts with
+    the cover of the issue it names, as on the series page.
     """
     issue = series.first_issue
     if issue:
         issue = issue.indexed_issue
     if not issue or not issue.active_covers().exists():
-        issue = (series.active_issues().filter(cover__deleted=False)
+        issue = (series.active_issues()
+                 .filter(Q(cover__deleted=False)
+                         | Q(relation_type=IssueRelationType.ALSO_KNOWN_AS,
+                             variant_of__cover__deleted=False))
+                 .select_related('variant_of')
                  .order_by('sort_code', 'id').first())
+        if issue:
+            issue = issue.indexed_issue
     if not issue:
         return ''
     covers = issue.active_covers()
