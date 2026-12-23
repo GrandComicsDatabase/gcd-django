@@ -1238,13 +1238,21 @@ class BrandGroupIssueTable(IndiciaPublisherIssueTable, BrandEmblemIssueTable):
         IndiciaPublisherIssueTable does for all its emblems.
 
         BrandGroup.active_issues reads the emblems in a subquery, not in a
-        join; the filter here joins them, and the GroupConcat of the
-        sort uses this join, so it concatenates only the emblems of the
-        group, not the other emblems of the issue.
+        join. Here the issues come from the join to the emblems of the
+        group alone: the GroupConcat of the sort uses this join, so it
+        concatenates only the emblems of the group, not the other
+        emblems of the issue, and the GROUP BY makes each issue one row.
+        Each issue the join keeps already has an emblem of the group, so
+        the subquery would read the emblems a second time for nothing.
+        The prefetches of the rows are carried over: the download of the
+        table reads its rows from this query.
         """
         emblems_id = list(self.brand.active_emblems()
                           .values_list('id', flat=True))
-        query_set = query_set.filter(brand_emblem__in=emblems_id)
+        lookups = query_set._prefetch_related_lookups
+        query_set = Issue.objects.filter(
+          deleted=False, brand_emblem__in=emblems_id).prefetch_related(
+            *lookups)
         return super().order_brand_emblem(query_set, is_descending)
 
     def render_indicia_publisher(self, record):

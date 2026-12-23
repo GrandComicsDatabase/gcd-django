@@ -1362,9 +1362,11 @@ def checklist_by_name(request, creator, country=None, language=None,
             items2 = items2.filter(series__language=language)
     if creator and not to_be_migrated:
         # an OR query is very expensive, so use IDs and make
-        # a separate query after merging both ID-lists
-        id1 = list(issues.values_list('id', flat=True))
-        id1.extend(items2.values_list('id', flat=True))
+        # a separate query after merging both ID-lists; the ids go into a
+        # set and an IN filter, so they are read without the default
+        # order of Issue, which joins the series and sorts every issue
+        id1 = list(issues.order_by().values_list('id', flat=True))
+        id1.extend(items2.order_by().values_list('id', flat=True))
         issues = Issue.objects.filter(id__in=id1)
         filter = None
         known_count = len(set(id1))
@@ -1703,52 +1705,33 @@ def show_publisher(request, publisher, preview=False):
 
 def show_publisher_issues(request, publisher_id):
     """
-    Show the issues of a publisher as a list or as a grid of covers. What
-    the rows show is read for all the rows of the page at once, not per
-    row: the name of an issue reads its publisher code number and, for an
-    unnamed variant, its base issue; a grid cell reads the covers of the
-    issue or, for a variant without its own cover, of its base issue.
+    Show the issues of a publisher as a list or as a grid of covers. As
+    on the pages of the brands and indicia publishers
+    (_brand_and_indicia_issue_table), the table sorts the ids of the
+    issues and reads the rows of its page by these ids (read_page_rows):
+    sorted with all their columns, the issues of a large publisher went
+    through a temporary table. What the rows show is read for all the
+    rows of the page at once, not per row (_prefetch_issue_rows): the
+    name of an issue reads its publisher code number and, for an unnamed
+    variant, its base issue; the columns read the emblems and the indicia
+    publisher; a grid cell reads the covers of the issue or, for a
+    variant without its own cover, of its base issue.
     """
     publisher = get_gcd_object(Publisher, publisher_id)
-    # read after the page: joined to the query of the page, the columns
-    # make its sorting of all the issues of the publisher slower
     issues = Issue.objects.filter(series__publisher=publisher,
                                   deleted=False).order_by(
-      'series__sort_name', 'sort_code').prefetch_related(
-        'series', 'brand_emblem', 'indicia_publisher', 'variant_of',
-        Prefetch('code_number',
-                 queryset=PublisherCodeNumber.objects.filter(
-                   number_type_id=1, deleted=False)
-                 .only('issue_id', 'number'),
-                 to_attr='_story_search_publisher_codes'))
+      'series__sort_name', 'sort_code')
     context = {'heading': 'of publisher %s' % publisher,
                'item_name': 'issue',
                'plural_suffix': 's',
                'description': 'showing all issues'
                }
-    context['list_grid'] = True
+    rows, table = _brand_and_indicia_issue_table(
+      request, issues, context,
+      (PublisherIssueTable, PublisherIssueCoverTable),
+      ('brand_emblem', 'indicia_publisher'))
 
-    if 'display' not in request.GET or request.GET['display'] == 'list':
-        table = PublisherIssueTable(issues,
-                                    template_name=TW_SORT_TABLE_TEMPLATE,
-                                    order_by=('issue'))
-    else:
-        # the active covers of the issue and of its base issue; the alt
-        # text of a cover names the publisher of the series
-        covers = Cover.objects.filter(deleted=False).order_by('position',
-                                                              'id')
-        issues = issues.prefetch_related(
-          'series__publisher', 'variant_of__series',
-          Prefetch('cover_set', queryset=covers,
-                   to_attr='active_covers_list'),
-          Prefetch('variant_of__cover_set', queryset=covers,
-                   to_attr='active_covers_list'))
-        table = PublisherIssueCoverTable(
-          issues,
-          template_name=TW_SORT_GRID_TEMPLATE,
-          order_by=('issue'))
-
-    return generic_sortable_list(request, issues, table,
+    return generic_sortable_list(request, rows, table,
                                  'gcd/search/tw_list_sortable.html', context)
 
 
@@ -2239,9 +2222,10 @@ def _brand_and_indicia_issue_table(request, issues, context, tables,
                                    relations, **kwargs):
     """
     Return the issues of an indicia publisher, a brand group, a brand
-    emblem or a brand use with what their rows show, and their table as
-    a list or, with display=grid in the address, as a grid of covers;
-    set list_grid in the context for the List and Grid buttons.
+    emblem, a brand use or a publisher (the issue list of the publisher)
+    with what their rows show, and their table as a list or, with
+    display=grid in the address, as a grid of covers; set list_grid in
+    the context for the List and Grid buttons.
 
     tables is the pair (list table, grid table) of the page; relations
     names what its columns read beyond _prefetch_issue_rows, as the
@@ -2249,8 +2233,8 @@ def _brand_and_indicia_issue_table(request, issues, context, tables,
     publisher; kwargs go to the table, as the brand group of
     BrandGroupIssueTable. The table sorts the ids of the issues and reads
     the rows of its page by these ids (read_page_rows). Used by
-    show_indicia_publisher, show_brand_group, show_brand and
-    show_brand_use.
+    show_indicia_publisher, show_brand_group, show_brand,
+    show_brand_use and show_publisher_issues.
     """
     context['list_grid'] = True
     covers = 'display' in request.GET and request.GET['display'] != 'list'
