@@ -395,6 +395,9 @@ def show_creator(request, creator, preview=False):
     # the page shows the type of each other name
     other_names = creator.active_names().filter(is_official_name=False)\
                          .select_related('type')
+    if not preview:
+        # the link to move each name asks whether it can move
+        other_names = CreatorNameDetail.with_move_ties(other_names)
     vars = {'creator': creator,
             'gcd_name': gcd_name,
             'other_names': other_names,

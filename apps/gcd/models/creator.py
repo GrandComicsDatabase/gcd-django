@@ -142,14 +142,43 @@ class CreatorNameDetail(GcdData):
         """
         relation_types = [NAME_TYPES[name] for name in ('house', 'studio',
                                                         'ghost', 'joint')]
-        return not (self.is_official_name or
-                    self.type_id in relation_types or
-                    self.creator_relation.filter(deleted=False).exists() or
-                    self.creator_relation_revisions.active_set().exists() or
-                    self.storycredit_set.filter(
-                      deleted=False, signature__isnull=False).exists() or
-                    self.storycreditrevision_set.active_set().exclude(
-                      signature__isnull=True, signed_as='').exists())
+        if self.is_official_name or self.type_id in relation_types:
+            return False
+        move_ties = getattr(self, 'move_ties', None)
+        if move_ties is None:
+            # a name read without with_move_ties: one query of its own
+            move_ties = CreatorNameDetail.with_move_ties(
+              CreatorNameDetail.objects.filter(id=self.id)).values_list(
+              'move_ties', flat=True).get()
+        return not move_ties
+
+    @staticmethod
+    def with_move_ties(names):
+        """
+        Add to each name of the queryset names the value move_ties: whether
+        a relation or a signed credit, approved or still in the queue, ties
+        the name to its creator. can_move_to_other_creator reads it; the
+        creator page asks it for all its other names in their one query, not
+        in queries for each name.
+        """
+        # imported here, as these modules import this one
+        from apps.oi.models import (CreatorRelationRevision,
+                                    StoryCreditRevision)
+        from .story import StoryCredit
+        name = models.OuterRef('pk')
+        ties = (
+          models.Q(models.Exists(CreatorRelation.objects.filter(
+            creator_name=name, deleted=False))) |
+          models.Q(models.Exists(
+            CreatorRelationRevision.objects.active_set().filter(
+              creator_name=name))) |
+          models.Q(models.Exists(StoryCredit.objects.filter(
+            creator=name, deleted=False, signature__isnull=False))) |
+          models.Q(models.Exists(
+            StoryCreditRevision.objects.active_set().filter(
+              creator=name).exclude(signature__isnull=True, signed_as=''))))
+        return names.annotate(move_ties=models.ExpressionWrapper(
+          ties, output_field=models.BooleanField()))
 
     def display_credit(self, credit, url=True, compare=False, search=False,
                        show_sources=False):
