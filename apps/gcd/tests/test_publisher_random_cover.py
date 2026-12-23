@@ -133,6 +133,31 @@ def test_the_random_cover_follows_the_issues_of_the_series(publisher):
     assert 150 <= sum(issue in large for issue in drawn) <= 199
 
 
+def test_the_random_cover_is_drawn_among_the_covers_of_one_series(
+        publisher):
+    """
+    The cover is drawn among the covers of the series drawn, not among
+    the covers of all the gallery series of the publisher, which a large
+    publisher cannot read in time: a series of 1 issue with 9 covers,
+    beside a series of 9 issues with one cover each, gives about 20 of
+    200 draws, its 1 issue of 10, not about 100, its 9 covers of 18. Out
+    of 200 draws it gives between 1 and 50 (a right draw falls outside,
+    and a draw among all the covers falls inside, with a chance under
+    one in a billion).
+    """
+    many_covers = add_series(publisher, 'Many Covers', [['active'] * 9])
+    add_series(publisher, 'Many Issues', [['active']] * 9)
+    request = RequestFactory().get('/publisher/%d/' % publisher.id)
+
+    drawn = [_get_random_cover_image(request, publisher,
+                                     'series__publisher', 'Publisher',
+                                     series=publisher.active_series())[1]
+             for _ in range(200)]
+
+    assert None not in drawn
+    assert 1 <= sum(issue in many_covers for issue in drawn) <= 50
+
+
 def test_a_gallery_series_counted_without_issues_shows_no_cover(
         publisher, client):
     """
