@@ -1,0 +1,21 @@
+{% extends "mycomics/tw_base_view.html" %}
+{% load i18n %}
+
+{% block title %}{{ site_name }}{% endblock %}
+
+{% block view_body %}
+<h1>{{ item.issue.full_name }}</h1>
+<p>
+  {% trans "Editing item in collection" %}
+  <a href="{% url 'view_item' item_id=item.id collection_id=collection.id %}">
+    {{ collection.name }}</a>
+</p>
+{% if messages %}
+<ul class="bg-red-100 rounded px-1 mt-1">
+  {% for message in messages %}
+  <li>{{ message }}</li>
+  {% endfor %}
+</ul>
+{% endif %}
+{% include "mycomics/bits/tw_collection_item_form.html" %}
+{% endblock %}

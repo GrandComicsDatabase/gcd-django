@@ -20,10 +20,12 @@ from apps.oi.models import CreatorRevision, CreatorNameDetailRevision, \
                            CreatorSignatureRevision, get_creator_field_list, \
                            _get_creator_sourced_fields, _check_year
 from apps.gcd.models import NameType, CreatorNameDetail, School
+from apps.stddata.forms import DateForm
 from apps.stddata.models import Country
 
 from .custom_layout_object import Formset, FormAsField, BaseField
-from .support import (GENERIC_ERROR_MESSAGE, CREATOR_MEMBERSHIP_HELP_TEXTS,
+from .support import (GENERIC_ERROR_MESSAGE, OFFICIAL_NAME_MESSAGE,
+                      OfficialNameFormSetMixin, CREATOR_MEMBERSHIP_HELP_TEXTS,
                       CREATOR_HELP_TEXTS, CREATOR_ARTINFLUENCE_HELP_TEXTS,
                       CREATOR_NONCOMICWORK_HELP_TEXTS,
                       CREATOR_RELATION_HELP_TEXTS, CREATOR_HELP_LINKS,
@@ -55,6 +57,31 @@ def _generic_data_source_clean(form, cd, field=''):
             form.add_error(
               '%s_source_description' % field,
               'Source description and source type must both be set.')
+
+
+def _check_death_not_before_birth(data):
+    """
+    Raise a ValidationError if the death date in the data of the creator
+    page is before the birth date. The parts that both dates have are
+    compared in turn, year, month and day; a part that is empty or
+    uncertain in either date ends the comparison.
+    """
+    birth = DateForm(data, prefix='birth_date')
+    death = DateForm(data, prefix='death_date')
+    if not birth.is_valid() or not death.is_valid():
+        return
+    for part in ('year', 'month', 'day'):
+        born = getattr(birth.instance, part)
+        died = getattr(death.instance, part)
+        if not born or not died or \
+           getattr(birth.instance, part + '_uncertain') or \
+           getattr(death.instance, part + '_uncertain'):
+            return
+        if int(died) != int(born):
+            if int(died) < int(born):
+                raise forms.ValidationError(
+                  'Death date cannot be before birth date.')
+            return
 
 
 class CreatorNameDetailRevisionForm(forms.ModelForm):
@@ -109,7 +136,7 @@ class CreatorNameDetailRevisionForm(forms.ModelForm):
               "'changed name', or 'common alternate name'.")
 
 
-class CustomInlineFormSet(forms.BaseInlineFormSet):
+class CustomInlineFormSet(OfficialNameFormSetMixin, forms.BaseInlineFormSet):
     def _should_delete_form(self, form):
         # TODO workaround, better to not allow the removal, see above
         if form.instance.creator_name_detail:
@@ -147,8 +174,7 @@ class CustomInlineFormSet(forms.BaseInlineFormSet):
             if 'name' in cd and 'DELETE' in cd and not cd['DELETE']:
                 names.append(remove_diacritics(cd['name']))
         if gcd_official_count != 1:
-            raise forms.ValidationError(
-              "Exactly one name needs to selected as the gcd_official_name.")
+            raise forms.ValidationError(OFFICIAL_NAME_MESSAGE)
 
 
 CreatorRevisionFormSet = inlineformset_factory(
@@ -270,6 +296,7 @@ class CreatorRevisionForm(BaseForm):
                     self.add_error(
                       '%s_source_description' % field,
                       'Source description and source type must both be set.')
+        _check_death_not_before_birth(self.data)
 
 
 def get_creator_school_revision_form(revision=None, user=None):
