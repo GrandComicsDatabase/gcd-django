@@ -1071,16 +1071,6 @@ class Story(GcdData):
                     creator_credits[credit.creator.id] = credit
         return creator_credits
 
-    @staticmethod
-    def shown_prefetches():
-        """
-        The prefetches of what the issue page shows of its sequences, their
-        feature names, feature logos and credits (Issue.shown_stories); the
-        preview of a copy of sequences adds to them.
-        """
-        return ('feature_name', 'feature_logo__feature',
-                'credits__creator__creator', 'credits__creator__type')
-
     @property
     def active_credits(self):
         if not hasattr(self, '_active_credits'):

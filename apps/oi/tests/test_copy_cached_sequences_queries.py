@@ -19,8 +19,8 @@ from django.utils import timezone
 
 from apps.gcd.models import (
     CREDIT_TYPES, STORY_TYPES, BiblioEntry, Creator, CreatorNameDetail,
-    CreditType, FeatureLogo, FeatureNameDetail, Issue, Series, Story,
-    StoryCharacter, StoryCredit, StoryGroup, StoryType)
+    CreditType, FeatureLogo, FeatureNameDetail, Issue, NameType, Series,
+    Story, StoryCharacter, StoryCredit, StoryGroup, StoryType)
 from apps.gcd.models.character import Universe
 from apps.oi import states
 from apps.oi.models import (
@@ -426,6 +426,45 @@ def test_preview_runs_the_same_statements_for_1_5_and_50_items(
 
         assert response.status_code == 200
         assert b'confirm-bulk-copy' in response.content
+        counts.append(count)
+
+    assert counts[1:] == [counts[1]] * len(SIZES)
+
+
+@pytest.mark.django_db
+def test_preview_reads_the_types_of_the_credited_names_once(
+      client, editor, parts, any_added_story):
+    """
+    The preview of the copy of a cached sequence whose 1, 5 or 50 credits
+    each name a creator under a name of its own with a type (every second
+    one a house name) runs the same number of statements and shows each
+    house name as such.
+    """
+    house = NameType.objects.get_or_create(
+      id=5, defaults={'type': 'house'})[0]
+    other = NameType.objects.get_or_create(
+      id=11, defaults={'type': 'other'})[0]
+    target = _target(any_added_story.issue, editor)
+    counts = []
+    for n in (WARM_UP,) + SIZES:
+        story, _ = _sequence(any_added_story, n, parts, ('credits',))
+        for index, credit in enumerate(story.credits.order_by('id')):
+            creator = Creator.objects.create(
+              gcd_official_name='Typed %d' % index,
+              birth_date=Date.objects.create(),
+              death_date=Date.objects.create())
+            credit.creator = CreatorNameDetail.objects.create(
+              name='Typed %d' % index, sort_name='Typed %d' % index,
+              creator=creator, is_official_name=True,
+              type=house if index % 2 else other)
+            credit.save()
+
+        url, data = _selection(client, target, [story])
+
+        response, count = _statements(lambda: client.post(url, data))
+
+        assert response.status_code == 200
+        assert response.content.count(b'house name') == n // 2
         counts.append(count)
 
     assert counts[1:] == [counts[1]] * len(SIZES)

@@ -5282,7 +5282,7 @@ def copy_cached_sequences(request, data, select_key):
         payload['main_cover_id'] = main_id
         # what the preview shows of the sequences, read for all of them
         prefetch_related_objects(
-          stories, 'type', *Story.shown_prefetches(), 'feature_name__feature',
+          stories, 'type', 'credits__creator__type', 'feature_name__feature',
           'story_arc', 'universe',
           FeatureLogo.logo_prefetch('feature_logo__'), 'credits__signature',
           CreatorSignature.image_prefetch('credits__signature__'),

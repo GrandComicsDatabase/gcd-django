@@ -72,8 +72,8 @@ def relate(source, target, type_id):
 @pytest.mark.django_db
 @pytest.mark.parametrize('is_source', [True, False])
 def test_other_relations_are_no_translations(
-      is_source, any_adding_changeset, story_add_values, any_language,
-      german, reprint):
+      is_source, client, any_indexer, any_adding_changeset, story_add_values,
+      any_language, german, reprint):
     """Another relation with a German object leaves the translation."""
     found = {}
     for model in MODELS:
@@ -91,7 +91,7 @@ def test_other_relations_are_no_translations(
       character=found[Character].official_name())
     appearance.group_name.add(found[Group].official_name())
 
-    copied = StoryCharacterRevision.copied_translation(appearance, reprint)
+    copied = compare_copy(client, any_indexer, source, reprint).first()
 
     assert copied is not None
     assert copied.character.name == 'Spinne'
@@ -210,6 +210,24 @@ def fill_story(story, numbers, language, german, universe, role):
         relate_arcs(arc, new_arc('Bogen %d' % number, german),
                     ARC_TRANSLATION)
         story.story_arc.add(arc)
+
+
+def compare_copy(client, indexer, source, target):
+    """
+    Copy the characters of the source revision into the target revision on
+    the Compare & Copy page (compare_stories_copy), as the holder of the
+    reservation, and return the appearances of the target.
+    """
+    indexer.user_permissions.add(
+      Permission.objects.get(codename='can_reserve'))
+    client.force_login(indexer)
+    response = client.post(
+      reverse('compare_revisions_copy',
+              kwargs={'story_revision_id': target.id,
+                      'other_revision_id': source.id}),
+      {'field_to_copy': ['characters'], 'copy_select': 'Copy'})
+    assert response.status_code == 302
+    return target.story_character_revisions.all()
 
 
 def copied_characters(revision):
@@ -367,13 +385,14 @@ def test_copy_statements_do_not_grow_with_the_translated_items(
                          ids=['all groups translated', 'one group not'])
 @pytest.mark.parametrize('route', ['copy', 'compare'])
 def test_a_group_without_translation_clears_the_group_universe(
-      route, all_translated, any_adding_changeset, story_add_values,
-      any_added_story, any_added_variant_rev, any_language, german):
+      route, all_translated, client, any_indexer, any_adding_changeset,
+      story_add_values, any_added_story, any_added_variant_rev, any_language,
+      german):
     """
     A character copied to German keeps only the German names of its
     groups; when one of its groups has no German name, its group universe
     is cleared, else it is kept. The same on the Copy Sequence route
-    (copied_revision) and on the compare page (copied_translation).
+    (copied_revision) and on the compare page (compare_stories_copy).
     """
     series = Series.objects.get(id=any_added_variant_rev.series_id)
     series.pk = None
@@ -408,10 +427,10 @@ def test_a_group_without_translation_clears_the_group_universe(
           changeset=any_adding_changeset, story_revision=source,
           character=spider, group_universe=universe, notes='')
         appearance.group_name.add(*names)
-        copied = StoryCharacterRevision.copied_translation(
-          appearance, german_revision(any_added_variant_rev.changeset,
-                                      story_add_values,
-                                      any_added_variant_rev.issue))
+        copied = compare_copy(
+          client, any_indexer, source,
+          german_revision(any_added_variant_rev.changeset, story_add_values,
+                          any_added_variant_rev.issue)).get()
     copied = StoryCharacterRevision.objects.get(id=copied.id)
 
     assert copied.character.name == 'Spinne 0'
@@ -592,8 +611,8 @@ def test_copy_leaves_out_an_object_with_two_sources(
     (False, [], False),
 ], ids=['translated group', 'group without translation'])
 def test_copy_drops_the_group_universe_without_the_group(
-      translated, group_names, keeps_universe, any_adding_changeset,
-      story_add_values, any_language, german, reprint):
+      translated, group_names, keeps_universe, client, any_indexer,
+      any_adding_changeset, story_add_values, any_language, german, reprint):
     """
     A character copied to German keeps the universe of its group only when
     its group has a German translation; without the group, the universe of
@@ -614,7 +633,7 @@ def test_copy_drops_the_group_universe_without_the_group(
       character=spider.official_name(), group_universe=universe, notes='')
     appearance.group_name.add(team.official_name())
 
-    copied = StoryCharacterRevision.copied_translation(appearance, reprint)
+    copied = compare_copy(client, any_indexer, source, reprint).get()
 
     assert copied.character.name == 'Spinne'
     assert [name.name for name in copied.group_name.all()] == group_names
@@ -622,8 +641,9 @@ def test_copy_drops_the_group_universe_without_the_group(
 
 
 @pytest.mark.django_db
-def test_copy_takes_the_official_name(any_adding_changeset, story_add_values,
-                                      any_language, german, reprint):
+def test_copy_takes_the_official_name(
+      client, any_indexer, any_adding_changeset, story_add_values,
+      any_language, german, reprint):
     """
     A character copied to German gets the official name of the German
     character and of its group, not another name of them.
@@ -646,7 +666,7 @@ def test_copy_takes_the_official_name(any_adding_changeset, story_add_values,
       character=spider.official_name(), notes='')
     appearance.group_name.add(team.official_name())
 
-    copied = StoryCharacterRevision.copied_translation(appearance, reprint)
+    copied = compare_copy(client, any_indexer, source, reprint).get()
 
     assert copied.character.name == 'Spinne'
     assert [name.name for name in copied.group_name.all()] == ['Mannschaft']

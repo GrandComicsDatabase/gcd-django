@@ -1933,16 +1933,37 @@ class Revision(models.Model):
         Copy the sources into the existing revisions of a Compare & Copy
         (compare_stories_copy) with a constant number of statements: match
         them with copied_matches, create the revisions of the sources that
-        match no existing revision with clone_forks, and when remove is
-        True, remove the existing revisions that match no source with
-        remove_uncopied. Returns the new revisions.
+        match no existing revision with clone_forks, give the matched
+        revisions the links of their sources with copy_matched_links, and
+        when remove is True, remove the existing revisions that match no
+        source with remove_uncopied. Returns the new revisions.
         """
         rows, kept, new = cls.copied_matches(sources, existing, exclude)
         revisions = cls.clone_forks([first for first, last in new],
-                                    changeset, exclude=exclude, **kwargs)
+                                    changeset, exclude=exclude,
+                                    **cls.copied_link_values(new), **kwargs)
+        cls.copy_matched_links(kept)
         if remove:
             cls.remove_uncopied(rows, kept)
         return revisions
+
+    @classmethod
+    def copied_link_values(cls, new):
+        """
+        Return the extra arguments of clone_forks for the new revisions of
+        copy_into, from new, the pairs of the first and the last source of
+        each new revision. A revision with links that the copy takes from
+        the last source overrides it; here there are none.
+        """
+        return {}
+
+    @classmethod
+    def copy_matched_links(cls, kept):
+        """
+        Give the matched revisions of copy_into the links of their sources;
+        kept is a dict from the revision id to its last matching source. A
+        revision with such links overrides it; here there are none.
+        """
 
     @classmethod
     def remove_uncopied(cls, rows, kept=frozenset()):
@@ -6016,24 +6037,14 @@ class StoryCharacterRevision(Revision):
         return revisions
 
     @classmethod
-    def copy_into(cls, sources, existing, changeset, exclude=frozenset(),
-                  remove=True, **kwargs):
+    def copied_link_values(cls, new):
         """
-        Copy the appearances as Revision.copy_into does. The sources come
-        with group and group_name prefetched. A new revision gets the group
-        names of the last source with its values, and a matched revision
-        gets the group names of the last source that matches it; its groups
-        stay as they are.
+        For Revision.copy_into of the appearances, whose sources come with
+        group and group_name prefetched: a new revision gets the group names
+        of the last source with its values.
         """
-        rows, kept, new = cls.copied_matches(sources, existing, exclude)
-        revisions = cls.clone_forks(
-          [first for first, last in new], changeset, exclude=exclude,
-          group_names=[list(last.group_name.all()) for first, last in new],
-          **kwargs)
-        cls._copy_group_names(kept)
-        if remove:
-            cls.remove_uncopied(rows, kept)
-        return revisions
+        return {'group_names': [list(last.group_name.all())
+                                for first, last in new]}
 
     @classmethod
     def _delete_added(cls, ids):
@@ -6048,11 +6059,13 @@ class StoryCharacterRevision(Revision):
         super()._delete_added(ids)
 
     @classmethod
-    def _copy_group_names(cls, kept):
+    def copy_matched_links(cls, kept):
         """
-        Give each revision in kept, a dict from the revision id to a source
-        with group_name prefetched, the group names of its source, with one
-        read of the links and at most one DELETE and one INSERT.
+        For Revision.copy_into of the appearances: give each revision in
+        kept, a dict from the revision id to a source with group_name
+        prefetched, the group names of its source, with one read of the
+        links and at most one DELETE and one INSERT; its groups stay as they
+        are.
         """
         if not kept:
             return
@@ -6081,7 +6094,7 @@ class StoryCharacterRevision(Revision):
         """
         Return the official names in the language of the translations of
         the characters of the appearances and of their groups, read for all
-        appearances at once; copied_translation takes them as found. The
+        appearances at once; translated_appearance takes them as found. The
         appearances come with their character names and their group names
         prefetched.
         """
@@ -6106,8 +6119,8 @@ class StoryCharacterRevision(Revision):
         as it was then. A group name without a translation is left out and
         clears the group universe. Two names of one group give its
         translated name once, as clone_forks writes each name with one
-        INSERT for all appearances. Used by copied_translation for one
-        appearance and by StoryRevision.copied_revision for all of a copy.
+        INSERT for all appearances. Used by StoryRevision.copied_revision
+        and by Compare & Copy (compare_stories_copy) for all of a copy.
         """
         characters, groups = found
         translation = characters.get(character.character.character_id)
@@ -6121,31 +6134,6 @@ class StoryCharacterRevision(Revision):
             character.group_universe = None
         return list({name.id: name for name in group_names
                      if name is not None}.values())
-
-    @classmethod
-    def copied_translation(cls, character, story_revision, kept=frozenset(),
-                           found=None):
-        """
-        Given an existing character appearance, create a new revision based
-        on it for a new character appearance with the copied character and data
-        but a different translation. A translation in kept, a set of pairs
-        of character id and universe id, gets no revision. found holds the
-        translated names that translated_names read for all appearances of
-        a copy; without it they are read for this appearance.
-        """
-        if found is None:
-            found = cls.translated_names([character], story_revision.language)
-        group_names = cls.translated_appearance(character, found, kept)
-        if group_names is None:
-            return None
-        new_character = StoryCharacterRevision.clone(
-          character,
-          story_revision.changeset,
-          fork=True,
-          exclude={'group', 'group_name'},
-          story_revision=story_revision)
-        new_character.group_name.add(*group_names)
-        return new_character
 
     def show_character_notes(self):
         from apps.gcd.models.story import character_notes

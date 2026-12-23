@@ -23,7 +23,7 @@ from taggit.managers import TaggableManager
 from .gcddata import GcdData
 from .publisher import IndiciaPublisher, Brand, IndiciaPrinter
 from .image import Image
-from .story import Story, StoryType, STORY_TYPES, AD_TYPES, CreditType
+from .story import StoryType, STORY_TYPES, AD_TYPES, CreditType
 from .creator import CreatorNameDetail
 from .award import ReceivedAward
 from .datasource import ExternalLink
@@ -317,7 +317,10 @@ class Issue(GcdData):
                                    .order_by('sequence_number')
                                    .select_related('type', 'migration_status')
                                    .prefetch_related(
-                                     *Story.shown_prefetches()))
+                                     'feature_name',
+                                     'feature_logo__feature',
+                                     'credits__creator__creator',
+                                     'credits__creator__type'))
         cover_story = None
         if self.series.is_comics_publication or (
           self.series.has_about_comics is True and

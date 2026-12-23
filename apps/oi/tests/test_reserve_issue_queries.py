@@ -287,12 +287,18 @@ def _objects(issue, written):
 
 
 def _reserve(client, issue):
-    """Reserve the issue as the Edit button does; return the changeset."""
+    """
+    Reserve the issue as the Edit button does; return the changeset, which
+    holds one revision of the issue and is the page the button opens.
+    """
     response = client.post(reverse(
       'reserve_revision', kwargs={'model_name': 'issue', 'id': issue.id}))
     assert response.status_code == 302
-    return Changeset.objects.get(state=states.OPEN,
-                                 change_type=CTYPES['issue'])
+    changeset = Changeset.objects.get(state=states.OPEN,
+                                      change_type=CTYPES['issue'])
+    assert changeset.issuerevisions.get().issue_id == issue.id
+    assert response.url == reverse('edit', kwargs={'id': changeset.id})
+    return changeset
 
 
 @pytest.fixture
