@@ -3,6 +3,8 @@
 """View methods for pages displaying entity details."""
 
 import re
+from collections import defaultdict
+from functools import partial
 from math import ceil
 from urllib.parse import urlencode, quote
 from datetime import date, datetime, time, timedelta
@@ -11,9 +13,9 @@ from random import randint, choice
 
 from django.db.models import F, Q, Min, Count, Sum, Case, When, Value, \
                              Exists, OuterRef, Subquery, Prefetch, \
-                             ExpressionWrapper, BooleanField, \
+                             ExpressionWrapper, BooleanField, FloatField, \
                              prefetch_related_objects
-from django.db.models.functions import Coalesce
+from django.db.models.functions import Cast, Coalesce
 from django.conf import settings
 import django.urls as urlresolvers
 from django.shortcuts import get_object_or_404, \
@@ -74,6 +76,7 @@ from apps.gcd.models.character import CharacterTable, CreatorCharacterTable, \
                                       UniverseGroupTable, \
                                       SeriesCharacterTable, \
                                       FeatureCharacterTable, \
+                                      StoryArcCharacterTable, \
                                       CharacterCharacterTable, \
                                       CharacterGroupTable, \
                                       GroupCharacterTable, \
@@ -140,6 +143,11 @@ KEY_DATE_REGEXP = \
 MIN_GCD_YEAR = 1800
 
 COVERS_PER_GALLERY_PAGE = 50
+
+# the most sequences a publisher can have for the lists of a creator to
+# ask the publisher in their query of the sequences; used by
+# _stories_for_publisher, which says why
+PUBLISHER_SEQUENCES_LIMIT = 10000
 
 IS_EMPTY = '[IS_EMPTY]'
 IS_NONE = '[IS_NONE]'
@@ -462,13 +470,25 @@ def creator_sequences(request, creator_id, series_id=None,
 
 
 def creator_characters(request, creator_id, country=None):
+    """
+    The Character List of a creator: the characters in sequences with a
+    credit of the creator, with the number of their issues.
+
+    Used by the Character List button of the creator page. Each number
+    opens the list of the creator with the character (checklist_by_id),
+    so both ask an active credit of a type under 6, not an editing
+    credit, and an active appearance, in the same sequence.
+    """
     creator = get_gcd_object(Creator, creator_id)
     names = _get_creator_names_for_checklist(creator)
 
-    characters = Character.objects.filter(
-      character_names__storycharacter__story__credits__creator__in=names,
-      character_names__storycharacter__story__type__id__in=CORE_TYPES,
-      character_names__storycharacter__story__credits__deleted=False)\
+    credit = 'character_names__storycharacter__story__credits__'
+    characters = Character.objects.filter(**{
+      credit + 'creator__in': names,
+      credit + 'deleted': False,
+      credit + 'credit_type__id__lt': 6,
+      'character_names__storycharacter__deleted': False,
+      'character_names__storycharacter__story__type__id__in': CORE_TYPES})\
         .distinct()
 
     characters = characters.annotate(issue_count=Count(
@@ -684,11 +704,21 @@ def creator_issues(request, creator_id, series_id=None, feature_id=None,
                    character_id=None, group_id=None, publisher_id=None,
                    country=None, language=None, universe_id=None,
                    story_arc_id=None):
+    """
+    The issue list that a publisher, a series, a story arc, a feature, a
+    character or a group opens for one of its creators.
+
+    The Creator List of these pages counts the issues under the names of
+    the creator itself, so the list keeps to these names too; the lists
+    the page of the creator opens use checklist_by_id, with the names of
+    the members of a house name, a joint name or a studio.
+    """
     return checklist_by_id(request, creator_id, series_id=series_id,
                            feature_id=feature_id, character_id=character_id,
                            group_id=group_id, publisher_id=publisher_id,
                            country=country, language=language,
-                           universe_id=universe_id, story_arc_id=story_arc_id)
+                           universe_id=universe_id, story_arc_id=story_arc_id,
+                           own_names=True)
 
 
 def creator_edited_issues(request, creator_id, series_id=None,
@@ -698,14 +728,23 @@ def creator_edited_issues(request, creator_id, series_id=None,
 
 
 def _get_creator_names_for_checklist(creator):
-    creator_names = creator.creator_names.filter(deleted=False)
+    """
+    Return the ids of the names whose credits the pages of a creator
+    count: its own names; for a house or a joint name also the names that
+    used it; for a studio also those of its employees.
+
+    Used by the character, creator, feature and series lists of a creator
+    and by checklist_by_id. The names that used the name are read in a
+    query of their own: joined to the names of the creator by an OR,
+    MySQL reads all the names of the database.
+    """
+    creator_names = list(creator.creator_names.filter(deleted=False)
+                                .values_list('id', flat=True))
     if creator.official_creator_detail.type_id in [NAME_TYPES['house'],
                                                    NAME_TYPES['joint']]:
-        house_names = creator.from_related_creator.filter(
-          relation_type_id=4, creator_name__isnull=False)\
-          .values_list('creator_name', flat=True)
-        creator_names |= CreatorNameDetail.objects.filter(id__in=house_names)
-    creator_names = list(creator_names.values_list('id', flat=True))
+        creator_names.extend(creator.from_related_creator.filter(
+          relation_type_id=4, creator_name__isnull=False)
+          .values_list('creator_name', flat=True))
     if creator.official_creator_detail.type_id == NAME_TYPES['studio']:
         employees = []
         for rel in creator.active_relations()\
@@ -782,13 +821,38 @@ def creator_series(request, creator_id, country=None, language=None):
 def checklist_by_id(request, creator_id, series_id=None, character_id=None,
                     feature_id=None, co_creator_id=None, group_id=None,
                     publisher_id=None, edits=False, country=None,
-                    language=None, universe_id=None, story_arc_id=None):
+                    language=None, universe_id=None, story_arc_id=None,
+                    own_names=False):
     """
     Provides checklists for a Creator. These include results for all
     CreatorNames and for the overall House Name all uses of that House Name.
+
+    Each number of issues opens a list with this number of issues, so
+    the list uses the names its number counts: those of
+    _get_creator_names_for_checklist for the lists the page of the
+    creator opens and, with own_names, only the names of the creator
+    itself for those another page opens (creator_issues). With a
+    co-creator, whose page has the number, the co-creator has the names
+    of its page and the creator only its own.
+
+    With a character, a group, a feature or a story arc, the list holds
+    the issues where a sequence of it has an active credit of the creator
+    of a type under 6. With a character, a group, a story arc or a
+    feature of type 1 (a story) that sequence is of the chosen story
+    types, by default the core types. The other types of a feature
+    (letter column, ad, in-house column) are only on letters pages, ads
+    and in-house columns, never of a core type: so by default no story
+    type is asked, and the list holds the issues that the Creator List of
+    the feature counts. Chosen story types are asked of any sequence of
+    the issue, as in feature_issues.
     """
     creator = get_gcd_object(Creator, creator_id)
-    creator_names = _get_creator_names_for_checklist(creator)
+    if own_names or co_creator_id:
+        creator_names = list(creator.creator_names.filter(deleted=False)
+                                    .values_list('id', flat=True))
+    else:
+        creator_names = _get_creator_names_for_checklist(creator)
+    feature = get_gcd_object(Feature, feature_id) if feature_id else None
     filter = None
 
     if edits:
@@ -796,109 +860,79 @@ def checklist_by_id(request, creator_id, series_id=None, character_id=None,
                                       credits__deleted=False)\
                               .distinct().select_related('series__publisher')
     else:
-        story_types = process_story_type_filter_from_request(request)
-
-        issues = Issue.objects.filter(
-          story__credits__creator__in=creator_names,
-          story__type__id__in=story_types,
-          story__credits__deleted=False,
-          story__credits__credit_type__id__lt=6)\
-            .distinct().select_related('series__publisher')
+        story_types = process_story_type_filter_from_request(
+          request, [] if feature and feature.feature_type_id != 1
+          else CORE_TYPES)
+        stories = _stories_credited_to(creator_names)
+        if not feature or feature.feature_type_id == 1:
+            stories = stories.filter(type__id__in=story_types)
+    if series_id:
+        series = get_gcd_object(Series, series_id)
+        if edits:
+            issues = issues.filter(series__id=series_id)
+        else:
+            stories = stories.filter(issue__series=series)
+        heading = 'for creator %s in series %s' % (creator,
+                                                   series)
+    elif publisher_id:
+        publisher = get_gcd_object(Publisher, publisher_id)
+        if not edits:
+            stories = _stories_for_publisher(stories, publisher)
+        heading = 'for creator %s for publisher %s' % (creator,
+                                                       publisher)
+    elif character_id or group_id or feature_id or story_arc_id:
+        # the credit is of the same sequence as the character, the
+        # group, the feature or the story arc
+        if character_id:
+            character = get_gcd_object(Character, character_id)
+            stories, heading = _stories_with_appearing(
+              stories, universe_id,
+              ('for creator %s for character %s with origin %s',
+               'for creator %s for character %s'),
+              (creator, character), character=character)
+        elif group_id:
+            group = get_gcd_object(Group, group_id)
+            stories, heading = _stories_with_appearing(
+              stories, universe_id,
+              ('for creator %s for group %s with origin %s',
+               'for creator %s for group %s'),
+              (creator, group), group=group)
+        elif feature_id:
+            stories = stories.filter(
+              feature_name__in=_name_ids(feature.feature_names))
+            if feature.feature_type_id != 1 and story_types:
+                # as feature_issues: the story types on any sequence of
+                # the issue, which needs no credit of the creator
+                stories = stories.filter(
+                  issue__story__type__id__in=story_types)
+            heading = 'for creator %s on feature %s' % (creator, feature)
+        else:
+            story_arc = get_gcd_object(StoryArc, story_arc_id)
+            stories = stories.filter(story_arc=story_arc)
+            heading = 'for creator %s on story arc %s' % (creator,
+                                                          story_arc)
+    elif edits:
+        heading = 'edited by creator %s' % (creator)
+    elif co_creator_id:
+        co_creator = get_gcd_object(Creator, co_creator_id)
+        # the page of the co-creator (creator_creators) has the number:
+        # it counts with the names of _get_creator_names_for_checklist
+        co_names = _get_creator_names_for_checklist(co_creator)
+        stories = _stories_credited_to(co_names, stories)
+        heading = 'for creator %s with creator %s' % (creator,
+                                                      co_creator)
+    else:
+        heading = 'for creator %s' % (creator)
+    if not edits:
+        issues = _issues_of_stories(stories)
+    if publisher_id:
+        issues = issues.filter(series__publisher__id=publisher_id)
     if country:
         country = get_object_or_404(Country, code=country)
         issues = issues.filter(series__country=country)
     if language:
         language = get_object_or_404(Language, code=language)
         issues = issues.filter(series__language=language)
-    if series_id:
-        series = get_gcd_object(Series, series_id)
-        issues = issues.filter(series__id=series_id)
-        heading = 'for creator %s in series %s' % (creator,
-                                                   series)
-    elif publisher_id:
-        publisher = get_gcd_object(Publisher, publisher_id)
-        issues = issues.filter(series__publisher__id=publisher_id)
-        heading = 'for creator %s for publisher %s' % (creator,
-                                                       publisher)
-    elif character_id:
-        character = get_gcd_object(Character, character_id)
-        filter_character, universe_id, link_universe_id = \
-            _resolve_character_universe(character, universe_id)
-
-        query = {
-            'story__credits__creator__creator': creator,
-            'story__appearing_characters__character__character':
-                filter_character,
-            'story__appearing_characters__deleted': False,
-            'story__type__id__in': story_types
-        }
-
-        heading = _build_universe_filter_and_heading(
-          universe_id, link_universe_id, query,
-          'story__appearing_characters__',
-          'for creator %s for character %s with origin %s',
-          'for creator %s for character %s',
-          (creator, character))
-
-        issues = issues.filter(**query).distinct()
-    elif group_id:
-        group = get_gcd_object(Group, group_id)
-        filter_group, universe_id, link_universe_id = \
-            _resolve_group_universe(group, universe_id)
-
-        query = {
-            'story__credits__creator__creator': creator,
-            'story__appearing_groups__group_name__group': filter_group,
-            'story__appearing_groups__deleted': False,
-            'story__type__id__in': story_types
-        }
-
-        heading = _build_universe_filter_and_heading(
-          universe_id, link_universe_id, query,
-          'story__appearing_groups__',
-          'for creator %s for group %s with origin %s',
-          'for creator %s for group %s',
-          (creator, group))
-
-        issues = issues.filter(**query).distinct()
-    elif feature_id:
-        feature = get_gcd_object(Feature, feature_id)
-        issues = issues.filter(story__credits__creator__creator=creator,
-                               story__type__id__in=story_types,
-                               story__credits__credit_type__id__lt=6,
-                               story__feature_name__feature=feature,
-                               story__credits__deleted=False,
-                               story__deleted=False).distinct()
-        heading = 'for creator %s on feature %s' % (creator,
-                                                    feature)
-    elif story_arc_id:
-        story_arc = get_gcd_object(StoryArc, story_arc_id)
-        issues = issues.filter(story__credits__creator__creator=creator,
-                               story__type__id__in=story_types,
-                               story__credits__credit_type__id__lt=6,
-                               story__story_arc=story_arc,
-                               story__credits__deleted=False,
-                               story__deleted=False).distinct()
-        heading = 'for creator %s on story arc %s' % (creator, story_arc)
-    elif edits:
-        heading = 'edited by creator %s' % (creator)
-    elif co_creator_id:
-        co_creator = get_gcd_object(Creator, co_creator_id)
-        stories = Story.objects.filter(credits__creator__creator=creator,
-                                       credits__deleted=False,
-                                       credits__credit_type__id__lt=6)\
-                               .filter(credits__creator__creator=co_creator,
-                                       credits__credit_type__id__lt=6,
-                                       credits__deleted=False)\
-                               .filter(type__id__in=story_types,
-                                       deleted=False)
-        issue_list = stories.values_list('issue', flat=True)
-        issues = Issue.objects.filter(id__in=issue_list,
-                                      deleted=False).distinct()
-        heading = 'for creator %s with creator %s' % (creator,
-                                                      co_creator)
-    else:
-        heading = 'for creator %s' % (creator)
     if edits:
         filter, issues = filter_issues(request, issues)
     else:
@@ -914,30 +948,197 @@ def checklist_by_id(request, creator_id, series_id=None, character_id=None,
         context['result_disclaimer'] = MIGRATE_DISCLAIMER
     template = 'gcd/search/tw_list_sortable.html'
     table = _table_issues_list_or_grid(request, issues, context)
-    return generic_sortable_list(request, issues, table, template, context)
+    return generic_sortable_list(request, issues, table, template, context,
+                                 known_count=filter.issue_count)
+
+
+def _prefetch_issue_rows(issues, covers=False, relations=()):
+    """
+    Return the issues with what the rows of an issue list show, read
+    after the page in a few queries for all its rows, not per row;
+    relations names what the columns of a table read beyond these, as
+    the emblems of the Publisher's Brand Emblem column.
+
+    The Publisher column shows the country of the publisher; the issue
+    name shows the base issue of an unnamed variant and the publisher
+    code number when exactly one active type-1 code number exists; with
+    covers, the cover column of the grid shows the active covers of the
+    issue, or of its base issue for a variant without an image of its
+    own, and the series of the base issue says if it can have a cover.
+    Used by _table_issues_list_or_grid for the issue lists of creators,
+    characters, groups, features and series, by the issue page of a
+    keyword, by the issue list of a feature name (feature_name_issues),
+    and by the issue lists of the pages of an indicia
+    publisher, a brand group, a brand emblem and a brand use. Read after
+    the page, not joined to its query: joined, the columns make its
+    sorting of all the rows slower.
+    """
+    publisher_codes = PublisherCodeNumber.objects.filter(
+      number_type_id=1, deleted=False).only('issue_id', 'number')
+    lookups = ['series__publisher__country', 'variant_of',
+               Prefetch('code_number', queryset=publisher_codes,
+                        to_attr='_story_search_publisher_codes')]
+    lookups += relations
+    if covers:
+        active_covers = Cover.objects.filter(deleted=False)\
+                                     .order_by('position', 'id')
+        lookups += ['variant_of__series',
+                    Prefetch('cover_set', queryset=active_covers,
+                             to_attr='active_covers_list'),
+                    Prefetch('variant_of__cover_set',
+                             queryset=active_covers,
+                             to_attr='active_covers_list')]
+    return issues.prefetch_related(*lookups)
+
+
+def _read_issue_rows(ids, covers=False, relations=()):
+    """
+    Return the issues with these ids and what their rows show, with the
+    covers for the grid and the relations that the columns of the table
+    read (_prefetch_issue_rows).
+
+    Used by the tables of _table_issues_list_or_grid, of the issue list
+    of a feature name (feature_name_issues) and of the pages of
+    an indicia publisher, a brand group, a brand emblem and a brand use
+    as read_page_rows, for the issues of one page only. A plain query by
+    primary key and without a sort: the query of the list, with its
+    joins, already chose and sorted these ids, and the table puts the
+    rows in their order.
+    """
+    return _prefetch_issue_rows(
+      Issue.objects.filter(pk__in=ids).select_related('series__publisher')
+                   .order_by(),
+      covers=covers, relations=relations)
+
+
+def _stories_credited_to(creator_names, stories=None):
+    """
+    Return the sequences with an active credit of one of these names of a
+    type under 6 (not editing), of all the sequences or of these stories.
+
+    Used by checklist_by_id and creator_name_checklist for the sequences
+    they give to _issues_of_stories.
+    The deleted credits are excluded rather than asked as deleted=False:
+    for one name MySQL would else read its index of all the credits that
+    are not deleted, nearly the whole table.
+    """
+    credits = StoryCredit.objects.filter(creator__in=creator_names,
+                                         credit_type__id__lt=6)\
+                                 .exclude(deleted=True)
+    if stories is None:
+        stories = Story.objects.filter(deleted=False)
+    return stories.filter(id__in=credits.values('story_id'))
+
+
+def _stories_for_publisher(stories, publisher):
+    """
+    Return these sequences of a creator or of a creator name, narrowed to
+    the series of the publisher when the publisher has at most
+    PUBLISHER_SEQUENCES_LIMIT sequences, else as they are.
+
+    Used by checklist_by_id and creator_name_checklist before
+    _issues_of_stories for the lists for a publisher. Both views then
+    ask the publisher of the issues, so the choice changes the time of
+    the list and never its rows.
+    With few sequences of the publisher MySQL starts the query from the
+    series of the publisher, which is fast also for a creator with many
+    credits (creator 12304: 46048 credits). With many sequences that way
+    reads every sequence of the publisher (publisher 71: 199989
+    sequences), so the query of the creator alone is used. The catalog
+    stores no number of sequences of a publisher, and its issue_count
+    does not give it, so one query counts them and stops after the
+    limit. The count has no order: with the default order of Story it
+    sorts all the sequences of the publisher before it stops.
+    """
+    of_publisher = Story.objects.filter(issue__series__publisher=publisher)
+    counted = of_publisher.order_by()[:PUBLISHER_SEQUENCES_LIMIT + 1].count()
+    if counted <= PUBLISHER_SEQUENCES_LIMIT:
+        return stories.filter(issue__series__publisher=publisher)
+    return stories
+
+
+def _name_ids(names):
+    """
+    Return the ids of the names of a character, a group or a feature.
+
+    Used by checklist_by_id, creator_name_checklist and
+    _stories_with_appearing: with the ids in the query MySQL knows how
+    many sequences the names have, and starts from the names of the
+    creator when these have fewer.
+    """
+    return list(names.values_list('id', flat=True))
+
+
+def _issues_of_stories(stories):
+    """
+    Return the issues of these sequences, each once, with their series
+    and publishers.
+
+    Used by character_issues, character_issues_story_arc,
+    feature_issues, feature_name_issues, checklist_by_id (the list of
+    a creator, also in a country, a language or a series, for a
+    publisher, with another creator, a character, a group, a feature or
+    a story arc) and
+    creator_name_checklist (the list of a name of a creator) for the
+    issues they give to filter_issues and _table_issues_list_or_grid
+    (feature_name_issues to its own table, creator_name_checklist without
+    filter_issues).
+    The ids of the issues are read once, in one query of the sequences
+    and their appearances, feature names or credits; the issues are then
+    read by these ids. So no
+    query of the list joins the sequences or de-duplicates all the
+    columns of the issues: the filter, the count and the sort of the list
+    read the issues by their primary key.
+    For a publisher, the list of a creator or of one of its names
+    narrows the sequences with _stories_for_publisher and then asks the
+    publisher of the issues.
+    """
+    issue_ids = list(stories.order_by()
+                            .values_list('issue_id', flat=True)
+                            .distinct())
+    return Issue.objects.filter(id__in=issue_ids)\
+                        .select_related('series__publisher')
 
 
 def _table_issues_list_or_grid(request, issues, context, publisher=True):
+    """
+    Return the table of an issue list, as a list or, with display=grid
+    in the address, as a grid of covers; with publisher, the table has
+    the Publisher column. The table sorts the ids of the issues and
+    reads the rows of its page by these ids (read_page_rows), with what
+    the rows show (_prefetch_issue_rows), so a page runs the same
+    queries for any number of rows; the callers keep the plain issues
+    for the downloads of generic_sortable_list, and for its count when
+    they do not pass the issue_count of filter_issues as known_count.
+    """
     context['list_grid'] = True
 
     if 'display' not in request.GET or request.GET['display'] == 'list':
+        issues = _prefetch_issue_rows(issues)
+        read_page_rows = partial(_read_issue_rows, covers=False)
         if publisher:
             table = IssuePublisherTable(issues,
+                                        read_page_rows=read_page_rows,
                                         template_name=TW_SORT_TABLE_TEMPLATE,
                                         order_by=('publication_date'))
         else:
             table = IssueTable(issues,
+                               read_page_rows=read_page_rows,
                                template_name=TW_SORT_TABLE_TEMPLATE,
                                order_by=('publication_date'))
     else:
+        issues = _prefetch_issue_rows(issues, covers=True)
+        read_page_rows = partial(_read_issue_rows, covers=True)
         if publisher:
             table = IssueCoverPublisherTable(
               issues,
+              read_page_rows=read_page_rows,
               template_name=TW_SORT_GRID_TEMPLATE,
               order_by=('publication_date'))
         else:
             table = IssueCoverTable(
               issues,
+              read_page_rows=read_page_rows,
               template_name=TW_SORT_GRID_TEMPLATE,
               order_by=('publication_date'))
 
@@ -1045,6 +1246,42 @@ def _build_universe_filter_and_heading(universe_id, link_universe_id, query,
     return heading
 
 
+def _stories_with_appearing(stories, universe_id, heading_fmts, fmt_args,
+                            character=None, group=None):
+    """
+    Keep the sequences where the character or the group appears, and
+    build the heading of the list.
+
+    Used by checklist_by_id and creator_name_checklist. The character
+    or the group goes through its generalisation as in
+    _resolve_character_universe and _resolve_group_universe, its names
+    are given by id (_name_ids), and the universe of its origin filters
+    the appearance and fills the heading
+    (_build_universe_filter_and_heading). heading_fmts holds the format
+    with the origin and the one without it; fmt_args are their
+    arguments before the universe name.
+
+    Returns the filtered sequences and the heading.
+    """
+    if character is not None:
+        filter_character, universe_id, link_universe_id = \
+            _resolve_character_universe(character, universe_id)
+        prefix = 'appearing_characters__'
+        query = {prefix + 'character__in':
+                 _name_ids(filter_character.character_names)}
+    else:
+        filter_group, universe_id, link_universe_id = \
+            _resolve_group_universe(group, universe_id)
+        prefix = 'appearing_groups__'
+        query = {prefix + 'group_name__in':
+                 _name_ids(filter_group.group_names)}
+    query[prefix + 'deleted'] = False
+    heading = _build_universe_filter_and_heading(
+      universe_id, link_universe_id, query, prefix,
+      heading_fmts[0], heading_fmts[1], fmt_args)
+    return stories.filter(**query), heading
+
+
 def cover_checklist_by_id(request, creator_id, series_id=None,
                           country=None, language=None):
     creator = get_gcd_object(Creator, creator_id)
@@ -1093,6 +1330,14 @@ def checklist_by_name(request, creator, country=None, language=None,
     The checklist also adds the linked credits of a creator of that name.
     The text search runs over the credits of all sequences, so only
     signed-in users get it.
+
+    The text credits are read in one query of the sequences whose
+    condition holds only the text of the six credits. A condition on the
+    deleted flag or on the type lets MySQL read the sequences one by one
+    through the index of that column, millions of rows on the catalog;
+    without it the table is read in sequence. So the deleted flag and,
+    except on the route of the sequences to be migrated, the core type
+    are checked here on the few sequences found.
     """
     creator = creator.replace('+', ' ').title()
     context = {
@@ -1101,18 +1346,17 @@ def checklist_by_name(request, creator, country=None, language=None,
         'heading': 'for creator ' + creator,
     }
     prefix = 'story__'
-    op = 'icontains'
 
     q_objs_text = Q()
     for field in ('script', 'pencils', 'inks', 'colors', 'letters', 'editing'):
-        if to_be_migrated:
-            q_objs_text |= Q(**{'%s%s__%s' % (prefix, field, op): creator,
-                                '%sdeleted' % (prefix): False})
-        else:
-            q_objs_text |= Q(**{'%s%s__%s' % (prefix, field, op): creator,
-                                '%stype__id__in' % (prefix): CORE_TYPES,
-                                '%sdeleted' % (prefix): False})
-    issues = Issue.objects.filter(q_objs_text).distinct()
+        q_objs_text |= Q(**{'%s__icontains' % field: creator})
+    text_stories = Story.objects.filter(q_objs_text).order_by() \
+                                .values_list('issue_id', 'type_id', 'deleted')
+    text_issue_ids = set()
+    for issue_id, type_id, deleted in text_stories:
+        if not deleted and (to_be_migrated or type_id in CORE_TYPES):
+            text_issue_ids.add(issue_id)
+    issues = Issue.objects.filter(id__in=text_issue_ids)
     creator = Creator.objects.filter(gcd_official_name__iexact=creator)
     if creator and not to_be_migrated:
         q_objs_credits = Q(**{
@@ -1133,13 +1377,17 @@ def checklist_by_name(request, creator, country=None, language=None,
             items2 = items2.filter(series__language=language)
     if creator and not to_be_migrated:
         # an OR query is very expensive, so use IDs and make
-        # a separate query after merging both ID-lists
-        id1 = list(issues.values_list('id', flat=True))
-        id1.extend(items2.values_list('id', flat=True))
+        # a separate query after merging both ID-lists; the ids go into a
+        # set and an IN filter, so they are read without the default
+        # order of Issue, which joins the series and sorts every issue
+        id1 = list(issues.order_by().values_list('id', flat=True))
+        id1.extend(items2.order_by().values_list('id', flat=True))
         issues = Issue.objects.filter(id__in=id1)
         filter = None
+        known_count = len(set(id1))
     else:
         filter, issues = filter_issues(request, issues)
+        known_count = filter.issue_count
         context['heading'] = 'to be migrated ' + context['heading']
 
     template = 'gcd/search/tw_list_sortable.html'
@@ -1150,7 +1398,8 @@ def checklist_by_name(request, creator, country=None, language=None,
     else:
         context['filter_form'] = filter.form
 
-    return generic_sortable_list(request, issues, table, template, context)
+    return generic_sortable_list(request, issues, table, template, context,
+                                 known_count=known_count)
 
 
 def creator_name_issues(request, creator_name_id, character_id=None,
@@ -1176,71 +1425,47 @@ def creator_name_checklist(request, creator_name_id, character_id=None,
                            publisher_id=None):
     """
     Provides checklists for a CreatorNameDetail.
+
+    The list holds the issues where a sequence of a core type has an
+    active credit of the name of a type under 6; the character, the group
+    or the feature is in the same sequence, as in the Creator Name List
+    whose number opens the list. A feature that is not of type 1 (a story)
+    is a letter column, an ad or an in-house column, only on letters
+    pages, ads and in-house columns, never of a core type: so with such a
+    feature no story type is asked, as in checklist_by_id.
     """
     creator = get_gcd_object(CreatorNameDetail, creator_name_id)
-    issues = Issue.objects.filter(story__credits__creator=creator,
-                                  story__type__id__in=CORE_TYPES,
-                                  story__credits__credit_type__id__lt=6,
-                                  story__credits__deleted=False,
-                                  story__deleted=False).distinct()\
-                          .select_related('series__publisher')
+    stories = _stories_credited_to([creator.id])
+    feature = get_gcd_object(Feature, feature_id) if feature_id else None
+    if feature is None or feature.feature_type_id == 1:
+        stories = stories.filter(type__id__in=CORE_TYPES)
     if character_id:
         character = get_gcd_object(Character, character_id)
-        filter_character, universe_id, link_universe_id = \
-            _resolve_character_universe(character, universe_id)
-
-        query = {
-            'story__credits__creator': creator,
-            'story__appearing_characters__character__character':
-                filter_character,
-            'story__appearing_characters__deleted': False,
-            'story__type__id__in': CORE_TYPES
-        }
-
-        heading_addon = _build_universe_filter_and_heading(
-          universe_id, link_universe_id, query,
-          'story__appearing_characters__',
-          'with character %s with origin %s',
-          'with character %s',
-          (character,))
-
-        issues = issues.filter(**query).distinct()
+        stories, heading_addon = _stories_with_appearing(
+          stories, universe_id,
+          ('with character %s with origin %s', 'with character %s'),
+          (character,), character=character)
     if group_id:
         group = get_gcd_object(Group, group_id)
-        filter_group, universe_id, link_universe_id = \
-            _resolve_group_universe(group, universe_id)
-
-        query = {
-            'story__credits__creator': creator,
-            'story__appearing_groups__group_name__group': filter_group,
-            'story__appearing_groups__deleted': False,
-            'story__type__id__in': CORE_TYPES
-        }
-
-        heading_addon = _build_universe_filter_and_heading(
-          universe_id, link_universe_id, query,
-          'story__appearing_groups__',
-          'with group %s with origin %s',
-          'with group %s',
-          (group,))
-
-        issues = issues.filter(**query).distinct()
-    if feature_id:
-        feature = get_gcd_object(Feature, feature_id)
-        issues = issues.filter(story__credits__creator=creator,
-                               story__credits__credit_type__id__lt=6,
-                               story__credits__deleted=False,
-                               story__feature_name__feature=feature)
+        stories, heading_addon = _stories_with_appearing(
+          stories, universe_id,
+          ('with group %s with origin %s', 'with group %s'),
+          (group,), group=group)
+    if feature:
+        stories = stories.filter(
+          feature_name__in=_name_ids(feature.feature_names))
         heading_addon = 'on feature %s' % (feature)
     if series_id:
         series = get_gcd_object(Series, series_id)
-        issues = issues.filter(story__credits__creator=creator,
-                               story__issue__series=series)
+        stories = stories.filter(issue__series=series)
         heading_addon = 'on series %s' % (series)
     if publisher_id:
         publisher = get_gcd_object(Publisher, publisher_id)
-        issues = issues.filter(series__publisher=publisher)
+        stories = _stories_for_publisher(stories, publisher)
         heading_addon = 'for publisher %s' % (publisher)
+    issues = _issues_of_stories(stories)
+    if publisher_id:
+        issues = issues.filter(series__publisher__id=publisher_id)
     if country:
         country = get_object_or_404(Country, code=country)
         issues = issues.filter(series__country=country)
@@ -1468,30 +1693,34 @@ def show_publisher(request, publisher, preview=False):
 
 
 def show_publisher_issues(request, publisher_id):
+    """
+    Show the issues of a publisher as a list or as a grid of covers. As
+    on the pages of the brands and indicia publishers
+    (_brand_and_indicia_issue_table), the table sorts the ids of the
+    issues and reads the rows of its page by these ids (read_page_rows):
+    sorted with all their columns, the issues of a large publisher went
+    through a temporary table. What the rows show is read for all the
+    rows of the page at once, not per row (_prefetch_issue_rows): the
+    name of an issue reads its publisher code number and, for an unnamed
+    variant, its base issue; the columns read the emblems and the indicia
+    publisher; a grid cell reads the covers of the issue or, for a
+    variant without its own cover, of its base issue.
+    """
     publisher = get_gcd_object(Publisher, publisher_id)
     issues = Issue.objects.filter(series__publisher=publisher,
                                   deleted=False).order_by(
-      'series__sort_name', 'sort_code').prefetch_related('series',
-                                                         'brand_emblem',
-                                                         'indicia_publisher')
+      'series__sort_name', 'sort_code')
     context = {'heading': 'of publisher %s' % publisher,
                'item_name': 'issue',
                'plural_suffix': 's',
                'description': 'showing all issues'
                }
-    context['list_grid'] = True
+    rows, table = _brand_and_indicia_issue_table(
+      request, issues, context,
+      (PublisherIssueTable, PublisherIssueCoverTable),
+      ('brand_emblem', 'indicia_publisher'))
 
-    if 'display' not in request.GET or request.GET['display'] == 'list':
-        table = PublisherIssueTable(issues,
-                                    template_name=TW_SORT_TABLE_TEMPLATE,
-                                    order_by=('issue'))
-    else:
-        table = PublisherIssueCoverTable(
-          issues,
-          template_name=TW_SORT_GRID_TEMPLATE,
-          order_by=('issue'))
-
-    return generic_sortable_list(request, issues, table,
+    return generic_sortable_list(request, rows, table,
                                  'gcd/search/tw_list_sortable.html', context)
 
 
@@ -1851,9 +2080,17 @@ def indicia_publisher(request, indicia_publisher_id):
 
 
 def show_indicia_publisher(request, indicia_publisher, preview=False):
-    indicia_publisher_issues = indicia_publisher.active_issues()\
-                                                .prefetch_related(
-                                                  'series', 'brand_emblem',)
+    """
+    Show an indicia publisher with its issues as a list or as a grid of
+    covers. The table sorts the ids of the issues and reads the rows of
+    its page by these ids (read_page_rows), with what the rows show read
+    for all the rows of the page at once, not per row
+    (_prefetch_issue_rows): the name of an issue reads its publisher code
+    number and, for an unnamed variant, its base issue; a grid cell reads
+    the covers of the issue or, for a variant without its own cover, of
+    its base issue.
+    """
+    issues = indicia_publisher.active_issues()
     image_tag, selected_issue = _get_random_cover_image(request,
                                                         indicia_publisher,
                                                         'indicia_publisher',
@@ -1864,18 +2101,11 @@ def show_indicia_publisher(request, indicia_publisher, preview=False):
                'image_tag': image_tag,
                'image_issue': selected_issue,
                'preview': preview}
-    context['list_grid'] = True
-
-    if 'display' not in request.GET or request.GET['display'] == 'list':
-        table = IndiciaPublisherIssueTable(
-          indicia_publisher_issues,
-          template_name=TW_SORT_TABLE_TEMPLATE,
-          order_by=('issue'))
-    else:
-        table = IndiciaPublisherIssueCoverTable(
-          indicia_publisher_issues,
-          template_name=TW_SORT_GRID_TEMPLATE,
-          order_by=('issue'))
+    # the Publisher's Brand Emblem column reads the emblems of the issue
+    indicia_publisher_issues, table = _brand_and_indicia_issue_table(
+      request, issues, context,
+      (IndiciaPublisherIssueTable, IndiciaPublisherIssueCoverTable),
+      ('brand_emblem',))
 
     return generic_sortable_list(request, indicia_publisher_issues, table,
                                  'gcd/details/tw_indicia_publisher.html',
@@ -1891,16 +2121,26 @@ def brand_group(request, brand_group_id):
 
 
 def show_brand_group(request, brand_group, preview=False):
-    brand_issues = brand_group.active_issues().order_by(
-      'series__sort_name', 'sort_code').prefetch_related('series',
-                                                         'brand_emblem',
-                                                         'indicia_publisher')
+    """
+    Show a brand group with its issues as a list or as a grid of covers.
+    The table sorts the ids of the issues and reads the rows of its page
+    by these ids (read_page_rows), with what the rows show read for all
+    the rows of the page at once, not per row (_prefetch_issue_rows): the
+    name of an issue reads its publisher code number and, for an unnamed
+    variant, its base issue; the Indicia Publisher column reads the
+    publisher of the series and its country; a grid cell reads the covers
+    of the issue or, for a variant without its own cover, of its base
+    issue. The table of the emblems reads their images in one query.
+    """
+    issues = brand_group.active_issues().order_by('series__sort_name',
+                                                  'sort_code')
     image_tag, selected_issue = _get_random_cover_image(request,
                                                         brand_group,
                                                         'brand_emblem__group',
                                                         'Brand')
 
-    brand_emblems = brand_group.active_emblems()
+    brand_emblems = brand_group.active_emblems().prefetch_related(
+      Brand.emblem_prefetch())
     brand_emblems_table = BrandEmblemGroupTable(
       brand_emblems,
       template_name=TW_SORT_TABLE_TEMPLATE,
@@ -1915,19 +2155,11 @@ def show_brand_group(request, brand_group, preview=False):
                'image_issue': selected_issue,
                'preview': preview
                }
-    context['list_grid'] = True
-
-    if 'display' not in request.GET or request.GET['display'] == 'list':
-        table = BrandGroupIssueTable(brand_issues,
-                                     brand=brand_group,
-                                     template_name=TW_SORT_TABLE_TEMPLATE,
-                                     order_by=('issue'))
-    else:
-        table = BrandGroupIssueCoverTable(
-          brand_issues,
-          brand=brand_group,
-          template_name=TW_SORT_GRID_TEMPLATE,
-          order_by=('issue'))
+    # the columns of the emblems and of the indicia publisher
+    brand_issues, table = _brand_and_indicia_issue_table(
+      request, issues, context,
+      (BrandGroupIssueTable, BrandGroupIssueCoverTable),
+      ('brand_emblem', 'indicia_publisher'), brand=brand_group)
 
     return generic_sortable_list(request, brand_issues, table,
                                  'gcd/details/tw_brand_group.html', context)
@@ -1941,30 +2173,110 @@ def brand(request, brand_id):
     return show_brand(request, brand)
 
 
+def _count_issues_of_uses(brand, uses):
+    """
+    Set on each use of the brand emblem the number of its active issues,
+    as issue_count, and return the number of all the active issues of
+    the emblem.
+
+    An issue counts for a use when the publisher of its series is the
+    publisher of the use and its key date falls in the years of the use;
+    a use without a first year starts at 0 and one without a last year
+    ends at 9999, so a year 0 stays 0. One grouped query for all the
+    uses, not one count per use: the key dates are compared as numbers,
+    as MySQL compares the varchar key date with the year in a filter, so
+    '1982-03-08' counts as 1982 and an empty key date as 0. The sum over
+    all the groups is the count of the issue list of the page.
+    """
+    groups = (brand.active_issues()
+              .annotate(key_year=Cast('key_date', FloatField()))
+              .values('series__publisher_id', 'key_year')
+              .annotate(issues=Count('id')).order_by())
+    totals = defaultdict(list)
+    issues_count = 0
+    for group in groups:
+        totals[group['series__publisher_id']].append((group['key_year'],
+                                                      group['issues']))
+        issues_count += group['issues']
+    for use in uses:
+        first = 0 if use.year_began is None else use.year_began
+        last = 9999 if use.year_ended is None else use.year_ended
+        use.issue_count = sum(issues for key_year, issues
+                              in totals[use.publisher_id]
+                              if first <= key_year <= last)
+    return issues_count
+
+
+def _brand_and_indicia_issue_table(request, issues, context, tables,
+                                   relations, **kwargs):
+    """
+    Return the issues of an indicia publisher, a brand group, a brand
+    emblem, a brand use or a publisher (the issue list of the publisher)
+    with what their rows show, and their table as a list or, with
+    display=grid in the address, as a grid of covers; set list_grid in
+    the context for the List and Grid buttons.
+
+    tables is the pair (list table, grid table) of the page; relations
+    names what its columns read beyond _prefetch_issue_rows, as the
+    emblems of the Publisher's Brand Emblem column or the indicia
+    publisher; kwargs go to the table, as the brand group of
+    BrandGroupIssueTable. The table sorts the ids of the issues and reads
+    the rows of its page by these ids (read_page_rows). Used by
+    show_indicia_publisher, show_brand_group, show_brand,
+    show_brand_use and show_publisher_issues.
+    """
+    context['list_grid'] = True
+    covers = 'display' in request.GET and request.GET['display'] != 'list'
+    rows = _prefetch_issue_rows(issues, covers=covers, relations=relations)
+    read_page_rows = partial(_read_issue_rows, covers=covers,
+                             relations=relations)
+    table_class = tables[1] if covers else tables[0]
+    template = TW_SORT_GRID_TEMPLATE if covers else TW_SORT_TABLE_TEMPLATE
+    table = table_class(rows, read_page_rows=read_page_rows,
+                        template_name=template, order_by=('issue'),
+                        **kwargs)
+    return rows, table
+
+
 def show_brand(request, brand, preview=False):
-    brand_issues = brand.active_issues().order_by(
-      'series__sort_name', 'sort_code').prefetch_related('series',
-                                                         'indicia_publisher')
+    """
+    Show a brand emblem with its issues as a list or as a grid of covers.
+    The table sorts the ids of the issues and reads the rows of its page
+    by these ids (read_page_rows), with what the rows show read for all
+    the rows of the page at once, not per row (_prefetch_issue_rows): the
+    name of an issue reads its publisher code number and, for an unnamed
+    variant, its base issue; the Indicia Publisher column reads the brand
+    groups of the emblems of the issue and the publisher of the series
+    with its country; a grid cell reads the covers of the issue or, for a
+    variant without its own cover, of its base issue. The tables of the
+    groups and of the uses read their publishers, their issue counts and,
+    for a user who is signed in, their reservations in a few queries for
+    all their rows (_count_issues_of_uses).
+    """
+    issues = brand.active_issues().order_by('series__sort_name',
+                                            'sort_code')
     image_tag, selected_issue = _get_random_cover_image(request,
                                                         brand,
                                                         'brand_emblem',
                                                         'Brand Emblem')
 
-    groups_table = BrandGroupEmblemTable(brand.group.all(),
-                                         template_name=TW_SORT_TABLE_TEMPLATE,
-                                         order_by=('name'))
+    groups_table = BrandGroupEmblemTable(
+      brand.group.select_related('parent__country'),
+      template_name=TW_SORT_TABLE_TEMPLATE,
+      order_by=('name'))
     groups_table.no_export = True
 
-    uses = brand.in_use.all()
-    uses = brand.in_use.all().annotate(issue_count=Count(
-      'emblem__issue',
-      filter=Q(emblem__issue__deleted=False,
-               emblem__issue__series__publisher=F('publisher'),
-               emblem__issue__key_date__gte=Coalesce(
-                 F('year_began'), 0),
-               emblem__issue__key_date__lte=Coalesce(
-                 F('year_ended'), 9999)))).order_by('publisher__name',
-                                                    'year_began')
+    uses = list(brand.in_use.select_related('publisher')
+                .order_by('publisher__name', 'year_began', 'id'))
+    issues_count = _count_issues_of_uses(brand, uses)
+    if request.user.is_authenticated:
+        # the condition of the is_locked filter, for all the uses at once
+        locked = set(RevisionLock.objects.filter(
+          object_id__in=[use.id for use in uses],
+          content_type=ContentType.objects.get_for_model(BrandUse))
+          .values_list('object_id', flat=True))
+        for use in uses:
+            use.locked = use.id in locked
 
     context = {'brand': brand,
                'groups_table': groups_table,
@@ -1974,64 +2286,61 @@ def show_brand(request, brand, preview=False):
                'image_issue': selected_issue,
                'preview': preview
                }
-    context['list_grid'] = True
-    if 'display' not in request.GET or request.GET['display'] == 'list':
-        table = BrandEmblemIssueTable(brand_issues,
-                                      template_name=TW_SORT_TABLE_TEMPLATE,
-                                      order_by=('issue'))
-    else:
-        table = BrandEmblemIssueCoverTable(
-          brand_issues,
-          template_name=TW_SORT_GRID_TEMPLATE,
-          order_by=('issue'))
+    brand_issues, table = _brand_and_indicia_issue_table(
+      request, issues, context,
+      (BrandEmblemIssueTable, BrandEmblemIssueCoverTable),
+      ('indicia_publisher', 'brand_emblem__group'))
     return generic_sortable_list(request, brand_issues, table,
-                                 'gcd/details/tw_brand_emblem.html', context)
+                                 'gcd/details/tw_brand_emblem.html', context,
+                                 known_count=issues_count)
 
 
 def show_brand_use(request, brand_use_id):
     """
-    Display the details page for a Brand Usage.
+    Display the details page for a Brand Usage. Its issues show as for a
+    brand emblem (show_brand), in the same table
+    (_brand_and_indicia_issue_table). The issues are counted once, for the
+    page and for its pages, and the random cover is picked among the ids
+    of the issues with a cover, not among their full rows.
     """
     brand_use = get_gcd_object(BrandUse, brand_use_id)
 
-    brand_issues = brand_use.emblem.active_issues().filter(Q(
+    issues = brand_use.emblem.active_issues().filter(Q(
                                 series__publisher=brand_use.publisher,
                                 key_date__gte=Coalesce(
                                   brand_use.year_began, 0),
                                 key_date__lte=Coalesce(
                                   brand_use.year_ended, 9999))).order_by(
-      'series__sort_name', 'sort_code').prefetch_related('series',
-                                                         'indicia_publisher')
-    issues_with_cover = brand_issues.filter(cover__isnull=False)
+      'series__sort_name', 'sort_code')
+    issues_with_cover = issues.filter(cover__isnull=False)
 
     image_tag = ''
     selected_issue = None
-    if issues_with_cover.count() > 0:
-        issue_count = issues_with_cover.count()
-        selected_issue = issues_with_cover[randint(0, issue_count-1)]
+    covered_count = issues_with_cover.count()
+    if covered_count > 0:
+        selected_pk = issues_with_cover.values_list('pk', flat=True)[
+          randint(0, covered_count-1)]
+        # with what its name reads, as a row of the list
+        selected_issue = _read_issue_rows([selected_pk]).get()
         selected_cover = selected_issue.cover_set.first()
         image_tag = get_image_tag(cover=selected_cover,
                                   zoom_level=ZOOM_MEDIUM,
                                   alt_text='Random Cover from %s' % brand_use)
 
+    issues_count = issues.count()
     context = {'brand_use': brand_use,
                'error_subject': '%s' % brand_use,
                'image_tag': image_tag,
                'image_issue': selected_issue,
-               'issues_count': brand_issues.count()
+               'issues_count': issues_count
                }
-    context['list_grid'] = True
-    if 'display' not in request.GET or request.GET['display'] == 'list':
-        table = BrandEmblemIssueTable(brand_issues,
-                                      template_name=TW_SORT_TABLE_TEMPLATE,
-                                      order_by=('issue'))
-    else:
-        table = BrandEmblemIssueCoverTable(
-          brand_issues,
-          template_name=TW_SORT_GRID_TEMPLATE,
-          order_by=('issue'))
+    brand_issues, table = _brand_and_indicia_issue_table(
+      request, issues, context,
+      (BrandEmblemIssueTable, BrandEmblemIssueCoverTable),
+      ('indicia_publisher', 'brand_emblem__group'))
     return generic_sortable_list(request, brand_issues, table,
-                                 'gcd/details/tw_brand_use.html', context)
+                                 'gcd/details/tw_brand_use.html', context,
+                                 known_count=issues_count)
 
 
 def imprint(request, imprint_id):
@@ -2861,11 +3170,7 @@ def keyword(request, keyword, model_name=''):
                            order_by=('issue'))
         object_type = 'sequence'
     elif model_name == 'issue':
-        # read after the page, as for the sequences
-        objs = objs.prefetch_related(
-          'series__publisher__country', 'variant_of', Prefetch(
-            'code_number', queryset=publisher_codes,
-            to_attr='_story_search_publisher_codes'))
+        objs = _prefetch_issue_rows(objs)
         table = IssuePublisherTable(objs,
                                     template_name=TW_SORT_TABLE_TEMPLATE,
                                     order_by=('issue'))
@@ -4194,6 +4499,45 @@ def story_arc_creators(request, story_arc_id):
     return generic_sortable_list(request, creators, table, template, context)
 
 
+def story_arc_characters(request, story_arc_id):
+    """
+    List the characters appearing in the stories of a story arc, for its
+    Character List page, as feature_characters does for a feature.
+    """
+    story_arc = get_gcd_object(StoryArc, story_arc_id)
+    characters = Character.objects.filter(
+      character_names__storycharacter__story__story_arc=story_arc,
+      character_names__storycharacter__story__type__id__in=CORE_TYPES,
+      character_names__storycharacter__story__deleted=False,
+      character_names__storycharacter__deleted=False,
+      deleted=False).distinct().select_related('language')
+    # an order only for the paginator of the view, which warns on an
+    # unordered list; the rows shown follow the sort columns of the table
+    characters = characters.order_by('sort_name', 'id')
+
+    characters = characters.annotate(issue_count=Count(
+      'character_names__storycharacter__story__issue', distinct=True))
+    characters = characters.annotate(first_appearance=Min(
+      Case(When(character_names__storycharacter__story__issue__key_date='',
+                then=Value('9999-99-99'),
+                ),
+           default=F('character_names__storycharacter__story__issue__key_date')
+           )))
+    context = {
+        'result_disclaimer': CHAR_MIGRATE_DISCLAIMER,
+        'item_name': 'character',
+        'plural_suffix': 's',
+        'heading': 'in story arc %s' % (story_arc)
+    }
+    template = 'gcd/search/tw_list_sortable.html'
+    table = StoryArcCharacterTable(characters,
+                                   attrs={'class': 'sortable_listing'},
+                                   story_arc=story_arc,
+                                   template_name=TW_SORT_TABLE_TEMPLATE,
+                                   order_by=('name'))
+    return generic_sortable_list(request, characters, table, template, context)
+
+
 def story_arc_relation(request, story_arc_relation_id):
     story_arc_relation = get_object_or_404(StoryArcRelation,
                                            id=story_arc_relation_id)
@@ -4289,6 +4633,23 @@ def feature_sequences(request, feature_id, country=None):
     return generic_sortable_list(request, stories, table, template, context)
 
 
+def _feature_story_types(feature, story_types):
+    """
+    Return the filter of the chosen story types for the sequences of a
+    feature, used by feature_issues and feature_name_issues.
+
+    For a feature of type 1 (a story) the types are asked of the
+    sequence itself. The other types (letter column, ad, in-house
+    column) are only on letters pages, ads and in-house columns, never
+    of a core type: so the types are asked of any sequence of the
+    issue, as the Story Type filter of IssueFilter gave these lists
+    before.
+    """
+    if feature.feature_type_id == 1:
+        return {'type__id__in': story_types}
+    return {'issue__story__type__id__in': story_types}
+
+
 def feature_issues(request, feature_id, to_be_migrated=False):
     feature = get_gcd_object(Feature, feature_id)
     heading = 'for feature %s' % (feature)
@@ -4297,21 +4658,18 @@ def feature_issues(request, feature_id, to_be_migrated=False):
 
     if to_be_migrated:
         name = feature.name
-        issues = Issue.objects.filter(story__feature__icontains=name,
-                                      deleted=False).distinct()\
-                              .select_related('series__publisher')
+        # the story types on any sequence of the issue: an issue with
+        # any sequence of these types, as the Story Type filter of
+        # IssueFilter gave these two lists before
+        issues = _issues_of_stories(Story.objects.filter(
+          feature__icontains=name, issue__deleted=False,
+          issue__story__type__id__in=story_types))
         result_disclaimer = ''
         heading = 'to be migrated for feature %s' % (feature)
-    elif feature.feature_type.id == 1:
-        issues = Issue.objects.filter(story__feature_name__feature=feature,
-                                      story__type__id__in=story_types,
-                                      story__deleted=False).distinct()\
-                              .select_related('series__publisher')
-        result_disclaimer = FEATURE_MIGRATE_DISCLAIMER
     else:
-        issues = Issue.objects.filter(story__feature_name__feature=feature,
-                                      story__deleted=False).distinct()\
-                              .select_related('series__publisher')
+        issues = _issues_of_stories(Story.objects.filter(
+          feature_name__feature=feature, deleted=False,
+          **_feature_story_types(feature, story_types)))
         result_disclaimer = FEATURE_MIGRATE_DISCLAIMER
 
     filter, issues = filter_issues(request, issues, story_type_filter=True,
@@ -4326,26 +4684,45 @@ def feature_issues(request, feature_id, to_be_migrated=False):
     }
     template = 'gcd/search/tw_list_sortable.html'
     table = _table_issues_list_or_grid(request, issues, context)
-    return generic_sortable_list(request, issues, table, template, context)
+    return generic_sortable_list(request, issues, table, template, context,
+                                 known_count=filter.issue_count)
 
 
 def feature_name_issues(request, feature_name_id, universe_id=None):
+    """
+    Show the issues with a sequence that has this name of a feature;
+    the page of /feature_name/<id>/issues/, linked from the names on
+    the page of the feature.
+
+    As in feature_issues, the chosen story types, by default the core
+    types, depend on the type of the feature. For a feature of type 1
+    (a story) they are asked of the sequence of the name. The other
+    types (letter column, ad, in-house column) are only on letters
+    pages, ads and in-house columns, never of a core type: so the story
+    types are asked of any sequence of the issue, and the list of each
+    name holds the issues that the list of the feature shows for it.
+
+    The ids of the issues are read once from the sequences
+    (_issues_of_stories), with the name, the type and deleted in one
+    filter() call; the table sorts these ids and
+    reads the rows of its page by them (read_page_rows), and the count
+    is the one of the filter (known_count). The table stays a plain
+    list without the Publisher column or the grid.
+    """
     feature_name = get_gcd_object(FeatureNameDetail, feature_name_id)
     feature = feature_name.feature
     heading = 'for name %s of feature %s' % (feature_name.name, feature)
 
     story_types = process_story_type_filter_from_request(request)
 
-    query = {
-        'story__feature_name': feature_name,
-        'story__type__id__in': story_types,
-        'story__deleted': False
-    }
+    issues = _issues_of_stories(Story.objects.filter(
+      feature_name=feature_name, deleted=False,
+      **_feature_story_types(feature, story_types)))
+    if feature.feature_type_id == 1:
+        result_disclaimer = ISSUE_CHECKLIST_DISCLAIMER + MIGRATE_DISCLAIMER
+    else:
+        result_disclaimer = FEATURE_MIGRATE_DISCLAIMER
 
-    issues = Issue.objects.filter(**query).distinct()\
-                          .select_related('series__publisher')
-
-    result_disclaimer = ISSUE_CHECKLIST_DISCLAIMER + MIGRATE_DISCLAIMER
     filter, issues = filter_issues(request, issues, story_type_filter=True,
                                    language_filter=False)
 
@@ -4357,11 +4734,14 @@ def feature_name_issues(request, feature_name_id, universe_id=None):
         'filter_form': filter.form
     }
     template = 'gcd/search/tw_list_sortable.html'
-    table = IssueTable(issues,
+    table = IssueTable(_prefetch_issue_rows(issues),
+                       read_page_rows=partial(_read_issue_rows,
+                                              covers=False),
                        attrs={'class': 'sortable_listing'},
                        template_name=TW_SORT_TABLE_TEMPLATE,
                        order_by=('publication_date'))
-    return generic_sortable_list(request, issues, table, template, context)
+    return generic_sortable_list(request, issues, table, template, context,
+                                 known_count=filter.issue_count)
 
 
 def feature_overview(request, feature_id):
@@ -4587,7 +4967,8 @@ def feature_logo_issues(request, feature_logo_id):
     }
     template = 'gcd/search/tw_list_sortable.html'
     table = _table_issues_list_or_grid(request, issues, context)
-    return generic_sortable_list(request, issues, table, template, context)
+    return generic_sortable_list(request, issues, table, template, context,
+                                 known_count=filter.issue_count)
 
 
 def feature_logo_feature_issues(request, feature_logo_id, feature_id):
@@ -4620,7 +5001,8 @@ def feature_logo_feature_issues(request, feature_logo_id, feature_id):
     }
     template = 'gcd/search/tw_list_sortable.html'
     table = _table_issues_list_or_grid(request, issues, context)
-    return generic_sortable_list(request, issues, table, template, context)
+    return generic_sortable_list(request, issues, table, template, context,
+                                 known_count=filter.issue_count)
 
 
 def feature_relation(request, feature_relation_id):
@@ -4969,60 +5351,49 @@ def character_issues(request, character_id, layer=None, universe_id=None,
 
     story_types = process_story_type_filter_from_request(request)
 
-    query = {'story__appearing_characters__character__character':
+    query = {'appearing_characters__character__character':
              filter_character,
-             'story__appearing_characters__deleted': False,
-             'story__type__id__in': story_types,
-             'story__deleted': False}
+             'appearing_characters__deleted': False,
+             'type__id__in': story_types,
+             'deleted': False}
 
-    issues = Issue.objects.filter(Q(**query)).distinct()\
-                          .select_related('series__publisher')
     story_universe_heading = ''
     universe_name = None
+    characters = []
     if layer == -1 and character.active_specifications().exists():
-        characters = character.active_specifications()\
-                              .values_list('to_character_id', flat=True)
-        issues |= Issue.objects.filter(
-          story__appearing_characters__character__character_id__in=list(
-            characters),
-          story__appearing_characters__deleted=False,
-          story__type__id__in=story_types,
-          story__deleted=False).distinct()\
-                               .select_related('series__publisher')
+        characters = list(character.active_specifications()
+                          .values_list('to_character_id', flat=True))
     elif layer == 1 and character.active_generalisations().exists():
-        characters = character.active_generalisations()\
-                              .values_list('from_character_id', flat=True)
-        issues |= Issue.objects.filter(
-          story__appearing_characters__character__character_id__in=list(
-            characters),
-          story__appearing_characters__deleted=False,
-          story__type__id__in=story_types,
-          story__deleted=False).distinct()\
-                               .select_related('series__publisher')
+        characters = list(character.active_generalisations()
+                          .values_list('from_character_id', flat=True))
     else:
         if universe_id:
             if universe_id == '-1':
                 universe_name = WITHOUT_UNIVERSE_NAME
-                query['story__appearing_characters__universe_id__isnull'] = \
-                    True
+                query['appearing_characters__universe_id__isnull'] = True
             else:
                 universe_obj = get_gcd_object(Universe, universe_id)
                 universe_name = universe_obj.universe_name()
-                query['story__appearing_characters__universe_id'] = universe_id
+                query['appearing_characters__universe_id'] = universe_id
         if story_universe_id:
             if story_universe_id == '-1':
-                query['story__universe__isnull'] = True
+                query['universe__isnull'] = True
                 story_universe_heading = (
                   ' appearing %s' % WITHOUT_UNIVERSE_NAME)
             else:
                 story_universe_obj = get_gcd_object(Universe,
                                                     story_universe_id)
                 story_universe_name = story_universe_obj.universe_name()
-                query['story__universe__in'] = [story_universe_id,]
+                query['universe__in'] = [story_universe_id,]
                 story_universe_heading = (
                   ' appearing in %s' % story_universe_name)
-        issues = Issue.objects.filter(Q(**query)).distinct()\
-                              .select_related('series__publisher')
+    if characters:
+        # the layers down and up: the issues of the character and of its
+        # specifications or generalisations
+        del query['appearing_characters__character__character']
+        query['appearing_characters__character__character_id__in'] = [
+          filter_character.id, *characters]
+    issues = _issues_of_stories(Story.objects.filter(Q(**query)))
 
     result_disclaimer = ISSUE_CHECKLIST_DISCLAIMER + CHAR_MIGRATE_DISCLAIMER
     filter, issues = filter_issues(request, issues, story_type_filter=True,
@@ -5043,7 +5414,8 @@ def character_issues(request, character_id, layer=None, universe_id=None,
     }
     template = 'gcd/search/tw_list_sortable.html'
     table = _table_issues_list_or_grid(request, issues, context)
-    return generic_sortable_list(request, issues, table, template, context)
+    return generic_sortable_list(request, issues, table, template, context,
+                                 known_count=filter.issue_count)
 
 
 def character_origin_universe(request, character_id, universe_id):
@@ -5154,7 +5526,8 @@ def character_issues_character(request, character_id, character_with_id,
     }
     template = 'gcd/search/tw_list_sortable.html'
     table = _table_issues_list_or_grid(request, issues, context)
-    return generic_sortable_list(request, issues, table, template, context)
+    return generic_sortable_list(request, issues, table, template, context,
+                                 known_count=filter.issue_count)
 
 
 def character_issues_group(request, character_id, group_id,
@@ -5197,7 +5570,8 @@ def character_issues_group(request, character_id, group_id,
     }
     template = 'gcd/search/tw_list_sortable.html'
     table = _table_issues_list_or_grid(request, issues, context)
-    return generic_sortable_list(request, issues, table, template, context)
+    return generic_sortable_list(request, issues, table, template, context,
+                                 known_count=filter.issue_count)
 
 
 def character_issues_feature(request, character_id, feature_id,
@@ -5240,7 +5614,52 @@ def character_issues_feature(request, character_id, feature_id,
     }
     template = 'gcd/search/tw_list_sortable.html'
     table = _table_issues_list_or_grid(request, issues, context)
-    return generic_sortable_list(request, issues, table, template, context)
+    return generic_sortable_list(request, issues, table, template, context,
+                                 known_count=filter.issue_count)
+
+
+def character_issues_story_arc(request, character_id, story_arc_id):
+    """
+    List the issues where a character appears in a story of a story arc,
+    opened from the issue count of the arc's Character List.
+    """
+    character = get_gcd_object(Character, character_id)
+    story_arc = get_gcd_object(StoryArc, story_arc_id)
+    filter_character, universe_id, link_universe_id = \
+        _resolve_character_universe(character, None)
+
+    story_types = process_story_type_filter_from_request(request)
+
+    query = {
+        'appearing_characters__character__character': filter_character,
+        'appearing_characters__deleted': False,
+        'type__id__in': story_types,
+        'story_arc': story_arc,
+        'deleted': False
+    }
+
+    heading = _build_universe_filter_and_heading(
+      universe_id, link_universe_id, query,
+      'appearing_characters__',
+      'for %s in %s with origin %s',
+      'for %s in %s',
+      (character, story_arc))
+
+    issues = _issues_of_stories(Story.objects.filter(Q(**query)))
+    filter, issues = filter_issues(request, issues, story_type_filter=True,
+                                   language_filter=False)
+
+    context = {
+        'result_disclaimer': CHAR_MIGRATE_DISCLAIMER,
+        'item_name': 'issue',
+        'plural_suffix': 's',
+        'heading': heading,
+        'filter_form': filter.form
+    }
+    template = 'gcd/search/tw_list_sortable.html'
+    table = _table_issues_list_or_grid(request, issues, context)
+    return generic_sortable_list(request, issues, table, template, context,
+                                 known_count=filter.issue_count)
 
 
 def character_issues_series(request, character_id, series_id,
@@ -5812,7 +6231,8 @@ def group_issues(request, group_id, universe_id=None, story_universe_id=None):
     }
     template = 'gcd/search/tw_list_sortable.html'
     table = _table_issues_list_or_grid(request, issues, context)
-    return generic_sortable_list(request, issues, table, template, context)
+    return generic_sortable_list(request, issues, table, template, context,
+                                 known_count=filter.issue_count)
 
 
 def group_name_issues(request, group_name_id, universe_id=None):
@@ -5927,7 +6347,8 @@ def group_issues_feature(request, group_id, feature_id, universe_id=None):
     }
     template = 'gcd/search/tw_list_sortable.html'
     table = _table_issues_list_or_grid(request, issues, context)
-    return generic_sortable_list(request, issues, table, template, context)
+    return generic_sortable_list(request, issues, table, template, context,
+                                 known_count=filter.issue_count)
 
 
 def group_issues_series(request, group_id, series_id, universe_id=None):

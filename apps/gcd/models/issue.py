@@ -15,6 +15,8 @@ from django.utils.translation import gettext as _
 import django.urls as urlresolvers
 
 import django_tables2 as tables
+from django.core.paginator import Paginator
+from django_tables2.rows import BoundRows
 
 from django_mysql.models import GroupConcat
 
@@ -811,17 +813,58 @@ class IssueTable(tables.Table):
         model = Issue
         fields = ('issue', 'publication_date', 'on_sale_date')
 
+    def __init__(self, *args, **kwargs):
+        """
+        Take read_page_rows, a function that returns the issues of a list
+        of ids with what the rows show, or None to page the data as is.
+
+        _table_issues_list_or_grid passes it for the issue lists of
+        creators, characters, groups, features and the others it serves,
+        and feature_name_issues for the issue list of a feature name;
+        the other users of the issue tables page the data as is.
+        """
+        self.read_page_rows = kwargs.pop('read_page_rows', None)
+        super().__init__(*args, **kwargs)
+
+    def paginate(self, paginator_class=Paginator, per_page=None, page=1,
+                 *args, **kwargs):
+        """
+        Page the table; with read_page_rows, page the sorted ids of the
+        issues and read the rows of the page by these ids.
+
+        The sorted query of the list then de-duplicates only the ids and
+        the columns of the sort, not all the columns of the issues and
+        their series and publishers; the rows of the page come from one
+        query by primary key, in the order of the ids. The downloads of
+        the table still read all its rows as they are.
+        """
+        if self.read_page_rows is None:
+            return super().paginate(paginator_class, per_page, page,
+                                    *args, **kwargs)
+        # the prefetches of the rows do not run on the ids: Django skips
+        # them on the values of values_list
+        ids = self.data.data.values_list('pk', flat=True)
+        self.paginator = paginator_class(ids, per_page or self._meta.per_page,
+                                         *args, **kwargs)
+        self.page = self.paginator.page(page)
+        ids = list(self.page.object_list)
+        rows = {}
+        if ids:
+            rows = {row.pk: row for row in self.read_page_rows(ids)}
+        self.page.object_list = BoundRows([rows[pk] for pk in ids], self)
+        return self
+
     def order_publication_date(self, query_set, is_descending):
         if is_descending:
             query_set = query_set.order_by(NullIf('key_date', Value(''))
                                            .desc(nulls_last=True),
                                            'series__sort_name',
-                                           '-sort_code')
+                                           '-sort_code', 'id')
         else:
             query_set = query_set.order_by(NullIf('key_date', Value(''))
                                            .asc(nulls_last=True),
                                            'series__sort_name',
-                                           'sort_code')
+                                           'sort_code', 'id')
         return (query_set, True)
 
     def order_on_sale_date(self, query_set, is_descending):
@@ -831,14 +874,14 @@ class IssueTable(tables.Table):
                                            NullIf('key_date', Value(''))
                                            .desc(nulls_last=True),
                                            'series__sort_name',
-                                           '-sort_code')
+                                           '-sort_code', 'id')
         else:
             query_set = query_set.order_by(NullIf('on_sale_date', Value(''))
                                            .asc(nulls_last=True),
                                            NullIf('key_date', Value(''))
                                            .asc(nulls_last=True),
                                            'series__sort_name',
-                                           'sort_code')
+                                           'sort_code', 'id')
         return (query_set, True)
 
 
@@ -1049,7 +1092,7 @@ class IssuePublisherTable(IssueTable):
         direction = '-' if is_descending else ''
         query_set = query_set.order_by(direction + 'series__publisher__name',
                                        direction + 'series__sort_name',
-                                       direction + 'sort_code')
+                                       direction + 'sort_code', 'id')
         return (query_set, True)
 
     def render_publisher(self, value):
@@ -1112,7 +1155,7 @@ class IndiciaPublisherIssueTable(IssueTable):
         query_set = query_set.order_by(
                 direction + 'sorted_brand_emblem_name',
                 direction + 'series__sort_name',
-                direction + 'sort_code')
+                direction + 'sort_code', 'id')
         return (query_set, True)
 
     def render_brand_emblem(self, value):
@@ -1147,17 +1190,25 @@ class BrandEmblemIssueTable(IssueTable):
         direction = '-' if is_descending else ''
         query_set = query_set.order_by(direction + 'indicia_publisher',
                                        direction + 'series__sort_name',
-                                       direction + 'sort_code')
+                                       direction + 'sort_code', 'id')
         return (query_set, True)
 
     def render_indicia_publisher(self, record):
-        from apps.gcd.templatetags.display import absolute_url, \
-                                                  show_indicia_pub
+        """
+        Show the indicia publisher of the issue and, when the publisher
+        of its series is not the parent of a brand group of its emblems,
+        that publisher with its country flag. Reads the emblems and their
+        groups that the views of the brand emblem and brand use pages
+        prefetch for the rows.
+        """
+        from apps.gcd.templatetags.display import absolute_url
+        from apps.gcd.templatetags.display import show_indicia_pub
         from apps.gcd.templatetags.credits import get_country_flag
         return_val = show_indicia_pub(record)
         # TODO is this the right check?
-        brand_groups = record.brand_emblem.all()\
-                             .values_list('group__parent', flat=True)
+        brand_groups = [group.parent_id
+                        for brand_emblem in record.brand_emblem.all()
+                        for group in brand_emblem.group.all()]
         if record.series.publisher_id not in brand_groups:
             return_val += " (%s%s)" % (get_country_flag(record.series.publisher
                                                                      .country),
@@ -1180,6 +1231,29 @@ class BrandGroupIssueTable(IndiciaPublisherIssueTable, BrandEmblemIssueTable):
     def __init__(self, *args, **kwargs):
         self.brand = kwargs.pop('brand')
         super().__init__(*args, **kwargs)
+
+    def order_brand_emblem(self, query_set, is_descending):
+        """
+        Sort by the names of the emblems of the group on each issue, as
+        IndiciaPublisherIssueTable does for all its emblems.
+
+        BrandGroup.active_issues reads the emblems in a subquery, not in a
+        join. Here the issues come from the join to the emblems of the
+        group alone: the GroupConcat of the sort uses this join, so it
+        concatenates only the emblems of the group, not the other
+        emblems of the issue, and the GROUP BY makes each issue one row.
+        Each issue the join keeps already has an emblem of the group, so
+        the subquery would read the emblems a second time for nothing.
+        The prefetches of the rows are carried over: the download of the
+        table reads its rows from this query.
+        """
+        emblems_id = list(self.brand.active_emblems()
+                          .values_list('id', flat=True))
+        lookups = query_set._prefetch_related_lookups
+        query_set = Issue.objects.filter(
+          deleted=False, brand_emblem__in=emblems_id).prefetch_related(
+            *lookups)
+        return super().order_brand_emblem(query_set, is_descending)
 
     def render_indicia_publisher(self, record):
         from apps.gcd.templatetags.display import absolute_url, \

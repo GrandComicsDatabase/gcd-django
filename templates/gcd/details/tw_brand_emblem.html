@@ -80,7 +80,7 @@
 <h3 class="mt-2">Publisher's brand emblem belongs to:</h3>
     {% render_table groups_table %}
   {% endif %}
-  {% if uses.count %}
+  {% if uses %}
 <hr>
 <h3 class="mt-2">Publisher's brand emblem is in use at:</h3>
 <table class="border border-gray-200">
@@ -103,7 +103,7 @@
     <td class="px-2 sm:text-right text-left"> <a href="{{ use.get_absolute_url }}">{{ use.issue_count }}</a> </td>
       {% if user.is_authenticated and not MYCOMICS %}
     <td>
-        {% if use|is_locked %}
+        {% if use.locked %}
     is reserved
         {% else %}
     <div class="flex">

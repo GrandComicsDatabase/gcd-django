@@ -8,8 +8,9 @@ from django.contrib.auth.decorators import login_required, \
                                            permission_required
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.contrib.contenttypes.models import ContentType
-from django.db.models import BooleanField, Exists, ExpressionWrapper, \
-                             OuterRef, Q, Value, IntegerField, F
+from django.db.models import BooleanField, Count, Exists, \
+                             ExpressionWrapper, OuterRef, Q, Value, \
+                             IntegerField, F
 from django.db.models.functions import Replace
 import django.urls as urlresolvers
 from django.http import Http404, HttpResponse, HttpResponseBadRequest, \
@@ -1551,8 +1552,18 @@ class SeriesFewAutocomplete(FewResultsMixin, SeriesAutocomplete):
 # filtering of objects in lists
 ##############################################################################
 
-def process_story_type_filter_from_request(request):
-    story_types = [str(t) for t in CORE_TYPES]
+def process_story_type_filter_from_request(request, default=CORE_TYPES):
+    """
+    Return the story types chosen in the address of an issue list, or
+    the default when none is chosen or one is no number, and set them in
+    request.GET, so the Story Type choice of the filter shows them.
+
+    Used by the lists of characters, groups, features and creators in
+    apps/gcd/views/details.py. checklist_by_id gives an empty default
+    for a creator on a feature that is not of type 1: such a list asks
+    no story type until one is chosen, and the choice shows none.
+    """
+    story_types = [str(t) for t in default]
     if story_types_val := request.GET.getlist('story_type'):
         try:
             for t in story_types_val:
@@ -1578,7 +1589,7 @@ class CommonFilter(FilterSet):
             needed_values.append(language)
         if publisher:
             needed_values.append(publisher)
-        data = set(self.qs.values_list(*needed_values))
+        data = self.read_choice_values(needed_values)
         countries = []
         languages = []
         publishers = []
@@ -1601,6 +1612,20 @@ class CommonFilter(FilterSet):
         if publishers:
             qs = Publisher.objects.filter(id__in=publishers)
             self.form['publisher'].field.queryset = qs
+
+    def read_choice_values(self, needed_values):
+        """
+        Return the set of the distinct values of needed_values (the
+        country, language and publisher fields, as tuples) in the
+        filtered objects.
+
+        Used by __init__ for the Country, Language and Publisher choices
+        of every filter of this class; a subclass may read more in the
+        same query. The values are collected in a set, so the query needs
+        no sort: with one, its DISTINCT also carries the columns of the
+        sort.
+        """
+        return set(self.qs.order_by().values_list(*needed_values))
 
 
 class FilterForLanguage(CommonFilter):
@@ -1643,6 +1668,7 @@ class IssueFilter(CommonFilter):
     story_type = ModelMultipleChoiceFilter(
       field_name='story__type',
       label='Story Type',
+      method='filter_story_type',
       queryset=StoryType.objects.exclude(id__in=DEPRECATED_TYPES))
     collection = ModelMultipleChoiceFilter(
       field_name='collectionitem__collections',
@@ -1671,6 +1697,49 @@ class IssueFilter(CommonFilter):
             self.form.fields.pop('story_type')
         if not language_filter:
             self.form.fields.pop('language')
+
+    def read_choice_values(self, needed_values):
+        """
+        Return the set of the distinct values of needed_values, as
+        CommonFilter does, and keep in issue_count the number of the
+        distinct issues of the filtered list.
+
+        filter_issues builds this filter and reads issue_count to leave
+        out the Country, Language and Publisher choices of an empty
+        list; its callers that give the issues to
+        _table_issues_list_or_grid pass issue_count to
+        generic_sortable_list as known_count. Each issue has one series,
+        so it is in one group of country, language and publisher: the
+        sum of the counts of the groups is the number of the issues of
+        the list. It is read in the same pass as the choices, so the page
+        runs no separate count over the whole list. The count is
+        distinct because the lists join the sequences: an issue can be
+        in several rows of the join.
+        """
+        rows = self.qs.order_by().values(*needed_values)\
+                      .annotate(issue_count=Count('pk', distinct=True))
+        data = set()
+        self.issue_count = 0
+        for row in rows:
+            data.add(tuple(row[value] for value in needed_values))
+            self.issue_count += row['issue_count']
+        return data
+
+    def filter_story_type(self, queryset, name, value):
+        """
+        Return the issues as they are: the Story Type choice is applied
+        by the view.
+
+        The form shows this choice on the issue lists built with
+        story_type_filter=True (characters, groups, features, creators
+        and their combinations in apps/gcd/views/details.py). Each of
+        these views reads the chosen types with
+        process_story_type_filter_from_request and keeps them on the
+        sequence that its own query matches. A filter here would join
+        the sequences a second time and multiply the rows of the issue
+        queries of the page.
+        """
+        return queryset
 
 
 class CoverFilter(CommonFilter):
@@ -1776,7 +1845,9 @@ def filter_issues(request, issues, story_type_filter=False,
                          language_filter=language_filter
                          )
     issues = filter.qs
-    if not issues.exists():
+    # the filter counted the same issues for its choices: no count, no
+    # issue, so no separate query asks if the list has an issue
+    if not filter.issue_count:
         filter.form.fields.pop('publisher', None)
         filter.form.fields.pop('country', None)
         filter.form.fields.pop('language', None)

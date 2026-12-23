@@ -257,10 +257,20 @@ class BrandGroup(BasePublisher):
         return self.brand_set.exclude(deleted=True)
 
     def active_issues(self):
+        """
+        Return the active issues with an active emblem of the group, each
+        once.
+
+        The emblems of the issue are read in a subquery (a semi-join in
+        MySQL), not joined: the join repeats an issue with two emblems of
+        the group, and the DISTINCT that removed these repeats ran over
+        all the columns of the issues before the sort of the list.
+        """
         from apps.gcd.models.issue import Issue
         emblems_id = list(self.active_emblems().values_list('id', flat=True))
-        return Issue.objects.filter(brand_emblem__in=emblems_id,
-                                    deleted=False).distinct()
+        issues_of_emblems = Issue.brand_emblem.through.objects.filter(
+          brand_id__in=emblems_id).values('issue_id')
+        return Issue.objects.filter(pk__in=issues_of_emblems, deleted=False)
 
     def stat_counts(self):
         """
