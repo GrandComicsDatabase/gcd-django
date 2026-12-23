@@ -276,6 +276,21 @@ def test_issue_editor_follows_other_credits_without_tailwind(story_hits):
     assert 'Issue Editing' in html and 'Legacy Editor' in html
 
 
+def test_matched_credit_with_no_value_adds_no_break(story_hits):
+    """A matched credit with no value adds no empty row to the cell.
+
+    The index can still hold an editor that the issue no longer has.
+    """
+    story = issue_editor_story(story_hits, script='Some Writer')
+    Issue.objects.filter(pk=story.issue_id).update(editing='')
+    story = Story.objects.get(pk=story.pk)
+    story.matched_credits = ['script', 'editing']
+
+    html = show_credit(story, 'any:Legacy Editor', tailwind=True)
+
+    assert html == ' <span class="field-name-label">Script:</span>Some Writer'
+
+
 def test_story_editor_shows_in_place_of_the_issue_editor(story_hits):
     """A story with its own editor shows only that editor."""
     story = issue_editor_story(story_hits, editing='Story Editor')
