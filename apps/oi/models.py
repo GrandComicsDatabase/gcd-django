@@ -4315,6 +4315,11 @@ class IssueRevision(Revision):
     source_name = 'issue'
     source_class = Issue
 
+    # True when an earlier issue of this series in the same approval has
+    # locked the series row (_pre_commit_check, _handle_prerequisites).
+    # The default makes _post_save_object lock the row itself.
+    _series_locked = False
+
     @property
     def source(self):
         return self.issue
@@ -4627,7 +4632,12 @@ class IssueRevision(Revision):
                 self.issue.sort_code = 0
 
     def _post_save_object(self, changes):
-        self.series.set_first_last_issues(lock=not self._series_locked)
+        if self._series_locked:
+            # an earlier issue of this series in this approval locked the
+            # row, and the lock stays until the approval ends
+            self.series.set_first_last_issues(lock=False)
+        else:
+            self.series.set_first_last_issues()
         if self.series_changed:
             old_series = self.previous_revision.series
             old_series.set_first_last_issues()
