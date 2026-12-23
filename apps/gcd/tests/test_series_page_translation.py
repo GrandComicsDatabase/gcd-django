@@ -93,6 +93,12 @@ LISTS = (
   'Year', 'Issues', 'Covers', 'Published', 'Publisher', 'First Appearance',
   'First Credit', 'Role', 'No Covers', 'Gallery (%(count)d)',
   'Have %(count)d', 'Need %(count)d', 'Add')
+# The Editing box beside every page of an object, and the note of the
+# details table for a visitor who is not logged in.
+FRAME = ('Editing', 'View Change History', 'Edit', 'Delete',
+         'Log In To Edit')
+DOWNLOAD_LOGIN = ('Login required to download the shown data or the raw '
+                  'database fields for the shown objects as JSON/YAML file.')
 # The image text of the random cover of a series.
 COVER_ALT = 'Random Cover from Series'
 # The texts with a singular and a plural form.
@@ -168,7 +174,8 @@ def message_files(settings, tmp_path):
     page asked with ?lang=<code> uses it.
     """
     texts = sorted(set(SERIES_PAGE + LEGENDS + DETAILS + TIMELINE +
-                       COLUMNS + LISTS + (COVER_ALT,)))
+                       COLUMNS + LISTS + FRAME +
+                       (COVER_ALT, DOWNLOAD_LOGIN)))
     for code, (forms, _) in RULES.items():
         language = _Language(code)
         catalog = polib.POFile()
@@ -506,6 +513,47 @@ def test_details_pages(client, message_files, catalog, tr):
     assert _missing(empty, ['<p>%s</p>' % tr('No issues found.')]) == []
     assert _marks(main) == ({tr.code} - {'en'})
 
+
+
+@pytest.mark.parametrize('tr', LANGUAGES, ids=CODES)
+@pytest.mark.django_db
+def test_editing_box(client, message_files, catalog, member, tr):
+    """
+    The Editing box beside the page of a series is in the language of the
+    page: its heading, the menu button of a small screen and View Change
+    History for everyone; Log In To Edit for a visitor; Edit and Delete
+    for a member, Delete with its "(?)" link when the series cannot be
+    deleted, as a series with issues.
+    """
+    visitor = _get(client, _url('show_series', catalog['main']), tr)
+    client.force_login(member)
+    member_page = _get(client, _url('show_series', catalog['main']), tr)
+    empty = _get(client, _url('show_series', catalog['empty']), tr)
+
+    assert _missing(visitor, [
+      'label-gcd-blue">%s</div>' % tr('Editing'),
+      '<button aria-label="%s"' % tr('Editing'),
+      '> %s </btn>' % tr('View Change History'),
+      'value="%s"' % tr('Log In To Edit')]) == []
+    assert _missing(member_page, [
+      'value="%s"' % tr('Edit'),
+      'btn-blue-disabled">%s <span class="cant_delete">' % tr('Delete'),
+      '> %s </btn>' % tr('View Change History')]) == []
+    assert _missing(empty, ['value="%s"' % tr('Delete')]) == []
+    for page in (visitor, member_page, empty):
+        assert _marks(page) == ({tr.code} - {'en'})
+
+
+@pytest.mark.parametrize('tr', LANGUAGES, ids=CODES)
+@pytest.mark.django_db
+def test_details_table_download_note(client, message_files, catalog, tr):
+    """
+    Below the table of the details page, a visitor who is not logged in
+    reads in the language of the page that the downloads need a login.
+    """
+    page = _get(client, _url('series_details', catalog['main']), tr)
+
+    assert _missing(page, [tr(DOWNLOAD_LOGIN)]) == []
 
 @pytest.mark.parametrize('tr', LANGUAGES, ids=CODES)
 @pytest.mark.django_db
