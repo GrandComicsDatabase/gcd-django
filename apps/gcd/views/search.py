@@ -12,7 +12,7 @@ from random import randint
 
 from django.db.models import Q, Count, Min, Case, When, Value, F, Exists, \
                              OuterRef, Prefetch, prefetch_related_objects, \
-                             CharField, TextField, Lookup
+                             CharField, TextField, Lookup, QuerySet
 from django.conf import settings
 from django.core.exceptions import EmptyResultSet
 from django.db import connections
@@ -1782,10 +1782,11 @@ class _AdvancedQueryTableData(TableQuerysetData):
             self.data = self.data.order_by(*order, 'id')
 
 
-# The memory of the range optimizer of MySQL for the two reads of an
+# The memory of the range optimizer of MySQL for the reads of an
 # Advanced Query that hold a long list of ids: the ids of a page among
-# the listed matching ids, and the ids of the issues found by a story
-# term, whose filter holds the ids of the stories of a credit: 64 MB.
+# the listed matching ids, the rows of a download by those ids, and the
+# ids of the issues found by a story term, whose filter holds the ids
+# of the stories of a credit: 64 MB.
 ID_LIST_RANGE_MEMORY = 64 * 1024 * 1024
 
 
@@ -1793,8 +1794,9 @@ def _range_memory_for_id_lists(execute, sql, params, many, context):
     """
     Give the range optimizer of MySQL ID_LIST_RANGE_MEMORY for the one
     statement of sql; an execute_wrapper of _AdvancedPageData.__getitem__
-    (the ids of a page) and of _advanced_matching_ids (the ids of the
-    issues found by a story term).
+    (the ids of a page), of _MatchingRows (the rows of a download) and
+    of _advanced_matching_ids (the ids of the issues found by a story
+    term).
 
     The page of an Advanced Query is read among the ids of its matches
     (process_advanced for stories, search_preview.project_issues for
@@ -1857,6 +1859,40 @@ def _advanced_matching_ids(items, limit):
         with database.cursor() as cursor:
             cursor.execute('SELECT * FROM (' + sql + outside, params)
             return [row[0] for row in cursor.fetchall()]
+
+
+class _MatchingRows(QuerySet):
+    """
+    The rows of a download of process_advanced, read by the ids of its
+    matches (_matching_rows): each read of them runs under
+    _range_memory_for_id_lists, also after the view has returned, when
+    the streamed CSV file reads them as it is sent.
+    """
+
+    def _fetch_all(self):
+        """Read the rows under _range_memory_for_id_lists."""
+        with connections[self.db].execute_wrapper(
+                _range_memory_for_id_lists):
+            super()._fetch_all()
+
+
+def _matching_rows(items, ids):
+    """
+    Return the rows of items for a download of process_advanced (the
+    CSV route, the raw downloads and the download of the shown table):
+    the rows whose ids are ids, every id that items matches, in the
+    order of items and with its related rows.
+
+    The filter of items, which reads the story table with a text
+    condition that no index serves, is not read again: with it and
+    the list of ids outside _range_memory_for_id_lists, the read of
+    the rows of the CSV of the Issues with Script "Stan Lee" (15,654
+    issues) took 17 to 19 s on a copy of the catalog.
+    """
+    rows = _MatchingRows(items.model, using=items.db).filter(
+        pk__in=ids).order_by(*items.query.order_by).distinct()
+    rows.query.select_related = items.query.select_related
+    return rows
 
 
 class _AdvancedPageData(_AdvancedQueryTableData):
@@ -1964,6 +2000,7 @@ def process_advanced(request, export_csv=False, *, preview=False):
     display_target, method, logic, used_search_terms = used_search(get_copy)
     query_string = urlencode(parse_qsl(query_string))
 
+    matching_ids = None
     if target == 'sequence' and known_count is None:
         # No index serves a story text condition such as a title that
         # contains a word: the count and the page ids each scanned the
@@ -1976,6 +2013,7 @@ def process_advanced(request, export_csv=False, *, preview=False):
         known_count = len(story_ids)
         if known_count <= limit:
             items = items.filter(pk__in=story_ids)
+            matching_ids = story_ids
     elif (target == 'issue' and known_count is None
             and _filter_reads_stories(items)):
         # The issues found by a story term had the same two scans. Read
@@ -1989,6 +2027,7 @@ def process_advanced(request, export_csv=False, *, preview=False):
         known_count = len(issue_ids)
         if known_count <= limit:
             items = items.filter(pk__in=issue_ids)
+            matching_ids = issue_ids
 
     total_results = (_advanced_result_count(items)
                      if known_count is None else known_count)
@@ -2005,6 +2044,10 @@ def process_advanced(request, export_csv=False, *, preview=False):
           '<a href="%s?%s">Return to %s</a>' % (
             return_url, query_string, return_label),
           redirect=False, is_safe=True)
+
+    if matching_ids is not None and (export_csv or '_export' in request.GET):
+        # A download reads every matching row: by the ids already read.
+        items = _matching_rows(items, matching_ids)
 
     if export_csv:
         return raw_export_response(items, 'db_csv')
