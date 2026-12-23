@@ -9445,21 +9445,44 @@ class ReprintRevision(Revision):
         return mark_safe(reprint)
 
     def _handle_prerequisites(self, changes):
+        """
+        Take the sequences of the ends that are still revisions, then lock
+        the rows of the issues that the link joins at issue level, before
+        or after this commit, in the order of their ids.
+
+        _handle_dependents reads these issues again and sets their index
+        status from their links.  The approval of another link to one of
+        them may run at the same moment: with the lock, one approval waits
+        for the other to commit before it reads.  The lock comes before
+        the link is written, since the insert of a link takes a shared
+        lock on its issue rows for the foreign keys, and two approvals
+        that both asked for the exclusive lock after that would stop each
+        other.  The read after the lock sees the committed links because
+        Django opens MySQL connections in READ COMMITTED when the settings
+        give no isolation level.  The ends come first: an end that is
+        still a sequence revision has no story id yet and would count as
+        an issue-level end.
+        """
         if self.origin_revision:
             self.origin = self.origin_revision.story
             self.origin_issue = self.origin.issue
         if self.target_revision:
             self.target = self.target_revision.story
             self.target_issue = self.target.issue
+        issue_ids = (changes['old issue-level issue ids'] +
+                     self._issue_level_issue_ids(self))
+        if issue_ids:
+            list(Issue.objects.select_for_update().filter(id__in=issue_ids)
+                 .order_by('id').values_list('id', flat=True))
 
     def _get_major_changes(self, extra_field_tuples=frozenset()):
         """
         Add to the changes, as 'old issue-level issue ids', the ids of the
         issues that the link joins at issue level before this commit.
 
-        _handle_dependents sets their index status.  They are no field
-        tuples: a "changed" flag would make _adjust_stats save the link a
-        second time.
+        _handle_prerequisites locks them and _handle_dependents sets their
+        index status.  They are no field tuples: a "changed" flag would
+        make _adjust_stats save the link a second time.
         """
         changes = super(ReprintRevision, self)._get_major_changes(
           extra_field_tuples=extra_field_tuples)
@@ -9476,8 +9499,8 @@ class ReprintRevision(Revision):
 
         Issue.has_reprints() counts only such links, so only the index
         status of these issues can depend on the link; the issue of a
-        sequence end has that sequence.  Used by _get_major_changes and
-        _handle_dependents.
+        sequence end has that sequence.  Used by _get_major_changes,
+        _handle_prerequisites and _handle_dependents.
         """
         issue_ids = []
         for story_id, issue_id in ((link.origin_id, link.origin_issue_id),
@@ -9497,8 +9520,9 @@ class ReprintRevision(Revision):
         returned delta, as in StoryRevision._handle_dependents.  A deleted
         link keeps its fields in the revision, so its issues are the old
         ones and are set once, now without the link.  The issues are read
-        again with their series in one query, so each has its stored
-        status and no series is read twice.
+        again with their series in one query, after the lock of
+        _handle_prerequisites, so each has its stored status and no series
+        is read twice.
         """
         issue_ids = set(changes['old issue-level issue ids'] +
                         self._issue_level_issue_ids(self))

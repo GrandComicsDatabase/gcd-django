@@ -11,7 +11,7 @@ CountStats.init_stats), so a link alone never changes it.
 import pytest
 
 from django.contrib.auth.models import Permission, User
-from django.db import connection
+from django.db import connection, transaction
 from django.test import Client
 from django.test.utils import CaptureQueriesContext
 
@@ -64,11 +64,16 @@ def _open_change(indexer, change_type=CTYPES['issue']):
 
 
 def _approve(changeset, approver):
-    """Send the change to review and approve it, as an editor does."""
+    """
+    Send the change to review and approve it, as an editor does.  The
+    approval runs in a transaction of its own, as the approve view runs
+    in the one of its request, since the approval locks rows.
+    """
     changeset.approver = approver
     changeset.state = states.REVIEWING
     changeset.save()
-    changeset.approve(notes='')
+    with transaction.atomic():
+        changeset.approve(notes='')
 
 
 def _approved(indexer, approver, revision_class, **values):
