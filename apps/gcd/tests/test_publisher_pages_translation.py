@@ -84,8 +84,13 @@ COLUMNS = ('Name', 'Began', 'Ended', 'Series', 'Brands',
 ALTS = ('Random Cover from Publisher', 'Random Cover from Indicia Publisher',
         'Random Cover from Brand', 'Random Cover from Brand Emblem',
         'Random Cover from %s')
+# The description of a brand use, which the image text of its random
+# cover holds, and the heading of the lists of the brand groups, brand
+# emblems and indicia publishers of a publisher.
+SENTENCES = ('emblem %(emblem)s was used from %(began)s to %(ended)s by '
+             '%(publisher)s.', 'used at %(publisher)s')
 MSGIDS = sorted(set(LABELS + PUBLISHER + BRANDS + PRINTERS + AWARDS +
-                    TITLES + COLUMNS + ALTS))
+                    TITLES + COLUMNS + ALTS + SENTENCES))
 # The test translation of each of the four whole image texts puts the
 # name first, as in a language with another word order. A page shows it
 # only when the code translates the whole text, not 'Random Cover from %s'
@@ -408,12 +413,16 @@ def test_received_award_page(client, catalogs, data, language):
 def test_publisher_list(client, catalogs, data, language, list_name,
                         columns):
     """
-    The columns of the lists of the brand groups, brand emblems and
-    indicia publishers of a publisher are in the language of the page.
+    The heading and the columns of the lists of the brand groups, brand
+    emblems and indicia publishers of a publisher are in the language of
+    the page; the heading links the publisher.
     """
+    heading = 'used at <a href="%s">Test Publisher</a>' % reverse(
+      'show_publisher', kwargs={'publisher_id': 9601})
+
     page = _page(client, '/publisher/9601/%s/' % list_name, language)
 
-    assert _missing(page, _all(language, columns)) == []
+    assert _missing(page, _all(language, (heading,) + columns)) == []
 
 
 @pytest.mark.parametrize('table_class, model', [
@@ -497,16 +506,19 @@ def test_english_pages_keep_their_texts(client, catalogs, editor):
                                 kwargs={'brand_use_id': 9601}))
     received = _page(client, reverse('show_received_award',
                                      kwargs={'received_award_id': 9602}))
+    brands = _page(client, '/publisher/9601/brands/')
 
     assert _missing(publisher, [
       'GCD :: Publisher :: Test Publisher', 'Comics Publishing:',
       'Overall Publishing:', "Add Publisher's Brand Emblem",
       'Publisher at my.comics.org']) == []
     assert [code for code in PLURAL_FORMS
-            if '[%s]' % code in publisher + use + received] == []
+            if '[%s]' % code in publisher + use + received + brands] == []
     assert ' '.join(use.split()).count('Test Emblem</a> at <a') == 2
     assert 'Comics Published Between:' in use
     assert '[no name]' in received
+    assert 'used at <a href="%s">Test Publisher</a>' % reverse(
+      'show_publisher', kwargs={'publisher_id': 9601}) in brands
 
 
 @pytest.fixture
@@ -553,14 +565,14 @@ def test_random_cover_text(client, catalogs, cover, language, name, kwarg,
 def test_brand_use_random_cover_text(client, catalogs, cover, language):
     """
     The image text of the random cover of a brand use is in the language
-    of the page; the description of the brand use inside it stays as
-    stored.
+    of the page, and so is the description of the brand use inside it:
+    its words come from the code, only the names and years are data.
     """
     page = _page(client, reverse('show_brand_use',
                                  kwargs={'brand_use_id': 9601}), language)
 
     assert 'alt="%s"' % (_in(language, 'Random Cover from %s')
-                         % BRAND_USE_TEXT) in page
+                         % _in(language, BRAND_USE_TEXT)) in page
 
 
 @pytest.mark.django_db
