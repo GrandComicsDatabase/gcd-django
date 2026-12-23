@@ -8,6 +8,7 @@ credits as before. The same holds for the credits of the issue itself
 (the Editing credits shown above the sequences).
 """
 import io
+import re
 from decimal import Decimal
 
 import pytest
@@ -185,6 +186,56 @@ def test_variant_cover_sequence_queries_do_not_grow(client, sequence):
 
     assert '>Artist Signature 49' in html
     assert [one, five, fifty] == [one, one, one]
+
+
+def _grid_name_reads(client, sequence):
+    """
+    Return the grid view of the issue page of the sequence and the number
+    of its queries that read FROM the tables of creator names or creator
+    relations (a JOIN of these tables does not count).
+    """
+    url = reverse('show_issue',
+                  kwargs={'issue_id': sequence['story'].issue_id})
+    with CaptureQueriesContext(connection) as queries:
+        response = client.get(url + '?display=grid')
+    assert response.status_code == 200
+    reads = [query['sql'] for query in queries.captured_queries
+             if re.search(r'\bFROM `(gcd_creator_relation|'
+                          r'gcd_creator_name_detail)`', query['sql'])]
+    return response.content.decode(), len(reads)
+
+
+def test_grid_view_does_not_read_names_again_for_each_sequence(client,
+                                                                sequence):
+    """
+    The grid view of the issue page reads the creator names and the
+    creator relations as often with 5 sequences as with one. Each
+    sequence has one pencils credit under the official name of its own
+    creator, with no relation: such a credit needs no name read to be
+    shown, so a name read that grows with the sequences is the page's
+    own prefetch of the credits run again for each sequence. The issue
+    page loads these names once (speed rule: queries constant in the
+    items).
+    """
+    StoryCredit.objects.create(
+        creator=_creator(sequence, 'Grid Artist 1').creator_names.get(),
+        story=sequence['story'], credit_type=sequence['pencils'])
+    # The first request fills the caches of the process.
+    _grid_name_reads(client, sequence)
+    one = _grid_name_reads(client, sequence)[1]
+    for number in range(2, 6):
+        story = Story.objects.create(
+            issue=sequence['story'].issue, sequence_number=number,
+            type=sequence['story'].type, page_count=Decimal(10),
+            title='Test Story %d' % number)
+        StoryCredit.objects.create(
+            creator=_creator(sequence,
+                             'Grid Artist %d' % number).creator_names.get(),
+            story=story, credit_type=sequence['pencils'])
+    html, five = _grid_name_reads(client, sequence)
+
+    assert '>Grid Artist 5</a>' in html
+    assert five == one
 
 
 def test_signed_credit_shows_its_signature(client, sequence):
