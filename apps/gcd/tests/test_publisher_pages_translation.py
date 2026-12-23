@@ -85,10 +85,11 @@ ALTS = ('Random Cover from Publisher', 'Random Cover from Indicia Publisher',
         'Random Cover from Brand', 'Random Cover from Brand Emblem',
         'Random Cover from %s')
 # The description of a brand use, which the image text of its random
-# cover holds, and the heading of the lists of the brand groups, brand
-# emblems and indicia publishers of a publisher.
+# cover holds, the heading of the lists of the brand groups, brand
+# emblems and indicia publishers of a publisher, and the name of a
+# generic brand emblem.
 SENTENCES = ('emblem %(emblem)s was used from %(began)s to %(ended)s by '
-             '%(publisher)s.', 'used at %(publisher)s')
+             '%(publisher)s.', 'used at %(publisher)s', '%(name)s [generic]')
 MSGIDS = sorted(set(LABELS + PUBLISHER + BRANDS + PRINTERS + AWARDS +
                     TITLES + COLUMNS + ALTS + SENTENCES))
 # The test translation of each of the four whole image texts puts the
@@ -317,6 +318,24 @@ def test_generic_emblem(client, catalogs, data, language):
 
 @in_each_language
 @pytest.mark.django_db
+def test_generic_emblem_name(client, catalogs, data, language):
+    """
+    The name of a generic brand emblem says that it is generic in the
+    language of the page, on its own page and on the page of its use.
+    """
+    name = _in(language, '%(name)s [generic]') % {'name': 'Generic Emblem'}
+
+    emblem = _page(client, reverse('show_brand', kwargs={'brand_id': 9602}),
+                   language)
+    use = _page(client, reverse('show_brand_use',
+                                kwargs={'brand_use_id': 9602}), language)
+
+    assert [kind for kind, page in (('emblem', emblem), ('use', use))
+            if name not in page] == []
+
+
+@in_each_language
+@pytest.mark.django_db
 def test_reserved_brand_use(client, catalogs, editor, language):
     """
     A use of the emblem with a pending change says so in the language of
@@ -507,16 +526,19 @@ def test_english_pages_keep_their_texts(client, catalogs, editor):
     received = _page(client, reverse('show_received_award',
                                      kwargs={'received_award_id': 9602}))
     brands = _page(client, '/publisher/9601/brands/')
+    generic = _page(client, reverse('show_brand', kwargs={'brand_id': 9602}))
 
     assert _missing(publisher, [
       'GCD :: Publisher :: Test Publisher', 'Comics Publishing:',
       'Overall Publishing:', "Add Publisher's Brand Emblem",
       'Publisher at my.comics.org']) == []
     assert [code for code in PLURAL_FORMS
-            if '[%s]' % code in publisher + use + received + brands] == []
+            if '[%s]' % code in publisher + use + received + brands +
+            generic] == []
     assert ' '.join(use.split()).count('Test Emblem</a> at <a') == 2
     assert 'Comics Published Between:' in use
     assert '[no name]' in received
+    assert 'Generic Emblem [generic]' in generic
     assert 'used at <a href="%s">Test Publisher</a>' % reverse(
       'show_publisher', kwargs={'publisher_id': 9601}) in brands
 
