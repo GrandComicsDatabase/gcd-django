@@ -5,7 +5,8 @@ import pytest
 
 from django import forms
 
-from apps.gcd.models import Story, StoryType
+from apps.gcd.models import Character, CharacterNameDetail, Group, \
+    GroupNameDetail, Story, StoryType
 from apps.oi.forms.story import StoryRevisionForm
 from apps.oi.models import StoryRevision
 
@@ -133,6 +134,37 @@ def test_blank_page_has_no_content(any_indexer):
               synopsis='Nothing happens.')
 
 
+def _names(language):
+    """A character name and a group name, as the Characters tab of the
+    sequence form selects them."""
+    character = Character.objects.create(name='Test Character',
+                                         language=language)
+    group = Group.objects.create(name='Test Group', language=language)
+    return (CharacterNameDetail.objects.create(name='Test Character',
+                                               character=character),
+            GroupNameDetail.objects.create(name='Test Group', group=group))
+
+
+@pytest.mark.django_db
+def test_blank_page_has_no_appearing_characters(any_indexer, any_language):
+    """A new blank page has no appearing characters (wiki "Type", Blank
+    Page(s): "Empty page with no content.")."""
+    character_name = _names(any_language)[0]
+    _rejected(any_indexer, BLANK_PAGE, 'cannot have characters',
+              appearing_characters=[character_name])
+
+
+@pytest.mark.django_db
+def test_blank_page_has_no_group(any_indexer, any_language):
+    """A new blank page has no group and no group members (wiki "Type",
+    Blank Page(s): "Empty page with no content.")."""
+    character_name, group_name = _names(any_language)
+    _rejected(any_indexer, BLANK_PAGE, 'cannot have characters',
+              group_name=group_name)
+    _rejected(any_indexer, BLANK_PAGE, 'cannot have characters',
+              group_members=[character_name])
+
+
 @pytest.mark.django_db
 def test_blank_page_deleted_rows_are_ignored(any_indexer):
     """Credit and character rows marked for deletion do not count."""
@@ -207,6 +239,17 @@ def test_blank_page_error_opens_the_tab_of_the_content(any_indexer):
         any_indexer, BLANK_PAGE,
         data=_row('story_group_revisions', 'group_name', '1'))[1] == \
         ['characters']
+
+
+@pytest.mark.django_db
+def test_blank_page_with_two_kinds_of_content_opens_the_first_tab(
+        any_indexer):
+    """A blank page with credits and a synopsis names both in the message
+    and opens the tab of the credits, the first kind of content."""
+    message, fields = _error(any_indexer, BLANK_PAGE, colors='?',
+                             synopsis='Nothing happens.')
+    assert 'cannot have credits or a synopsis' in message
+    assert fields == ['colors']
 
 
 @pytest.mark.django_db
