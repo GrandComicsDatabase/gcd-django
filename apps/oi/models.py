@@ -19,6 +19,7 @@ from django.contrib.contenttypes.models import ContentType
 from django.contrib.contenttypes.fields import GenericForeignKey, \
                                                GenericRelation
 from django.utils import timezone
+from django.utils.translation import gettext
 from django.utils.safestring import mark_safe
 from django.utils.html import conditional_escape as esc
 from django.core.validators import RegexValidator, URLValidator
@@ -689,10 +690,14 @@ class Changeset(models.Model):
             return self.inline_revision(cache_safe=True).queue_name()
 
     def queue_descriptor(self):
+        """
+        The tag after the name of the change in the queues, in the language
+        of the page.
+        """
         if self.change_type == CTYPES['issue_add']:
-            return '[ADDED]'
+            return gettext('[ADDED]')
         elif self.change_type == CTYPES['variant_add']:
-            return '[VARIANT + BASE]'
+            return gettext('[VARIANT + BASE]')
         return next(self.cached_revisions).queue_descriptor()
 
     def changeset_action(self):
@@ -2435,12 +2440,12 @@ class Revision(models.Model):
 
     def queue_descriptor(self):
         """
-        Display descriptor for queue name
+        Display descriptor for queue name, in the language of the page.
         """
         if self.source is None:
-            return '[ADDED]'
+            return gettext('[ADDED]')
         if self.deleted:
-            return '[DELETED]'
+            return gettext('[DELETED]')
         return ''
 
     def save_added_revision(self, changeset, **kwargs):
