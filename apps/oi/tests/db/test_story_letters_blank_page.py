@@ -15,7 +15,8 @@ BLANK_PAGE = 'blank page(s)'
 BLANK_RULE = 'Empty page with no content.'
 
 
-def _clean(user, type_name, instance=None, data=None, **values):
+def _clean(user, type_name, instance=None, data=None, form=None,
+           **values):
     """Run clean() on cleaned data of an empty sequence of the type."""
     cleaned_data = {
         'type': StoryType.objects.get(name=type_name),
@@ -34,8 +35,9 @@ def _clean(user, type_name, instance=None, data=None, **values):
     cleaned_data.update(values)
     form_data = {'story_credit_revisions-TOTAL_FORMS': '0'}
     form_data.update(data or {})
-    form = StoryRevisionForm(form_data, user=user,
-                             instance=instance or StoryRevision())
+    if form is None:
+        form = StoryRevisionForm(form_data, user=user,
+                                 instance=instance or StoryRevision())
     form._errors = {}
     form.cleaned_data = cleaned_data
     return form.clean()
@@ -80,17 +82,15 @@ def test_letters_page_needs_script_or_no_script(any_indexer):
 
 
 @pytest.mark.django_db
-def test_letters_page_without_script_stays_editable(any_added_story,
-                                                    any_editing_changeset,
-                                                    any_indexer):
-    """An approved letters page without script can still be corrected."""
+def test_approved_letters_page_without_script_is_refused(
+        any_added_story, any_editing_changeset, any_indexer):
+    """An approved letters page without script asks for the entry too,
+    as an approved cover without script does."""
     rev = _edit_rev(any_added_story, any_editing_changeset, LETTERS_PAGE,
                     script='', no_script=False)
-    assert _clean(any_indexer, LETTERS_PAGE, instance=rev,
-                  notes='Corrected elsewhere.')
-    # the same values on an added letters page are refused
-    _rejected(any_indexer, LETTERS_PAGE, LETTERS_RULE,
+    _rejected(any_indexer, LETTERS_PAGE, LETTERS_RULE, instance=rev,
               notes='Corrected elsewhere.')
+    assert _clean(any_indexer, LETTERS_PAGE, instance=rev, script='?')
 
 
 @pytest.mark.django_db
@@ -145,17 +145,16 @@ def test_blank_page_deleted_rows_are_ignored(any_indexer):
 
 
 @pytest.mark.django_db
-def test_blank_page_with_old_content_stays_editable(any_added_story,
-                                                    any_editing_changeset,
-                                                    any_indexer):
-    """An approved blank page keeps its content, but cannot get more."""
+def test_approved_blank_page_with_content_is_refused(
+        any_added_story, any_editing_changeset, any_indexer):
+    """An approved blank page with a credit must drop it, as an approved
+    blank page with a genre must."""
     rev = _edit_rev(any_added_story, any_editing_changeset, BLANK_PAGE,
                     pencils='? (logo)', synopsis='', characters='',
                     feature='', genre='')
-    assert _clean(any_indexer, BLANK_PAGE, instance=rev, pencils='? (logo)',
-                  notes='Corrected elsewhere.')
-    _rejected(any_indexer, BLANK_PAGE, 'cannot have a synopsis',
-              instance=rev, pencils='? (logo)', synopsis='Nothing happens.')
+    _rejected(any_indexer, BLANK_PAGE, 'cannot have credits', instance=rev,
+              pencils='? (logo)', notes='Corrected elsewhere.')
+    assert _clean(any_indexer, BLANK_PAGE, instance=rev)
 
 
 @pytest.mark.django_db
@@ -167,3 +166,58 @@ def test_type_changed_to_blank_page_drops_content(any_added_story,
     _rejected(any_indexer, BLANK_PAGE, BLANK_RULE, instance=rev,
               pencils='Test Person Two')
     assert _clean(any_indexer, BLANK_PAGE, instance=rev)
+
+
+def _error(user, type_name, **kwargs):
+    """The message of the refusal and the fields whose tab opens."""
+    form_data = {'story_credit_revisions-TOTAL_FORMS': '0'}
+    form_data.update(kwargs.pop('data', {}))
+    form = StoryRevisionForm(form_data, user=user, instance=StoryRevision())
+    with pytest.raises(forms.ValidationError) as error:
+        _clean(user, type_name, data=form_data, form=form, **kwargs)
+    return str(error.value), getattr(form, 'form_error_fields', [])
+
+
+@pytest.mark.django_db
+def test_letters_page_error_opens_the_script_tab(any_indexer):
+    """A refused letters page names Script and No Script for the tab."""
+    message, fields = _error(any_indexer, LETTERS_PAGE)
+    assert fields == ['script', 'no_script']
+    message, fields = _error(
+        any_indexer, LETTERS_PAGE,
+        data=_row('story_credit_revisions', 'credit_type', '1',
+                  deleted=True))
+    assert fields == ['script', 'no_script']
+
+
+@pytest.mark.django_db
+def test_blank_page_error_opens_the_tab_of_the_content(any_indexer):
+    """A refused blank page names the fields of the content found."""
+    assert _error(any_indexer, BLANK_PAGE,
+                  synopsis='Nothing happens.')[1] == ['synopsis']
+    assert _error(any_indexer, BLANK_PAGE,
+                  colors='?', letters='typeset')[1] == ['colors', 'letters']
+    assert _error(
+        any_indexer, BLANK_PAGE,
+        data=_row('story_credit_revisions', 'credit_type', '2'))[1] == \
+        ['script']
+    assert _error(any_indexer, BLANK_PAGE,
+                  characters='Test Character')[1] == ['characters']
+    assert _error(
+        any_indexer, BLANK_PAGE,
+        data=_row('story_group_revisions', 'group_name', '1'))[1] == \
+        ['characters']
+
+
+@pytest.mark.django_db
+def test_letters_page_message_says_who_goes_in_script(any_indexer):
+    """The letters message says who goes in Script; a cover keeps the
+    old message alone."""
+    message = _error(any_indexer, LETTERS_PAGE)[0]
+    assert 'Script field or No Script checkbox must be filled in.' in \
+        message
+    assert 'people answering the letters' in message
+    assert LETTERS_RULE in message
+    message = _error(any_indexer, 'cover')[0]
+    assert message == \
+        "['Script field or No Script checkbox must be filled in.']"
