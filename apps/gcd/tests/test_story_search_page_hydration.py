@@ -306,6 +306,36 @@ def test_search_hit_with_an_issue_editor_shows_it_in_its_row(story_hits):
     assert not html.endswith('<br>')
 
 
+def test_issue_editor_of_the_visible_hits_needs_no_query_per_row(
+        story_hits):
+    """The issue editors of a page of hits come from the batch load.
+
+    Each story of the page has no editor; the cell of each row shows the
+    issue editor with no query of its own after the batch load.
+    """
+    story = issue_editor_story(story_hits)
+    editing = search_credit_type('editing')
+    IssueCredit.objects.create(
+        issue_id=story.issue_id, credit_type=editing,
+        creator=make_search_credit_name('House Editor'),
+    )
+    hits = [SearchResult('gcd', 'story', hit.pk, score=1,
+                         editing=['House Editor'])
+            for hit in story_hits]
+    table = HaystackMatchedStoryTable(hits, target='any:House Editor')
+    table.paginate(paginator_class=LazyPaginator, per_page=2, page=1)
+    table.before_render(RequestFactory().get('/'))
+
+    with CaptureQueriesContext(connection) as queries:
+        cells = [table.render_matched_search(row.record)
+                 for row in table.paginated_rows]
+
+    assert len(cells) == 2
+    assert all('Issue Editing:</span>' in cell and 'House Editor' in cell
+               for cell in cells)
+    assert len(queries) == 0
+
+
 @pytest.mark.parametrize('target', ['feature', 'characters:Batman'])
 def test_non_credit_targets_do_not_prefetch_creator_credits(story_hits, target):
     table = matched_credit_table(story_hits, target)

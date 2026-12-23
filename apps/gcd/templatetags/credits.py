@@ -87,6 +87,10 @@ def show_credit(story, credit, tailwind=False, bare_value=False):
     one argument, hence the icky splitting of 'credit'.  Suggestions
     on a better way welcome, as clearly I'm abusing the Django filter
     convention here.
+
+    With Elasticsearch, the 'editing' field of the index holds the editors
+    of the story and of its issue. A story with no editor of its own then
+    shows the issue editor, labelled 'Issue Editing'.
     """
     if not story:
         return ""
@@ -101,14 +105,16 @@ def show_credit(story, credit, tailwind=False, bare_value=False):
             if getattr(story, 'matched_credits', None):
                 # results are from using elasticsearch
                 if c in story.matched_credits:
-                    credit_string += ' ' + __format_credit(story, c,
-                                                           tailwind=tailwind)
-                    if tailwind:
-                        credit_string += '<br>'
-                    if credit_string == ' ':
-                        credit_string = __format_credit(
+                    value = __format_credit(story, c, tailwind=tailwind)
+                    if not value and c == 'editing':
+                        # the index also holds the editors of the issue
+                        value = __format_credit(
                           story.issue, c, tailwind=tailwind,
-                          label=_('Issue Editing') if c == 'editing' else '')
+                          label=_('Issue Editing'))
+                    if value:
+                        credit_string += ' ' + value
+                        if tailwind:
+                            credit_string += '<br>'
             elif story_credit:
                 result = find_credit_search(story_credit, target, collator)
                 if result != -1:
