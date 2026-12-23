@@ -547,11 +547,16 @@ class Changeset(models.Model):
         return itertools.chain(*self._revision_sets())
 
     def revisions_for_comparison(self):
-        """Read credits together, using fresh revisions for each pass."""
+        """
+        Read credits, feature names, logos, story arcs and universes
+        together, using fresh revisions for each pass.
+        """
         for revisions in self._revision_sets():
             if revisions.model is StoryRevision:
+                # comparing also reads the feature names and their features
                 revisions = revisions.prefetch_related(
-                  *StoryRevision.credit_prefetches())
+                  *StoryRevision.credit_prefetches(),
+                  *StoryRevision.many_to_many_prefetches())
             elif revisions.model is StoryCreditRevision:
                 # Credits also occur as revisions in their own right.
                 revisions = revisions.select_related(

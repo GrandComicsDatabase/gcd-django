@@ -1268,7 +1268,9 @@ class StoryRevisionForm(KeywordBaseForm):
                 ['Either use the text feature field or the database objects.'])
 
         if cd['feature_name']:
-            for feature_name in cd['feature_name']:
+            # one query reads the type of the feature of every name
+            for feature_name in cd['feature_name'].select_related(
+              'feature__feature_type'):
                 if cd['type'].id == STORY_TYPES['letters_page']:
                     if not feature_name.feature.feature_type.id == 2:
                         raise forms.ValidationError(
