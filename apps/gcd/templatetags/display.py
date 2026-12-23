@@ -11,6 +11,7 @@ from django import template
 from django import urls as urlresolvers
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.template.defaultfilters import title
+from django.utils.translation import gettext
 
 from apps.oi import states
 from apps.oi.models import CTYPES
@@ -440,15 +441,18 @@ def changed_fields(changeset, object):
     elif object_class in [Cover, Image]:
         return ""
 
+    # The kind of the record is named as the lists of changes name it;
+    # editing.py imports this module, hence the import here.
+    from apps.oi.templatetags.editing import change_type_name
+    kind = title(str(change_type_name(revision.source_name))
+                 .replace('_', ' '))
     changed_list = []
     if revision.added:
         # Only list the initial add of the object.
         # Otherwise too many fields to list.
-        changed_list = ['%s added' % title(revision.source_name
-                                                   .replace('_', ' '))]
+        changed_list = [gettext('%(kind)s added') % {'kind': kind}]
     elif revision.deleted:
-        changed_list = ['%s deleted' %
-                        title(revision.source_name.replace('_', ' '))]
+        changed_list = [gettext('%(kind)s deleted') % {'kind': kind}]
     else:
         revision.compare_changes()
         for field in revision._field_list():
