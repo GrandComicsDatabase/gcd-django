@@ -121,6 +121,7 @@ from apps.gcd.models.cover import CoverIssuePublisherTable, \
 from apps.gcd.forms import get_generic_select_form
 from apps.gcd.templatetags.display import sum_page_counts
 from apps.oi import states
+from apps.oi.forms.creator import MoveCreatorNameForm
 from apps.oi.models import IssueRevision, SeriesRevision, PublisherRevision, \
                            BrandGroupRevision, BrandRevision, CoverRevision, \
                            IndiciaPublisherRevision, ImageRevision, \
@@ -394,12 +395,21 @@ def show_creator(request, creator, preview=False):
     # the page shows the type of each other name
     other_names = creator.active_names().filter(is_official_name=False)\
                          .select_related('type')
+    # read once: the page lists them, and the move links look at them
+    relations = list(creator.active_relations())
+    if not preview:
+        # the link to move each name asks whether it can move
+        other_names = CreatorNameDetail.with_move_ties(other_names,
+                                                       relations)
     vars = {'creator': creator,
+            'relations': relations,
             'gcd_name': gcd_name,
             'other_names': other_names,
             'error_subject': creator,
             'preview': preview,
-            'studio_types': [2, 3]}
+            'studio_types': [2, 3],
+            # scripts of the modal that gives a name to another creator
+            'move_name_media': MoveCreatorNameForm(name=None).media}
     return render(request, 'gcd/details/tw_creator.html', vars)
 
 

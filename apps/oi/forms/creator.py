@@ -1,11 +1,10 @@
 # -*- coding: utf-8 -*-
-import unicodedata as ucd
 from collections import OrderedDict
 from django import forms
 from django.forms.models import inlineformset_factory
 from django.forms.widgets import HiddenInput
 
-from dal import autocomplete
+from dal import autocomplete, forward
 
 from crispy_forms.helper import FormHelper
 from crispy_forms.layout import Layout, Field
@@ -19,7 +18,8 @@ from apps.oi.models import CreatorRevision, CreatorNameDetailRevision, \
                            CreatorRelationRevision, \
                            CreatorSignatureRevision, get_creator_field_list, \
                            _get_creator_sourced_fields, _check_year
-from apps.gcd.models import NameType, CreatorNameDetail, School
+from apps.gcd.models import Creator, NameType, CreatorNameDetail, School
+from apps.gcd.models.creator import remove_diacritics
 from apps.stddata.forms import DateForm
 from apps.stddata.models import Country
 
@@ -39,14 +39,6 @@ from .support import (GENERIC_ERROR_MESSAGE, OFFICIAL_NAME_MESSAGE,
                       _create_embedded_image_revision,
                       _save_runtime_embedded_image_revision, _strip_list,
                       BaseForm, HiddenInputWithHelp, ModifiedPagedownWidget)
-
-
-# if we want/need to have more specific control, we can use
-# str.maketrans with a map that encodes our needs
-# https://stackoverflow.com/questions/65833714/how-to-remove-accents-from-a-string-in-python
-def remove_diacritics(input_str):
-    nfkd_form = ucd.normalize('NFKD', input_str)
-    return u"".join([c for c in nfkd_form if not ucd.combining(c)])
 
 
 def _generic_data_source_clean(form, cd, field=''):
@@ -84,6 +76,48 @@ def _check_death_not_before_birth(data):
             return
 
 
+class MoveCreatorNameForm(forms.Form):
+    """Choose the creator that a name of another creator belongs to."""
+
+    creator = forms.ModelChoiceField(
+        queryset=Creator.objects.filter(deleted=False),
+        label='New creator',
+        # The form is in a modal: the list of choices opens inside it.
+        widget=autocomplete.ModelSelect2(
+          url='creator_autocomplete',
+          attrs={'data-dropdown-parent': '#modal'}))
+    comments = forms.CharField(widget=forms.Textarea, required=False)
+
+    def __init__(self, *args, name, **kwargs):
+        """Keep the name that the form moves, for the checks."""
+        super().__init__(*args, **kwargs)
+        self.name = name
+        # A creator chosen before shows as in the list, with its
+        # disambiguation.
+        self.fields['creator'].label_from_instance = \
+            Creator.search_result_name
+        # The list leaves out the creator who has the name already; the
+        # creator page makes the form without a name, for its scripts.
+        if name is not None:
+            self.fields['creator'].widget.forward = [
+              forward.Const(name.creator_id, 'exclude_creator')]
+
+    def clean_creator(self):
+        """Refuse the present creator, one being deleted, one with the name."""
+        creator = self.cleaned_data['creator']
+        if creator == self.name.creator:
+            raise forms.ValidationError(
+              'The name already belongs to this creator.')
+        if creator.pending_deletion():
+            raise forms.ValidationError(
+              'This creator has a pending deletion.')
+        # a move or an edit still in the queue brings its name as well
+        if creator.has_name(self.name.name):
+            raise forms.ValidationError(
+              'This creator already has this name.')
+        return creator
+
+
 class CreatorNameDetailRevisionForm(forms.ModelForm):
     class Meta:
         model = CreatorNameDetailRevision
@@ -101,6 +135,11 @@ class CreatorNameDetailRevisionForm(forms.ModelForm):
         self.fields['sort_name'].help_text = "In the Western culture usually "\
                                              " 'family name, given name'."
         if self.instance.creator_name_detail:
+            # A name on its way to another creator keeps what allowed the move.
+            if self.instance.creator_id != \
+               self.instance.creator_name_detail.creator_id:
+                self.fields['is_official_name'].disabled = True
+                self.fields['type'].disabled = True
             if self.instance.creator_name_detail.type and \
                self.instance.creator_name_detail.type.id in [1, 3, 4, 6, 9]:
                 self.fields['type'].queryset |= NameType.objects.filter(
@@ -157,9 +196,26 @@ class CustomInlineFormSet(OfficialNameFormSetMixin, forms.BaseInlineFormSet):
         return super(CustomInlineFormSet, self)._should_delete_form(form)
 
     def clean(self):
+        """
+        Check the names of the add and edit pages of a creator: exactly
+        one official name, and no new name twice, accents and umlauts
+        aside. A new name is also compared with the names of the creator
+        that no form holds: a move approved after the edit opened gave
+        them, and the edit has no form for them. One query, for any
+        number of names.
+        """
         super(CustomInlineFormSet, self).clean()
         gcd_official_count = 0
         names = []
+        if self.instance.creator_id:
+            held = [form.instance.creator_name_detail_id
+                    for form in self.forms]
+            # by the id of the creator: reading the creator itself would
+            # be one more query
+            names = [remove_diacritics(other) for other in
+                     CreatorNameDetail.objects.filter(
+                       creator_id=self.instance.creator_id, deleted=False)
+                     .exclude(id__in=held).values_list('name', flat=True)]
         for form in self.forms:
             cd = form.cleaned_data
             if 'is_official_name' in cd and cd['is_official_name'] and \
