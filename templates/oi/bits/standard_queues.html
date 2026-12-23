@@ -8,7 +8,7 @@
   {% queue_section_count section as section_count %}
     {% if section_count %}
 <h2 class="py-1" id="{{ section.object_name }}">
-  {{ section.object_name }}
+  {{ section.title }}
   {% blocktrans trimmed count counter=section_count %}
     ({{ counter }} change)
   {% plural %}

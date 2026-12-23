@@ -12,7 +12,7 @@ GCD :: {% trans "Changes Pending Review" %}
   {% for section in data %}
     {% if section.pending_count %}
     <a class="font-bold px-1 link-with-text-color hover:bg-blue-400 hover:no-underline" href="#{{ section.object_name }}">
-      {{ section.object_name }} ({{ section.pending_count }})
+      {{ section.title }} ({{ section.pending_count }})
     </a>
     {% endif %}
   {% endfor %}

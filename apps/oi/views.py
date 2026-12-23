@@ -24,7 +24,8 @@ from django.db.models import Min, Max, Count, F, Prefetch, Q
 from django.db.models.fields import Field
 from django.utils.html import (mark_safe, conditional_escape as esc,
                                format_html, format_html_join)
-from django.utils.translation import gettext as _, gettext_lazy
+from django.utils.translation import (gettext as _, gettext_lazy,
+                                      gettext_noop, pgettext_lazy)
 
 from django.contrib.auth.models import User
 from django.contrib.auth.decorators import login_required, permission_required
@@ -6934,6 +6935,7 @@ def show_queue(request, queue_name):
             rows = rows.annotate(country=Max(country_path))
         result = {
             'object_name': name,
+            'title': _(name),
             'object_type': object_type or change_type,
             'changesets': rows,
         }
@@ -6958,85 +6960,94 @@ def show_queue(request, queue_name):
         'queue_empty': (not pending_counts if pending_counts is not None
                         else not changes.exists()),
         'data': [
-          section('Awards', 'award'),
-          section('Creators', 'creator',
+          section(gettext_noop('Awards'), 'award'),
+          section(gettext_noop('Creators'), 'creator',
                   country_path='creatorrevisions__birth_country__id'),
-          section('Creator Signatures', 'creator_signature',
+          section(gettext_noop('Creator Signatures'), 'creator_signature',
                   country_path=(
                       'creatorsignaturerevisions__creator__birth_country__id'
                   )),
-          section('Publishers', 'publisher',
+          section(gettext_noop('Publishers'), 'publisher',
                   country_path='publisherrevisions__country__id',
                   prefetch=('publisherrevisions__previous_revision',
                             'publisherrevisions__country')),
-          section('Indicia / Colophon Publishers', 'indicia_publisher',
+          section(gettext_noop('Indicia / Colophon Publishers'),
+                  'indicia_publisher',
                   country_path='indiciapublisherrevisions__country__id'),
-          section('Brand Groups', 'brand_group', object_type='brand_groups',
+          section(gettext_noop('Brand Groups'),
+                  'brand_group', object_type='brand_groups',
                   country_path='brandgrouprevisions__parent__country__id'),
-          section('Brand Emblems', 'brand', object_type='brands',
+          section(gettext_noop('Brand Emblems'), 'brand', object_type='brands',
                   country_path='brandrevisions__group__parent__country__id'),
-          section('Brand Uses', 'brand_use', object_type='brand_uses',
+          section(gettext_noop('Brand Uses'),
+                  'brand_use', object_type='brand_uses',
                   country_path='branduserevisions__publisher__country__id'),
-          section('Printers', 'printer',
+          section(gettext_noop('Printers'), 'printer',
                   country_path='printerrevisions__country__id',
                   prefetch=('printerrevisions__previous_revision',
                             'printerrevisions__country')),
-          section('Indicia Printers', 'indicia_printer',
+          section(gettext_noop('Indicia Printers'), 'indicia_printer',
                   country_path='indiciaprinterrevisions__country__id'),
-          section('Series', 'series', country_path='seriesrevisions__country__id',
+          section(gettext_noop('Series'),
+                  'series', country_path='seriesrevisions__country__id',
                   prefetch=('seriesrevisions__series',
                             'seriesrevisions__previous_revision',
                             'seriesrevisions__publication_type')),
-          section('Features', 'feature'),
-          section('Feature Logos', 'feature_logo'),
-          section('Story Arcs', 'story_arc'),
-          section('Universes', 'universe'),
-          section('Characters', 'character'),
-          section('Groups', 'group'),
-          section('Issue Skeletons', 'issue_add', object_type='issue',
+          section(gettext_noop('Features'), 'feature'),
+          section(gettext_noop('Feature Logos'), 'feature_logo'),
+          section(gettext_noop('Story Arcs'), 'story_arc'),
+          section(gettext_noop('Universes'), 'universe'),
+          section(gettext_noop('Characters'), 'character'),
+          section(gettext_noop('Groups'), 'group'),
+          section(gettext_noop('Issue Skeletons'),
+                  'issue_add', object_type='issue',
                   country_path=issue_country,
                   prefetch=('issuerevisions__issue', 'issuerevisions__series')),
-          section('Issue Bulk Changes', 'issue_bulk', object_type='issue',
+          section(gettext_noop('Issue Bulk Changes'),
+                  'issue_bulk', object_type='issue',
                   country_path=issue_country, state_first=True),
-          section('Issues', 'issue', extra_types=('variant_add', 'two_issues'),
+          section(gettext_noop('Issues'),
+                  'issue', extra_types=('variant_add', 'two_issues'),
                   country_path=issue_country, state_first=True,
                   prefetch=('issuerevisions__issue',
                             'issuerevisions__variant_of',
                             'issuerevisions__series',
                             'issuerevisions__previous_revision')),
-          section('Received Awards', 'received_award'),
-          section('Creator Art Influences', 'creator_art_influence',
+          section(gettext_noop('Received Awards'), 'received_award'),
+          section(gettext_noop('Creator Art Influences'),
+                  'creator_art_influence',
                   country_path=(
                       'creatorartinfluencerevisions__creator__birth_country__id'
                   )),
-          section('Creator Degrees', 'creator_degree',
+          section(gettext_noop('Creator Degrees'), 'creator_degree',
                   country_path='creatordegreerevisions__creator__birth_country__id'),
-          section('Creator Memberships', 'creator_membership',
+          section(gettext_noop('Creator Memberships'), 'creator_membership',
                   country_path=(
                       'creatormembershiprevisions__creator__birth_country__id'
                   )),
-          section('Creator Non Comic Works', 'creator_non_comic_work',
+          section(gettext_noop('Creator Non Comic Works'),
+                  'creator_non_comic_work',
                   country_path=(
                       'creatornoncomicworkrevisions__creator__birth_country__id'
                   )),
-          section('Creator Relations', 'creator_relation',
+          section(gettext_noop('Creator Relations'), 'creator_relation',
                   country_path=(
                       'creatorrelationrevisions__from_creator__birth_country__id'
                   )),
-          section('Creator Schools', 'creator_school',
+          section(gettext_noop('Creator Schools'), 'creator_school',
                   country_path='creatorschoolrevisions__creator__birth_country__id'),
-          section('Series Bonds', 'series_bond',
+          section(gettext_noop('Series Bonds'), 'series_bond',
                   country_path='seriesbondrevisions__origin__country__id'),
-          section('Feature Relations', 'feature_relation'),
-          section('Story Arc Relations', 'story_arc_relation'),
-          section('Character Relations', 'character_relation'),
-          section('Group Relations', 'group_relation'),
-          section('Group Memberships', 'group_membership'),
-          section('Covers', 'cover', state_first=True,
+          section(gettext_noop('Feature Relations'), 'feature_relation'),
+          section(gettext_noop('Story Arc Relations'), 'story_arc_relation'),
+          section(gettext_noop('Character Relations'), 'character_relation'),
+          section(gettext_noop('Group Relations'), 'group_relation'),
+          section(gettext_noop('Group Memberships'), 'group_membership'),
+          section(gettext_noop('Covers'), 'cover', state_first=True,
                   country_path='coverrevisions__issue__series__country__id',
                   prefetch=('coverrevisions__previous_revision',
                             'coverrevisions__cover')),
-          section('Images', 'image', state_first=True),
+          section(gettext_noop('Images'), 'image', state_first=True),
         ],
       }
     )
@@ -7045,8 +7056,56 @@ def show_queue(request, queue_name):
     return response
 
 
+# The name of each kind of change in the change type filter of the lists
+# of reviewed changes (approved, commented, editor log), in the language
+# of the page; its English name is the key of the kind in CTYPES.
+CHANGE_TYPE_NAMES = {
+    'publisher': pgettext_lazy('change type', 'publisher'),
+    'brand': pgettext_lazy('change type', 'brand'),
+    'indicia_publisher': pgettext_lazy('change type', 'indicia_publisher'),
+    'series': pgettext_lazy('change type', 'series'),
+    'issue_add': pgettext_lazy('change type', 'issue_add'),
+    'issue': pgettext_lazy('change type', 'issue'),
+    'cover': pgettext_lazy('change type', 'cover'),
+    'issue_bulk': pgettext_lazy('change type', 'issue_bulk'),
+    'variant_add': pgettext_lazy('change type', 'variant_add'),
+    'two_issues': pgettext_lazy('change type', 'two_issues'),
+    'reprint': pgettext_lazy('change type', 'reprint'),
+    'image': pgettext_lazy('change type', 'image'),
+    'brand_group': pgettext_lazy('change type', 'brand_group'),
+    'brand_use': pgettext_lazy('change type', 'brand_use'),
+    'series_bond': pgettext_lazy('change type', 'series_bond'),
+    'creator': pgettext_lazy('change type', 'creator'),
+    'creator_art_influence':
+        pgettext_lazy('change type', 'creator_art_influence'),
+    'received_award': pgettext_lazy('change type', 'received_award'),
+    'creator_degree': pgettext_lazy('change type', 'creator_degree'),
+    'creator_membership': pgettext_lazy('change type', 'creator_membership'),
+    'creator_non_comic_work':
+        pgettext_lazy('change type', 'creator_non_comic_work'),
+    'creator_relation': pgettext_lazy('change type', 'creator_relation'),
+    'creator_school': pgettext_lazy('change type', 'creator_school'),
+    'award': pgettext_lazy('change type', 'award'),
+    'feature': pgettext_lazy('change type', 'feature'),
+    'feature_logo': pgettext_lazy('change type', 'feature_logo'),
+    'feature_relation': pgettext_lazy('change type', 'feature_relation'),
+    'printer': pgettext_lazy('change type', 'printer'),
+    'indicia_printer': pgettext_lazy('change type', 'indicia_printer'),
+    'creator_signature': pgettext_lazy('change type', 'creator_signature'),
+    'character': pgettext_lazy('change type', 'character'),
+    'group': pgettext_lazy('change type', 'group'),
+    'group_membership': pgettext_lazy('change type', 'group_membership'),
+    'character_relation': pgettext_lazy('change type', 'character_relation'),
+    'group_relation': pgettext_lazy('change type', 'group_relation'),
+    'universe': pgettext_lazy('change type', 'universe'),
+    'story_arc': pgettext_lazy('change type', 'story_arc'),
+    'story_arc_relation': pgettext_lazy('change type', 'story_arc_relation'),
+}
+
+
 class ChangesetTypeFilter(FilterSet):
-    choices = [[v, k] for k, v in CTYPES.items() if k not in ['unknown',]]
+    choices = [[v, CHANGE_TYPE_NAMES[k]] for k, v in CTYPES.items()
+               if k not in ['unknown',]]
     change_type = MultipleChoiceFilter(choices=choices,
                                        label=gettext_lazy('Change Type'))
 

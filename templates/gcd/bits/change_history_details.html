@@ -1,4 +1,5 @@
 {% load display %}
+{% load i18n %}
 {% load l10n %}
 
 {% if object.deleted %}
@@ -9,10 +10,10 @@ should include a comment explaining the deletion.
 {% endif %}
 <table class="my-1">
   <tr class="sortable_heading">
-    <th> Date Approved </th>
-    <th> Indexer </th>
-    <th> Approver </th>
-    <th> Changed Fields </th>
+    <th> {% trans "Date Approved" %} </th>
+    <th> {% trans "Indexer" %} </th>
+    <th> {% trans "Approver" %} </th>
+    <th> {% trans "Changed Fields" %} </th>
   </tr>
   <tbody class="sortable_listing [&_td]:align-top">
 {% for changeset in changesets %}
