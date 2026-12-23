@@ -8,6 +8,7 @@ from django.contrib.contenttypes.fields import GenericRelation
 from django.db import models
 from django.db.models import Sum, Value
 from django.db.models.functions import NullIf
+from django.utils import timezone
 from django.utils.safestring import mark_safe
 from django.utils.html import conditional_escape as esc
 from django.utils.html import escape, format_html
@@ -23,7 +24,7 @@ from taggit.managers import TaggableManager
 from .gcddata import GcdData
 from .publisher import IndiciaPublisher, Brand, IndiciaPrinter
 from .image import Image
-from .story import StoryType, STORY_TYPES, AD_TYPES, CreditType
+from .story import STORY_TYPES, AD_TYPES, CreditType
 from .creator import CreatorNameDetail
 from .award import ReceivedAward
 from .datasource import ExternalLink
@@ -500,7 +501,8 @@ class Issue(GcdData):
         Sets the index status and returns the resulting stat change value.
 
         The return value of this method is intended for use in adjusting
-        the "issue indexes" stat count.  GCD model modules cannot import
+        the "issue indexes" stat count, by StoryRevision and ReprintRevision
+        in apps/oi/models.py.  GCD model modules cannot import
         CountStats and set them directly due to circular dependencies.
         """
         was_indexed = self.is_indexed
@@ -535,7 +537,7 @@ class Issue(GcdData):
 
             if is_indexed not in [INDEXED['full'], INDEXED['ten_percent']]:
                 if self.active_stories()\
-                       .filter(type=StoryType.objects.get(name='comic story'))\
+                       .filter(type_id=STORY_TYPES['comic story'])\
                        .exists():
                     is_indexed = INDEXED['partial']
                 elif self.active_stories()\
@@ -551,17 +553,17 @@ class Issue(GcdData):
             if self.is_indexed != is_indexed:
                 self.is_indexed = is_indexed
                 self.save(update_fields=['is_indexed', 'modified'])
-                if self.active_variants():
-                    for variant in self.active_variants():
-                        variant.is_indexed = is_indexed
-                        variant.save(update_fields=['is_indexed', 'modified'])
+                # One query for all variants, whatever their number.
+                self.active_variants().update(is_indexed=is_indexed,
+                                              modified=timezone.now())
 
+        # Only an issue above "some data" counts as an issue index, as in
+        # stat_counts and in the recount of CountStats.init_stats.
         index_delta = 0
         if self.series.is_comics_publication:
-            if not was_indexed and self.is_indexed:
-                index_delta = 1
-            elif was_indexed and not self.is_indexed:
-                index_delta = -1
+            was_counted = was_indexed > INDEXED['some_data']
+            is_counted = self.is_indexed > INDEXED['some_data']
+            index_delta = int(is_counted) - int(was_counted)
         return index_delta
 
     _update_stats = True

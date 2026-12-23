@@ -4465,6 +4465,22 @@ class IssueRevision(Revision):
                                             .order_by(sort)
 
     def _pre_commit_check(self):
+        """
+        Lock the row of the issue, unless it is added, then check the
+        order of the issues of the series in the changeset.
+
+        commit_to_display reads the issue after this and saves its whole
+        row, the index status too.  Meanwhile the approval of a link to
+        the issue, or of a sequence of its base issue for a variant, may
+        set that status: the lock makes this approval wait for it to
+        commit, so the read sees the status it wrote.  The read sees the
+        committed row because Django opens MySQL connections in READ
+        COMMITTED when the settings give no isolation level.
+        """
+        if self.issue_id:
+            list(Issue.objects.select_for_update()
+                 .filter(id=self.issue_id).values_list('id', flat=True))
+
         # If any other issue from this series has been committed, we have
         # already gone through this logic, so skip it.
         if self._same_series_revisions().filter(committed=True).exists():
@@ -9445,12 +9461,98 @@ class ReprintRevision(Revision):
         return mark_safe(reprint)
 
     def _handle_prerequisites(self, changes):
+        """
+        Take the sequences of the ends that are still revisions, then lock
+        the rows of the issues that the link joins at issue level, before
+        or after this commit, in the order of their ids.
+
+        _handle_dependents reads these issues again and sets their index
+        status from their links.  The approval of another link to one of
+        them may run at the same moment: with the lock, one approval waits
+        for the other to commit before it reads.  The lock comes before
+        the link is written, since the insert of a link takes a shared
+        lock on its issue rows for the foreign keys, and two approvals
+        that both asked for the exclusive lock after that would stop each
+        other.  The read after the lock sees the committed links because
+        Django opens MySQL connections in READ COMMITTED when the settings
+        give no isolation level.  The ends come first: an end that is
+        still a sequence revision has no story id yet and would count as
+        an issue-level end.
+        """
         if self.origin_revision:
             self.origin = self.origin_revision.story
             self.origin_issue = self.origin.issue
         if self.target_revision:
             self.target = self.target_revision.story
             self.target_issue = self.target.issue
+        issue_ids = (changes['old issue-level issue ids'] +
+                     self._issue_level_issue_ids(self))
+        if issue_ids:
+            list(Issue.objects.select_for_update().filter(id__in=issue_ids)
+                 .order_by('id').values_list('id', flat=True))
+
+    def _get_major_changes(self, extra_field_tuples=frozenset()):
+        """
+        Add to the changes, as 'old issue-level issue ids', the ids of the
+        issues that the link joins at issue level before this commit.
+
+        _handle_prerequisites locks them and _handle_dependents sets their
+        index status.  They are no field tuples: a "changed" flag would
+        make _adjust_stats save the link a second time.
+        """
+        changes = super(ReprintRevision, self)._get_major_changes(
+          extra_field_tuples=extra_field_tuples)
+        changes['old issue-level issue ids'] = (
+          [] if self.added else self._issue_level_issue_ids(self.source))
+        return changes
+
+    @staticmethod
+    def _issue_level_issue_ids(link):
+        """
+        Return the ids of the issues that the link, a Reprint or a
+        ReprintRevision, joins at issue level, that is the ends without a
+        sequence.
+
+        Issue.has_reprints() counts only such links, so only the index
+        status of these issues can depend on the link; the issue of a
+        sequence end has that sequence.  Used by _get_major_changes,
+        _handle_prerequisites and _handle_dependents.
+        """
+        issue_ids = []
+        for story_id, issue_id in ((link.origin_id, link.origin_issue_id),
+                                   (link.target_id, link.target_issue_id)):
+            if story_id is None:
+                issue_ids.append(issue_id)
+        return issue_ids
+
+    def _handle_dependents(self, changes):
+        """
+        Set the index status of the issues the link joins at issue level,
+        before or after this commit, each once.
+
+        An issue without sequences has "some data" only through such a
+        link (Issue.set_indexed_status), so adding, moving or deleting it
+        can change that state.  The "issue indexes" count follows the
+        returned delta, as in StoryRevision._handle_dependents.  A deleted
+        link keeps its fields in the revision, so its issues are the old
+        ones and are set once, now without the link.  The issues are read
+        again with their series in one query, after the lock of
+        _handle_prerequisites, so each has its stored status and no series
+        is read twice.
+        """
+        issue_ids = set(changes['old issue-level issue ids'] +
+                        self._issue_level_issue_ids(self))
+        if not issue_ids:
+            return
+        issues = Issue.objects.filter(id__in=issue_ids).select_related(
+          'series__country', 'series__language')
+        for issue in issues:
+            delta = issue.set_indexed_status()
+            if delta:
+                CountStats.objects.update_all_counts(
+                    {'issue indexes': delta},
+                    country=issue.series.country,
+                    language=issue.series.language)
 
     def __str__(self):
         if self.origin or self.origin_revision:
