@@ -144,9 +144,10 @@
 {% endif %}
 {% if not preview and perms.indexer.can_approve %}
 {% if creator_name.can_move_to_other_creator %}
-      (<a class="cursor-pointer" hx-target="body" hx-swap="beforeend"
-        hx-get="{% url 'move_creator_name' creator_name_id=creator_name.id %}"
-        >Move to another creator</a>)
+{# The href lets the keyboard reach the link; htmx opens the modal. #}
+{% url 'move_creator_name' creator_name_id=creator_name.id as move_url %}
+      (<a class="cursor-pointer" href="{{ move_url }}" hx-get="{{ move_url }}"
+        hx-target="body" hx-swap="beforeend">Move to another creator</a>)
 {% endif %}
 {% endif %}
     </li>
