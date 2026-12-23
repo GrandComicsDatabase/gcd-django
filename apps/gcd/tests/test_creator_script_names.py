@@ -55,7 +55,7 @@ LATN, CYRL, JPAN, HANG, HANI, HANS, HANT, GREK, ARAB, HEBR, THAI = (
     37, 14, 31, 22, 23, 25, 26, 18, 2, 27, 79)
 
 
-@pytest.fixture(autouse=True)
+@pytest.fixture
 def scripts():
     """The scripts of the site, with the ids its fixture gives them, and
     no visitor's scripts left set after the test."""
@@ -96,7 +96,7 @@ def _name(creator, name):
 
 # Creator.script_official_name
 
-def test_the_official_name_is_the_official_name_of_its_script():
+def test_the_official_name_is_the_official_name_of_its_script(scripts):
     """In the script of the official name, the official name is it, also
     beside another unmarked name of that script."""
     creator = _creator(OFFICIAL, 'Latn',
@@ -105,14 +105,14 @@ def test_the_official_name_is_the_official_name_of_its_script():
     assert creator.script_official_name(LATN) == _name(creator, OFFICIAL)
 
 
-def test_the_only_name_of_a_script_is_its_official_name():
+def test_the_only_name_of_a_script_is_its_official_name(scripts):
     """An unmarked name alone in its script counts as marked."""
     creator = _creator(OFFICIAL, 'Latn', [(CYRILLIC, 'Cyrl', False, False)])
 
     assert creator.script_official_name(CYRL) == _name(creator, CYRILLIC)
 
 
-def test_of_several_names_of_a_script_the_marked_one_counts():
+def test_of_several_names_of_a_script_the_marked_one_counts(scripts):
     """Of two Cyrillic names, the marked one is the official name of the
     script, whichever was entered first."""
     creator = _creator(OFFICIAL, 'Latn', [
@@ -123,7 +123,7 @@ def test_of_several_names_of_a_script_the_marked_one_counts():
                                                        CYRILLIC_OTHER)
 
 
-def test_several_names_of_a_script_none_marked_give_none():
+def test_several_names_of_a_script_none_marked_give_none(scripts):
     """Two Cyrillic names, none marked: the script has no official name."""
     creator = _creator(OFFICIAL, 'Latn', [
         (CYRILLIC, 'Cyrl', False, False),
@@ -132,14 +132,14 @@ def test_several_names_of_a_script_none_marked_give_none():
     assert creator.script_official_name(CYRL) is None
 
 
-def test_a_script_without_names_gives_none():
+def test_a_script_without_names_gives_none(scripts):
     """A creator with no Japanese name has no official name in Japanese."""
     creator = _creator(OFFICIAL, 'Latn', [(CYRILLIC, 'Cyrl', False, False)])
 
     assert creator.script_official_name(JPAN) is None
 
 
-def test_deleted_names_never_count():
+def test_deleted_names_never_count(scripts):
     """A deleted marked name is no official name: the only active name of
     the script is; a deleted name alone gives none."""
     creator = _creator(OFFICIAL, 'Latn', [
@@ -154,7 +154,7 @@ def test_deleted_names_never_count():
 
 # The visitor's scripts
 
-def test_the_script_pks_are_those_of_the_site():
+def test_the_script_pks_are_those_of_the_site(scripts):
     """Script.PKS gives each code the id of its script on the site, and
     Latin is Script.LATIN_PK."""
     assert Script.PKS == FIXTURE_PKS
@@ -203,7 +203,7 @@ def test_the_script_pks_are_those_of_the_site():
     ('ru;q=0, en', [LATN]),
     ('*, ru', [CYRL]),
 ])
-def test_the_scripts_of_the_browser_languages(header, expected):
+def test_the_scripts_of_the_browser_languages(scripts, header, expected):
     """
     The visitor's scripts from the Accept-Language header, in q order,
     without repeats: the table of the languages, an explicit script
@@ -215,7 +215,7 @@ def test_the_scripts_of_the_browser_languages(header, expected):
     assert Script.reader_script_pks() == expected
 
 
-def test_the_scripts_are_marked_as_read_until_cleared():
+def test_the_scripts_are_marked_as_read_until_cleared(scripts):
     """
     The scripts are not read after the activation, read once asked for,
     and cleared by the deactivation, after which Latin is the default.
@@ -284,7 +284,7 @@ def _latin_creator():
     return _creator(OFFICIAL, 'Latn', [(CYRILLIC, 'Cyrl', False, False)])
 
 
-def test_a_cyrillic_reader_sees_the_cyrillic_name_in_brackets(client):
+def test_a_cyrillic_reader_sees_the_cyrillic_name_in_brackets(scripts, client):
     """The maintainer's first case: the credit set to the Latin official
     name reads "<Latin> [<Cyrillic>]" to a reader of Russian alone."""
     content = _issue_page(client, _latin_creator(), OFFICIAL, 'ru')
@@ -293,7 +293,7 @@ def test_a_cyrillic_reader_sees_the_cyrillic_name_in_brackets(client):
 
 
 @pytest.mark.parametrize('header', ['en', 'ru, en', 'en, ru', None])
-def test_a_latin_reader_sees_no_bracket(client, header):
+def test_a_latin_reader_sees_no_bracket(scripts, client, header):
     """The credit set to the Latin official name shows it alone to a
     reader with any language in Latin script, and with no header."""
     content = _issue_page(client, _latin_creator(), OFFICIAL, header)
@@ -303,7 +303,8 @@ def test_a_latin_reader_sees_no_bracket(client, header):
 
 
 @pytest.mark.parametrize('header', ['en', 'de', None])
-def test_a_latin_reader_sees_the_latin_name_in_brackets(client, header):
+def test_a_latin_reader_sees_the_latin_name_in_brackets(
+        scripts, client, header):
     """The maintainer's second case: the credit set to the Cyrillic name,
     the official name of its script, reads "<Cyrillic> [<Latin>]" to a
     reader with no Cyrillic language, and with no header."""
@@ -314,7 +315,8 @@ def test_a_latin_reader_sees_the_latin_name_in_brackets(client, header):
 
 
 @pytest.mark.parametrize('header', ['ru', 'en, ru', 'bg'])
-def test_a_cyrillic_reader_sees_the_cyrillic_credit_alone(client, header):
+def test_a_cyrillic_reader_sees_the_cyrillic_credit_alone(
+        scripts, client, header):
     """The credit set to the Cyrillic name shows it alone to a reader with
     a Cyrillic language, even beside a Latin one."""
     content = _issue_page(client, _latin_creator(), CYRILLIC, header)
@@ -323,7 +325,7 @@ def test_a_cyrillic_reader_sees_the_cyrillic_credit_alone(client, header):
     assert OFFICIAL not in content
 
 
-def test_a_credited_cyrillic_name_reads_credited(client):
+def test_a_credited_cyrillic_name_reads_credited(scripts, client):
     """A credited credit set to the Cyrillic name, the official name of its
     script, is treated as one set to the official name: "(credited)",
     not "(credited as ...)"."""
@@ -343,7 +345,8 @@ def _japanese_creator(latin_names=((OFFICIAL, False),), cyrillic=False):
     return _creator(JAPANESE, 'Jpan', names)
 
 
-def test_a_japanese_official_name_shows_the_latin_name_to_english(client):
+def test_a_japanese_official_name_shows_the_latin_name_to_english(
+        scripts, client):
     """A Japanese official name with one Latin name reads "<Japanese>
     [<Latin>]" to a reader of English."""
     content = _issue_page(client, _japanese_creator(), JAPANESE, 'en')
@@ -351,7 +354,7 @@ def test_a_japanese_official_name_shows_the_latin_name_to_english(client):
     assert '%s [%s]</a>' % (JAPANESE, OFFICIAL) in content
 
 
-def test_a_japanese_official_name_shows_alone_to_japanese(client):
+def test_a_japanese_official_name_shows_alone_to_japanese(scripts, client):
     """A reader of Japanese reads the Japanese official name alone."""
     content = _issue_page(client, _japanese_creator(), JAPANESE, 'ja')
 
@@ -359,7 +362,7 @@ def test_a_japanese_official_name_shows_alone_to_japanese(client):
     assert OFFICIAL not in content
 
 
-def test_the_bracket_is_in_the_readers_first_script(client):
+def test_the_bracket_is_in_the_readers_first_script(scripts, client):
     """A reader of Russian sees the creator's Cyrillic name in brackets,
     not the Latin one."""
     content = _issue_page(client, _japanese_creator(cyrillic=True),
@@ -370,7 +373,7 @@ def test_the_bracket_is_in_the_readers_first_script(client):
 
 
 def test_without_a_name_in_the_readers_script_the_latin_one_is_shown(
-        client):
+        scripts, client):
     """A reader of Russian, for a creator with no Cyrillic name, sees the
     official name in Latin script in brackets."""
     content = _issue_page(client, _japanese_creator(), JAPANESE, 'ru')
@@ -382,8 +385,8 @@ def test_without_a_name_in_the_readers_script_the_latin_one_is_shown(
     ('ru, ja', CYRILLIC, JAPANESE),
     ('ja, ru', JAPANESE, CYRILLIC),
 ])
-def test_of_two_reader_scripts_the_first_is_in_brackets(client, header,
-                                                        first, other):
+def test_of_two_reader_scripts_the_first_is_in_brackets(
+        scripts, client, header, first, other):
     """
     A credit set to the Latin official name of a creator with a Cyrillic
     and a Japanese name, to a reader of Russian and Japanese and no
@@ -400,7 +403,7 @@ def test_of_two_reader_scripts_the_first_is_in_brackets(client, header,
     assert other not in content
 
 
-def test_no_bracket_repeats_the_name_shown(client):
+def test_no_bracket_repeats_the_name_shown(scripts, client):
     """
     A credit set to the only Latin name of a Japanese official creator
     with no Cyrillic name, to a reader of Russian: the Latin fallback of
@@ -413,7 +416,7 @@ def test_no_bracket_repeats_the_name_shown(client):
     assert '%s [' % OFFICIAL not in content
 
 
-def test_of_two_latin_names_the_marked_one_is_in_brackets(client):
+def test_of_two_latin_names_the_marked_one_is_in_brackets(scripts, client):
     """With two Latin names, the one marked "Official Name for Script" is
     the one in brackets."""
     creator = _japanese_creator([(LATIN_OTHER, False), (OFFICIAL, True)])
@@ -424,7 +427,7 @@ def test_of_two_latin_names_the_marked_one_is_in_brackets(client):
     assert LATIN_OTHER not in content
 
 
-def test_of_two_latin_names_none_marked_none_is_in_brackets(client):
+def test_of_two_latin_names_none_marked_none_is_in_brackets(scripts, client):
     """With two Latin names, none marked, there is no bracket."""
     creator = _japanese_creator([(LATIN_OTHER, False), (OFFICIAL, False)])
 
@@ -435,7 +438,7 @@ def test_of_two_latin_names_none_marked_none_is_in_brackets(client):
     assert LATIN_OTHER not in content
 
 
-def test_a_credit_under_another_name_is_as_on_beta(client):
+def test_a_credit_under_another_name_is_as_on_beta(scripts, client):
     """A credited Latin pen name of a Latin official creator, to a reader
     of Russian: "<official> (credited as <pen name>)" as on beta, with no
     bracket."""
@@ -451,7 +454,8 @@ def test_a_credit_under_another_name_is_as_on_beta(client):
     assert CYRILLIC not in content
 
 
-def test_an_unmarked_name_of_several_in_a_script_is_as_on_beta(client):
+def test_an_unmarked_name_of_several_in_a_script_is_as_on_beta(
+        scripts, client):
     """A credit set to one of two unmarked Cyrillic names, to a reader of
     English: "<official> (<Cyrillic name>)" as on beta, with no bracket."""
     creator = _creator(OFFICIAL, 'Latn', [
@@ -467,7 +471,8 @@ def test_an_unmarked_name_of_several_in_a_script_is_as_on_beta(client):
 
 
 @pytest.mark.parametrize('credits', [1, 4])
-def test_the_page_reads_the_names_in_constant_queries(client, credits):
+def test_the_page_reads_the_names_in_constant_queries(
+        scripts, client, credits):
     """
     The issue page with 1 or 4 credits set to the Cyrillic name of Latin
     official creators, to a reader of English, runs as many queries as
@@ -535,7 +540,7 @@ def _unmarked_cyrillic_credits(story, credits):
 @pytest.mark.parametrize('display', ['list', 'grid'])
 @pytest.mark.parametrize('variant', [False, True])
 def test_credits_under_another_name_read_in_constant_queries(
-        client, variant, display):
+        scripts, client, variant, display):
     """
     The issue page, in its list and grid views, with 1 or 3 uncredited
     credits set to an unmarked Cyrillic name of Latin official creators,
@@ -567,7 +572,7 @@ def test_credits_under_another_name_read_in_constant_queries(
 
 # Headers
 
-def test_a_page_with_credits_varies_on_the_languages(client):
+def test_a_page_with_credits_varies_on_the_languages(scripts, client):
     """The issue page with a credit, to a reader of Russian, says that it
     depends on Accept-Language and keeps out of shared caches."""
     story = _story()
@@ -581,7 +586,7 @@ def test_a_page_with_credits_varies_on_the_languages(client):
     assert 'private' in response.get('Cache-Control', '')
 
 
-def test_a_page_without_credits_keeps_its_headers(client):
+def test_a_page_without_credits_keeps_its_headers(scripts, client):
     """The publisher page, which shows no credits, to a reader of
     Russian: no Vary on Accept-Language and no private."""
     publisher = _story().issue.series.publisher
@@ -594,7 +599,7 @@ def test_a_page_without_credits_keeps_its_headers(client):
     assert 'private' not in response.get('Cache-Control', '')
 
 
-def test_the_scripts_are_cleared_after_the_request(client):
+def test_the_scripts_are_cleared_after_the_request(scripts, client):
     """After a page for a reader of Russian, nothing is left set for the
     next request: the scripts are not read and Latin is the default."""
     story = _story()
@@ -617,7 +622,7 @@ def _texts(name, credit):
 
 
 @pytest.mark.parametrize('header', ['ru', 'en'])
-def test_texts_of_the_official_name_are_as_on_beta(header):
+def test_texts_of_the_official_name_are_as_on_beta(scripts, header):
     """The credit set to the official name, as text, compare and search
     text, for a visitor of any script: as on beta, no bracket."""
     creator = _japanese_creator(cyrillic=True)
@@ -633,7 +638,7 @@ def test_texts_of_the_official_name_are_as_on_beta(header):
 
 
 @pytest.mark.parametrize('header', ['ru', 'en'])
-def test_texts_of_the_script_official_name_are_as_on_beta(header):
+def test_texts_of_the_script_official_name_are_as_on_beta(scripts, header):
     """The credit set to the only Cyrillic name of a Latin official
     creator, as text, compare and search text: as on beta,
     "<official> (<Cyrillic name>)", no bracket."""
@@ -650,7 +655,7 @@ def test_texts_of_the_script_official_name_are_as_on_beta(header):
 
 
 @pytest.mark.parametrize('name', [JAPANESE, OFFICIAL])
-def test_the_search_index_text_is_as_on_beta(name):
+def test_the_search_index_text_is_as_on_beta(scripts, name):
     """The credit texts of the search index of a sequence, the credit
     fields and the document, are as on beta, with a visitor of Russian
     set: the index is one for all visitors."""

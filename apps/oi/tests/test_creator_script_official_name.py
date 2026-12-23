@@ -70,7 +70,7 @@ def logged_in_indexer(client, any_indexer):
     return any_indexer
 
 
-@pytest.fixture(autouse=True)
+@pytest.fixture
 def scripts():
     """The scripts of the site, with the ids its fixture gives them
     (Latn 37, Cyrl 14, Jpan 31), so the script selects offer them."""
@@ -162,7 +162,7 @@ def _non_form_errors(response):
 
 
 def test_the_box_follows_the_script_select_on_the_add_page(
-        client, logged_in_indexer):
+        scripts, client, logged_in_indexer):
     """The row of a name has the box, with its label and help text, right
     after the script select, and the box is not ticked on the page."""
     response = client.get(reverse('add_creator'))
@@ -188,8 +188,8 @@ def test_the_box_follows_the_script_select_on_the_add_page(
     ([(CYRILLIC, 'Cyrl', True), (CYRILLIC_OTHER, 'Cyrl', True)], (),
      ONE_PER_SCRIPT),
 ])
-def test_a_wrong_box_refuses_the_new_creator(client, logged_in_indexer,
-                                             names, ticked, message):
+def test_a_wrong_box_refuses_the_new_creator(
+        scripts, client, logged_in_indexer, names, ticked, message):
     """
     A box on a name in the script of the official name (another Latin
     name, or the official name itself), or on two names of one script,
@@ -208,7 +208,7 @@ def test_a_wrong_box_refuses_the_new_creator(client, logged_in_indexer,
     assert not CreatorNameDetailRevision.objects.exists()
 
 
-def test_the_only_added_name_of_each_script_is_marked(client,
+def test_the_only_added_name_of_each_script_is_marked(scripts, client,
                                                       logged_in_indexer):
     """A new creator with one Cyrillic and one Japanese name, neither
     ticked, is saved with both marked; the official name is not."""
@@ -223,7 +223,7 @@ def test_the_only_added_name_of_each_script_is_marked(client,
 
 
 def test_several_names_of_a_script_none_ticked_are_saved_so(
-        client, logged_in_indexer):
+        scripts, client, logged_in_indexer):
     """Two Cyrillic names, neither ticked: the creator is saved, with no
     error, and neither is marked (never the first of them)."""
     data, _ = _add_page(client, [(CYRILLIC, 'Cyrl', False),
@@ -236,7 +236,7 @@ def test_several_names_of_a_script_none_ticked_are_saved_so(
                               CYRILLIC_OTHER: False}
 
 
-def test_the_ticked_one_of_several_names_is_saved_marked(client,
+def test_the_ticked_one_of_several_names_is_saved_marked(scripts, client,
                                                          logged_in_indexer):
     """Of two Cyrillic names, the second one ticked is saved marked and
     the first one is not."""
@@ -305,7 +305,7 @@ def _edited_names(changeset):
 
 
 def test_an_existing_only_name_stays_unmarked_in_an_unrelated_edit(
-        client, logged_in_indexer):
+        scripts, client, logged_in_indexer):
     """An edit of the notes of a creator whose only Cyrillic name is not
     marked leaves it unmarked: no stored change the editor did not make."""
     creator = _approved_creator(logged_in_indexer,
@@ -345,7 +345,7 @@ def _rows_of_name(content, name):
 
 
 def test_a_name_added_in_an_edit_is_marked_compared_and_approved(
-        client, logged_in_indexer):
+        scripts, client, logged_in_indexer):
     """
     A Cyrillic name added, not ticked, to a creator with only Latin names
     is saved marked; the compare page lists the box with its label under
@@ -387,7 +387,7 @@ def _highlighted_fields(content, name):
 
 
 def test_an_added_name_with_the_box_not_ticked_shows_no_change_of_it(
-        client, logged_in_indexer):
+        scripts, client, logged_in_indexer):
     """
     Two Cyrillic names added in an edit, neither ticked, are saved
     unmarked. On the compare page the script of each added name is
@@ -416,7 +416,7 @@ def test_an_added_name_with_the_box_not_ticked_shows_no_change_of_it(
 
 
 def test_a_box_ticked_in_an_edit_reaches_the_name_on_approval(
-        client, logged_in_indexer):
+        scripts, client, logged_in_indexer):
     """Of two existing Cyrillic names, the one ticked in an edit is marked
     on the creator's names after approval, the other one is not."""
     creator = _approved_creator(logged_in_indexer,
@@ -436,7 +436,8 @@ def test_a_box_ticked_in_an_edit_reaches_the_name_on_approval(
 
 
 @pytest.mark.parametrize('ticked', [True, False])
-def test_a_removed_name_does_not_count(client, logged_in_indexer, ticked):
+def test_a_removed_name_does_not_count(
+        scripts, client, logged_in_indexer, ticked):
     """
     The marked Cyrillic name removed and another Cyrillic name added in
     the same edit, ticked or not: no error for two marked names, and the
@@ -462,8 +463,8 @@ def test_a_removed_name_does_not_count(client, logged_in_indexer, ticked):
     ((OFFICIAL,), SAME_SCRIPT),
     ((CYRILLIC, CYRILLIC_OTHER), ONE_PER_SCRIPT),
 ])
-def test_a_wrong_box_in_an_edit_changes_no_record(client, logged_in_indexer,
-                                                  ticked, message):
+def test_a_wrong_box_in_an_edit_changes_no_record(
+        scripts, client, logged_in_indexer, ticked, message):
     """
     The official name ticked, or two Cyrillic names ticked, in an edit
     that also changes the notes: the page comes back with the message

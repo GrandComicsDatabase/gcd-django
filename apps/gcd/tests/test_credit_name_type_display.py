@@ -36,7 +36,7 @@ JAPANESE = '漫画家'
 TYPED = 'Some Typed Name'
 
 
-@pytest.fixture(autouse=True)
+@pytest.fixture
 def scripts():
     """The scripts of the site, with the ids its fixture gives them."""
     call_command('loaddata', 'script', verbosity=0)
@@ -128,8 +128,8 @@ def _beta_text(name_type, creator):
 @pytest.mark.parametrize('header', ['en', 'ja'])
 @pytest.mark.parametrize('name_type', ['ghost', 'house', 'joint', 'studio',
                                        'misspelled'])
-def test_a_typed_latin_name_keeps_the_display_of_beta(client, name_type,
-                                                      header):
+def test_a_typed_latin_name_keeps_the_display_of_beta(
+        scripts, client, name_type, header):
     """
     A credit set to the only Latin name of a creator with a Japanese
     official name, a name of type ghost, house, joint, studio or
@@ -148,7 +148,7 @@ def test_a_typed_latin_name_keeps_the_display_of_beta(client, name_type,
     assert '%s [' % TYPED not in content
 
 
-def test_a_joint_name_is_shown_in_the_bracket(client):
+def test_a_joint_name_is_shown_in_the_bracket(scripts, client):
     """
     A credit set to the Japanese official name of a creator whose only
     Latin name is a joint name with no relation, to a reader of English:
@@ -162,7 +162,8 @@ def test_a_joint_name_is_shown_in_the_bracket(client):
     assert '%s [%s]</a>' % (JAPANESE, TYPED) in content
 
 
-def test_a_credited_signed_cyrillic_name_reads_credited_signed(client):
+def test_a_credited_signed_cyrillic_name_reads_credited_signed(
+        scripts, client):
     """
     A credited and signed credit, without credited as, signed as or
     signature, set to the only Cyrillic name of a Latin official creator,
