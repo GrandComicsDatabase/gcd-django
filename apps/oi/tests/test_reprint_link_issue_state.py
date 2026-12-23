@@ -10,8 +10,9 @@ CountStats.init_stats), so a link alone never changes it.
 
 import pytest
 
-from django.contrib.auth.models import User
+from django.contrib.auth.models import Permission, User
 from django.db import connection
+from django.test import Client
 from django.test.utils import CaptureQueriesContext
 
 from apps.gcd.models import (
@@ -20,7 +21,10 @@ from apps.indexer.models import Indexer
 from apps.oi import states
 from apps.oi.models import (
     Changeset, IssueRevision, ReprintRevision, RevisionLock, SeriesRevision,
-    StoryRevision, CTYPES)
+    StoryRevision, CTYPES, _get_revision_lock)
+from apps.oi.tests.lock_waits import wait_for_lock_waits
+from apps.oi.tests.test_delete_indicia_publisher_in_use import (
+    _approval_started, _approve_change, _held)
 from apps.stats.models import CountStats
 
 
@@ -509,3 +513,163 @@ def test_link_that_keeps_status_writes_no_issue(storyless, any_indexer,
     assert sorted(issues.values_list('id', 'is_indexed', 'modified')) == (
       before)
     assert _status(storyless['target']) == INDEXED['some_data']
+
+
+def _issue_of_new_series(indexer, approver, like, name):
+    """
+    Add a comics series with the given name, of the publisher of the
+    issue like; return its one issue, which has no sequences.
+
+    The approval of an issue change writes the row of the series of the
+    issue, so two approvals that run at once wait for each other there
+    when their issues are in one series.
+    """
+    changeset = _open_change(indexer, CTYPES['series'])
+    revision = SeriesRevision.objects.create(
+      changeset=changeset, name=name, year_began=1947,
+      publication_type=like.series.publication_type,
+      is_comics_publication=True, country=like.series.country,
+      language=like.series.language, publisher=like.series.publisher,
+      has_volume=True, has_issue_title=True, has_indicia_frequency=True,
+      has_barcode=True, has_isbn=True, has_rating=True)
+    _approve(changeset, approver)
+    series = SeriesRevision.objects.get(id=revision.id).series
+    return _add_issue(indexer, approver, series, like, '1')
+
+
+def _issue_change(indexer, approver, issue):
+    """
+    Return a change of the issue in review with its approver, as the
+    issue edit page makes it: it holds the lock and a revision of the
+    issue, and the links of the issue are edited in it.
+    """
+    changeset = Changeset.objects.create(
+      state=states.REVIEWING, indexer=indexer, approver=approver,
+      change_type=CTYPES['issue'])
+    assert _get_revision_lock(issue, changeset=changeset)
+    IssueRevision.clone(data_object=issue, changeset=changeset)
+    return changeset
+
+
+def _link_in(changeset, reprint):
+    """
+    Reserve the link in the change, as the reprint edit page does;
+    return the revision.
+    """
+    RevisionLock.objects.create(locked_object=reprint, changeset=changeset)
+    return ReprintRevision.clone(reprint, changeset=changeset)
+
+
+def _approving_client(approver):
+    """Return a client of the approver, who may edit and approve changes."""
+    approver.user_permissions.set(Permission.objects.filter(
+      codename__in=['can_reserve', 'can_approve'],
+      content_type__app_label='indexer'))
+    assert approver.user_permissions.count() == 2
+    client = Client()
+    client.force_login(approver)
+    return client
+
+
+def _answer(thread, result):
+    """
+    Wait for the approval started in the thread; return the status of
+    its response, or the error that ended it.
+    """
+    thread.join(60)
+    response = result['response']
+    return getattr(response, 'status_code', response)
+
+
+def _lock_row(revision):
+    """Lock the row of the revision, as a request that saves it does."""
+    list(type(revision).objects.select_for_update().filter(id=revision.id))
+
+
+@pytest.mark.django_db(transaction=True)
+def test_approvals_at_the_same_moment_keep_the_status(
+        storyless, any_indexer, approver):
+    """
+    Approvals that really run at once, each in a transaction of its own;
+    the cases share one test, since a transactional test empties the
+    database when it ends.
+
+    Two requests approve two changes of two issues of two series; each
+    change has a link to the same third issue, which has no sequences.
+    The second approval waits for the first one, then counts the links
+    that the first one left: the stored status of the third issue agrees
+    with its links, and no approval ends with an error.
+    """
+    shared = storyless['target']
+    first, second, third = (
+      _issue_of_new_series(any_indexer, approver, shared, name)
+      for name in ('First Series', 'Second Series', 'Third Series'))
+    clients = [_approving_client(approver), _approving_client(approver)]
+
+    # One approval deletes the only link of the shared issue while the
+    # other one, not yet committed, has added a link to it.
+    only_link = _existing_link(any_indexer, approver, first, shared)
+    deletes = _issue_change(any_indexer, approver, first)
+    revision = _link_in(deletes, only_link)
+    revision.deleted = True
+    revision.save()
+    adds = _issue_change(any_indexer, approver, second)
+    ReprintRevision.objects.create(changeset=adds, origin_issue=second,
+                                   target_issue=shared)
+    with _held(lambda: _approve_change(adds)):
+        thread, result = _approval_started(clients[0], deletes)
+        wait_for_lock_waits('gcd_issue')
+
+    assert _answer(thread, result) == 302
+    assert Changeset.objects.get(id=deletes.id).state == states.APPROVED
+    assert Changeset.objects.get(id=adds.id).state == states.APPROVED
+    assert not Reprint.objects.filter(id=only_link.id).exists()
+    kept_link = Reprint.objects.get(origin_issue=second, target_issue=shared)
+    assert _status(shared) == INDEXED['some_data']
+    assert _status(storyless['variant']) == INDEXED['some_data']
+    assert _status(first) == INDEXED['skeleton']
+    assert _status(second) == INDEXED['some_data']
+
+    # Two approvals each add a link to the same skeleton issue; the one
+    # of the second issue has written its link and waits to save its
+    # revision when the other one starts.
+    assert _status(third) == INDEXED['skeleton']
+    of_first = _issue_change(any_indexer, approver, first)
+    ReprintRevision.objects.create(changeset=of_first, origin_issue=first,
+                                   target_issue=third)
+    of_second = _issue_change(any_indexer, approver, second)
+    revision = ReprintRevision.objects.create(
+      changeset=of_second, origin_issue=second, target_issue=third)
+    with _held(lambda: _lock_row(revision)):
+        second_thread, second_result = _approval_started(clients[1],
+                                                         of_second)
+        wait_for_lock_waits(ReprintRevision._meta.db_table)
+        first_thread, first_result = _approval_started(clients[0], of_first)
+        wait_for_lock_waits('gcd_issue')
+
+    assert (_answer(first_thread, first_result),
+            _answer(second_thread, second_result)) == (302, 302)
+    assert Reprint.objects.filter(target_issue=third).count() == 2
+    assert _status(third) == INDEXED['some_data']
+    assert _status(first) == INDEXED['some_data']
+
+    # One approval moves the only link of the shared issue to another
+    # issue while the other one, not yet committed, has added a link to
+    # the shared issue: the issue that the link leaves waits too.
+    moves = _issue_change(any_indexer, approver, second)
+    revision = _link_in(moves, kept_link)
+    revision.target_issue = first
+    revision.save()
+    adds = _issue_change(any_indexer, approver, third)
+    ReprintRevision.objects.create(changeset=adds, origin_issue=third,
+                                   target_issue=shared)
+    with _held(lambda: _approve_change(adds)):
+        thread, result = _approval_started(clients[0], moves)
+        wait_for_lock_waits('gcd_issue')
+
+    assert _answer(thread, result) == 302
+    assert Reprint.objects.get(id=kept_link.id).target_issue == first
+    assert Reprint.objects.filter(origin_issue=third,
+                                  target_issue=shared).exists()
+    assert _status(shared) == INDEXED['some_data']
+    assert _status(storyless['variant']) == INDEXED['some_data']
