@@ -4,8 +4,10 @@
 
 {% if object.deleted %}
 <div class="mt-1">
+{% blocktrans trimmed %}
 This {{ description }} has been deleted.  The most recent change in its history
 should include a comment explaining the deletion.
+{% endblocktrans %}
 </div>
 {% endif %}
 <table class="my-1">
