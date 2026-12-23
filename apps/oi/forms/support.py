@@ -857,7 +857,7 @@ class CreditRevisionFormSet(forms.BaseInlineFormSet):
         Share the records of the record fields of the row with all rows.
 
         A plain list (the credit type) gets the choices the formset read
-        for the first row with the same records offered. A ModelSelect2
+        for the first row. A ModelSelect2
         box gets the choices of the values the rows hold, read at its first
         rendering. The box keeps its class, whose name is the CSS class
         that the page writes for it. Each record field (the row itself, its
@@ -885,14 +885,15 @@ class CreditRevisionFormSet(forms.BaseInlineFormSet):
         """
         Return the choices of the plain list field of a row.
 
-        The records are read once per field name and records offered, and
-        the empty choice follows the field of the row, as each row may set
-        its own empty_label.
+        The records are read once per field name: the rows of one formset
+        offer the same records (the issue form sets its credit types in
+        __init__, which runs before add_fields for each row and for the
+        empty form). The empty choice follows the field of the row, as
+        each row may set its own empty_label.
         """
-        key = (name, str(field.queryset.query))
-        records = self._read_records.get(key)
+        records = self._read_records.get(name)
         if records is None:
-            records = self._read_records[key] = list(field.queryset)
+            records = self._read_records[name] = list(field.queryset)
         iterator = field.iterator(field)
         empty = ([('', field.empty_label)]
                  if field.empty_label is not None else [])
@@ -936,7 +937,12 @@ class CreditRevisionFormSet(forms.BaseInlineFormSet):
 
     @cached_property
     def _read_records(self):
-        """Return the records of the plain lists, by field and records."""
+        """
+        Return the records of the plain lists, by field name.
+
+        The name alone is the key, as all rows of the formset offer the
+        same records in a field (see _list_choices).
+        """
         return {}
 
     @cached_property
