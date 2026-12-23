@@ -559,13 +559,16 @@ def test_brand_group_sorts_by_the_emblems_of_the_group(client, db, sort):
     assert _shown_ids(content) == expected
 
 
-def test_brand_group_lists_active_issues_of_active_emblems(client, db):
+@pytest.mark.parametrize('sort', [None, 'brand_emblem', '-brand_emblem'])
+def test_brand_group_lists_active_issues_of_active_emblems(client, db, sort):
     """
     The brand group page lists and counts only the issues that are not
     deleted and that have an emblem of the group that is not deleted: of
     an active issue with the active emblem, a deleted issue with the
     active emblem and an active issue with only the deleted emblem, the
-    page shows and counts the first issue only.
+    page shows and counts the first issue only. The same holds for the
+    sorts by emblem, which read the issues from their own query of the
+    emblems of the group.
     """
     publisher = _publisher('Group Deleted')
     group = BrandGroup.objects.create(name='Group Deleted', parent=publisher,
@@ -580,7 +583,8 @@ def test_brand_group_lists_active_issues_of_active_emblems(client, db):
     _issue(series, '1990-02-00', active, deleted=True)
     _issue(series, '1990-03-00', deleted)
 
-    content, _, context = _page(client, group.get_absolute_url())
+    params = {'sort': sort} if sort else None
+    content, _, context = _page(client, group.get_absolute_url(), params)
 
     assert context['page'].paginator.count == 1
     assert _shown_ids(content) == [shown.id]
