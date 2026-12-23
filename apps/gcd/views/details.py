@@ -32,6 +32,7 @@ from django.utils.safestring import mark_safe
 from django.utils.translation.trans_real import parse_accept_lang_header
 
 from django_tables2 import RequestConfig
+from django_tables2.data import TableListData
 from django_tables2.paginators import LazyPaginator
 from django_tables2.export.export import TableExport
 import django_tables2 as tables
@@ -91,6 +92,7 @@ from apps.gcd.models.issue import IssueTable, BrandGroupIssueTable, \
                                   IssuePublisherTable, PublisherIssueTable, \
                                   SeriesDetailsIssueTable, \
                                   SeriesIndexStatusTable, VCS_Codes, \
+                                  SeriesNumberingIssueTable, \
                                   IssueCoverTable, \
                                   IssueCoverPublisherTable, \
                                   PublisherIssueCoverTable, \
@@ -2575,6 +2577,58 @@ def series_details(request, series_id, by_date=False):
         'rating_present': rating_present,
         'bad_dates': len(bad_key_dates),
       })
+
+
+class _SeriesNumberingPageData(TableListData):
+    """
+    The rows of the page series_numbering: the ids of the issues of the
+    numbering in order, with the issues built only for the rows read.
+
+    A numbering can run over thousands of issues, while the page shows
+    500 of them: the paginator of the table reads a slice (the shown
+    rows and one more), which loads only these issues, and so does an
+    index; the export iterates over all rows, which loads all issues in
+    one query, by their series. The length is the number of ids, for the
+    paginators.
+    """
+
+    def __init__(self, ids, bonds, series_ids):
+        super().__init__(ids)
+        self.bonds = bonds
+        self.series_ids = series_ids
+
+    def __getitem__(self, key):
+        if isinstance(key, slice):
+            return Series.load_numbering_issues(self.data[key], self.bonds)
+        return Series.load_numbering_issues([self.data[key]],
+                                            self.bonds)[0]
+
+    def __iter__(self):
+        return iter(Series.load_numbering_issues(self.data, self.bonds,
+                                                 self.series_ids))
+
+
+def series_numbering(request, series_id):
+    """
+    Lists the issues along the Series Bonds from a series, each issue
+    once, in the order Series.numbering_order gives, with the Tracking
+    line of each bond before the issues it leads to. Linked from the
+    Tracking box of the series page when such a bond leaves the series.
+    Only the issues of the shown rows are built. The rows are not a
+    queryset, so the page offers no raw export.
+    """
+    series = get_gcd_object(Series, series_id)
+    ids, bonds, shows_title, series_ids = series.numbering_order()
+    exclude = [] if shows_title else ['title']
+    table = SeriesNumberingIssueTable(
+      _SeriesNumberingPageData(ids, bonds, series_ids),
+      template_name='gcd/bits/tw_series_numbering_table.html',
+      exclude=exclude)
+    table.no_raw_export = True
+    context = {'series': series}
+    template = 'gcd/details/tw_series_numbering.html'
+    return generic_sortable_list(request, ids, table, template, context,
+                                 500)
 
 
 def _annotate_creator_list(creators):

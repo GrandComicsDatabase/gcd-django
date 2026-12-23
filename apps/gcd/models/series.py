@@ -1,9 +1,11 @@
 # -*- coding: utf-8 -*-
+from collections import defaultdict
 
 from django.db import models
 from django.contrib.contenttypes.fields import GenericRelation
 import django.urls as urlresolvers
-from django.db.models import Count, Case, When, F, Q, OuterRef, Subquery
+from django.db.models import Count, Case, When, F, Q, OuterRef, Subquery, \
+                             BooleanField, ExpressionWrapper
 from django.db.models.functions import Cast, Coalesce, Substr
 from django.template.defaultfilters import pluralize
 from django.utils.safestring import mark_safe
@@ -19,7 +21,8 @@ from .publisher import Publisher, Brand, IndiciaPublisher
 from .story import Story, AD_TYPES
 from .issue import Issue, INDEXED
 from .cover import Cover
-from .seriesbond import SeriesRelativeBond
+from .seriesbond import SeriesBond, SeriesRelativeBond, \
+                        NUMBERING_TRACKING, SUBNUMBER_TRACKING
 from .award import ReceivedAward
 from .support_tables import render_publisher, TW_COLUMN_ALIGN_RIGHT, \
                             DailyChangesTable
@@ -149,6 +152,195 @@ class Series(GcdData):
         bonds.extend([SeriesRelativeBond(self, b)
                       for b in from_bonds.select_related(*related)])
         return bonds
+
+    def has_numbering_bonds(self):
+        """
+        Whether a numbering or subnumbering of this series continues in
+        another series by a Series Bond.
+
+        Used in the Tracking box of the series page: only then it links
+        to the page series_numbering. A bond from the series to itself
+        (bond 6477, left by an issue that moved) is no continuation in
+        another series, so it gives no link.
+        """
+        return self.to_series_bond.filter(
+          bond_type_id__in=NUMBERING_TRACKING).exclude(target=self).exists()
+
+    def numbering_order(self):
+        """
+        The ids of the issues along the Series Bonds from this series, in
+        order, the bond of the first issue of each stretch, whether one
+        of these issues shows a title, and the ids of their series.
+
+        Used by the page series_numbering, which builds only the issues of
+        the rows it shows. The order needs only the id and the series of
+        each issue, so a chain of thousands of issues builds no Issue
+        here. From the first issue of this series it follows the Series
+        Bonds after which a numbering or subnumbering continues
+        (NUMBERING_TRACKING), from origin to target, and gives each base
+        issue once. As in active_base_issues, a variant counts as a base
+        issue of its series when its base issue is in another series. A
+        bond leaves from its origin issue and arrives at its target issue;
+        an issue it does not name, or that is not a base issue of that
+        series, stands for the last issue of the origin and the first
+        issue of the target.
+        - The page series from its first issue, and a stretch reached by
+          a numbering bond, run to the first issue a numbering bond
+          leaves from, else to the last issue; the subnumbering bonds
+          leaving from the stretch do not end it.
+        - A stretch reached by a subnumbering bond at the first issue
+          runs to the first issue any of these bonds leaves from, or to
+          the issue before the next one another of them arrives at;
+          reached after the first issue it is that issue alone.
+        - After a stretch, the bonds leaving from its last issue and the
+          subnumbering bonds leaving from it are followed, by the
+          position of their origin issue, then by id.
+        - A series without base issues gives none, and every bond leaving
+          it is followed.
+        - An issue already given ends its stretch and no bond of the
+          stretch is followed: bonds can form loops.
+        The bonds are a dict from the id of the first issue of each
+        stretch reached by a bond to that bond, for the line before it on
+        the page. An issue shows a title when its series has issue titles
+        and its title is not empty: only then the page has a Title column.
+        The series ids let load_numbering_issues read all the issues by
+        their series.
+        At most three queries for any length of the chain: all bonds of
+        these types, the id, series and title flag of the issues of the
+        series they lead to, and the bonds followed with what their
+        Tracking line shows.
+        """
+        leaving = defaultdict(list)
+        arrivals = set()
+        for bond in SeriesBond.objects.filter(
+          bond_type_id__in=NUMBERING_TRACKING).order_by('id').values_list(
+          'id', 'bond_type_id', 'origin_id', 'target_id', 'origin_issue_id',
+          'target_issue_id'):
+            leaving[bond[2]].append(bond)
+            arrivals.add((bond[3], bond[5]))
+
+        chain = {self.id}
+        todo = [self.id]
+        while todo:
+            for bond in leaving[todo.pop()]:
+                if bond[3] not in chain:
+                    chain.add(bond[3])
+                    todo.append(bond[3])
+
+        issues = defaultdict(list)
+        position = {}
+        titled = set()
+        chain_issues = self._base_issues_of(chain).annotate(
+          shows_title=ExpressionWrapper(
+            Q(series__has_issue_title=True) & ~Q(title=''),
+            output_field=BooleanField()))
+        for issue_id, series_id, shows_title in chain_issues.order_by(
+          'series_id', 'sort_code', 'id').values_list(
+          'id', 'series_id', 'shows_title'):
+            position[series_id, issue_id] = len(issues[series_id])
+            issues[series_id].append(issue_id)
+            if shows_title:
+                titled.add(issue_id)
+
+        numbering = []
+        given = set()
+        series_ids = set()
+        started = set()
+        reached_by = {}
+        branches = [(self.id, None, None)]
+        while branches:
+            series_id, arrival, bond = branches.pop()
+            series_issues = issues[series_id]
+            start = position.get((series_id, arrival), 0)
+            if (series_id, start) in started:
+                continue
+            started.add((series_id, start))
+            last = len(series_issues) - 1
+            exits = [(position.get((series_id, out[4]), last), out)
+                     for out in leaving[series_id]]
+            exits = [(index, out) for index, out in exits
+                     if index >= start or not series_issues]
+            if not bond or bond[1] != SUBNUMBER_TRACKING:
+                stop = min([index for index, out in exits
+                            if out[1] != SUBNUMBER_TRACKING], default=last)
+            elif start:
+                stop = start
+            else:
+                stop = next((index - 1 for index in range(1, last + 1)
+                             if (series_id, series_issues[index])
+                             in arrivals), last)
+                stop = min([stop] + [index for index, out in exits])
+            # by the position of the origin issue, then by bond id
+            exits = sorted((index, out) for index, out in exits
+                           if index <= stop)
+            for issue_id in series_issues[start:stop + 1]:
+                if issue_id in given:
+                    break
+                if bond and issue_id == series_issues[start]:
+                    reached_by[bond[0]] = issue_id
+                given.add(issue_id)
+                numbering.append(issue_id)
+                series_ids.add(series_id)
+            else:
+                branches.extend((out[3], out[5], out)
+                                for index, out in reversed(exits))
+
+        # what the Tracking line of each bond followed shows
+        bonds = {}
+        followed = SeriesBond.objects.filter(id__in=list(reached_by))
+        for bond in followed.select_related(
+          'bond_type', 'origin__last_issue', 'origin_issue__series',
+          'target__publisher', 'target__first_issue',
+          'target_issue__series__publisher'):
+            bonds[reached_by[bond.id]] = bond
+        shows_title = any(issue_id in titled for issue_id in numbering)
+        return numbering, bonds, shows_title, series_ids
+
+    @staticmethod
+    def _base_issues_of(series_ids):
+        """
+        The active_base_issues of all these series, in one query. Used by
+        numbering_order and load_numbering_issues.
+        """
+        return Issue.objects.filter(
+          series_id__in=series_ids, deleted=False).exclude(
+          variant_of__series=F('series'))
+
+    @staticmethod
+    def load_numbering_issues(ids, bonds, series_ids=None):
+        """
+        The issues of the ids, in the order of the ids, each with its
+        series and publisher; the issue a bond leads to has it as
+        numbering_bond, for the line before it on the page.
+
+        Used by the page data of series_numbering, for the rows a request
+        shows and, in the export, for all of them; the ids and the bonds
+        are those numbering_order gives. Three queries for any number of
+        ids: the issues, with only the fields the page shows, their
+        series, and the publishers of these series. The order of the ids
+        is the order of the rows, so the query does not sort.
+        With series_ids, the ids of the series of all these issues, the
+        issues are read by their series: with thousands of ids in one
+        list MySQL reads the whole issue table (1.5 s for the 4436
+        issues of one chain), while the index on the series reads only
+        the issues of these series. The page rows, at most 501, are read
+        by their ids.
+        """
+        if series_ids is None:
+            shown = Issue.objects.filter(id__in=ids)
+        else:
+            shown = Series._base_issues_of(series_ids)
+        shown = shown.order_by().only(
+          'id', 'number', 'volume', 'volume_not_printed',
+          'display_volume_with_number', 'variant_of_id', 'variant_name',
+          'title', 'publication_date', 'series_id')
+        issues = {issue.id: issue
+                  for issue in shown.prefetch_related('series__publisher')}
+        rows = [issues[issue_id] for issue_id in ids]
+        for issue in rows:
+            if issue.id in bonds:
+                issue.numbering_bond = bonds[issue.id]
+        return rows
 
     def has_dependents(self):
         # use active_issues() rather than issue_count to include variants.

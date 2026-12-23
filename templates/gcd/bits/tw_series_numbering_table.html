@@ -1,0 +1,13 @@
+{% extends "gcd/bits/tw_sortable_table.html" %}
+{% load display %}
+
+{% block table.tbody.row %}
+  {% if row.record.numbering_bond %}
+  <tr>
+    <td colspan="{{ table.columns|length }}">
+      {{ row.record.numbering_bond|show_series_bond }}
+    </td>
+  </tr>
+  {% endif %}
+  {{ block.super }}
+{% endblock table.tbody.row %}
