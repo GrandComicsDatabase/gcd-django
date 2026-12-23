@@ -1202,6 +1202,17 @@ class StoryRevisionForm(KeywordBaseForm):
             raise forms.ValidationError(['Up to 10 genres can be selected.'])
         return genre
 
+    def _has_posted_rows(self, prefix, field):
+        """Whether a posted row of the formset with this prefix, not marked
+        for deletion, has a value in field. Used by clean() to find
+        characters and groups on a blank page."""
+        for i in range(int(self.data.get('%s-TOTAL_FORMS' % prefix, 0))):
+            if self.data.get('%s-%d-DELETE' % (prefix, i)):
+                continue
+            if self.data.get('%s-%d-%s' % (prefix, i, field)):
+                return True
+        return False
+
     def clean(self):
         cd = self.cleaned_data
 
@@ -1325,6 +1336,7 @@ class StoryRevisionForm(KeywordBaseForm):
                     cd['keywords'] += '; '
                 cd['keywords'] += keyword.name
 
+        credits_found = {}
         for seq_type in ['script', 'pencils', 'inks', 'colors', 'letters',
                          'editing']:
             nr_credit_forms = self.data['story_credit_revisions-TOTAL_FORMS']
@@ -1354,15 +1366,25 @@ class StoryRevisionForm(KeywordBaseForm):
                     elif seq_type == 'letters' and credit_type in ['12', '13',
                                                                    '14']:
                         seq_type_found = True
+            credits_found[seq_type] = seq_type_found
 
             # the tabbed view opens the tab of the fields named for an error
-            if cd['type'].id in NON_OPTIONAL_TYPES:
+            letters_script = seq_type == 'script' and \
+                cd['type'].id == STORY_TYPES['letters_page']
+            if cd['type'].id in NON_OPTIONAL_TYPES or letters_script:
                 if not cd['no_%s' % seq_type] and cd[seq_type] == "" \
                    and not seq_type_found:
                     self.form_error_fields = [seq_type, 'no_%s' % seq_type]
-                    raise forms.ValidationError(
-                        ['%s field or No %s checkbox must be filled in.' %
-                         (seq_type.capitalize(), seq_type.capitalize())])
+                    message = '%s field or No %s checkbox must be filled ' \
+                              'in.' % (seq_type.capitalize(),
+                                       seq_type.capitalize())
+                    if letters_script:
+                        message += ' On a letters page, Script holds the ' \
+                          'people answering the letters, or ? if unknown. ' \
+                          'Wiki "Letters and Fan Art": "If there is no ' \
+                          'response, then the NO script check-box must be ' \
+                          'checked."'
+                    raise forms.ValidationError([message])
 
             if cd['no_%s' % seq_type] and (cd[seq_type] != "" or
                                            seq_type_found):
@@ -1370,6 +1392,31 @@ class StoryRevisionForm(KeywordBaseForm):
                 raise forms.ValidationError(
                     ['%s field and No %s checkbox cannot both be filled in.' %
                      (seq_type.capitalize(), seq_type.capitalize())])
+
+        if cd['type'].id == STORY_TYPES['blank']:
+            # the fields of each kind of content found, for the tab to open
+            content = {}
+            credit_fields = [credit for credit in CREDIT_TYPES
+                             if cd[credit]]
+            if credit_fields:
+                content['credits'] = credit_fields
+            elif any(credits_found.values()):
+                content['credits'] = ['script']
+            if cd['characters'] or cd['appearing_characters'] or \
+               cd['group_name'] or cd['group_members'] or \
+               self._has_posted_rows('story_character_revisions',
+                                     'character') or \
+               self._has_posted_rows('story_group_revisions', 'group_name'):
+                content['characters'] = ['characters']
+            if cd['synopsis']:
+                content['a synopsis'] = ['synopsis']
+            if content:
+                self.form_error_fields = next(iter(content.values()))
+                raise forms.ValidationError(
+                    ['A blank page cannot have %s. Wiki "Type", Blank '
+                     'Page(s): "Empty page with no content." If the page '
+                     'shows art, a logo or text, choose a matching type, '
+                     'e.g. Illustration.' % ' or '.join(content)])
 
         synopsis_length = len(' '.join(cd['synopsis'].split()))
         if (synopsis_length > settings.LIMIT_SYNOPSIS_LENGTH and
