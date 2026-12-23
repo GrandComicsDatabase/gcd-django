@@ -2776,9 +2776,11 @@ def series_runs(request, series_id):
                               .filter(story_id__in=[issue.longest_story_id
                                                     for issue in issues],
                                       deleted=False))
-    # another value would show the credits of every type
-    if not filter.form.is_valid():
-        raise Http404
+    # the form is checked before its value is read; a value outside the
+    # five has no cleaned value, so the page stops here, before the credits
+    filter.is_valid()
+    credit_name = dict(filter.form.fields['credit_type'].choices)[
+      int(filter.form.cleaned_data['credit_type'])]
     story_credits = filter.qs.order_by(
       'creator__creator__sort_name', 'creator__creator_id').values_list(
       'story_id', 'creator__creator_id', 'creator__creator__gcd_official_name')
@@ -2786,8 +2788,6 @@ def series_runs(request, series_id):
     for story, creator, name in story_credits:
         credits.setdefault(story, {})[creator] = name
     runs = _creator_runs(issues, credits)
-    credit_name = dict(filter.form.fields['credit_type'].choices)[
-      int(filter.form.cleaned_data['credit_type'])]
     context = {
         'item_name': 'run',
         'plural_suffix': 's',
