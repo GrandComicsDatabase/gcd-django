@@ -177,8 +177,7 @@ class CreatorNameDetail(GcdData):
             return None
         bracket = self.creator.script_official_name(reader_script_pks[0]) \
             or self.creator.script_official_name(Script.LATIN_PK)
-        if bracket is None or bracket.pk == self.pk or \
-           bracket.name == self.name:
+        if bracket is None or bracket.pk == self.pk:
             return None
         return bracket
 
