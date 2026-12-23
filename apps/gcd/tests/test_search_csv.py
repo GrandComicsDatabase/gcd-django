@@ -241,3 +241,24 @@ def test_a_raw_download_names_a_relation_by_its_field(client, member,
     assert 'series_id' not in header
     assert {int(row['series']) for row in rows} == {
         linked_issues[0].series_id}
+
+
+@pytest.mark.parametrize('download', ['db_csv', 'csv_route'])
+def test_a_raw_csv_keeps_the_header_of_each_relation(client, member,
+                                                     linked_issues,
+                                                     download):
+    """
+    The CSV header of a foreign key is its verbose name ("series",
+    "indicia publisher"); a many-to-many relation, which the raw
+    download still holds, keeps its field name ("brand_emblem",
+    "indicia_printer"), as the downloads had them.
+    """
+    client.force_login(member)
+    query = {'target': 'issue', 'method': 'icontains', 'logic': 'False',
+             'series': 'Raw Test Series'}
+
+    header, _ = _raw(client, download, query)
+
+    assert {'series', 'indicia publisher', 'brand_emblem',
+            'indicia_printer'} <= set(header)
+    assert not {'brand emblem', 'indicia printer'} & set(header)
