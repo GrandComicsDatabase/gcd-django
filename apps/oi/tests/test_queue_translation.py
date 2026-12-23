@@ -19,8 +19,9 @@ from django.utils import translation
 
 from apps.indexer.models import Indexer
 from apps.oi import states
+from apps.gcd.models import Cover
 from apps.oi.models import (Changeset, ChangesetComment, CoverRevision,
-                            PublisherRevision, CTYPES)
+                            IssueRevision, PublisherRevision, CTYPES)
 
 
 def _serbian(number):
@@ -721,3 +722,50 @@ def test_tag_of_each_change_in_each_language(client, state_catalogs, editor,
         texts = _read(client, 'pending', language)
         assert _in(language, '{[ADDED]') in texts, language
     assert '[ADDED]' in _read(client, 'pending')
+
+
+def _cover_upload(kind, editor, issue, variant_values):
+    """
+    An uploaded cover waiting for an editor, of one kind: the deletion of
+    a cover, the replacement of a marked or of an unmarked cover, a cover
+    that comes with a new variant issue, or a cover of an issue that has
+    one already.
+    """
+    changeset = _cover(issue, states.PENDING, editor)
+    upload = changeset.coverrevisions.get()
+    if kind in ('deleted', 'replacement', 'suggested replacement'):
+        upload.cover = Cover.objects.create(issue=issue,
+                                            marked=kind == 'replacement')
+        upload.deleted = kind == 'deleted'
+        upload.save()
+    elif kind == 'variant':
+        brand = variant_values.pop('brand_emblem')
+        variant = IssueRevision.objects.create(changeset=changeset,
+                                               **variant_values)
+        variant.brand_emblem.set([brand])
+    elif kind == 'additional':
+        Cover.objects.create(issue=issue)
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('kind, tag', (
+    ('deleted', '[DELETED]'),
+    ('replacement', '[REPLACEMENT]'),
+    ('suggested replacement', '[SUGGESTED REPLACEMENT]'),
+    ('variant', '[VARIANT]'),
+    ('additional', '[ADDITIONAL]')))
+def test_tag_of_each_kind_of_cover_in_each_language(
+        client, state_catalogs, editor, any_added_issue, variant_add_values,
+        kind, tag):
+    """
+    The pending covers tag an uploaded cover by what it does to the covers
+    of its issue, in the language of the page; in English the tag stays
+    as before.
+    """
+    _cover_upload(kind, editor, any_added_issue, variant_add_values)
+    client.force_login(editor)
+
+    for language in LANGUAGES:
+        texts = _read(client, 'pending_covers', language)
+        assert _in(language, '{' + tag) in texts, language
+    assert tag in _read(client, 'pending_covers')
