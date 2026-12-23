@@ -1030,6 +1030,8 @@ LISTED_ISSUES = {
     'not_core': [('ad', ('official', 1, False), False)],
     'away': [('comic story', ('official', 1, False), False)],
     'text_inside': [('comic story', 'text_inside', False)],
+    'text_in_ad_beside_comic': [('ad', 'text', False),
+                                ('comic story', None, False)],
 }
 # the issue lists of the listed catalog: the URL name, the arguments of
 # the URL from the catalog, the query and the issues of the list
@@ -1048,7 +1050,11 @@ LISTED_LISTS = {
     'feature_to_migrate': (
         'feature_issues_to_migrate',
         lambda listed: {'feature_id': listed['letters'].id},
-        {}, ['text', 'text_inside']),
+        {}, ['text', 'text_inside', 'text_in_ad_beside_comic']),
+    'feature_to_migrate_ad': (
+        'feature_issues_to_migrate',
+        lambda listed: {'feature_id': listed['letters'].id},
+        {'story_type': STORY_TYPES['ad']}, ['text_in_ad_beside_comic']),
     'creator': (
         'creator_issues',
         lambda listed: {'creator_id': listed['creator'].id},
@@ -1217,7 +1223,10 @@ def test_feature_and_creator_issue_lists_show_their_issues(client, listed,
     with the feature in any sequence and a sequence of these types in
     the same issue. The list of the feature text to migrate has the
     issues whose feature text contains the name of the feature, also
-    inside a longer text, and leaves out a deleted issue. A creator list
+    inside a longer text, and leaves out a deleted issue; the feature
+    text may be in any sequence, with a sequence of the chosen types in
+    the same issue: a text in an ad beside a comic story lists its
+    issue with the core types and with the ads. A creator list
     has the issues of an active credit of the creator, by any of its
     names, of a credit type under 6, in a
     sequence of these types: a deleted credit and an active credit of
