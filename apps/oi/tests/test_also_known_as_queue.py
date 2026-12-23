@@ -125,3 +125,19 @@ def test_queue_queries_do_not_grow_with_record_changes(
 
     assert html.count('[ALSO KNOWN AS + BASE]') == 10
     assert ten == one
+
+
+def test_queue_names_the_added_issue_of_the_change(
+        client, pending_reader, series):
+    """The queue name of a change with a record is the record, its
+    second series and number; of a change with a variant, the variant
+    with its name. The pending queue shows both names."""
+    base_series, second = series
+    record = _pending_change(pending_reader, series, 1, record=True)
+    variant = _pending_change(pending_reader, series, 2, record=False)
+
+    assert record.queue_name() == '%s #31' % second
+    assert variant.queue_name() == '%s #2 [Cover B]' % base_series
+    html, _ = _pending_queue(client, pending_reader)
+    assert '%s #31' % second in html
+    assert '%s #2 [Cover B]' % base_series in html

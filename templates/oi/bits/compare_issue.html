@@ -19,10 +19,8 @@ After approval the <span class="comparison_highlight">approver needs to check th
   {% endif %}
 {% endif %}
 <p>
-{% if revision.is_also_known_as %}
-  {% include 'oi/bits/compare_also_known_as_issue.html' %}
-{% elif revision.variant_of %}
-  {% include 'oi/bits/compare_variant_issue.html' %}
+{% if revision.variant_of %}
+  {% include revision.compare_link_template %}
 {% endif %}
 {% comment %}
   no_field_changes: a note replaces the table of the unchanged issue

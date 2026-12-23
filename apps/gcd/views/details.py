@@ -6586,6 +6586,8 @@ def show_issue(request, issue, preview=False):
        'prev_issue': prev_issue,
        'next_issue': next_issue,
        'also_known_as': also_known_as,
+       # other issues edited from this page, each with its status banner
+       'issues_edited_here': [also_known_as] if also_known_as else [],
        'aka_prev': aka_prev,
        'aka_next': aka_next,
        'cover_story': cover_story,

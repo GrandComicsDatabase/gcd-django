@@ -14,10 +14,8 @@
   {% if issue_revision.issue and issue_revision.series != issue_revision.issue.series %}
       </a>
   {% endif %}
-  {% if issue_revision.is_also_known_as %}
-    (also known as name of {{ issue_revision.variant_of }})
-  {% elif issue_revision.variant_of %}
-    (variant of {{ issue_revision.variant_of }})
+  {% if issue_revision.variant_of %}
+    ({{ issue_revision.base_link_text }} {{ issue_revision.variant_of }})
   {% endif %}
     </div>
     <div class="sm:flex sm:items-center">
@@ -39,11 +37,7 @@
       <button class="btn-blue-editing"><input type="submit"
            id="remove_variant_{{ issue_revision.id }}"
            name="remove_variant_{{ issue_revision.id }}"
-      {% if issue_revision.is_also_known_as %}
-           value="Remove New Also Known As Issue"></button>
-      {% else %}
-           value="Remove New Variant"></button>
-      {% endif %}
+           value="Remove New {{ issue_revision.relation_name }}"></button>
     </form>
     {% endif %}
   {% endif %}
@@ -52,7 +46,7 @@
   {% comment %}
     An "also known as" record holds only its series, number and place.
   {% endcomment %}
-  {% if not issue_revision.is_also_known_as %}
+  {% if issue_revision.has_own_data %}
 
   {% if issue_revision.variant_of or issue_revision.issue.get_prev_next_issue.0 or issue_revision.after %}
   <div class="flex justify-between border border-gray-300">
@@ -199,7 +193,7 @@ Cover is moved from {{ cover.issue }}.
   {% comment %}
     An "also known as" record has no covers of its own.
   {% endcomment %}
-  {% if not changeset.adds_an_also_known_as %}
+  {% if changeset.can_move_covers %}
   {% if changeset.issuerevisions.all.0.issue.cover_set.count or changeset.issuerevisions.all.1.issue.cover_set.count %}
 <div class="my-2 ">
   <form action="{% url 'move_cover' id=changeset.id %}" method="GET">
@@ -215,7 +209,7 @@ Cover is moved from {{ cover.issue }}.
     {% comment %}
       An "also known as" record has no sequences and gets none.
     {% endcomment %}
-    {% if not issuerevision.is_also_known_as %}
+    {% if issuerevision.has_own_data %}
     {% if changeset.issuerevisions.count > 1 %}
       {{ issuerevision.full_name }}
       {% if issuerevision.story_set.count == 0 %}

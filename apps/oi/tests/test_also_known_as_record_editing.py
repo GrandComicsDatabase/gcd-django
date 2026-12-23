@@ -16,6 +16,7 @@ Every step here is a click on a rendered page; the forms are posted as
 the pages render them.
 """
 
+import re
 from types import SimpleNamespace
 
 import pytest
@@ -174,17 +175,10 @@ def test_base_page_has_the_record_banner_for_indexers(client, indexer,
     assert _delete_url(catalog.record) not in page
 
 
-@pytest.mark.django_db
-def test_record_number_is_changed_through_the_queue(client, indexer,
-                                                    catalog):
-    """Edit on the base page, then Edit Issue Fields, changes the
-    number of an approved record and nothing else.
-
-    The rendered form has only `number`; posted as rendered with a new
-    number, submitted and approved, the record's number is changed, the
-    second series lists it, and no credit or link revision is created.
-    #1179: the record holds only series, number and place.
-    """
+def _change_number(client, indexer, catalog, number):
+    """Click Edit for the record on the base page, then Edit Issue
+    Fields, save `number` in the form as rendered, which has only
+    `number`, and approve the change; return its changeset."""
     edit = _form_to(_base_page(client, catalog),
                     _reserve_url(catalog.record))
     assert edit is not None, 'no Edit for the record'
@@ -197,9 +191,25 @@ def test_record_number_is_changed_through_the_queue(client, indexer,
     form = _revision_form(client, changeset, revision)
     assert _field_names(form) == {'number'}
     response = client.post(form['action'], _data(
-        form, submit=('save_return', ''), number='34A'))
+        form, submit=('save_return', ''), number=number))
     assert response.status_code == 302
+    assert IssueRevision.objects.get(id=revision.id).number == number
     _approve(changeset, indexer)
+    return changeset
+
+
+@pytest.mark.django_db
+def test_record_number_is_changed_through_the_queue(client, indexer,
+                                                    catalog):
+    """Edit on the base page, then Edit Issue Fields, changes the
+    number of an approved record and nothing else.
+
+    The rendered form has only `number`; posted as rendered with a new
+    number, submitted and approved, the record's number is changed, the
+    second series lists it, and no credit or link revision is created.
+    #1179: the record holds only series, number and place.
+    """
+    changeset = _change_number(client, indexer, catalog, '34A')
 
     record = Issue.objects.get(id=catalog.record.id)
     assert (record.number, record.series, record.variant_of,
@@ -209,6 +219,31 @@ def test_record_number_is_changed_through_the_queue(client, indexer,
     for revisions in (IssueCreditRevision, ExternalLinkRevision,
                       PublisherCodeNumberRevision):
         assert not revisions.objects.filter(changeset=changeset).exists()
+
+
+@pytest.mark.django_db
+def test_history_of_a_record_lists_its_changes(client, indexer, catalog):
+    """The change history of the record lists its number change, then
+    its add, each with its changed fields.
+
+    #1179: "the change goes through the editing queue like any issue
+    change"; the history page of an issue names the fields each
+    approved change changed.
+    """
+    _change_number(client, indexer, catalog, '34A')
+
+    response = client.get(reverse('change_history',
+                                  kwargs={'model_name': 'issue',
+                                          'id': catalog.record.id}))
+
+    assert response.status_code == 200
+    body = response.content.decode(response.charset)
+    listing = body.split('sortable_listing', 1)[1].split('</tbody>', 1)[0]
+    rows = re.findall(r'<tr>(.*?)</tr>', listing, re.S)
+    changed = [re.sub(r'\s+', ' ', re.findall(r'<td>(.*?)</td>', row,
+                                              re.S)[3]).strip()
+               for row in rows]
+    assert changed == ['Number', 'Issue added']
 
 
 @pytest.mark.django_db

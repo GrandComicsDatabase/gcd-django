@@ -246,7 +246,10 @@ def _add_variant(client, changeset, issue):
     response = client.post(form['action'], _data(
         form, submit=submit, variant_name='Cover B'))
     assert response.status_code == 302
-    return Changeset.objects.get(id=changeset.id)
+    changeset = Changeset.objects.get(id=changeset.id)
+    assert changeset.issuerevisions.get(issue=None).variant_name == \
+        'Cover B'
+    return changeset
 
 
 def _compare(client, changeset):
@@ -383,8 +386,6 @@ def test_remove_new_variant_clears_the_base_variant_name(client, indexer,
     changeset = _add_variant(client, changeset, catalog.known)
     base_revision = _base_revision(changeset, catalog.known)
     _save_variant_name(client, changeset, base_revision, TYPED)
-    assert IssueRevision.objects.get(id=base_revision.id).variant_name == \
-        TYPED
 
     _remove_new_variant(client, changeset)
 
@@ -409,6 +410,7 @@ def _save_variant_name(client, changeset, revision, name):
     response = client.post(form['action'], _data(
         form, submit=('save_return', ''), variant_name=name))
     assert response.status_code == 302
+    assert IssueRevision.objects.get(id=revision.id).variant_name == name
 
 
 def _remove_new_variant(client, changeset):
@@ -422,6 +424,7 @@ def _remove_new_variant(client, changeset):
     assert confirm is not None
     button = next(s for s in confirm['submits'] if s[0] != 'cancel')
     assert client.post(url, _data(confirm, submit=button)).status_code == 302
+    assert not changeset.issuerevisions.filter(issue=None).exists()
 
 
 # "Preview changes" of the record on the compare page

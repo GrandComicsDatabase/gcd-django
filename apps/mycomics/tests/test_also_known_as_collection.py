@@ -116,8 +116,11 @@ def test_chosen_record_and_its_issue_are_one_copy(client, issues,  # noqa: F811
                 kwargs={'series_id': issues['second'].id}),
         {'which_issues': 'base_issues'})
 
-    _select(client, response, collection,
-            [issues['own'], issues['record'], issues['base']])
+    response = _select(client, response, collection,
+                       [issues['own'], issues['record'], issues['base']])
+
+    assert response.url == reverse('view_collection',
+                                   kwargs={'collection_id': collection.id})
 
     held = _held(collection)
     assert len(held) == 2
@@ -133,6 +136,7 @@ def test_a_record_costs_no_query_more_than_an_issue(
                   kwargs={'series_id': issues['second'].id})
     data = {'confirm_selection': '', 'collection_id': collection.id}
     client.post(url, data)
+    assert _held(collection) == [issues['own'], issues['base']]
     CollectionItem.objects.all().delete()
 
     with CaptureQueriesContext(connection) as with_record:

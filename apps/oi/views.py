@@ -6537,8 +6537,7 @@ def remove_variant_revision(request, id):
             warning = 'These new sequences will be removed with it: %s' \
                       % '; '.join(names)
         # the same view cancels a new also known as record
-        what = 'also known as issue' if revision.is_also_known_as \
-            else 'variant'
+        what = revision.relation_name.lower()
         return oi_render(
           request, 'oi/edit/confirm.html',
           {

@@ -142,6 +142,7 @@ def _edit_number(client, catalog, number):
     response = client.post(form['action'], _data(
         form, submit=('save_return', ''), number=number))
     assert response.status_code == 302
+    assert IssueRevision.objects.get(id=revision.id).number == number
     return changeset
 
 

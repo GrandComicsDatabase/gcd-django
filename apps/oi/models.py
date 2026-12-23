@@ -716,6 +716,14 @@ class Changeset(models.Model):
         return self.change_type == CTYPES['variant_add'] and \
             self._added_issue_revision().is_also_known_as
 
+    def can_move_covers(self):
+        """
+        Whether the issue changeset page of this variant_add or two_issues
+        changeset offers Move Covers: not for an added also known as
+        record, which has no covers of its own.
+        """
+        return not self.adds_an_also_known_as()
+
     def queue_descriptor(self):
         if self.change_type == CTYPES['issue_add']:
             return '[ADDED]'
@@ -5038,6 +5046,60 @@ class IssueRevision(Revision):
         changeset page for their "Preview changes" links.
         """
         return not self.is_also_known_as
+
+    @property
+    def has_own_data(self):
+        """
+        Whether this revision holds issue data of its own. An also known as
+        record holds only its series, number and place (#1179): the issue
+        changeset page shows no data fields, sequences or add buttons for
+        it.
+        """
+        return not self.is_also_known_as
+
+    @property
+    def relation_name(self):
+        """
+        The name of the link of this revision to its base issue: 'Variant'
+        or 'Also Known As Issue'. Read by the Remove New ... button of the
+        issue changeset page and by the confirmation page of
+        remove_variant_revision.
+        """
+        if self.is_also_known_as:
+            return 'Also Known As Issue'
+        return 'Variant'
+
+    @property
+    def base_link_text(self):
+        """
+        The words before the base issue in the heading of this revision on
+        the issue changeset page: "variant of" or, for a record, "also
+        known as name of".
+        """
+        if self.is_also_known_as:
+            return 'also known as name of'
+        return 'variant of'
+
+    @property
+    def compare_link_template(self):
+        """
+        The template that compare_issue.html includes for a revision with a
+        base issue: the note of a variant, or the one of an also known as
+        record, which holds no data to compare.
+        """
+        if self.is_also_known_as:
+            return 'oi/bits/compare_also_known_as_issue.html'
+        return 'oi/bits/compare_variant_issue.html'
+
+    def hides_unchanged_fields(self):
+        """
+        Whether the compare page shows a note in place of the field table
+        of this revision: the unchanged base issue of a change that adds
+        its also known as record, whose data the record does not touch.
+        Read after compare_changes, which sets is_changed.
+        """
+        return self.changeset.adds_an_also_known_as() and \
+            not self.is_changed
 
     def queue_descriptor(self):
         """

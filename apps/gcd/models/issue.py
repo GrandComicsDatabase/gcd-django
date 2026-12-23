@@ -343,6 +343,16 @@ class Issue(GcdData):
         return self.relation_type == IssueRelationType.ALSO_KNOWN_AS
 
     @property
+    def has_own_data(self):
+        """
+        Whether this issue holds issue data of its own. An also known as
+        record holds only its series, number and place (#1179), so the
+        rows of Details by Issue (gcd/bits/series_detail_row.html) leave
+        its data cells empty, without the "?" of missing data.
+        """
+        return not self.is_also_known_as
+
+    @property
     def indexed_issue(self):
         """
         The issue that holds the data: this one, or for an also known as
