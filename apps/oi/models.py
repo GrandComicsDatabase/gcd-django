@@ -7271,9 +7271,10 @@ class StoryRevision(Revision):
         Stores on each of these revisions, as reprint_compare, a dict of
         'active', the links of the change in the order of the filter (key
         date of the origin issue, then id), 'kept', the kept links from
-        the sequence by id, then those to it by id, a link from the
-        sequence to itself once, in the first part, and 'held', the ids
-        of the kept reprints that a change holds (is_locked). For the
+        the sequence by id, then those to it by id, an old link from the
+        sequence to itself (saved before a link had to join two issues)
+        once, in the first part, and 'held', the ids of the kept
+        reprints that a change holds (is_locked). For the
         kept links the filter sends a UNION of the two parts with no
         ORDER BY around it: MySQL drops the ORDER BY key_date of each
         part, which has no LIMIT, and reads each part by its index on

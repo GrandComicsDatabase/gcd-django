@@ -25,7 +25,7 @@ from django.db import connection
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
-from apps.gcd.models import Issue, StoryType
+from apps.gcd.models import Issue, Reprint, StoryType
 from apps.gcd.models.issue import CodeNumberType, PublisherCodeNumber
 from apps.oi import states
 from apps.oi.models import (Changeset, CTYPES, ReprintRevision,
@@ -329,6 +329,71 @@ def test_compare_keeps_the_order_of_the_kept_links_of_an_issue(
     previous, current = cells[0]
     assert _issue_items(previous, s) == [[], kept]
     assert _issue_items(current, s) == [[], kept]
+
+
+def _to_itself(link, origin_issue, origin=None):
+    """
+    The approved revision link and its reprint, changed to join
+    origin_issue, or the story origin, to itself, as a link saved before
+    ReprintRevision.save refused a link within an issue (#743, which left
+    the old links in place). The update skips that check, as those old
+    rows did.
+    """
+    values = {'target_issue': origin_issue}
+    if origin is not None:
+        values['target'] = origin
+    ReprintRevision.objects.filter(id=link.id).update(**values)
+    Reprint.objects.filter(id=link.reprint_id).update(**values)
+
+
+def test_compare_lists_an_old_link_of_an_issue_to_itself_once(
+        client, editor, stories):
+    """
+    An old kept link from an issue to the same issue is in both parts of
+    the kept links of the issue, from it and to it. The page lists it
+    once, in the first part, as beta lists it: beta's UNION drops the
+    second row because the two rows are equal.
+    """
+    s = stories
+    base = s['base']
+    link = moved_tests._approved_change(editor, ReprintRevision,
+                                        origin_issue=base,
+                                        target_issue=s['A'].issue)
+    _to_itself(link, base)
+    moved_tests._approved_change(editor, ReprintRevision,
+                                 origin_issue=s['B'].issue,
+                                 target_issue=base)
+    changeset = _reserve(client, editor, base)
+
+    cells = _reprint_cells(_compare(client, editor, changeset))
+
+    named = {'itself': s['S'], 'B': s['B']}
+    kept = [('in', 'itself'), ('from', 'B')]
+    previous, current = cells[0]
+    assert _issue_items(previous, named) == [[], kept]
+    assert _issue_items(current, named) == [[], kept]
+
+
+def test_compare_lists_an_old_link_of_a_sequence_to_itself_once(
+        client, editor, stories):
+    """
+    An old kept link from a sequence to the same sequence is in both
+    parts of the kept links of the sequence. The page lists it once, in
+    the first part, as beta lists it.
+    """
+    s = stories
+    _add_reprint(editor, s['S'], s['A'])
+    _to_itself(ReprintRevision.objects.get(origin=s['S']),
+               s['base'], s['S'])
+    _add_reprint(editor, s['B'], s['S'])
+    changeset = _reserve(client, editor, s['base'])
+
+    cells = _reprint_cells(_compare(client, editor, changeset))
+
+    kept = [('in', 'S'), ('from', 'B')]
+    previous, current = cells[1]
+    assert _items(previous, _names(s)) == [[], kept]
+    assert _items(current, _names(s)) == [[], kept]
 
 
 def test_compare_keeps_the_order_of_the_links_of_the_change(

@@ -708,8 +708,10 @@ def _reprint_links(object_type, changeset):
     active_origin = active_origin.order_by('target_issue__key_date')
 
     # the kept links from the sequence or issue by id, then those to it
-    # by id, as StoryRevision.compare_reprints lists them; a link from it
-    # to itself comes in both parts and is listed once, in the first
+    # by id, as StoryRevision.compare_reprints lists them; an old link
+    # from it to itself, saved before ReprintRevision.save refused a link
+    # within an issue, comes in both parts and is listed once, in the
+    # first
     kept = []
     listed = set()
     for link in kept_origin.annotate(part=Value(0)).union(
