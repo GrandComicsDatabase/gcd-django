@@ -86,14 +86,18 @@ def _show_genre(story):
     """
     The genre of a sequence for the field "genre" of the dump: its own
     genre, then each genre of its features that it does not have already.
-    The features are those of the names in the field "feature"
+    A genre is compared with each whole genre already given, so "animal"
+    is given beside "anthropomorphic-funny animals"; an empty genre adds
+    nothing. The features are those of the names in the field "feature"
     (Story.feature_name, fetched with STORY_PREFETCH).
     """
     genres = story.genre.lower()
+    given = [genre.strip() for genre in genres.split(';')]
     for name in story.feature_name.all():
         for genre in name.feature.genre.split(';'):
             genre = genre.strip()
-            if genre not in genres:
+            if genre and genre not in given:
+                given.append(genre)
                 if genres == '':
                     genres = genre
                 else:
