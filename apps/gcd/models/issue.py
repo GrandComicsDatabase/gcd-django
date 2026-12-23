@@ -8,6 +8,7 @@ from django.contrib.contenttypes.fields import GenericRelation
 from django.db import models
 from django.db.models import Case, Q, Sum, Value, When
 from django.db.models.functions import Coalesce, NullIf
+from django.utils.functional import cached_property
 from django.utils.safestring import mark_safe
 from django.utils.html import conditional_escape as esc
 from django.utils.html import escape, format_html
@@ -362,6 +363,21 @@ class Issue(GcdData):
         where the data of the issues of a series is shown.
         """
         return self.variant_of if self.is_also_known_as else self
+
+    @cached_property
+    def status_cover(self):
+        """
+        The cover that the cover status table of a series
+        (gcd/bits/scan_tables.html) shows for this issue, which has no
+        cover of its own: for an also known as record the first cover of
+        the issue it names (#1179: the cover is shown from the indexed
+        issue), else None, and the table offers the cover upload. Kept
+        after the first read, as the table reads it for its colour and
+        its link; the covers come from the prefetch of show_series.
+        """
+        if not self.is_also_known_as:
+            return None
+        return next(iter(self.variant_of.active_covers()), None)
 
     def active_awards(self):
         return self.awards.exclude(deleted=True)
