@@ -123,15 +123,14 @@ def get_story_revision_form(revision=None, user=None,
         extra['empty_label'] = None
         if revision.issue:
             issue = revision.issue
-            series = issue.series
         else:
             # stories for variants in variant-add next to issue have issue
             if getattr(revision.my_issue_revision, 'other_issue_revision'):
                 issue = revision.my_issue_revision.other_issue_revision.issue
             else:
                 issue = revision.my_issue_revision.variant_of
-            # as when adding the sequence, the series of the variant
-            series = revision.my_issue_revision.series
+        # as when adding the sequence, the series of the issue in this change
+        series = revision.my_issue_revision.series
         if revision.genre:
             genres = revision.genre.split(';')
             for genre in genres:
@@ -1269,7 +1268,9 @@ class StoryRevisionForm(KeywordBaseForm):
                 ['Either use the text feature field or the database objects.'])
 
         if cd['feature_name']:
-            for feature_name in cd['feature_name']:
+            # one query reads the type of the feature of every name
+            for feature_name in cd['feature_name'].select_related(
+              'feature__feature_type'):
                 if cd['type'].id == STORY_TYPES['letters_page']:
                     if not feature_name.feature.feature_type.id == 2:
                         raise forms.ValidationError(
@@ -1292,32 +1293,37 @@ class StoryRevisionForm(KeywordBaseForm):
             if cd['type'].id == STORY_TYPES['cover']:
                 raise forms.ValidationError(
                   ['No feature logos for cover sequences.'])
-            for feature_logo in cd['feature_logo']:
+            # the series of this request, as the save takes it; the page
+            # can send the code of a series left by Move Issue
+            code = self.fields['language_code'].initial
+            for feature_logo in cd['feature_logo'].prefetch_related(
+              FeatureLogo.names_prefetch()):
+                names = feature_logo.feature_name.all()
+                types = {name.feature.feature_type_id for name in names}
                 if cd['type'].id == STORY_TYPES['letters_page']:
-                    if not feature_logo.feature_name\
-                                       .filter(feature__feature_type__id=2)\
-                                       .exists():
+                    if 2 not in types:
                         raise forms.ValidationError(
                           ['Select the correct feature logo for a '
                            'letters page.'])
                 elif cd['type'].id == STORY_TYPES['in-house column']:
-                    if not feature_logo.feature_name\
-                                       .filter(feature__feature_type__id=4)\
-                                       .exists():
+                    if 4 not in types:
                         raise forms.ValidationError(
                           ['Select the correct feature logo for an '
                            'in-house column.'])
-                elif feature_logo.feature_name\
-                                 .filter(feature__feature_type__id=3).exists():
+                elif 3 in types:
                     if not cd['type'].id in [STORY_TYPES['ad'],
                                              STORY_TYPES['comics-form ad']]:
                         raise forms.ValidationError(
                           ['Incorrect feature logo for this sequence.'])
-                elif feature_logo.feature_name\
-                                 .filter(feature__feature_type_id__in=[2, 4])\
-                                 .exists():
+                elif types & {2, 4}:
                     raise forms.ValidationError(
                       ['Incorrect feature logo for this sequence.'])
+                if not feature_logo.names_for_series(code) \
+                   and not set(names) & set(cd['feature_name']):
+                    raise forms.ValidationError(
+                      ['The feature logo "%s" has features in several '
+                       'languages, select the feature as well.'
+                       % feature_logo.name])
 
         if cd['keyword_objects']:
             for keyword in cd['keyword_objects']:

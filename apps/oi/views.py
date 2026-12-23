@@ -391,6 +391,9 @@ def validate_changeset_revisions(changeset, request):
     """Return invalid changed issue/story revisions and their errors."""
     invalid = []
     revisions = list(changeset.issuerevisions.filter(deleted=False))
+    # The form of each sequence reads the series from its issue revision.
+    issue_revisions = {revision.issue_id: revision
+                       for revision in reversed(revisions)}
     # Fetch each issue once rather than joining it to every sequence.
     issues = Issue.objects.select_related('series__language')
     # Comparison and both forms read the same saved Story links.
@@ -416,6 +419,9 @@ def validate_changeset_revisions(changeset, request):
         elif type(revision) in [StoryRevision, IssueRevision]:
             if revision.changed['page_count'] or revision.changed['page_count_uncertain']:
                 page_count_changed = True
+        if type(revision) is StoryRevision and \
+           revision.issue_id in issue_revisions:
+            revision.my_issue_revision = issue_revisions[revision.issue_id]
         messages = validate_revision_for_transition(revision, request)
         if messages:
             invalid.append((revision, messages))
@@ -3549,9 +3555,9 @@ def add_feature_logo(request, feature_id):
 
     initial = {'feature': feature}
     form = get_feature_logo_revision_form(
-      user=request.user)(request.POST or None,
-                         request.FILES or None,
-                         initial=initial)
+      user=request.user, feature=feature)(request.POST or None,
+                                          request.FILES or None,
+                                          initial=initial)
 
     if form.is_valid():
         changeset = Changeset(indexer=request.user, state=states.OPEN,
@@ -3960,19 +3966,6 @@ def add_story(request, issue_revision_id, changeset_id):
         revision.process_extra_forms(extra_forms)
         form.save_m2m()
         revision.post_form_save()
-
-        if revision.feature_logo.count():
-            # stories for variants in variant-add next to issue have issue
-            if revision.issue:
-                language = revision.issue.series.language
-            else:
-                language = revision.my_issue_revision. \
-                    other_issue_revision.series.language
-            for feature_logo in revision.feature_logo.all():
-                if feature_logo.feature.get(language=language) not in \
-                  revision.feature_object.all():
-                    revision.feature_object.add(feature_logo.feature.
-                                                get(language=language))
 
         if revision.source_class == Story \
            and revision.type.id == STORY_TYPES['about comics']:

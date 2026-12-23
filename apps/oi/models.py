@@ -547,11 +547,16 @@ class Changeset(models.Model):
         return itertools.chain(*self._revision_sets())
 
     def revisions_for_comparison(self):
-        """Read credits together, using fresh revisions for each pass."""
+        """
+        Read credits, feature names, logos, story arcs and universes
+        together, using fresh revisions for each pass.
+        """
         for revisions in self._revision_sets():
             if revisions.model is StoryRevision:
+                # comparing also reads the feature names and their features
                 revisions = revisions.prefetch_related(
-                  *StoryRevision.credit_prefetches())
+                  *StoryRevision.credit_prefetches(),
+                  *StoryRevision.many_to_many_prefetches())
             elif revisions.model is StoryCreditRevision:
                 # Credits also occur as revisions in their own right.
                 revisions = revisions.select_related(
@@ -6848,18 +6853,14 @@ class StoryRevision(Revision):
             _removed_related_objects(removed_groups, 'story_group')
 
     def post_form_save(self):
-        if self.feature_logo.count():
-            # stories for variants in variant-add next to issue have issue
-            if self.issue:
-                language = self.issue.series.language
-            else:
-                language = self.my_issue_revision.\
-                                other_issue_revision.series.language
-            for feature_logo in self.feature_logo.all():
-                if feature_logo.feature_name.get(
-                   feature__language=language) not in self.feature_name.all():
-                    self.feature_name.add(feature_logo.feature_name.
-                                          get(feature__language=language))
+        feature_logos = self.feature_logo.prefetch_related(
+          FeatureLogo.names_prefetch())
+        if feature_logos:
+            # the series of the issue in this change, as in the form
+            code = self.my_issue_revision.series.language.code
+            self.feature_name.add(*[
+              name for feature_logo in feature_logos
+              for name in feature_logo.names_for_series(code)])
         if self.story_character_revisions.count():
             for story_character in self.story_character_revisions.all():
                 # no processing for deleted appearances
@@ -7216,6 +7217,14 @@ class StoryRevision(Revision):
             self._saved_my_issue_revision = \
                 self.changeset.issuerevisions.filter(issue=self.issue)[0]
         return self._saved_my_issue_revision
+
+    @my_issue_revision.setter
+    def my_issue_revision(self, issue_revision):
+        """
+        Take the issue revision that a list of sequences already read, so
+        that each sequence does not read it again.
+        """
+        self._saved_my_issue_revision = issue_revision
 
     @property
     def language(self):
