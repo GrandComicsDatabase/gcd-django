@@ -521,6 +521,37 @@ def test_preview_gives_every_sequence_its_links_in_batches(change):
         assert rows[0][0].notes.startswith('edited note'), revision.title
 
 
+def _link_reads(change, size):
+    """
+    The statements on oi_reprint_revision of prepare_reprints for the
+    sequences of change, read in batches of size sequences.
+    """
+    revisions = StoryRevision.objects.filter(
+      changeset=change.changeset).order_by('id')
+    stories = [PreviewStory.init(revision) for revision in revisions]
+    with patch.object(PreviewStory, 'reprint_batch_size', size), \
+         CaptureQueriesContext(connection) as queries:
+        PreviewStory.prepare_reprints(stories)
+    return [query['sql'] for query in queries
+            if 'FROM `oi_reprint_revision`' in query['sql']]
+
+
+def test_preview_reads_the_links_once_for_each_batch(change):
+    """
+    prepare_reprints reads the links of at most reprint_batch_size
+    sequences with one set of statements: 5 sequences in batches of 2
+    are 3 batches, so they make 3 times the reads of one batch of 5.
+    """
+    _fill(change, 'edit, links', range(5))
+    assert hasattr(PreviewStory, 'reprint_batch_size')
+
+    one_batch = _link_reads(change, 5)
+    three_batches = _link_reads(change, 2)
+
+    assert one_batch
+    assert len(three_batches) == 3 * len(one_batch)
+
+
 def _award(story, name):
     """An award named name received by story."""
     award = Award.objects.get_or_create(name='Test Award', notes='')[0]
