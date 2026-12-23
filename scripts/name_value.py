@@ -11,19 +11,38 @@ import sys
 import logging
 import itertools
 from django.db import connection, models
-from django.db.models import prefetch_related_objects
-from apps.gcd.models import Issue, Story
+from django.db.models import (Exists, OuterRef, Prefetch, Q,
+                              prefetch_related_objects)
+from apps.gcd.models import Brand, BrandGroup, Cover, Issue, Story
+from apps.gcd.models.issue import INDEXED, VCS_Codes
 from apps.gcd.models.story import show_feature, character_notes
 from apps.gcd.templatetags.credits import show_creator_credit
 
 
-def _brand_group_name(issue):
-    if issue.brand:
-        groups = ''
-        for group in issue.brand.group.all():
-            groups += group.name + ', '
-        return groups[:-2]
-    return ''
+def _brand_emblem_names(issue):
+    """
+    The field "brand name" of the issues file: the names of the brand
+    emblems of the issue in name order, separated by "; " as on the issue
+    page and in the API. The emblems come from ISSUE_PREFETCH.
+    """
+    return '; '.join(emblem.name for emblem in issue.brand_emblem.all())
+
+
+def _brand_group_names(issue):
+    """
+    The field "brand group names" of the issues file: the brand groups of
+    the emblems of the issue, those of the first emblem first, each group
+    once, separated by ", " as when an issue had one brand. The emblems
+    and their groups come from ISSUE_PREFETCH.
+    """
+    seen = set()
+    names = []
+    for emblem in issue.brand_emblem.all():
+        for group in emblem.group.all():
+            if group.id not in seen:
+                seen.add(group.id)
+                names.append(group.name)
+    return ', '.join(names)
 
 
 # Map moderately human-friendly field names to functions producing the data
@@ -35,15 +54,15 @@ ISSUE_FIELDS = {
     'no volume': lambda i: i.no_volume,
     'display number': lambda i: i.display_number,
     'variant name': lambda i: i.variant_name if i.variant_name else '',
-    'variant_of': lambda i: i.variant_of_id if i.variant_of else '',
+    'variant_of': lambda i: i.variant_of_id or '',
     'price': lambda i: i.price or '',
     'issue page count': lambda i: i.page_count if i.page_count else '',
     'issue page count uncertain': lambda i: i.page_count_uncertain,
     'publication date': lambda i: i.publication_date or '',
     'key date': lambda i: i.key_date or '',
     'publisher name': lambda i: i.series.publisher.name,
-    'brand name': lambda i: i.brand.name if i.brand else '',
-    'brand group names': _brand_group_name,
+    'brand name': _brand_emblem_names,
+    'brand group names': _brand_group_names,
     'indicia publisher name': lambda i: i.indicia_publisher.name if
                                         i.indicia_publisher else '',
     'format': lambda i: i.series.format,
@@ -54,13 +73,31 @@ ISSUE_FIELDS = {
     'barcode': lambda i: i.barcode if i.barcode else ''
 }
 
+# The brand emblems of each issue and the brand groups of each emblem, in
+# a unique order, read by _brand_emblem_names and _brand_group_names and
+# fetched for a chunk of issues together by main when it dumps the issues.
+ISSUE_PREFETCH = (
+    Prefetch('brand_emblem', queryset=Brand.objects.order_by('name', 'id')),
+    Prefetch('brand_emblem__group',
+             queryset=BrandGroup.objects.order_by('name', 'id')))
+
 
 def _show_genre(story):
+    """
+    The genre of a sequence for the field "genre" of the dump: its own
+    genre, then each genre of its features that it does not have already.
+    A genre is compared with each whole genre already given, so "animal"
+    is given beside "anthropomorphic-funny animals"; an empty genre adds
+    nothing. The features are those of the names in the field "feature"
+    (Story.feature_name, fetched with STORY_PREFETCH).
+    """
     genres = story.genre.lower()
-    for feature in story.feature_object.all():
-        for genre in feature.genre.split(';'):
+    given = [genre.strip() for genre in genres.split(';')]
+    for name in story.feature_name.all():
+        for genre in name.feature.genre.split(';'):
             genre = genre.strip()
-            if genre not in genres:
+            if genre and genre not in given:
+                given.append(genre)
                 if genres == '':
                     genres = genre
                 else:
@@ -109,6 +146,12 @@ STORY_FIELDS = {'sequence_number': lambda s: s.sequence_number,
                 'type': lambda s: s.type.name,
                 'characters': lambda s: _show_characters(s)}
 
+# The related records that STORY_FIELDS read for each sequence, fetched
+# for a chunk of sequences together by main when it dumps the sequences.
+STORY_PREFETCH = ('feature_name__feature', 'credits__creator__creator',
+                  'credits__creator__type',
+                  'appearing_characters__character')
+
 
 # The story types to include in the data.  This is intended to pick up various
 # sorts of illustrations that may provide an interesting art credit.
@@ -126,25 +169,56 @@ STORY_TYPES = ('comic story',
                'character profile')
 
 
+def _shown_cover(issue):
+    """
+    The cover that the issue page shows first, for the covers file of the
+    Name-Value dump: the active cover of lowest position, then id. A
+    variant with the status "No Difference" shows the cover of its base
+    issue (wiki page Variant_Cover_Status). The covers come from
+    COVER_PREFETCH; main selects only issues that have such a cover, yet
+    a cover deleted between that query and the fetch leaves the list
+    empty: then None, and the issue gets no line.
+    """
+    if issue.variant_of_id and \
+       issue.variant_cover_status == VCS_Codes.NO_DIFFERENCE:
+        covers = issue.variant_of.cover_set.all()
+    else:
+        covers = issue.cover_set.all()
+    if not covers:
+        return None
+    return covers[0]
+
+
 def _get_cover_image_url(issue):
-    for cover in issue.cover_set.all():
-        if not cover.deleted:
-            break
+    """
+    The field "image_url" of the covers file: the address of the 400 pixel
+    wide scan of the cover shown first; empty, so no line, with no cover.
+    """
+    cover = _shown_cover(issue)
+    if cover is None:
+        return ''
     return cover.get_base_url() + ("/w400/%d.jpg" % (cover.id))
 
 
 def _get_cover_last_upload(issue):
-    for cover in issue.cover_set.all():
-        if not cover.deleted:
-            break
+    """
+    The field "last_upload" of the covers file; a cover with no upload date
+    gets no line, as the dump leaves out every empty value, and so does an
+    issue with no cover.
+    """
+    cover = _shown_cover(issue)
+    if cover is None or cover.last_upload is None:
+        return ''
     return "%s" % cover.last_upload
 
 
 def _is_wraparound(issue):
-    for cover in issue.cover_set.all():
-        if not cover.deleted:
-            break
-    if cover.is_wraparound:
+    """
+    The field "is_wraparound" of the covers file: "True" for a wraparound
+    cover shown first; empty, so no line, for any other cover or none.
+    """
+    cover = _shown_cover(issue)
+    if cover is not None and cover.is_wraparound:
         return "True"
     else:
         return ""
@@ -156,6 +230,14 @@ COVER_FIELDS = {'image_url': lambda s: _get_cover_image_url(s),
                 'last_upload': lambda s: _get_cover_last_upload(s),
                 'is_wraparound': lambda s: _is_wraparound(s),
                 }
+
+# The active covers of each issue and of the base issue of a variant, in
+# the order that the issue page and API v2 show them, read by _shown_cover
+# for the covers file and fetched for a chunk of issues together by main.
+COVER_PREFETCH = tuple(
+    Prefetch(lookup, queryset=Cover.objects.filter(deleted=False)
+                                           .order_by('position', 'id'))
+    for lookup in ('cover_set', 'variant_of__cover_set'))
 
 DELTA = 10000
 
@@ -267,6 +349,12 @@ def main(*args):
         logging.error("Error opening output file '%s': %s" % (filename,
                                                               e.strerror))
         sys.exit(-1)
+    try:
+        dumpfile_covers = open(filename + '_covers.tsv', 'wb')
+    except (IOError, OSError) as e:
+        logging.error("Error opening output file '%s': %s" % (filename,
+                                                              e.strerror))
+        sys.exit(-1)
 
     cursor = connection.cursor()
     cursor.execute('BEGIN')
@@ -280,7 +368,6 @@ def main(*args):
                       .order_by() \
                       .select_related('series',
                                       'series__publisher',
-                                      'brand',
                                       'indicia_publisher',
                                       'series__language',
                                       'series__country',
@@ -288,8 +375,7 @@ def main(*args):
         max = issues.aggregate(models.Max('id'))['id__max']
 
         _dump_table(dumpfile_issues, issues, max, ISSUE_FIELDS,
-                    lambda i: i.id,
-                    'brand__group')
+                    lambda i: i.id, *ISSUE_PREFETCH)
 
         stories = Story.objects.filter(type__name__in=STORY_TYPES,
                                        deleted=False) \
@@ -300,20 +386,35 @@ def main(*args):
         # to be able to do prefetching for credits and characters we need to
         # filter in python
         _dump_table(dumpfile_sequences, stories, max, STORY_FIELDS,
-                    lambda s: s.issue_id,
-                    'feature_object', 'credits__creator__creator',
-                    'credits__creator__type',
-                    'appearing_characters__character')
+                    lambda s: s.issue_id, *STORY_PREFETCH)
 
+        # The issues for which the issue page shows a cover: an active
+        # cover of their own, or for a variant with the status "No
+        # Difference" an active cover of its base issue. The page shows
+        # the covers of an issue only when Issue.can_have_cover allows
+        # them: a comics series, or an issue indexed fully or at ten
+        # percent; for a "No Difference" variant it asks the base issue
+        # (Issue.active_covers).
+        shared = Q(variant_of__isnull=False,
+                   variant_cover_status=VCS_Codes.NO_DIFFERENCE)
+        shown = [INDEXED['full'], INDEXED['ten_percent']]
+        own = Exists(Cover.objects.filter(issue=OuterRef('pk'),
+                                          deleted=False)) & \
+            (Q(series__is_comics_publication=True) |
+             Q(is_indexed__in=shown))
+        base = Exists(Cover.objects.filter(issue=OuterRef('variant_of_id'),
+                                           deleted=False)) & \
+            (Q(variant_of__series__is_comics_publication=True) |
+             Q(variant_of__is_indexed__in=shown))
         covers = Issue.objects \
                       .filter(deleted=False) \
-                      .exclude(cover=None) \
+                      .filter((~shared & own) | (shared & base)) \
+                      .select_related('variant_of') \
                       .order_by()
         max = covers.aggregate(models.Max('id'))['id__max']
 
-        # to be able to do prefetching for covers we need to filter in python
         _dump_table(dumpfile_covers, covers, max, COVER_FIELDS,
-                    lambda i: i.id, 'cover_set')
+                    lambda i: i.id, *COVER_PREFETCH)
 
     finally:
         # We shouldn't have anything to commit or roll back, so just to be

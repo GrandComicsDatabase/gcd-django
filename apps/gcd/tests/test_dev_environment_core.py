@@ -186,7 +186,8 @@ def test_dev_launcher_documents_supported_commands():
     assert result.returncode == 0
     assert './bin/dev up' in result.stdout
     assert './bin/dev setup' in result.stdout
-    assert './bin/dev setup --dump ~/Downloads/current.zip' in result.stdout
+    assert ('./bin/dev setup --dump ~/Downloads/gcd-mysql-2026-11-15.zip'
+            in result.stdout)
     assert './bin/dev search-up' in result.stdout
     assert './bin/dev search-rebuild' in result.stdout
     assert '--runtime native' in result.stdout

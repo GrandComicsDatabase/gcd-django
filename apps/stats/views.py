@@ -29,10 +29,13 @@ def download(request):
 
             # Note that the submit input is never present in the cleaned data.
             file = settings.MYSQL_DUMP
+            dump_format = 'mysql'
             if ('name-value' in request.POST):
                 file = settings.NAME_VALUE_DUMP
+                dump_format = 'name-value'
             if ('sqlite' in request.POST):
                 file = settings.SQLITE_DUMP
+                dump_format = 'sqlite'
             path = os.path.join(settings.MEDIA_ROOT, settings.DUMP_DIR, file)
 
             delta = settings.DOWNLOAD_DELTA
@@ -57,10 +60,15 @@ def download(request):
             record = Download(user=request.user, description=repr(desc))
             record.save()
 
-            response = FileResponse(open(path, 'rb'),
-                                    content_type='application/zip')
+            dump = open(path, 'rb')
+            # The saved file is named after its format and the UTC date of
+            # the dump, the date the page shows for it.
+            dump_date = datetime.fromtimestamp(
+                os.fstat(dump.fileno()).st_mtime, timezone.utc).date()
+            response = FileResponse(dump, content_type='application/zip')
             response['Content-Disposition'] = \
-                'attachment; filename=current.zip'
+                'attachment; filename=gcd-%s-%s.zip' % (
+                    dump_format, dump_date.isoformat())
             return response
     else:
         form = DownloadForm()
