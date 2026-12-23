@@ -29,7 +29,8 @@ from django.urls import reverse
 
 from apps.gcd.models import Issue, Story, StoryType
 from apps.gcd.models.story import STORY_TYPES
-from apps.oi.models import CTYPES, ReprintRevision, StoryRevision
+from apps.oi.models import (
+    CTYPES, IssueRevision, ReprintRevision, StoryRevision)
 from apps.oi.tests.test_moved_sequence_reprints import (
     _add_issue, _add_reprint, _approved_change)
 
@@ -302,6 +303,46 @@ def test_list_shows_the_same_delete_buttons_as_before(workbench, client):
              'new, target of a reprint added in the change')):
         assert expected[one] != expected[other], (one, other)
     assert {name: shown[row.pk] for name, row in rows.items()} == expected
+
+
+def test_list_of_a_saved_sequence_moved_to_a_new_variant(workbench, client):
+    """
+    A saved cover moved to a new variant of the change gets neither delete
+    button, exactly as the list before this change. Move To Other Issue
+    (move_story_revision in apps/oi/views.py) gives the sequence revision
+    the issue of the variant, which has none yet, so its issue is empty.
+    The list offers Mark To Delete only on a row with an issue (the
+    comment in oi/edit/issue_changeset.html), and deletable() of this row
+    is true: the check of the issue alone keeps the button out.
+    """
+    changeset, issue, story, user = workbench
+    client.force_login(user)
+    links = Links(changeset, issue, user)
+    _, cover = links.existing_row('cover')
+    base_issue = Issue.objects.get(pk=issue.issue_id)
+    IssueRevision.objects.create(
+        changeset=changeset, series=base_issue.series,
+        variant_of=base_issue, variant_name='Shiny',
+        number=base_issue.number,
+        indicia_publisher=base_issue.indicia_publisher,
+        no_title=True, no_volume=True, no_isbn=True, no_rating=True,
+        no_brand=True, no_indicia_frequency=True,
+        publication_date='February 1947', key_date='1947-02-00',
+        page_count=32)
+    changeset.change_type = CTYPES['variant_add']
+    changeset.save()
+    response = client.post(reverse('move_story_revision',
+                                   kwargs={'id': cover.id}))
+    assert response.status_code == 302
+    moved = StoryRevision.objects.get(pk=cover.pk)
+    assert moved.issue_id is None and moved.story_id is not None
+    assert moved.deletable()
+    expected = {row.pk: todays_button(row.pk)
+                for row in changeset.storyrevisions.all()}
+    assert expected[moved.pk] == ''
+    assert expected[story.pk] == 'Mark To Delete'
+    html, _ = edit_page(client, changeset)
+    assert row_buttons(html) == expected
 
 
 def test_list_of_a_new_sequence_reprinted_in_the_change(workbench, client):
