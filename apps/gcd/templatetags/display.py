@@ -433,9 +433,9 @@ DELETED_TEXTS = {
 }
 
 # The label of each field of a revision on the compare page and in the
-# change history, by the name of the field. A label that has the same
-# words as another text of the site, such as Editing in the menu, has
-# a context of its own.
+# change history, by the name of the field. The label of the editor
+# credit takes the context of the credit, as on the issue and story
+# pages, so it is not the menu entry Editing.
 FIELD_LABELS = {
     'abstract': gettext_lazy('Abstract'),
     'after': gettext_lazy('Add Issue After'),
@@ -482,7 +482,7 @@ FIELD_LABELS = {
     'disambiguation': gettext_lazy('Disambiguation'),
     'display_volume_with_number': gettext_lazy('Display Volume With Number'),
     'doi': gettext_lazy('Doi'),
-    'editing': pgettext_lazy('field label', 'Editing'),
+    'editing': pgettext_lazy('credit', 'Editing'),
     'employer_name': gettext_lazy('Employer Name'),
     'family_name': gettext_lazy('Family Name'),
     'feature': gettext_lazy('Feature'),
