@@ -835,6 +835,43 @@ def test_the_matched_issue_editing_of_a_search_brings_the_latin_names():
         assert text + '</a>' in html
 
 
+def test_the_matched_story_editing_of_a_search_brings_the_latin_names():
+    """
+    An editing search matches the sequence-level editing credits too: the
+    Matched Search column shows the editor of the sequence as "Story
+    Editing" and that of the issue as "Issue Editing", each as "native
+    [Latin]", with no query per credit (matched_credits_prefetches).
+    """
+    story = _story()
+    editing = CreditType.objects.get_or_create(
+        id=CREDIT_TYPES['editing'],
+        defaults={'name': 'editing', 'sort_code': 6})[0]
+    StoryCredit.objects.create(
+        creator=_creator(official='%s1' % NATIVE,
+                         names=[('Latin Example 1', _latin(), None,
+                                 False)]),
+        story=story, credit_type=editing)
+    _editing_credit(_creator(official='%s2' % NATIVE,
+                             names=[('Latin Example 2', _latin(), None,
+                                     False)]),
+                    story.issue)
+    table = HaystackMatchedStoryTable(
+        [SearchResult('gcd', 'story', str(story.pk), score=1)],
+        target='editing_search:Latin Example')
+    table.paginate(paginator_class=LazyPaginator, per_page=2, page=1)
+    table.before_render(RequestFactory().get('/'))
+
+    with CaptureQueriesContext(connection) as queries:
+        [html] = [table.render_matched_search(row.record)
+                  for row in table.paginated_rows]
+
+    assert len(queries) == 0
+    story_part, issue_part = html.split('Issue Editing')
+    assert 'Story Editing' in story_part
+    assert '%s1 [Latin Example 1]</a>' % NATIVE in story_part
+    assert '%s2 [Latin Example 2]</a>' % NATIVE in issue_part
+
+
 TYPED_NAME = 10
 
 

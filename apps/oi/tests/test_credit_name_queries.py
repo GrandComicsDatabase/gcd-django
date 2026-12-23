@@ -609,3 +609,27 @@ def test_the_variant_preview_reads_the_credits_of_more_base_sequences(
         reads.append(counts)
 
     assert reads[1] == reads[0]
+
+
+@pytest.mark.django_db
+def test_the_variant_preview_shows_the_base_sequences_in_their_order(
+      client, editor, any_added_variant_rev):
+    """
+    The preview of a variant-add change whose base issue is not in the
+    change shows the published sequences of the base issue in the order
+    of their sequence numbers, as the issue page does, also when they
+    were added in another order.
+    """
+    base = any_added_variant_rev.variant_of
+    for number in (3, 1, 2):
+        _base_sequences(base, number, 1)
+    url = reverse('preview_revision',
+                  kwargs={'model_name': 'issue',
+                          'id': any_added_variant_rev.id})
+    client.force_login(editor)
+
+    content, _ = _page_reads(client, url, 'list', ())
+
+    titles = re.findall(r'Base (\d+)', content)
+    assert sorted(set(titles)) == ['1', '2', '3']
+    assert list(dict.fromkeys(titles)) == ['1', '2', '3']
