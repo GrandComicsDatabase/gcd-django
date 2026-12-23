@@ -2,6 +2,7 @@ import re
 
 import pytest
 
+from django.contrib.auth.models import User
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
@@ -345,9 +346,10 @@ def test_runs_heading_shows_the_publisher_name_as_text(client, route):
 @pytest.mark.parametrize('export', ['db_csv', 'db_json'])
 def test_runs_answer_the_raw_database_fields_as_other_lists(client, export):
     """
-    The page has no download links. A typed request for the raw database
-    fields of the runs page gets the answer of generic_sortable_list:
-    login required for a visitor. No code of its own for it, so no 404.
+    The page has no download links, also for a user who has logged in. A
+    typed request for the raw database fields of the runs page gets the
+    answer of generic_sortable_list: login required for a visitor. No
+    code of its own for it, so no 404.
     """
     series = _series(1)
     _story(series.active_issues().get(), 22, [_name('Some Writer')])
@@ -355,3 +357,7 @@ def test_runs_answer_the_raw_database_fields_as_other_lists(client, export):
     response = client.get(_url(series), {'_export': export})
 
     assert response.status_code == 403
+    client.force_login(User.objects.create_user('runs_reader'))
+    page = client.get(_url(series))
+    assert page.status_code == 200
+    assert '_export=' not in page.content.decode()
