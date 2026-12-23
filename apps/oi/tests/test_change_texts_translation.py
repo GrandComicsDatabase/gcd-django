@@ -58,9 +58,9 @@ FORMS = {'it': 2, 'de': 2, 'es': 2, 'fr': 2, 'sr': 3, 'ja': 1}
 
 # The contexts that keep a text apart from the same English words
 # elsewhere: the menu entry "Editing" is not the state of a change or
-# the label of the field "editing".
+# the label of the editor credit.
 STATE_CONTEXT = 'change state'
-LABEL_CONTEXT = 'field label'
+LABEL_CONTEXT = 'credit'
 MENU_WORD = 'Editing'
 MENU_TRANSLATION = 'Editing (menu)'
 
@@ -508,7 +508,7 @@ def test_field_labels_in_english(catalogs):
 @pytest.mark.django_db
 def test_field_label_is_not_the_menu_word(menu_word, language):
     """
-    The field "editing" of an indexer credit has its own label, not the
+    The editor credit (field "editing") has its own label, not the
     translation of the menu entry "Editing".
     """
     with translation.override(language):
