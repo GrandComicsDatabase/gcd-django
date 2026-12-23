@@ -5,7 +5,8 @@ states of a change, the labels of the changed fields, the "added" and
 "deleted" lines of the change history, the names of the changes in the
 queues and on their pages, the headings of the lists of possible
 duplicates, the words of the line of a sequence with no title, no
-feature or no page count, and the credit labels of a new sequence. Six
+feature or no page count, the credit labels of a new sequence, and the
+lines of the Tracking block of the series page, which name a bond. Six
 languages stand for all: Italian, German, Spanish, French, Serbian and
 Japanese. The English texts stay the same as before. The mails to the
 indexers and the comments that the site stores stay in English, whatever
@@ -26,11 +27,12 @@ from django.urls import reverse
 from django.utils import timezone, translation
 
 from apps.gcd.models import (Creator, CreatorNameDetail, CreditType,
-                             ImageType, Issue, Publisher, SeriesBond,
-                             StoryType)
+                             ImageType, Issue, Publisher, Series,
+                             SeriesBond, SeriesBondType, StoryType)
 from apps.gcd.models.story import CREDIT_TYPES, show_title
 from apps.gcd.templatetags.display import (changed_fields,
                                            changed_story_list, field_name,
+                                           show_series_tracking,
                                            show_story_short)
 from apps.indexer.models import Indexer
 from apps.oi import states
@@ -145,6 +147,26 @@ STORY_LINE = ('no title', 'no feature', 'no page count')
 # of the credit.
 CREDIT_LABELS = ('Script', 'Pencils', 'Inks', 'Colors', 'Letters',
                  'Editing')
+
+# The words of a line of the Tracking block of the series page: what the
+# bond does, by the id of its bond type (numbering, subnumbering, merge,
+# reboot), then the issue of the series of the page and the issue or the
+# series at the other end of the bond, and the label of its notes.
+TRACKING_KINDS = {1: 'numbering continues', 4: 'subnumbering continues',
+                  5: 'merges', 7: 'reboots'}
+MERGE_TYPE = 5
+FROM_SERIES = 'from %(series)s'
+IN_SERIES = 'in %(series)s'
+INTO_SERIES = 'into %(series)s'
+WITH_NUMBER = 'with %(number)s'
+AFTER_NUMBER = 'after %(number)s'
+FROM_ISSUE = 'from %(issue)s'
+WITH_ISSUE = 'with %(issue)s'
+INTO_ISSUE = 'into %(issue)s'
+BOND_NOTE = 'Note:'
+TRACKING = tuple(TRACKING_KINDS.values()) + (
+    FROM_SERIES, IN_SERIES, INTO_SERIES, WITH_NUMBER, AFTER_NUMBER,
+    FROM_ISSUE, WITH_ISSUE, INTO_ISSUE, BOND_NOTE)
 
 
 def _beta_label(field):
@@ -305,7 +327,7 @@ def catalogs(settings, tmp_path):
     translation with their context too. The language of the last page
     asked does not stay on for the next test.
     """
-    texts = (set(NAMES + HEADINGS + STORY_LINE) |
+    texts = (set(NAMES + HEADINGS + STORY_LINE + TRACKING) |
              set(STATE_NAMES.values()) |
              {SEQUENCE_ADDED, SEQUENCE_DELETED, SEQUENCE_LINE} |
              {_added_text(kind) for kind in KINDS} |
@@ -1113,6 +1135,122 @@ def test_bond_of_two_issues_names_the_issues(catalogs, indexer,
         text = str(bond)
 
     assert text == sentence % {'origin': origin, 'target': target}
+
+
+def _series_like(series, name):
+    """A new series of the same publisher, country and language."""
+    return Series.objects.create(
+        name=name, publisher=series.publisher, country=series.country,
+        language=series.language, year_began=series.year_began)
+
+
+def _bond(origin, target, type_id, notes='', **issues):
+    """A bond of a type of the Tracking block between two series."""
+    bond_type = SeriesBondType.objects.get_or_create(
+        id=type_id, defaults={'name': 'tracking %d' % type_id,
+                              'description': 'tracking %d' % type_id})[0]
+    return SeriesBond.objects.create(origin=origin, target=target,
+                                     bond_type=bond_type, notes=notes,
+                                     **issues)
+
+
+def _shown(language, text):
+    """A text of the Tracking block as the page of a language shows it."""
+    return text if language == 'en' else _in(language, text)
+
+
+@pytest.mark.parametrize('language', ('en',) + LANGUAGES)
+@pytest.mark.parametrize('type_id', sorted(TRACKING_KINDS))
+@pytest.mark.django_db
+def test_tracking_lines_of_series(catalogs, any_added_series, type_id,
+                                  language):
+    """
+    A line of the Tracking block says what the bond does and names the
+    series at the other end, in the language of the page, from both
+    ends: "numbering continues in Cowboy Comics" on the first series,
+    "merges into ..." for a merge, "numbering continues from Star
+    Ranger" on the second one. In English the lines are those of beta.
+    """
+    origin = _series_like(any_added_series, 'Star Ranger')
+    target = _series_like(any_added_series, 'Cowboy Comics')
+    _bond(origin, target, type_id)
+    far = INTO_SERIES if type_id == MERGE_TYPE else IN_SERIES
+
+    with translation.override(language):
+        lines = (show_series_tracking(origin), show_series_tracking(target))
+        wanted = (
+          '<li> %s %s' % (_shown(language, TRACKING_KINDS[type_id]),
+                          _shown(language, far) % {
+                            'series': target.full_name_with_link()}),
+          '<li> %s %s' % (_shown(language, TRACKING_KINDS[type_id]),
+                          _shown(language, FROM_SERIES) % {
+                            'series': origin.full_name_with_link()}))
+
+    assert lines == wanted
+
+
+@pytest.mark.parametrize('language', ('en',) + LANGUAGES)
+@pytest.mark.parametrize('type_id', (1, MERGE_TYPE))
+@pytest.mark.django_db
+def test_tracking_lines_of_issues(catalogs, any_added_series, type_id,
+                                  language):
+    """
+    A bond between two issues names the issue of the series of the page
+    and the issue at the other end, in the language of the page:
+    "numbering continues after 12 with Cowboy Comics #13", "merges after
+    12 into ...", and "numbering continues with 13 from Star Ranger #12"
+    on the second series.
+    """
+    origin = _series_like(any_added_series, 'Star Ranger')
+    target = _series_like(any_added_series, 'Cowboy Comics')
+    last = Issue.objects.create(series=origin, number='12', sort_code=12)
+    first = Issue.objects.create(series=target, number='13', sort_code=13)
+    _bond(origin, target, type_id, origin_issue=last, target_issue=first)
+    far = INTO_ISSUE if type_id == MERGE_TYPE else WITH_ISSUE
+    kind = TRACKING_KINDS[type_id]
+
+    with translation.override(language):
+        lines = (show_series_tracking(origin), show_series_tracking(target))
+        wanted = (
+          '<li> %s %s %s' % (
+            _shown(language, kind),
+            _shown(language, AFTER_NUMBER) % {'number': last.display_number},
+            _shown(language, far) % {'issue': first.full_name_with_link()}),
+          '<li> %s %s %s' % (
+            _shown(language, kind),
+            _shown(language, WITH_NUMBER) % {'number': first.display_number},
+            _shown(language, FROM_ISSUE) % {
+              'issue': last.full_name_with_link()}))
+
+    assert lines == wanted
+
+
+@pytest.mark.parametrize('language', ('en',) + LANGUAGES)
+@pytest.mark.django_db
+def test_tracking_block_on_series_page(client, catalogs, any_added_series,
+                                       language):
+    """
+    The series page shows the Tracking block in the language of the
+    page: the line of the bond and the label of its notes.
+    """
+    origin = _series_like(any_added_series, 'Star Ranger')
+    target = _series_like(any_added_series, 'Cowboy Comics')
+    _bond(origin, target, 1, notes='Same numbering.')
+    address = reverse('show_series', kwargs={'series_id': origin.id})
+    if language != 'en':
+        address += '?lang=%s' % language
+
+    response = client.get(address)
+    with translation.override(language):
+        line = '<li> %s %s' % (_shown(language, TRACKING_KINDS[1]),
+                               _shown(language, IN_SERIES) % {
+                                 'series': target.full_name_with_link()})
+
+    assert response.status_code == 200
+    page = response.content.decode()
+    assert line in page
+    assert '<dt>%s</dt><dd>Same numbering.</dd>' % _shown(
+        language, BOND_NOTE) in page
 
 
 @pytest.fixture

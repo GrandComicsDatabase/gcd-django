@@ -2,8 +2,9 @@
 The parts that all editing forms share show their texts in the language
 of the page when the message file of that language translates them: the
 help texts, labels and messages of the module support, the award forms,
-the form that reserves the new issues of a series, the form of a date and
-the labels of the issue fields. The tests use their own message files
+the form that reserves the new issues of a series, the form of a date,
+the labels and the help text of an external link and the labels of the
+issue fields. The tests use their own message files
 for six languages; Italian is one example among them.
 """
 import html
@@ -86,6 +87,9 @@ MULTIPLE_IDS = '%(id)d matched multiple instances of %(target)s'
 KEYWORDS_FIELD = 'The following characters are not allowed in a keyword: '
 MATCHING = 'Matching phrase "%(phrase)s" from "%(site)s" is not in "%(link)s".'
 SITE, LINK = 'Site', 'Link'
+# The help text under the site of an external link.
+SITE_HELP = ('External site, links to its pages that are directly related '
+             'to this record can be added.')
 # The messages of the form of a received award.
 BOTH_NAMES = 'Award name and no award name checkbox cannot both be filled in.'
 NO_NAME = 'Either enter the award name or check no award name.'
@@ -150,8 +154,9 @@ TEXTS = (
     DESCRIPTION_HELP, YEAR_RANGE, YEAR_BEGAN, YEAR_ENDED, YEAR_ORDER,
     YEAR_OVERALL_ORDER, KEYWORD_CHARACTERS, KEYWORD_LENGTH, EXTRA_SEMICOLON,
     NO_VALID_ID, MULTIPLE_IDS, KEYWORDS_FIELD, MATCHING, SITE, LINK,
-    BOTH_NAMES, NO_NAME, SOURCE_BOTH, ONGOING_TARGET, ONGOING_HELP,
-    DATE_HELP) + SOURCE + sum(SOURCED.values(), ()) + AWARD_FIELDS
+    SITE_HELP, BOTH_NAMES, NO_NAME, SOURCE_BOTH, ONGOING_TARGET,
+    ONGOING_HELP, DATE_HELP) + SOURCE + sum(SOURCED.values(), ()) + \
+    AWARD_FIELDS
 
 
 def _in(language, text):
@@ -514,6 +519,36 @@ def test_external_link_texts(languages, language):
     assert labels == [show(SITE), show(LINK)]
     assert errors == [show(MATCHING) % {
       'phrase': 'wikipedia.org', 'site': 'Wikipedia', 'link': link}]
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('language', (None,) + LANGUAGES)
+def test_external_link_help_text(languages, language):
+    """
+    The help text under the site of an external link, which every page
+    that adds or changes a record with external links shows, is in the
+    language of the page.
+    """
+    show = (lambda text: _in(language, text)) if language else str
+    with translation.override(language or 'en'):
+        help_text = str(ExternalLinkRevisionForm()['site'].help_text)
+
+    assert help_text == show(SITE_HELP)
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('language', (None,) + LANGUAGES)
+def test_external_link_help_text_on_page(indexer_client, languages,
+                                         language):
+    """
+    The page that adds a character shows the help text of the site of
+    its external links in the language of the page.
+    """
+    show = (lambda text: _in(language, text)) if language else str
+    page = _content(_get(indexer_client, reverse('add_character'),
+                         language))
+
+    assert _not_on_page(page, [show(SITE_HELP)]) == []
 
 
 @pytest.mark.django_db
