@@ -196,9 +196,24 @@ class CustomInlineFormSet(OfficialNameFormSetMixin, forms.BaseInlineFormSet):
         return super(CustomInlineFormSet, self)._should_delete_form(form)
 
     def clean(self):
+        """
+        Check the names of the add and edit pages of a creator: exactly
+        one official name, and no new name twice, accents and umlauts
+        aside. A new name is also compared with the names of the creator
+        that no form holds: a move approved after the edit opened gave
+        them, and the edit has no form for them. One query, for any
+        number of names.
+        """
         super(CustomInlineFormSet, self).clean()
         gcd_official_count = 0
         names = []
+        creator = self.instance.creator
+        if creator:
+            held = [form.instance.creator_name_detail_id
+                    for form in self.forms]
+            names = [remove_diacritics(other) for other in
+                     creator.active_names().exclude(id__in=held)
+                     .values_list('name', flat=True)]
         for form in self.forms:
             cd = form.cleaned_data
             if 'is_official_name' in cd and cd['is_official_name'] and \
