@@ -8,7 +8,9 @@ the brand groups of an emblem with their parents, and the issues. The
 issue lists sort the ids of the issues and read the rows of the page by
 these ids. The pages show the same numbers, rows and reservations as
 before; the number of issues of a brand use counts also the issues
-without a cover.
+without a cover. The issue lists keep their List and Grid buttons, their
+table or grid, their default order by the Issue column, and a .csv
+download whose queries do not grow with the issues.
 """
 import re
 
@@ -610,3 +612,160 @@ def test_brand_page_orders_the_uses_by_publisher_and_year(client, db):
     positions = [content.find('href="%s"' % url) for url in urls]
     assert -1 not in positions
     assert positions == sorted(positions)
+
+
+@pytest.mark.parametrize('page', PAGES)
+@pytest.mark.parametrize('display', [None, 'list', 'grid'])
+def test_brand_issue_lists_show_list_and_grid_buttons(client, shape_world,
+                                                      page, display):
+    """
+    The page of each of the four objects shows the List and Grid buttons
+    above its issues, with no display in the address, as a list and as
+    a grid: the buttons that the issue lists of creators and characters
+    show too (list_grid of the context).
+    """
+    params = {'display': display} if display else {}
+
+    content, _, _ = _page(client, shape_world[page].get_absolute_url(),
+                          params)
+
+    assert 'aria-label="Show as a list"' in content
+    assert 'aria-label="Show as a grid"' in content
+
+
+@pytest.mark.parametrize('page', PAGES)
+@pytest.mark.parametrize('display', [None, 'list', 'grid'])
+def test_brand_issue_lists_show_a_list_or_a_grid(client, shape_world, page,
+                                                 display):
+    """
+    The issues of each of the four pages show in the sortable table with
+    no display in the address and with display=list, and in the grid of
+    covers with display=grid, the address of the Grid button. The
+    brand emblem page shows the table of its brand groups in the table
+    template too, so a list is told by the grid template not being used.
+    """
+    params = {'display': display} if display else {}
+
+    response = client.get(shape_world[page].get_absolute_url(), params)
+
+    assert response.status_code == 200
+    names = {template.name for template in response.templates}
+    if display == 'grid':
+        assert 'gcd/bits/tw_sortable_grid.html' in names
+    else:
+        assert 'gcd/bits/tw_sortable_grid.html' not in names
+        assert 'gcd/bits/tw_sortable_table.html' in names
+
+
+@pytest.fixture
+def order_world(db):
+    """
+    Make a publisher with a brand emblem in its brand group, in use at
+    it with no years, and an indicia publisher; three series of the
+    publisher, each with one issue with the emblem and the indicia
+    publisher, made in this order:
+    - "Same" from 1990, its issue with sort code 0;
+    - "Same" from 1980, its issue with sort code 5;
+    - "Alpha" from 2000, its issue with sort code 9;
+    - another "Same" from 1980, its issue with sort code 2.
+    By the Issue column (series name, first year of the series, id of
+    the series, sort code) the issues come as Alpha, Same 1980 (5), Same
+    1980 (2), Same 1990; by series name and sort code, the order of the
+    queries of the brand pages, as Alpha, Same 1990, Same 1980 (2), Same
+    1980 (5); by series name, first year and sort code, the default
+    order of the issues of an indicia publisher, as Alpha, Same 1980
+    (2), Same 1980 (5), Same 1990.
+    Return the four objects and the ids of the issues in the order of
+    the Issue column.
+    """
+    publisher = _publisher('Order')
+    group = BrandGroup.objects.create(name='Group Order', parent=publisher,
+                                      year_began=1950)
+    emblem = Brand.objects.create(name='Emblem Order', year_began=1950)
+    emblem.group.add(group)
+    use = BrandUse.objects.create(publisher=publisher, emblem=emblem)
+    country, language = _place()
+    indicia_publisher = IndiciaPublisher.objects.create(
+        name='Indicia Order', parent=publisher, country=country,
+        year_began=1950)
+    issues = {}
+    for sort_name, year, sort_code in [('Same', 1990, 0),
+                                       ('Same', 1980, 5),
+                                       ('Alpha', 2000, 9),
+                                       ('Same', 1980, 2)]:
+        series = Series.objects.create(
+            name=sort_name, sort_name=sort_name, year_began=year,
+            country=country, language=language, publisher=publisher,
+            is_comics_publication=True)
+        issue = Issue.objects.create(
+            number='1', series=series, sort_code=sort_code,
+            key_date='%d-01-00' % year,
+            indicia_publisher=indicia_publisher)
+        issue.brand_emblem.add(emblem)
+        issues[sort_code] = issue.id
+    return {'brand': emblem, 'brand_group': group, 'brand_use': use,
+            'indicia_publisher': indicia_publisher,
+            'ids': [issues[9], issues[5], issues[2], issues[0]]}
+
+
+@pytest.mark.parametrize('page', PAGES)
+@pytest.mark.parametrize('display', [None, 'grid'])
+def test_brand_issue_lists_default_to_the_issue_order(client, order_world,
+                                                      page, display):
+    """
+    With no sort in the address, the issues of each of the four pages
+    come in the order of the Issue column, as a list and as a grid:
+    series name, first year of the series, id of the series, sort code;
+    not in the order of the query of the page.
+    """
+    params = {'display': display} if display else {}
+
+    content, _, _ = _page(client, order_world[page].get_absolute_url(),
+                          params)
+
+    assert [issue_id for issue_id in _shown_ids(content)
+            if issue_id in order_world['ids']] == order_world['ids']
+
+
+@pytest.fixture
+def export_worlds(db):
+    """The brand world of the issue lists with two series and with six."""
+    return _world('Export Few', 2), _world('Export Many', 6)
+
+
+def _export(client, world, page):
+    """
+    Return the lines of the CSV download of the issues of a page of the
+    world, for a signed-in user, and the number of its queries.
+    """
+    with CaptureQueriesContext(connection) as queries:
+        response = client.get(world[page].get_absolute_url(),
+                              {'_export': 'csv'})
+    assert response.status_code == 200
+    return response.content.decode().splitlines(), len(queries)
+
+
+@pytest.mark.parametrize('page', PAGES)
+def test_brand_issue_lists_download_queries_do_not_grow(client,
+                                                        export_worlds,
+                                                        page):
+    """
+    The download of the shown data as .csv, offered to a signed-in user
+    under the issue list of each of the four pages, has a line for each
+    issue and its own column (the emblems of the issue or its indicia
+    publisher), and runs as many queries for six series as for two:
+    what the columns read comes for all the rows at once.
+    """
+    few, many = export_worlds
+    _login(client)
+    # the first download of the run also fills the caches of Django
+    _export(client, few, page)
+    few_lines, few_queries = _export(client, few, page)
+    many_lines, many_queries = _export(client, many, page)
+
+    shown = 'own' if page == 'brand_use' else 'all'
+    assert len(many_lines) == 1 + 3 * len(many['codes'][shown])
+    column = 'Indicia Publisher' if page in ('brand', 'brand_use') \
+        else "Publisher's Brand Emblem"
+    assert column in many_lines[0]
+    assert many_queries == few_queries
