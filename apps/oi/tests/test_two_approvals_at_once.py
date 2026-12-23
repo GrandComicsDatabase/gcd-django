@@ -55,12 +55,18 @@ def editor(any_country):
 
 
 def _assigned(editor, changeset):
-    """Assign changeset to editor; return a client of editor."""
+    """
+    Assign changeset to editor, check that editor now reviews it; return a
+    client of editor.
+    """
     client = Client()
     client.force_login(editor)
     response = client.post(reverse('process', kwargs={'id': changeset.id}),
                            {'assign': 'Assign', 'comments': ''})
     assert response.status_code == 302
+    changeset.refresh_from_db()
+    assert (changeset.state, changeset.approver_id) == (
+        states.REVIEWING, editor.id)
     return client
 
 
