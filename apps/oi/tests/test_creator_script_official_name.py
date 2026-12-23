@@ -368,6 +368,53 @@ def test_a_name_added_in_an_edit_is_marked_compared_and_approved(
       name=CYRILLIC).is_script_official_name
 
 
+def _highlighted_fields(content, name):
+    """Return {field label: highlighted} of the rows of the compare page
+    under the added name, up to the next name; a highlighted row (class
+    added) is a field the approver sees as changed."""
+    rows = re.findall(r'<tr class="border ?(\w*)">(.*?)</tr>', content,
+                      re.S)
+    fields = {}
+    inside = False
+    for css, row in rows:
+        cells = [re.sub(r'<[^>]+>', '', cell).strip()
+                 for cell in re.findall(r'<td[^>]*>(.*?)</td>', row, re.S)]
+        if cells[:1] == ['Name']:
+            inside = cells[-1] == name
+        if inside and cells:
+            fields[cells[0]] = css == 'added'
+    return fields
+
+
+def test_an_added_name_with_the_box_not_ticked_shows_no_change_of_it(
+        client, logged_in_indexer):
+    """
+    Two Cyrillic names added in an edit, neither ticked, are saved
+    unmarked. On the compare page the script of each added name is
+    highlighted as changed, the box "Official Name for Script" is not:
+    a box not ticked on a new name is no change for the approver, as for
+    "Is Official Name".
+    """
+    creator = _approved_creator(logged_in_indexer, [])
+    changeset, data = _edit_page(client, creator)
+    prefix = _prefix(data)
+    blank = _blank_row(data, prefix)
+    _add_row(data, prefix, blank, CYRILLIC, 'Cyrl')
+    _add_row(data, prefix, blank, CYRILLIC_OTHER, 'Cyrl')
+
+    response = _save(client, changeset, data)
+
+    assert response.status_code == 302, form_errors(response)
+    assert _edited_names(changeset) == {OFFICIAL: False, CYRILLIC: False,
+                                        CYRILLIC_OTHER: False}
+    content = _compare(client, changeset)
+    for name in (CYRILLIC, CYRILLIC_OTHER):
+        fields = _highlighted_fields(content, name)
+        assert fields['In Script'] is True, fields
+        assert fields['Is Official Name'] is False, fields
+        assert fields[LABEL] is False, fields
+
+
 def test_a_box_ticked_in_an_edit_reaches_the_name_on_approval(
         client, logged_in_indexer):
     """Of two existing Cyrillic names, the one ticked in an edit is marked
