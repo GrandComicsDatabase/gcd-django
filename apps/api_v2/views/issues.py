@@ -3,7 +3,11 @@
 
 """Viewsets for v2 issue endpoints."""
 
-from django.db.models import Prefetch
+from datetime import timedelta
+
+from django.conf import settings
+from django.db.models import Max, Prefetch
+from django.utils import timezone
 from django_filters.rest_framework import DjangoFilterBackend
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import (
@@ -11,12 +15,16 @@ from drf_spectacular.utils import (
     OpenApiParameter,
     extend_schema,
 )
+from rest_framework.decorators import action
+from rest_framework.exceptions import ValidationError
 
 from apps.api_v2.filters.issues import IssueFilterSet
 from apps.api_v2.pagination import V2IssuePageNumberPagination
 from apps.api_v2.serializers.issues import (
+    IssueCoverUploadsSerializer,
     IssueDetailSerializer,
     IssueListSerializer,
+    RecentCoverUploadParams,
 )
 from apps.api_v2.utils.conditional import (
     condition,
@@ -29,9 +37,12 @@ from apps.gcd.models import (
     Issue,
     IssueCredit,
     PublisherCodeNumber,
+    Series,
     Story,
     StoryCredit,
 )
+from apps.oi import states
+from apps.oi.models import CTYPES
 
 
 def _issue_filter_queryset(request, *, pk=None, **kwargs):
@@ -213,14 +224,18 @@ class IssueViewSet(GCDBaseViewSet):
         return queryset
 
     def should_skip_exact_count(self, request):
-        """Skip exact pagination counts for broad modified delta requests."""
+        """Skip exact counts for modified issues and recent cover uploads."""
+        if getattr(self, 'action', None) == 'recent_cover_uploads':
+            return True
         return any(
             request.query_params.get(param)
             for param in ISSUE_MODIFIED_QUERY_PARAMS
         )
 
     def get_serializer_class(self):
-        """Switch to the detail serializer for retrieve requests."""
+        """Select the response shape for the requested action."""
+        if self.action == 'recent_cover_uploads':
+            return IssueCoverUploadsSerializer
         if self.action == 'retrieve':
             return IssueDetailSerializer
         return IssueListSerializer
@@ -241,3 +256,87 @@ class IssueViewSet(GCDBaseViewSet):
     def retrieve(self, request, *args, **kwargs):
         """Return a single issue detail record."""
         return super().retrieve(request, *args, **kwargs)
+
+    @extend_schema(
+        parameters=[RecentCoverUploadParams],
+        responses=IssueCoverUploadsSerializer(many=True),
+    )
+    @action(
+        detail=False,
+        methods=['get'],
+        url_path='recent-cover-uploads',
+        filter_backends=(),
+        queryset=Issue.objects.only('id', 'number', 'series_id'),
+    )
+    def recent_cover_uploads(self, request):
+        """List issues with recently added or replaced scans.
+
+        Only the latest approved upload per visible cover is included.
+        The approved timestamp follows Date Approved in Change History.
+        By default, issues are ordered by their latest matching approval,
+        newest first, then by descending issue ID. Use ?cursor= to walk
+        by ascending issue ID. Scans within each issue are always newest
+        first. Each request checks the rolling window again.
+        """
+        params = RecentCoverUploadParams(data=request.query_params.dict())
+        params.is_valid(raise_exception=True)
+        now = timezone.now()
+        days = settings.API_V2_RECENT_COVER_UPLOAD_DAYS
+        earliest = now - timedelta(days=days)
+        since = params.validated_data.get('approved__gte', earliest)
+        if not earliest <= since <= now:
+            message = f'Must fall within the {days}-day window.'
+            raise ValidationError({'approved__gte': message})
+
+        # Change History uses Changeset.modified as "Date Approved".
+        # Approval saves the changeset. Later comments leave it untouched.
+        # Cover.last_upload can predate approval by more than the window.
+        criteria = dict(
+            deleted=False,
+            limit_display=False,
+            revisions__changeset__state=states.APPROVED,
+            revisions__changeset__change_type=CTYPES['cover'],
+            revisions__changeset__modified__range=(since, now),
+            revisions__committed=True,
+            revisions__deleted=False,
+        )
+        uploads = Cover.objects.filter(**criteria).order_by()
+        scans = uploads.only('id', 'issue_id').annotate(
+            approved=Max('revisions__changeset__modified')
+        )
+        # Page by issue so that multiple matching scans stay together.
+        if self.paginator.cursor_query_param in request.query_params:
+            # A new approval must not move an issue past the cursor.
+            issues = (
+                self.get_queryset()
+                .filter(pk__in=uploads.values('issue_id'))
+                .order_by('id')
+            )
+        else:
+            cover_filters = {
+                f'cover__{key}': value for key, value in criteria.items()
+            }
+            issues = (
+                self.get_queryset()
+                .filter(**cover_filters)
+                .annotate(
+                    latest_approved=Max(
+                        'cover__revisions__changeset__modified'
+                    )
+                )
+                .order_by('-latest_approved', '-id')
+            )
+        issues = issues.prefetch_related(
+            # Only look up series for the current page of issues.
+            Prefetch('series', queryset=Series.objects.only('id', 'name')),
+            Prefetch(
+                'cover_set',
+                queryset=scans.order_by('-approved', 'id'),
+                to_attr='cover_uploads',
+            ),
+        )
+        page = self.paginate_queryset(issues)
+        serializer = self.get_serializer(
+            [issue for issue in page if issue.cover_uploads], many=True
+        )
+        return self.get_paginated_response(serializer.data)

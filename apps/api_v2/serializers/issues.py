@@ -74,7 +74,11 @@ def _cover_url(issue):
         covers = base_covers or []
     if not covers:
         return ''
-    cover = covers[0]
+    return _scan_url(covers[0])
+
+
+def _scan_url(cover):
+    """Build the public URL of one specific cover scan."""
     cover_url = f'{cover.get_base_url()}/w400/{cover.id}.jpg'
     if hasattr(settings, 'URL_SIGN_SECRET_KEY'):
         return _hmac_sign_url(cover_url, settings.URL_SIGN_SECRET_KEY)
@@ -96,6 +100,43 @@ def _hmac_sign_url(url, secret):
     )
     token = urllib.parse.quote_plus(base64.b64encode(digest.digest()))
     return f'{url}?{separator}={timestamp}-{token}'
+
+
+class RecentCoverUploadParams(serializers.Serializer):
+    """Optional lower bound for recent cover uploads."""
+
+    approved__gte = serializers.DateTimeField(required=False)
+
+    def get_fields(self):
+        """Describe the configured window in the OpenAPI schema."""
+        fields = super().get_fields()
+        days = settings.API_V2_RECENT_COVER_UPLOAD_DAYS
+        fields['approved__gte'].help_text = (
+            'Include approvals at or after this time within the rolling '
+            f'{days}-day window. Defaults to the start of the window.'
+        )
+        return fields
+
+
+class CoverUploadSerializer(serializers.Serializer):
+    """Describe the latest scan of a cover owned by this issue."""
+
+    id = serializers.IntegerField()
+    approved = serializers.DateTimeField()
+    cover_url = serializers.SerializerMethodField()
+
+    def get_cover_url(self, obj) -> str:
+        """Return the matching scan even if another cover is shown first."""
+        return _scan_url(obj)
+
+
+class IssueCoverUploadsSerializer(serializers.Serializer):
+    """Identify an issue and its matching uploads."""
+
+    id = serializers.IntegerField()
+    series = IdNameReferenceSerializer()
+    number = serializers.CharField()
+    cover_uploads = CoverUploadSerializer(many=True)
 
 
 class IssueStorySerializer(serializers.ModelSerializer):
