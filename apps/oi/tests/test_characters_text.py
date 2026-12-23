@@ -182,6 +182,20 @@ def test_parentheses_nest():
       ('(', (('role', 'cameo'),)))
 
 
+def test_a_semicolon_of_brackets_inside_parentheses_is_no_note_separator():
+    """
+    The ";" between the members of a group in square brackets belongs to
+    the brackets, also inside a note: Character Appearances separates
+    characters with ";", group members inside square brackets and notes
+    with ",". Story 1478476 of the catalog has such a group in a note.
+    """
+    for text in ('Rick Jones (ally of the Avengers [Thor; Iron Man])',
+                 'Rick Jones (ally of the Avengers [Thor; Iron Man], '
+                 'cameo)'):
+        assert findings(text) == []
+        assert levels(text) == [None]
+
+
 ERRORS = [
   # an unclosed parenthesis takes the rest of the text, past any ";"
   ('Ann; Ronny Edge (death (criminale, foo; Batman; Robin',

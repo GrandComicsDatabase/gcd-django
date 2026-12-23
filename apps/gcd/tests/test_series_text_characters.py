@@ -1,6 +1,9 @@
 # -*- coding: utf-8 -*-
 """The list of the names in the characters text of a series."""
 
+import csv
+import io
+
 import pytest
 from django.core.cache import cache
 from django.urls import reverse
@@ -88,6 +91,20 @@ def test_one_row_per_name_most_frequent_first(client, series):
       '<a href="%s">1</a> (1950)' % first.get_absolute_url())
 
 
+def test_a_row_shows_the_most_frequent_spelling_not_the_first(client,
+                                                             series):
+    """
+    A row shows the spelling the texts use most, also when a rarer one
+    comes first in the series.
+    """
+    first, second = _issues(series)
+    _sequence(first, 'SOME HERO')
+    _sequence(second, 'Some Hero')
+    _sequence(second, 'Some Hero')
+
+    assert _rows(_page(client, series)) == [('Some Hero', 2, 3, '1')]
+
+
 def test_first_appearance_is_the_first_issue_of_the_name(client, series):
     """
     The first appearance is the first issue in the series order, with the
@@ -170,6 +187,21 @@ def test_no_raw_database_export(client, series, django_user_model):
 
     assert '_export=csv' in content
     assert '_export=db_csv' not in content
+
+
+def test_export_gives_the_first_appearance_with_its_date(
+        client, series, django_user_model):
+    """The download of the shown rows gives the first appearance as the
+    page shows it, the issue number and its publication date, without the
+    link."""
+    _sequence(_issues(series)[1], 'Some Hero')
+    client.force_login(django_user_model.objects.create_user('some-reader'))
+
+    response = _page(client, series, '?_export=csv')
+    lines = list(csv.reader(io.StringIO(response.content.decode())))
+
+    assert lines == [['Name', 'Issues', 'Sequences', 'First Appearance'],
+                     ['Some Hero', '1', '1', '2 (1950)']]
 
 
 def test_series_page_links_to_the_list_if_there_is_text(client, series):
