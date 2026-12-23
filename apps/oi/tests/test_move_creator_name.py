@@ -978,3 +978,44 @@ def test_the_move_links_ask_the_same_queries_for_any_number_of_names(
         assert not any(_url(name) in html for name in names)
         added.append(approver - anonymous)
     assert added[0] == added[1]
+
+
+@pytest.mark.django_db
+def test_the_move_asks_the_same_queries_for_any_number_of_credits(
+      client, editor, any_indexer, any_country, any_added_story):
+    """
+    The credits point to the row of the name, so they follow it: the move
+    and its approval ask the same queries for a name with 1 credit and for
+    a name with 5, and the 5 credits are then on the new creator. The
+    first move only fills the caches of the first requests of the test
+    (content types, permissions) and is not counted.
+    """
+    approver = _editor('approver', any_country)
+    counts = {}
+    for credits in (0, 1, 5):
+        old = _creator('Old Creator %d' % credits, any_indexer)
+        new = _creator('New Creator %d' % credits, any_indexer)
+        name = _other_name(old)
+        for number in range(credits):
+            StoryCredit.objects.create(
+              story=any_added_story, creator=name,
+              credit_type=_credit_type(), credited_as='As %d' % number)
+        client.force_login(editor)
+        with CaptureQueriesContext(connection) as move:
+            changeset = _submit_move(client, name, new)
+        # counted now: the next requests empty the log the count reads
+        move_count = len(move)
+        client.force_login(approver)
+        process = reverse('process', kwargs={'id': changeset.id})
+        assert client.post(process, {'assign': 'Assign',
+                                     'comments': ''}).status_code == 302
+        with CaptureQueriesContext(connection) as approval:
+            assert client.post(process, {'approve': 'Approve',
+                                         'comments': ''}).status_code == 302
+        changeset.refresh_from_db()
+        assert changeset.state == states.APPROVED
+        counts[credits] = (move_count, len(approval))
+        assert StoryCredit.objects.filter(
+          creator=name, creator__creator=new).count() == credits
+
+    assert counts[1] == counts[5], counts
