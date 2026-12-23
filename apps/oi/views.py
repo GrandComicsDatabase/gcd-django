@@ -404,6 +404,8 @@ def validate_changeset_revisions(changeset, request):
                        Prefetch('issue', queryset=issues),
                        *StoryRevision.credit_prefetches(),
                        *StoryRevision.many_to_many_prefetches()))
+    StoryRevision.read_cover_box_revisions(
+      [revision for revision in revisions if type(revision) is StoryRevision])
     page_count_sum = 0
     page_count_uncertain = False
     page_count_changed = False

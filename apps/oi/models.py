@@ -556,8 +556,9 @@ class Changeset(models.Model):
         """Read credits together, using fresh revisions for each pass."""
         for revisions in self._revision_sets():
             if revisions.model is StoryRevision:
-                revisions = revisions.prefetch_related(
-                  *StoryRevision.credit_prefetches())
+                revisions = list(revisions.prefetch_related(
+                  *StoryRevision.credit_prefetches()))
+                StoryRevision.read_cover_box_revisions(revisions)
             elif revisions.model is StoryCreditRevision:
                 # Credits also occur as revisions in their own right.
                 revisions = revisions.select_related(
@@ -6919,21 +6920,9 @@ class StoryRevision(Revision):
         # this changeset change nothing and are left out.
         self.cover_box_revisions = []
         self.changed['cover_boxes'] = False
-        moves = None
-        box_revisions = CoverCharacterBoxRevision.objects.filter(
-          story_character_revision__story_revision=self).select_related(
-          'cover__issue__series__publisher',
-          'previous_revision__cover__issue__series__publisher',
-          'previous_revision__story_character_revision__character',
-          'story_character_revision__character__character',
-          'story_character_revision__universe',
-          'story_character_revision__story_revision__issue',
-          'story_character_revision__story_revision__previous_revision')
-        for box_revision in box_revisions.order_by(
-          'story_character_revision__character__sort_name', 'id'):
-            if moves is None:
-                moves = change_moves(self.changeset)
-            box_revision.moves = moves
+        if '_read_box_revisions' not in self.__dict__:
+            StoryRevision.read_cover_box_revisions([self])
+        for box_revision in self.__dict__.pop('_read_box_revisions'):
             box_revision.compare_changes()
             if box_revision.is_changed:
                 self.changed['cover_boxes'] = True
@@ -6957,6 +6946,50 @@ class StoryRevision(Revision):
                 current = _compare_string_genre(self)
                 if previous != current:
                     self.changed['genre'] = True
+
+    @staticmethod
+    def read_cover_box_revisions(story_revisions):
+        """
+        Reads in one query the box revisions of the appearances of the
+        sequence revisions, ordered by character, with their covers,
+        characters and the publisher codes of the issue names, and once for
+        each change what it moves (change_moves).  The next compare_changes
+        of each sequence uses them; a page or a check that compares many
+        sequences calls this for all of them, so its queries do not grow
+        with the sequences.
+        """
+        by_sequence = {}
+        for story_revision in story_revisions:
+            story_revision._read_box_revisions = []
+            by_sequence[story_revision.id] = story_revision
+        codes = PublisherCodeNumber.objects.filter(
+          number_type_id=1, deleted=False).only('issue_id', 'number')
+        box_revisions = CoverCharacterBoxRevision.objects.filter(
+          story_character_revision__story_revision__in=list(by_sequence))
+        box_revisions = box_revisions.select_related(
+          'cover__issue__series__publisher',
+          'previous_revision__cover__issue__series__publisher',
+          'previous_revision__story_character_revision__character',
+          'story_character_revision__character__character',
+          'story_character_revision__universe',
+          'story_character_revision__story_revision__issue',
+          'story_character_revision__story_revision__previous_revision')
+        box_revisions = box_revisions.prefetch_related(*(
+          models.Prefetch(cover + 'cover__issue__code_number',
+                          queryset=codes,
+                          to_attr='_story_search_publisher_codes')
+          for cover in ('', 'previous_revision__')))
+        box_revisions = box_revisions.order_by(
+          'story_character_revision__character__sort_name', 'id')
+        moves = {}
+        for box_revision in box_revisions:
+            story_revision = by_sequence[
+              box_revision.story_character_revision.story_revision_id]
+            changeset_id = story_revision.changeset_id
+            if changeset_id not in moves:
+                moves[changeset_id] = change_moves(story_revision.changeset)
+            box_revision.moves = moves[changeset_id]
+            story_revision._read_box_revisions.append(box_revision)
 
     def cover_boxes_changed(self):
         """

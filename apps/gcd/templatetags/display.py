@@ -13,7 +13,7 @@ from django.utils.http import url_has_allowed_host_and_scheme
 from django.template.defaultfilters import title
 
 from apps.oi import states
-from apps.oi.models import CTYPES
+from apps.oi.models import CTYPES, StoryRevision
 from apps.gcd.templatetags.credits import show_page_count
 from apps.gcd.models import Creator, CreatorMembership, ReceivedAward, \
                                     CreatorArtInfluence, CreatorNonComicWork, \
@@ -460,7 +460,8 @@ def changed_fields(changeset, object):
 @register.filter
 def changed_story_list(changeset):
     """
-    get a bulleted list of changes at the sequence level
+    get a bulleted list of changes at the sequence level; the boxes of the
+    appearances on the covers are read at once for all sequences
     """
     if changeset.issuerevisions.count() and \
        changeset.change_type not in [CTYPES['series'],
@@ -470,9 +471,11 @@ def changed_story_list(changeset):
                                    .order_by('sequence_number')
     else:
         return ''
+    story_revisions = list(story_revisions)
+    StoryRevision.read_cover_box_revisions(story_revisions)
 
     output = ''
-    if story_revisions.count() > 0:
+    if story_revisions:
         for story_revision in story_revisions:
             story_changed_list = []
             if story_revision.added:
