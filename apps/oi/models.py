@@ -5613,6 +5613,15 @@ class StoryCreditRevision(Revision):
     source_name = 'story_credit'
     source_class = StoryCredit
 
+    def display_credit(self):
+        """
+        Return the credit as StoryCredit.display_credit does, for the cards
+        of the grid view of the preview of an issue change
+        (gcd/details/tw_single_story.html), which show the credits of the
+        sequence revisions as the issue page shows the published ones.
+        """
+        return self.creator.display_credit(self)
+
     @property
     def source(self):
         return self.story_credit
