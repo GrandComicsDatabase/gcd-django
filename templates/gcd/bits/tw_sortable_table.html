@@ -137,7 +137,10 @@
 {% else %}
   {% if not table.no_export %}
     {% if not request.user.is_authenticated %}
-    Login required to download the shown data or the raw database fields for the shown objects  as JSON/YAML file.
+    {% blocktrans trimmed %}
+      Login required to download the shown data or the raw database fields
+      for the shown objects as JSON/YAML file.
+    {% endblocktrans %}
     {% else %}
   <p>Download the shown data as <a href="{% export_url "csv" %}"><code>.csv</code></a> or <a href="{% export_url "json" %}"><code>.json</code></a>.<br>
       {% if not table.no_raw_export %}

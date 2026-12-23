@@ -1,5 +1,6 @@
 {% extends "gcd/tw_base_view.html" %}
 {% load static %}
+{% load i18n %}
 {% load django_tables2 %}
 
 {% block nav_bar %}
@@ -19,11 +20,12 @@
   </div>
   <div class="flex justify-end"> <!-- editing -->
     <div class="mt-1">
+  {% trans "Editing" as editing_label %}
   {% if not MYCOMICS %}
-      <div class="max-md:hidden flex label-gcd-blue">Editing</div>
+      <div class="max-md:hidden flex label-gcd-blue">{{ editing_label }}</div>
   {% endif %}
       <div class="md:hidden h-8">
-        <button aria-label="Editing"
+        <button aria-label="{{ editing_label }}"
           class="mobile-editing-menu-button {% if MYCOMICS %} bg-my-comics
             {% else %} bg-gcd {% endif %} rounded w-9 py-0.5 ps-1 right-1
             {{ absolute }}">
@@ -48,7 +50,7 @@
         <a class="link-with-text-color " href="{% url 'change_history' model_name=model_name id=object.id %}">
       {% endif %}
           <btn class="btn btn-blue mt-1 block text-center font-bold px-2 py-1 text-base mx-0">
-            View Change History
+            {% trans "View Change History" %}
           </btn>
         </a>
     {% endif %}
