@@ -1313,6 +1313,63 @@ def test_compare_queries_do_not_grow_with_the_boxes(box_world):
     assert three <= one
 
 
+def add_sequences_with_boxes(box_world, changeset, count):
+    """
+    Adds count sequences to the issue of the change, each with an added
+    appearance of Alpha and its added box on the cover.
+    """
+    appearance = box_world['appearance']
+    for number in range(count):
+        story_revision = StoryRevision.clone(appearance.story, changeset,
+                                             fork=True)
+        story_revision.sequence_number = 100 + number
+        story_revision.issue = appearance.story.issue
+        story_revision.save()
+        CoverCharacterBoxRevision.objects.create(
+            changeset=changeset, cover=box_world['cover'],
+            story_character_revision=StoryCharacterRevision.objects.create(
+                changeset=changeset, character=appearance.character,
+                story_revision=story_revision, notes=''),
+            **BOX_VALUES)
+
+
+@pytest.mark.django_db
+def test_compare_page_reads_boxes_once_for_all_sequences(box_world,
+                                                         any_indexer,
+                                                         client):
+    """
+    The compare page of a change reads the boxes of all its sequences and
+    what the change moves at once: 31 sequences with boxes take the same
+    queries for them as one, and each shows its table of boxes.
+    """
+    changeset = issue_changeset(box_world['cover'].issue, any_indexer)
+    move_box(changeset.covercharacterboxrevisions.get(
+        cover_character_box=box_world['box']))
+    logged_in_editor(client, any_indexer)
+    url = reverse('compare', kwargs={'id': changeset.id})
+
+    def box_queries():
+        """
+        The page and the queries that read the box revisions or the
+        issue revisions of the change, as change_moves does.
+        """
+        with CaptureQueriesContext(connection) as captured:
+            page = client.get(url)
+        assert page.status_code == 200
+        return page.content.decode(), [
+            query['sql'] for query in captured.captured_queries
+            if 'oi_cover_character_box_revision' in query['sql'] or
+            'FROM `oi_issue_revision`' in query['sql']]
+
+    html, one = box_queries()
+    assert html.count('Cut-out after') == 1
+    add_sequences_with_boxes(box_world, changeset, 30)
+    html, thirty_one = box_queries()
+
+    assert html.count('Cut-out after') == 31
+    assert len(thirty_one) == len(one)
+
+
 @pytest.mark.django_db
 def test_returned_change_keeps_boxes_and_locks(box_world, any_indexer):
     """
