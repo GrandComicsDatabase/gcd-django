@@ -5,6 +5,7 @@ message file of that language translates them. The tests use their own
 message files for six languages with different plural rules; Italian is
 one example among them.
 """
+import re
 from datetime import datetime, timedelta, timezone
 from html.parser import HTMLParser
 from types import SimpleNamespace
@@ -518,6 +519,36 @@ def test_change_types_in_each_language(client, word_catalogs, editor,
         assert (language, expected - _choices(client, url_name, language)) \
             == (language, set())
     assert set(KINDS) - _choices(client, url_name) == set()
+
+
+def _kinds_of_rows(client, url_name, language=None):
+    """The kind of change that each row of a list names in its first
+    column: the text of its link to the change."""
+    response = client.get(reverse(url_name),
+                          {'lang': language} if language else {})
+    assert response.status_code == 200
+    link = re.escape(reverse('compare', kwargs={'id': 1})).replace(
+        '1', r'\d+')
+    return set(re.findall(r'href="%s">([^<]+)</a>' % link,
+                          response.content.decode()))
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('url_name', ('approved', 'commented',
+                                      'editor_log'))
+def test_kind_of_each_row_in_each_language(client, word_catalogs, editor,
+                                           queues, url_name):
+    """
+    Each row of the lists of reviewed changes names the kind of its
+    change, here a publisher, with the same name as the filter above,
+    in the language of the page; in English the name stays as before.
+    """
+    client.force_login(editor)
+
+    for language in LANGUAGES:
+        assert (language, _kinds_of_rows(client, url_name, language)) \
+            == (language, {_in(language, '{publisher')})
+    assert _kinds_of_rows(client, url_name) == {'publisher'}
 
 
 @pytest.mark.django_db
