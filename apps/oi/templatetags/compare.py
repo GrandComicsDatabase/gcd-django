@@ -851,7 +851,7 @@ def sequences_page(context, revision):
     Comparing several hundred sequences at once does not fit in one request.
     The many-to-many fields that the page compares are read for its own
     sequences only, and the boxes of their appearances on the covers at
-    once for all of them.
+    once for all of the sequence revisions among them.
     '''
     sequences = revision.ordered_story_revisions().prefetch_related(
       *StoryRevision.many_to_many_prefetches())
@@ -859,7 +859,9 @@ def sequences_page(context, revision):
                                   per_page=COMPARE_SEQUENCES_PER_PAGE)
     page = paginator.paginate(context['request'])
     page.object_list = list(page.object_list)
-    StoryRevision.read_cover_box_revisions(page.object_list)
+    StoryRevision.read_cover_box_revisions(
+      [sequence for sequence in page.object_list
+       if isinstance(sequence, StoryRevision)])
     return page
 
 
