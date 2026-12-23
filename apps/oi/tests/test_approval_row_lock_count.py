@@ -55,14 +55,17 @@ def _locks(statements):
 def test_sequence_edits_add_no_row_locks(any_added_issue, story_add_values,
                                          any_adding_changeset, any_indexer):
     """
-    An issue change that edits 50 sequences locks as many rows as one that
-    edits one sequence: the sequences are not read again with a lock.
+    An issue change that edits one sequence locks one row, that of the
+    series; one that edits 50 sequences locks as many rows: the sequences
+    are not read again with a lock.
     """
     stories = _added_stories(any_adding_changeset, story_add_values, 50)
 
     one = _approved_edit(any_added_issue, stories[:1], any_indexer)
     fifty = _approved_edit(any_added_issue, stories, any_indexer)
 
+    assert len(_locks(one)) == 1 and 'gcd_series' in _locks(one)[0], (
+        _locks(one))
     assert len(_locks(fifty)) == len(_locks(one)), (
         '%d statements, %d locks with 50 sequences; %d and %d with one' % (
             len(fifty), len(_locks(fifty)), len(one), len(_locks(one))))

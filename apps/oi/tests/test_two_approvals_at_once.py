@@ -17,8 +17,9 @@ from apps.gcd.models import Publisher, Series
 from apps.indexer.models import Indexer
 from apps.oi import states
 from apps.oi.models import (
-    Changeset, IssueRevision, PublisherRevision, SeriesRevision, CTYPES,
-    _get_revision_lock)
+    BrandGroupRevision, BrandRevision, Changeset, IndiciaPrinterRevision,
+    IndiciaPublisherRevision, IssueRevision, PrinterRevision,
+    PublisherRevision, SeriesRevision, CTYPES, _get_revision_lock)
 from apps.oi.tests.lock_waits import wait_for_lock_waits
 from apps.stats.models import CountStats
 
@@ -186,7 +187,11 @@ def _approval_started(client, changeset):
 
 
 def _added_after(issue, indexer, issue_add_values):
-    """The add of an issue after issue, not yet approved; its revision."""
+    """
+    The add of an issue after issue, not yet approved, with the brand and
+    the indicia printer of issue, as an add from the form has; its
+    revision.
+    """
     changeset = Changeset.objects.create(state=states.REVIEWING,
                                          indexer=indexer,
                                          change_type=CTYPES['issue_add'])
@@ -194,7 +199,10 @@ def _added_after(issue, indexer, issue_add_values):
                   number='43')
     values.pop('indicia_printer', None)
     values.pop('brand_emblem', None)
-    return IssueRevision.objects.create(changeset=changeset, **values)
+    revision = IssueRevision.objects.create(changeset=changeset, **values)
+    revision.indicia_printer.set(issue.indicia_printer.all())
+    revision.brand_emblem.set(issue.brand_emblem.all())
+    return revision
 
 
 def _commit(revision):
@@ -247,46 +255,87 @@ def test_an_edit_approved_during_an_add_keeps_the_new_last_issue(
     assert series.issue_count == issue_count + 1
 
 
+# For each record whose counts the add of an issue writes: how to reach it
+# from the issue, the revision class of its edit, and its table.
+PARENTS = {
+  'series': (lambda issue: issue.series, SeriesRevision, 'gcd_series'),
+  'publisher': (lambda issue: issue.series.publisher, PublisherRevision,
+                'gcd_publisher'),
+  'indicia_publisher': (lambda issue: issue.indicia_publisher,
+                        IndiciaPublisherRevision, 'gcd_indicia_publisher'),
+  'brand_group': (lambda issue: issue.brand_emblem.get().group.get(),
+                  BrandGroupRevision, 'gcd_brand_group'),
+  'brand': (lambda issue: issue.brand_emblem.get(), BrandRevision,
+            'gcd_brand'),
+  'printer': (lambda issue: issue.indicia_printer.get().parent,
+              PrinterRevision, 'gcd_printer'),
+  'indicia_printer': (lambda issue: issue.indicia_printer.get(),
+                      IndiciaPrinterRevision, 'gcd_indicia_printer'),
+}
+
+
+def _counts(parent, edited, series, any_country):
+    """
+    What the test checks after the approvals: the issue counts of the
+    edited record, of the series and of its publisher, and the issue
+    statistics of all countries and of the country of the series; for an
+    edit of the series also its last issue, and the notes of the edited
+    record.
+    """
+    edited = type(edited).objects.get(id=edited.id)
+    series = Series.objects.get(id=series.id)
+    counts = {
+      'edited issue_count': edited.issue_count,
+      'edited notes': edited.notes,
+      'publisher issue_count': Publisher.objects.get(
+        id=series.publisher_id).issue_count,
+      'statistics issues': CountStats.objects.get(
+        name='issues', country=None, language=None).count,
+      'country statistics issues': CountStats.objects.get(
+        name='issues', country=any_country).count,
+    }
+    if parent == 'series':
+        counts['series last_issue_id'] = series.last_issue_id
+    return counts
+
+
 @pytest.mark.django_db(transaction=True)
-@pytest.mark.parametrize('parent', ['series', 'publisher'])
+@pytest.mark.parametrize('parent', list(PARENTS))
 def test_an_edit_of_a_parent_approved_during_an_add_keeps_its_counts(
         statistics, parent, any_added_issue, issue_add_values, any_indexer,
-        editor):
+        editor, any_country):
     """
-    An edit of the series, or of its publisher, approved while the add of
-    an issue of the series commits: the edited row keeps the issue count
-    of the add, and the publisher counts the issue once.
+    An edit of a record whose counts the add of an issue writes (the
+    series, its publisher, the indicia publisher, the brand group, the
+    brand, the printer or the indicia printer of the issue), approved
+    while the add of an issue commits: the edited row keeps the issue
+    count of the add, and the publisher and the statistics count the
+    issue once.
     """
-    series = Series.objects.get(id=any_added_issue.series_id)
-    publisher = Publisher.objects.get(id=series.publisher_id)
-    series_count, publisher_count = series.issue_count, publisher.issue_count
+    reach, revision_class, table = PARENTS[parent]
+    edited = reach(any_added_issue)
+    series = any_added_issue.series
+    before = _counts(parent, edited, series, any_country)
     added = _added_after(any_added_issue, any_indexer, issue_add_values)
-    if parent == 'series':
-        edit = _change(any_indexer, series, SeriesRevision, CTYPES['series'],
-                       notes='Edited notes')
-    else:
-        edit = _change(any_indexer, publisher, PublisherRevision,
-                       CTYPES['publisher'], notes='Edited notes')
+    edit = _change(any_indexer, edited, revision_class, CTYPES[parent],
+                   notes='Edited notes')
     approver = _assigned(editor, edit)
 
     thread = None
     try:
         with _held(lambda: _commit(added)):
             thread, result = _approval_started(approver, edit)
-            wait_for_lock_waits('gcd_%s' % parent)
+            wait_for_lock_waits(table)
     finally:
         if thread is not None:
             _stop(thread)
 
     assert result['response'].status_code == 302
     added.refresh_from_db()
-    series.refresh_from_db()
-    publisher.refresh_from_db()
+    expected = {
+      name: value + 1 for name, value in before.items()
+      if name.endswith('issue_count') or name.endswith('statistics issues')}
+    expected['edited notes'] = 'Edited notes'
     if parent == 'series':
-        assert series.issue_count == series_count + 1
-        assert series.last_issue_id == added.issue_id
-        assert series.notes == 'Edited notes'
-        assert publisher.issue_count == publisher_count + 1
-    else:
-        assert publisher.issue_count == publisher_count + 1
-        assert publisher.notes == 'Edited notes'
+        expected['series last_issue_id'] = added.issue_id
+    assert _counts(parent, edited, series, any_country) == expected
