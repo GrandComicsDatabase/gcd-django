@@ -674,27 +674,60 @@ class SeriesTable(tables.Table):
     def value_name(self, value):
         return str(value)
 
+    # The series of one read of the counts (read_counts), far below the
+    # about 13,000 ids that the range optimizer of MySQL holds by
+    # default: a longer list of ids is read by a scan of the table.
+    counts_chunk = 1000
+
     def before_render(self, request):
         """
         Read the counts that the Issues and Covers columns show for the
-        rows of the page in three queries, whatever the number of rows,
-        and keep them on the rows, where scan_count, scan_needed_count
-        and issue_indexed_count would read them one row at a time.
-
-        Tables without these columns, and exports, which do not render
-        the table, read nothing here.
+        rows of the page (read_counts). A download does not render the
+        table: as_values reads them for its rows.
         """
         super().before_render(request)
-        if not hasattr(self, 'page') or ('covers' not in self.columns and
-                                         'issue_count' not in self.columns):
+        if hasattr(self, 'page'):
+            # The rows of the page, after sorting and pagination.
+            self.read_counts(self.paginated_rows, cover_status=True)
+
+    def as_values(self, exclude_columns=None):
+        """
+        Give the rows of a download (?_export, TableExport) after the
+        counts of the Issues and Covers columns of all its rows are read
+        (read_counts). A download writes the covers as a number
+        (CoversColumn.value), so the status of the covers is not read.
+        """
+        self.read_counts(self.rows, cover_status=False)
+        yield from super().as_values(exclude_columns)
+
+    def read_counts(self, rows, cover_status):
+        """
+        Read the counts that the Issues and Covers columns show for
+        rows, those of a page or of a download, in three queries
+        (two without cover_status) for each counts_chunk records,
+        whatever the number of rows, and keep them on the rows, where
+        scan_count, scan_needed_count and issue_indexed_count would read
+        them one row at a time.
+
+        Tables without these columns read nothing, not even the rows.
+        """
+        if 'covers' not in self.columns and 'issue_count' not in \
+                self.columns:
             return
-        # The rows of the page, after sorting and pagination.
-        records = [row.record for row in self.paginated_rows]
-        if not records:
-            return
+        records = [row.record for row in rows]
+        for start in range(0, len(records), self.counts_chunk):
+            self._read_chunk_counts(
+              records[start:start + self.counts_chunk], cover_status)
+
+    def _read_chunk_counts(self, records, cover_status):
+        """
+        Read the counts of read_counts for the records of one chunk; the
+        cover status, scan_needed_count, only with cover_status, for the
+        comics publications with issues, as cover_status_info shows it.
+        """
         series_ids = [record.pk for record in records]
         cover_status_ids = {record.pk for record in records
-                            if record.issue_count and
+                            if cover_status and record.issue_count and
                             record.is_comics_publication}
         database = records[0]._state.db
 
@@ -711,6 +744,8 @@ class SeriesTable(tables.Table):
                                            'marked')}
         issues = (Issue.objects.using(database).filter(deleted=False)
                   .order_by())
+        # An empty cover_status_ids sends no query: Django answers an
+        # empty __in filter with no rows.
         missing_counts = dict(
             issues.filter(series_id__in=cover_status_ids)
             .exclude(cover__isnull=False, cover__deleted=False)
