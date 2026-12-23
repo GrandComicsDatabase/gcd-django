@@ -76,7 +76,7 @@ from apps.oi.models import (
     PublisherRevision, ReprintRevision, SeriesBondRevision, SeriesRevision,
     StoryRevision, BiblioEntryRevision, CharacterOrderRevision,
     OngoingReservation, RevisionLock,
-    _get_revision_lock, _free_revision_lock, CTYPES,
+    _get_revision_lock, _free_revision_lock, CTYPES, in_english,
     get_issue_field_list, set_series_first_last,
     AwardRevision, ReceivedAwardRevision, IssueCreditRevision,
     StoryCreditRevision, StoryCharacterRevision, StoryGroupRevision,
@@ -895,7 +895,7 @@ thanks,
 -the %s team
 %s
 """ % (settings.SITE_NAME,
-                     str(changeset),
+                     in_english(str, changeset),
                      str(changeset.indexer.indexer),
                      comment,
                      compare_url,
@@ -1191,7 +1191,7 @@ thanks,
 -the %s team
 %s
 """ % (settings.SITE_NAME,
-                         str(changeset),
+                         in_english(str, changeset),
                          str(changeset.indexer.indexer),
                          comment,
                          settings.SITE_URL.rstrip('/') + urlresolvers.reverse(
@@ -1268,7 +1268,7 @@ thanks,
 -the %s team
 %s
 """ % (settings.SITE_NAME,
-                     str(changeset),
+                     in_english(str, changeset),
                      str(changeset.approver.indexer),
                      comment_text,
                      settings.SITE_URL.rstrip('/') + urlresolvers.reverse(
@@ -1354,7 +1354,7 @@ thanks,
 %s
 """ % (settings.SITE_NAME,
                      str(request.user.indexer),
-                     str(changeset),
+                     in_english(str, changeset),
                      comment_text,
                      settings.SITE_URL.rstrip('/') + urlresolvers.reverse(
                        'compare', kwargs={'id': changeset.id}),
@@ -1405,7 +1405,7 @@ thanks,
 %s
 """ % (settings.SITE_NAME,
                      str(request.user.indexer),
-                     str(changeset),
+                     in_english(str, changeset),
                      comment_text,
                      settings.SITE_URL.rstrip('/') + urlresolvers.reverse(
                        'compare', kwargs={'id': changeset.id}),
@@ -1479,7 +1479,7 @@ thanks,
 %s
 """ % (settings.SITE_NAME,
        start_comment,
-       str(changeset),
+       in_english(str, changeset),
        action_by,
        email_comments,
        settings.SITE_URL.rstrip('/') + urlresolvers.reverse(
@@ -1568,7 +1568,7 @@ thanks,
 %s
 %s
 """ % (settings.SITE_NAME,
-                     str(changeset),
+                     in_english(str, changeset),
                      str(changeset.approver.indexer),
                      email_comments,
                      settings.SITE_URL.rstrip('/') + urlresolvers.reverse(
@@ -1749,7 +1749,7 @@ thanks,
 -the %s team
 %s
 """ % (settings.SITE_NAME,
-       str(changeset),
+       in_english(str, changeset),
        str(changeset.approver.indexer),
        comment_text,
        settings.SITE_URL.rstrip('/') + urlresolvers.reverse(
@@ -1787,7 +1787,7 @@ thanks,
 %s
 """ % (settings.SITE_NAME,
        str(request.user.indexer),
-       str(changeset),
+       in_english(str, changeset),
        comments,
        settings.SITE_URL.rstrip('/') + urlresolvers.reverse(
          'compare', kwargs={'id': changeset.id}),
@@ -1836,7 +1836,7 @@ thanks,
 %s
 """ % (settings.SITE_NAME,
                      str(request.user.indexer),
-                     str(changeset),
+                     in_english(str, changeset),
                      comment_text,
                      settings.SITE_URL.rstrip('/') + urlresolvers.reverse(
                        'compare', kwargs={'id': changeset.id}),
@@ -5876,7 +5876,8 @@ def remove_reprint_revision(request, id):
     if reprint.comments.count():
         comment = reprint.comments.latest('created')
         comment.text += '\nThe ReprintRevision "%s" for which this comment '\
-                        'was entered was removed.' % reprint
+                        'was entered was removed.' % in_english(
+                          str, reprint)
         comment.revision_id = None
         comment.save()
     elif reprint.changeset.approver:
@@ -5885,7 +5886,7 @@ def remove_reprint_revision(request, id):
         reprint.changeset.comments.create(
           commenter=reprint.changeset.indexer,
           text='The ReprintRevision "%s" was removed.'
-               % reprint,
+               % in_english(str, reprint),
           old_state=reprint.changeset.state,
           new_state=reprint.changeset.state)
     reprint.delete()
