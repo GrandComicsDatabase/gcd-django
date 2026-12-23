@@ -1,8 +1,8 @@
 from django.utils.safestring import mark_safe
 
 from django import template
-from django.conf import settings
 from django.db.models import Q
+from django.conf import settings
 from django.template.defaultfilters import pluralize
 from apps.gcd.views.covers import get_image_tag, get_image_tags_per_issue
 from apps.gcd.models.cover import ZOOM_SMALL, ZOOM_MEDIUM
