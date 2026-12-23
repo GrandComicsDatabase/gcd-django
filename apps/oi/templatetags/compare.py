@@ -126,7 +126,7 @@ def field_value(revision, field):
                     # the credits of the issue itself, read once with
                     # what display_credit reads for the name of each
                     credits = revision.issue.active_credits.select_related(
-                        'creator__creator', 'creator__type', 'credit_type')\
+                        'creator__creator', 'creator__type')\
                       .prefetch_related(
                         *CreatorNameDetail.credit_name_prefetches())
                 else:

@@ -5192,8 +5192,7 @@ class IssueRevision(Revision):
         tags) show the Editing credits from it.
         """
         return self.issue_credit_revisions.filter(deleted=False)\
-                   .select_related('creator__creator', 'creator__type',
-                                   'credit_type')\
+                   .select_related('creator__creator', 'creator__type')\
                    .prefetch_related(
                      *CreatorNameDetail.credit_name_prefetches())
 

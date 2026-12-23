@@ -513,3 +513,28 @@ def test_compare_and_copy_reads_do_not_grow_with_credits(
           (_shown(COMPARE_TEXT, KINDS, '1', credits),
            _shown(COMPARE_TEXT, KINDS, '0', credits))]
     assert reads[0] == reads[1]
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('change', ['add', 'edit', 'reserve again'])
+@pytest.mark.parametrize('page', ['compare', 'preview'])
+def test_issue_credits_read_creators_with_the_credits(
+      client, editor, shared, any_added_issue, change, page):
+    """
+    Compare Changes and the Preview of 5 Editing credits of each kind on
+    the issue read the creators of their names (gcd_creator) in the same
+    statement as the credits: no statement of its own reads that table,
+    on either side of the change.
+    """
+    changeset = _add(client, editor, any_added_issue, shared, [], 0, 0,
+                     editing=5)
+    if change == 'edit':
+        changeset = _edit(client, editor, changeset)
+    elif change == 'reserve again':
+        changeset = _reserve_again(client, editor, changeset)
+    # the first request fills the caches of the process
+    _page(client, editor, changeset, page)
+
+    reads = _reads(client, editor, changeset, page)
+
+    assert reads['gcd_creator'] == 0
