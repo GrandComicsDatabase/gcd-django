@@ -432,7 +432,9 @@ def test_template_renders_actions_and_empty_table(workbench):
     html = render_to_string('oi/edit/issue_changeset.html', context)
     assert 'Reorder Issue Sequences' not in html
     assert 'Duplicate Sequence' in html
-    assert 'Drop file here or click to browse' in html
+    # the import zone is one line of text (prompt point 13)
+    assert ('Import sequences: drop file here or click to browse'
+            in ' '.join(re.sub(r'<[^>]+>', ' ', html).split()))
     assert 'data-row=' in html
     full_page = render_to_string('oi/edit/changeset.html', {
         **context, 'states': states,
