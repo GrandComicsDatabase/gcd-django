@@ -291,6 +291,20 @@ def test_matched_credit_with_no_value_adds_no_break(story_hits):
     assert html == ' <span class="field-name-label">Script:</span>Some Writer'
 
 
+def test_only_the_editing_credit_falls_back_to_the_issue(story_hits):
+    """An empty matched script shows nothing, and no issue credit.
+
+    The index can still hold a script that the story no longer has. An
+    issue has only editors, so only the editing credit reads the issue.
+    """
+    story = issue_editor_story(story_hits)
+    story.matched_credits = ['script']
+
+    html = show_credit(story, 'any:Legacy Editor', tailwind=True)
+
+    assert html == ''
+
+
 def test_story_editor_shows_in_place_of_the_issue_editor(story_hits):
     """A story with its own editor shows only that editor."""
     story = issue_editor_story(story_hits, editing='Story Editor')
