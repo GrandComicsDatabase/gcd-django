@@ -6,6 +6,7 @@ from django.conf import settings
 from django.db.models import F
 import django.urls as urlresolvers
 from django.contrib.contenttypes.fields import GenericRelation
+from django.utils.html import format_html
 from django.utils.safestring import mark_safe
 
 from taggit.managers import TaggableManager
@@ -644,11 +645,18 @@ class BrandEmblemSearchTable(PublisherBaseTable):
         return_value = return_value[:-2]
         return mark_safe(return_value)
 
+    def emblem_name(self, record):
+        """
+        Return the name of the brand emblem of a row, the alt of its
+        picture in the Emblem column.
+        """
+        return record.name
+
     def render_emblem(self, value, record):
         if not settings.FAKE_IMAGES and value:
-            return mark_safe(
-              f'<a href="{record.get_absolute_url()}">'
-              f'<img src="{value.thumbnail_url}"></a>')
+            return format_html('<a href="{}"><img src="{}" alt="{}"></a>',
+                               record.get_absolute_url(),
+                               value.thumbnail_url, self.emblem_name(record))
         return ''
 
     def render_issue_count(self, value, record):
@@ -686,6 +694,13 @@ class BrandEmblemPublisherTable(BrandEmblemSearchTable):
                                        'emblem__name',
                                        'year_began',)
         return (query_set, True)
+
+    def emblem_name(self, record):
+        """
+        Return the name of the brand emblem a row of brand uses is for,
+        the alt of its picture in the Emblem column.
+        """
+        return record.emblem.name
 
     def render_issue_count(self, value, record):
         return mark_safe('<a href="%s">%d</a>' %

@@ -85,7 +85,7 @@ def absolute_url(item, popup=None, descriptor=''):
             image_link = '<span class="image_popup opacity-0 ease-in-out ' \
                          'delay-100 duration-300 absolute transition-opacity' \
                          ' group-hover:opacity-100 pointer-events-none"> '\
-                         '<img src="%s"></span>' \
+                         '<img src="%s" alt=""></span>' \
                          % popup.thumbnail_url
             return mark_safe('<a href="%s" class="group">%s%s</a>' %
                              (item.get_absolute_url(), descriptor, image_link))

@@ -6,7 +6,7 @@ from django.db.models import Prefetch
 from django.contrib.contenttypes.models import ContentType
 from django.contrib.contenttypes.fields import GenericRelation
 from django.utils.safestring import mark_safe
-from django.utils.html import conditional_escape as esc
+from django.utils.html import conditional_escape as esc, format_html
 
 import django_tables2 as tables
 
@@ -1318,10 +1318,10 @@ class CreatorPortraitTable(CreatorTable):
         # if record.portrait:
         # _clear_image_cache(record.portrait.cropped_face)
         # _clear_image_cache(record.portrait.face_portrait)
-        display_face = "<a href='%s'>" \
-                       "<img class='border-2 rounded-full' "\
-                       "src='%s'></a>" % (record.get_absolute_url(),
-                                          record.get_portrait_url())
+        display_face = format_html(
+          "<a href='{}'><img class='border-2 rounded-full' src='{}' "
+          "alt='{}'></a>", record.get_absolute_url(),
+          record.get_portrait_url(), record)
         display_country = "<img class='pe-1 inline' %s>" % (
           show_country_info(record.birth_country))
         display_creator = absolute_url(record)

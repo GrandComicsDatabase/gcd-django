@@ -106,4 +106,5 @@ def test_compare_brand_emblem_has_spaced_attributes():
     value = field_value(SimpleNamespace(brand=brand), 'brand')
     assert _glued_attributes(value) == []
     assert _img_attributes(value) == {'class': 'inline',
-                                      'src': '/media/emblem.png'}
+                                      'src': '/media/emblem.png',
+                                      'alt': ''}
