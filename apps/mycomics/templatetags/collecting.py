@@ -1,3 +1,4 @@
+from django.utils.html import conditional_escape as esc
 from django.utils.safestring import mark_safe
 
 from django import template
@@ -5,6 +6,7 @@ from django.conf import settings
 from django.template.defaultfilters import pluralize
 from apps.gcd.views.covers import get_image_tag, get_image_tags_per_issue
 from apps.gcd.models.cover import ZOOM_SMALL, ZOOM_MEDIUM
+from apps.gcd.templatetags.display import _STATUS_CELL, _issue_url_parts
 from apps.mycomics.models import Collection
 
 register = template.Library()
@@ -131,6 +133,27 @@ def collection_status(issue, user):
     if items[0].own is False:
         return "bg-red-400"
     return "bg-indigo-200"
+
+
+@register.simple_tag(takes_context=True)
+def collection_status_cells(context, issues):
+    """
+    Return the cells of the Collection Status grid, one for each issue.
+
+    Used by mycomics/bits/series_collection_status.html on the series page
+    of my.comics.org instead of one template loop step per cell: the cell
+    links to the issue, shows its full descriptor and has the color of
+    collection_status() for the user of the request; its width is the
+    issue_status_width of the page.
+    """
+    user = context['request'].user
+    head, tail = _issue_url_parts('show_issue')
+    width = esc(context.get('issue_status_width', ''))
+    return mark_safe(''.join(
+      _STATUS_CELL % (esc(collection_status(issue, user)), width,
+                      '%s%d%s' % (head, issue.id, tail),
+                      esc(issue.full_descriptor)) + '  '
+      for issue in issues))
 
 
 @register.filter
