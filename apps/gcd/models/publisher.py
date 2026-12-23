@@ -388,11 +388,16 @@ class BrandUse(GcdLink):
                                     kwargs={'brand_use_id': self.id})
 
     def __str__(self):
-        return 'emblem %s was used from %s to %s by %s.' % (
-          self.emblem,
-          _display_year(self.year_began, self.year_began_uncertain),
-          _display_year(self.year_ended, self.year_ended_uncertain),
-          self.publisher)
+        """
+        The sentence that describes the use, in the language of the page:
+        the image text of the random cover on the brand use page.
+        """
+        return _('emblem %(emblem)s was used from %(began)s to %(ended)s '
+                 'by %(publisher)s.') % {
+          'emblem': self.emblem,
+          'began': _display_year(self.year_began, self.year_began_uncertain),
+          'ended': _display_year(self.year_ended, self.year_ended_uncertain),
+          'publisher': self.publisher}
 
 
 class Printer(BasePublisher):

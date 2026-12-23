@@ -2087,8 +2087,9 @@ def publisher_brands(request, publisher_id):
 
     context = {'item_name': "publisher's brand group",
                'plural_suffix': 's',
-               'heading': mark_safe('used at <a href="%s">%s</a>' % (
-                                    publisher.get_absolute_url(), publisher))}
+               'heading': mark_safe(_('used at %(publisher)s') % {
+                 'publisher': '<a href="%s">%s</a>' % (
+                   publisher.get_absolute_url(), publisher)})}
 
     table = BrandGroupPublisherTable(
       brands,
@@ -2130,8 +2131,9 @@ def publisher_brand_uses(request, publisher_id):
 
     context = {'item_name': "publisher's brand emblem",
                'plural_suffix': 's',
-               'heading': mark_safe('used at <a href="%s">%s</a>' % (
-                                    publisher.get_absolute_url(), publisher))}
+               'heading': mark_safe(_('used at %(publisher)s') % {
+                 'publisher': '<a href="%s">%s</a>' % (
+                   publisher.get_absolute_url(), publisher)})}
 
     table = BrandEmblemPublisherTable(
       brand_uses,
@@ -2164,8 +2166,9 @@ def publisher_indicia_publishers(request, publisher_id):
 
     context = {'item_name': "indicia / colophon publisher",
                'plural_suffix': 's',
-               'heading': mark_safe('used at <a href="%s">%s</a>' % (
-                                    publisher.get_absolute_url(), publisher))}
+               'heading': mark_safe(_('used at %(publisher)s') % {
+                 'publisher': '<a href="%s">%s</a>' % (
+                   publisher.get_absolute_url(), publisher)})}
 
     table = IndiciaPublisherPublisherTable(
       indicia_publishers,
