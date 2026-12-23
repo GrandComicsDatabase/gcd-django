@@ -14,7 +14,7 @@ from django.db import connection, models
 from django.db.models import (Exists, OuterRef, Prefetch, Q,
                               prefetch_related_objects)
 from apps.gcd.models import Brand, BrandGroup, Cover, Issue, Story
-from apps.gcd.models.issue import VCS_Codes
+from apps.gcd.models.issue import INDEXED, VCS_Codes
 from apps.gcd.models.story import show_feature, character_notes
 from apps.gcd.templatetags.credits import show_creator_credit
 
@@ -386,13 +386,22 @@ def main(*args):
 
         # The issues for which the issue page shows a cover: an active
         # cover of their own, or for a variant with the status "No
-        # Difference" an active cover of its base issue.
+        # Difference" an active cover of its base issue. The page shows
+        # the covers of an issue only when Issue.can_have_cover allows
+        # them: a comics series, or an issue indexed fully or at ten
+        # percent; for a "No Difference" variant it asks the base issue
+        # (Issue.active_covers).
         shared = Q(variant_of__isnull=False,
                    variant_cover_status=VCS_Codes.NO_DIFFERENCE)
+        shown = [INDEXED['full'], INDEXED['ten_percent']]
         own = Exists(Cover.objects.filter(issue=OuterRef('pk'),
-                                          deleted=False))
+                                          deleted=False)) & \
+            (Q(series__is_comics_publication=True) |
+             Q(is_indexed__in=shown))
         base = Exists(Cover.objects.filter(issue=OuterRef('variant_of_id'),
-                                           deleted=False))
+                                           deleted=False)) & \
+            (Q(variant_of__series__is_comics_publication=True) |
+             Q(variant_of__is_indexed__in=shown))
         covers = Issue.objects \
                       .filter(deleted=False) \
                       .filter((~shared & own) | (shared & base)) \
