@@ -15,7 +15,7 @@ from django.urls import reverse
 
 from apps.gcd.models import (
     Feature, FeatureLogo, FeatureNameDetail, FeatureType, Series, StoryType)
-from apps.oi.models import CTYPES
+from apps.oi.models import CTYPES, StoryRevision
 from apps.stddata.models import Language
 
 pytestmark = pytest.mark.django_db
@@ -309,5 +309,42 @@ def test_submit_queries_do_not_grow_with_the_feature_names(
         transaction.savepoint_rollback(before)
         assert response.status_code == 302
         counts.append(len(queries))
+
+    assert counts[1] == counts[2]
+
+
+def test_submit_reads_the_issue_revision_once(client, issue_revision):
+    """Submit reads the issue revision one time for all sequences.
+
+    The form of each changed sequence takes its series from the issue
+    revision of the change (get_story_revision_form), and Submit checks
+    each changed sequence with its form (validate_changeset_revisions).
+    Four changed sequences read the issue revisions as often as two. Every
+    request within 1 s on production, the queries few and constant in the
+    items (regole-maintainer D7).
+    """
+    set_language(issue_revision.series, 'en')
+    story = issue_revision.changeset.storyrevisions.get()
+    # a change of the sequence, so that Submit checks it
+    story.feature = ''
+    story.save()
+    url = reverse('submit', kwargs={'id': issue_revision.changeset_id})
+    counts = []
+    # the first request also fills the caches of the site
+    for number in (2, 2, 4):
+        before = transaction.savepoint()
+        for added in range(1, number):
+            # an added sequence of the same issue, as Add Sequence saves it
+            sequence = StoryRevision.objects.get(id=story.id)
+            sequence.id = sequence.pk = None
+            sequence.story = sequence.previous_revision = None
+            sequence.sequence_number = story.sequence_number + added
+            sequence.save()
+        with CaptureQueriesContext(connection) as queries:
+            response = client.post(url, {'comments': 'Submit'})
+        transaction.savepoint_rollback(before)
+        assert response.status_code == 302
+        counts.append(sum('FROM `oi_issue_revision`' in query['sql']
+                          for query in queries))
 
     assert counts[1] == counts[2]
