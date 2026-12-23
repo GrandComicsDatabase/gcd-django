@@ -189,6 +189,9 @@ def test_small_counts_are_not_cached(series):
 
 def test_throttles_take_the_address_cloudflare_saw(settings):
     """Throttle by the address Cloudflare saw, the last forwarded one."""
+    # One proxy, Cloudflare, in front of the site. settings_dev.py sets
+    # this, but the CI settings start from settings.py, which does not.
+    settings.REST_FRAMEWORK = {**settings.REST_FRAMEWORK, 'NUM_PROXIES': 1}
     request = Request(
         APIRequestFactory().get(
             '/api/v2/issues/',
