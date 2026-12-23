@@ -535,6 +535,29 @@ def test_the_preview_grid_shows_the_credits_in_order_with_their_roles(
             if credit.id == pencils.id] == ['breakdowns']
 
 
+@pytest.mark.django_db
+def test_the_preview_grid_shows_the_credit_names_on_the_cards(
+      client, editor, any_added_issue):
+    """
+    The grid view of the preview of an issue change of one sequence with
+    two credited pencils credits, each set to the Cyrillic name of a
+    Latin official creator, shows on each card the credit as the issue
+    page shows it to a reader of English: the linked "<Cyrillic>
+    [<Latin>]", then "(credited)" (Creator.display_credit, PR #1293).
+    """
+    changeset, texts = _add_credited(client, editor, any_added_issue, 1, 2)
+    creators = [credit.creator.creator.get_absolute_url()
+                for credit in StoryCreditRevision.objects.filter(
+                  changeset=changeset).order_by('id')]
+
+    content, _ = _page_reads(client, _preview_url(changeset), 'grid', ())
+
+    cards = GRID_CARD.findall(content)
+    assert [(card[0], card[1]) for card in cards] == [
+        (creator, '<a href="%s">%s' % (creator, text))
+        for creator, text in zip(creators, texts)]
+
+
 def _base_sequences(issue, first, count):
     """
     Add to issue, published, count comic stories numbered first and on,
