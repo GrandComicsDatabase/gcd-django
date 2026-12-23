@@ -21,7 +21,7 @@ from django.utils.html import format_html
 from django.utils.safestring import mark_safe
 from django import forms
 
-from django_filters import FilterSet, ModelChoiceFilter, \
+from django_filters import ChoiceFilter, FilterSet, ModelChoiceFilter, \
                            ModelMultipleChoiceFilter
 from django_tables2.paginators import LazyPaginator
 
@@ -35,7 +35,9 @@ from apps.gcd.models import Publisher, Series, Issue, Story, StoryType, \
                             Character, CharacterNameDetail, Group, \
                             GroupNameDetail, Universe, StoryArc, Brand, \
                             BrandGroup, \
-                            STORY_TYPES, DEPRECATED_TYPES, CORE_TYPES
+                            STORY_TYPES, DEPRECATED_TYPES, CORE_TYPES, \
+                            StoryCredit
+from apps.gcd.models.story import CREDIT_TYPES
 from apps.stddata.models import Country, Language
 from apps.gcd.templatetags.credits import get_native_language_name
 from apps.gcd.models.issue import IssuePublisherTable
@@ -1739,6 +1741,29 @@ class KeywordUsedFilter(FilterSet):
         if content_type:
             qs = ContentType.objects.filter(id__in=content_type)
             self.filters['content_type'].queryset = qs
+
+
+class CreditTypeFilter(FilterSet):
+    """
+    Choice of the credit type on the runs page of a series
+    (series_runs in apps/gcd/views/details.py): the five credit types of
+    the series Creator List, script when none is chosen.
+    """
+    credit_type = ChoiceFilter(
+      field_name='credit_type_id', label='Credit Type', empty_label=None,
+      choices=[(CREDIT_TYPES[name], name.capitalize()) for name in
+               ('script', 'pencils', 'inks', 'colors', 'letters')])
+
+    class Meta:
+        model = StoryCredit
+        fields = ['credit_type']
+
+    def __init__(self, data=None, *args, **kwargs):
+        """Choose script when the request chooses no credit type."""
+        if not (data or {}).get('credit_type'):
+            data = data.copy() if data is not None else {}
+            data['credit_type'] = str(CREDIT_TYPES['script'])
+        super().__init__(data, *args, **kwargs)
 
 
 def filter_publisher(request, publisher):
