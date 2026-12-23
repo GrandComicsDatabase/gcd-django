@@ -56,6 +56,14 @@ PLURAL_FORMS = {
 }
 FORMS = {'it': 2, 'de': 2, 'es': 2, 'fr': 2, 'sr': 3, 'ja': 1}
 
+# The contexts that keep a text apart from the same English words
+# elsewhere: the menu entry "Editing" is not the state of a change or
+# the label of the field "editing".
+STATE_CONTEXT = 'change state'
+LABEL_CONTEXT = 'field label'
+MENU_WORD = 'Editing'
+MENU_TRANSLATION = 'Editing (menu)'
+
 # The names of the states of a change, by state.
 STATE_NAMES = {
   states.UNRESERVED: 'Available',
@@ -278,7 +286,9 @@ def catalogs(settings, tmp_path):
     """
     Each language of the test has a message file with a test translation
     of every text of the test; a page asked with ?lang= uses it. The
-    language of the last page asked does not stay on for the next test.
+    names of the states and the label "Editing" have the same test
+    translation with their context too. The language of the last page
+    asked does not stay on for the next test.
     """
     texts = (set(NAMES + HEADINGS) |
              set(STATE_NAMES.values()) |
@@ -297,12 +307,35 @@ def catalogs(settings, tmp_path):
             msgid=BULK[0], msgid_plural=BULK[1],
             msgstr_plural={form: _plural_in(language, form, BULK[1])
                            for form in range(FORMS[language])}))
+        for text in sorted(STATE_NAMES.values()):
+            catalog.append(polib.POEntry(msgctxt=STATE_CONTEXT, msgid=text,
+                                         msgstr=_in(language, text)))
+        catalog.append(polib.POEntry(msgctxt=LABEL_CONTEXT,
+                                     msgid=MENU_WORD,
+                                     msgstr=_in(language, MENU_WORD)))
         folder = tmp_path / language / 'LC_MESSAGES'
         folder.mkdir(parents=True)
         catalog.save_as_mofile(str(folder / 'django.mo'))
     settings.LOCALE_PATHS = [str(tmp_path)]
     yield
     translation.deactivate()
+
+
+@pytest.fixture
+def menu_word(catalogs, settings, tmp_path):
+    """
+    The message files of the test give "Editing" without a context the
+    translation of the menu entry, which is not the name of the state
+    or the label of the field.
+    """
+    for language in LANGUAGES:
+        path = str(tmp_path / language / 'LC_MESSAGES' / 'django.mo')
+        catalog = polib.mofile(path)
+        for entry in catalog:
+            if entry.msgid == MENU_WORD and not entry.msgctxt:
+                entry.msgstr = _in(language, MENU_TRANSLATION)
+        catalog.save(path)
+    settings.LOCALE_PATHS = [str(tmp_path)]
 
 
 def _user(username, country, permissions=()):
@@ -387,6 +420,20 @@ def test_state_names_in_english(catalogs):
     assert names == STATE_NAMES
 
 
+@in_each_language
+def test_state_name_is_not_the_menu_word(menu_word, language):
+    """
+    The state of a change being edited has its own name, not the
+    translation of the menu entry "Editing".
+    """
+    with translation.override(language):
+        menu = translation.gettext(MENU_WORD)
+        name = str(states.DISPLAY_NAME[states.OPEN])
+
+    assert menu == _in(language, MENU_TRANSLATION)
+    assert name == _in(language, MENU_WORD)
+
+
 @pytest.fixture
 def commented_change(client, indexer, any_country):
     """
@@ -455,6 +502,19 @@ def test_field_labels_in_english(catalogs):
 
     assert {field: label for field, label in labels.items()
             if label != _beta_label(field)} == {}
+
+
+@in_each_language
+@pytest.mark.django_db
+def test_field_label_is_not_the_menu_word(menu_word, language):
+    """
+    The field "editing" of an indexer credit has its own label, not the
+    translation of the menu entry "Editing".
+    """
+    with translation.override(language):
+        label = field_name('editing')
+
+    assert label == _in(language, MENU_WORD)
 
 
 @pytest.fixture
@@ -871,6 +931,21 @@ def test_queue_page(client, catalogs, indexer, bulk_changes, language):
     text = _read(client, reverse('editing'), language)
 
     assert _found(_plural_in(language, _form(language, 5), BULK[1]), text)
+    assert _in(language, STATE_NAMES[states.OPEN]) in text
+
+
+@in_each_language
+@pytest.mark.django_db
+def test_queue_state_is_not_the_menu_word(client, menu_word, indexer,
+                                          bulk_changes, language):
+    """
+    The queue of the changes of the indexer shows the state of a change
+    being edited with its own name, not with the menu entry "Editing".
+    """
+    client.force_login(indexer)
+
+    text = _read(client, reverse('editing'), language)
+
     assert _in(language, STATE_NAMES[states.OPEN]) in text
 
 
