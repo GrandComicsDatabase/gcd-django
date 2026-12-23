@@ -92,7 +92,49 @@ COLUMNS = (
 LISTS = (
   'Year', 'Issues', 'Covers', 'Published', 'Publisher', 'First Appearance',
   'First Credit', 'Role', 'No Covers', 'Gallery (%(count)d)',
-  'Have %(count)d', 'Need %(count)d', 'Add')
+  'Have %(count)d', 'Need %(count)d', 'Add', 'for creator %(creator)s',
+  'of current series for %(publisher)s', 'with character %s')
+# The Tracking lines of the series page, one whole sentence each, for the
+# bond types 1 (numbering), 4 (subnumbering), 5 (merge) and 7 (reboot):
+# the lines on the page of the origin series, then those on the page of
+# the target series, of the bonds with both issues, with no issue, with
+# the origin issue only and with the target issue only.
+TRACKING = {
+  1: (('numbering continues after %(number)s with %(issue)s',
+       'numbering continues in %(series)s',
+       'numbering continues after %(number)s in %(series)s',
+       'numbering continues with %(issue)s'),
+      ('numbering continues with %(number)s from %(issue)s',
+       'numbering continues from %(series)s',
+       'numbering continues from %(issue)s',
+       'numbering continues with %(number)s from %(series)s')),
+  4: (('subnumbering continues after %(number)s with %(issue)s',
+       'subnumbering continues in %(series)s',
+       'subnumbering continues after %(number)s in %(series)s',
+       'subnumbering continues with %(issue)s'),
+      ('subnumbering continues with %(number)s from %(issue)s',
+       'subnumbering continues from %(series)s',
+       'subnumbering continues from %(issue)s',
+       'subnumbering continues with %(number)s from %(series)s')),
+  5: (('merges after %(number)s into %(issue)s',
+       'merges into %(series)s',
+       'merges after %(number)s into %(series)s',
+       'merges into %(issue)s'),
+      ('merges with %(number)s from %(issue)s',
+       'merges from %(series)s',
+       'merges from %(issue)s',
+       'merges with %(number)s from %(series)s')),
+  7: (('reboots after %(number)s with %(issue)s',
+       'reboots in %(series)s',
+       'reboots after %(number)s in %(series)s',
+       'reboots with %(issue)s'),
+      ('reboots with %(number)s from %(issue)s',
+       'reboots from %(series)s',
+       'reboots from %(issue)s',
+       'reboots with %(number)s from %(series)s')),
+}
+TRACKING_TEXTS = tuple(text for pages in TRACKING.values()
+                       for lines in pages for text in lines) + ('Note:',)
 # The image text of the random cover of a series.
 COVER_ALT = 'Random Cover from Series'
 # The indicia publisher cell of an issue whose indicia names none, and of
@@ -171,7 +213,8 @@ def message_files(settings, tmp_path):
     page asked with ?lang=<code> uses it.
     """
     texts = sorted(set(SERIES_PAGE + LEGENDS + DETAILS + TIMELINE +
-                       COLUMNS + LISTS + NOT_PRINTED + (COVER_ALT,)))
+                       COLUMNS + LISTS + NOT_PRINTED + (COVER_ALT,) +
+                       TRACKING_TEXTS))
     for code, (forms, _) in RULES.items():
         language = _Language(code)
         catalog = polib.POFile()
@@ -713,3 +756,117 @@ def test_random_cover_of_the_series_preview(message_files, catalog, tr):
         image_tag = _get_scan_table(catalog['annual'])[1]
 
     assert _cover_alts(image_tag) == [tr(COVER_ALT)]
+
+
+@pytest.fixture
+def tracking(catalog):
+    """
+    Two series of the publisher joined by four bonds of each of the bond
+    types 1, 4, 5 and 7: one with an issue on both sides that is not the
+    default one (the origin's last issue, the target's first), one with no
+    issue, one with the origin issue only and one with the target issue
+    only. The origin issue has "&" in its number. Two bonds have a note,
+    so that at least one note stands between two lines on each page.
+    """
+    publisher = catalog['publisher']
+    origin = _series(9636, 'Test Origin', publisher, issues=3,
+                     is_comics_publication=True)
+    for id, number in ((9643, 1), (9644, 2), (9645, 4)):
+        _issue(id, origin, number)
+    Issue.objects.filter(id=9644).update(number='2 & 3')
+    _first_and_last(origin)
+    target = _series(9637, 'Test Target', publisher, issues=3,
+                     is_comics_publication=True)
+    for id, number in ((9646, 1), (9647, 2), (9648, 3)):
+        _issue(id, target, number)
+    _first_and_last(target)
+    near, far = Issue.objects.get(id=9644), Issue.objects.get(id=9647)
+    id = 9632
+    for type_id in TRACKING:
+        bond_type = SeriesBondType.objects.get_or_create(
+          id=type_id, defaults={'name': 'bond %d' % type_id,
+                                'description': ''})[0]
+        for origin_issue, target_issue in ((near, far), (None, None),
+                                           (near, None), (None, far)):
+            notes = ('Some bond note.' if type_id in (1, 5) and
+                     origin_issue is None and target_issue is None else '')
+            SeriesBond.objects.create(
+              id=id, origin=origin, target=target, origin_issue=origin_issue,
+              target_issue=target_issue, bond_type=bond_type, notes=notes)
+            id += 1
+    return {'origin': origin, 'target': target}
+
+
+def _tracking_lines(page, tr):
+    """
+    The Tracking lines of the series page in the language, each without
+    its note, and the rest of each line: its note or the blank note.
+    """
+    block = page.split('<h3> %s </h3>' % tr('Tracking:'))[1]
+    block = block.split('<ul class="object-page-link-list columns-1">')[1]
+    block = block.split('</ul>')[0]
+    lines, notes = [], []
+    for item in block.split('<li> ')[1:]:
+        line, _, note = item.strip().partition('<dl')
+        lines.append(line)
+        notes.append('<dl' + note)
+    return lines, notes
+
+
+@pytest.mark.parametrize('tr', LANGUAGES, ids=CODES)
+@pytest.mark.django_db
+def test_tracking_lines(client, message_files, tracking, tr):
+    """
+    The Tracking lines of the pages of the origin and the target series
+    are whole sentences in the language of the page, with the issue
+    number, the issue and the series in their slots; the number is HTML
+    escaped. "Note:" of a bond note is in the language of the page; a
+    line with no note between noted lines keeps the blank <dl></dl>.
+    """
+    origin = '<a href="/series/9636/">Test Origin (Test Publisher, 1990 ' \
+             'series)</a>'
+    target = '<a href="/series/9637/">Test Target (Test Publisher, 1990 ' \
+             'series)</a>'
+    values = (
+      {'number': '#2 &amp; 3', 'series': target,
+       'issue': target + ' <a href="/issue/9647/">#2</a>'},
+      {'number': '#2', 'series': origin,
+       'issue': origin + ' <a href="/issue/9644/">#2 &amp; 3</a>'})
+    note = '<dl class="bond_notes"><dt>%s</dt><dd>Some bond note.</dd>' \
+           '</dl>' % tr('Note:')
+
+    for side, series in enumerate(('origin', 'target')):
+        page = _get(client, _url('show_series', tracking[series]), tr)
+        lines, notes = _tracking_lines(page, tr)
+
+        assert sorted(lines) == sorted(
+          tr(text) % values[side] for pages in TRACKING.values()
+          for text in pages[side])
+        assert sorted(notes) == [note] * 2 + ['<dl></dl>'] * 14
+        assert _marks(page) == ({tr.code} - {'en'})
+
+
+@pytest.mark.parametrize('tr', LANGUAGES, ids=CODES)
+@pytest.mark.django_db
+def test_series_list_headings(client, message_files, catalog, tr):
+    """
+    The heading and the title of the series lists of a creator, a
+    character and the current series of a publisher are in the language
+    of the page.
+    """
+    pages = (
+      ('/creator/9631/series/',
+       tr('for creator %(creator)s') % {
+         'creator': 'Some Creator (b. 1950)'}),
+      ('/character/9631/series/',
+       tr('with character %s') % 'Some Hero (Testish S)'),
+      ('/publisher/9631/current_series/',
+       tr('of current series for %(publisher)s') % {
+         'publisher': 'Test Publisher'}))
+
+    for address, heading in pages:
+        page = _get(client, address, tr)
+
+        title = re.search('<title>(.*?)</title>', page, re.S).group(1)
+        assert ' '.join(title.split()) == 'GCD :: ' + heading
+        assert re.search(r'\s%s\s+</div>' % re.escape(heading), page)
