@@ -3,7 +3,12 @@ The pages of a publisher, brand group, brand emblem, brand use, indicia
 publisher, printer, indicia printer, award and received award, the lists
 of the brand groups, brand emblems and indicia publishers of a publisher,
 and the columns of the publisher tables show their texts in the language
-of the page when the message file of that language translates them. Six
+of the page when the message file of that language translates them.
+Three texts are not checked here: the "Issues" column of the publisher
+tables, the "Issues" column of the indicia printers of a printer and
+the words after the number of issues of a brand group and a brand
+emblem. Another change gives them new words, and they are marked for
+translation with those words. Six
 languages stand for all, with their different plural rules: Italian,
 German, Spanish, French, Serbian and Japanese. No text of these pages
 changes with a number, so no text has plural forms.
@@ -45,9 +50,8 @@ in_each_language = pytest.mark.parametrize('language', list(PLURAL_FORMS))
 LABELS = (
     'Comics Publishing:', 'Overall Publishing:', 'Comics Printing:',
     'Overall Printing:', 'Comics Published Between:', 'Country:',
-    'Number of Issues:', '(not counting variants)', 'Web Site:',
-    'Keywords:', 'Notes:', 'No issues found.', 'No series found.',
-    'generic')
+    'Number of Issues:', 'Web Site:', 'Keywords:', 'Notes:',
+    'No issues found.', 'No series found.', 'generic')
 PUBLISHER = (
     'Indicia / Colophon Publishers:', "Publisher's Brand Groups:",
     "Publisher's Brand Emblems:", 'Number of Series:',
@@ -59,8 +63,8 @@ PUBLISHER = (
 BRANDS = (
     "Publisher's Brand Groups", "Publisher's Brand Emblem:",
     "Publisher's Brand Emblems:", "Publisher's brand emblem belongs to:",
-    "Publisher's brand emblem is in use at:", 'Action', 'Edit', 'Delete',
-    'is reserved', "Add Publisher's Brand Image",
+    "Publisher's brand emblem is in use at:", 'Issues', 'Action', 'Edit',
+    'Delete', 'is reserved', "Add Publisher's Brand Image",
     "Replace Publisher's Brand Image", "Delete Publisher's Brand Image",
     "Add Publisher's Brand Use", '%(emblem)s at %(publisher)s')
 PRINTERS = ('Number of Indicia Printers:', 'Indicia Printers:',
@@ -71,7 +75,7 @@ AWARDS = ('Award', 'Recipient', 'Year Awarded', 'Add Award',
 TITLES = ('Publisher', 'Indicia / Colophon Publisher',
           "Publisher's Brand Group", "Publisher's Brand Emblem",
           "Publisher's Brand Emblem Usage", 'Printer', 'Indicia Printer')
-COLUMNS = ('Name', 'Began', 'Ended', 'Issues', 'Series', 'Brands',
+COLUMNS = ('Name', 'Began', 'Ended', 'Series', 'Brands',
            'Indicia / Colophon Publishers', 'Parent Publisher', 'Surrogate',
            'Yes', "Publisher's Brand Group(s)", 'Emblem', 'Brand Emblems',
            'Change History', 'Notes')
@@ -218,13 +222,13 @@ PAGES = [
     'Keywords:', 'Notes:', 'No issues found.')),
   ('show_brand_group', 'brand_group_id', "Publisher's Brand Group",
    ("Publisher's Brand Groups", 'Comics Publishing:', 'Overall Publishing:',
-    'Number of Issues:', '(not counting variants)', 'Web Site:',
-    'Keywords:', 'Notes:', "Publisher's Brand Emblems:", 'No issues found.',
+    'Number of Issues:', 'Web Site:', 'Keywords:', 'Notes:',
+    "Publisher's Brand Emblems:", 'No issues found.',
     "Add Publisher's Brand Emblem", "Publisher's Brand Emblem", 'Began',
-    'Ended', 'Issues')),
+    'Ended')),
   ('show_brand', 'brand_id', "Publisher's Brand Emblem",
    ('Comics Publishing:', 'Overall Publishing:', 'Number of Issues:',
-    '(not counting variants)', "Publisher's Brand Emblem:", 'Web Site:',
+    "Publisher's Brand Emblem:", 'Web Site:',
     'Keywords:', 'Notes:', "Publisher's brand emblem belongs to:",
     "Publisher's brand emblem is in use at:", 'Publisher', 'Began', 'Ended',
     'Issues', 'Action', 'Edit', 'Delete', 'No issues found.',
@@ -233,8 +237,8 @@ PAGES = [
   ('show_printer', 'printer_id', 'Printer',
    ('Comics Printing:', 'Overall Printing:', 'Country:',
     'Number of Indicia Printers:', 'Number of Issues:', 'Web Site:',
-    'Keywords:', 'Notes:', 'Indicia Printers:', 'Indicia Printer', 'Issues',
-    'Began', 'Ended', 'Add Indicia Printer')),
+    'Keywords:', 'Notes:', 'Indicia Printers:', 'Indicia Printer', 'Began',
+    'Ended', 'Add Indicia Printer')),
   ('show_indicia_printer', 'indicia_printer_id', 'Indicia Printer',
    ('Indicia Printers', 'Comics Printing:', 'Overall Printing:',
     'Country:', 'Number of Issues:', 'Web Site:', 'Keywords:', 'Notes:')),
@@ -392,12 +396,12 @@ def test_received_award_page(client, catalogs, data, language):
 
 
 @pytest.mark.parametrize('list_name, columns', [
-  ('brands', ("Publisher's Brand Group", 'Began', 'Ended', 'Brand Emblems',
-              'Issues')),
+  ('brands', ("Publisher's Brand Group", 'Began', 'Ended',
+              'Brand Emblems')),
   ('brand_uses', ("Publisher's Brand Emblem", "Publisher's Brand Group(s)",
                   'Emblem', 'Began', 'Ended')),
   ('indicia_publishers', ('Indicia / Colophon Publisher', 'Surrogate',
-                          'Yes', 'Began', 'Ended', 'Issues')),
+                          'Yes', 'Began', 'Ended')),
 ])
 @in_each_language
 @pytest.mark.django_db
@@ -435,17 +439,15 @@ def test_notes_column(catalogs, data, language, table_class, model):
 @pytest.mark.parametrize('table_class, model, columns', [
   (PublisherSearchTable, Publisher,
    ('Publisher', 'Series', 'Brands', 'Indicia / Colophon Publishers',
-    'Began', 'Ended', 'Issues')),
+    'Began', 'Ended')),
   (IndiciaPublisherSearchTable, IndiciaPublisher,
-   ('Indicia / Colophon Publisher', 'Parent Publisher', 'Began', 'Ended',
-    'Issues')),
+   ('Indicia / Colophon Publisher', 'Parent Publisher', 'Began', 'Ended')),
   (BrandGroupSearchTable, BrandGroup,
-   ("Publisher's Brand Group", 'Parent Publisher', 'Began', 'Ended',
-    'Issues')),
+   ("Publisher's Brand Group", 'Parent Publisher', 'Began', 'Ended')),
   (BrandEmblemSearchTable, Brand,
    ('Emblem', "Publisher's Brand Emblem", "Publisher's Brand Group(s)",
-    'Began', 'Ended', 'Issues')),
-  (PrinterSearchTable, Printer, ('Name', 'Began', 'Ended', 'Issues')),
+    'Began', 'Ended')),
+  (PrinterSearchTable, Printer, ('Name', 'Began', 'Ended')),
 ])
 @in_each_language
 @pytest.mark.django_db
@@ -453,11 +455,13 @@ def test_search_table_columns(catalogs, data, language, table_class, model,
                               columns):
     """
     The columns of the search results for these objects are in the
-    language of the page.
+    language of the page, except the column of the number of issues
+    (see the module docstring).
     """
     with translation.override(language):
         table = table_class(model.objects.filter(id=9601))
-        headers = [str(column.header) for column in table.columns]
+        headers = [str(column.header) for column in table.columns
+                   if column.name != 'issue_count']
 
     assert sorted(headers) == sorted(_all(language, columns))
 

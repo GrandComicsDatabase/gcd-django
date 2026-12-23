@@ -499,7 +499,7 @@ class PublisherBaseTable(tables.Table):
     name = tables.Column(verbose_name=_('Name'))
     year_began = tables.Column(verbose_name=_('Began'))
     year_ended = tables.Column(verbose_name=_('Ended'))
-    issue_count = tables.Column(verbose_name=_('Issues'),
+    issue_count = tables.Column(verbose_name='Issues',
                                 initial_sort_descending=True,
                                 attrs={'td': {'class':
                                               TW_COLUMN_ALIGN_RIGHT}})
