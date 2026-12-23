@@ -696,15 +696,18 @@ def sequence_change(indexer, any_added_issue):
 def test_sequence_lines(catalogs, sequence_change, language):
     """
     The change history says in the language of the page which sequences
-    a change of an issue added, deleted and changed, and in which fields.
+    a change of an issue added, deleted and changed, and in which fields:
+    each line whole, the words around the number of the sequence too.
     """
     with translation.override(language):
         text = changed_story_list(sequence_change)
 
-    assert _in(language, SEQUENCE_ADDED) in text
-    assert _in(language, SEQUENCE_DELETED) in text
-    assert _found(_in(language, SEQUENCE_LINE), text)
-    assert _in(language, 'Title') in text
+    lines = ''.join(
+        '<li>' + _in(language, SEQUENCE_LINE) % {
+          'number': number, 'changes': _in(language, changes)}
+        for number, changes in ((1, SEQUENCE_DELETED), (2, 'Title'),
+                                (3, SEQUENCE_ADDED)))
+    assert text == '<ul class="object-page-link-list">%s</ul>' % lines
 
 
 @pytest.mark.django_db
