@@ -76,7 +76,14 @@ def _select(client, response, collection, chosen):
                   kwargs={'select_key': select_key})
     ids = ['issue_%d' % issue.id for issue in chosen]
     data = {'object_choice': ids, 'search_select': ''}
-    assert client.post(url, data).status_code == 200
+    held = _held(collection)
+    confirm = client.post(url, data)
+    # the first form keeps the choice and asks to confirm it, listing
+    # the chosen issues; the collection is not changed yet
+    assert confirm.status_code == 200
+    assert confirm.context['confirm_selection'] is True
+    assert set(confirm.context['items']) == set(chosen)
+    assert _held(collection) == held
     return client.post(url, dict(data, confirm_selection='',
                                  collection_id=collection.id))
 
