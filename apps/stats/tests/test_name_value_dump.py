@@ -475,6 +475,56 @@ def test_covers_file_no_difference_variant_of_base_without_cover(
     assert_later_issue_dumped(files['covers'], later)
 
 
+def delete_before_cover_prefetch(monkeypatch, cover):
+    """The cover is deleted after main picked the issues of the covers file
+    and before it fetches their covers, as an editor's deletion between
+    the two queries of the dump would do: the issue was picked for an
+    active cover that its fetched covers no longer hold."""
+    fetch = name_value.prefetch_related_objects
+
+    def fetch_after_deletion(objects, *lookups):
+        if lookups == name_value.COVER_PREFETCH:
+            Cover.objects.filter(id=cover.id).update(deleted=True)
+        return fetch(objects, *lookups)
+
+    monkeypatch.setattr(name_value, 'prefetch_related_objects',
+                        fetch_after_deletion)
+
+
+@pytest.mark.django_db(transaction=True)
+def test_covers_file_goes_on_after_a_cover_deleted_during_the_dump(
+        issue, run_main, monkeypatch):
+    """An issue whose only cover is deleted while main dumps the covers
+    has no line, and the issue after it in the same range of ids has its
+    lines."""
+    cover = Cover.objects.create(issue=issue, last_upload=UPLOADED)
+    later = later_issue_with_cover(issue)
+    delete_before_cover_prefetch(monkeypatch, cover)
+
+    files = run_main()
+
+    assert cover_lines(files['covers'], issue) == []
+    assert_later_issue_dumped(files['covers'], later)
+
+
+@pytest.mark.django_db(transaction=True)
+def test_covers_file_goes_on_after_a_base_cover_deleted_during_the_dump(
+        issue, run_main, monkeypatch):
+    """A "No Difference" variant whose base cover is deleted while main
+    dumps the covers has no line, and its base none either; the issue
+    after them in the same range of ids has its lines."""
+    cover = Cover.objects.create(issue=issue, last_upload=UPLOADED)
+    variant = make_variant(issue, VCS_Codes.NO_DIFFERENCE)
+    later = later_issue_with_cover(issue)
+    delete_before_cover_prefetch(monkeypatch, cover)
+
+    files = run_main()
+
+    assert cover_lines(files['covers'], issue) == []
+    assert cover_lines(files['covers'], variant) == []
+    assert_later_issue_dumped(files['covers'], later)
+
+
 @pytest.mark.django_db(transaction=True)
 @pytest.mark.parametrize('base_cover', [True, False])
 def test_covers_file_gives_an_artwork_variant_its_own_cover(
