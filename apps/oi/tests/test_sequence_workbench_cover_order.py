@@ -1,9 +1,9 @@
 # -*- coding: utf-8 -*-
 """The change page keeps the sequences before the cover and extra covers.
 
-The user's request for the number field of each row: "Devono valere i
-decimali e i negativi come nella pagina classica: 1.5 va tra 1 e 2, -1
-va prima di 0", then "tutto viene rinumerato da 0". The classic Reorder
+The request for the number field of each row: decimals and negative
+numbers work as on the classic page (1.5 goes between 1 and 2, -1 goes
+before 0), then everything is numbered again from 0. The classic Reorder
 page (_process_reorder_form and _reorder_children in apps/oi/views.py)
 sorts the sequences by the number typed and numbers them again from 0 in
 that order, and never changes their type. Wiki Sequence_Number: "The first
@@ -118,7 +118,7 @@ def test_title_save_keeps_rows_before_the_cover(workbench):
 
     The first sequences of issue 568689 (Ninja High School Textbook #1):
     0 insert or dust jacket, 1 blank page(s), 2 cover, 3 comic story.
-    The user's request: "-1 va prima di 0" as on the classic page, so a
+    The request: -1 goes before 0, as on the classic page, so a
     sequence may stand before the cover; 892 issues of the catalog have
     one. Saving the title of the story keeps the numbers and the types,
     and does not write the three sequences before it.
@@ -142,7 +142,7 @@ def test_title_save_keeps_rows_before_the_cover(workbench):
 def test_rows_after_a_deleted_row_numbered_without_a_gap(workbench):
     """A row marked to delete takes no number; the rows after it close up.
 
-    The user's request: "poi tutto viene rinumerato da 0"; the classic
+    The request: then everything is numbered again from 0; the classic
     page (_reorder_children in apps/oi/views.py) numbers from 0 with no
     gaps. Cover 0, A 1 marked to delete, B 2: a save gives B the number
     1, the types unchanged.
@@ -186,8 +186,8 @@ def test_rows_sent_before_the_cover_keep_that_order(workbench):
     """Rows the page puts before the cover are saved there.
 
     The page sends B, cover, A after "-1" or "0" typed in the number of
-    B on cover 0, A 1, B 2. The user's request: "-1 va prima di 0", then
-    "tutto viene rinumerato da 0"; the classic page numbers the
+    B on cover 0, A 1, B 2. The request: -1 goes before 0, then
+    everything is numbered again from 0; the classic page numbers the
     sequences from 0 in the order of the numbers typed, the type
     unchanged: B 0, cover 1, A 2.
     """
@@ -208,7 +208,7 @@ def test_rows_sent_before_the_cover_keep_that_order(workbench):
 def test_rows_numbered_from_zero_in_the_order_sent(workbench):
     """A save numbers the sequences 0, 1, 2 in the order of the list.
 
-    The user's request: "poi tutto viene rinumerato da 0"; the classic
+    The request: then everything is numbered again from 0; the classic
     page (_reorder_children in apps/oi/views.py) numbers from 0 with no
     gaps. Cover 0, A 2, B 5 become 0, 1, 2, the types unchanged.
     """
@@ -398,8 +398,8 @@ def test_page_shows_rows_before_the_cover_as_saved():
     """The page shows the dust jacket before the cover as it is saved.
 
     The rows of issue 568689: 0 insert or dust jacket, 1 blank page(s),
-    2 cover, 3 comic story. The user's request: "-1 va prima di 0" as
-    on the classic page; the page keeps their order and types.
+    2 cover, 3 comic story. The request: -1 goes before 0, as on the
+    classic page; the page keeps their order and types.
     """
     result = run_page([(10, DUST_JACKET), (11, BLANK), (12, COVER),
                        (13, STORY)])
@@ -435,12 +435,11 @@ def test_page_keeps_a_second_cover_a_cover():
 def test_number_typed_places_the_row_around_the_cover(row_id, typed, ids):
     """A number typed places a row before or after the cover.
 
-    Cover 0, A 1, B 2, C 3. The user's request for the number field of
-    each row: "Devono valere i decimali e i negativi come nella pagina
-    classica: 1.5 va tra 1 e 2, -1 va prima di 0", then "tutto viene
-    rinumerato da 0"; wiki
-    Sequence_Number: "Negative and decimal numbers can be used." The
-    cover keeps the type cover wherever it goes.
+    Cover 0, A 1, B 2, C 3. The request for the number field of each
+    row: decimals and negative numbers work as on the classic page (1.5
+    goes between 1 and 2, -1 goes before 0), then everything is numbered
+    again from 0; wiki Sequence_Number: "Negative and decimal numbers
+    can be used." The cover keeps the type cover wherever it goes.
     """
     types = {10: COVER, 11: STORY, 12: STORY, 13: STORY}
 
@@ -461,9 +460,9 @@ def test_number_typed_places_the_row_around_the_cover(row_id, typed, ids):
 def test_cover_buttons_move_like_any_row(layout, buttons):
     """The up and down buttons of the cover work as on any other row.
 
-    The user's request for the number field of each row: "Devono valere
-    i decimali e i negativi come nella pagina classica: 1.5 va tra 1 e
-    2, -1 va prima di 0", and the classic page puts a row before the
+    The request for the number field of each row: decimals and negative
+    numbers work as on the classic page (1.5 goes between 1 and 2, -1
+    goes before 0), and the classic page puts a row before the
     cover; 870 issues of the catalog have the dust jacket before the
     cover. Only up on the first row and down on the last are off.
     """
@@ -484,8 +483,8 @@ def test_cover_buttons_move_like_any_row(layout, buttons):
 def test_dragged_row_numbered_from_zero_around_the_cover(drop, key, ids):
     """A row dragged or moved with Alt and an arrow is numbered again.
 
-    Cover 0, A 1, B 2, C 3. The user's request: "-1 va prima di 0",
-    then "tutto viene rinumerato da 0"; the classic page numbers from 0
+    Cover 0, A 1, B 2, C 3. The request: -1 goes before 0, then
+    everything is numbered again from 0; the classic page numbers from 0
     in the new order and never changes a type, so the cover stays a
     cover wherever it goes.
     """
@@ -514,8 +513,8 @@ def test_range_counts_pages_of_rows_before_the_cover():
     """The Range counts the pages of the rows in the order shown.
 
     The first rows of issue 568689 (Ninja High School Textbook #1) keep
-    the dust jacket before the cover, as the user's request "-1 va prima
-    di 0" allows. Dust jacket 1 page, cover 2, comic story 3: the cover
+    the dust jacket before the cover, as the request "-1 goes before 0"
+    allows. Dust jacket 1 page, cover 2, comic story 3: the cover
     is not the first row, so it does not wrap around the issue and every
     row takes its own pages, 1, 2-3 and 4-6, with no overlap and no page
     skipped.

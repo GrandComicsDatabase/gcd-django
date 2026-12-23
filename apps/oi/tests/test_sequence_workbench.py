@@ -263,10 +263,10 @@ def test_cover_zero_reprints_and_reorder(workbench):
     """The list is saved in the order sent, numbered from 0, types kept.
 
     The page sends a cover reprint, then the cover, then a story. The
-    user's request for the number field of each row: "Devono valere i
-    decimali e i negativi come nella pagina classica: 1.5 va tra 1 e 2,
-    -1 va prima di 0"; the classic Reorder page numbers the sequences
-    from 0 in the order given and keeps their types. So the cover reprint
+    number field of each row takes decimals and negative numbers as the
+    classic Reorder page does (1.5 goes between 1 and 2, -1 goes before
+    0); the classic Reorder page numbers the sequences from 0 in the
+    order given and keeps their types. So the cover reprint
     stays 0 and keeps its type, the cover becomes 1 and stays a cover,
     and the story 2.
     """

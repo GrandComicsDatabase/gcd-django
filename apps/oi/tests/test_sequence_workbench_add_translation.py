@@ -11,7 +11,8 @@ order shown, and then sends the place minus one half, in a hidden
 field; the field shown has no name. + Quick Add Sequence refuses text
 and an empty field with the server's own messages.
 
-Sources: the user's request, point 8 ("Vale per entrambi i pulsanti");
+Sources: the request for this page, point 8 (the field applies to both
+buttons);
 the design of the At Number field and of the add form (the add form
 leaves only after a save, also with nothing pending, and both buttons
 send the place minus 0.5: -0.5 with no rows, -1 at place 0); the wiki
@@ -503,7 +504,7 @@ def test_quick_add_refuses_text_and_empty(four_sequences,  # noqa: F811
 def test_one_meaning_for_both_routes(issue_change):
     """Every route puts the new row at the same place for one number.
 
-    The design; request point 8 ("Vale per entrambi i pulsanti"); the
+    The design; request point 8 (the field applies to both buttons); the
     cover rule (a number below 0 goes before the cover). On P (cover 0,
     stories 1 to 5), Add Sequence & Edit, Copy Selected, a single Copy
     and + Quick Add Sequence: "3" and "3.0" place 3; "1" place 1; "0",

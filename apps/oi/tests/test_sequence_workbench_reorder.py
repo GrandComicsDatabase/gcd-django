@@ -97,9 +97,9 @@ def test_decimals_and_negatives_as_on_the_classic_page(index, typed,
                                                        order):
     """A decimal or a negative places the row as the classic page does.
 
-    User's request, point 1: "1.5 va tra 1 e 2, -1 va prima di 0.
-    Accetta sia il punto sia la virgola", then "tutto viene rinumerato
-    da 0".
+    The request, point 1: 1.5 goes between 1 and 2, -1 goes before 0;
+    both the point and the comma are taken; then everything is numbered
+    again from 0.
     """
     assert _run('placeSequence', index, typed) == _numbered(order)
 
@@ -121,7 +121,7 @@ def test_whole_number_moves_the_row_to_that_number(index, typed, order):
     """A whole number moves the row up or down to that number.
 
     The editors cite a sequence by its number ("Sequence 17 - ...",
-    point 1 of the user's request): after the move the row has the
+    point 1 of the request): after the move the row has the
     number typed, and all rows are numbered again from 0.
     """
     assert _run('placeSequence', index, typed) == _numbered(order)
@@ -325,9 +325,9 @@ def _first_cell(page, story):
 def test_row_shows_its_number_in_a_field(workbench):
     """The number is a small field with a name, shown at every width.
 
-    Point 1 of the request: "Il numero resta visibile su ogni riga a
-    tutte le larghezze ... Al posto dello <span data-sequence> metti un
-    piccolo campo numerico."
+    Point 1 of the request: the number stays visible on every row at
+    every width; in place of the <span data-sequence>, a small number
+    field.
     """
     changeset, issue, story, user = workbench
     number = str(story.sequence_number)
@@ -349,8 +349,8 @@ def test_row_shows_its_number_in_a_field(workbench):
 def test_row_has_up_and_down_buttons(workbench):
     """Up and down buttons next to the number, shown at every width.
 
-    Point 2 of the request: "due pulsanti su/giu' (U+25B2 U+25BC) sempre
-    visibili, a ogni larghezza"; each needs a name for screen readers.
+    Point 2 of the request: two up and down buttons (U+25B2 U+25BC),
+    always shown, at every width; each needs a name for screen readers.
     """
     changeset, issue, story, user = workbench
     tree, cell = _first_cell(_page(changeset, user), story)
@@ -368,8 +368,8 @@ def test_row_has_up_and_down_buttons(workbench):
 def test_drag_handle_shows_only_its_icon(workbench):
     """The handle stays for dragging, without the word "Drag".
 
-    Point 2 of the request: "la maniglia diventa la sola icona U+22EE
-    U+22EE senza la parola 'Drag'".
+    Point 2 of the request: the handle becomes the icon U+22EE U+22EE
+    alone, without the word "Drag".
     """
     changeset, issue, story, user = workbench
     tree, cell = _first_cell(_page(changeset, user), story)
@@ -408,9 +408,9 @@ def test_number_buttons_and_menu_stay_on_one_line(workbench):
 def test_reorder_button_follows_the_condition_of_before(workbench):
     """The button to the classic reorder page, under its old condition.
 
-    Point 2 of the request: "Rimetti inoltre il pulsante 'Reorder Issue
-    Sequences' ... (issue_revision.source and
-    issue_revision.story_set.count > 1)".
+    Point 2 of the request: put back the button "Reorder Issue
+    Sequences" under its old condition (issue_revision.source and
+    issue_revision.story_set.count > 1).
     """
     changeset, issue, story, user = workbench
     url = reverse('reorder_stories', kwargs={
@@ -493,11 +493,11 @@ def test_up_and_down_off_where_the_row_cannot_move(index, count, step,
                                                    cover, allowed):
     """canStep says whether the up (-1) or down (1) button of a row works.
 
-    Architect, point 2(d): "frecce spente sulla prima e ultima riga".
-    A cover moves like any other row: the user's request for the
-    number field of each row, "Devono valere i decimali e i negativi
-    come nella pagina classica: 1.5 va tra 1 e 2, -1 va prima di 0", as
-    on the classic Reorder page, which puts a row before the cover. index
+    The design, point 2(d): arrows off on the first and the last row.
+    A cover moves like any other row: the request for the number field
+    of each row, decimals and negative numbers as on the classic page
+    (1.5 goes between 1 and 2, -1 goes before 0), as on the classic
+    Reorder page, which puts a row before the cover. index
     is the place of the row among the count rows not marked to delete;
     cover, whether the first of them is a cover, changes nothing.
     """
@@ -554,8 +554,8 @@ def test_decimal_past_the_last_number_goes_last(index, typed, order):
     Keeps the classic page's rule for decimals at the end of the list:
     wiki Sequence_Number, "a sequence number of 0.5 will insert the next
     sequence in between existing Sequence 0 and Sequence 1", so 5.5
-    comes after sequence 5; user's request, point 1, "Devono valere i
-    decimali ... come nella pagina classica".
+    comes after sequence 5; the request, point 1: decimals work as on
+    the classic page.
     """
     assert _run('placeSequence', index, typed) == _numbered(order)
 
@@ -575,8 +575,8 @@ def test_up_button_moves_up_and_down_button_moves_down(workbench):
 
     Keeps the up button (U+25B2) moving a row up by one place and the
     down button (U+25BC) moving it down: the step each renders is given
-    to the real stepSequence. User's request, point 2, "due pulsanti
-    su/giu'"; the maintainer on #782: "would think integer increases are
+    to the real stepSequence. The request, point 2: two up and down
+    buttons; the maintainer on #782: "would think integer increases are
     more useful".
     """
     changeset, issue, story, user = workbench
@@ -600,8 +600,8 @@ def test_number_field_is_the_one_the_script_reads(workbench):
     Keeps the field that the script reads and writes back: the change
     handler and calculate() of sequence_workbench.js find the number of
     a row by data-sequence, and calculate() stops on a row without it.
-    User's request, point 1: "Al posto dello <span data-sequence> metti
-    un piccolo campo numerico."
+    The request, point 1: in place of the <span data-sequence>, a small
+    number field.
     """
     changeset, issue, story, user = workbench
     tree, cell = _first_cell(_page(changeset, user), story)
@@ -615,11 +615,11 @@ def test_number_field_is_the_one_the_script_reads(workbench):
 def test_number_field_opens_the_decimal_keypad(workbench):
     """On touch screens the number field opens the decimal keypad.
 
-    Keeps the approved keypad: the design, "con tastiera numerica;
-    niente freccette su/giu' del browser" (a text field), and decimals
-    as on the classic page (request, point 1), so the keypad has the
+    Keeps the approved keypad: the design, "with a number keypad; no
+    up and down arrows of the browser" (a text field), and decimals as
+    on the classic page (request, point 1), so the keypad has the
     decimal point; inputmode decimal stays ("it changes the approved
-    'tastiera numerica'").
+    number keypad").
     """
     changeset, issue, story, user = workbench
     tree, cell = _first_cell(_page(changeset, user), story)
@@ -652,9 +652,9 @@ def test_number_comes_before_the_up_and_down_buttons(workbench):
 
     The design of the page: the handle, the sequence number field, Move
     up, Move down, in this order in the first cell; Edit in the cell
-    after. User's request, point 2: "Accanto al numero aggiungi due
-    pulsanti su/giu'"; point 6: Edit and the menu "restano all'inizio
-    della riga". Only the order among them is checked.
+    after. The request, point 2: two up and down buttons next to the
+    number; point 6: Edit and the menu stay at the start of the row.
+    Only the order among them is checked.
     """
     changeset, issue, story, user = workbench
     tree, cell = _first_cell(_page(changeset, user), story)
@@ -741,8 +741,8 @@ def _shown_text(toggle):
 def test_menu_button_shows_the_mark_and_keeps_its_name(workbench):
     """The menu button shows U+22EF, its name for screen readers stays.
 
-    User's request, point 6: "il menu e' un pulsante" U+22EF "che si
-    apre al click o al tap"; the design of the page. The mark lets the
+    The request, point 6: the menu is a button U+22EF that opens on a
+    click or a tap; the design of the page. The mark lets the
     first cell fit on one line, and the label "Sequence actions" stays
     for screen readers.
     """
@@ -765,7 +765,7 @@ def test_menu_button_keeps_the_mark_of_credits_to_migrate(workbench):
 
     The "M" says that the row has credits in text to migrate, and the
     name for screen readers says it too; the mark U+22EF of point 6 of
-    the user's request only takes the place of the word "Actions".
+    the request only takes the place of the word "Actions".
     """
     changeset, issue, story, user = workbench
     story.script = 'Some Writer'
@@ -950,10 +950,10 @@ def test_page_turns_off_up_on_the_first_row_and_down_on_the_last():
     """On the page only up on the first row and down on the last are off.
 
     Runs the script's own calculate() on an issue of a cover and two
-    stories. A cover moves like any other row: the user's request for
-    the number field of each row, "Devono valere i decimali e i negativi
-    come nella pagina classica: 1.5 va tra 1 e 2, -1 va prima di 0", as
-    on the classic Reorder page, which puts a row before the cover.
+    stories. A cover moves like any other row: the request for the
+    number field of each row, decimals and negative numbers as on the
+    classic page (1.5 goes between 1 and 2, -1 goes before 0), as on
+    the classic Reorder page, which puts a row before the cover.
     So up is off on the cover, the first row, and down on the last row;
     the others work.
     """
