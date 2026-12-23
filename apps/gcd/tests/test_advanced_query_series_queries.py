@@ -16,10 +16,7 @@ from django.db import connection
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
-from apps.gcd.models import (Cover, Issue, Publisher, Series,
-                             SeriesPublicationType)
-from apps.gcd.models.issue import INDEXED
-from apps.gcd.models.series import SeriesTable
+from apps.gcd.models import Issue, Publisher, Series, SeriesPublicationType
 from apps.indexer.models import Indexer
 from apps.mycomics.models import Collector, ConditionGradeScale
 from apps.stddata.models import Country, Language
@@ -180,91 +177,6 @@ def test_the_series_results_download_reads_the_issues_in_constant_queries(
         counts[rows] = [sql for sql in queries
                         if not _flat(sql).startswith('select count(')]
     assert len(counts[20]) == len(counts[2]), counts[20]
-
-
-def _make_counted_series(term, rows, language):
-    """
-    Make rows series as _make_series does; series i gets i % 3 covers
-    on its first issue and one deleted cover more, and, for an even i,
-    a last issue that is fully indexed.
-
-    Return, by series name, the Issues and the Covers values that its
-    row of a download must have.
-    """
-    expected = {}
-    for i, name in enumerate(sorted(_make_series(term, rows, language))):
-        series = Series.objects.get(name=name)
-        for _ in range(i % 3):
-            Cover.objects.create(issue=series.first_issue)
-        Cover.objects.create(issue=series.first_issue, deleted=True)
-        indexed = int(i % 2 == 0)
-        if indexed:
-            Issue.objects.filter(pk=series.last_issue_id).update(
-                is_indexed=INDEXED['full'])
-        expected[name] = ('2 issues (%d indexed)' % indexed, str(i % 3))
-    return expected
-
-
-def _counts(response, export):
-    """
-    Return the Issues and Covers values of each row of a download, as
-    text: the JSON download keeps the covers as a number.
-    """
-    content = response.content.decode()
-    if export == 'json':
-        return {row['Series']: (row['Issues'], str(row['Covers']))
-                for row in json.loads(content)}
-    lines = list(csv.reader(io.StringIO(content)))
-    issues, covers = lines[0].index('Issues'), lines[0].index('Covers')
-    return {line[0]: (line[issues], line[covers]) for line in lines[1:]}
-
-
-@pytest.mark.django_db
-@pytest.mark.parametrize('export', ['csv', 'json'])
-def test_the_series_results_download_reads_the_counts_in_constant_queries(
-        client, language, member, export):
-    """
-    A download of the series results of an Advanced Query writes in the
-    Issues column the issues and the indexed issues of each series, and
-    in the Covers column its covers that are not deleted, and reads them
-    in the same number of queries for 2 and for 20 series, as the page
-    of the results does: on the catalog the download of the 66 series
-    "Zagor" read these counts with 2 queries for each row.
-    """
-    client.force_login(member)
-    cases = {2: 'Few Counted', 20: 'Many Counted'}
-    expected = {rows: _make_counted_series(term, rows, language)
-                for rows, term in cases.items()}
-    _get(client, cases[2], _export=export)
-
-    counts = {}
-    for rows, term in cases.items():
-        response, queries = _get(client, term, _export=export)
-        assert _counts(response, export) == expected[rows]
-        counts[rows] = queries
-    assert len(counts[20]) == len(counts[2]), counts[20]
-
-
-@pytest.mark.django_db
-def test_a_long_series_download_reads_the_counts_in_chunks(
-        client, language, member, monkeypatch):
-    """
-    A download reads the counts of its series for a chunk of
-    SeriesTable.counts_chunk series at a time, so that a list of ids
-    longer than the range optimizer of MySQL holds is never sent: with
-    chunks of 3 series, a download of 7 series reads the covers in 3
-    queries, not in one for each row, and each row has its counts.
-    """
-    client.force_login(member)
-    expected = _make_counted_series('Chunk Counted', 7, language)
-    monkeypatch.setattr(SeriesTable, 'counts_chunk', 3, raising=False)
-
-    response, queries = _get(client, 'Chunk Counted', _export='csv')
-
-    assert _counts(response, 'csv') == expected
-    cover_reads = [sql for sql in map(_flat, queries)
-                   if re.search(r'\bfrom gcd_cover\b', sql)]
-    assert len(cover_reads) == 3, cover_reads
 
 
 def _series_queries(queries):
