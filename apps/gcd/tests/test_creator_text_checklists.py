@@ -387,3 +387,53 @@ def test_country_and_language_keep_their_issues(client, member, issue,
     assert everywhere == {issue.id, away_issue.id}
     assert shown == [issue.id]
     assert counts == {1}
+
+
+ID_ONLY = re.compile(r'^SELECT (DISTINCT )?`gcd_issue`\.`id` ')
+
+
+def _id_lists(sqls):
+    """
+    Return the query that reads the issue ids of the linked credits (the
+    one that names the credits of the sequences) and the query that
+    reads the ids of the issues of the text credits; neither pages.
+    """
+    linked = [sql for sql in sqls if '`gcd_story_credit`' in sql
+              and ' LIMIT ' not in sql]
+    text = [sql for sql in sqls if ID_ONLY.search(sql)
+            and '`gcd_story_credit`' not in sql
+            and '`gcd_issue`.`id` IN (' in sql and ' LIMIT ' not in sql
+            and not sql.startswith('SELECT COUNT')]
+    assert len(linked) == 1, sqls
+    assert len(text) == 1, sqls
+    return linked[0], text[0]
+
+
+@pytest.mark.parametrize('path', [{}, {'country': 'q3'},
+                                  {'language': 'q4'}],
+                         ids=['all', 'country', 'language'])
+def test_id_lists_of_a_creator_are_not_sorted(client, member, issue,
+                                              creator, path):
+    """
+    On the checklist of a creator of the name, the two lists of issue
+    ids, of the linked credits and of the text credits, are read without
+    an order: the ids go into a set and into an IN filter, so their
+    order is never used. The default order of an issue joins its series
+    and sorts every issue of the creator. Without a country or a
+    language the list of the linked credits does not name the series.
+    """
+    credit_type = CreditType.objects.get_or_create(
+        id=1, defaults={'name': 'script', 'sort_code': 1})[0]
+    StoryCredit.objects.create(
+        creator=CreatorNameDetail.objects.get(creator=creator),
+        story=_text_story(issue, 1, text=''), credit_type=credit_type)
+
+    shown, counts, sqls = _state_page(client, member, 'creator', **path)
+
+    linked, text = _id_lists(sqls)
+    assert ' ORDER BY ' not in linked, linked
+    assert ' ORDER BY ' not in text, text
+    if not path:
+        assert '`gcd_series`' not in linked, linked
+    assert shown == [issue.id]
+    assert counts == {1}

@@ -5,6 +5,8 @@ as a grid of covers, runs as many queries for many issues as for few,
 and still shows each issue with its publisher code number, its unnamed
 variant name and its cover, as before.
 """
+import re
+
 import pytest
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
@@ -12,7 +14,11 @@ from django.test.utils import CaptureQueriesContext
 from apps.gcd.models import Brand, Cover, IndiciaPublisher, Issue, \
                             Publisher, Series
 from apps.gcd.models.issue import CodeNumberType, PublisherCodeNumber
+from apps.gcd.tests.test_brand_pages_queries import ID_LIST, \
+                                                   _ordered_page_query
 from apps.stddata.models import Country, Language
+
+ISSUE_LINK = re.compile(r'href="/issue/(\d+)/"')
 
 FEW_ROWS = 1
 MANY_ROWS = 4
@@ -159,3 +165,35 @@ def test_publisher_issues_grid_shows_covers(client, publishers):
     # the dev settings show a placeholder in place of a cover image
     assert content.count('img/placeholder_') == 2 * MANY_ROWS
     assert content.count('img/nocover_') == MANY_ROWS
+
+
+@pytest.mark.parametrize('sort', SORTS)
+@pytest.mark.parametrize('display', DISPLAYS)
+def test_publisher_issues_sort_ids_and_read_rows_by_id(client, publishers,
+                                                       display, sort):
+    """
+    The query that sorts the issues of the publisher does not read the
+    notes of the issues, in every sort order; the shown issues are then
+    read with all their columns once, by their ids, as on the brand
+    pages. Sorting all the columns of all the issues of a publisher
+    carries them through a temporary table.
+    """
+    _, (many, _) = publishers
+    with CaptureQueriesContext(connection) as queries:
+        response = client.get('/publisher/%d/issues/' % many.id,
+                              {'display': display, 'sort': sort})
+    assert response.status_code == 200
+    sqls = [query['sql'] for query in queries]
+
+    assert '`gcd_issue`.`notes`' not in _ordered_page_query(sqls)
+    shown = {int(issue_id) for issue_id
+             in ISSUE_LINK.findall(response.content.decode())}
+    assert len(shown) == 3 * MANY_ROWS
+    row_queries = []
+    for sql in sqls:
+        if 'FROM `gcd_issue`' not in sql or '`gcd_issue`.`notes`' not in sql:
+            continue
+        for id_list in ID_LIST.findall(sql):
+            if shown <= {int(item) for item in id_list.split(',')}:
+                row_queries.append(sql)
+    assert len(row_queries) == 1, sqls

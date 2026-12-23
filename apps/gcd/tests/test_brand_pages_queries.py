@@ -733,14 +733,17 @@ def export_worlds(db):
     return _world('Export Few', 2), _world('Export Many', 6)
 
 
-def _export(client, world, page):
+def _export(client, world, page, sort=None):
     """
     Return the lines of the CSV download of the issues of a page of the
-    world, for a signed-in user, and the number of its queries.
+    world, in the sort of the address if one is given, for a signed-in
+    user, and the number of its queries.
     """
+    params = {'_export': 'csv'}
+    if sort:
+        params['sort'] = sort
     with CaptureQueriesContext(connection) as queries:
-        response = client.get(world[page].get_absolute_url(),
-                              {'_export': 'csv'})
+        response = client.get(world[page].get_absolute_url(), params)
     assert response.status_code == 200
     return response.content.decode().splitlines(), len(queries)
 
@@ -768,4 +771,42 @@ def test_brand_issue_lists_download_queries_do_not_grow(client,
     column = 'Indicia Publisher' if page in ('brand', 'brand_use') \
         else "Publisher's Brand Emblem"
     assert column in many_lines[0]
+    assert many_queries == few_queries
+
+
+@pytest.mark.parametrize('sort', ['brand_emblem', '-brand_emblem'])
+@pytest.mark.parametrize('display', DISPLAYS)
+def test_brand_group_emblem_sort_reads_the_emblems_once(client, shape_world,
+                                                        display, sort):
+    """
+    Sorted by the emblems of the group, the query that sorts the issues
+    of the brand group reads the emblems of the issues once, in the join
+    whose names it concatenates, not again in a subquery of the emblems
+    of the group: each issue the join keeps has an emblem of the group.
+    """
+    _, sqls, _ = _page(client,
+                       shape_world['brand_group'].get_absolute_url(),
+                       {'display': display, 'sort': sort})
+
+    ordered = _ordered_page_query(sqls)
+    assert 'IN (SELECT' not in ordered, ordered
+
+
+@pytest.mark.parametrize('sort', ['brand_emblem', '-brand_emblem'])
+def test_brand_group_emblem_sort_download_queries_do_not_grow(
+        client, export_worlds, sort):
+    """
+    The .csv download of the brand group sorted by its emblems has a
+    line for each issue and runs as many queries for six series as for
+    two: what the columns read comes for all the rows at once in this
+    sort too.
+    """
+    few, many = export_worlds
+    _login(client)
+    # the first download of the run also fills the caches of Django
+    _export(client, few, 'brand_group', sort)
+    _, few_queries = _export(client, few, 'brand_group', sort)
+    many_lines, many_queries = _export(client, many, 'brand_group', sort)
+
+    assert len(many_lines) == 1 + 3 * len(many['codes']['all'])
     assert many_queries == few_queries
