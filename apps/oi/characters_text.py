@@ -2,9 +2,7 @@
 
 ``parse`` splits the text into items and says, for each one, whether it is
 well-formed, has warnings or has an error. It uses no database, so the same
-rules hold for every series and language. ``render`` writes an item back in
-the standard form: it is shown as "Read as" and never written into the
-field.
+rules hold for every series and language.
 
 The syntax comes from the wiki page Character Appearances and from the text
 that beta writes for linked characters:
@@ -32,11 +30,9 @@ WARNING = 'warning'
 
 OPENERS = {'(': ')', '[': ']', '{': '}'}
 CLOSERS = {')': '(', ']': '[', '}': '{'}
-# limits far above the texts of the catalog (longest 11,438 characters,
-# brackets at most 6 deep), so that any input is read in a bounded time
-MAX_LENGTH = 20000
+# a limit far above the texts of the catalog (brackets at most 6 deep),
+# so that the nesting of any input stays bounded
 MAX_DEPTH = 20
-MAX_ENTRIES = 100
 
 ROLES = ('antagonist', 'cameo', 'featured', 'guest', 'supporting',
          'villain')
@@ -110,8 +106,7 @@ def _uncertain_name(name):
     The wiki marks an uncertain name with "?" and a space before or after
     it ("Joe Kubert ?", Cheat Sheet). A "?" with no space, as in "Kenny
     Who?", is part of the name; a "?" alone is the unknown name, as in
-    "? (photo of Joy Lansing)". render writes the mark as " ?" at the
-    end, so its text is read again as the same name.
+    "? (photo of Joy Lansing)".
     """
     if name.endswith(' ?'):
         return name[:-2], True
@@ -789,101 +784,3 @@ def _bracket_names(text):
         names.append(_name(text[start:len(text) if name_end is None
                                 else name_end]))
     return names
-
-
-def _reading_text(reading):
-    """How a reading is written inside parentheses."""
-    return reading[1]
-
-
-def render(node):
-    """The item in the standard form, as "Read as" shows it."""
-    text = node.name
-    for group in node.groups:
-        if group.kind == '[':
-            text += ' [%s]' % '; '.join(render(element)
-                                        for element in group.elements)
-        else:
-            text += ' (%s)' % ', '.join(
-              _reading_text(reading) for segment in group.segments
-              for reading in segment.readings)
-    if node.uncertain:
-        text += ' ?'
-    return text
-
-
-def read_as(unit):
-    """The unit in the standard form, with the readings of its heading
-    right after the name."""
-    text = render(unit.node)
-    if not unit.heading:
-        return text
-    name = unit.node.name
-    return '%s (%s)%s' % (name, ', '.join(
-      _reading_text(reading) for reading in unit.heading.readings),
-      text[len(name):])
-
-
-def structure(node):
-    """What an item means, without positions or spelling, for comparing
-    two readings."""
-    groups = []
-    for group in node.groups:
-        if group.kind == '[':
-            groups.append(('[', tuple(structure(element)
-                                      for element in group.elements)))
-        else:
-            groups.append(('(', tuple(reading for segment in group.segments
-                                      for reading in segment.readings)))
-    return (node.name, tuple(groups), node.uncertain)
-
-
-def _short(text, limit=80):
-    """The text cut to limit characters."""
-    return text if len(text) <= limit else text[:limit - 3] + '...'
-
-
-def _lines(diagnostics, start, end):
-    """Diagnostics with their column inside text[start:end], if any."""
-    lines = []
-    for diagnostic in diagnostics:
-        label = 'Error' if diagnostic.level == ERROR else 'Warning'
-        column = None
-        if start <= diagnostic.start < end:
-            column = diagnostic.start - start + 1
-            label += ', column %d' % column
-        lines.append({'level': diagnostic.level, 'column': column,
-                      'label': label, 'message': diagnostic.message})
-    return lines
-
-
-def report(parsed):
-    """What the check shows: counts and the entries with findings, at
-    most MAX_ENTRIES, the errors kept before the warnings, in the order
-    of the text."""
-    placed = []
-    for found in parsed.general:
-        placed.append((found.start, {
-          'number': None, 'level': WARNING, 'read_as': None,
-          'text': _short(parsed.text[found.start:found.end]),
-          'lines': _lines([found], 0, 0)}))
-    for item in parsed.units:
-        if not item.diagnostics:
-            continue
-        placed.append((item.start, {
-          'number': item.number, 'level': item.level,
-          'text': _short(parsed.text[item.start:item.end]),
-          'lines': _lines(item.diagnostics, item.start, item.end),
-          'read_as': read_as(item) if item.node else None}))
-    # A general finding, as a heading at the end with no item after it,
-    # goes where it is in the text, not before all the items.
-    placed.sort(key=lambda pair: pair[0])
-    entries = [entry for _, entry in placed]
-    shown = sorted(range(len(entries)),
-                   key=lambda index: entries[index]['level'] != ERROR)
-    shown = sorted(shown[:MAX_ENTRIES])
-    levels = [unit.level for unit in parsed.units]
-    return {'items': len(levels), 'well_formed': levels.count(None),
-            'warnings': levels.count(WARNING), 'errors': levels.count(ERROR),
-            'entries': [entries[index] for index in shown],
-            'more': len(entries) - len(shown)}

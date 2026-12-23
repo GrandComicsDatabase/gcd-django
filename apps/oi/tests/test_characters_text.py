@@ -8,8 +8,7 @@ import pytest
 
 from apps.oi.characters_text import (
     ABBREVIATIONS, ERROR, FLAGS, HEADINGS, KEYWORDS, LABEL_HEADINGS,
-    MARKERS, MAX_ENTRIES, ROLES, SYNONYMS, WARNING, item_names, parse,
-    read_as, render, report, structure)
+    MARKERS, ROLES, SYNONYMS, WARNING, item_names, parse)
 
 
 def findings(text):
@@ -28,6 +27,55 @@ def names(text):
     """The names of the items read at the top level."""
     return [unit.node.name if unit.node else None
             for unit in parse(text).units]
+
+
+def _reading_text(reading):
+    """How a reading is written inside parentheses, in render and
+    read_as."""
+    return reading[1]
+
+
+def render(node):
+    """The item written back in the standard form; the tests read it
+    again with parse to check that parse loses nothing."""
+    text = node.name
+    for group in node.groups:
+        if group.kind == '[':
+            text += ' [%s]' % '; '.join(render(element)
+                                        for element in group.elements)
+        else:
+            text += ' (%s)' % ', '.join(
+              _reading_text(reading) for segment in group.segments
+              for reading in segment.readings)
+    if node.uncertain:
+        text += ' ?'
+    return text
+
+
+def read_as(unit):
+    """The unit in the standard form with its heading readings after the
+    name; the tests check with it the heading parse gave the unit."""
+    text = render(unit.node)
+    if not unit.heading:
+        return text
+    name = unit.node.name
+    return '%s (%s)%s' % (name, ', '.join(
+      _reading_text(reading) for reading in unit.heading.readings),
+      text[len(name):])
+
+
+def structure(node):
+    """What an item means, without positions or spelling; the tests
+    compare two readings of parse with it."""
+    groups = []
+    for group in node.groups:
+        if group.kind == '[':
+            groups.append(('[', tuple(structure(element)
+                                      for element in group.elements)))
+        else:
+            groups.append(('(', tuple(reading for segment in group.segments
+                                      for reading in segment.readings)))
+    return (node.name, tuple(groups), node.uncertain)
 
 
 # The examples of the wiki page Character Appearances, and the forms that
@@ -330,14 +378,6 @@ def test_uncertain_mark_before_the_name():
     assert (unknown.name, unknown.uncertain) == ('?', False)
 
 
-def test_render_writes_the_uncertain_mark_after_a_space():
-    """The standard form has a space before the "?", so that it is read
-    again as the mark and not as part of the name."""
-    assert render(parse('Ann (cameo)?').units[0].node) == 'Ann (cameo) ?'
-    assert render(parse('? Manning').units[0].node) == 'Manning ?'
-    assert read_as(parse('VILLAINS: Ann ?').units[0]) == 'Ann (villain) ?'
-
-
 @pytest.mark.parametrize('text, name', [
   ('Kenny Who? ?', 'Kenny Who?'), ('? ?', '?'), ('Ann ? ?', 'Ann ?'),
   ('? ? Ann', '? Ann')])
@@ -390,10 +430,6 @@ def test_a_heading_with_no_item_is_reported():
     parsed = parse('Ann; VILLAINS:')
 
     assert [found.code for found in parsed.general] == ['heading']
-    entry = report(parsed)['entries'][0]
-    assert entry['text'] == 'VILLAINS:'
-    assert entry['lines'][0]['column'] is None
-    assert entry['lines'][0]['label'] == 'Warning'
 
 
 def test_a_heading_before_an_error_is_not_reported_alone():
@@ -458,90 +494,14 @@ def test_no_keyword_has_two_targets():
     assert len(ABBREVIATIONS) == len(set(ABBREVIATIONS))
 
 
-def test_report_of_the_page():
-    """The report gives the counts and the entries the page shows."""
-    text = ('Ann; Bob; Batman[Bruce Wayne] (cameo); Carl; Dan; Eve; Fay; '
-            'Gus; Ronny Edge (death (criminale, morte; Hal')
-    result = report(parse(text))
-
-    assert (result['items'], result['well_formed'], result['warnings'],
-            result['errors']) == (9, 7, 1, 1)
-    batman, ronny = result['entries']
-    assert batman == {
-      'number': 3, 'level': WARNING, 'text': 'Batman[Bruce Wayne] (cameo)',
-      'lines': [{'level': WARNING, 'column': 7,
-                 'label': 'Warning, column 7',
-                 'message': 'No space before "[".'}],
-      'read_as': 'Batman [Bruce Wayne] (cameo)'}
-    assert ronny['number'] == 9
-    assert ronny['text'] == 'Ronny Edge (death (criminale, morte; Hal'
-    assert ronny['lines'] == [{
-      'level': ERROR, 'column': 12, 'label': 'Error, column 12',
-      'message': '"(" is never closed. The text from here to the end is '
-                 'not read.'}]
-    assert ronny['read_as'] is None
-
-
-def test_report_shows_at_most_100_entries():
-    """Past 100 entries the report gives only how many more there are."""
-    text = '; '.join('Ann[%d]' % number for number in range(150))
-
-    result = report(parse(text))
-
-    assert len(result['entries']) == 100
-    assert result['entries'][-1]['number'] == 100
-    assert result['more'] == 50
-    assert report(parse('Ann[Bob]'))['more'] == 0
-
-
-def test_report_keeps_the_errors_past_the_limit():
-    """Past the limit the errors are kept before the warnings; the entries
-    shown stay in the order of the text."""
-    text = '; '.join(['Ann[Bob]'] * MAX_ENTRIES + ['Carl ()', 'Dan[Bob]'])
-
-    result = report(parse(text))
-
-    assert [entry['number'] for entry in result['entries']] == \
-        list(range(1, MAX_ENTRIES)) + [MAX_ENTRIES + 1]
-    assert result['entries'][-1]['level'] == ERROR
-    assert result['more'] == 2
-
-
-def test_report_puts_a_heading_at_the_end_after_the_items():
-    """A heading with no item after it comes in the report where it is in
-    the text: after the items before it."""
-    result = report(parse('Zagor [Patrick Wilding]; Cico;VILLAINS:'))
-
-    assert [(entry['number'], entry['text'])
-            for entry in result['entries']] == [(2, 'Cico'),
-                                                (None, 'VILLAINS:')]
-
-
-def test_report_cuts_long_items():
-    """Long items are cut in the report."""
-    text = 'Ann (%s' % ('x' * 100)
-
-    assert report(parse(text))['entries'][0]['text'] == text[:77] + '...'
-
-
-def test_render_writes_the_standard_form():
-    """render writes spaces, separators and keywords in standard form."""
-    unit = parse('Ann[Bob ;Carl  (Dies,in  flashback;O)]  (vilain [villain])'
-                 ' ?').units[0]
-    uncertain = parse('VILLAINS: Ann (cameo)?').units[0]
-
-    assert render(unit.node) == \
-        'Ann [Bob; Carl (death, flashback, O)] (villain) ?'
-    assert read_as(uncertain) == 'Ann (villain) (cameo) ?'
-
-
 def test_parse_does_not_change_the_text():
-    """The report shows an item with an error exactly as it was written."""
+    """parse keeps an item with an error exactly as it was written."""
     text = 'Ann (b; Carl'
     parsed = parse(text)
+    unit = parsed.units[0]
 
     assert parsed.text == text
-    assert report(parsed)['entries'][0]['text'] == text
+    assert parsed.text[unit.start:unit.end] == text
 
 
 # Real texts of the dump of 2026-10-28, by story id: Dylan Dog
@@ -614,11 +574,11 @@ REAL = {
 ])
 def test_real_texts(story_id, counts, codes):
     """Real texts of the dump give the measured counts and findings."""
-    result = report(parse(REAL[story_id]))
-
-    assert (result['items'], result['well_formed'], result['warnings'],
-            result['errors']) == counts
     parsed = parse(REAL[story_id])
+    found = [unit.level for unit in parsed.units]
+
+    assert (len(found), found.count(None), found.count(WARNING),
+            found.count(ERROR)) == counts
     assert sorted({found.code for unit in parsed.units
                    for found in unit.diagnostics}) == codes
 
@@ -638,7 +598,6 @@ def test_real_headings_apply_to_the_items_after_them():
 def _check_invariants(text):
     """The properties that hold for any text."""
     parsed = parse(text)
-    report(parsed)
     position = 0
     for part in parsed.parts:
         assert part.start == position
