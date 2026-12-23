@@ -498,6 +498,128 @@ def test_group_member_shows_his_civilian_identity(cast):
     assert shown == EXPECTED_MEMBER
 
 
+# What each display showed on beta for a team in two universes, with
+# its members in the first universe only.
+EXPECTED_TWO_UNIVERSES = {
+  'linked': (
+    '<a href="/group/id/"><b>Some Team</b></a>: <a '
+    'href="/character/id/">First Member</a>; <a '
+    'href="/character/id/">Second Member</a><br><a '
+    'href="/group/id/"><b>Some Team</b></a> <i>(Other Universe - '
+    'Earth-2)</i><br>'),
+  'labelled': (
+    '<dt class="credit_tag"><span '
+    'class="credit_label">Characters</span></dt><dd '
+    'class="credit_def"><span class="credit_value"><a '
+    'href="/group/id/"><b>Some Team</b></a>: <a '
+    'href="/character/id/">First Member</a>; <a '
+    'href="/character/id/">Second Member</a><br><a '
+    'href="/group/id/"><b>Some Team</b></a> <i>(Other Universe '
+    '- Earth-2)</i><br></span></dd>'),
+  'text': (
+    'Some Team [First Member; Second Member]; Some Team (Other '
+    'Universe - Earth-2)'),
+  'compare': (
+    '<a href="/group/id/"><b>Some Team</b></a>: <a '
+    'href="/character/id/">First Member</a>; <a '
+    'href="/character/id/">Second Member</a><br><a '
+    'href="/group/id/"><b>Some Team</b></a> <i>(Other Universe - '
+    'Earth-2)</i><br><br><br>For information, linked characters '
+    'with disambiguation and universe:<br>Some Team - Some '
+    'Universe: <br>&nbsp;&nbsp; First Member - Some Multiverse : '
+    'Some Universe<br>&nbsp;&nbsp; Second Member - Some '
+    'Multiverse : Some Universe<br><br>Some Team - Other '
+    'Universe - Earth-2<br><br><br><br>Note: Universe "Some '
+    'Multiverse : Some Universe" used before its year first '
+    'published 1950.'),
+  'by name': (
+    [[['Some Team', None,
+       [['First Member', [], None], ['Second Member', [], None]]],
+      ['Some Team', 'Other Universe - Earth-2', []]],
+     []]),
+  'by order': [],
+  'issue page': (
+    ['Characters: Some Team First Member Second Member Some '
+     'Team (Other Universe - Earth-2)']),
+}
+
+
+@pytest.mark.django_db
+def test_group_in_two_universes_lists_its_members_once(client, cast):
+    """
+    A team that appears in two universes, with its members in the first
+    universe only: each display lists the members under the team of the
+    first universe and none under the team of the second, as on beta.
+    """
+    story = Story.objects.create(issue=cast.issues[0], type=cast.comic,
+                                 sequence_number=1)
+    story.universe.set([cast.universe])
+    in_team = {'group_universe': cast.universe, 'groups': [cast.team]}
+    _appear(story, cast.first, cast.universe, **in_team)
+    _appear(story, cast.second, cast.universe, **in_team)
+    for universe in (cast.universe, cast.other_universe):
+        StoryGroup.objects.create(story=story, group_name=cast.team,
+                                  universe=universe, notes='')
+    assert _shown(client, story) == EXPECTED_TWO_UNIVERSES
+
+
+# What each display showed on beta for a hero whose civilian identity
+# appears only as a member of a team.
+EXPECTED_IDENTITY_IN_GROUP = {
+  'linked': (
+    '<a href="/group/id/"><b>Some Team</b></a>: <a '
+    'href="/character/id/">Some Person</a><br><a '
+    'href="/character/id/">Some Hero</a>; a crowd'),
+  'labelled': (
+    '<dt class="credit_tag"><span '
+    'class="credit_label">Characters</span></dt><dd '
+    'class="credit_def"><span class="credit_value"><a '
+    'href="/group/id/"><b>Some Team</b></a>: <a '
+    'href="/character/id/">Some Person</a><br><a '
+    'href="/character/id/">Some Hero</a>; a crowd</span></dd>'),
+  'text': 'Some Team [Some Person]; Some Hero; a crowd',
+  'compare': (
+    '<a href="/group/id/"><b>Some Team</b></a>: <a '
+    'href="/character/id/">Some Person</a><br><a '
+    'href="/character/id/">Some Hero</a>; a crowd<br><br>For '
+    'information, linked characters with disambiguation and '
+    'universe:<br>Some Team - Some Universe: <br>&nbsp;&nbsp; '
+    'Some Person - Some Multiverse : Some Universe<br><br>Some '
+    'Hero [golden age] - Some Multiverse : Some '
+    'Universe<br><br>Note: Universe "Some Multiverse : Some '
+    'Universe" used before its year first published 1950.'),
+  'by name': (
+    [[['Some Team', None, [['Some Person', [], None]]]],
+     [['Some Hero', ['Some Person'], None]]]),
+  'by order': [],
+  'issue page': (
+    ['Characters: Some Team Some Person Some Hero [ Some '
+     'Person ] a crowd']),
+}
+
+
+@pytest.mark.django_db
+def test_civilian_identity_only_in_a_group_is_not_shown_after_the_hero(
+        client, cast):
+    """
+    A hero who appears without a group, while the character of his
+    civilian identity appears only as a member of a team: each display
+    shows the civilian identity as a member of the team; the credit, the
+    text and the compare cell do not show it again after the hero, while
+    the list by name and the characters panel of the issue page show it
+    after the hero too, as on beta.
+    """
+    story = Story.objects.create(issue=cast.issues[0], type=cast.comic,
+                                 sequence_number=1, characters='a crowd')
+    story.universe.set([cast.universe])
+    _appear(story, cast.hero, cast.universe)
+    _appear(story, cast.person, cast.universe,
+            group_universe=cast.universe, groups=[cast.team])
+    StoryGroup.objects.create(story=story, group_name=cast.team,
+                              universe=cast.universe, notes='')
+    assert _shown(client, story) == EXPECTED_IDENTITY_IN_GROUP
+
+
 # The displays of _shown, as they are called.
 DISPLAYS = {
   'linked': lambda client, story: story.show_characters(css_style=False),

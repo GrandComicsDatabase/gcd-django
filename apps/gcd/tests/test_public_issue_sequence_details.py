@@ -406,6 +406,35 @@ def test_awards_show_active_ones_in_year_order(client, catalog):
     assert positions == sorted(positions)
 
 
+def test_modal_shows_active_awards_in_year_order(client, catalog):
+    """The sequence modal, which reads the awards of its sequence itself,
+    shows them by year, as the Issue page; a deleted one is not shown.
+
+    Guard: the awards are made out of year order, so the modal order is
+    the order of the years.
+    """
+    sequence = catalog['story']('Modal sequence with awards', full=False)
+    award = Award.objects.create(name='Modal year award', notes='')
+
+    def received(name, year, deleted=False):
+        return ReceivedAward.objects.create(
+            content_type=ContentType.objects.get_for_model(Story),
+            object_id=sequence.pk, award=award, award_name=name,
+            award_year=year, notes='', deleted=deleted)
+
+    later = received('Later modal prize', 2001)
+    earlier = received('Earlier modal prize', 1999)
+    received('Deleted modal prize', 2000, deleted=True)
+
+    html = _modal(client, sequence)
+
+    assert html.count(b'Awards:') == 1
+    assert b'Deleted modal prize' not in html
+    positions = [html.index(f'href="{entry.get_absolute_url()}"'.encode())
+                 for entry in (earlier, later)]
+    assert positions == sorted(positions)
+
+
 def test_issue_preview_does_not_load_the_details(client, catalog):
     """The OI preview keeps its own reads of the staged sequences."""
     sequence = catalog['story']('Published sequence')
