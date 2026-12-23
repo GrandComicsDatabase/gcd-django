@@ -295,16 +295,17 @@ class CoverIssueStoryTable(IssueTable):
     def _order_by_dates(query_set, fields, is_descending):
         """
         Order by the dates of the indexed issues, those without last, then
-        by series and place.
+        by series and place, and last by id: two series can have the same
+        sort name, and an order is unique (#873).
         """
         dates = [indexed_value(field) for field in fields]
         if is_descending:
             order = [date.desc(nulls_last=True) for date in dates]
+            order += ['series__sort_name', '-sort_code', '-id']
         else:
             order = [date.asc(nulls_last=True) for date in dates]
-        return (query_set.order_by(*order, 'series__sort_name',
-                                   '-sort_code' if is_descending
-                                   else 'sort_code'), True)
+            order += ['series__sort_name', 'sort_code', 'id']
+        return (query_set.order_by(*order), True)
 
     def order_publication_date(self, query_set, is_descending):
         """Order by the key date of the indexed issue."""
