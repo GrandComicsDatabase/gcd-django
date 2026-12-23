@@ -2,6 +2,7 @@
 """Tests of undoing the migration of a text credit on the edit form."""
 
 import re
+from urllib.parse import urlencode
 
 import pytest
 
@@ -18,12 +19,16 @@ from django.utils.html import escape
 
 from apps.gcd.models import (Creator, CreatorNameDetail, CreatorSignature,
                              CreditType, StoryCredit)
+from apps.gcd.models.issue import IssueCredit
 from apps.gcd.models.story import CREDIT_TYPES
 from apps.oi.forms import get_revision_form
 from apps.oi.forms.issue import IssueRevisionFormSet
 from apps.oi.forms.story import StoryRevisionFormSet
-from apps.oi.models import (CTYPES, IssueCreditRevision, IssueRevision,
-                            StoryCreditRevision, StoryRevision)
+from apps.mycomics.models import Collector, ConditionGradeScale
+from apps.oi import states
+from apps.oi.models import (CTYPES, Changeset, IssueCreditRevision,
+                            IssueRevision, StoryCreditRevision,
+                            StoryRevision)
 from apps.oi.views import validate_revision_for_transition
 from apps.stddata.models import Date, Script
 
@@ -1130,5 +1135,82 @@ def test_a_save_reads_the_signatures_at_once(client, indexer, issue_change,
           signature__isnull=False).count() == count
         assert len(_row_writes(queries)) == count
         counts.append(len(queries) - count)
+
+    assert counts[0] == counts[1]
+
+
+@pytest.fixture
+def bulk_indexer(indexer, any_language):
+    """
+    The indexer, with the collector that a confirmed account gets, who may
+    hold more open changes.
+    """
+    Collector.objects.create_collector(
+      indexer,
+      grade_system=ConditionGradeScale.objects.create(name='Test scale'),
+      default_language=any_language)
+    indexer.indexer.max_reservations = 10
+    indexer.indexer.save()
+    return indexer
+
+
+def _issue_with_credits(revision, count):
+    """
+    Give the issue of the revision count editing credits of other creators
+    and no other credits, each with its credit row in the revision.
+    """
+    issue = revision.issue
+    IssueCreditRevision.objects.filter(issue_credit__issue=issue).delete()
+    IssueCredit.objects.filter(issue=issue).delete()
+    first = CreatorNameDetail.objects.count()
+    for number in range(count):
+        name = _creator('Person %d %s' % (first, chr(ord('A') + number)))
+        credit = IssueCredit.objects.create(
+          issue=issue, creator=name, credit_type_id=CREDIT_TYPES['editing'])
+        IssueCreditRevision.objects.create(
+          issue_credit=credit, issue_revision=revision,
+          changeset=revision.changeset, creator=name,
+          credit_type_id=CREDIT_TYPES['editing'])
+
+
+def _copying_page(name, revision):
+    """
+    Return the address of a page that copies the editing credits of the
+    issue of the revision into new credit rows.
+    """
+    if name == 'add_variant_issue':
+        return reverse(name, kwargs={'issue_id': revision.issue.id})
+    if name == 'add_variant_to_issue_revision':
+        return reverse(name, kwargs={'issue_revision_id': revision.id,
+                                     'changeset_id': revision.changeset.id})
+    return reverse(name) + '?' + urlencode({
+      'target': 'issue', 'method': 'icontains', 'logic': 'False',
+      'series': revision.issue.series.name})
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('name', ['add_variant_issue',
+                                  'add_variant_to_issue_revision',
+                                  'edit_issues_in_bulk'])
+def test_a_page_that_copies_credits_reads_them_at_once(
+        client, bulk_indexer, any_added_issue, name):
+    """
+    The page that adds a variant of an issue, the page that adds a variant
+    in an open change and the bulk change of issues copy the editing
+    credits into new rows. Ten credits take the same queries as one: the
+    creator names and the credit types are read for all rows at once.
+    """
+    revision = IssueRevision.clone(any_added_issue, Changeset.objects.create(
+      change_type=CTYPES['issue'], indexer=bulk_indexer, state=states.OPEN))
+    counts = []
+    for count in (1, 10):
+        _issue_with_credits(revision, count)
+        assert revision.issue_credit_revisions.count() == count
+        url = _copying_page(name, revision)
+        page = client.get(url)
+        assert page.status_code == 200
+        # the copied credits, and one empty row
+        assert len(page.context['credits_formset'].forms) == count + 1
+        counts.append(_queries(lambda: client.get(url)))
 
     assert counts[0] == counts[1]
