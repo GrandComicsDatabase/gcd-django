@@ -279,3 +279,35 @@ def test_queries_do_not_grow_with_the_logos(client, issue_revision,
         counts.append(len(queries))
 
     assert counts[1] == counts[2]
+
+
+def test_submit_queries_do_not_grow_with_the_feature_names(
+      client, issue_revision):
+    """Submit of a sequence with four logos takes as many queries as two.
+
+    Each logo gives the sequence one feature name, so Submit checks four
+    names instead of two. Every request within 1 s on production, the
+    queries few and constant in the items (regole-maintainer D7).
+    """
+    set_language(issue_revision.series, 'en')
+    story = issue_revision.changeset.storyrevisions.get()
+    url = reverse('submit', kwargs={'id': issue_revision.changeset_id})
+    counts = []
+    # the first request also fills the caches of the site
+    for number in (2, 2, 4):
+        before = transaction.savepoint()
+        logos = [make_logo('en', 'de') for _ in range(number)]
+        # the sequence as Edit saves it: the logos and their names in the
+        # language of the series, no text feature
+        story.feature = ''
+        story.save()
+        story.feature_logo.set(logos)
+        story.feature_name.set(FeatureNameDetail.objects.filter(
+          featurelogo__in=logos, feature__language__code='en'))
+        with CaptureQueriesContext(connection) as queries:
+            response = client.post(url, {'comments': 'Submit'})
+        transaction.savepoint_rollback(before)
+        assert response.status_code == 302
+        counts.append(len(queries))
+
+    assert counts[1] == counts[2]
