@@ -7,6 +7,8 @@ logo without a feature name. The logo of a translated feature holds one
 name for each language; the sequence takes that of its series.
 """
 
+import re
+
 import pytest
 from django.contrib.auth.models import Permission
 from django.db import connection, transaction
@@ -186,6 +188,47 @@ def test_logo_of_several_languages_needs_the_feature(
 
     assert response.status_code == 302
     assert list(logo.storyrevision_set.get().feature_name.all()) == [name]
+
+
+@both_forms
+def test_issue_moved_while_the_form_is_open_needs_the_feature(
+      client, issue_revision, names_after):
+    """The check of the logo takes the series that the save takes.
+
+    The form is open on an Italian series; in another tab the same change
+    moves the issue to an English series (Move Issue). The page still
+    sends the Italian code. The logo has an Italian and a German name, no
+    English one, so the save would add no name: the form asks for it.
+    """
+    set_language(issue_revision.series, 'it')
+    if names_after is names_after_add:
+        url = reverse('add_story', kwargs={
+          'issue_revision_id': issue_revision.id,
+          'changeset_id': issue_revision.changeset_id})
+        page = client.get(url, {'added_sequence_number': '2'})
+    else:
+        story = issue_revision.changeset.storyrevisions.get()
+        url = reverse('process_revision', kwargs={'model_name': 'story',
+                                                  'id': story.id})
+        page = client.get(reverse('edit_revision', kwargs={
+          'model_name': 'story', 'id': story.id}))
+    rendered = re.search(r'name="language_code" value="([^"]*)"',
+                         page.content.decode())
+    assert rendered.group(1) == 'it'
+    series = Series.objects.get(pk=issue_revision.series_id)
+    series.pk = None
+    set_language(series, 'en')
+    issue_revision.series = series
+    issue_revision.save()
+    logo = make_logo('de', 'it')
+
+    response = client.post(url, post_data(logo, rendered.group(1)))
+
+    assert response.status_code == 200
+    assert response.context['form'].non_field_errors() == [
+      'The feature logo "Test Logo" has features in several languages, '
+      'select the feature as well.']
+    assert not logo.storyrevision_set.exists()
 
 
 def test_edit_form_of_a_moved_issue_lists_the_new_language(
