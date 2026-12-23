@@ -915,6 +915,20 @@ def test_a_name_cannot_move_to_a_creator_being_deleted(client, creators,
 
 
 @pytest.mark.django_db
+def test_a_creator_with_a_name_on_its_way_cannot_be_deleted(client, creators,
+                                                            editor):
+    """While a move waits, the new creator cannot be deleted."""
+    wrong, right = creators
+    _submit_move(client, _other_name(wrong), right)
+
+    response = client.get(reverse('delete_revision',
+                                  kwargs={'model_name': 'creator',
+                                          'id': right.id}))
+
+    assert 'cannot be deleted' in response.content.decode()
+
+
+@pytest.mark.django_db
 def test_a_reserved_creator_is_refused(client, creators, editor, any_indexer):
     """A creator reserved by someone else stops the move."""
     wrong, right = creators
