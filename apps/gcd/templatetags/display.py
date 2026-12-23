@@ -5,6 +5,7 @@ from stdnum import isbn as stdisbn
 
 from django.utils.safestring import mark_safe
 from django.utils.html import conditional_escape as esc
+from django.utils.translation import gettext
 from django.conf import settings
 from django.urls import reverse
 
@@ -286,16 +287,22 @@ def show_series_tracking(series):
 
 @register.filter
 def show_indicia_pub(issue):
+    """
+    Return the Indicia Publisher cell of the issue, in the page language.
+
+    Used on the issue page, the details table and the timeline of a series,
+    and the issue lists of a publisher, a brand and a brand group.
+    """
     if issue.indicia_publisher is None:
         if issue.indicia_pub_not_printed:
-            ip_url = '[none printed]'
+            ip_url = esc(gettext('[none printed]'))
         else:
             ip_url = '?'
     else:
         ip_url = '<a href=\"%s\">%s</a>' % \
           (issue.indicia_publisher.get_absolute_url(), issue.indicia_publisher)
         if issue.indicia_pub_not_printed:
-            ip_url += ' [not printed on item]'
+            ip_url += ' ' + esc(gettext('[not printed on item]'))
     return mark_safe(ip_url)
 
 
