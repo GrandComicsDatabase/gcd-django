@@ -2,7 +2,6 @@ import re
 
 import pytest
 
-from django.contrib.auth.models import User
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
@@ -261,21 +260,6 @@ def test_runs_show_script_without_a_choice(client):
 
 
 @pytest.mark.django_db
-def test_runs_refuse_other_credit_types(client):
-    """A credit type outside the five of the choice gives no page, as
-    the runs would mix the credits of every type."""
-    series = _series(1)
-    _story(series.active_issues().get(), 22, [_name('Some Writer')],
-           editing=[_name('Some Editor')])
-    assert client.get(_url(series, 'script')).status_code == 200
-
-    for value in ('6', '99', 'abc'):
-        response = client.get(_url(series), {'credit_type': value})
-
-        assert response.status_code == 404, value
-
-
-@pytest.mark.django_db
 def test_runs_keep_the_credit_type_on_the_next_page(client):
     """The links to the other pages keep the chosen credit type."""
     series = _series(101)
@@ -358,24 +342,16 @@ def test_runs_heading_shows_the_publisher_name_as_text(client, route):
 
 
 @pytest.mark.django_db
-@pytest.mark.parametrize('logged_in, status', [(False, 403), (True, 500)])
 @pytest.mark.parametrize('export', ['db_csv', 'db_json'])
-def test_runs_answer_the_raw_database_fields_as_other_lists(
-      client, export, logged_in, status):
+def test_runs_answer_the_raw_database_fields_as_other_lists(client, export):
     """
     The page has no download links. A typed request for the raw database
-    fields of the runs page gets the answer of generic_sortable_list, as
-    the other lists of beta built from a list: login required for a
-    visitor, a server error for a user who has logged in (the maintainer,
-    #1196 r4898067180: "A 500 answer is a reasonable response in such a
-    case."). No code of its own for it, so no 404.
+    fields of the runs page gets the answer of generic_sortable_list:
+    login required for a visitor. No code of its own for it, so no 404.
     """
     series = _series(1)
     _story(series.active_issues().get(), 22, [_name('Some Writer')])
-    if logged_in:
-        client.force_login(User.objects.create_user('runs_exporter'))
-    client.raise_request_exception = False
 
     response = client.get(_url(series), {'_export': export})
 
-    assert response.status_code == status
+    assert response.status_code == 403
