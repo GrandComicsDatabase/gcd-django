@@ -552,6 +552,37 @@ def test_overview_orders_equal_dates_by_place(
             if text in ('#12', '#13', '#34')] == expected
 
 
+@pytest.mark.parametrize('method, is_descending, last', [
+    ('order_publication_date', False, 'id'),
+    ('order_publication_date', True, '-id'),
+    ('order_on_sale_date', False, 'id'),
+    ('order_on_sale_date', True, '-id'),
+])
+def test_date_order_of_the_overview_ends_with_the_id(
+        catalog, method, is_descending, last):
+    """Orders are unique (the maintainer, #873: order_by(..., 'id')).
+    The issue lists of a feature, a character or a code number hold
+    issues of several series, and two series can have the same sort
+    name: two issues with the same dates, the same sort name and the same
+    place keep one order, that of their ids, reversed when the column
+    is."""
+    from apps.gcd.models.cover import CoverIssueStoryTable
+    other = _series(catalog.publisher, 'Other Series', 1965, 1966, 1)
+    Series.objects.filter(id=other.id).update(sort_name='Second Series')
+    same = Issue.objects.create(
+        series=other, number='12', sort_code=catalog.twelve.sort_code,
+        publication_date='novembre 1965', key_date='1965-11-00')
+    issues = Issue.objects.filter(id__in=[catalog.twelve.id, same.id])
+    table = CoverIssueStoryTable(issues)
+
+    ordered, done = getattr(table, method)(issues, is_descending)
+
+    assert done
+    assert ordered.query.order_by[-1] == last
+    ids = sorted([catalog.twelve.id, same.id], reverse=is_descending)
+    assert [issue.id for issue in ordered] == ids
+
+
 @pytest.mark.parametrize('order, expected', [
     ('publication_date', ['#13', '#34', '#12']),
     ('-publication_date', ['#34', '#13', '#12']),
