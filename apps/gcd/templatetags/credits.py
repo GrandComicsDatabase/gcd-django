@@ -7,6 +7,8 @@ from django import template
 from django.conf import settings
 from django.utils.translation import gettext as _
 from django.utils.translation import ngettext
+from django.utils.translation import gettext_noop
+from django.utils.translation import pgettext
 from django.utils.safestring import mark_safe
 from django.utils.html import conditional_escape as esc
 import django.urls as urlresolvers
@@ -85,6 +87,10 @@ def show_credit(story, credit, tailwind=False, bare_value=False):
     one argument, hence the icky splitting of 'credit'.  Suggestions
     on a better way welcome, as clearly I'm abusing the Django filter
     convention here.
+
+    With Elasticsearch, the 'editing' field of the index holds the editors
+    of the story and of its issue. A story with no editor of its own then
+    shows the issue editor, labelled 'Issue Editing'.
     """
     if not story:
         return ""
@@ -99,14 +105,16 @@ def show_credit(story, credit, tailwind=False, bare_value=False):
             if getattr(story, 'matched_credits', None):
                 # results are from using elasticsearch
                 if c in story.matched_credits:
-                    credit_string += ' ' + __format_credit(story, c,
-                                                           tailwind=tailwind)
-                    if tailwind:
-                        credit_string += '<br>'
-                    if credit_string == ' ':
-                        credit_string = __format_credit(story.issue, c,
-                                                        tailwind=tailwind)\
-                                        .replace('Editing', 'Issue Editing')
+                    value = __format_credit(story, c, tailwind=tailwind)
+                    if not value and c == 'editing':
+                        # the index also holds the editors of the issue
+                        value = __format_credit(
+                          story.issue, c, tailwind=tailwind,
+                          label=_('Issue Editing'))
+                    if value:
+                        credit_string += ' ' + value
+                        if tailwind:
+                            credit_string += '<br>'
             elif story_credit:
                 result = find_credit_search(story_credit, target, collator)
                 if result != -1:
@@ -119,9 +127,9 @@ def show_credit(story, credit, tailwind=False, bare_value=False):
                                         collator)
             if result != -1:
                 credit_string += __format_credit(story.issue, 'editing',
-                                                 tailwind=tailwind)\
-                                 .replace('Editing', 'Issue Editing')
-        if credit_string and tailwind:
+                                                 tailwind=tailwind,
+                                                 label=_('Issue Editing'))
+        if credit_string.endswith('<br>'):
             credit_string = credit_string[:-4]
         return credit_string
 
@@ -131,14 +139,14 @@ def show_credit(story, credit, tailwind=False, bare_value=False):
         target = credit[15:]
         formatted_credit = ""
         formatted_credit = __format_credit(story, 'editing',
-                                           tailwind=tailwind).replace(
-                                             'Editing', 'Story Editing')
+                                           tailwind=tailwind,
+                                           label=_('Story Editing'))
         if formatted_credit and tailwind:
             formatted_credit += '<br>'
         formatted_credit += __format_credit(story.issue,
                                             'editing',
-                                            tailwind=tailwind).replace(
-                                              'Editing', 'Issue Editing')
+                                            tailwind=tailwind,
+                                            label=_('Issue Editing'))
         if formatted_credit.endswith('<br>'):
             formatted_credit = formatted_credit[:-4]
         return formatted_credit
@@ -277,15 +285,30 @@ def __credit_visible(value):
     return value is not None and value != ''
 
 
+# The labels that __label() looks up with _(field.title()), which
+# makemessages cannot read, so they are marked here for the message files.
+CREDIT_LABELS = (
+    gettext_noop('Script'), gettext_noop('Pencils'), gettext_noop('Inks'),
+    gettext_noop('Colors'), gettext_noop('Letters'),
+    gettext_noop('Characters'), gettext_noop('Feature'),
+    gettext_noop('Genre'), gettext_noop('Pages'), gettext_noop('Keywords'),
+    gettext_noop('Synopsis'),
+)
+
+
 def __label(story, field):
     if field == 'job_number':
         return _('Job Number')
+    elif field == 'editing':
+        # The editor credit; "Editing" alone is the link to the editing
+        # of the database on the front page.
+        return pgettext('credit', 'Editing')
     elif field == 'feature_logo':
-        return 'Feature Logo'
+        return _('Feature Logo')
     elif field == 'first_line':
         return _('First Line of Dialogue or Text')
     elif field == 'story_arc':
-        return 'Story Arc'
+        return _('Story Arc')
     elif field == 'doi':
         return 'DOI'
     elif field == 'show_awards':
@@ -297,10 +320,16 @@ def __label(story, field):
 
 
 def __format_credit(story, credit, computed_value='', tailwind=False,
-                    bare_value=False):
+                    bare_value=False, label=''):
+    """
+    The label and the value of a credit as HTML, or '' without a value.
+
+    label takes the place of the usual label of the credit, for a page
+    that shows the same credit of a story and of its issue.
+    """
     if bare_value and tailwind:
         raise ValueError('Cannot have both bare_value and tailwind')
-    label = __label(story, credit)
+    label = label or __label(story, credit)
     if credit in ['script', 'pencils', 'inks', 'colors', 'letters', 'editing']:
         credit_value = __credit_value(story, credit, url=True)
     elif credit in ['characters', 'feature']:

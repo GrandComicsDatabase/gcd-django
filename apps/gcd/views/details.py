@@ -30,6 +30,7 @@ from django.views.decorators.clickjacking import xframe_options_sameorigin
 from django.utils.html import format_html
 from django.utils.safestring import mark_safe
 from django.utils.translation.trans_real import parse_accept_lang_header
+from django.utils.translation import pgettext
 
 from django_tables2 import RequestConfig
 from django_tables2.paginators import LazyPaginator
@@ -3784,32 +3785,39 @@ def on_sale_monthly(request, year=None, month=None, variant=True):
                                  context, 50)
 
 
+def _int_stats_orders():
+    """
+    The choices of the order: the statistics name and its translated text.
+
+    A country also has the count of the first one, a language does not.
+    The context keeps the texts, which follow "ordered by number of", apart
+    from the names after a count.
+    """
+    return [
+        ("publishers", pgettext("ordered by number of", "publishers")),
+        ("series", pgettext("ordered by number of", "series")),
+        ("issues", pgettext("ordered by number of", "issues")),
+        ("variant issues",
+         pgettext("ordered by number of", "variant issues")),
+        ("issue indexes",
+         pgettext("ordered by number of", "issues indexed")),
+        ("covers", pgettext("ordered by number of", "covers")),
+        ("stories", pgettext("ordered by number of", "stories")),
+    ]
+
+
 def int_stats_language(request):
     """
     Display the international stats by language
     """
-    choices = [("series", "series"),
-               ("issues", "issues"),
-               ("variant issues", "variant issues"),
-               ("issue indexes", "issues indexed"),
-               ("covers", "covers"),
-               ("stories", "stories")]
-    return int_stats(request, Language, choices)
+    return int_stats(request, Language, _int_stats_orders()[1:])
 
 
 def int_stats_country(request):
     """
     Display the international stats by country
     """
-    choices = [("publishers", "publishers"),
-               ("indicia publishers", "indicia publishers"),
-               ("series", "series"),
-               ("issues", "issues"),
-               ("variant issues", "variant issues"),
-               ("issue indexes", "issues indexed"),
-               ("covers", "covers"),
-               ("stories", "stories")]
-    return int_stats(request, Country, choices)
+    return int_stats(request, Country, _int_stats_orders())
 
 
 def int_stats(request, object_type, choices):

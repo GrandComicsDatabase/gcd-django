@@ -13,7 +13,11 @@
 {% block head %}
 {{ block.super }}
 <meta name="description"
-    content="The GCD is building the most comprehensive comics database. It is fully searchable and includes data on creator credits, story details, or other publication details for comic books worldwide." />
+    content="{% blocktrans trimmed %}
+      The GCD is building the most comprehensive comics database. It is
+      fully searchable and includes data on creator credits, story details,
+      or other publication details for comic books worldwide.
+    {% endblocktrans %}" />
 <meta name="msvalidate.01" content="75FC73707997CA1DE7B4BC39F77C829A" />
 {% endblock %}
 
@@ -97,7 +101,7 @@
           </div>
           <div class="ps-1">
             {% for stat in stats_for_language %}
-              {{ stat.count|intcomma }} {% trans stat.name %}<br>
+              {{ stat.count|intcomma }} {{ stat.name_for_count }}<br>
             {% endfor %}
           </div>
         </div>
@@ -116,7 +120,7 @@
           </div>
           <div class="ps-1">
             {% for stat in stats %}
-              {{ stat.count|intcomma }} {% trans stat.name %}<br>
+              {{ stat.count|intcomma }} {{ stat.name_for_count }}<br>
             {% endfor %}
           </div>
           <div class="label-gcd-blue">

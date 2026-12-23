@@ -17,6 +17,7 @@ from apps.gcd.models import (
 )
 from apps.gcd.models.creator import NAME_TYPES
 from apps.gcd.models.story import CREDIT_TYPES, HaystackMatchedStoryTable, HaystackStoryTable
+from apps.gcd.templatetags.credits import show_credit
 from apps.stddata.models import Country, Language, Script
 
 
@@ -222,6 +223,145 @@ def test_shared_issue_credit_formats_each_row_like_a_fresh_credit(story_hits, ta
     with CaptureQueriesContext(connection) as queries:
         actual = [table.render_matched_search(row.record) for row in table.paginated_rows]
     assert actual == legacy
+    assert len(queries) == 0
+
+
+def issue_editor_story(story_hits, **story_fields):
+    """A story of the hits whose issue has the editor 'Legacy Editor'.
+
+    The search index puts the editors of the issue in the 'editing' field
+    of each story of that issue, so a credit search on that name matches
+    the story also when the story itself has no editor.
+    """
+    story = story_hits[0].object
+    Issue.objects.filter(pk=story.issue_id).update(editing='Legacy Editor')
+    Story.objects.filter(pk=story.pk).update(**story_fields)
+    return Story.objects.get(pk=story.pk)
+
+
+def test_matched_editing_of_the_issue_shows_the_issue_editor(story_hits):
+    """Matched Search shows the issue editor for a story with no editor."""
+    story = issue_editor_story(story_hits)
+    story.matched_credits = ['editing']
+
+    html = show_credit(story, 'any:Legacy Editor', tailwind=True)
+
+    assert 'Issue Editing:</span>Legacy Editor' in html
+    assert not html.strip().startswith('<br>')
+    assert not html.endswith('<br>')
+
+
+def test_issue_editor_follows_the_other_matched_credits(story_hits):
+    """The issue editor shows also when the script matched too."""
+    story = issue_editor_story(story_hits, script='Some Writer')
+    story.matched_credits = ['script', 'editing']
+
+    html = show_credit(story, 'any:Legacy Editor', tailwind=True)
+
+    assert 'Script:</span>Some Writer' in html
+    assert 'Issue Editing:</span>Legacy Editor' in html
+    assert html.count('<br>') == 1
+    assert html.index('Some Writer') < html.index('<br>') < html.index(
+        'Issue Editing')
+
+
+def test_issue_editor_follows_other_credits_without_tailwind(story_hits):
+    """The credit list without tailwind also shows the issue editor."""
+    story = issue_editor_story(story_hits, script='Some Writer')
+    story.matched_credits = ['script', 'editing']
+
+    html = show_credit(story, 'any:Legacy Editor')
+
+    assert 'Some Writer' in html
+    assert 'Issue Editing' in html and 'Legacy Editor' in html
+
+
+def test_matched_credit_with_no_value_adds_no_break(story_hits):
+    """A matched credit with no value adds no empty row to the cell.
+
+    The index can still hold an editor that the issue no longer has.
+    """
+    story = issue_editor_story(story_hits, script='Some Writer')
+    Issue.objects.filter(pk=story.issue_id).update(editing='')
+    story = Story.objects.get(pk=story.pk)
+    story.matched_credits = ['script', 'editing']
+
+    html = show_credit(story, 'any:Legacy Editor', tailwind=True)
+
+    assert html == ' <span class="field-name-label">Script:</span>Some Writer'
+
+
+def test_only_the_editing_credit_falls_back_to_the_issue(story_hits):
+    """An empty matched script shows nothing, and no issue credit.
+
+    The index can still hold a script that the story no longer has. An
+    issue has only editors, so only the editing credit reads the issue.
+    """
+    story = issue_editor_story(story_hits)
+    story.matched_credits = ['script']
+
+    html = show_credit(story, 'any:Legacy Editor', tailwind=True)
+
+    assert html == ''
+
+
+def test_story_editor_shows_in_place_of_the_issue_editor(story_hits):
+    """A story with its own editor shows only that editor."""
+    story = issue_editor_story(story_hits, editing='Story Editor')
+    story.matched_credits = ['editing']
+
+    html = show_credit(story, 'any:Legacy Editor', tailwind=True)
+
+    assert 'Story Editor' in html
+    assert 'Issue Editing' not in html and 'Legacy Editor' not in html
+
+
+def test_search_hit_with_an_issue_editor_shows_it_in_its_row(story_hits):
+    """A hit of the search index with the issue editor shows that editor.
+
+    The index row of the story holds the issue editor in 'editing'; the
+    table finds the matched credits from it, as on the search page.
+    """
+    story = issue_editor_story(story_hits)
+    hit = SearchResult('gcd', 'story', str(story.pk), score=1,
+                       editing=['Legacy Editor'])
+    table = HaystackMatchedStoryTable([hit], target='any:Legacy Editor')
+
+    html = table.render_matched_search(hit)
+
+    assert hit.object.matched_credits == ['editing']
+    assert 'Issue Editing:</span>Legacy Editor' in html
+    assert not html.strip().startswith('<br>')
+    assert not html.endswith('<br>')
+
+
+def test_issue_editor_of_the_visible_hits_needs_no_query_per_row(
+        story_hits):
+    """The issue editors of a page of hits come from the batch load.
+
+    Each story of the page has no editor; the cell of each row shows the
+    issue editor with no query of its own after the batch load.
+    """
+    story = issue_editor_story(story_hits)
+    editing = search_credit_type('editing')
+    IssueCredit.objects.create(
+        issue_id=story.issue_id, credit_type=editing,
+        creator=make_search_credit_name('House Editor'),
+    )
+    hits = [SearchResult('gcd', 'story', hit.pk, score=1,
+                         editing=['House Editor'])
+            for hit in story_hits]
+    table = HaystackMatchedStoryTable(hits, target='any:House Editor')
+    table.paginate(paginator_class=LazyPaginator, per_page=2, page=1)
+    table.before_render(RequestFactory().get('/'))
+
+    with CaptureQueriesContext(connection) as queries:
+        cells = [table.render_matched_search(row.record)
+                 for row in table.paginated_rows]
+
+    assert len(cells) == 2
+    assert all('Issue Editing:</span>' in cell and 'House Editor' in cell
+               for cell in cells)
     assert len(queries) == 0
 
 
