@@ -1,9 +1,13 @@
 {% extends "gcd/tw_base_view.html" %}
+{% load i18n %}
 {% load static %}
 
 {% load forms %}
 
-{% block title %} GCD :: {{ profile_user.indexer }} :: Profile {% endblock %}
+{% block title %}
+  GCD :: {{ profile_user.indexer }} ::
+  {% trans "Profile" context "page title" %}
+{% endblock %}
 
 {% block view_body %}
 
@@ -17,18 +21,23 @@
 
 <h1>{{ profile_user.indexer }}</h1>
 {% if user != profile_user and not form %}
-<h3><a href="{% url "django_contact_form" user_id=profile_user.id %}"><img class="inline" alt="email" src="{% static 'img/gcd/social/email_32.png' %}" height="22" width="22"> Send E-Mail</a></h3>
+<h3><a href="{% url "django_contact_form" user_id=profile_user.id %}"><img
+  class="inline" alt="{% trans "email" %}"
+  src="{% static 'img/gcd/social/email_32.png' %}" height="22" width="22">
+  {% trans "Send E-Mail" %}</a></h3>
 {% endif %}
 {% if user == profile_user.indexer.mentor and profile_user.indexer.is_new %}
 <div class="flex mt-1">
 <form class="me-1" method="POST" action="{% url "mentor_not_new" user_id=profile_user.id %}">
   {% csrf_token %}
+  {% trans "Understands Indexing - Release as Full Indexer" as label %}
   <btn class="btn btn-blue"><input type="submit" name="mentor_not_new"
-         value="Understands Indexing - Release as Full Indexer"></input></btn>
+         value="{{ label }}"></input></btn>
 </form>
 <form action="{% url "unmentor" user_id=profile_user.id %}" method="POST">
   {% csrf_token %}
-  <btn class="btn btn-blue"><input type="submit" value="Indexer Inactive - Return to Unmentored Status"></btn>
+  {% trans "Indexer Inactive - Return to Unmentored Status" as label %}
+  <btn class="btn btn-blue"><input type="submit" value="{{ label }}"></btn>
 </form>
 </div>
 {% endif %}
@@ -46,7 +55,7 @@
   </div>
   {% endif %}
   <fieldset>
-    <legend>Personal Information</legend>
+    <legend>{% trans "Personal Information" %}</legend>
     <table>
       {{ form.email|show_form_as_row }}
       {{ form.first_name|show_form_as_row }}
@@ -71,9 +80,11 @@
     </table>
   </fieldset>
   <fieldset class="border-2 border-gray-400 p-1 mb-2">
-    <legend>Change Password</legend>
+    <legend>{% trans "Change Password" %}</legend>
     <div>
+      {% blocktrans trimmed %}
       Leave all three fields blank to leave your password unchanged.
+      {% endblocktrans %}
     </div>
     <table>
       {{ form.old_password|show_form_as_row }}
@@ -81,21 +92,23 @@
       {{ form.confirm_new_password|show_form_as_row }}
     </table>
   </fieldset>
-    <btn class="btn btn-blue"><input type="submit" value="Save"></btn></td>
+    <btn class="btn btn-blue"><input type="submit"
+      value="{% trans "Save" %}"></btn></td>
 </form>
 {% else %}
   {% include 'indexer/bits/profile_display.html' %}
 
   {% if profile_user == user %}
 <form class="mt-1" action="{% url "edit_profile" user_id=profile_user.id %}" method="GET">
-  <btn class="btn btn-blue"><input type="submit" value="Edit Profile"></btn>
+  <btn class="btn btn-blue"><input type="submit"
+    value="{% trans "Edit Profile" %}"></btn>
 </form>
   {% endif %}
 
 {% endif %}
 
 {% if profile_user.ongoing_reservations.count %}
-<h3> Ongoing Reservations </h3>
+<h3> {% trans "Ongoing Reservations" %} </h3>
 <ul>
   {% for ongoing in profile_user.ongoing_reservations.all %}
   <li> <a href="{{ ongoing.series.get_absolute_url }}">{{ ongoing.series }}</a>

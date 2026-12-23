@@ -1,20 +1,26 @@
 {% load accounts %}
-{% load humanize %}
+{% load humanize i18n %}
 
 {% if user|can_view_profile_details:profile_user %}
 <ul>
-  <li> Maximum individual changes (a.k.a. reservations) you can make at once:
+  <li> {% blocktrans trimmed %}
+    Maximum individual changes (a.k.a. reservations) you can make at once:
+    {% endblocktrans %}
     <span class="font-bold">{{ profile_user.indexer.max_reservations }}</span>
   </li>
-  <li> Maximum ongoing series reservations you can hold at once:
+  <li> {% trans "Maximum ongoing series reservations you can hold at once:" %}
     <span class="font-bold">{{ profile_user.indexer.max_ongoing }}</span>
   </li>
-  <li> Changes awaiting approval count towards your maximums?
+  <li> {% trans "Changes awaiting approval count towards your maximums?" %}
     <span class="font-bold">
-      {% if profile_user.indexer.is_new %}Yes{% else %}No{% endif %}
+      {% if profile_user.indexer.is_new %}
+        {% trans "Yes" %}
+      {% else %}
+        {% trans "No" %}
+      {% endif %}
     </span>
   </li>
-  <li> Mentor:
+  <li> {% trans "Mentor:" %}
     {% if profile_user.indexer.mentor %}
     <span class="font-bold"><a href="{% url "view_profile" user_id=profile_user.indexer.mentor.id %}">
       {{ profile_user.indexer.mentor.indexer }}</a></span>
@@ -22,38 +28,61 @@
     (<a href="mailto:{{ profile_user.indexer.mentor.email }}">{{ profile_user.indexer.mentor.email }}</a>)
     {% endif %}
     {% else %}
-    <span class="font-bold">None</span>
+    <span class="font-bold">{% trans "None" %}</span>
     {% endif %}
   </li>
-  <li> Index Measurement Points (IMPs):
+  <li> {% trans "Index Measurement Points (IMPs):" %}
     <span class="font-bold">{{ profile_user.indexer.imps }}</span>
   </li>
   {% if user == profile_user %}
-  <li> National Rank:
-    <span class="font-bold">{{ ranking.national|ordinal }}</span> place
+  <li> {% trans "National Rank:" %}
+    {% blocktrans trimmed with rank=ranking.national|ordinal %}
+    <span class="font-bold">{{ rank }}</span> place
+    {% endblocktrans %}
     {% if ranking.national_levelup %}
-    (IMPs to next place: <span class="font-bold">{{ ranking.national_levelup }}</span>)
+    {% blocktrans trimmed with imps=ranking.national_levelup %}
+    (IMPs to next place: <span class="font-bold">{{ imps }}</span>)
+    {% endblocktrans %}
     {% endif %}
     {% if ranking.national_leveldown %}
-    (IMPs ahead of following place: <span class="font-bold">{{ ranking.national_leveldown }}</span>)
+    {% blocktrans trimmed with imps=ranking.national_leveldown %}
+    (IMPs ahead of following place: <span class="font-bold">{{ imps }}</span>)
+    {% endblocktrans %}
     {% endif %}
   </li>
-  <li> Worldwide Rank:
-    <span class="font-bold">{{ ranking.global|ordinal }}</span> place
+  <li> {% trans "Worldwide Rank:" %}
+    {% blocktrans trimmed with rank=ranking.global|ordinal %}
+    <span class="font-bold">{{ rank }}</span> place
+    {% endblocktrans %}
     {% if ranking.global_levelup %}
-    (IMPs to next place: <span class="font-bold">{{ ranking.global_levelup }}</span>)
+    {% blocktrans trimmed with imps=ranking.global_levelup %}
+    (IMPs to next place: <span class="font-bold">{{ imps }}</span>)
+    {% endblocktrans %}
     {% endif %}
     {% if ranking.global_leveldown %}
-    (IMPs ahead of following place: <span class="font-bold">{{ ranking.global_leveldown }}</span>)
+    {% blocktrans trimmed with imps=ranking.global_leveldown %}
+    (IMPs ahead of following place: <span class="font-bold">{{ imps }}</span>)
+    {% endblocktrans %}
     {% endif %}
   </li>
   {% endif %}
 </ul>
 {% if user == profile_user %}
 <p class="my-2">
+{% blocktrans trimmed %}
 Index Measurement Points, or IMPs, are granted for contributions to the database,
-most often indexing comics or otherwise adding or correcting data.  Once you
-have accrued {{ settings.MEMBERSHIP_IMPS }} IMPs, you may vote in GCD elections.
+most often indexing comics or otherwise adding or correcting data.
+{% endblocktrans %}
+{# The mentoring page does not pass the settings, so it has no number. #}
+{% if settings %}
+{% blocktrans trimmed count imps=settings.MEMBERSHIP_IMPS %}
+Once you have accrued {{ imps }} IMP, you may vote in GCD elections.
+{% plural %}
+Once you have accrued {{ imps }} IMPs, you may vote in GCD elections.
+{% endblocktrans %}
+{% else %}
+{% trans "Once you have accrued IMPs, you may vote in GCD elections." %}
+{% endif %}
 </p>
 {% endif %}
 {% endif %}

@@ -1,19 +1,22 @@
 {% extends "gcd/tw_base_view.html" %}
+{% load i18n %}
 {% load static %}
 {% load forms %}
 
-{% block title %} GCD :: Mentor an Indexer {% endblock %}
+{% block title %} GCD :: {% trans "Mentor an Indexer" %} {% endblock %}
 
 {% block view_body %}
 
 {% if indexer.mentor %}
   {% if indexer.mentor == user %}
     <p class="message">
-    You are mentoring this Indexer
+    {% trans "You are mentoring this Indexer" %}
     </p>
   {% else %}
     <p class="message">
-    This Indexer is being mentored by {{ indexer.mentor.indexer }}
+    {% blocktrans trimmed with mentor=indexer.mentor.indexer %}
+    This Indexer is being mentored by {{ mentor }}
+    {% endblocktrans %}
     </p>
   {% endif %}
 {% else %}
@@ -21,11 +24,12 @@
     <form class="py-1"
       action="{% url 'mentor' user_id=profile_user.id %}" method="POST">
       {% csrf_token %}
-      <btn class="btn btn-blue"><input type="submit" value="Mentor this Indexer"></btn>
+      <btn class="btn btn-blue"><input type="submit"
+        value="{% trans "Mentor this Indexer" %}"></btn>
     </form>
   {% else %}
     <p class="message">
-    This Indexer does not require a Mentor
+    {% trans "This Indexer does not require a Mentor" %}
     </p>
   {% endif %}
 {% endif %}

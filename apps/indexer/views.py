@@ -27,7 +27,7 @@ from django.contrib.auth.decorators import login_required
 from django.contrib.auth import update_session_auth_hash
 from django.utils.safestring import mark_safe
 from django.utils.html import conditional_escape as esc
-from django.utils.translation import gettext as _
+from django.utils.translation import gettext as _, ngettext
 from django.views.decorators.debug import sensitive_post_parameters
 
 from django_contact_form.views import ContactFormView
@@ -139,19 +139,23 @@ def login(request, template_name, landing_view='default_profile'):
                                    timedelta(1)):
                     return render_error(
                       request,
-                      ('The account with the email "%s" was never confirmed '
-                       'and has expired.  You may <a href="' +
-                       urlresolvers.reverse('register') +
-                       '">re-register</a>.  ') % esc(user.email), is_safe=True)
+                      _('The account with the email "%(email)s" was never '
+                        'confirmed and has expired.  You may '
+                        '<a href="%(url)s">re-register</a>.  ') %
+                      {'email': esc(user.email),
+                       'url': urlresolvers.reverse('register')},
+                      is_safe=True)
                 return render_error(
                   request,
-                  ('The account with email "%s" has not yet been confirmed. '
-                   'You should receive an email that gives you a URL to visit '
-                   'to confirm your account.  After you have visited that URL '
-                   'you will be able to log in and use your account.  Please '
-                   '<a href="mailto:%s">contact us</a> if you do not receive '
-                   'the email within a few hours.') %
-                  (esc(user.email), settings.EMAIL_CONTACT), is_safe=True)
+                  _('The account with email "%(email)s" has not yet been '
+                    'confirmed. You should receive an email that gives you a '
+                    'URL to visit to confirm your account.  After you have '
+                    'visited that URL you will be able to log in and use '
+                    'your account.  Please '
+                    '<a href="mailto:%(contact)s">contact us</a> if you do '
+                    'not receive the email within a few hours.') %
+                  {'email': esc(user.email),
+                   'contact': settings.EMAIL_CONTACT}, is_safe=True)
 
     except User.DoesNotExist:
         pass
@@ -185,9 +189,27 @@ def logout(request):
 
     elif request.user.is_authenticated:
         return render_error(request,
-                            'Please use the logout button to log out.')
+                            _('Please use the logout button to log out.'))
     return render_error(request,
-                        'Cannot logout because you are not logged in.')
+                        _('Cannot logout because you are not logged in.'))
+
+
+def _confirmation_mail_body(link_paragraph):
+    """
+    The body of the mail with the confirmation link of a new account, in
+    the language of the request: used by register for the first mail and
+    by handle_existing_account for the mail sent again.  The paragraph
+    with the link and the number of days differs between the two and is
+    given by the caller.
+    """
+    site = {'site': settings.SITE_NAME, 'site_url': settings.SITE_URL}
+    return '\n%s\n\n  %s\n\n  %s\n\n%s\n' % (
+      _('Hello from the %(site)s!') % site,
+      link_paragraph,
+      _('If you did not register for an account, then someone else is '
+        'trying to\nuse your email address.  In that case, simply do not '
+        'confirm the account.'),
+      _('thanks,\n-the %(site)s team\n%(site_url)s') % site)
 
 
 @sensitive_post_parameters('password', 'confirm_password')
@@ -246,11 +268,12 @@ def register(request):
     if new_user is None:
         return render_error(
           request,
-          ('Could not create unique internal account name.  This is a very '
-           'unlikely error, and it will probably go away if you try to '
-           'register again.  We apologize for the inconvenience.  If it '
-           'does not go away, please email <a href="mailto:%s">%s</a>.') %
-          (settings.EMAIL_CONTACT, settings.EMAIL_CONTACT), is_safe=True)
+          _('Could not create unique internal account name.  This is a '
+            'very unlikely error, and it will probably go away if you try '
+            'to register again.  We apologize for the inconvenience.  If it '
+            'does not go away, please email '
+            '<a href="mailto:%(contact)s">%(contact)s</a>.') %
+          {'contact': settings.EMAIL_CONTACT}, is_safe=True)
 
     new_user.first_name = cd['first_name']
     new_user.last_name = cd['last_name']
@@ -286,33 +309,23 @@ def register(request):
     if cd['languages']:
         indexer.languages.add(*cd['languages'])
 
-    email_body = """
-Hello from the %s!
-
-  We've received a request for an account using this email
-address.  If you did indeed register an account with us,
-please confirm your account by going to:
-
-%s
-
-within the next %d days.
-
-  If you did not register for an account, then someone else is trying to
-use your email address.  In that case, simply do not confirm the account.
-
-thanks,
--the %s team
-%s
-""" % (settings.SITE_NAME,
-       settings.SITE_URL.rstrip('/') +
-       urlresolvers.reverse('confirm', kwargs={'key': key}),
-       settings.REGISTRATION_EXPIRATION_DELTA,
-       settings.SITE_NAME,
-       settings.SITE_URL)
+    days = settings.REGISTRATION_EXPIRATION_DELTA
+    email_body = _confirmation_mail_body(ngettext(
+      "We've received a request for an account using this email\n"
+      "address.  If you did indeed register an account with us,\n"
+      "please confirm your account by going to:\n\n%(url)s\n\n"
+      "within the next %(days)d day.",
+      "We've received a request for an account using this email\n"
+      "address.  If you did indeed register an account with us,\n"
+      "please confirm your account by going to:\n\n%(url)s\n\n"
+      "within the next %(days)d days.", days) % {
+        'url': settings.SITE_URL.rstrip('/') +
+        urlresolvers.reverse('confirm', kwargs={'key': key}),
+        'days': days})
 
     send_mail(from_email=settings.EMAIL_NEW_ACCOUNTS_FROM,
               recipient_list=[new_user.email],
-              subject='GCD new account confirmation',
+              subject=_('GCD new account confirmation'),
               message=email_body,
               fail_silently=(not settings.BETA))
 
@@ -341,21 +354,24 @@ def confirm_account(request, key):
                 # The indexer already confirmed his or her account.
                 return render_error(
                   request,
-                  'You have already successfully confirmed your account.  '
-                  'Please use the login button in the bar at the top of the '
-                  'screen to log in to your account.')
+                  _('You have already successfully confirmed your account.  '
+                    'Please use the login button in the bar at the top of '
+                    'the screen to log in to your account.'))
             return render_error(
               request,
-              ('Your account has already been confirmed, but it is marked '
-               'as inactive.  Please <a href="mailto:%s">contact us</a> if '
-               'you would like to re-activate it.') % settings.EMAIL_CONTACT,
+              _('Your account has already been confirmed, but it is marked '
+                'as inactive.  Please '
+                '<a href="mailto:%(contact)s">contact us</a> if '
+                'you would like to re-activate it.') %
+              {'contact': settings.EMAIL_CONTACT},
               is_safe=True)
 
         if date.today() > indexer.registration_expires:
             return render_error(
-              request, 'Your confirmation key has expired. '
-              'You may <a href="' + urlresolvers.reverse('register') +
-              '">re-register</a>.  ', is_safe=True)
+              request,
+              _('Your confirmation key has expired. '
+                'You may <a href="%(url)s">re-register</a>.  ') %
+              {'url': urlresolvers.reverse('register')}, is_safe=True)
 
         indexer.user.is_active = True
         indexer.user.save()
@@ -402,26 +418,32 @@ Mentor this indexer: %s
 
         send_mail(from_email=settings.EMAIL_NEW_ACCOUNTS_FROM,
                   recipient_list=[indexer.user.email],
-                  subject='GCD successful registration',
-                  message=get_template('indexer/welcome_mail.html').render(),
+                  subject=_('GCD successful registration'),
+                  message=get_template('indexer/welcome_mail.html').render(
+                    {'site_name': settings.SITE_NAME}),
                   fail_silently=(not settings.BETA))
 
         return HttpResponseRedirect(urlresolvers.reverse('welcome'))
 
     except Indexer.DoesNotExist:
+        days = settings.REGISTRATION_EXPIRATION_DELTA + 1
         return render_error(
           request,
-          ('Invalid confirmation URL.  Please make certain that you copied '
-           'the URL from the email correctly.  If it has been more than %d '
-           'days, the confirmation code has expired and the account may have '
-           'been deleted due to lack of confirmation.') %
-          (settings.REGISTRATION_EXPIRATION_DELTA + 1))
+          _('Invalid confirmation URL.  Please make certain that you copied '
+            'the URL from the email correctly.') + '  ' + ngettext(
+            'If it has been more than %(days)d day, the confirmation code '
+            'has expired and the account may have been deleted due to lack '
+            'of confirmation.',
+            'If it has been more than %(days)d days, the confirmation code '
+            'has expired and the account may have been deleted due to lack '
+            'of confirmation.', days) % {'days': days})
 
     except Indexer.MultipleObjectsReturned:
         return render_error(
           request,
-          ('There is a problem with your confirmation key.  Please email %s '
-           'for assistance.') % settings.EMAIL_CONTACT)
+          _('There is a problem with your confirmation key.  Please email '
+            '%(contact)s for assistance.') %
+          {'contact': settings.EMAIL_CONTACT})
 
 
 def handle_existing_account(request, users):
@@ -435,21 +457,22 @@ def handle_existing_account(request, users):
         # in touch with an editor.
         return render_error(
           request,
-          ('You already have multiple accounts with this email '
-           'address.  Please contact an editor to get your '
-           'personal and/or shared accounts sorted out before '
-           'adding a new one.'))
+          _('You already have multiple accounts with this email '
+            'address.  Please contact an editor to get your '
+            'personal and/or shared accounts sorted out before '
+            'adding a new one.'))
 
     user = users[0]
     if user.is_active:
         return render_error(
           request,
-          'You already have an active account with this email address.  If '
-          'you have forgotten your password, you may <a href="' +
-          urlresolvers.reverse('forgot_password') + '">reset '
-          'it</a>.  If you feel you need a second account with this email, '
-          'please <a href="mailto:%s">contact us</a>.' %
-          settings.EMAIL_CONTACT, is_safe=True)
+          _('You already have an active account with this email address.  If '
+            'you have forgotten your password, you may '
+            '<a href="%(url)s">reset it</a>.  If you feel you need a second '
+            'account with this email, please '
+            '<a href="mailto:%(contact)s">contact us</a>.') %
+          {'url': urlresolvers.reverse('forgot_password'),
+           'contact': settings.EMAIL_CONTACT}, is_safe=True)
 
     elif not user.indexer.is_banned:
         if user.indexer.registration_expires is not None:
@@ -457,33 +480,25 @@ def handle_existing_account(request, users):
               timedelta(settings.REGISTRATION_EXPIRATION_DELTA)
             user.indexer.save()
 
-            email_body = """
-Hello from the %s!
-
-  We've received a request for resending the confirmation information
-for an account using this email address.  If you did indeed register
-an account with us, please confirm your account by going to:
-
-%s
-
-within the next %d days.
-
-  If you did not register for an account, then someone else is trying to
-use your email address.  In that case, simply do not confirm the account.
-
-thanks,
--the %s team
-%s
-            """ % (settings.SITE_NAME,
-                   settings.SITE_URL.rstrip('/') + urlresolvers.reverse(
-                     'confirm', kwargs={'key': user.indexer.registration_key}),
-                   settings.REGISTRATION_EXPIRATION_DELTA,
-                   settings.SITE_NAME,
-                   settings.SITE_URL)
+            days = settings.REGISTRATION_EXPIRATION_DELTA
+            email_body = _confirmation_mail_body(ngettext(
+              "We've received a request for resending the confirmation "
+              "information\nfor an account using this email address.  If "
+              "you did indeed register\nan account with us, please confirm "
+              "your account by going to:\n\n%(url)s\n\n"
+              "within the next %(days)d day.",
+              "We've received a request for resending the confirmation "
+              "information\nfor an account using this email address.  If "
+              "you did indeed register\nan account with us, please confirm "
+              "your account by going to:\n\n%(url)s\n\n"
+              "within the next %(days)d days.", days) % {
+                'url': settings.SITE_URL.rstrip('/') + urlresolvers.reverse(
+                  'confirm', kwargs={'key': user.indexer.registration_key}),
+                'days': days})
 
             send_mail(from_email=settings.EMAIL_NEW_ACCOUNTS_FROM,
                       recipient_list=[user.email],
-                      subject='GCD new account confirmation - resend',
+                      subject=_('GCD new account confirmation - resend'),
                       message=email_body,
                       fail_silently=(not settings.BETA))
 
@@ -492,17 +507,18 @@ thanks,
         else:
             return render_error(
               request,
-              ('An account with this email address already exists, '
-               'but is deactivated.  Please '
-               '<a href="mailto:%s">contact us</a> '
-               'if you would like to reactivate it.') % settings.EMAIL_CONTACT,
+              _('An account with this email address already exists, '
+                'but is deactivated.  Please '
+                '<a href="mailto:%(contact)s">contact us</a> '
+                'if you would like to reactivate it.') %
+              {'contact': settings.EMAIL_CONTACT},
               is_safe=True)
     else:
         return render_error(
           request,
-          'A prior account with this email address has been '
-          'shut down.  Please contact an Editor if you believe '
-          'this was done in error.')
+          _('A prior account with this email address has been '
+            'shut down.  Please contact an Editor if you believe '
+            'this was done in error.'))
 
 
 @sensitive_post_parameters('old_password', 'new_password',
@@ -558,7 +574,7 @@ def profile(request, user_id=None, edit=False):
         else:
             return render_error(
               request,
-              "You may not edit other users' profiles.")
+              _("You may not edit other users' profiles."))
 
     if profile_user == request.user:
         context['ranking'] = ranking(profile_user.indexer)
@@ -572,7 +588,7 @@ def update_profile(request, user_id=None):
     detects a POST request.
     """
     if request.user.id != int(user_id):
-        return render_error(request, 'You may only edit your own profile.')
+        return render_error(request, _('You may only edit your own profile.'))
 
     errors = []
     form = ProfileForm(request.POST)
@@ -585,13 +601,13 @@ def update_profile(request, user_id=None):
     confirm = form.cleaned_data['confirm_new_password']
     if (new or confirm) and not old:
         errors.append(
-          'You must supply your old password in order to change it.')
+          _('You must supply your old password in order to change it.'))
     elif old and (new or confirm):
         if not request.user.check_password(old):
-            errors.append('Old password incorrect, please try again.')
+            errors.append(_('Old password incorrect, please try again.'))
         elif new != confirm:
             errors.append(
-              'New password and confirm new password do not match.')
+              _('New password and confirm new password do not match.'))
         else:
             set_password = True
 
@@ -642,7 +658,7 @@ def mentor(request, user_id):
     if not request.user.has_perm('indexer.can_mentor'):
         return render_error(
           request,
-          'You are not allowed to mentor new Indexers', redirect=False)
+          _('You are not allowed to mentor new Indexers'), redirect=False)
 
     user = get_object_or_404(User, id=user_id)
     indexer = user.indexer
@@ -675,18 +691,19 @@ def unmentor(request, user_id):
     user = get_object_or_404(User, id=user_id)
     indexer = user.indexer
     if indexer.mentor is None:
-        return render_error(request, "This indexer does not have a mentor.")
+        return render_error(request, _("This indexer does not have a mentor."))
     if request.user != indexer.mentor:
         return render_error(
           request,
-          "You are not this indexer's mentor, so you may not un-mentor them.")
+          _("You are not this indexer's mentor, so you may not un-mentor "
+            "them."))
     if request.method == 'POST':
         indexer.mentor = None
         indexer.save()
         return HttpResponseRedirect(urlresolvers.reverse('mentoring'))
 
     return render_error(request,
-                        'Please access this page through the proper form.')
+                        _('Please access this page through the proper form.'))
 
 
 @login_required
@@ -699,14 +716,14 @@ def mentor_not_new(request, user_id):
     if not request.user.has_perm('indexer.can_mentor'):
         return render_error(
           request,
-          'You are not allowed to mentor new Indexers', redirect=False)
+          _('You are not allowed to mentor new Indexers'), redirect=False)
 
     user = get_object_or_404(User, id=user_id)
     indexer = user.indexer
     if indexer.mentor != request.user:
         return render_error(
           request,
-          'You are not allowed to change the state of this new Indexer',
+          _('You are not allowed to change the state of this new Indexer'),
           redirect=False)
     else:
         if request.method == 'POST':
