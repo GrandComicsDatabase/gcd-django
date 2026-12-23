@@ -36,8 +36,9 @@ function pageRanges(pages, wrap, last) {
 }
 
 /* The Range column of an issue, used by calculate() for its Range cells.
-   rows: the rows of the issue in page order, the cover first as calculate()
-   puts it, each with pages and deleted; cover: that cover row or undefined;
+   rows: the rows of the issue in the order shown, each with pages and
+   deleted; cover: the cover row when it is the first row not marked to
+   delete (it wraps around the issue), else undefined;
    declared: the issue page count or null. Returns the range of each row
    not marked to delete, in their order. */
 function sequenceRanges(rows, cover, declared) {
@@ -48,6 +49,83 @@ function sequenceRanges(rows, cover, declared) {
 
 /* Inline sequence edits are kept in this browser (localStorage) and sent to
    the server only by Save, Ctrl+S, an action of the page or hiding the tab. */
+
+// The rows in the order given, numbered again from 0.
+function numbered(rows) {
+  return rows.map((row, index) => Object.assign(row, {sequence: index}));
+}
+
+/* The number of a typed text, a comma counting as the point, or null
+   for text that is not a number ("3.0" is 3). Used by placeSequence,
+   addedSequenceNumber and + Quick Add Sequence. */
+function readNumber(typed) {
+  const text = String(typed).trim().replace(',', '.');
+  return /^-?(\d+\.?\d*|\.\d+)$/.test(text) ? Number(text) : null;
+}
+
+/* The rows of an issue after the number typed in the field of one row.
+   A whole number N puts the row at number N; a decimal or a negative
+   puts it among the other rows by their numbers, as on the classic
+   reorder page (1.5 between 1 and 2, -1 first); a comma counts as the
+   point; text that is not a number leaves the order. The rows come in
+   their order, each with its sequence number, and go back numbered from
+   0. */
+function placeSequence(rows, row, typed) {
+  const number = readNumber(typed);
+  if (number === null) return numbered(rows);
+  const others = rows.filter(other => other !== row);
+  const after = others.findIndex(other => other.sequence > number);
+  const at = Number.isInteger(number)
+    ? Math.min(Math.max(number, 0), others.length)
+    : after < 0 ? others.length : after;
+  others.splice(at, 0, row);
+  return numbered(others);
+}
+
+/* The value the add form sends to add_story as added_sequence_number
+   for the text typed in At Number. add_story reads a whole number as
+   itself (refused if a row holds it) and a decimal x as int(x + 1) for
+   x > 0, int(x) otherwise. The form leaves only after a save, which
+   numbers the rows from 0 in the order shown, so the place p that
+   placeSequence gives a new row appended to rows goes as p - 0.5 (read
+   as p); place 0 as -1, before the first row, a cover too; with no
+   rows -0.5 (read as 0, the cover's number). rows: the rows of the
+   form's issue not marked to delete, in their order. Text that is not
+   a number, or none, goes as typed, for the server's message. */
+function addedSequenceNumber(rows, typed) {
+  if (readNumber(typed) === null) return String(typed);
+  if (!rows.length) return -0.5;
+  // Copies, so that the rows of the page keep their numbers.
+  const added = {};
+  const placed = rows.map(row => ({sequence: row.sequence}));
+  const place = placeSequence(placed.concat(added), added, typed)
+    .indexOf(added);
+  return place === 0 ? -1 : place - 0.5;
+}
+
+// The rows after the up (step -1) or down (step 1) button of one row:
+// it moves by one place, the first row not up nor the last down.
+function stepSequence(rows, row, step) {
+  return placeSequence(rows, row, String(rows.indexOf(row) + step));
+}
+
+/* Whether the up (step -1) or down (step 1) button of a row works, used
+   by calculate() to turn the buttons off. index is the place of the row
+   among the count rows not marked to delete: the first row cannot go up
+   and the last cannot go down; a cover moves like any other row. */
+function canStep(index, count, step) {
+  return step < 0 ? index > 0 : index < count - 1;
+}
+
+/* All rows of an issue after the rows not marked to delete took their
+   new order, used by the number field and the up and down buttons.
+   rows: all rows in their order; placed: the rows not marked to delete
+   in the new order. A row marked to delete keeps its index. */
+function withDeletedInPlace(rows, placed) {
+  let next = 0;
+  return rows.map(row => (row.deleted ? row : placed[next++]));
+}
+
 // Whether a title has a character other than white space; the "[ ]"
 // toggle of a row and its unofficial title mark need one, as the full
 // editor strips the title before its rule. False for null and undefined.
@@ -95,14 +173,16 @@ function savedFields(row) {
   const rowFor = row => root.querySelector(`[data-row="${row.id}"]`);
 
   const coverType = state.coverType;
-  const reprintType = Number(Array.from(root.querySelectorAll('[data-field="type"] option')).find(o => o.textContent === 'cover reprint (on interior page)')?.value);
   function calculate(issue) {
     const section = sectionFor(issue);
     const active = issue.rows.filter(row => !row.deleted);
     const cover = active.find(row => Number(row.type) === coverType);
-    if (cover) issue.rows = [cover, ...issue.rows.filter(row => row !== cover)];
-    let sequence = cover ? 1 : 0, total = 0, unknown = false, index = 0;
-    const ranges = sequenceRanges(issue.rows, cover, issue.declared);
+    let sequence = 0, total = 0, unknown = false, index = 0;
+    // A cover of two or more pages wraps around the issue ([1, last])
+    // only when it is the first row not marked to delete; otherwise it
+    // takes its pages in the order shown, like any other row.
+    const ranges = sequenceRanges(issue.rows,
+      active[0] === cover ? cover : undefined, issue.declared);
     const body = section.querySelector('tbody');
     let previousElement = null;
     for (const row of issue.rows) {
@@ -111,9 +191,20 @@ function savedFields(row) {
       if (expected !== element) body.insertBefore(element, expected);
       previousElement = element;
       if (row.deleted) { element.querySelector('[data-range]').textContent = 'Mark to delete'; continue; }
-      if (row !== cover && Number(row.type) === coverType && reprintType) row.type = reprintType;
-      row.sequence = row === cover ? 0 : sequence++;
-      element.querySelector('[data-sequence]').textContent = row.sequence;
+      // Numbers from 0 in the order shown, as the classic Reorder page
+      // gives them; a cover keeps its place and its type.
+      row.sequence = sequence++;
+      // A number being typed is kept (a Save may end meanwhile);
+      // commitNumber() writes the new number when the row moves.
+      const number = element.querySelector('[data-sequence]');
+      if (number !== document.activeElement) number.value = row.sequence;
+      // Up on the first row and down on the last one are off;
+      // row.sequence is the place among active rows.
+      element.querySelectorAll('[data-step]').forEach(button => {
+        button.disabled = !canStep(row.sequence, active.length,
+          Number(button.dataset.step));
+        button.classList.toggle('opacity-50', button.disabled);
+      });
       const noFeature = state.noFeatureTypes.includes(Number(row.type));
       element.querySelectorAll('[data-field="type"] option').forEach(option => {
         option.disabled = row.allowed_types ? !row.allowed_types.includes(Number(option.value)) : false;
@@ -140,7 +231,11 @@ function savedFields(row) {
       else total += Math.round(pages * 1000);
       element.querySelector('[data-range]').textContent = ranges[index++];
     }
-    const next = section.querySelector('[data-next-sequence]'); if (next) next.value = active.length ? sequence : 0;
+    // At Number shows the next number until the user types one there.
+    const next = section.querySelector('[data-next-sequence]');
+    if (next && !next.dataset.typed) {
+      next.value = active.length ? sequence : 0;
+    }
     const sum = total / 1000;
     section.querySelector('[data-total]').textContent = `${active.length} sequences · ${Number(sum.toFixed(3))} pages${unknown ? ' + unknown' : ''}`;
     const declared = issue.declared === null ? null : Number(Number(issue.declared).toFixed(3));
@@ -256,10 +351,11 @@ function savedFields(row) {
     });
   }
   // The only way edits reach the server: one request with all rows, of which
-  // the server writes those that changed.
-  async function flush({keepalive = false} = {}) {
+  // the server writes those that changed. force: save also with no edit
+  // pending, as the add form does before it leaves.
+  async function flush({keepalive = false, force = false} = {}) {
     if (saving) await saving.catch(() => {});
-    if (!dirty) return;
+    if (!dirty && !force) return;
     saving = (async () => {
       for (const input of root.querySelectorAll('[data-field]')) {
         if (!input.checkValidity()) { input.reportValidity(); throw new Error('Correct the highlighted field before continuing.'); }
@@ -290,7 +386,13 @@ function savedFields(row) {
   }
   saveButton?.addEventListener('click', () => flush().catch(() => {}));
   document.addEventListener('keydown', event => {
-    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') { event.preventDefault(); flush().catch(() => {}); }
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
+      event.preventDefault();
+      // A number typed and not yet left moves its row before the save.
+      const field = document.activeElement?.closest('[data-sequence]');
+      if (field) commitNumber(field);
+      flush().catch(() => {});
+    }
   });
   // Hidden is the last state a page can rely on before it is closed or
   // discarded (Page Lifecycle API), also on phones.
@@ -299,14 +401,36 @@ function savedFields(row) {
   });
   // Back from a cancelled discard (page restored from the back/forward cache).
   window.addEventListener('pageshow', () => { discarding = false; });
-  // Server forms (delete, move, submit) see the saved sequences.
+  /* The add form of an issue (Add Sequence & Edit, Copy Sequences,
+     Copy Cover Sequence, Enter in At Number) gets in its hidden field
+     the value for add_story of the text in At Number, which has no
+     name; called on the pass that leaves, after the save. */
+  function setAddedNumber(form) {
+    const id = Number(form.getAttribute('id').slice('add-sequence-'.length));
+    const issue = state.issues.find(i => i.id === id);
+    const rows = issue ? issue.rows.filter(row => !row.deleted) : [];
+    form.querySelector('[name="added_sequence_number"]').value =
+      addedSequenceNumber(rows,
+        form.querySelector('[data-next-sequence]').value);
+  }
+  // Server forms (delete, move, submit) see the saved sequences. The add
+  // form saves also with nothing pending, so the numbers of add_story
+  // are the places shown, also with gaps in the saved numbers.
   let resubmitting = false;
   document.addEventListener('submit', async event => {
-    if (resubmitting || !(dirty || saving) || event.target.closest('[data-migrate-credits]')) return;
+    if (event.target.closest('[data-migrate-credits]')) return;
+    const addForm = (event.target.getAttribute('id') || '')
+      .startsWith('add-sequence-');
+    if (resubmitting) { if (addForm) setAddedNumber(event.target); return; }
+    if (!addForm && !(dirty || saving)) return;
     // Discarding needs no save; if it is cancelled, the draft is still here.
     if (event.submitter?.name === 'discard') { discarding = true; return; }
     event.preventDefault();
-    try { await flush(); resubmitting = true; event.target.requestSubmit(event.submitter); }
+    try {
+      await flush({force: addForm});
+      resubmitting = true;
+      event.target.requestSubmit(event.submitter);
+    }
     catch (_) { /* The error is shown; stay on the page. */ } finally { resubmitting = false; }
   }, true);
   // Links of this site leave only after the pending edits are saved, so the
@@ -335,12 +459,21 @@ function savedFields(row) {
     const button = event.target.closest('[data-add-sequence], [data-duplicate-sequence]');
     if (!button || adding) return;
     closeMenus();
+    const section = button.closest('[data-issue]');
+    const at = section.querySelector('[data-next-sequence]');
+    const quick = !!at && button.hasAttribute('data-add-sequence');
+    // + Quick Add Sequence refuses what add_story refuses, in its words.
+    if (quick && readNumber(at.value) === null) {
+      message(at.value.trim()
+        ? 'Sequence number must be a number.'
+        : 'You must supply a sequence number for the new story.');
+      return;
+    }
     adding = true;
     try {
       await flush();
       message('');
       root.inert = true;
-      const section = button.closest('[data-issue]');
       const response = await postJSON(root.dataset.addUrl, {
         issue: Number(section.dataset.issue), version: state.version,
         duplicate: button.hasAttribute('data-duplicate-sequence')
@@ -356,6 +489,11 @@ function savedFields(row) {
       state.issues = result.issues;
       state.version = result.version;
       state.issues.forEach(calculate);
+      // + Quick Add Sequence puts the new row at the number of At Number.
+      if (quick) {
+        reorder(rowFor({id: result.row_id}).querySelector('[data-sequence]'),
+          (rows, row) => placeSequence(rows, row, at.value));
+      }
       root.inert = false;
       rowFor({id: result.row_id}).querySelector('[data-field="title"]').focus();
     } catch (err) {
@@ -522,11 +660,59 @@ function savedFields(row) {
     if (row === destination || row.deleted || destination.deleted) return;
     issue.rows = issue.rows.filter(r => r !== row);
     issue.rows.splice(issue.rows.indexOf(destination) + (after ? 1 : 0), 0, row);
-    if (reprintType && Number(row.type) === coverType && issue.rows.find(r => !r.deleted) !== row) {
-      row.type = reprintType;
-    }
-    calculate(issue); persist();
+    arrange(issue);
   }
+  // After a row of the issue moved: numbers, ranges and the draft
+  // follow; every row, a cover too, keeps its type.
+  // before: the rows before the move, when it may leave them as they
+  // were (a number that keeps the row in its place); then no unsaved
+  // edit is made.
+  function arrange(issue, before) {
+    calculate(issue);
+    if (!before || issue.rows.some((r, i) => r !== before[i])) persist();
+  }
+  // The number field and the up and down buttons of a row move it
+  // without dragging; order(rows, row) gives the new order of the rows
+  // not marked to delete, which keep their places.
+  function reorder(control, order) {
+    const {issue, row} = rowContext(control);
+    const active = issue.rows.filter(r => !r.deleted);
+    const placed = row.deleted ? active : order(active, row);
+    const before = issue.rows.slice();
+    issue.rows = withDeletedInPlace(issue.rows, placed);
+    arrange(issue, before);
+  }
+  // A number typed in At Number is kept: calculate() leaves it.
+  root.addEventListener('input', event => {
+    const field = event.target.closest('[data-next-sequence]');
+    if (field) field.dataset.typed = 'true';
+  });
+  /**
+   * Move the row of a number field to the number typed in it; used when
+   * the user leaves the field and by Ctrl+S before the save.
+   * calculate() leaves the field while it has the focus, so the field
+   * then gets the row's new number here.
+   * @param {HTMLInputElement} field the [data-sequence] field of a row
+   */
+  function commitNumber(field) {
+    reorder(field, (rows, row) => placeSequence(rows, row, field.value));
+    const {row} = rowContext(field);
+    if (!row.deleted) field.value = row.sequence;
+  }
+  root.addEventListener('change', event => {
+    const field = event.target.closest('[data-sequence]');
+    if (field) commitNumber(field);
+  });
+  root.addEventListener('click', event => {
+    const button = event.target.closest('[data-step]');
+    if (!button) return;
+    const step = Number(button.dataset.step);
+    reorder(button, (rows, row) => stepSequence(rows, row, step));
+    // A button just turned off passes the focus to the other arrow.
+    const other = button.closest('[data-row]')
+      .querySelector(`[data-step="${-step}"]`);
+    (button.disabled ? other : button).focus();
+  });
   root.addEventListener('drop', event => {
     const target = event.target.closest('[data-row]');
     if (!dragged || !target || dragged.closest('tbody') !== target.closest('tbody')) return;
@@ -539,6 +725,10 @@ function savedFields(row) {
       event.preventDefault(); const source = event.target.closest('[data-row]');
       const target = event.key === 'ArrowUp' ? source.previousElementSibling : source.nextElementSibling;
       if (target) { move(source, target, event.key === 'ArrowDown'); event.target.focus(); }
+    }
+    // Enter in the number field moves the row, as leaving it does.
+    if (event.key === 'Enter' && event.target.matches('[data-sequence]')) {
+      event.preventDefault(); event.target.blur();
     }
     if (event.key === 'Escape') closeMenus(true);
   });

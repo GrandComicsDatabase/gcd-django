@@ -39,36 +39,41 @@
       {% endif %}
     </div>
     {% endif %}
-    {% if issue_revision.variant_of %}
-    <p class="border-b border-gray-200 p-3 text-sm text-gray-600">A cover sequence can be added in case the cover artwork is different between variant and base. Changes between variant and base besides the cover are so far not supported, while some changes can be captured in the notes.</p>
-    {% endif %}
-    <div class="flex flex-wrap items-center gap-3 border-b border-gray-200 p-1">
-      {% if issue_revision.issue or issue_revision.variant_of %}
-        {% if not issue_revision.variant_of or issue_revision.variant_cover_status == 3 and not issue_revision.ordered_story_revisions.count %}
-      <form class="flex flex-wrap gap-3" method="GET" action="{% url 'add_story' issue_revision_id=issue_revision.id changeset_id=changeset.id %}">
-        <input type="hidden" name="added_sequence_number" data-next-sequence value="{{ issue_revision.next_sequence_number }}">
-        <button type="submit" class="btn-blue-editing"><input type="submit" id="add_story" name="add" value="Add Sequence"></button>
-        <button type="button" data-add-sequence class="btn-blue-editing">+ Add Sequence</button>
-        {% if not issue_revision.variant_of %}<button type="submit" name="copy" class="btn-blue-editing">Copy Sequences</button>
-        {% else %}
-        <button type="submit" name="copy_cover"
-                class="btn-blue-editing">Copy Cover Sequence</button>
-        {% endif %}
-      </form>
+    <div class="flex flex-wrap gap-3 border-b border-gray-200 p-1">
+      {% with rev=issue_revision %}
+      {% if rev.source and rev.story_set.count > 1 %}
+        {% with source_id=rev.source.id %}
+      <a class="btn-blue-editing"
+         href="{% url 'reorder_stories' source_id changeset.id %}"
+         >Reorder Issue Sequences</a>
+        {% endwith %}
+      {% endif %}
+      {% if rev.source and changeset.change_type == CTYPES.issue %}
+      <a class="btn-blue-editing"
+         href="{% url 'list_issue_reprints' rev.id %}"
+         >Edit Issue &amp; Sequence Reprint Links</a>
+        {% if rev.can_add_reprints %}
+      <a class="btn-blue-editing"
+         href="{% url 'add_issue_reprint' rev.id changeset.id %}"
+         >Add Reprint</a>
         {% endif %}
       {% endif %}
-      {% if issue_revision.source and changeset.change_type == CTYPES.issue %}
-      <a class="btn-blue-editing" href="{% url 'list_issue_reprints' id=issue_revision.id %}">Edit Issue &amp; Sequence Reprint Links</a>
-        {% if issue_revision.can_add_reprints %}<a class="btn-blue-editing" href="{% url 'add_issue_reprint' issue_id=issue_revision.id changeset_id=changeset.id %}">Add Reprint</a>{% endif %}
-      {% endif %}
-      <form data-migrate-credits method="POST" action="{% url 'migrate_all_sequence_credits' id=changeset.id %}">
+      {% endwith %}
+      <form data-migrate-credits method="POST"
+            action="{% url 'migrate_all_sequence_credits' changeset.id %}">
         {% csrf_token %}
-        <button type="submit" class="btn-blue-editing"><span class="text-red-600">Migrate All Credits <span data-migration-count></span></span></button>
+        <button type="submit" class="btn-blue-editing"><span
+          class="text-red-600">
+          Migrate All Credits <span data-migration-count></span></span>
+        </button>
       </form>
     </div>
     <div class="min-w-0">
       <table class="block w-full text-left text-sm lg:table lg:table-fixed">
-        <colgroup class="hidden lg:table-column-group"><col class="w-56"><col><col class="w-[20%]"><col class="w-[15%]"><col class="w-[7%]"><col class="w-[9%]"><col class="w-[8%]"></colgroup>
+        <colgroup class="hidden lg:table-column-group">
+          <col class="w-64"><col><col class="w-[20%]"><col class="w-[15%]">
+          <col class="w-[7%]"><col class="w-[9%]"><col class="w-[8%]">
+        </colgroup>
         <caption class="sr-only">Editable sequences for {{ issue_revision.full_name }}</caption>
         <thead class="hidden border-b border-gray-200 bg-gray-50 text-xs uppercase text-gray-600 lg:table-header-group"><tr>
           <th scope="col" class="min-w-0 p-1"><span class="sr-only">Sequence number and actions</span></th><th scope="col" class="min-w-0 p-1">Title</th><th scope="col" class="min-w-0 p-1">Feature</th><th scope="col" class="min-w-0 p-1">Type</th><th scope="col" class="min-w-0 p-1">Pages</th><th scope="col" class="min-w-0 p-1">Range</th><th scope="col" class="min-w-0 p-1">Creators</th>
@@ -81,6 +86,59 @@
       </table>
     </div>
     <div class="flex flex-wrap items-center justify-between gap-2 bg-gray-50 p-4 text-sm"><span data-total class="font-semibold" aria-live="polite"></span><span data-page-check></span></div>
+
+    <div>
+      {% if issue_revision.variant_of %}
+      <p class="border-t border-gray-200 p-3 text-gray-600">
+        A cover sequence can be added in case the cover artwork is different
+        between variant and base. Changes between variant and base besides
+        the cover are so far not supported, while some changes can be
+        captured in the notes.</p>
+      {% endif %}
+      <div class="flex flex-wrap items-center gap-3 border-t border-gray-200
+                  p-1">
+        {% with rev=issue_revision variant=issue_revision.variant_of %}
+        {% if rev.issue or variant %}
+          {% if not variant or rev.variant_cover_status == 3 %}
+            {% if not variant or not rev.ordered_story_revisions.count %}
+              {% with next_number=rev.next_sequence_number %}
+        <form id="add-sequence-{{ rev.id }}"
+              class="flex flex-wrap items-center gap-3" method="GET"
+              action="{% url 'add_story' rev.id changeset.id %}">
+          <button type="button" data-add-sequence
+                  class="btn-blue-editing">+ Quick Add Sequence</button>
+          <button type="submit" class="btn-blue-editing"><input
+            type="submit" id="add_story" name="add"
+            value="Add Sequence &amp; Edit"></button>
+          <label class="flex items-center gap-2">At Number
+            <input type="text"
+                   data-next-sequence inputmode="decimal"
+                   autocomplete="off" value="{{ next_number }}"
+                   class="w-16 rounded border border-gray-300 px-1
+                          text-center">
+          </label>
+          <span class="text-gray-600"
+                >(1.5 will go between 1 &amp; 2; -1 will go before 0)</span>
+          {# The number add_story reads; the page's script sets it from #}
+          {# At Number after it saved the list. #}
+          <input type="hidden" name="added_sequence_number"
+                 value="{{ next_number }}">
+        </form>
+              {% endwith %}
+              {% if not variant %}
+        <button type="submit" name="copy" form="add-sequence-{{ rev.id }}"
+                class="btn-blue-editing ml-auto">Copy Sequences</button>
+              {% else %}
+        <button type="submit" name="copy_cover"
+                form="add-sequence-{{ rev.id }}"
+                class="btn-blue-editing ml-auto">Copy Cover Sequence</button>
+              {% endif %}
+            {% endif %}
+          {% endif %}
+        {% endif %}
+        {% endwith %}
+      </div>
+    </div>
 
     <div class="space-y-3 border-t border-gray-200 p-4">
       {% if issue_revision.issue and not issue_revision.variant_of %}

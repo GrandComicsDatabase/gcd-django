@@ -44,7 +44,7 @@ form.  They only need to be in the correct order.
     </tr>
   </thead>
   <tbody>
-{% for story in issue.active_stories.all %}
+{% for story in stories %}
     <tr class="[&>td]:pe-1 hover:bg-blue-50 cursor-move">
       <td class="text-right"> <input type="text" class="w-16 sequence_number"
                   id="sequence_number_{{ story.id }}"

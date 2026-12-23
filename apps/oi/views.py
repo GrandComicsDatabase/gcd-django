@@ -22,6 +22,7 @@ from django.shortcuts import get_object_or_404, render, redirect
 from django.db import transaction, IntegrityError
 from django.db.models import Min, Max, Count, F, Q
 from django.db.models.fields import Field
+from django.utils import timezone
 from django.utils.html import (mark_safe, conditional_escape as esc,
                                format_html, format_html_join)
 from django.utils.translation import gettext as _, gettext_lazy
@@ -6618,8 +6619,13 @@ def reorder_stories(request, issue_id, changeset_id):
     # This is analogous to issues needing to exist before stories can be added.
     issue_revision = changeset.issuerevisions.get(issue=issue_id)
     if request.method != 'POST':
+        # the feature names that show_story_short prints for each
+        # sequence, read for all the sequences in one query
+        stories = issue_revision.active_stories().prefetch_related(
+          'feature_name')
         return oi_render(request, 'oi/edit/reorder_stories.html',
-                         {'issue': issue_revision, 'changeset': changeset})
+                         {'issue': issue_revision, 'stories': stories,
+                          'changeset': changeset})
 
     if 'cancel' in request.POST:
         return HttpResponseRedirect(urlresolvers.reverse(
@@ -6629,9 +6635,20 @@ def reorder_stories(request, issue_id, changeset_id):
         stories = _process_reorder_form(request, issue_revision,
                                         'sequence_number',
                                         'story', StoryRevision)
-        _reorder_children(request, issue_revision, stories,
-                          'sequence_number', issue_revision.active_stories(),
-                          commit=True, unique=False)
+        new_numbers = _reorder_children(request, issue_revision, stories,
+                                        'sequence_number',
+                                        issue_revision.active_stories(),
+                                        commit=False, unique=False)
+        # one query for all the sequences, not one save each; as in
+        # _save_sort_field, only the number and the time of the change
+        # are written
+        now = timezone.now()
+        for story, sequence_number in new_numbers:
+            story.sequence_number = sequence_number
+            story.modified = now
+        StoryRevision.objects.bulk_update(
+          [story for story, sequence_number in new_numbers],
+          ['sequence_number', 'modified'])
 
         return HttpResponseRedirect(urlresolvers.reverse(
           'edit', kwargs={'id': changeset_id}))
