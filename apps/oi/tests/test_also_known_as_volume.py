@@ -15,9 +15,13 @@ import pytest
 
 from apps.gcd.models import Issue, Publisher
 from apps.gcd.tests.test_also_known_as_pages import _read
+from apps.oi import states
+from apps.oi.models import Changeset, CTYPES
 from apps.oi.tests.test_also_known_as_editing import (
     _approve, _data, _open_add_form, _published, _record_form, _reserve,
     _series)
+from apps.oi.tests.test_also_known_as_record_editing import (
+    _field_names, _form_to, _reserve_url, _revision_form)
 
 ALSO_KNOWN_AS = 2
 SECOND_NAME = 'Second Series (Test Publisher, 1995 series)'
@@ -130,3 +134,45 @@ def test_record_in_a_series_without_volumes_asks_no_volume(
     assert form is not None, 'no form with "after" and "number"'
     assert not {'volume', 'display_volume_with_number'} & _fields(page,
                                                                   form)
+
+
+@pytest.mark.django_db
+def test_approved_record_in_a_series_with_volumes_edits_its_volume(
+        client, indexer, catalog):
+    """Edit of an approved record v2#52 asks its number and its volume,
+    not its place; its volume changed to 3 reads "v3#52" once approved.
+
+    Wiki Issue_Numbers: "use the volume number in addition to the issue
+    number field"; the record form adds the volume fields "for add and
+    edit" (this file's sources); #1179: the record holds "the number
+    printed for it".
+    """
+    changeset = _reserve(client, catalog.base)
+    form = _record_form(_open_add_form(client, changeset, catalog.second))
+    assert form is not None, 'no form with "after" and "number"'
+    submit = next(s for s in form['submits']
+                  if not (s[0] or '').startswith('cancel'))
+    assert client.post(form['action'], _data(
+        form, submit=submit, after=catalog.fifty_one.id, number='52',
+        volume='2', display_volume_with_number='on')).status_code == 302
+    _approve(changeset, indexer)
+    record = Issue.objects.get(series=catalog.second, number='52')
+    edit = _form_to(client.get(catalog.base.get_absolute_url()),
+                    _reserve_url(record))
+    assert edit is not None, 'no Edit for the record'
+    assert client.post(edit['action'], _data(edit)).status_code == 302
+    changeset = Changeset.objects.get(state=states.OPEN,
+                                      change_type=CTYPES['issue'],
+                                      issuerevisions__issue=record)
+    revision = changeset.issuerevisions.get()
+
+    form = _revision_form(client, changeset, revision)
+
+    assert _field_names(form) == {
+        'number', 'volume', 'display_volume_with_number'}
+    assert client.post(form['action'], _data(
+        form, submit=('save_return', ''), volume='3')).status_code == 302
+    _approve(changeset, indexer)
+    assert Issue.objects.get(id=record.id).volume == '3'
+    series_page = _read(client.get(catalog.second.get_absolute_url()))
+    assert 'v2#50 v2#51 v3#52' in series_page.text

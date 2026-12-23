@@ -362,3 +362,38 @@ def test_base_page_with_the_banner_keeps_its_queries(client, indexer,
                              sort_code=30 + number)
 
     assert counted() == before
+
+
+@pytest.mark.django_db
+def test_deletion_sent_back_offers_no_record(client, indexer, catalog):
+    """An issue deletion that the approver sends back offers no "also
+    known as" record: its changeset page has no Add Also Known As
+    button.
+
+    #1179: the record is added "on the indexed issue"; an issue that the
+    change deletes is no indexed issue. Test Series #2 is deleted with
+    its Delete and a comment; the approver sends the change back.
+    """
+    issue = _published(indexer, catalog.base_series, number='2')
+    delete = _form_to(client.get(issue.get_absolute_url()),
+                      _delete_url(issue))
+    assert delete is not None, 'no Delete for the issue'
+    confirm = _form_to(client.get(delete['action'], _data(delete)),
+                       _delete_url(issue))
+    assert confirm is not None
+    button = next(s for s in confirm['submits'] if s[0] == 'delete')
+    assert client.post(confirm['action'], _data(
+        confirm, submit=button,
+        comments='Entered twice.')).status_code == 302
+    changeset = Changeset.objects.get(issuerevisions__issue=issue,
+                                      issuerevisions__deleted=True)
+    changeset.assign(approver=indexer, notes='')
+    changeset = Changeset.objects.get(id=changeset.id)
+    changeset.disapprove(notes='This issue is not entered twice.')
+
+    page = _edit_page(client, changeset)
+
+    assert Changeset.objects.get(id=changeset.id).state == states.OPEN
+    assert 'Add Also Known As Issue In Series With ID' not in \
+        page.content.decode(page.charset)
+    assert changeset.issuerevisions.get().deleted

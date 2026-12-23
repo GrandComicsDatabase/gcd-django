@@ -327,6 +327,26 @@ def test_added_record_is_approved_in_its_place(client, indexer, catalog):
 
 
 @pytest.mark.django_db
+def test_record_form_offers_the_places_of_the_second_series(client,
+                                                            indexer,
+                                                            catalog):
+    """The place menu of the record form lists the issues of the chosen
+    series and the first place, no issue of another series.
+
+    #1179: "The form asks for 'Add this issue after' (an issue of that
+    series)". Test Series #1 named in Second Series: 12, 13 and 35;
+    not Test Series #1 itself, not Third Series #7.
+    """
+    changeset = _reserve(client, catalog.base)
+
+    form = _record_form(_open_add_form(client, changeset, catalog.second))
+
+    assert form is not None, 'no form with "after" and "number"'
+    assert set(form['selects']['after']['options']) == {''} | {
+        str(issue.id) for issue in catalog.numbers.values()}
+
+
+@pytest.mark.django_db
 def test_second_record_in_the_same_change_is_refused(client, indexer,
                                                      catalog):
     """An issue gets one "also known as" record, not two.

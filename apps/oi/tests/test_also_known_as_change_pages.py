@@ -25,7 +25,7 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import override_settings
 from django.urls import reverse
 
-from apps.gcd.models import Issue, Publisher, StoryType
+from apps.gcd.models import Issue, Publisher, Story, StoryType
 from apps.gcd.tests.test_also_known_as_pages import _read
 from apps.oi import states
 from apps.oi.models import (
@@ -662,6 +662,39 @@ def test_submit_checks_the_page_count_of_the_base(client, indexer, catalog,
                                 catalog.numbers['13'], '33')
     story = _base_story_revision(changeset, catalog)
     story.page_count = 40
+    story.page_count_uncertain = False
+    story.save()
+
+    response = _submit(client, changeset)
+
+    assert 'which exceeds the issue page count of 32' in _text(response)
+    assert Changeset.objects.get(id=changeset.id).state == states.OPEN
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('with_record', (False, True))
+def test_submit_checks_a_page_count_made_certain(client, indexer, catalog,
+                                                 with_record):
+    """Submit Changes For Approval refuses sequences longer than the
+    issue when only the "uncertain" box of their page count is cleared,
+    also when the change adds a record of the issue.
+
+    Test Series #1 has 32 pages; its cover sequence has 40 pages,
+    marked uncertain. The indexer clears that box only. Beta counts a
+    change of the box as a page count change and refuses the submission
+    with "Sum of the page count of all sequences is 40, which exceeds
+    the issue page count of 32." The record adds no page count (#1179:
+    "Its other fields stay empty: cover, sequences and issue data are
+    shown from the indexed issue"), so the issue keeps this check.
+    """
+    Story.objects.filter(id=catalog.story.id).update(
+        page_count=40, page_count_uncertain=True)
+    changeset = _page_reserve(client, catalog.base)
+    if with_record:
+        changeset = _add_record(client, changeset, catalog.second,
+                                catalog.numbers['13'], '33')
+    story = _base_story_revision(changeset, catalog)
+    assert (story.page_count, story.page_count_uncertain) == (40, True)
     story.page_count_uncertain = False
     story.save()
 

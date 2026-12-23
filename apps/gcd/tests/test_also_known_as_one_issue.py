@@ -200,6 +200,39 @@ def test_covers_needed_of_the_series_of_a_keyword(client, catalog):
     assert 'Have 1 (Need 1)' in page.text
 
 
+def test_series_of_a_keyword_with_its_covers_leads_to_the_gallery(client,
+                                                                  catalog):
+    """The list of the series of a keyword asks no cover of the record:
+    once 13 has a cover, its column leads to the gallery, as the column
+    of the search does (test_series_with_its_covers_leads_to_the_gallery).
+    """
+    Cover.objects.create(issue=catalog.thirteen)
+    catalog.second.keywords.add('dual title')
+
+    page = _read(client.get(reverse('show_keyword', kwargs={
+        'keyword': 'dual title', 'model_name': 'series'})))
+
+    assert 'Gallery (2)' in page.text
+    assert 'Need' not in page.text
+
+
+def test_cover_status_asks_again_for_a_deleted_cover(client, catalog):
+    """An issue whose only cover was deleted has no cover: Cover Scan
+    Status keeps its cell, at its place, and the cell leads to the
+    upload of a cover, as for an issue that never had one. A deleted
+    cover is no cover ("deleted revisions should be filtered out",
+    maintainer's review of #1147)."""
+    Cover.objects.create(issue=catalog.thirteen, deleted=True)
+
+    page = _series_page(client, catalog.second)
+
+    cells = [(href, text) for href, text in page.links
+             if text in ('12', '13', '34') and 'cover' in href]
+    assert [text for _, text in cells] == ['12', '13', '34']
+    assert _path(cells[1][0]) == reverse(
+        'upload_cover', kwargs={'issue_id': catalog.thirteen.id})
+
+
 def test_cover_status_draws_the_record_at_its_place(client, catalog):
     """Cover Scan Status keeps the cell of the record, after 13, once,
     with the cover of the indexed issue."""
