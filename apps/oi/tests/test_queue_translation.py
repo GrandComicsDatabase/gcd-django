@@ -414,6 +414,9 @@ def test_issue_change_of_a_log_in_each_language(catalogs, change_type,
 # change type filter, with their context of the message file.
 SEARCH = ('Search:', 'Begin Typing To Search...', 'Searching...')
 HISTORY = ('Date Approved', 'Indexer', 'Approver', 'Changed Fields')
+DELETED = ('This %(description)s has been deleted.  The most recent change '
+           'in its history should include a comment explaining the '
+           'deletion.')
 KIND_CONTEXT = 'change type'
 KINDS = tuple(kind for kind in CTYPES if kind != 'unknown')
 
@@ -432,7 +435,8 @@ def word_catalogs(settings, tmp_path):
         catalog.metadata = {
           'Content-Type': 'text/plain; charset=UTF-8',
           'Plural-Forms': 'nplurals=%d; plural=%s;' % (forms, rule)}
-        for msgid in sorted(set(SEARCH + HISTORY + QUEUE_LISTS)):
+        for msgid in sorted(set(SEARCH + HISTORY + QUEUE_LISTS +
+                                (DELETED,))):
             catalog.append(polib.POEntry(msgid=msgid,
                                          msgstr=_in(language, '{' + msgid)))
         for kind in KINDS:
@@ -587,3 +591,23 @@ def test_change_history_headings_in_each_language(client, word_catalogs,
         assert (language, expected - texts) == (language, set())
     texts = _texts(client.get(url).content.decode())
     assert set(HISTORY) - texts == set()
+
+
+@pytest.mark.django_db
+def test_deleted_record_note_in_each_language(client, word_catalogs,
+                                              any_added_publisher):
+    """
+    The change history of a deleted record says above its table, in the
+    language of the page, that the record was deleted; in English the
+    note stays as before.
+    """
+    any_added_publisher.deleted = True
+    any_added_publisher.save()
+    url = reverse('change_history', kwargs={
+        'model_name': 'publisher', 'id': any_added_publisher.id})
+    note = ' '.join((DELETED % {'description': 'Publisher'}).split())
+
+    for language in LANGUAGES:
+        texts = _texts(client.get(url, {'lang': language}).content.decode())
+        assert ('[%s] ' % language) + note in texts, language
+    assert note in _texts(client.get(url).content.decode())
