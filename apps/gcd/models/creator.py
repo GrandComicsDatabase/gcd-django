@@ -153,22 +153,34 @@ class CreatorNameDetail(GcdData):
         return not move_ties
 
     @staticmethod
-    def with_move_ties(names):
+    def with_move_ties(names, relations=None):
         """
         Add to each name of the queryset names the value move_ties: whether
         a relation or a signed credit, approved or still in the queue, ties
         the name to its creator. can_move_to_other_creator reads it; the
         creator page asks it for all its other names in their one query, not
         in queries for each name.
+
+        A relation names only names of its first creator, so the relations
+        of the creator hold every relation of its names. The creator page
+        passes them as relations, already read with their names, and the
+        query then does not read the relations again.
         """
         # imported here, as these modules import this one
         from apps.oi.models import (CreatorRelationRevision,
                                     StoryCreditRevision)
         from .story import StoryCredit
         name = models.OuterRef('pk')
+        if relations is None:
+            relation_ties = models.Q(models.Exists(
+              CreatorRelation.objects.filter(creator_name=name,
+                                             deleted=False)))
+        else:
+            relation_ties = models.Q(pk__in=[
+              creator_name.id for relation in relations
+              for creator_name in relation.creator_name.all()])
         ties = (
-          models.Q(models.Exists(CreatorRelation.objects.filter(
-            creator_name=name, deleted=False))) |
+          relation_ties |
           models.Q(models.Exists(
             CreatorRelationRevision.objects.active_set().filter(
               creator_name=name))) |

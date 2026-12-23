@@ -395,10 +395,14 @@ def show_creator(request, creator, preview=False):
     # the page shows the type of each other name
     other_names = creator.active_names().filter(is_official_name=False)\
                          .select_related('type')
+    # read once: the page lists them, and the move links look at them
+    relations = list(creator.active_relations())
     if not preview:
         # the link to move each name asks whether it can move
-        other_names = CreatorNameDetail.with_move_ties(other_names)
+        other_names = CreatorNameDetail.with_move_ties(other_names,
+                                                       relations)
     vars = {'creator': creator,
+            'relations': relations,
             'gcd_name': gcd_name,
             'other_names': other_names,
             'error_subject': creator,

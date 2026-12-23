@@ -344,7 +344,6 @@
 {% endwith %}
 
 <!--Creator's Relations-->
-{% with relations=creator.active_relations %}
 {% if relations %}
   <hr>
   <h3>Relations:</h3>
@@ -367,7 +366,6 @@
   {% endfor %}
   </ol>
 {% endif %}
-{% endwith %}
 
 <!--Creator's Schools-->
 {% with schools=creator.active_schools %}
