@@ -655,41 +655,6 @@ StoryGroupRevisionFormSet = inlineformset_factory(
     can_delete=True, extra=1)
 
 
-# credit types counting as script credits, as in StoryRevisionForm.clean()
-SCRIPT_CREDIT_TYPES = [CREDIT_TYPES['script'], 10, 11, 12, 13]
-
-
-def _has_script(story):
-    """Whether the approved story has a script entry or No Script."""
-    return (story.script != '' or story.no_script or
-            story.active_credits.filter(
-              credit_type_id__in=SCRIPT_CREDIT_TYPES).exists())
-
-
-def _formset_has_rows(data, prefix, field):
-    """Whether a not deleted row of the posted formset has a value in field."""
-    for i in range(int(data.get('%s-TOTAL_FORMS' % prefix, 0))):
-        if data.get('%s-%d-DELETE' % (prefix, i)):
-            continue
-        if data.get('%s-%d-%s' % (prefix, i, field)):
-            return True
-    return False
-
-
-def _blank_page_content(story):
-    """The kinds of content of the approved story a blank page cannot have."""
-    content = []
-    if any(getattr(story, credit) for credit in CREDIT_TYPES) or \
-       story.active_credits.exists():
-        content.append('credits')
-    if story.characters or story.active_characters.exists() or \
-       story.active_groups.exists():
-        content.append('characters')
-    if story.synopsis:
-        content.append('a synopsis')
-    return content
-
-
 # TODO check with crispy 2.0, why here and in custom_layout ?
 class BaseField(Field):
     def render(self, form, context, renderer=None,
@@ -1237,6 +1202,17 @@ class StoryRevisionForm(KeywordBaseForm):
             raise forms.ValidationError(['Up to 10 genres can be selected.'])
         return genre
 
+    def _has_posted_rows(self, prefix, field):
+        """Whether a posted row of the formset with this prefix, not marked
+        for deletion, has a value in field. Used by clean() to find
+        characters and groups on a blank page."""
+        for i in range(int(self.data.get('%s-TOTAL_FORMS' % prefix, 0))):
+            if self.data.get('%s-%d-DELETE' % (prefix, i)):
+                continue
+            if self.data.get('%s-%d-%s' % (prefix, i, field)):
+                return True
+        return False
+
     def clean(self):
         cd = self.cleaned_data
 
@@ -1393,13 +1369,22 @@ class StoryRevisionForm(KeywordBaseForm):
             credits_found[seq_type] = seq_type_found
 
             # the tabbed view opens the tab of the fields named for an error
-            if cd['type'].id in NON_OPTIONAL_TYPES:
+            letters_script = seq_type == 'script' and \
+                cd['type'].id == STORY_TYPES['letters_page']
+            if cd['type'].id in NON_OPTIONAL_TYPES or letters_script:
                 if not cd['no_%s' % seq_type] and cd[seq_type] == "" \
                    and not seq_type_found:
                     self.form_error_fields = [seq_type, 'no_%s' % seq_type]
-                    raise forms.ValidationError(
-                        ['%s field or No %s checkbox must be filled in.' %
-                         (seq_type.capitalize(), seq_type.capitalize())])
+                    message = '%s field or No %s checkbox must be filled ' \
+                              'in.' % (seq_type.capitalize(),
+                                       seq_type.capitalize())
+                    if letters_script:
+                        message += ' On a letters page, Script holds the ' \
+                          'people answering the letters, or ? if unknown. ' \
+                          'Wiki "Letters and Fan Art": "If there is no ' \
+                          'response, then the NO script check-box must be ' \
+                          'checked."'
+                    raise forms.ValidationError([message])
 
             if cd['no_%s' % seq_type] and (cd[seq_type] != "" or
                                            seq_type_found):
@@ -1408,42 +1393,25 @@ class StoryRevisionForm(KeywordBaseForm):
                     ['%s field and No %s checkbox cannot both be filled in.' %
                      (seq_type.capitalize(), seq_type.capitalize())])
 
-        # the approved sequence, None for an added one
-        story = self.instance.story
-
-        if cd['type'].id == STORY_TYPES['letters_page'] and \
-           not cd['no_script'] and cd['script'] == '' and \
-           not credits_found['script']:
-            # older letters pages without a script entry stay editable
-            if story is None or \
-               story.type_id != STORY_TYPES['letters_page'] or \
-               _has_script(story):
-                raise forms.ValidationError(
-                    ['Enter the people answering the letters in the Script '
-                     'field, or check No Script if there are no answers. '
-                     'Wiki "Letters and Fan Art", Letter Column Script and '
-                     'Editorial Comment Credits: "If there is no response, '
-                     'then the NO script check-box must be checked."'])
-
         if cd['type'].id == STORY_TYPES['blank']:
-            content = []
-            if any(cd[credit] or credits_found[credit]
-                   for credit in CREDIT_TYPES):
-                content.append('credits')
+            # the fields of each kind of content found, for the tab to open
+            content = {}
+            credit_fields = [credit for credit in CREDIT_TYPES
+                             if cd[credit]]
+            if credit_fields:
+                content['credits'] = credit_fields
+            elif any(credits_found.values()):
+                content['credits'] = ['script']
             if cd['characters'] or cd['appearing_characters'] or \
                cd['group_name'] or cd['group_members'] or \
-               _formset_has_rows(self.data, 'story_character_revisions',
-                                 'character') or \
-               _formset_has_rows(self.data, 'story_group_revisions',
-                                 'group_name'):
-                content.append('characters')
+               self._has_posted_rows('story_character_revisions',
+                                     'character') or \
+               self._has_posted_rows('story_group_revisions', 'group_name'):
+                content['characters'] = ['characters']
             if cd['synopsis']:
-                content.append('a synopsis')
-            # older blank pages with such content stay editable
-            if story is not None and story.type_id == STORY_TYPES['blank']:
-                approved = _blank_page_content(story)
-                content = [c for c in content if c not in approved]
+                content['a synopsis'] = ['synopsis']
             if content:
+                self.form_error_fields = next(iter(content.values()))
                 raise forms.ValidationError(
                     ['A blank page cannot have %s. Wiki "Type", Blank '
                      'Page(s): "Empty page with no content." If the page '
