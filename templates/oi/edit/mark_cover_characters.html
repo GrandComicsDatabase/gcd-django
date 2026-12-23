@@ -16,9 +16,10 @@ Mark where the characters of the cover sequence are drawn on the cover.
 <ul class="list-disc list-outside ps-4 mb-2">
   <li>Choose the character with "Mark".</li>
   <li>Turn the cover with the slider until the character stands upright.</li>
-  <li id="box-keys">Draw a rectangle around the character: drag over the cover,
-      or touch two opposite corners. With the keyboard, the arrow keys move the
-      rectangle and Shift with the arrow keys changes its size.</li>
+  <li id="box-keys">Draw a rectangle around the character: drag over the cover
+      with the mouse, or click or touch two opposite corners. On a touch
+      screen, dragging scrolls the page. With the keyboard, the arrow keys
+      move the rectangle and Shift with the arrow keys changes its size.</li>
   <li>After saving, each marked character shows the image cut out of the
       cover.</li>
   <li class="font-semibold">Mark a character only where it is clearly seen:
@@ -69,7 +70,7 @@ another one.</p>
       <input type="button" value="Clear" data-box-clear
              class="btn-blue-editing inline">
       <img data-box-image src="{{ scan_url }}" alt="Cover of {{ cover.issue }}"
-           class="w-full block focus-visible:outline focus-visible:outline-2
+           class="w-full focus-visible:outline focus-visible:outline-2
                   focus-visible:outline-gcd">
       <p data-box-missing hidden>
         Cover image not available, the box cannot be drawn.

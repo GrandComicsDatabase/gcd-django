@@ -6,12 +6,10 @@ import re
 from datetime import timedelta
 from html.parser import HTMLParser
 
-import mock
 import pytest
 
 from django.contrib.auth.models import Permission, User
 from django.core.exceptions import ValidationError
-from django.test import RequestFactory
 from django.urls import reverse
 from django.utils import timezone
 
@@ -25,7 +23,8 @@ from apps.oi.forms.cover_character_box import CoverCharacterBoxForm
 from apps.oi.models import (
     Changeset, CoverCharacterBoxRevision, CoverRevision, IssueRevision,
     StoryCharacterRevision, StoryRevision, CTYPES)
-from apps.oi.views import process_revision, _save
+from apps.oi.tests.db.test_copy_to_added_variant import (
+    unchanged_form_data)
 from apps.gcd.tests.page_ids import assert_valid_ids
 
 
@@ -559,35 +558,51 @@ def test_button_only_with_a_cover_to_mark_on(world):
     assert _has_mark_button(story_revision, user)
 
 
-def test_button_saves_sequence_and_opens_page(world):
-    """The button saves the sequence form as the other save buttons."""
-    request = RequestFactory().post('/', {'mark_cover_characters': 'Mark'})
-    request.user = world['user']
+def test_button_saves_the_sequence_and_opens_the_marking_page(client,
+                                                              world):
+    """
+    The button on the edit page of the sequence saves the form as the
+    other save buttons do, then opens the marking page.
+    """
     story_revision = world['story_revision']
+    issue = world['issue']
+    # The edit page names the change by its issue revision.
+    IssueRevision.objects.create(changeset=world['changeset'], issue=issue,
+                                 series=issue.series, number=issue.number)
+    client.force_login(world['user'])
+    page = client.get(reverse('edit_revision', kwargs={
+      'model_name': 'story', 'id': story_revision.id}))
+    assert page.status_code == 200
+    buttons = [attrs for tag, attrs in _tags(page)
+               if tag == 'input'
+               and attrs.get('name') == 'mark_cover_characters']
+    assert len(buttons) == 1
 
-    with mock.patch('apps.oi.views._save', return_value='saved') as save:
-        response = process_revision.__wrapped__(
-            request, story_revision.id, 'story')
+    data = unchanged_form_data(page)
+    # A browser sends only the button that was clicked.
+    data.pop('save')
+    # The sequence has no genre: a browser sends no value for that list.
+    data.pop('genre')
+    # The sequence of the fixture has no credits and no page count, which
+    # the form asks for.
+    for credit in ('script', 'pencils', 'inks', 'colors', 'letters',
+                   'editing'):
+        data['no_' + credit] = 'on'
+    data['page_count'] = '1'
+    data['mark_cover_characters'] = buttons[0]['value']
+    data['title'] = 'Marked On The Cover'
+    response = client.post(reverse('process_revision', kwargs={
+      'model_name': 'story', 'id': story_revision.id}), data)
 
-    assert response == 'saved'
-    assert save.call_args.kwargs['model_name'] == 'story'
-
-
-def test_saving_with_the_button_goes_to_the_page(world):
-    """After saving the sequence, the button leads to the marking page."""
-    request = RequestFactory().post('/', {'mark_cover_characters': 'Mark'})
-    request.user = world['user']
-    story_revision = world['story_revision']
-    form = mock.Mock(cleaned_data={})
-    form.is_valid.return_value = True
-    form.save.return_value = story_revision
-
-    with mock.patch.object(StoryRevision, 'extra_forms', return_value={}), \
-            mock.patch.object(StoryRevision, 'process_extra_forms'):
-        response = _save(request, form, story_revision, model_name='story')
-
-    assert response.status_code == 302
+    form = response.context['form'] if response.context else None
+    assert response.status_code == 302, form.errors if form else None
     assert response.url == world['url']
+    story_revision.refresh_from_db()
+    assert story_revision.title == 'Marked On The Cover'
+    assert story_revision.story_character_revisions.filter(
+      deleted=False).count() == 2
+    assert len(_boxes(world)) == 1
+    assert client.get(response.url).status_code == 200
 
 
 def test_covers_follow_the_rule_of_box_covers(client, world):

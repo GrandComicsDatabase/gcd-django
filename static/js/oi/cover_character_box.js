@@ -1,8 +1,9 @@
 // Mark the characters of a cover sequence on its scan.  The slider turns the
 // cover until the chosen character stands upright, then a box is drawn by
-// dragging, by tapping two opposite corners, or with the arrow keys (Shift
-// resizes).  The chosen row gets three corners of the box on the scan, x in
-// 1/10000 of its width and y in 1/10000 of its height, and scan_aspect.
+// dragging the mouse, by clicking or tapping two opposite corners, or with
+// the arrow keys (Shift resizes).  The chosen row gets three corners of the
+// box on the scan, x in 1/10000 of its width and y in 1/10000 of its height,
+// and scan_aspect.
 (() => {
     const root = document.querySelector('[data-cover-boxes]');
     const img = root && root.querySelector('[data-box-image]');
@@ -22,13 +23,12 @@
     };
     // The drawing over the scan, once it is loaded or failed to load
     const start = () => {
-        // The hidden attribute loses to the class block
-        img.style.display = 'none';
+        img.hidden = true;
         root.querySelector('[data-box-missing]').hidden = img.naturalWidth > 0;
         if (!img.naturalWidth) {
             // Nothing to turn or clear without the scan
             slider.closest('label').hidden = true;
-            root.querySelector('[data-box-clear]').style.display = 'none';
+            root.querySelector('[data-box-clear]').classList.add('hidden');
             return;
         }
         const measured = 10000 * img.naturalHeight / img.naturalWidth;
@@ -40,7 +40,6 @@
             cursor: 'crosshair'});
         const chosen = root.querySelector('[data-box-chosen]');
         img.after(svg);
-        svg.style.touchAction = 'pinch-zoom';
         const cover = make(svg, 'g', {});
         make(cover, 'image', {href: img.currentSrc || img.src, width: 10000,
                               height: H, preserveAspectRatio: 'none'});
@@ -202,9 +201,9 @@
             moved = true;
             span(from, point(event));
         });
-        // A tap marks the first of two opposite corners; a pinch zoom cancels,
-        // and so does a second finger, which may come after the first has
-        // moved
+        // A tap marks the first of two opposite corners; the page scrolling or
+        // zooming under a finger cancels, and so does a second finger, which
+        // may come after the first has moved
         const stop = event => {
             if (from && (event.type === 'pointercancel' || !event.isPrimary)) {
                 current.inputs.forEach((input, i) => {
