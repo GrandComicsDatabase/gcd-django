@@ -3,11 +3,12 @@ The texts that the change pages share show in the language of the page
 when the message file of that language translates them: the names of the
 states of a change, the labels of the changed fields, the "added" and
 "deleted" lines of the change history, the names of the changes in the
-queues and on their pages, and the headings of the lists of possible
-duplicates. Six languages stand for all: Italian, German, Spanish,
-French, Serbian and Japanese. The English texts stay the same as before.
-The mails to the indexers and the comments that the site stores stay in
-English, whatever the language of the editor who sends them.
+queues and on their pages, the headings of the lists of possible
+duplicates, and the words of the line of a sequence with no title, no
+feature or no page count. Six languages stand for all: Italian, German,
+Spanish, French, Serbian and Japanese. The English texts stay the same as
+before. The mails to the indexers and the comments that the site stores
+stay in English, whatever the language of the editor who sends them.
 """
 import re
 from datetime import timedelta
@@ -27,7 +28,8 @@ from apps.gcd.models import (Creator, ImageType, Issue, Publisher,
                              SeriesBond, StoryType)
 from apps.gcd.models.story import show_title
 from apps.gcd.templatetags.display import (changed_fields,
-                                           changed_story_list, field_name)
+                                           changed_story_list, field_name,
+                                           show_story_short)
 from apps.indexer.models import Indexer
 from apps.oi import states
 from apps.oi.models import (BrandUseRevision, Changeset, ChangesetComment,
@@ -130,6 +132,10 @@ NAMES = (UNKNOWN, TWO_ISSUES, WITH_BASE, VARIANT, NUMBERED, CHANGESET,
          BRAND_USE_IN_QUEUE, BOND, STORY_TO_STORY, STORY_TO_ISSUE,
          ISSUE_TO_STORY, ISSUE_TO_ISSUE, IMAGE, SIGNATURE)
 HEADINGS = (SAME_SERIES, SAME_ISSUES, OTHER_SIGNATURES)
+
+# The words of the line of a sequence that lacks a title, a feature or a
+# page count.
+STORY_LINE = ('no title', 'no feature', 'no page count')
 
 
 def _beta_label(field):
@@ -290,7 +296,7 @@ def catalogs(settings, tmp_path):
     translation with their context too. The language of the last page
     asked does not stay on for the next test.
     """
-    texts = (set(NAMES + HEADINGS) |
+    texts = (set(NAMES + HEADINGS + STORY_LINE) |
              set(STATE_NAMES.values()) |
              {SEQUENCE_ADDED, SEQUENCE_DELETED, SEQUENCE_LINE} |
              {_added_text(kind) for kind in KINDS} |
@@ -703,6 +709,157 @@ def test_sequence_lines_in_english(catalogs, sequence_change):
         '<li>Sequence 1 : Sequence deleted'
         '<li>Sequence 2 : Title'
         '<li>Sequence 3 : Sequence added</ul>')
+
+
+# The line of a sequence on the pages of a change of an issue.
+
+@pytest.fixture
+def bare_sequence(client, indexer, any_added_issue):
+    """
+    A new sequence with no title, no feature and no page count in an open
+    change of an issue, with the indexer of the change logged in.
+    """
+    client.force_login(indexer)
+    changeset = Changeset.objects.create(
+        state=states.OPEN, indexer=indexer, change_type=CTYPES['issue'])
+    IssueRevision.clone(data_object=any_added_issue, changeset=changeset)
+    return StoryRevision.objects.create(
+        changeset=changeset, issue=any_added_issue, sequence_number=3,
+        type=StoryType.objects.get(name='comic story'), no_script=True,
+        no_pencils=True, no_inks=True, no_colors=True, no_letters=True,
+        no_editing=True)
+
+
+def _sequence_pages(client, story, language=None):
+    """
+    The texts of the edit page and of the compare page of the change of
+    a sequence, asked in a language or, with none, in English.
+    """
+    return [_read(client, reverse(view, kwargs={'id': story.changeset_id}),
+                  language) for view in ('edit', 'compare')]
+
+
+@in_each_language
+@pytest.mark.django_db
+def test_sequence_line(catalogs, bare_sequence, language):
+    """
+    The line of a sequence says in the language of the page that the
+    sequence has no title, no feature and no page count: in the list of
+    the sequences of a page and in the name of the sequence.
+    """
+    with translation.override(language):
+        texts = [show_story_short(bare_sequence), str(bare_sequence)]
+
+    assert [(text, word) for text in texts for word in STORY_LINE
+            if _in(language, word) not in text] == []
+
+
+@pytest.mark.django_db
+def test_sequence_line_in_english(catalogs, bare_sequence):
+    """In English the line of a sequence is the same as before."""
+    with translation.override('en'):
+        line = show_story_short(bare_sequence)
+        name = str(bare_sequence)
+
+    assert line == ('3. <span class="italic">no title</span> '
+                    '(<span class="italic">no feature</span>) comic story'
+                    '<span class="italic"> no page count</span>')
+    assert [word for word in STORY_LINE if word not in name] == []
+    assert _marked(name) == []
+
+
+@in_each_language
+@pytest.mark.django_db
+def test_sequence_line_on_pages(client, catalogs, bare_sequence, language):
+    """
+    The edit page and the compare page of a change of an issue show the
+    line of a new sequence in the language of the page.
+    """
+    texts = _sequence_pages(client, bare_sequence, language)
+
+    assert [(page, word) for page, text in zip(('edit', 'compare'), texts)
+            for word in STORY_LINE if _in(language, word) not in text] == []
+
+
+@pytest.mark.django_db
+def test_sequence_line_on_pages_in_english(client, catalogs, bare_sequence):
+    """In English the two pages show the same line of the sequence."""
+    texts = _sequence_pages(client, bare_sequence)
+
+    assert [(page, word) for page, text in zip(('edit', 'compare'), texts)
+            for word in STORY_LINE if word not in text] == []
+    assert _marked(' '.join(texts)) == []
+
+
+@pytest.mark.django_db
+def test_removed_sequence_comments_stay_english(client, catalogs, indexer,
+                                                editor, bare_sequence):
+    """
+    An indexer who uses the site in Italian removes two new sequences of
+    a change that an editor reviewed before; the comments that the site
+    stores about them name the sequences in English: the note added to
+    the comment of the first sequence and the new comment about the
+    second one.
+    """
+    changeset = bare_sequence.changeset
+    changeset.approver = editor
+    changeset.save()
+    second = StoryRevision.objects.create(
+        changeset=changeset, issue=bare_sequence.issue, sequence_number=4,
+        type=bare_sequence.type, no_script=True, no_pencils=True,
+        no_inks=True, no_colors=True, no_letters=True, no_editing=True)
+    ChangesetComment.objects.create(
+        changeset=changeset, commenter=editor, text='Check it.',
+        revision=bare_sequence, old_state=states.REVIEWING,
+        new_state=states.OPEN)
+
+    answers = [client.post(reverse('remove_story_revision',
+                                   kwargs={'id': story.id}) + '?lang=it',
+                           {})
+               for story in (bare_sequence, second)]
+
+    assert [answer.status_code for answer in answers] == [302, 302]
+    texts = list(changeset.comments.values_list('text', flat=True))
+    assert len([text for text in texts if 'no title' in text]) == 2
+    assert [text for text in texts if _marked(text)] == []
+
+
+@pytest.mark.django_db
+def test_removed_variant_comments_stay_english(client, catalogs, indexer,
+                                               any_added_issue):
+    """
+    An indexer who uses the site in Italian removes a new variant with a
+    new sequence that has a comment; the note that the site adds to the
+    comment names the sequence in English.
+    """
+    client.force_login(indexer)
+    changeset = Changeset.objects.create(
+        state=states.OPEN, indexer=indexer,
+        change_type=CTYPES['variant_add'])
+    IssueRevision.clone(data_object=any_added_issue, changeset=changeset)
+    variant = IssueRevision.objects.create(
+        changeset=changeset, series=any_added_issue.series,
+        variant_of=any_added_issue, variant_name='Second Cover',
+        number=any_added_issue.number,
+        indicia_publisher=any_added_issue.indicia_publisher, no_title=True,
+        no_volume=True, no_isbn=True, no_barcode=True, no_rating=True,
+        no_brand=True, no_indicia_frequency=True, page_count=32)
+    sequence = StoryRevision.objects.create(
+        changeset=changeset, issue=None, sequence_number=0,
+        type=StoryType.objects.get(name='comic story'), no_script=True,
+        no_pencils=True, no_inks=True, no_colors=True, no_letters=True,
+        no_editing=True)
+    ChangesetComment.objects.create(
+        changeset=changeset, commenter=indexer, text='On the sequence.',
+        revision=sequence, old_state=states.OPEN, new_state=states.OPEN)
+
+    answer = client.post(reverse('remove_variant_revision',
+                                 kwargs={'id': variant.id}) + '?lang=it', {})
+
+    assert answer.status_code == 302
+    texts = list(changeset.comments.values_list('text', flat=True))
+    assert len([text for text in texts if 'no title' in text]) == 1
+    assert [text for text in texts if _marked(text)] == []
 
 
 # The names of the changes and of their revisions.
