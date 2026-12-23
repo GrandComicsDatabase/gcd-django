@@ -6,11 +6,13 @@ from datetime import datetime
 from functools import wraps
 
 from django.contrib.auth.decorators import login_required
+from django.contrib.contenttypes.models import ContentType
 from django.contrib import messages
 from django.shortcuts import render, get_object_or_404, redirect
 import django.urls as urlresolvers
 from django.http import HttpResponseRedirect, Http404, HttpResponse
 from django.core.exceptions import PermissionDenied
+from django.db.models import Prefetch
 from django.conf import settings
 from django.middleware import csrf
 from django.utils.cache import patch_vary_headers
@@ -24,11 +26,11 @@ import csv
 from apps.indexer.views import render_error, ErrorWithMessage
 from apps.gcd.models import Issue, Series, StoryArc
 from apps.gcd.models.issue import CollectionItemCoverTable, \
+                                  PublisherCodeNumber, \
                                   ReadingOrderItemCoverTable
 from apps.gcd.views import ResponsePaginator, paginate_response
 from apps.gcd.views.details import TW_SORT_GRID_TEMPLATE
 from apps.gcd.views.details import configure_table
-from apps.gcd.templatetags.credits import show_keywords_comma
 from apps.gcd.views.search_haystack import PaginatedFacetedSearchView, \
     GcdSearchQuerySet
 
@@ -44,7 +46,7 @@ from apps.stddata.forms import DateForm
 from apps.mycomics.models import Collection, CollectionItem, Subscription, \
                                  Location, PurchaseLocation, \
                                  ReadingOrder, ReadingOrderItem, \
-                                 CollectionItemFilter
+                                 CollectionItemFilter, ConditionGrade
 from django.utils.translation import gettext as _
 
 INDEX_TEMPLATE = 'mycomics/index.html'
@@ -309,7 +311,9 @@ def delete_collection(request, collection_id):
 @login_required
 def export_collection(request, collection_id):
     """
-    Export of collections in csv-format. Only used fields are exported.
+    Export of collections in csv-format. Only used fields are exported;
+    grade, locations, tags and rating as text, as the item page shows
+    them.
     """
     collection = get_object_or_404(Collection, id=collection_id,
                                    collector=request.user.collector)
@@ -323,20 +327,69 @@ def export_collection(request, collection_id):
                         "issue__series__year_began": "series year",
                         "notes": "description",
                         "id": "tags"}
+    items = collection.items.all()
+
+    # The issues, keywords and dates of all the items are read here, in a
+    # few queries for any number of items, not in queries per item. Tags
+    # whose names compare equal in the database ('b tag', 'B tag') come
+    # older tag first, as the export wrote them before.
+    # Only the columns that full_descriptor reads come with the issues and
+    # their series, not the long notes of the rows; of the issue a variant
+    # is of, only whether it exists (Issue._descriptor_addon). The issues
+    # go to a dict, so they are read in no order.
+    publisher_codes = PublisherCodeNumber.objects.filter(
+      number_type_id=1, deleted=False).only('issue_id', 'number')
+    issue_columns = ['number', 'title', 'volume', 'volume_not_printed',
+                     'display_volume_with_number', 'variant_name',
+                     'variant_of_id', 'series__is_singleton',
+                     'series__has_issue_title']
+    issues = Issue.objects.filter(id__in=items.values('issue_id')) \
+                          .select_related('series').only(*issue_columns) \
+                          .order_by().prefetch_related(
+      Prefetch('variant_of',
+               queryset=Issue.objects.only('id').order_by()),
+      Prefetch('code_number', queryset=publisher_codes,
+               to_attr='_story_search_publisher_codes'))
+    descriptors = {issue.id: issue.full_descriptor for issue in issues}
+    tags = {}
+    for tagged in CollectionItem.keywords.through.objects.filter(
+      content_type=ContentType.objects.get_for_model(CollectionItem),
+      object_id__in=items.values('id')).select_related('tag') \
+                                       .order_by('tag__name', 'tag_id'):
+        tags.setdefault(tagged.object_id, []).append(tagged.tag)
+    dates = {}
+    for date_field in ['acquisition_date', 'sell_date']:
+        if getattr(collection, date_field + '_used'):
+            dates.update((date.id, date) for date in Date.objects.filter(
+              id__in=items.values(date_field)))
+
     field_serializer_map = {'issue':
-                            (lambda x:
-                             "%s" % Issue.objects.get(id=x).full_descriptor),
+                            (lambda x: "%s" % descriptors[x]),
                             'id':
                             (lambda x:
-                             "%s" % show_keywords_comma(CollectionItem
-                                                        .objects.get(id=x))),
+                             ", ".join(str(tag) for tag in tags.get(x, []))),
                             "own":
                             (lambda x:
                              "%s" % EXPORT_OWN_VALUES[x]),
                             "acquisition_date":
-                            (lambda x: "%s" % Date.objects.get(id=x)),
+                            (lambda x: "%s" % dates[x]),
                             "sell_date":
-                            (lambda x: "%s" % Date.objects.get(id=x)), }
+                            (lambda x: "%s" % dates[x]),
+                            "rating":
+                            (lambda x:
+                             "%s" % CollectionItem.RATINGS[x]), }
+    # The grade and the locations are written by name, as the item page
+    # shows them, not as the ids of their rows: one query each for all
+    # the items, only when the collection uses the field.
+    for field, model, used in [
+      ('grade', ConditionGrade, collection.condition_used),
+      ('location', Location, collection.location_used),
+      ('purchase_location', PurchaseLocation,
+       collection.purchase_location_used)]:
+        if used:
+            names = {row.id: str(row) for row in model.objects.filter(
+              id__in=items.values(field))}
+            field_serializer_map[field] = names.__getitem__
     if collection.condition_used:
         export_data.append("grade")
     if collection.own_used:
@@ -373,8 +426,10 @@ def export_collection(request, collection_id):
     field_header_map["issue__isbn"] = "isbn"
     export_data.append("issue__barcode")
     field_header_map["issue__barcode"] = "barcode"
-
-    items = collection.items.all()
+    if collection.digital_used:
+        export_data.append("is_digital")
+    if collection.rating_used:
+        export_data.append("rating")
 
     return render_to_csv_response(
       items.values(*export_data),
@@ -1023,6 +1078,8 @@ def import_items(request):
                                        "list of columns")
         else:
             comicbookdb = False
+            # The first line is a line to import: read it again.
+            tmpfile.seek(0)
             upload = csv.reader(tmpfile)
         for line in upload:
             if len(line) == 0:
@@ -1051,7 +1108,8 @@ def import_items(request):
                 issue = Issue.objects.filter(
                     series__name=series,
                     number=number,
-                    series__publisher__name=publisher)
+                    series__publisher__name=publisher,
+                    deleted=False)
             else:
                 if len(line) >= 2:
                     series = line[0].strip()
@@ -1059,7 +1117,8 @@ def import_items(request):
                     if series != '' and number != '':
                         issue = Issue.objects.filter(
                                               series__name__icontains=series,
-                                              number=number)
+                                              number=number,
+                                              deleted=False)
                     else:
                         issue = Issue.objects.none()
                 if len(line) >= 3:
