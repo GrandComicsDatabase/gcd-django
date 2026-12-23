@@ -3,8 +3,12 @@
 The issue list of a publisher (/publisher/<id>/issues/), as a list and
 as a grid of covers, runs as many queries for many issues as for few,
 and still shows each issue with its publisher code number, its unnamed
-variant name and its cover, as before.
+variant name and its cover, as before. Its database download lists
+the issues by series name and sort code, as on beta.
 """
+import csv
+import io
+import json
 import re
 
 import pytest
@@ -197,3 +201,75 @@ def test_publisher_issues_sort_ids_and_read_rows_by_id(client, publishers,
             if shown <= {int(item) for item in id_list.split(',')}:
                 row_queries.append(sql)
     assert len(row_queries) == 1, sqls
+
+
+def _issues_against_id_order():
+    """
+    Make a publisher with three series and their issues, each made in
+    an order unlike the order of its download:
+    - two series of one sort name, as two series of one name and
+      different years; their issues have the sort codes 0, 2, 4 and 1,
+      3, 5, and the issues of the second series are made first, each
+      series in the reverse of its sort codes;
+    - a series of an earlier sort name, made last, with two issues made
+      in the reverse of their sort codes.
+    Return the publisher and the ids of its issues by series name and
+    sort code: the earlier series, then the issues of the two series of
+    one name, mixed by their sort codes.
+    """
+    country = Country.objects.get_or_create(
+        code='xq', defaults={'name': 'Some Country'})[0]
+    language = Language.objects.get_or_create(
+        code='zzq', defaults={'name': 'Some Language'})[0]
+    publisher = Publisher.objects.create(name='Test Publisher Order',
+                                         country=country, year_began=1950)
+    by_sort_code = {}
+    for year, sort_codes in [(1960, [5, 3, 1]), (1950, [4, 2, 0])]:
+        series = Series.objects.create(
+            name='Series Same', sort_name='Series Same', year_began=year,
+            country=country, language=language, publisher=publisher,
+            is_comics_publication=True)
+        for sort_code in sort_codes:
+            by_sort_code[sort_code] = Issue.objects.create(
+                number=str(sort_code), series=series, sort_code=sort_code)
+    earlier = Series.objects.create(
+        name='Series Before', sort_name='Series Before', year_began=1970,
+        country=country, language=language, publisher=publisher,
+        is_comics_publication=True)
+    earlier_issues = [Issue.objects.create(number=str(sort_code + 1),
+                                           series=earlier,
+                                           sort_code=sort_code)
+                      for sort_code in [1, 0]]
+    expected = [issue.id for issue in reversed(earlier_issues)]
+    expected += [by_sort_code[sort_code].id for sort_code in range(6)]
+    return publisher, expected
+
+
+@pytest.mark.parametrize('export', ['db_csv', 'db_json'])
+def test_publisher_issues_download_keeps_the_sort_code_order(
+        client, django_user_model, db, export):
+    """
+    The database download (.csv or .json) of the issue list of a
+    publisher lists its issues by series name and then by sort code, as
+    on beta, also where this order is not the order of the ids or of the
+    series: issues of series of one sort name are mixed by their sort
+    codes. The list on the page is sorted by its own column; the
+    download keeps the order of the query.
+    """
+    publisher, expected = _issues_against_id_order()
+    client.force_login(django_user_model.objects.create_user(
+        'publisher_download_user'))
+
+    response = client.get('/publisher/%d/issues/' % publisher.id,
+                          {'_export': export})
+
+    assert response.status_code == 200
+    if export == 'db_json':
+        ids = [row['id'] for row in json.loads(response.content)]
+    else:
+        # the csv download is streamed; its first column is the id,
+        # under a header row
+        content = b''.join(response.streaming_content).decode('utf-8-sig')
+        rows = list(csv.reader(io.StringIO(content)))
+        ids = [int(row[0]) for row in rows[1:]]
+    assert ids == expected
