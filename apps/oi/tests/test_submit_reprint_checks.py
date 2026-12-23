@@ -287,7 +287,8 @@ def _linked_change(client, editor, issue, case):
     target, one is the origin of a link to an advertisement. Unless case
     is 'with no imps', the change edits the issue, the title of the first
     sequence and adds a reprint link from the sixth sequence; with no
-    imps it only gives the first two sequences a new order.
+    imps it only gives the first two sequences a new order, and checks
+    that the second comes before the first.
     """
     stories = [_add_story(issue, editor, number, 'Story %d' % number)
                for number in range(11)]
@@ -309,6 +310,9 @@ def _linked_change(client, editor, issue, case):
             {'sequence_number_%d' % first.id: '2',
              'sequence_number_%d' % second.id: '1'})
         assert response.status_code == 302
+        order = list(changeset.storyrevisions.order_by(
+            'sequence_number', 'id').values_list('id', flat=True))
+        assert order[:2] == [second.id, first.id]
         return changeset
     changeset.issuerevisions.update(notes='Changed Notes')
     changeset.storyrevisions.filter(sequence_number=0).update(

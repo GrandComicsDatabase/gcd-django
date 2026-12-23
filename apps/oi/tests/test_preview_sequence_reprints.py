@@ -171,11 +171,13 @@ def _shape(sql):
 
 def _fill(change, kind, numbers):
     """
-    Add one sequence per number with a credit and a link from a whole
-    issue: a new sequence (add), a published one (edit), or a published
-    one whose link the change edits (edit, links).
+    Add one sequence per number with a credit, a link from a whole issue
+    and a link to a whole issue: a new sequence (add), a published one
+    (edit), or a published one whose link from an issue the change edits
+    (edit, links). The issues of both links show their publisher codes.
     """
     source = change.other_issue('1950-01-00')
+    reprinted_in = change.other_issue('1960-01-00')
     for number in numbers:
         if kind == 'add':
             revision = change.sequence(title='Sequence %d' % number)
@@ -183,11 +185,18 @@ def _fill(change, kind, numbers):
               changeset=change.changeset, origin_issue=source,
               target_revision=revision, target_issue=change.issue,
               notes='link note %d' % number)
+            ReprintRevision.objects.create(
+              changeset=change.changeset, origin_revision=revision,
+              origin_issue=change.issue, target_issue=reprinted_in,
+              notes='reprinted note %d' % number)
             continue
         story = change.story('Sequence %d' % number)
         reprint = change.approved_link(origin_issue=source, target=story,
                                        target_issue=change.issue,
                                        notes='link note %d' % number)
+        change.approved_link(origin=story, origin_issue=change.issue,
+                             target_issue=reprinted_in,
+                             notes='reprinted note %d' % number)
         change.sequence(story)
         if kind == 'edit, links':
             change.edit_link(reprint, notes='edited note %d' % number)
@@ -208,10 +217,10 @@ def _outside_characters(queries):
 def test_preview_runs_the_same_statements_for_two_and_five_sequences(
         client, change, kind):
     """
-    The preview of two and of five sequences, each with a credit and a
-    reprint link, runs the same statements, apart from the character
-    revisions, which #1171 reads together. A first request fills the
-    caches of the content types.
+    The preview of two and of five sequences, each with a credit, a link
+    from an issue and a link to an issue, runs the same statements, apart
+    from the character revisions, which #1171 reads together. A first
+    request fills the caches of the content types.
     """
     _fill(change, kind, range(2))
     _get(client, change.url)
@@ -243,7 +252,8 @@ def test_preview_shows_what_it_showed_without_the_batches(
     assert body == legacy
     note = b'edited note' if kind == 'edit, links' else b'link note'
     assert body.count(note) == 3
-    assert body.count(b'Reprints (1)') == 3
+    assert body.count(b'reprinted note') == 3
+    assert body.count(b'Reprints (2)') == 3
 
 
 def _ordered_links(change):
