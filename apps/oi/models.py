@@ -5464,7 +5464,7 @@ class PreviewIssue(Issue):
         objects; what prefetches name is read for all of them together.
         """
         stories = self.revision.story_set.exclude(deleted=True)\
-            .order_by('sequence_number').select_related('type')\
+            .order_by('sequence_number').select_related('type', 'story')\
             .prefetch_related(*prefetches)
         active_stories = []
         for story in stories:
@@ -5514,8 +5514,10 @@ class PreviewIssue(Issue):
                 cover_story = self.active_stories()[0]
 
         if not self.variant_of_id:
-            PreviewStory.prepare_reprints(
-                ([cover_story] if cover_story is not None else []) + stories)
+            shown_stories = ([cover_story] if cover_story is not None
+                             else []) + stories
+            PreviewStory.prepare_reprints(shown_stories)
+            PreviewStory.prepare_awards(shown_stories)
         return cover_story, stories
 
     # we do not use ignore on preview, since target does not exist
@@ -7145,6 +7147,209 @@ class StoryRevision(Revision):
         else:
             return True
 
+    @classmethod
+    def reprint_links(cls, changeset):
+        """
+        What the reprint revisions of changeset name, read with one query
+        for all of them.
+
+        Used by reprint_checks() for the change page, and by submit in
+        apps/oi/views.py and sequences_page in
+        apps/oi/templatetags/compare.py, which compare many sequences:
+        they store the result on the changeset as sequence_reprint_links,
+        and has_reprint_revisions() reads it there instead of the links of
+        each sequence. A reprint revision marked deleted counts too, as in
+        has_reprint_revisions() and deletable().
+
+        Returns a dict of four sets: 'origins' and 'targets', the origin
+        and target story ids of the reprint revisions, with None for a
+        link from or to a new sequence or a whole issue, as the filters of
+        deletable() match it; 'stories', the ids of the saved stories that
+        a reprint revision or the saved reprint it edits names;
+        'revisions', the ids of the new sequence revisions that a reprint
+        revision names.
+        """
+        links = list(changeset.reprintrevisions.values_list(
+            'origin_id', 'target_id', 'origin_revision_id',
+            'target_revision_id', 'reprint__origin_id', 'reprint__target_id'))
+        return {
+            'origins': {link[0] for link in links},
+            'targets': {link[1] for link in links},
+            'stories': {story_id for link in links
+                        for story_id in (link[0], link[1], link[4], link[5])
+                        if story_id is not None},
+            'revisions': {revision_id for link in links
+                          for revision_id in (link[2], link[3])
+                          if revision_id is not None}}
+
+    @staticmethod
+    def _named_in_reprint_links(links, revision_id, story_id):
+        """
+        Whether links, the result of reprint_links(), name the sequence
+        revision revision_id of the saved story story_id (None for a new
+        sequence): the answer of has_reprint_revisions(), used by it and
+        by reprint_checks().
+        """
+        if story_id is None:
+            return revision_id in links['revisions']
+        return story_id in links['stories']
+
+    @classmethod
+    def reprint_checks(cls, changeset):
+        """
+        The sequences of the changeset for which has_reprint_revisions()
+        and deletable() are true, found with three queries for all of them.
+
+        Used by the sequence list on the change page of an issue
+        (oi/edit/issue_changeset.html, through _display_edit_form in
+        apps/oi/views.py) to choose between Remove New Sequence and Mark
+        To Delete; calling the two methods there costs queries for every
+        row. The reprint links come from reprint_links(). The answers are
+        those of the two methods, which stay for the other pages: a
+        reprint revision of the changeset counts even when it is marked
+        deleted, a link to a whole issue (no target story) counts as a
+        reprint, and a reprint of a saved story in an ad counts only when
+        the saved story is a preview or a comics-form ad
+        (Story.has_reprints).
+
+        Returns a dict of two sets of revision ids: 'has_revisions', the
+        rows whose has_reprint_revisions() is true, and 'deletable', the
+        rows whose deletable() is true.
+        """
+        rows = list(changeset.storyrevisions.values_list('id', 'story_id'))
+        links = cls.reprint_links(changeset)
+        story_ids = {story_id for _, story_id in rows if story_id is not None}
+        reprinted = set()
+        if story_ids:
+            reprints = Reprint.objects.filter(
+                models.Q(origin_id__in=story_ids) |
+                models.Q(target_id__in=story_ids)).values_list(
+                'origin_id', 'origin__type_id', 'target_id', 'target__type_id')
+            for origin_id, origin_type, target_id, target_type in reprints:
+                if target_id in story_ids:
+                    reprinted.add(target_id)
+                if origin_id in story_ids:
+                    if origin_type in (STORY_TYPES['preview'],
+                                       STORY_TYPES['comics-form ad']):
+                        ignore = []
+                    else:
+                        ignore = AD_TYPES
+                    if target_type not in ignore:
+                        reprinted.add(origin_id)
+        reprint_revisions = set()
+        deletable = set()
+        for revision_id, story_id in rows:
+            if cls._named_in_reprint_links(links, revision_id, story_id):
+                reprint_revisions.add(revision_id)
+            if story_id not in links['origins'] and \
+               story_id not in links['targets'] and \
+               story_id not in reprinted:
+                deletable.add(revision_id)
+        return {'has_revisions': reprint_revisions,
+                'deletable': deletable}
+
+    @classmethod
+    def compare_reprints(cls, changeset, story_revisions):
+        """
+        The reprint links that compare_current_reprints in
+        apps/oi/templatetags/compare.py lists on the Compare Changes page
+        for each sequence revision of story_revisions and for its previous
+        revision, found with the same number of queries for any number of
+        them; sequences_page calls it for the sequences of one page. The
+        filter alone reads the links of each sequence with its own queries.
+
+        The links are those of the filter. A sequence revision gets the
+        links of the changeset to or from its saved story, and to or from
+        the revision itself, as for a new or a moved sequence (see
+        move_story_revision). Its previous revision gets the links whose
+        next revision is in the changeset, to or from the same story.
+        Both get the kept links: those of their story that a change
+        approved before the changeset left in place, and that are not
+        deleted; compare_current_reprints skips the ones that the
+        changeset or a later approved change edits.
+
+        Stores on each of these revisions, as reprint_compare, a dict of
+        'active', the links of the change in the order of the filter (key
+        date of the origin issue, then id), 'kept', the kept links from
+        the sequence by id, then those to it by id, an old link from the
+        sequence to itself (saved before a link had to join two issues)
+        once, in the first part, and 'held', the ids of the kept
+        reprints that a change holds (is_locked). For the
+        kept links the filter sends a UNION of the two parts with no
+        ORDER BY around it: MySQL drops the ORDER BY key_date of each
+        part, which has no LIMIT, and reads each part by its index on
+        origin_id or target_id. So it gives this order today without
+        promising it; here the id makes it fixed.
+        """
+        revisions = [revision for revision in story_revisions
+                     if revision.changeset_id == changeset.id]
+        if not revisions:
+            return
+        previous = [revision.previous() for revision in revisions]
+        previous = [revision for revision in previous
+                    if revision is not None and revision.story_id]
+        story_ids = {revision.story_id for revision in revisions + previous
+                     if revision.story_id}
+        # the issue names read their publisher code number from this list
+        codes = PublisherCodeNumber.objects.filter(
+          number_type_id=1, deleted=False).only('issue_id', 'number')
+        links = ReprintRevision.objects.select_related(
+          'reprint', 'previous_revision', 'next_revision__changeset',
+          'origin', 'target', 'origin_revision__issue',
+          'target_revision__issue', 'origin_issue__series__publisher',
+          'target_issue__series__publisher').prefetch_related(*[
+            models.Prefetch(issue + '__code_number', queryset=codes,
+                            to_attr='_story_search_publisher_codes')
+            for issue in ('origin_issue', 'target_issue')])
+        of_stories = models.Q(origin_id__in=story_ids) | \
+            models.Q(target_id__in=story_ids)
+        revision_ids = {revision.id for revision in revisions}
+        active = list(links.filter(
+          of_stories | models.Q(origin_revision_id__in=revision_ids) |
+          models.Q(target_revision_id__in=revision_ids),
+          changeset=changeset).order_by('origin_issue__key_date', 'id'))
+        replaced = kept = []
+        if story_ids:
+            replaced = list(links.filter(
+              of_stories, next_revision__changeset=changeset)
+              .order_by('origin_issue__key_date', 'id'))
+            kept = list(links.filter(
+              of_stories, changeset__modified__lte=changeset.modified,
+              changeset__state=states.APPROVED)
+              .exclude(changeset=changeset).exclude(deleted=True)
+              .order_by('id'))
+        held = set()
+        if kept:
+            held = set(RevisionLock.objects.filter(
+              content_type=ContentType.objects.get_for_model(Reprint),
+              object_id__in={link.reprint_id for link in kept})
+              .values_list('object_id', flat=True))
+
+        def _of(found, story_id, revision_id=None):
+            """The links of found to or from the story or the revision."""
+            return [link for link in found
+                    if (story_id and story_id in (link.origin_id,
+                                                  link.target_id)) or
+                    (revision_id and revision_id in (
+                      link.origin_revision_id, link.target_revision_id))]
+
+        def _kept(story_id):
+            """The kept links from the story, then those to it."""
+            if not story_id:
+                return []
+            return [link for link in kept if link.origin_id == story_id] + \
+                [link for link in kept if link.target_id == story_id and
+                 link.origin_id != story_id]
+
+        for revision in revisions:
+            revision.reprint_compare = {
+              'active': _of(active, revision.story_id, revision.id),
+              'kept': _kept(revision.story_id), 'held': held}
+        for revision in previous:
+            revision.reprint_compare = {
+              'active': _of(replaced, revision.story_id),
+              'kept': _kept(revision.story_id), 'held': held}
+
     def toggle_deleted(self):
         """
         Mark this revision as deleted, meaning that instead of copying it
@@ -7564,6 +7769,23 @@ class StoryRevision(Revision):
         return self.to_issue_reprints_oi(preview=True)
 
     def has_reprint_revisions(self):
+        """
+        Whether the changeset adds, edits or deletes a reprint link of this
+        sequence.
+
+        Used by Revision.compare_changes, where such a link makes an
+        otherwise unchanged sequence a changed one, and by the pages that
+        show or list the sequence revisions of a change. Submit Changes
+        for Approval (submit in apps/oi/views.py) compares every sequence
+        two or three times, and the Compare Changes page compares a page of
+        sequences; they store the reprint links of all sequences of the
+        change, from reprint_links(), on the changeset as
+        sequence_reprint_links, and the answer is read from there.
+        """
+        links = getattr(self.changeset, 'sequence_reprint_links', None)
+        if links is not None:
+            return self._named_in_reprint_links(links, self.id,
+                                                self.story_id)
         if self.story is None:
             if self.target_reprint_revisions\
                    .filter(changeset__id=self.changeset_id).count():
@@ -7594,6 +7816,10 @@ class PreviewStory(Story):
     class Meta:
         proxy = True
 
+    # The most sequences whose reprint links prepare_reprints reads in one
+    # go, so the IN lists of its queries stay bounded on large issues.
+    reprint_batch_size = 250
+
     @classmethod
     def init(cls, story_revision):
         preview_story = PreviewStory()
@@ -7605,81 +7831,203 @@ class PreviewStory(Story):
 
     @staticmethod
     def prepare_reprints(stories):
-        """Batch direct published reprints for simple sequences in a Preview."""
-        by_source = {}
-        for story in stories:
-            if isinstance(story, PreviewStory) and story.revision.story_id:
-                by_source.setdefault(story.revision.story_id, []).append(story)
-        candidates = {pk: rows[0] for pk, rows in by_source.items()
-                      if len(rows) == 1 and rows[0].revision.issue_id}
+        """
+        Read the reprint links of all sequences of a Preview together.
 
-        # Bound each query's IN lists on large issues.
-        source_ids = list(candidates)
-        for offset in range(0, len(source_ids), 250):
-            batch = {pk: candidates[pk] for pk in source_ids[offset:offset + 250]}
-            PreviewStory._prepare_reprint_batch(batch)
+        PreviewIssue.shown_stories calls it for the shown sequences. Each
+        PreviewStory gets _preview_reprint_rows, the links that
+        show_reprints (apps/gcd/templatetags/credits.py) shows on the
+        Preview, and _preview_reprint_count, which has_reprints and
+        reprint_count give to gcd/details/tw_single_story.html. Both are
+        what StoryRevision.from_reprints_oi and to_reprints_oi give with
+        preview=True, in the order of show_reprints, then by 'id'.
+        """
+        stories = [story for story in stories
+                   if isinstance(story, PreviewStory)]
+        size = PreviewStory.reprint_batch_size
+        for offset in range(0, len(stories), size):
+            PreviewStory._prepare_reprint_batch(stories[offset:offset + size])
 
     @staticmethod
-    def _prepare_reprint_batch(batch):
-        source_issues = dict(Story.objects.filter(pk__in=batch, deleted=False)
-                             .values_list('pk', 'issue_id'))
-        batch = {pk: story for pk, story in batch.items()
-                 if source_issues.get(pk) == story.revision.issue_id}
-        by_revision = {story.revision.pk: pk for pk, story in batch.items()}
+    def _preview_reprint_reads(side, saved, revision_ids):
+        """
+        The links of one side of the sequences of a Preview: side is
+        'target' for the links from other sequences, 'origin' for the
+        links to them. Read by _prepare_reprint_batch.
 
-        # Active revisions in any changeset can affect Preview. Retain the
-        # legacy path for those, including links to a moved sequence revision.
-        active = ReprintRevision.objects.active_set().filter(
-            models.Q(origin_id__in=batch) | models.Q(target_id__in=batch)
-            | models.Q(origin_revision_id__in=by_revision)
-            | models.Q(target_revision_id__in=by_revision)
-        ).order_by().values_list(
-            'origin_id', 'target_id', 'origin_revision_id', 'target_revision_id')
-        for origin, target, origin_revision, target_revision in active:
-            for pk in (origin, target, by_revision.get(origin_revision),
-                       by_revision.get(target_revision)):
-                batch.pop(pk, None)
-        if not batch:
-            return
+        Returns the Reprint rows of the published stories saved and the
+        ReprintRevision rows that from_reprints_oi or to_reprints_oi can
+        read for them: those in an active change, the current approved
+        ones and those that link the sequence revisions revision_ids.
+        Each list is in the order of show_reprints, then by 'id'.
+        """
+        other = 'origin' if side == 'target' else 'target'
+        order = (other + '_issue__key_date', other + '_issue__series',
+                 other + '_issue__sort_code', 'id')
+        related = (other, other + '_issue__series__publisher',
+                   other + '_issue__series__country')
+        published = []
+        if saved:
+            published = list(
+              Reprint.objects.filter(**{side + '_id__in': saved})
+              .select_related(*related).order_by(*order))
+        current = models.Q(changeset__state__in=states.ACTIVE) | models.Q(
+          next_revision=None, changeset__state=states.APPROVED,
+          deleted=False)
+        revisions = list(
+          ReprintRevision.objects.filter(
+            models.Q(**{side + '_id__in': saved}) & current
+            | models.Q(**{side + '_revision_id__in': revision_ids}))
+          .annotate(preview_changeset_state=F('changeset__state'),
+                    preview_next_revision_id=F('next_revision__id'))
+          .select_related(*related).order_by(*order))
+        return published, revisions
 
-        incoming = {}
-        outgoing = {}
-        for rows, source, other in ((incoming, 'target', 'origin'),
-                                    (outgoing, 'origin', 'target')):
-            edges = Reprint.objects.filter(**{source + '_id__in': batch})
-            edges = edges.select_related(
-                other, other + '_issue__series__publisher',
-                other + '_issue__series__country')
-            for edge in edges:
-                rows.setdefault(getattr(edge, source + '_id'), []).append(edge)
+    @staticmethod
+    def _prepare_reprint_batch(stories):
+        """
+        Set the reprint rows and counts of prepare_reprints for stories,
+        with the same choices as from_reprints_oi and to_reprints_oi: a
+        new sequence shows the link revisions of its revision in the
+        change; a published one shows the link revisions when one of its
+        links is in an active change or locked by the change, else its
+        published links.
+        """
+        revisions = [story.revision for story in stories]
+        saved = {revision.story_id for revision in revisions
+                 if revision.story_id}
+        revision_ids = [revision.id for revision in revisions]
+        reads = {side: PreviewStory._preview_reprint_reads(
+                   side, saved, revision_ids)
+                 for side in ('target', 'origin')}
 
-        # Multiple links in one direction retain the original ordering and
-        # grouping, including any ties in the database sort keys.
-        simple = {pk: story for pk, story in batch.items()
-                  if len(incoming.get(pk, ())) <= 1
-                  and len(outgoing.get(pk, ())) <= 1}
-        link_ids = {edge.pk for pk in simple for edges in (incoming, outgoing)
-                    for edge in edges.get(pk, ())}
-        # Match the legacy raw object-ID check, even when the lock has a
-        # different content type.
-        locked = set(RevisionLock.objects.filter(
-            changeset_id__in={story.revision.changeset_id
-                              for story in simple.values()},
-            object_id__in=link_ids
-        ).values_list('changeset_id', 'object_id'))
-        for pk, story in simple.items():
-            from_rows = incoming.get(pk, ())
-            to_rows = outgoing.get(pk, ())
-            if any((story.revision.changeset_id, edge.pk) in locked
-                   for rows in (from_rows, to_rows) for edge in rows):
-                continue
+        # As the legacy check, the lock matches the raw object id, also
+        # when the lock has a different content type. Only a lock of the
+        # change of the sequence counts: _preview_reprint_choice looks up
+        # the pair of its changeset and the link.
+        link_ids = {reprint.id for published, _ in reads.values()
+                    for reprint in published}
+        locked = set()
+        if link_ids:
+            locked = set(RevisionLock.objects.filter(
+              object_id__in=link_ids).values_list('changeset_id',
+                                                  'object_id'))
+
+        shown_rows = {}
+        for side, (published, link_revisions) in reads.items():
+            published_of = {}
+            for reprint in published:
+                published_of.setdefault(getattr(reprint, side + '_id'),
+                                        []).append(reprint)
+            positions_of_story = {}
+            positions_of_revision = {}
+            for position, link in enumerate(link_revisions):
+                positions_of_story.setdefault(
+                  getattr(link, side + '_id'), []).append(position)
+                positions_of_revision.setdefault(
+                  getattr(link, side + '_revision_id'), []).append(position)
+            for index, story in enumerate(stories):
+                shown_rows.setdefault(index, {})[side] = \
+                  PreviewStory._preview_reprint_choice(
+                    story.revision, side, link_revisions,
+                    positions_of_story, positions_of_revision,
+                    published_of, locked)
+
+        issues = []
+        for index, story in enumerate(stories):
+            from_rows = shown_rows[index]['target']
+            to_rows = shown_rows[index]['origin']
             story._preview_reprint_rows = (from_rows, to_rows)
-            ignore = () if story.type_id in (
-                STORY_TYPES['preview'], STORY_TYPES['comics-form ad']) else AD_TYPES
+            ignore = AD_TYPES
+            if story.type_id in (STORY_TYPES['preview'],
+                                 STORY_TYPES['comics-form ad']):
+                ignore = ()
             story._preview_reprint_count = len(from_rows) + len({
-                edge.target_issue_id for edge in to_rows
-                if edge.target is None or edge.target.type_id not in ignore
-            })
+              row.target_issue_id for row in to_rows
+              if row.target is None or row.target.type_id not in ignore})
+            issues.extend(row.origin_issue for row in from_rows)
+            issues.extend(row.target_issue for row in to_rows)
+
+        # The issue names of the links show their publisher code number.
+        codes = PublisherCodeNumber.objects.filter(
+          number_type_id=1, deleted=False).only('issue_id', 'number')
+        models.prefetch_related_objects(
+          [issue for issue in issues if issue is not None],
+          models.Prefetch('code_number', queryset=codes,
+                          to_attr='_story_search_publisher_codes'))
+
+    @staticmethod
+    def _preview_reprint_choice(revision, side, link_revisions,
+                                positions_of_story, positions_of_revision,
+                                published_of, locked):
+        """
+        The links of one side of the sequence revision, chosen from the
+        reads of _preview_reprint_reads as from_reprints_oi (side
+        'target') or to_reprints_oi (side 'origin') choose them with
+        preview=True. Read by _prepare_reprint_batch.
+        """
+        changeset_id = revision.changeset_id
+        own = positions_of_revision.get(revision.id, [])
+        if revision.story_id is None:
+            return [link_revisions[position] for position in own
+                    if link_revisions[position].changeset_id == changeset_id]
+
+        story_id = revision.story_id
+        of_story = positions_of_story.get(story_id, [])
+        published = published_of.get(story_id, [])
+        if not any(link_revisions[position].preview_changeset_state
+                   in states.ACTIVE for position in of_story) \
+           and not any((changeset_id, reprint.id) in locked
+                       for reprint in published):
+            return published
+
+        def shown(link):
+            """Whether link is a new, a current or a moved one."""
+            if link.deleted:
+                return False
+            active = link.preview_changeset_state in states.ACTIVE
+            in_change = active and link.changeset_id == changeset_id
+            if getattr(link, side + '_id') == story_id:
+                if in_change:
+                    return True
+                if link.preview_next_revision_id is None and \
+                   link.preview_changeset_state == states.APPROVED:
+                    return True
+            return in_change and \
+                getattr(link, side + '_revision_id') == revision.id
+
+        positions = sorted(set(of_story) | set(own))
+        return [link_revisions[position] for position in positions
+                if shown(link_revisions[position])]
+
+    @staticmethod
+    def prepare_awards(stories):
+        """
+        Read the awards of the published stories of the sequences of a
+        Preview together, for active_awards. PreviewIssue.shown_stories
+        calls it for the shown sequences.
+        """
+        published = [story.revision.story for story in stories
+                     if isinstance(story, PreviewStory)
+                     and story.revision.story_id]
+        models.prefetch_related_objects(published, models.Prefetch(
+          'awards', queryset=ReceivedAward.objects.exclude(deleted=True)
+          .select_related('award').order_by('award_year', 'id')))
+
+    def active_awards(self):
+        """
+        The awards of the published story of the sequence, read by
+        gcd/details/tw_single_story.html, show_credit 'show_awards' and
+        has_content. A new sequence has none. The id of a PreviewStory is
+        the id of its revision, so Story.active_awards would read the
+        awards of another story.
+        """
+        story = self.revision.story
+        if story is None:
+            return ReceivedAward.objects.none()
+        if _prefetched(story, 'awards'):
+            return story.awards.all()
+        return story.active_awards()
 
     def has_reprints(self, notes=True, ignore=STORY_TYPES['preview']):
         if hasattr(self, '_preview_reprint_count'):

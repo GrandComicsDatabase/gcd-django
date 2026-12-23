@@ -6432,6 +6432,11 @@ def show_issue(request, issue, preview=False):
         issue_detail = request.user.indexer.issue_detail
     else:
         issue_detail = 1
+    # gcd/details/tw_issue.html reads the sequence types the user hides
+    # for each sequence; read them once. Each user who logs in has an
+    # indexer, as the issue_detail line above assumes.
+    if request.user.is_authenticated:
+        prefetch_related_objects([request.user.indexer], 'no_show_sequences')
     if issue_detail == 0:
         not_shown_types = StoryType.objects.exclude(id__in=CORE_TYPES)\
                             .values_list('id', flat=True)
