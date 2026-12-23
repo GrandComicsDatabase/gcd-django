@@ -41,6 +41,7 @@ SECOND_NAME = 'Second Series (Test Publisher, 1995 series)'
 MOVED = 'sequence was moved'
 NO_STORIES = 'No stories for this issue/variant.'
 TYPED = 'Typed by mistake'
+NO_CHANGES = 'There are no changes to this issue.'
 
 
 @pytest.fixture
@@ -502,6 +503,41 @@ def test_new_variant_compare_lists_only_variants(client, indexer, catalog,
         assert variant.get_absolute_url() in content
     else:
         assert 'Existing variants are' not in text
+
+
+@pytest.mark.django_db
+def test_changeset_page_names_a_new_variant_as_variant_of(client, indexer,
+                                                          catalog):
+    """On the changeset page the heading of a new variant reads "variant
+    of" before its base issue, as on beta; only a record reads "also
+    known as name of" (#1179: "These records are not variant issues")."""
+    changeset = _page_reserve(client, catalog.plain)
+    changeset = _add_variant(client, changeset, catalog.plain)
+
+    text = _text(_edit_page(client, changeset))
+
+    assert '(variant of %s)' % catalog.plain in text
+    assert 'also known as name of' not in text
+
+
+@pytest.mark.django_db
+def test_compare_of_a_new_variant_lists_the_fields_of_its_base(
+        client, indexer, catalog):
+    """The compare of a new variant shows the field table of its base
+    issue, unchanged, as on beta: the note "There are no changes to this
+    issue." stands in its place only for the base of an added record,
+    whose data the record does not touch (#1179: "Its other fields stay
+    empty")."""
+    changeset = _page_reserve(client, catalog.plain)
+    changeset = _add_variant(client, changeset, catalog.plain)
+
+    page = _compare(client, changeset)
+
+    assert NO_CHANGES not in _text(page)
+    tables = [_field_names(table) for table in _comparison_tables(page)]
+    assert len(tables) == 2
+    assert all('number' in [name.lower() for name in names]
+               for names in tables)
 
 
 # The cover pages

@@ -175,6 +175,23 @@ def test_base_page_has_the_record_banner_for_indexers(client, indexer,
     assert _delete_url(catalog.record) not in page
 
 
+@pytest.mark.django_db
+def test_issue_without_record_has_no_heading_of_one(client, indexer,
+                                                    catalog):
+    """For an indexer, the page of an issue that has no record keeps its
+    own Edit and gets no heading "Editing ... Issue" of another issue
+    edited from there, as on beta; the base issue gets the heading of its
+    record (test_base_page_has_the_record_banner_for_indexers)."""
+    issue = catalog.numbers['12']
+
+    response = client.get(issue.get_absolute_url())
+
+    assert response.status_code == 200
+    content = response.content.decode(response.charset)
+    assert _reserve_url(issue) in content
+    assert re.search(r'>\s*Editing\s[^<]*Issue\s*<', content) is None
+
+
 def _change_number(client, indexer, catalog, number):
     """Click Edit for the record on the base page, then Edit Issue
     Fields, save `number` in the form as rendered, which has only
