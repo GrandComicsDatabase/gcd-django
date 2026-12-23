@@ -864,6 +864,28 @@ def test_names_in_english(catalogs, names, any_added_issue,
     assert _marked(' '.join(texts)) == []
 
 
+@pytest.mark.parametrize('language', ('en',) + LANGUAGES)
+@pytest.mark.django_db
+def test_bond_of_two_issues_names_the_issues(catalogs, indexer,
+                                             any_added_issue,
+                                             series_bond_add_values,
+                                             language):
+    """
+    A bond between two issues names the issues, not only their series:
+    "Star Ranger #12 continues at Cowboy Comics #13", in English and in
+    the sentence of the language of the page.
+    """
+    origin, target = _issues(any_added_issue, indexer, 2)
+    bond = SeriesBond(origin_issue=origin, target_issue=target,
+                      **series_bond_add_values)
+    sentence = BOND if language == 'en' else _in(language, BOND)
+
+    with translation.override(language):
+        text = str(bond)
+
+    assert text == sentence % {'origin': origin, 'target': target}
+
+
 @pytest.fixture
 def bulk_changes(indexer, any_added_issue):
     """
