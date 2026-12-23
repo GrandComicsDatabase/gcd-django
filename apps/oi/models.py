@@ -10511,14 +10511,24 @@ class CreatorNameDetailRevision(Revision):
         """
         Refuse a move when the name may no longer go to another creator:
         a signed credit, or a relation, may have come since it was asked for.
+        Refuse it too when the new creator has the name now, or gets it from
+        another change in the queue, accents and umlauts aside: the form
+        refuses that, but the new creator is not reserved by the move.
         """
-        if self._moves_to_other_creator() and \
-           not self.creator_name_detail.can_move_to_other_creator():
+        if not self._moves_to_other_creator():
+            return
+        if not self.creator_name_detail.can_move_to_other_creator():
             raise ErrorWithMessage(
               'The name "%s" can no longer be moved to another creator: it '
               'stands for a relation between creators, or has credits with a '
               'signature of its creator. Please discard this change.'
               % self.creator_name_detail.name)
+        if self.creator.has_name(self.name, leave_out=self):
+            raise ErrorWithMessage(
+              'The name "%s" can no longer be moved to %s: that creator has '
+              'this name now, or gets it from another change in the queue. '
+              'Please discard this change.'
+              % (self.name, self.creator.search_result_name()))
 
     def _post_save_object(self, changes):
         """Mark the new creator as changed.

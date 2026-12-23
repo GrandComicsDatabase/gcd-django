@@ -1,5 +1,4 @@
 # -*- coding: utf-8 -*-
-import unicodedata as ucd
 from collections import OrderedDict
 from django import forms
 from django.forms.models import inlineformset_factory
@@ -20,6 +19,7 @@ from apps.oi.models import CreatorRevision, CreatorNameDetailRevision, \
                            CreatorSignatureRevision, get_creator_field_list, \
                            _get_creator_sourced_fields, _check_year
 from apps.gcd.models import Creator, NameType, CreatorNameDetail, School
+from apps.gcd.models.creator import remove_diacritics
 from apps.stddata.forms import DateForm
 from apps.stddata.models import Country
 
@@ -39,14 +39,6 @@ from .support import (GENERIC_ERROR_MESSAGE, OFFICIAL_NAME_MESSAGE,
                       _create_embedded_image_revision,
                       _save_runtime_embedded_image_revision, _strip_list,
                       BaseForm, HiddenInputWithHelp, ModifiedPagedownWidget)
-
-
-# if we want/need to have more specific control, we can use
-# str.maketrans with a map that encodes our needs
-# https://stackoverflow.com/questions/65833714/how-to-remove-accents-from-a-string-in-python
-def remove_diacritics(input_str):
-    nfkd_form = ucd.normalize('NFKD', input_str)
-    return u"".join([c for c in nfkd_form if not ucd.combining(c)])
 
 
 def _generic_data_source_clean(form, cd, field=''):
@@ -119,12 +111,8 @@ class MoveCreatorNameForm(forms.Form):
         if creator.pending_deletion():
             raise forms.ValidationError(
               'This creator has a pending deletion.')
-        names = [remove_diacritics(other.name)
-                 for other in creator.active_names()]
-        # a move still in the queue brings its name as well
-        names += [remove_diacritics(other.name)
-                  for other in creator.name_revisions.active_set()]
-        if remove_diacritics(self.name.name) in names:
+        # a move or an edit still in the queue brings its name as well
+        if creator.has_name(self.name.name):
             raise forms.ValidationError(
               'This creator already has this name.')
         return creator

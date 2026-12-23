@@ -1,4 +1,5 @@
 import calendar
+import unicodedata
 import django.urls as urlresolvers
 from django.db import models
 from django.contrib.contenttypes.prefetch import GenericPrefetch
@@ -88,6 +89,18 @@ def _display_place(self, type, table=False):
         else:
             return '?'
     return display
+
+
+# if we want/need to have more specific control, we can use
+# str.maketrans with a map that encodes our needs (Stack Overflow
+# question 65833714, how to remove accents from a string in python)
+def remove_diacritics(input_str):
+    """
+    Return input_str without accents and umlauts. Creator names are
+    compared with it: the names of a creator edit, Creator.has_name.
+    """
+    nfkd_form = unicodedata.normalize('NFKD', input_str)
+    return u"".join([c for c in nfkd_form if not unicodedata.combining(c)])
 
 
 class NameType(models.Model):
@@ -589,6 +602,29 @@ class Creator(GcdData):
 
     def active_names(self):
         return self.creator_names.exclude(deleted=True)
+
+    def has_name(self, name, leave_out=None):
+        """
+        Say whether the creator has name, or gets it from a change in the
+        queue, accents and umlauts aside. The move form and the approval of
+        a move ask it; leave_out is the revision of the move itself, which
+        the approval leaves out.
+
+        A change in the queue is a move, or an edit of the creator. A name
+        that such an edit adds has no creator until the approval, only the
+        revision of the creator. One query each keeps every query on an
+        index.
+        """
+        names = list(self.active_names().values_list('name', flat=True))
+        pending = self.name_revisions.active_set()
+        if leave_out is not None:
+            pending = pending.exclude(id=leave_out.id)
+        names += pending.values_list('name', flat=True)
+        names += self.name_revisions.model.objects.active_set().filter(
+          creator=None, creator_revision__creator=self) \
+          .values_list('name', flat=True)
+        name = remove_diacritics(name)
+        return any(remove_diacritics(other) == name for other in names)
 
     def _official_creator_detail(self):
         """
