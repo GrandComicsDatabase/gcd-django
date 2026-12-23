@@ -17,8 +17,9 @@ from django.db import connection
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
-from apps.gcd.models import (Award, CreditType, Creator, CreatorNameDetail,
-                             Issue, ReceivedAward, Reprint, Series, Story,
+from apps.gcd.models import (Award, CodeNumberType, CreditType, Creator,
+                             CreatorNameDetail, Issue, PublisherCodeNumber,
+                             ReceivedAward, Reprint, Series, Story,
                              StoryType)
 from apps.gcd.models.story import CREDIT_TYPES, STORY_TYPES
 from apps.oi import states
@@ -174,10 +175,19 @@ def _fill(change, kind, numbers):
     Add one sequence per number with a credit, a link from a whole issue
     and a link to a whole issue: a new sequence (add), a published one
     (edit), or a published one whose link from an issue the change edits
-    (edit, links). The issues of both links show their publisher codes.
+    (edit, links). The issues of both links have one active publisher
+    code, which their names show, and one deleted, which they do not show.
     """
     source = change.other_issue('1950-01-00')
     reprinted_in = change.other_issue('1960-01-00')
+    publisher_code, _ = CodeNumberType.objects.get_or_create(
+      pk=1, defaults={'name': 'Publisher code'})
+    for issue, code in ((source, 'SRC-1950'), (reprinted_in, 'RIN-1960')):
+        PublisherCodeNumber.objects.create(
+          issue=issue, number_type=publisher_code, number=code)
+        PublisherCodeNumber.objects.create(
+          issue=issue, number_type=publisher_code, number='OLD-' + code,
+          deleted=True)
     for number in numbers:
         if kind == 'add':
             revision = change.sequence(title='Sequence %d' % number)
@@ -241,8 +251,9 @@ def test_preview_runs_the_same_statements_for_two_and_five_sequences(
 def test_preview_shows_what_it_showed_without_the_batches(
         client, change, kind):
     """
-    The links, counts and notes of the sequences are those that the
-    reads of each sequence give.
+    The links, counts and notes of the sequences, and the issue names of
+    the links with their active publisher code, are those that the reads
+    of each sequence give.
     """
     _fill(change, kind, range(3))
 
@@ -254,6 +265,9 @@ def test_preview_shows_what_it_showed_without_the_batches(
     assert body.count(note) == 3
     assert body.count(b'reprinted note') == 3
     assert body.count(b'Reprints (2)') == 3
+    assert body.count(b'(SRC-1950)') == 3
+    assert body.count(b'(RIN-1960)') == 3
+    assert b'OLD-' not in body
 
 
 def _ordered_links(change):
