@@ -406,3 +406,184 @@ def test_issue_change_of_a_log_in_each_language(catalogs, change_type,
 
     assert _in(language, ISSUE_CHANGES[change_type]) in translated
     assert _english(ISSUE_CHANGES[change_type]) in english
+
+
+# The texts that the queue pages, the page to add new records and the
+# change history of a record built from words of their own, as the
+# message file holds them. The kinds of change name the choices of the
+# change type filter, with their context of the message file.
+SEARCH = ('Search:', 'Begin Typing To Search...', 'Searching...')
+HISTORY = ('Date Approved', 'Indexer', 'Approver', 'Changed Fields')
+KIND_CONTEXT = 'change type'
+KINDS = tuple(kind for kind in CTYPES if kind != 'unknown')
+
+
+@pytest.fixture
+def word_catalogs(settings, tmp_path):
+    """
+    Each language of the test has a message file with a test translation
+    of the search box texts, of the history headings, of the headings of
+    the queue lists (the plain form of their counted part keeps the
+    English heading readable) and of the kinds of change, these with
+    their context. A page asked with ?lang= uses it.
+    """
+    for language, (forms, rule, form_of) in LANGUAGES.items():
+        catalog = polib.POFile()
+        catalog.metadata = {
+          'Content-Type': 'text/plain; charset=UTF-8',
+          'Plural-Forms': 'nplurals=%d; plural=%s;' % (forms, rule)}
+        for msgid in sorted(set(SEARCH + HISTORY + QUEUE_LISTS)):
+            catalog.append(polib.POEntry(msgid=msgid,
+                                         msgstr=_in(language, '{' + msgid)))
+        for kind in KINDS:
+            catalog.append(polib.POEntry(msgctxt=KIND_CONTEXT, msgid=kind,
+                                         msgstr=_in(language, '{' + kind)))
+        folder = tmp_path / language / 'LC_MESSAGES'
+        folder.mkdir(parents=True)
+        catalog.save_as_mofile(str(folder / 'django.mo'))
+    settings.LOCALE_PATHS = [str(tmp_path)]
+    yield
+    translation.deactivate()
+
+
+# The heading of each list of the queues, in the order of the pages.
+QUEUE_LISTS = (
+    'Awards', 'Creators', 'Creator Signatures', 'Publishers',
+    'Indicia / Colophon Publishers', 'Brand Groups', 'Brand Emblems',
+    'Brand Uses', 'Printers', 'Indicia Printers', 'Series', 'Features',
+    'Feature Logos', 'Story Arcs', 'Universes', 'Characters', 'Groups',
+    'Issue Skeletons', 'Issue Bulk Changes', 'Issues', 'Received Awards',
+    'Creator Art Influences', 'Creator Degrees', 'Creator Memberships',
+    'Creator Non Comic Works', 'Creator Relations', 'Creator Schools',
+    'Series Bonds', 'Feature Relations', 'Story Arc Relations',
+    'Character Relations', 'Group Relations', 'Group Memberships',
+    'Covers', 'Images')
+
+
+class _ChoiceParser(HTMLParser):
+    """Reads the choices of the change type filter of a page."""
+
+    def __init__(self):
+        """Starts outside the filter, with no choice read."""
+        super().__init__()
+        self.inside = False
+        self.choice = False
+        self.choices = set()
+
+    def handle_starttag(self, tag, attrs):
+        """Enters the filter, or one of its choices."""
+        if tag == 'select' and dict(attrs).get('name') == 'change_type':
+            self.inside = True
+        self.choice = self.inside and tag == 'option'
+
+    def handle_endtag(self, tag):
+        """Leaves the filter or a choice."""
+        if tag == 'select':
+            self.inside = False
+        self.choice = False
+
+    def handle_data(self, data):
+        """Keeps the label of a choice, with single spaces."""
+        if self.choice and data.strip():
+            self.choices.add(' '.join(data.split()))
+
+
+def _choices(client, url_name, language=None):
+    """The labels of the change type filter of a page."""
+    response = client.get(reverse(url_name),
+                          {'lang': language} if language else {})
+    assert response.status_code == 200
+    page = _ChoiceParser()
+    page.feed(response.content.decode())
+    return page.choices
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('url_name', ('approved', 'commented',
+                                      'editor_log'))
+def test_change_types_in_each_language(client, word_catalogs, editor,
+                                       queues, url_name):
+    """
+    The filter of the lists of reviewed changes names each kind of change
+    in the language of the page; in English the names stay as before.
+    """
+    client.force_login(editor)
+
+    for language in LANGUAGES:
+        expected = {_in(language, '{' + kind) for kind in KINDS}
+        assert (language, expected - _choices(client, url_name, language)) \
+            == (language, set())
+    assert set(KINDS) - _choices(client, url_name) == set()
+
+
+@pytest.mark.django_db
+def test_search_box_in_each_language(client, word_catalogs, editor):
+    """
+    The search box beside each kind of record on the page to add new
+    records shows its label, its hint and its waiting text in the
+    language of the page; in English they stay as before.
+    """
+    client.force_login(editor)
+
+    for language in LANGUAGES:
+        response = client.get(reverse('add'), {'lang': language})
+        content = response.content.decode()
+        texts = _texts(content)
+        assert _in(language, '{Search:') in texts
+        assert _in(language, '{Searching...') in texts
+        assert 'placeholder="%s"' % _in(
+            language, '{Begin Typing To Search...') in content
+    content = client.get(reverse('add')).content.decode()
+    assert {'Search:', 'Searching...'} - _texts(content) == set()
+    assert 'placeholder="Begin Typing To Search..."' in content
+
+
+@pytest.mark.django_db
+def test_queue_list_headings_in_each_language(client, word_catalogs,
+                                              editor, queues):
+    """
+    The pending queue heads each list with the kind of record in the
+    language of the page, in the list and in the links above it; in
+    English the headings stay as before. Every list of the queues has
+    its heading in each language.
+    """
+    client.force_login(editor)
+
+    for language in LANGUAGES:
+        response = client.get(reverse('pending'), {'lang': language})
+        texts = _texts(response.content.decode())
+        for heading in ('Publishers', 'Covers'):
+            name = _in(language, '{%s (' % heading)
+            assert any(text.startswith(name) and ' change' in text
+                       for text in texts), (language, heading)
+            assert any(text.startswith(name) and ' change' not in text
+                       for text in texts), (language, heading)
+        titles = [str(section['title']) for section in
+                  response.context['data']]
+        assert titles == [_in(language, '{' + name) for name in QUEUE_LISTS]
+    texts = _texts(client.get(reverse('pending')).content.decode())
+    for heading in ('Publishers', 'Covers'):
+        assert any(text.startswith(heading + ' (') and ' change' in text
+                   for text in texts), heading
+        assert any(text.startswith(heading + ' (') and ' change' not in
+                   text for text in texts), heading
+
+
+@pytest.mark.django_db
+def test_change_history_headings_in_each_language(client, word_catalogs,
+                                                  any_added_publisher):
+    """
+    The table of the change history of a record heads its columns in the
+    language of the page; in English the headings stay as before.
+    """
+    url = reverse('change_history', kwargs={
+        'model_name': 'publisher', 'id': any_added_publisher.id})
+
+    for language in LANGUAGES:
+        response = client.get(url, {'lang': language})
+        assert response.status_code == 200
+        texts = _texts(response.content.decode())
+        expected = {_in(language, '{' + text) for text in HISTORY}
+        assert (language, expected - texts) == (language, set())
+    texts = _texts(client.get(url).content.decode())
+    assert set(HISTORY) - texts == set()
