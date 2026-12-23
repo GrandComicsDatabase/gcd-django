@@ -151,6 +151,24 @@ def test_items_that_cannot_be_read_are_counted(client, series):
         in response.context['result_disclaimer']
 
 
+def test_unread_items_and_their_sequences_are_counted_apart(client,
+                                                           series):
+    """
+    The line above the list counts the items that could not be read and,
+    apart, the sequences with them; two such sequences of one issue are
+    two sequences.
+    """
+    first, second = _issues(series)
+    _sequence(first, 'Bad Name); Broken (cameo')
+    _sequence(first, 'Good Name; Third Broken [Member')
+
+    response = _page(client, series)
+
+    assert _rows(response) == [('Good Name', 1, 1, '1')]
+    assert '3 items in 2 sequences could not be read and are not ' \
+        'counted.' in response.context['result_disclaimer']
+
+
 def test_sorted_by_name(client, series):
     """Sorting by name ignores case."""
     first, second = _issues(series)
