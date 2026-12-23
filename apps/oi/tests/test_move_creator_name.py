@@ -4,6 +4,7 @@
 import json
 import re
 from unittest.mock import patch
+from urllib.parse import urljoin
 
 import pytest
 
@@ -346,6 +347,115 @@ def test_a_signature_that_came_while_the_move_waited_stops_it(
     assert changeset.state == states.REVIEWING
 
 
+def _try_to_approve(client, changeset, country):
+    """Assign the changeset to a second editor, who tries to approve it.
+
+    Return the answer to the approval.
+    """
+    client.force_login(_editor('approver', country))
+    url = reverse('process', kwargs={'id': changeset.id})
+    client.post(url, {'assign': 'Assign', 'comments': ''})
+    return client.post(url, {'approve': 'Approve', 'comments': ''})
+
+
+def _assert_move_refused(response, name, wrong, changeset):
+    """The approval names the reason, the name stays, the change waits."""
+    assert ('can no longer be moved to Right Creator: that creator has '
+            'this name now') in response.content.decode()
+    name.refresh_from_db()
+    assert name.creator == wrong
+    changeset.refresh_from_db()
+    assert changeset.state == states.REVIEWING
+
+
+@pytest.mark.django_db
+def test_a_name_the_new_creator_got_while_the_move_waited_stops_it(
+        client, creators, editor, any_country):
+    """The approval checks the name again: the new creator got it since."""
+    wrong, right = creators
+    name = _other_name(wrong)
+    changeset = _submit_move(client, name, right)
+    _other_name(right, name.name)
+
+    response = _try_to_approve(client, changeset, any_country)
+
+    _assert_move_refused(response, name, wrong, changeset)
+    assert right.active_names().filter(name=name.name).count() == 1
+
+
+@pytest.mark.django_db
+def test_a_name_on_its_way_in_another_change_stops_the_move(
+        client, creators, editor, any_indexer, any_country):
+    """A change of the new creator in the queue adds the same name."""
+    wrong, right = creators
+    name = _other_name(wrong)
+    changeset = _submit_move(client, name, right)
+    other = Changeset.objects.create(indexer=any_indexer,
+                                     state=states.PENDING,
+                                     change_type=CTYPES['creator'])
+    CreatorNameDetailRevision.objects.create(
+      changeset=other, creator=right, name=name.name, sort_name=name.name,
+      in_script=_script())
+
+    response = _try_to_approve(client, changeset, any_country)
+
+    _assert_move_refused(response, name, wrong, changeset)
+
+
+def _pending_edit_that_adds(creator, name, indexer):
+    """Put in the queue an edit of the creator that adds the name.
+
+    As the edit form saves an added name, its revision has the revision
+    of the creator, and no creator until the approval.
+    """
+    changeset = Changeset.objects.create(indexer=indexer,
+                                         state=states.PENDING,
+                                         change_type=CTYPES['creator'])
+    creator_revision = CreatorRevision.objects.create(
+      changeset=changeset, creator=creator,
+      gcd_official_name=creator.gcd_official_name,
+      birth_date=Date.objects.create(), death_date=Date.objects.create())
+    return CreatorNameDetailRevision.objects.create(
+      changeset=changeset, creator_revision=creator_revision, name=name,
+      sort_name=name, in_script=_script())
+
+
+@pytest.mark.django_db
+def test_a_name_added_by_an_edit_in_the_queue_stops_the_move(
+        client, creators, editor, any_indexer, any_country):
+    """An edit of the new creator in the queue adds the same name."""
+    wrong, right = creators
+    name = _other_name(wrong)
+    changeset = _submit_move(client, name, right)
+    added = _pending_edit_that_adds(right, 'J. Sm' + chr(0xef) + 'th',
+                                    any_indexer)
+    assert added.creator is None
+
+    response = _try_to_approve(client, changeset, any_country)
+
+    _assert_move_refused(response, name, wrong, changeset)
+
+
+@pytest.mark.django_db
+def test_a_retracted_move_renamed_to_a_name_of_the_new_creator_stops_it(
+        client, creators, editor, any_country):
+    """The approval compares the final name, accents and umlauts aside."""
+    wrong, right = creators
+    _other_name(right, 'J. Smyth')
+    name = _other_name(wrong)
+    changeset = _submit_move(client, name, right)
+    revision = changeset.creatornamedetailrevisions.get(
+      creator_name_detail=name)
+    revision.name = 'J. Sm' + chr(0xfd) + 'th'
+    revision.save()
+
+    response = _try_to_approve(client, changeset, any_country)
+
+    _assert_move_refused(response, name, wrong, changeset)
+    name.refresh_from_db()
+    assert name.name == 'J. Smith'
+
+
 @pytest.mark.django_db
 def test_approval_marks_the_new_creator_as_changed(client, creators, editor,
                                                    any_country):
@@ -657,6 +767,20 @@ def test_a_name_already_on_its_way_to_the_new_creator_is_refused(
 
 
 @pytest.mark.django_db
+def test_a_name_added_by_an_edit_in_the_queue_is_refused(
+        client, creators, editor, any_indexer):
+    """An edit of the new creator in the queue adds the name already."""
+    wrong, right = creators
+    name = _other_name(wrong)
+    _pending_edit_that_adds(right, name.name, any_indexer)
+
+    response = client.post(_url(name), {'creator': right.id})
+
+    assert 'already has this name' in response.content.decode()
+    assert Changeset.objects.filter(state=states.PENDING).count() == 1
+
+
+@pytest.mark.django_db
 def test_a_name_reserved_on_its_own_stops_the_move(client, creators, editor,
                                                    any_indexer):
     """A failed reservation deletes its change and frees the creator."""
@@ -781,7 +905,7 @@ def test_the_creator_page_opens_the_move_in_a_modal(client, creators,
                                                     editor):
     """The link loads the form into the page, with what the form needs.
 
-    The link has the address of the move, so the keyboard reaches it.
+    The link has an href, so the keyboard reaches it.
     """
     name = _other_name(creators[0])
 
@@ -792,9 +916,9 @@ def test_the_creator_page_opens_the_move_in_a_modal(client, creators,
     assert link
     assert 'hx-target="body"' in link.group(0)
     assert 'hx-swap="beforeend"' in link.group(0)
-    # A link without an address cannot be reached with the keyboard. htmx
-    # does not let the browser open the address: it opens the modal.
-    assert 'href="%s"' % _url(name) in link.group(0)
+    # A link without an href cannot be reached with the keyboard. htmx
+    # does not let the browser follow "#": it opens the modal.
+    assert 'href="#"' in link.group(0)
     # htmx, jQuery and the autocomplete come with the page, as the
     # autocomplete starts on the load of the page.
     assert 'js/htmx.min.js' in html
@@ -805,6 +929,27 @@ def test_the_creator_page_opens_the_move_in_a_modal(client, creators,
     meta = re.search(r'<meta name="htmx-config"[^>]*>', html)
     assert meta
     assert '"attributesToSettle": []' in meta.group(0)
+
+
+@pytest.mark.django_db
+def test_the_move_link_opened_in_a_new_tab_gives_a_whole_page(
+        client, creators, editor):
+    """A new tab from the link opens a whole page, not the bare modal.
+
+    The modal alone has no scripts: its creator list cannot open and its
+    form cannot be sent.
+    """
+    name = _other_name(creators[0])
+    page = creators[0].get_absolute_url()
+    html = client.get(page).content.decode()
+    link = re.search(r'<a[^>]*hx-get="%s"[^>]*>' % re.escape(_url(name)),
+                     html)
+    href = re.search(r'href="([^"]*)"', link.group(0)).group(1)
+
+    opened = client.get(urljoin(page, href)).content.decode()
+
+    assert '<html' in opened
+    assert 'GCD :: Creator ::' in opened
 
 
 @pytest.mark.django_db
