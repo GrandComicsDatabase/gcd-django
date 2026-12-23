@@ -294,6 +294,20 @@ def test_series_cover_of_a_first_record_is_the_one_of_its_issue(
     assert '/%d.jpg' % cover.id in str(show_series_cover_tag(series))
 
 
+@pytest.mark.django_db
+@override_settings(FAKE_IMAGES=False)
+def test_series_cover_falls_back_to_the_issue_of_a_later_record(
+        issues):  # noqa: F811
+    """A series whose own issues have no cover shows the cover of the
+    issue that a later record names, as its series page does."""
+    cover = Cover.objects.create(issue=issues['base'])
+    series = issues['second']
+    series.set_first_last_issues()
+    series.refresh_from_db()
+
+    assert '/%d.jpg' % cover.id in str(show_series_cover_tag(series))
+
+
 # Reading orders
 
 
