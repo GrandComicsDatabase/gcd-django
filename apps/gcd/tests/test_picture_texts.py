@@ -12,12 +12,16 @@ from PIL import Image as pyImage
 from django.contrib.auth.models import User
 from django.contrib.contenttypes.models import ContentType
 from django.core.files.base import ContentFile
+from django.template import Context
+from django.template.defaulttags import ForNode
+from django.template.loader import get_template, render_to_string
 from django.templatetags.static import static
 from django.test import override_settings
 
 from apps.gcd.models import (Brand, BrandUse, Creator, CreatorNameDetail,
-                             CreatorSignature, FeatureLogo, Image,
-                             ImageType, Publisher)
+                             CreatorSignature, CreditType, FeatureLogo,
+                             Image, ImageType, Issue, Publisher, Series,
+                             Story, StoryCredit, StoryType)
 from apps.gcd.models.creator import CreatorPortraitTable
 from apps.gcd.models.feature import FeatureLogoTable
 from apps.gcd.models.publisher import (BrandEmblemGroupTable,
@@ -30,7 +34,7 @@ from apps.oi.templatetags.compare import field_value
 from apps.select.views import (BrandEmblemAutocomplete,
                                CreatorSignatureAutocomplete,
                                FeatureLogoAutocomplete)
-from apps.stddata.models import Country, Date, Script
+from apps.stddata.models import Country, Date, Language, Script
 
 ROOT = Path(__file__).resolve().parents[3]
 # The templates and the scripts of the site that write a page; a .min.js
@@ -355,3 +359,182 @@ def test_gatefold_preview_says_it_shows_the_front_part():
 
     assert GATEFOLD_ASK in page
     assert alt and alt.group(1) == 'Front part of the cover'
+
+
+def _page(client, address):
+    """Return the page at address, read by _Pictures."""
+    response = client.get(address)
+    assert response.status_code == 200
+    page = _Pictures()
+    page.feed(response.content.decode())
+    return page
+
+
+def _alts_of(page, src):
+    """Return the alt of each picture of page that shows the file src."""
+    return [alt for shown, alt, link in page.pictures if shown == src]
+
+
+def _loop(template_name, sequence, context):
+    """
+    Return the {% for %} loop over sequence of the template template_name,
+    rendered with context and read by _Pictures.
+    """
+    template = get_template(template_name).template
+    loop, = [node for node in template.nodelist.get_nodes_by_type(ForNode)
+             if node.sequence.token == sequence]
+    context = Context(context)
+    with context.bind_template(template):
+        rendered = loop.render(context)
+    page = _Pictures()
+    page.feed(rendered)
+    return page
+
+
+def test_brand_page_emblem_names_the_brand(client, brand):
+    """
+    The brand page shows the emblem after "Publisher's Brand Emblem:";
+    its alt is the name of the brand emblem.
+    """
+    page = _page(client, brand.get_absolute_url())
+
+    assert _alts_of(page, brand.emblem.scaled_image_url) == [QUOTED_NAME]
+
+
+def test_brand_use_page_emblem_names_the_brand(client, brand_use):
+    """
+    The brand use page shows the emblem after "Publisher's Brand
+    Emblem:"; its alt is the name of the brand emblem.
+    """
+    page = _page(client, brand_use.get_absolute_url())
+
+    assert _alts_of(page, brand_use.emblem.emblem.scaled_image_url) == [
+      QUOTED_NAME]
+
+
+def test_signature_page_names_the_signature(client, signature):
+    """
+    The signature page shows the signature after "Signature:"; its alt
+    is the name of the signature.
+    """
+    signature.name = QUOTED_NAME
+    signature.save()
+
+    page = _page(client, signature.get_absolute_url())
+
+    assert _alts_of(page, signature.signature.scaled_image_url) == [
+      QUOTED_NAME]
+
+
+def test_feature_logo_page_names_the_logo(client, logo):
+    """
+    The feature logo page shows the logo after "Feature Logo:"; its alt
+    is the name of the logo.
+    """
+    page = _page(client, logo.get_absolute_url())
+
+    assert _alts_of(page, logo.logo.scaled_image_url) == [QUOTED_NAME]
+
+
+def test_creator_page_signature_beside_its_name_has_an_empty_alt(
+        client, creator, signature):
+    """
+    The creator page lists the signatures, each picture after the link
+    with the name of the signature, so the picture has an empty alt.
+    """
+    page = _page(client, creator.get_absolute_url())
+
+    assert _alts_of(page, signature.signature.thumbnail_url) == ['']
+
+
+def test_creator_page_sample_scan_says_it_is_a_sample_scan(client, creator,
+                                                           media):
+    """
+    The bottom of the creator page shows the sample scan of the creator's
+    work; its alt says that it is a sample scan.
+    """
+    scan = _picture_of(creator, 5, 'SampleScan')
+
+    page = _page(client, creator.get_absolute_url())
+
+    assert _alts_of(page, scan.scaled_image_url) == ['Sample scan']
+
+
+@pytest.mark.parametrize('with_portrait', [False, True],
+                         ids=['placeholder', 'portrait'])
+def test_front_page_timeline_portrait_names_the_creator(request, creator,
+                                                        with_portrait):
+    """
+    In the creators of the front page timeline the portrait is alone in
+    a link to the creator page, so its alt is the creator's name.
+    """
+    if with_portrait:
+        request.getfixturevalue('portrait')
+    creator.gcd_official_name = QUOTED_NAME
+    creator.save()
+
+    page = _loop('gcd/bits/tw_front_page_content.html', 'creators',
+                 {'creators': [creator]})
+
+    assert [(alt, link) for src, alt, link in page.pictures
+            if src == creator.get_portrait_url()] == [
+      (str(creator), creator.get_absolute_url())]
+
+
+def test_brand_list_emblem_names_the_brand(brand):
+    """
+    In the list of brands the emblem is alone in a link to the brand, so
+    its alt is the name of the brand emblem.
+    """
+    page = _loop('gcd/search/brand_list.html', 'items', {'items': [brand]})
+
+    assert [(alt, link) for src, alt, link in page.pictures
+            if src == brand.emblem.thumbnail_url] == [
+      (QUOTED_NAME, brand.get_absolute_url())]
+
+
+def test_calendar_feed_post_picture_has_an_empty_alt():
+    """
+    The calendar feed shows the picture of a post after the text of the
+    post, so the picture has an empty alt.
+    """
+    picture = 'https://example.org/post.jpg'
+    post = SimpleNamespace(content='Text of the post', picture=picture,
+                           url='https://example.org/post', mail_body='b',
+                           mail_subject='s')
+    page = _Pictures()
+
+    page.feed(render_to_string('gcd/bits/calendar_feed.html',
+                               {'posts': [post]}))
+
+    assert _alts_of(page, picture) == ['']
+
+
+def test_issue_page_grid_portrait_above_the_credit_has_an_empty_alt(
+        client, creator):
+    """
+    The issue page shown as a grid has a portrait above each credit; the
+    credit below it names the creator, so the portrait has an empty alt.
+    """
+    country, _ = Country.objects.get_or_create(
+        code='zz', defaults={'name': 'Test Country'})
+    language, _ = Language.objects.get_or_create(
+        code='zz', defaults={'name': 'Test Language'})
+    publisher = Publisher.objects.create(name='Test Publisher',
+                                         country=country, year_began=1991)
+    series = Series.objects.create(
+        name='Test Series', sort_name='Test Series', publisher=publisher,
+        country=country, language=language, year_began=1991)
+    issue = Issue.objects.create(series=series, number='1', sort_code=1)
+    story = Story.objects.create(
+        issue=issue, sequence_number=0, title='Test Story',
+        type=StoryType.objects.get_or_create(
+          name='picture-text-test', defaults={'sort_code': 99070})[0])
+    StoryCredit.objects.create(
+        story=story, creator=creator.creator_names.get(),
+        credit_type=CreditType.objects.get_or_create(
+          name='picture-text-test', defaults={'sort_code': 99070})[0])
+
+    page = _page(client, issue.get_absolute_url() + '?display=grid')
+
+    assert _alts_of(page, creator.get_portrait_url()) == ['']

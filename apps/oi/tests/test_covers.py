@@ -1,5 +1,6 @@
 import io
 import os
+from html.parser import HTMLParser
 
 import pytest
 from PIL import Image as pyImage
@@ -149,6 +150,44 @@ def test_gatefold_upload_and_selection(client, any_indexer, any_added_issue,
     assert response.status_code == 302
     revision = CoverRevision.objects.get(issue=any_added_issue)
     assert (revision.front_left, revision.front_right) == (500, 1000)
+
+
+class _PictureAlts(HTMLParser):
+    """Read a page: the alt of each <img>, under the id of the <img>."""
+
+    def __init__(self):
+        """Start with no picture."""
+        super().__init__()
+        self.alts = {}
+
+    def handle_starttag(self, tag, attrs):
+        """Note the alt of each picture under its id."""
+        if tag == 'img':
+            attrs = dict(attrs)
+            self.alts[attrs.get('id')] = attrs.get('alt')
+
+
+@pytest.mark.django_db
+def test_gatefold_upload_page_names_the_uploaded_scan(
+  client, any_indexer, any_added_issue, media_root):
+    """
+    After a gatefold upload the page shows the uploaded scan, in which
+    the editor selects the front part; its alt says it is the uploaded
+    scan.
+    """
+    scan = io.BytesIO()
+    pyImage.new('RGB', (1000, 600), 'white').save(scan, 'JPEG')
+    client.force_login(any_indexer)
+
+    response = client.post(
+      reverse('upload_cover', kwargs={'issue_id': any_added_issue.id}),
+      {'scan': SimpleUploadedFile('gatefold.jpg', scan.getvalue()),
+       'source': 'scanned myself', 'is_gatefold': 'on', 'comments': ''})
+
+    assert response.status_code == 200
+    page = _PictureAlts()
+    page.feed(response.content.decode())
+    assert page.alts['cropbox'] == 'Uploaded scan'
 
 
 @pytest.mark.django_db
