@@ -454,3 +454,52 @@ def test_the_table_download_of_an_issue_query_holds_every_match(
     texts = {row['id']: row['text'] for row in issues}
     assert [line['Issue'] for line in lines] == [
         texts[issue_id] for issue_id in _expected_ids(issues, {})]
+
+
+# The downloads of a results page: the CSV route, the two raw downloads
+# and the download of the shown table.
+DOWNLOADS = RAW_DOWNLOADS + ['csv']
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('target', ['issue', 'sequence'])
+@pytest.mark.parametrize('download', DOWNLOADS)
+def test_a_download_reads_the_rows_by_the_matching_ids_alone(
+        client, member, issues, target, download):
+    """
+    A download of issues or stories found by a story title reads the
+    story table with the title condition once, for the matching ids;
+    its rows are read by those ids alone, and on MySQL each read by
+    the ids starts with PAGE_HINT. The rows read with the title
+    condition again and the list of ids outside the hint took 17 to 19
+    s for the 16,159 rows of the CSV route of the Issues with Script
+    "Stan Lee" on the real catalog: the list of 15,654 ids passed the
+    memory of the range optimizer. A CSV file is streamed: its rows are
+    read as the file is sent, after the view has returned, so the file
+    is read whole here. The statements are sent as on MySQL: the
+    stand-in is the connection that the hint reads.
+    """
+    def as_mysql(execute, sql, params, many, context):
+        """Send sql on as a connection of MySQL would."""
+        return execute(sql, params, many,
+                       dict(context, connection=_Connection(False)))
+
+    client.force_login(member)
+    query = dict(QUERY, target=target)
+    with connection.execute_wrapper(as_mysql):
+        with CaptureQueriesContext(connection) as captured:
+            if download == 'csv_route':
+                response = client.get(
+                    reverse('process_advanced_search_csv'), query)
+            else:
+                response = client.get(PROCESS,
+                                      dict(query, _export=download))
+            response.getvalue()
+
+    assert response.status_code == 200
+    statements = _statements(captured)
+    assert len([sql for sql in statements if WORDS.lower() in sql]) == 1
+    by_ids = [sql for sql in statements if '%s.id in (' % (
+        'gcd_issue' if target == 'issue' else 'gcd_story') in sql]
+    assert by_ids
+    assert all(sql.startswith(PAGE_HINT) for sql in by_ids)
