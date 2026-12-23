@@ -207,13 +207,15 @@ class CustomInlineFormSet(OfficialNameFormSetMixin, forms.BaseInlineFormSet):
         super(CustomInlineFormSet, self).clean()
         gcd_official_count = 0
         names = []
-        creator = self.instance.creator
-        if creator:
+        if self.instance.creator_id:
             held = [form.instance.creator_name_detail_id
                     for form in self.forms]
+            # by the id of the creator: reading the creator itself would
+            # be one more query
             names = [remove_diacritics(other) for other in
-                     creator.active_names().exclude(id__in=held)
-                     .values_list('name', flat=True)]
+                     CreatorNameDetail.objects.filter(
+                       creator_id=self.instance.creator_id, deleted=False)
+                     .exclude(id__in=held).values_list('name', flat=True)]
         for form in self.forms:
             cd = form.cleaned_data
             if 'is_official_name' in cd and cd['is_official_name'] and \
