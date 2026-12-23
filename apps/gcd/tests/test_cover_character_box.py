@@ -140,3 +140,12 @@ def test_valid_box_cover_filters_boxes(box_world, variant_covers):
 
     assert {box.cover for box in valid} == {
         box_world['cover'], variant_covers[2]}
+
+
+def test_box_names_its_character_and_cover(box_world):
+    """
+    A box is named by its appearance, that is the character with the name
+    in the sequence, and by its cover.
+    """
+    assert str(box_world['box']) == (
+        'Superman (Test Language) - Superman on %s' % box_world['cover'])

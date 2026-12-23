@@ -1518,3 +1518,16 @@ def test_approved_cover_move_between_issues(box_world, any_indexer, client,
 
     assert Cover.objects.get(id=cover.id).issue == other
     assert CoverCharacterBox.objects.count() == (2 if sequence_moves else 0)
+
+
+@pytest.mark.django_db
+def test_box_revision_names_its_character_and_cover(box_world):
+    """
+    A box revision is named by the character with the name of its
+    appearance revision and by its cover, as the errors of a submit list
+    the revisions.
+    """
+    revision = CoverCharacterBoxRevision.objects.get(
+        cover_character_box=box_world['box'])
+    assert str(revision) == (
+        'Alpha (Test Language) - Alpha on %s' % box_world['cover'])
