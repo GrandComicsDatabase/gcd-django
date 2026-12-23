@@ -22,7 +22,7 @@ from django.test.utils import CaptureQueriesContext
 from apps.gcd.models import (Brand, BrandGroup, Cover, Feature,
                              FeatureNameDetail, FeatureType, Issue,
                              Publisher, Series, Story, StoryType)
-from apps.gcd.models.issue import VCS_Codes
+from apps.gcd.models.issue import INDEXED, VCS_Codes
 from apps.stddata.models import Country, Language
 from scripts import name_value
 
@@ -31,7 +31,9 @@ pytestmark = pytest.mark.django_db
 
 @pytest.fixture
 def issue():
-    """An issue of a series, for the sequences of the tests."""
+    """An issue of a comics series, for the sequences of the tests. Its
+    covers show on the issue page whatever the issue's indexing status
+    (Issue.can_have_cover)."""
     country, _ = Country.objects.get_or_create(
         code='xd', defaults={'name': 'Dump Test Country'})
     language, _ = Language.objects.get_or_create(
@@ -41,7 +43,7 @@ def issue():
     series = Series.objects.create(
         name='Dump Test Series', sort_name='Dump Test Series',
         year_began=2001, publisher=publisher, country=country,
-        language=language)
+        language=language, is_comics_publication=True)
     return Issue.objects.create(series=series, number='1', sort_code=1)
 
 
@@ -472,6 +474,74 @@ def test_covers_file_no_difference_variant_of_base_without_cover(
 
     assert cover_lines(files['covers'], issue) == []
     assert cover_lines(files['covers'], variant) == []
+    assert_later_issue_dumped(files['covers'], later)
+
+
+def non_comics_issue(issue, number, is_indexed):
+    """An issue of a series that is not a comics publication, with the
+    given indexing status. The issue page shows its covers only when it
+    is indexed fully or at ten percent (Issue.can_have_cover)."""
+    series = Series.objects.create(
+        name='Dump Non-Comics Series', sort_name='Dump Non-Comics Series',
+        year_began=2001, publisher=issue.series.publisher,
+        country=issue.series.country, language=issue.series.language,
+        is_comics_publication=False)
+    return Issue.objects.create(series=series, number=str(number),
+                                sort_code=1, is_indexed=is_indexed)
+
+
+@pytest.mark.django_db(transaction=True)
+def test_covers_file_follows_the_cover_eligibility_of_the_issue_page(
+        issue, run_main):
+    """An issue of a series that is not a comics publication, indexed
+    partially, shows "No image" on the issue page even with an active
+    cover, so it has no line; indexed at ten percent or fully it shows
+    its cover and has its lines. The issue after them has its line."""
+    partial = non_comics_issue(issue, 1, INDEXED['partial'])
+    Cover.objects.create(issue=partial, last_upload=UPLOADED)
+    ten = non_comics_issue(issue, 2, INDEXED['ten_percent'])
+    ten_cover = Cover.objects.create(issue=ten, last_upload=UPLOADED)
+    full = non_comics_issue(issue, 3, INDEXED['full'])
+    full_cover = Cover.objects.create(issue=full, last_upload=UPLOADED)
+    later = later_issue_with_cover(issue)
+
+    files = run_main()
+
+    assert cover_lines(files['covers'], partial) == []
+    assert '"%d"\t"image_url"\t"%s"' % (ten.id, image_url(ten_cover)) \
+        in cover_lines(files['covers'], ten)
+    assert '"%d"\t"image_url"\t"%s"' % (full.id, image_url(full_cover)) \
+        in cover_lines(files['covers'], full)
+    assert_later_issue_dumped(files['covers'], later)
+
+
+@pytest.mark.django_db(transaction=True)
+def test_covers_file_no_difference_variant_follows_its_base_eligibility(
+        issue, run_main):
+    """A "No Difference" variant shows the covers of its base issue as the
+    base issue page shows them (Issue.active_covers): a base that cannot
+    show a cover gives the variant no line, even when the variant itself
+    is indexed fully; a base that can show it gives the variant its
+    lines, even when the variant itself is indexed partially. The issue
+    after them has its line."""
+    closed = non_comics_issue(issue, 1, INDEXED['partial'])
+    Cover.objects.create(issue=closed, last_upload=UPLOADED)
+    closed_variant = make_variant(closed, VCS_Codes.NO_DIFFERENCE)
+    closed_variant.is_indexed = INDEXED['full']
+    closed_variant.save()
+    open_base = non_comics_issue(issue, 2, INDEXED['full'])
+    cover = Cover.objects.create(issue=open_base, last_upload=UPLOADED)
+    open_variant = make_variant(open_base, VCS_Codes.NO_DIFFERENCE)
+    open_variant.is_indexed = INDEXED['partial']
+    open_variant.save()
+    later = later_issue_with_cover(issue)
+
+    files = run_main()
+
+    assert cover_lines(files['covers'], closed) == []
+    assert cover_lines(files['covers'], closed_variant) == []
+    assert '"%d"\t"image_url"\t"%s"' % (open_variant.id, image_url(cover)) \
+        in cover_lines(files['covers'], open_variant)
     assert_later_issue_dumped(files['covers'], later)
 
 
