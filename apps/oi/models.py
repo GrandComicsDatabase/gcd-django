@@ -4465,6 +4465,22 @@ class IssueRevision(Revision):
                                             .order_by(sort)
 
     def _pre_commit_check(self):
+        """
+        Lock the row of the issue, unless it is added, then check the
+        order of the issues of the series in the changeset.
+
+        commit_to_display reads the issue after this and saves its whole
+        row, the index status too.  Meanwhile the approval of a link to
+        the issue, or of a sequence of its base issue for a variant, may
+        set that status: the lock makes this approval wait for it to
+        commit, so the read sees the status it wrote.  The read sees the
+        committed row because Django opens MySQL connections in READ
+        COMMITTED when the settings give no isolation level.
+        """
+        if self.issue_id:
+            list(Issue.objects.select_for_update()
+                 .filter(id=self.issue_id).values_list('id', flat=True))
+
         # If any other issue from this series has been committed, we have
         # already gone through this logic, so skip it.
         if self._same_series_revisions().filter(committed=True).exists():
