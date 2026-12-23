@@ -8,12 +8,15 @@ indexes" count holds only issues above "some data" (Issue.stat_counts and
 CountStats.init_stats), so a link alone never changes it.
 """
 
+import re
+
 import pytest
 
 from django.contrib.auth.models import Permission, User
 from django.db import connection, transaction
 from django.test import Client
 from django.test.utils import CaptureQueriesContext
+from django.urls import reverse
 
 from apps.gcd.models import (
     INDEXED, Issue, Reprint, SeriesPublicationType, Story, StoryType)
@@ -678,3 +681,43 @@ def test_approvals_at_the_same_moment_keep_the_status(
                                   target_issue=shared).exists()
     assert _status(shared) == INDEXED['some_data']
     assert _status(storyless['variant']) == INDEXED['some_data']
+
+
+@pytest.mark.django_db(transaction=True)
+def test_issue_change_during_link_approval_keeps_the_status(
+        storyless, any_indexer, approver):
+    """
+    An editor approves a change of an issue without sequences, which
+    changes only its price, while another approval, not yet committed,
+    has given the issue its first link.  The approval of the issue
+    change waits for the other one, then saves the issue with the status
+    that the link gave it, and the series page shows that status.
+    """
+    issue = storyless['target']
+    other = _issue_of_new_series(any_indexer, approver, issue,
+                                 'Other Series')
+    client = _approving_client(approver)
+    change = _issue_change(any_indexer, approver, issue)
+    revision = IssueRevision.objects.get(changeset=change)
+    revision.price = '0.25 USD'
+    revision.save()
+    adds = _issue_change(any_indexer, approver, other)
+    ReprintRevision.objects.create(changeset=adds, origin_issue=other,
+                                   target_issue=issue)
+
+    with _held(lambda: _approve_change(adds)):
+        thread, result = _approval_started(client, change)
+        wait_for_lock_waits('gcd_issue')
+
+    assert _answer(thread, result) == 302
+    saved = Issue.objects.get(id=issue.id)
+    assert saved.price == '0.25 USD'
+    assert Reprint.objects.filter(origin_issue=other,
+                                  target_issue=issue).exists()
+    assert saved.is_indexed == INDEXED['some_data']
+    page = Client().get(reverse('show_series',
+                                kwargs={'series_id': issue.series_id}))
+    box = re.search('<div class="border ([a-z0-9-]*) [^>]*>[^<]*<a [^>]*'
+                    'href="%s"' % issue.get_absolute_url(),
+                    page.content.decode())
+    assert box and box.group(1) == 'bg-green-200', box
