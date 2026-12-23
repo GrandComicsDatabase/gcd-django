@@ -1078,6 +1078,8 @@ def import_items(request):
                                        "list of columns")
         else:
             comicbookdb = False
+            # The first line is a line to import: read it again.
+            tmpfile.seek(0)
             upload = csv.reader(tmpfile)
         for line in upload:
             if len(line) == 0:
@@ -1106,7 +1108,8 @@ def import_items(request):
                 issue = Issue.objects.filter(
                     series__name=series,
                     number=number,
-                    series__publisher__name=publisher)
+                    series__publisher__name=publisher,
+                    deleted=False)
             else:
                 if len(line) >= 2:
                     series = line[0].strip()
@@ -1114,7 +1117,8 @@ def import_items(request):
                     if series != '' and number != '':
                         issue = Issue.objects.filter(
                                               series__name__icontains=series,
-                                              number=number)
+                                              number=number,
+                                              deleted=False)
                     else:
                         issue = Issue.objects.none()
                 if len(line) >= 3:
