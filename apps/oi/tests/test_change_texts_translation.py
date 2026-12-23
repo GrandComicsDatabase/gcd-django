@@ -4,11 +4,12 @@ when the message file of that language translates them: the names of the
 states of a change, the labels of the changed fields, the "added" and
 "deleted" lines of the change history, the names of the changes in the
 queues and on their pages, the headings of the lists of possible
-duplicates, and the words of the line of a sequence with no title, no
-feature or no page count. Six languages stand for all: Italian, German,
-Spanish, French, Serbian and Japanese. The English texts stay the same as
-before. The mails to the indexers and the comments that the site stores
-stay in English, whatever the language of the editor who sends them.
+duplicates, the words of the line of a sequence with no title, no
+feature or no page count, and the credit labels of a new sequence. Six
+languages stand for all: Italian, German, Spanish, French, Serbian and
+Japanese. The English texts stay the same as before. The mails to the
+indexers and the comments that the site stores stay in English, whatever
+the language of the editor who sends them.
 """
 import re
 from datetime import timedelta
@@ -24,9 +25,10 @@ from django.template.defaultfilters import title
 from django.urls import reverse
 from django.utils import timezone, translation
 
-from apps.gcd.models import (Creator, ImageType, Issue, Publisher,
-                             SeriesBond, StoryType)
-from apps.gcd.models.story import show_title
+from apps.gcd.models import (Creator, CreatorNameDetail, CreditType,
+                             ImageType, Issue, Publisher, SeriesBond,
+                             StoryType)
+from apps.gcd.models.story import CREDIT_TYPES, show_title
 from apps.gcd.templatetags.display import (changed_fields,
                                            changed_story_list, field_name,
                                            show_story_short)
@@ -37,10 +39,11 @@ from apps.oi.models import (BrandUseRevision, Changeset, ChangesetComment,
                             IssueRevision, OngoingReservation,
                             PublisherRevision, ReprintRevision, Revision,
                             SeriesBondRevision, SeriesRevision,
-                            StoryRevision, get_issue_field_list, CTYPES)
+                            StoryCreditRevision, StoryRevision,
+                            get_issue_field_list, CTYPES)
 from apps.oi.tests.test_moved_sequence_reprints import (
     _add_issue, _add_story)
-from apps.stddata.models import Date
+from apps.stddata.models import Date, Script
 
 # The languages of the test.
 LANGUAGES = ('it', 'de', 'es', 'fr', 'sr', 'ja')
@@ -136,6 +139,12 @@ HEADINGS = (SAME_SERIES, SAME_ISSUES, OTHER_SIGNATURES)
 # The words of the line of a sequence that lacks a title, a feature or a
 # page count.
 STORY_LINE = ('no title', 'no feature', 'no page count')
+
+# The labels of the credits of a sequence, as the removal page of a new
+# sequence shows them; the label of the editor credit takes the context
+# of the credit.
+CREDIT_LABELS = ('Script', 'Pencils', 'Inks', 'Colors', 'Letters',
+                 'Editing')
 
 
 def _beta_label(field):
@@ -822,6 +831,66 @@ def test_removed_sequence_comments_stay_english(client, catalogs, indexer,
     texts = list(changeset.comments.values_list('text', flat=True))
     assert len([text for text in texts if 'no title' in text]) == 2
     assert [text for text in texts if _marked(text)] == []
+
+
+@pytest.fixture
+def credited_sequence(bare_sequence):
+    """
+    The new sequence of bare_sequence, with one credit of each type for a
+    creator.
+    """
+    script, _ = Script.objects.get_or_create(
+        id=Script.LATIN_PK,
+        defaults={'code': 'Latn', 'number': Script.LATIN_PK,
+                  'name': 'Latin'})
+    creator = Creator.objects.create(
+        gcd_official_name='Some Artist', sort_name='Artist, Some',
+        birth_date=Date.objects.create(), death_date=Date.objects.create())
+    name = CreatorNameDetail.objects.create(
+        name='Some Artist', sort_name='Artist, Some', creator=creator,
+        is_official_name=True, in_script=script)
+    for credit_type, id in CREDIT_TYPES.items():
+        StoryCreditRevision.objects.create(
+            changeset=bare_sequence.changeset, story_revision=bare_sequence,
+            creator=name, credit_type=CreditType.objects.get_or_create(
+                id=id, defaults={'name': credit_type, 'sort_code': id})[0])
+        setattr(bare_sequence, 'no_%s' % credit_type, False)
+    bare_sequence.save()
+    return bare_sequence
+
+
+def _removal_page(client, story, language=None):
+    """
+    The text of the page that asks to remove a new sequence, asked in a
+    language or, with none, in English.
+    """
+    return _read(client, reverse('remove_story_revision',
+                                 kwargs={'id': story.id}), language)
+
+
+@in_each_language
+@pytest.mark.django_db
+def test_credit_labels_on_removal_page(client, catalogs, credited_sequence,
+                                       language):
+    """
+    The page that asks to remove a new sequence shows the label of each
+    credit of the sequence in the language of the page.
+    """
+    text = _removal_page(client, credited_sequence, language)
+
+    assert [label for label in CREDIT_LABELS
+            if '%s:' % _in(language, label) not in text] == []
+
+
+@pytest.mark.django_db
+def test_credit_labels_on_removal_page_in_english(client, catalogs,
+                                                  credited_sequence):
+    """In English the removal page shows the same credit labels."""
+    text = _removal_page(client, credited_sequence)
+
+    assert [label for label in CREDIT_LABELS
+            if '%s:' % label not in text] == []
+    assert _marked(text) == []
 
 
 @pytest.mark.django_db
