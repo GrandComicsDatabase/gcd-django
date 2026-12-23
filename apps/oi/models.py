@@ -1779,34 +1779,57 @@ class Revision(models.Model):
     def _reset_values(self):
         pass
 
+    @staticmethod
+    def _tracked_name(attrs):
+        """
+        Return the name under which the changes of the attribute tuple
+        attrs are tracked: _check_major_change() writes the keys of that
+        name and _adjust_parent_counts() reads them.
+
+        The name of the last foreign key is the name used for tracking
+        changes.  Except 'parent' is tracked as 'publisher' for
+        historical reasons, and the printer of the indicia printers as
+        'printer', so that it does not take the keys of the publisher
+        of ('series', 'publisher').  Eventually we will likely switch
+        the 'parent' database fields to 'publisher'.
+        """
+        if attrs == ('indicia_printer', 'parent'):
+            return 'printer'
+        return 'publisher' if attrs[-1] == 'parent' else attrs[-1]
+
     def _check_major_change(self, attrs):
         """
         Fill out the changes structure for a single attribute tuple.
         """
         old, new = self.source, self
         changes = {}
+        name = self._tracked_name(attrs)
 
-        # The name of the last foreign key is the name used for
-        # tracking changes.  Except 'parent' is tracked as 'publisher'
-        # for historical reasons.  Eventually we will likely switch
-        # the 'parent' database fields to 'publisher'.
-        name = 'publisher' if attrs[-1] == 'parent' else attrs[-1]
-
+        # Special cases: two-hop m2m paths that RelPath below cannot
+        # follow. If more m2m-related objects need stats updating,
+        # we may need a more general mechanism.
         if attrs == ('brand_emblem', 'group'):
-            # Special case: a two-hop m2m path that RelPath below cannot
-            # follow. If more m2m-related objects need stats updating,
-            # we may need a more general mechanism.
-            def brand_groups(issue_or_revision):
+            def parents(issue_or_revision):
                 groups = set()
                 for emblem in issue_or_revision.brand_emblem.prefetch_related(
                         'group'):
                     groups.update(emblem.group.all())
                 return groups
+        elif attrs == ('indicia_printer', 'parent'):
+            def parents(issue_or_revision):
+                # A set: an issue with two indicia printers of one
+                # printer counts once for the printer.
+                return {indicia_printer.parent for indicia_printer in
+                        issue_or_revision.indicia_printer.select_related(
+                            'parent')}
+        else:
+            parents = None
 
+        if parents:
             # As in the generic path: an add has no old value and a
             # delete has no new value.
-            old_value = brand_groups(old) if old and not self.added else set()
-            new_value = brand_groups(new) if not self.deleted else set()
+            old_value = parents(old) if old and not self.added else set()
+            new_value = parents(new) if not self.deleted else set()
             multi_valued = True
             boolean_valued = False
         else:
@@ -1910,17 +1933,16 @@ class Revision(models.Model):
         """
         Handles the counts adjustment for a single parent.
         """
-        # Always use the last attribute name for the parent name.
-        # But switch 'parent' to 'publisher' (historical reasons).
-        parent = (
-            'publisher' if parent_tuple[-1] == 'parent' else parent_tuple[-1])
+        parent = self._tracked_name(parent_tuple)
 
         changed = changes['%s changed' % parent]
         old_value = changes['old %s' % parent]
         new_value = changes['new %s' % parent]
 
-        if parent_tuple == ('brand_emblem', 'group'):
-            # Handle the special case of brand_emblem and group.
+        if parent_tuple in (('brand_emblem', 'group'),
+                            ('indicia_printer', 'parent')):
+            # Handle the special cases of the two-hop m2m paths of
+            # _check_major_change(): their values are sets.
             # If we have more m2m-related objects that need stats
             # updating, we may need a more general mechanism.
             multi = True
@@ -4391,6 +4413,7 @@ class IssueRevision(Revision):
             ('brand_emblem',),
             ('brand_emblem', 'group'),
             ('indicia_printer',),
+            ('indicia_printer', 'parent'),
         })
 
     def compare_changes(self, compare_revision=None):

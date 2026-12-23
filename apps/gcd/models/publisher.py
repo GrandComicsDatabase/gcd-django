@@ -115,9 +115,11 @@ class Publisher(BasePublisher):
         return self.series_set.exclude(deleted=True)
 
     def has_dependents(self):
+        # the stored counts can be 0 for a publisher with series
         return bool(self.series_count or
                     self.issue_count or
                     self.brand_count or
+                    self.active_series().exists() or
                     self.active_brands().exists() or
                     self.brand_group_revisions.active_set().exists() or
                     self.brand_use_revisions.active_set().exists() or
@@ -209,7 +211,9 @@ class IndiciaPublisher(BasePublisher):
     issue_count = models.IntegerField(default=0)
 
     def has_dependents(self):
+        # the count is 0 if all the issues are variants or non-comics
         return bool(self.issue_count or
+                    self.active_issues().exists() or
                     self.issue_revisions.active_set().exists())
 
     def active_issues(self):
@@ -300,15 +304,16 @@ class Brand(BasePublisher):
     image_resources = GenericRelation(Image)
 
     @staticmethod
-    def emblem_prefetch():
+    def emblem_prefetch(path=''):
         """
         Return the prefetch of the image of each emblem of a list.
 
         The emblems of a list that prefetches it show their images
-        without a query each.
+        without a query each. `path` leads from the records of the list
+        to their emblems: 'emblem__' for the brand uses of a publisher.
         """
         return models.Prefetch(
-          'image_resources', to_attr='emblem_images',
+          path + 'image_resources', to_attr='emblem_images',
           queryset=Image.objects.filter(type__id=3, deleted=False))
 
     @property
@@ -408,8 +413,24 @@ class Printer(BasePublisher):
     def active_indicia_printers(self):
         return self.indiciaprinter_set.exclude(deleted=True)
 
+    def active_issues(self):
+        """
+        Return the issues that name an indicia printer of this printer,
+        each once.
+
+        The one query of these issues: the delete check, the list
+        /printer/N/issues/ and show_issue_count() use it. The list keeps
+        this query, the one it had before, because the order of its rows
+        with equal sort values comes from the query.
+        """
+        from .issue import Issue
+        return Issue.objects.filter(indicia_printer__parent=self,
+                                    deleted=False).distinct()
+
     def has_dependents(self):
+        # the count is 0 if all the issues are variants or non-comics
         return bool(self.issue_count or
+                    self.active_issues().exists() or
                     self.indicia_printer_revisions.active_set().exists())
 
     def update_cached_counts(self, deltas, negate=False):
@@ -434,9 +455,8 @@ class Printer(BasePublisher):
             self.issue_count = F('issue_count') + deltas['issues']
 
     def show_issue_count(self):
-        from .issue import Issue
-        return Issue.objects.filter(indicia_printer__parent=self,
-                                    deleted=False).count()
+        """Count the issues of active_issues(), each once."""
+        return self.active_issues().count()
 
     def get_absolute_url(self):
         return urlresolvers.reverse('show_printer',
@@ -455,33 +475,13 @@ class IndiciaPrinter(BasePublisher):
     issue_count = models.IntegerField(default=0)
 
     def has_dependents(self):
+        # the count is 0 if all the issues are variants or non-comics
         return bool(self.issue_count or
+                    self.active_issues().exists() or
                     self.issue_revisions.active_set().exists())
 
     def active_issues(self):
         return self.issue_set.exclude(deleted=True)
-
-    def update_cached_counts(self, deltas, negate=False):
-        """
-        Updates the database fields that cache child object counts.
-
-        Expects a deltas object in the form returned by stat_counts()
-        methods, and also expected by CountStats.update_all_counts().
-        """
-        if negate:
-            deltas = deltas.copy()
-            for k, v in deltas.items():
-                deltas[k] = -v
-
-        # Don't apply F() if delta is 0, because we don't want
-        # a lazy evaluation F-object result in a count field
-        # if we don't absolutely need it.
-        if deltas.get('issues', 0):
-            self.issue_count = F('issue_count') + deltas['issues']
-
-        if deltas.get('issues', 0):
-            self.parent.issue_count = F('issue_count') + deltas['issues']
-            self.parent.save(update_fields=['issue_count', 'modified'])
 
     def object_page_name(self):
         parent_url = self.parent.get_absolute_url()
@@ -498,10 +498,11 @@ class PublisherBaseTable(tables.Table):
     name = tables.Column()
     year_began = tables.Column(verbose_name='Began')
     year_ended = tables.Column(verbose_name='Ended')
-    issue_count = tables.Column(verbose_name='Issues',
-                                initial_sort_descending=True,
-                                attrs={'td': {'class':
-                                              TW_COLUMN_ALIGN_RIGHT}})
+    issue_count = tables.Column(
+      verbose_name='Issues (not counting variants or non-comics '
+                   'publications)',
+      initial_sort_descending=True,
+      attrs={'td': {'class': TW_COLUMN_ALIGN_RIGHT + ' sm:min-w-44'}})
 
     def order_name(self, query_set, is_descending):
         direction = '-' if is_descending else ''
@@ -670,6 +671,11 @@ class BrandEmblemPublisherTable(BrandEmblemSearchTable):
     emblem = tables.Column(accessor='emblem__emblem',
                            verbose_name="Emblem",
                            orderable=False)
+    # counted by the view for this publisher, with the variants
+    issue_count = tables.Column(verbose_name='Issues',
+                                initial_sort_descending=True,
+                                attrs={'td': {'class':
+                                              TW_COLUMN_ALIGN_RIGHT}})
 
     class Meta:
         fields = ('emblem', 'name', 'group', 'year_began', 'year_ended',)
@@ -677,14 +683,25 @@ class BrandEmblemPublisherTable(BrandEmblemSearchTable):
     def order_name(self, query_set, is_descending):
         direction = '-' if is_descending else ''
         query_set = query_set.order_by(direction + 'emblem__name',
-                                       'year_began',)
+                                       'year_began', 'id')
+        return (query_set, True)
+
+    def order_year_began(self, query_set, is_descending):
+        """
+        Order the uses by the year they began, then by id.
+
+        The id puts the uses of one year in one order, so that a use is
+        on one page of the list only (sort=chrono and the Began column).
+        """
+        direction = '-' if is_descending else ''
+        query_set = query_set.order_by(direction + 'year_began', 'id')
         return (query_set, True)
 
     def order_issue_count(self, query_set, is_descending):
         direction = '-' if is_descending else ''
         query_set = query_set.order_by(direction + 'issue_count',
                                        'emblem__name',
-                                       'year_began',)
+                                       'year_began', 'id')
         return (query_set, True)
 
     def render_issue_count(self, value, record):

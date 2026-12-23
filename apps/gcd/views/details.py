@@ -2095,7 +2095,10 @@ def publisher_brand_uses(request, publisher_id):
                                kwargs={'model_name': 'publisher',
                                        'id': publisher_id}))
 
-    brand_uses = publisher.branduse_set.all()
+    # the table shows the emblem of each use, its image, its groups and
+    # their publishers: read with the uses, not with a query per row
+    brand_uses = publisher.branduse_set.prefetch_related(
+      'emblem__group__parent__country', Brand.emblem_prefetch('emblem__'))
 
     sort = request.GET.get('sort', None)
     if (sort == ORDER_CHRONO):
@@ -2122,7 +2125,8 @@ def publisher_brand_uses(request, publisher_id):
       order_by=(order_by))
     template = 'gcd/search/tw_list_sortable.html'
     return generic_sortable_list(request, brand_uses, table, template,
-                                 context)
+                                 context,
+                                 known_count=publisher.branduse_set.count())
 
 
 def publisher_indicia_publishers(request, publisher_id):
@@ -2186,9 +2190,16 @@ def show_printer(request, printer, preview=False):
 def printer_issues(request, printer_id):
     printer = get_gcd_object(Printer, printer_id)
 
-    issues = Issue.objects.filter(indicia_printer__parent=printer,
-                                  deleted=False).distinct()\
-                          .select_related('series__publisher')
+    # each row shows the flag of its publisher's country, the issue of an
+    # unnamed variant and the publisher code number: read with the page,
+    # not with queries for each row
+    publisher_codes = PublisherCodeNumber.objects.filter(
+      number_type_id=1, deleted=False).only('issue_id', 'number')
+    issues = printer.active_issues().select_related(
+      'series__publisher').prefetch_related(
+      'series__publisher__country', 'variant_of',
+      Prefetch('code_number', queryset=publisher_codes,
+               to_attr='_story_search_publisher_codes'))
     filter, issues = filter_issues(request, issues)
 
     context = {
@@ -2201,7 +2212,10 @@ def printer_issues(request, printer_id):
     table = IssuePublisherTable(issues,
                                 template_name=TW_SORT_TABLE_TEMPLATE,
                                 order_by=('publication_date'))
-    return generic_sortable_list(request, issues, table, template, context)
+    # the count by the ids: the paginator's own count of the distinct
+    # issues reads every column of every issue, the long texts too
+    return generic_sortable_list(request, issues, table, template, context,
+                                 known_count=issues.values('id').count())
 
 
 def indicia_printer(request, indicia_printer_id):

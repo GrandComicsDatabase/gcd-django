@@ -438,6 +438,8 @@ def test_seed_development_data_is_idempotent_and_initializes_stats(db):
     story = Story.objects.get(issue=issue, sequence_number=0)
 
     assert variant.variant_of == issue
+    # the variant does not count for the publisher, as for an approval
+    assert (publisher.series_count, publisher.issue_count) == (1, 1)
     assert Feature.objects.filter(name='[GCD DEV] Feature').exists()
     assert Creator.objects.filter(
         gcd_official_name='[GCD DEV] Alex Example',
