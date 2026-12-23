@@ -222,8 +222,10 @@ def test_handle_prerequisites(patched_for_commit):
     origin_rev, target_rev, open_mock = patched_for_commit
     r = ReprintRevision(origin_revision=origin_rev,
                         target_revision=target_rev)
+    origin_rev.story.pk = 2
+    target_rev.story.pk = 3
 
-    r._handle_prerequisites({})
+    r._handle_prerequisites({'old issue-level issue ids': []})
 
     assert not origin_rev.commit_to_display.called
     assert r.origin == r.origin_revision.story
