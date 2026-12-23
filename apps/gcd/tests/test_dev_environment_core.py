@@ -401,6 +401,35 @@ def test_ci_exercises_native_setup_and_tests_as_a_scoped_user():
                for step in steps[smoke + 1:])
 
 
+def test_ci_compatibility_job_builds_the_test_database_once():
+    """The compatibility job runs its tests in one pytest call.
+
+    Each ``./bin/dev --runtime native test`` call is a new pytest session
+    that builds the test database again (about 70 s on a GitHub runner).
+    One call builds it once, and pytest-django orders the transactional
+    tests last in that one session.
+    """
+    job = _load_dev_environment_workflow()['jobs']['compatibility']
+    commands = '\n'.join(str(step.get('run', '')) for step in job['steps'])
+    assert commands.count('./bin/dev --runtime native test') == 1
+
+
+def test_ci_compatibility_job_runs_all_modules_past_a_collection_error():
+    """One broken test module does not hide the results of the others.
+
+    Without ``--continue-on-collection-errors`` pytest stops the one
+    session of the compatibility job before any test when one module
+    fails to import. With it, the other modules run and the job still
+    fails on the collection error.
+    """
+    job = _load_dev_environment_workflow()['jobs']['compatibility']
+    test_step = next(str(step['run']) for step in job['steps']
+                     if './bin/dev --runtime native test' in
+                     str(step.get('run', '')))
+    test_call = test_step[test_step.index('./bin/dev --runtime native test'):]
+    assert '--continue-on-collection-errors' in test_call
+
+
 def test_ci_rebuilds_and_verifies_the_optional_search_environment():
     """CI exercises indexing, queries, and queued updates on Ubuntu 24.04."""
     workflow = _load_dev_environment_workflow()
