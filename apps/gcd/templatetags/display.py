@@ -104,6 +104,12 @@ def cover_image_tag(cover, size_alt_text):
 
 @register.filter
 def show_story_short(story, no_number=False, markup=True):
+    """
+    The short line of a sequence: number, title, feature, type and page
+    count, as the lists of sequences on the pages of a change and the name
+    of a sequence show it. The words for a missing title, feature or page
+    count follow the language of the page.
+    """
     if no_number:
         story_line = ''
     else:
@@ -113,9 +119,10 @@ def show_story_short(story, no_number=False, markup=True):
         title = story.show_title(True)
     else:
         if markup:
-            title = mark_safe('<span class="italic">no title</span>')
+            title = mark_safe('<span class="italic">%s</span>'
+                              % esc(gettext('no title')))
         else:
-            title = 'no title'
+            title = gettext('no title')
     if story.has_feature():
         if markup:
             story_line = '%s %s (%s)' % (esc(story_line), esc(title),
@@ -128,9 +135,10 @@ def show_story_short(story, no_number=False, markup=True):
             story_line = '%s %s (%s)' % (
               esc(story_line),
               title,
-              '<span class="italic">no feature</span>')
+              '<span class="italic">%s</span>' % esc(gettext('no feature')))
         else:
-            story_line = '%s %s (no feature)' % (esc(story_line), title)
+            story_line = '%s %s (%s)' % (esc(story_line), title,
+                                         gettext('no feature'))
 
     story_line = '%s %s' % (story_line, story.type)
     page_count = show_page_count(story)
@@ -138,9 +146,10 @@ def show_story_short(story, no_number=False, markup=True):
         story_line += ', %sp' % page_count
     else:
         if markup:
-            story_line += '<span class="italic"> no page count</span>'
+            story_line += '<span class="italic"> %s</span>' % esc(
+              gettext('no page count'))
         else:
-            story_line += 'no page count'
+            story_line += gettext('no page count')
     if markup:
         return mark_safe(story_line)
     else:

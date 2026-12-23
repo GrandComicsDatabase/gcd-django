@@ -6336,8 +6336,8 @@ def remove_story_revision(request, id):
         if not story.page_count:
             story.page_count_uncertain = True
         comment.text += '\nThe StoryRevision "%s" for which this comment was'\
-                        ' entered was removed.' % show_revision_short(
-                          story, markup=False)
+                        ' entered was removed.' % in_english(
+                          show_revision_short, story, markup=False)
         comment.revision_id = None
         comment.save()
     elif story.changeset.approver:
@@ -6346,7 +6346,7 @@ def remove_story_revision(request, id):
         story.changeset.comments.create(
           commenter=story.changeset.indexer,
           text='The StoryRevision "%s" was removed.'
-               % show_revision_short(story, markup=False),
+               % in_english(show_revision_short, story, markup=False),
           old_state=story.changeset.state,
           new_state=story.changeset.state)
     story.delete()
@@ -6366,7 +6366,8 @@ def _detach_comments(revision):
         comment.text += '\nThe %s "%s" for which this comment was entered ' \
                         'was removed.' % (
                           type(revision).__name__,
-                          show_revision_short(revision, markup=False))
+                          in_english(show_revision_short, revision,
+                                     markup=False))
         comment.revision_id = None
         comment.save()
     return len(comments)
