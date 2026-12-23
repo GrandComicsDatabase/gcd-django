@@ -86,7 +86,8 @@ from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
 from apps.gcd.models import (CharacterNameDetail, CharacterRelation,
-                             CharacterRelationType, CreditType, Issue,
+                             CharacterRelationType, CreditType,
+                             GroupRelation, GroupRelationType, Issue,
                              Publisher, Series, Story, StoryArc,
                              StoryCharacter, StoryCredit, StoryGroup,
                              StoryType, Universe)
@@ -2155,6 +2156,70 @@ def test_creator_name_issue_lists_show_their_issues(client, credited,
             if 'FROM `gcd_issue`' in sql:
                 assert '`gcd_story`' not in sql, sql
                 assert 'DISTINCT' not in sql, sql
+
+
+def _universe_version(credited, entry):
+    """
+    Return a new character or group, as entry says, that is the version
+    in the universe of the credited catalog of the character or the
+    group of that catalog: it has that universe and a generalisation
+    relation from the character or the group of the catalog.
+    """
+    general = credited[entry]
+    if entry == 'character':
+        version = Character.objects.create(
+            name=general.name, sort_name=general.name,
+            language=general.language, universe=credited['universe'])
+        CharacterRelation.objects.create(
+            from_character=general, to_character=version, notes='',
+            relation_type=CharacterRelationType.objects.get_or_create(
+              id=6, defaults={'type': 'specification',
+                              'reverse_type': 'generalisation'})[0])
+    else:
+        version = Group.objects.create(
+            name=general.name, sort_name=general.name,
+            language=general.language, universe=credited['universe'])
+        GroupRelation.objects.create(
+            from_group=general, to_group=version, notes='',
+            relation_type=GroupRelationType.objects.get_or_create(
+              id=5, defaults={'type': 'specification',
+                              'reverse_type': 'generalisation'})[0])
+    return version
+
+
+# the issue lists of a creator (checklist_by_id) and of a name of a
+# creator (creator_name_checklist) with a character or a group: the
+# entry, the name of the URL and its key for the creator or the name
+UNIVERSE_VERSION_LISTS = [
+    ('character', 'creator_character_issues', 'creator_id'),
+    ('character', 'character_creator_issues', 'creator_id'),
+    ('group', 'group_creator_issues', 'creator_id'),
+    ('character', 'character_creator_name_issues', 'creator_name_id'),
+    ('group', 'group_creator_name_issues', 'creator_name_id'),
+]
+
+
+@pytest.mark.parametrize('entry, url_name, creator_key',
+                         UNIVERSE_VERSION_LISTS)
+def test_creator_lists_of_a_universe_version_read_its_generalisation(
+        client, credited, entry, url_name, creator_key):
+    """
+    The issue list of a creator or of a name of a creator with the
+    version of a character or a group in a universe holds the
+    appearances of the character or the group it generalises with that
+    universe as origin, as _resolve_character_universe and
+    _resolve_group_universe give these lists: the issue universe of the
+    catalog, not the issue twice, where they appear without an origin.
+    The version has no appearance of its own.
+    """
+    version = _universe_version(credited, entry)
+    creator = (credited['names']['official']
+               if creator_key == 'creator_name_id' else credited['creator'])
+
+    content, _ = _page(client, reverse(url_name, kwargs={
+        creator_key: creator.id, '%s_id' % entry: version.id}))
+
+    assert _shown_ids(content) == [credited['issues']['universe'].id]
 
 
 @pytest.mark.parametrize('story_type', [
