@@ -353,8 +353,14 @@ class Brand(BasePublisher):
                                     kwargs={'brand_id': self.id})
 
     def __str__(self):
+        """
+        The name of the emblem, as the pages of the emblem and of its uses
+        show it; a generic emblem says so in the language of the page.
+        """
         if self.generic:
-            return "%s [generic]" % self.name
+            # Translators: name of a generic brand emblem, e.g.
+            # "Carlsen [generic]"
+            return _('%(name)s [generic]') % {'name': self.name}
         return self.name
 
 
