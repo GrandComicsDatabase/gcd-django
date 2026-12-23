@@ -5,7 +5,7 @@
 <tr>
   <td class="field-name-label">
   {% if story.changeset %}
-  {{ credit_type|field_name }}:
+  {{ credit_type|capfirst }}:
   {% else %}
     <a hx-get="/story/{{ story.id }}/{{ credit_type }}/history/" hx-target="body" hx-swap="beforeend" 
     style="cursor: pointer; color: #2727eb;">{{ credit_type|field_name }}:</a>
