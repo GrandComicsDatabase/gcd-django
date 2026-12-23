@@ -281,6 +281,20 @@ def test_loop_lists_each_issue_once(make_series):
     assert _rows(second) == ['B 3', 'A 1', 'A 2']
 
 
+def test_bond_back_into_the_middle_lists_no_issue_twice(make_series):
+    """
+    A bond that leads back into the middle of a series already listed
+    ends there: an issue already given ends its stretch, so the issues
+    from the arrival on are not listed a second time.
+    """
+    first = make_series('A', ['1', '2', '3'])
+    second = make_series('B', ['4', '5'])
+    _bond(first, second, MINOR)
+    _bond(second, first, MINOR, target_issue='2')
+
+    assert _rows(first) == ['A 1', 'A 2', 'A 3', 'B 4', 'B 5']
+
+
 def test_series_without_issues_leads_on(make_series):
     """A series without base issues gives none; its bonds are followed."""
     first = make_series('A', ['1'])
@@ -390,6 +404,43 @@ def test_page_shows_the_volume_with_the_number(client, make_series):
     assert re.findall(r'<a href="/issue/\d+/">(.*?)</a>', page) == expected
     assert _exported(client, series, 'Issue', 'Title') == [
       (number, 'Title') for number in expected]
+
+
+def test_bond_line_names_the_issue_with_its_volume(make_series):
+    """
+    The bond line names the issue it leaves from with its volume when
+    the issue has "Display Volume with Issue Number": the numbers start
+    again with each volume, so "#2" alone does not say which issue it
+    is (wiki Display_Volume_with_Issue_Number, rule 1).
+    """
+    series = make_series('V', ['1', '2', '1', '2'])
+    for issue, volume in zip(series.issue_set.order_by('sort_code'), '1122'):
+        Issue.objects.filter(id=issue.id).update(
+          volume=volume, display_volume_with_number=True)
+    SeriesBond.objects.create(
+      origin=series, target=make_series('W', ['3']), bond_type_id=MINOR,
+      origin_issue=series.issue_set.get(sort_code=1))
+
+    assert 'continues after #v1#2 in ' in show_series_tracking(series)
+
+
+def test_each_row_links_to_its_series(client, make_series):
+    """
+    The Series column of each row of the page links to the page of the
+    series of that issue, so that the reader can open each series of
+    the numbering from its rows.
+    """
+    first = make_series('A', ['1', '2'])
+    second = make_series('B', ['3'])
+    _bond(first, second, MINOR)
+
+    page = _page(client, first).content.decode()
+
+    # the first cell of each row; the bond line spans all the columns
+    cells = re.findall(r'<tr[^>]*>\s*<td(?![^>]*colspan)[^>]*>(.*?)</td>',
+                       page, re.S)
+    links = [first.full_name_with_link()] * 2 + [second.full_name_with_link()]
+    assert [cell.strip() for cell in cells] == links
 
 
 def test_tracking_box_is_unchanged(make_series):
