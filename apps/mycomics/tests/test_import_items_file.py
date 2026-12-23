@@ -198,8 +198,21 @@ def test_a_wrong_comicbookdb_file_gives_its_error(client, collector,
     assert escape(message) in response.content.decode()
 
 
-def test_a_file_of_more_than_500_lines_is_refused(client, collector):
-    """More than 501 lines go back to the collection list with an error."""
+def test_a_comicbookdb_header_and_500_rows_are_imported(client,
+                                                        collector):
+    """501 lines, a comicbookdb header and 500 rows, are the most that
+    the import takes: their issues are offered."""
+    response = _import(client, _lines(
+      COMICBOOKDB_HEADER,
+      *['Some Series (1990),#1,Test Publisher'] * 500))
+
+    assert _offered(response) == {('Some Series', '1', ''),
+                                  ('Some Series', '1', 'Cover B')}
+
+
+def test_a_file_of_more_than_501_lines_is_refused(client, collector):
+    """More than 501 lines (a comicbookdb header and 500 rows) go back
+    to the collection list with an error."""
     response = _import(client, _lines(*['Some Series,1'] * 502))
 
     assert response.status_code == 302
