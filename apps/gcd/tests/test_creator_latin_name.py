@@ -12,10 +12,11 @@ Script" in Latin script, else the only active name in it, else none (the
 maintainer on PR #1293: "We add in addition to the official name a
 corresponding official name per script, e.g. for Japanese, Cyrillic,
 Latin"). The type Common Alternative Name no longer chooses among
-several Latin names. The texts without links (the search lists, the
-search index, API v1, the issue export, the compare) stay as stored,
-with no bracket (S1039 design, first architect). The visitor's scripts
-and the other scripts are tested in test_creator_script_names.py.
+several Latin names. The column Matched Search of the search results
+shows the credits with links, so with the bracket too. The search
+index, API v1, the issue export and the compare stay as stored, with
+no bracket (S1039 design, first architect). The visitor's scripts and
+the other scripts are tested in test_creator_script_names.py.
 """
 
 import csv
@@ -26,6 +27,7 @@ from html import unescape
 
 import pytest
 from django.contrib.auth.models import Permission, User
+from django.core.management import call_command
 from django.db import connection
 from django.test import RequestFactory
 from django.test.utils import CaptureQueriesContext
@@ -276,11 +278,13 @@ def test_compare_shows_no_bracket():
     assert LATIN not in text
 
 
-def test_search_lists_show_no_bracket():
+def test_the_search_index_credit_shows_no_bracket():
     """
-    The search texts show the credit as stored, with no bracket. Source:
-    the S1039 design (first architect): only the pages with links read
-    the visitor's scripts; the texts without links stay as on beta.
+    The credit as the search index text (display_credit with search,
+    which search_creator_credit calls) is as stored, with no bracket:
+    the index is one for all visitors. Source: the S1039 design (first
+    architect): only the texts with links read the visitor's scripts;
+    the texts without links stay as on beta.
     """
     official = _creator(names=[(LATIN, _latin(), None, False)])
     credit = _credit(official)
@@ -940,6 +944,35 @@ def test_the_name_search_reads_the_credits_in_constant_queries(target):
                 assert editing in cells[pk]
 
     assert counts[0] == counts[1] == counts[2]
+
+
+@pytest.mark.parametrize('header, bracket', [('en', True), ('ja', False)])
+def test_the_matched_search_column_follows_the_browser_languages(
+        client, header, bracket):
+    """
+    On the page of a search by penciller name, the column Matched Search
+    shows "native [Latin]" to a browser with no language in the script
+    of the native name, the native name alone to a browser with such a
+    language, and the page sends "Vary: Accept-Language". Source: the
+    maintainer on PR #1293, the bracket follows the browser languages.
+    The scripts get the ids of the site's fixture, which the scripts of
+    the browser languages use (Script.PKS).
+    """
+    call_command('loaddata', 'script', verbosity=0)
+    official = _creator(official_script=Script.objects.get(code='Jpan'),
+                        names=[(LATIN, _latin(), None, False)])
+    _credit(official)
+
+    response = client.get(reverse('penciller_by_name', args=[NATIVE]),
+                          HTTP_ACCEPT_LANGUAGE=header)
+
+    assert response.status_code == 200
+    content = response.content.decode()
+    with_bracket = '%s [%s]</a>' % (NATIVE, LATIN)
+    assert 'Matched Search' in content
+    assert (with_bracket if bracket else '%s</a>' % NATIVE) in content
+    assert (with_bracket in content) == bracket
+    assert 'Accept-Language' in response.get('Vary', '')
 
 
 def _credits_to_give_out():
