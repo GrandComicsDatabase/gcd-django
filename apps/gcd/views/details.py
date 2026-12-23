@@ -2766,11 +2766,13 @@ def series_runs(request, series_id):
     five credit types of the series Creator List (CreditTypeFilter).
     """
     series = get_gcd_object(Series, series_id)
-    # only the fields of the link and the number of an issue
+    # only the fields of the link and the number of an issue, and
+    # variant_name, which its name (Issue.__str__) reads
     issues = list(series.active_issues().filter(variant_of=None)
                   .order_by('sort_code')
                   .only('number', 'title', 'volume', 'volume_not_printed',
-                        'display_volume_with_number', 'series_id')
+                        'display_volume_with_number', 'series_id',
+                        'variant_name')
                   .annotate(longest_story_id=_longest_comic_story()))
     filter = CreditTypeFilter(request.GET, queryset=StoryCredit.objects
                               .filter(story_id__in=[issue.longest_story_id
