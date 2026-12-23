@@ -1,5 +1,4 @@
 {% load editing %}
-{% load i18n %}
 
 {% if not preview %}
   {% with object|is_locked as lock %}
@@ -40,12 +39,11 @@
           action="{% url 'reserve_revision' model_name=object_class id=object.id %}">
       {% csrf_token %}
       <btn class="mt-1 btn btn-blue-editing" onclick="document.getElementById('edit_{{ object_class }}_{{ object.id }}').click()">
-        <input id="edit_{{ object_class }}_{{ object.id }}" name="edit"
-               type="submit" value="{% trans 'Edit' %}">
+        <input id="edit_{{ object_class }}_{{ object.id }}" name="edit" type="submit" value="Edit">
       </btn>
     </form>
     {% if not object.deletable %}
-    <btn class="mt-1 btn btn-blue-disabled">{% trans "Delete" %}
+    <btn class="mt-1 btn btn-blue-disabled">Delete
       <span class="cant_delete">
         <a href="https://docs.comics.org/wiki/Cannot_Edit_or_Delete">(?)</a>
       </span>
@@ -53,16 +51,14 @@
     {% else %}
     <form method="GET" action="{% url 'delete_revision' model_name=object_class id=object.id %}">
       <btn class="mt-1 btn btn-blue-editing" onclick="document.getElementById('delete_{{ object.id }}').click()">
-        <input type="submit" value="{% trans 'Delete' %}"
-               id="delete_{{ object.id }}">
+        <input type="submit" value="Delete" id="delete_{{ object.id }}">
       </btn>
     {% endif %}
     </form>
       {% else %}
     <form action="{% url 'login' %}" method="GET">
       <button class="w-full pe-2">
-        <input class="mt-1 btn btn-blue-editing w-full mb-0" type="submit"
-               name="login" value="{% trans 'Log In To Edit' %}">
+        <input class="mt-1 btn btn-blue-editing w-full mb-0" type="submit" name="login" value="Log In To Edit">
         <input type="hidden" name="next" value="{{ request.get_full_path }}">
       </button>
     </form>
