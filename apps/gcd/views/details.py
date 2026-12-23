@@ -885,40 +885,18 @@ def checklist_by_id(request, creator_id, series_id=None, character_id=None,
         # group, the feature or the story arc
         if character_id:
             character = get_gcd_object(Character, character_id)
-            filter_character, universe_id, link_universe_id = \
-                _resolve_character_universe(character, universe_id)
-
-            query = {
-                'appearing_characters__character__in': _name_ids(
-                  filter_character.character_names),
-                'appearing_characters__deleted': False
-            }
-
-            heading = _build_universe_filter_and_heading(
-              universe_id, link_universe_id, query,
-              'appearing_characters__',
-              'for creator %s for character %s with origin %s',
-              'for creator %s for character %s',
-              (creator, character))
-            stories = stories.filter(**query)
+            stories, heading = _stories_with_appearing(
+              stories, universe_id,
+              ('for creator %s for character %s with origin %s',
+               'for creator %s for character %s'),
+              (creator, character), character=character)
         elif group_id:
             group = get_gcd_object(Group, group_id)
-            filter_group, universe_id, link_universe_id = \
-                _resolve_group_universe(group, universe_id)
-
-            query = {
-                'appearing_groups__group_name__in': _name_ids(
-                  filter_group.group_names),
-                'appearing_groups__deleted': False
-            }
-
-            heading = _build_universe_filter_and_heading(
-              universe_id, link_universe_id, query,
-              'appearing_groups__',
-              'for creator %s for group %s with origin %s',
-              'for creator %s for group %s',
-              (creator, group))
-            stories = stories.filter(**query)
+            stories, heading = _stories_with_appearing(
+              stories, universe_id,
+              ('for creator %s for group %s with origin %s',
+               'for creator %s for group %s'),
+              (creator, group), group=group)
         elif feature_id:
             stories = stories.filter(
               feature_name__in=_name_ids(feature.feature_names))
@@ -1083,9 +1061,10 @@ def _name_ids(names):
     """
     Return the ids of the names of a character, a group or a feature.
 
-    Used by checklist_by_id and creator_name_checklist: with the ids in
-    the query MySQL knows how many sequences the names have, and starts
-    from the names of the creator when these have fewer.
+    Used by checklist_by_id, creator_name_checklist and
+    _stories_with_appearing: with the ids in the query MySQL knows how
+    many sequences the names have, and starts from the names of the
+    creator when these have fewer.
     """
     return list(names.values_list('id', flat=True))
 
@@ -1267,6 +1246,42 @@ def _build_universe_filter_and_heading(universe_id, link_universe_id, query,
     return heading
 
 
+def _stories_with_appearing(stories, universe_id, heading_fmts, fmt_args,
+                            character=None, group=None):
+    """
+    Keep the sequences where the character or the group appears, and
+    build the heading of the list.
+
+    Used by checklist_by_id and creator_name_checklist. The character
+    or the group goes through its generalisation as in
+    _resolve_character_universe and _resolve_group_universe, its names
+    are given by id (_name_ids), and the universe of its origin filters
+    the appearance and fills the heading
+    (_build_universe_filter_and_heading). heading_fmts holds the format
+    with the origin and the one without it; fmt_args are their
+    arguments before the universe name.
+
+    Returns the filtered sequences and the heading.
+    """
+    if character is not None:
+        filter_character, universe_id, link_universe_id = \
+            _resolve_character_universe(character, universe_id)
+        prefix = 'appearing_characters__'
+        query = {prefix + 'character__in':
+                 _name_ids(filter_character.character_names)}
+    else:
+        filter_group, universe_id, link_universe_id = \
+            _resolve_group_universe(group, universe_id)
+        prefix = 'appearing_groups__'
+        query = {prefix + 'group_name__in':
+                 _name_ids(filter_group.group_names)}
+    query[prefix + 'deleted'] = False
+    heading = _build_universe_filter_and_heading(
+      universe_id, link_universe_id, query, prefix,
+      heading_fmts[0], heading_fmts[1], fmt_args)
+    return stories.filter(**query), heading
+
+
 def cover_checklist_by_id(request, creator_id, series_id=None,
                           country=None, language=None):
     creator = get_gcd_object(Creator, creator_id)
@@ -1426,42 +1441,16 @@ def creator_name_checklist(request, creator_name_id, character_id=None,
         stories = stories.filter(type__id__in=CORE_TYPES)
     if character_id:
         character = get_gcd_object(Character, character_id)
-        filter_character, universe_id, link_universe_id = \
-            _resolve_character_universe(character, universe_id)
-
-        query = {
-            'appearing_characters__character__in': _name_ids(
-              filter_character.character_names),
-            'appearing_characters__deleted': False
-        }
-
-        heading_addon = _build_universe_filter_and_heading(
-          universe_id, link_universe_id, query,
-          'appearing_characters__',
-          'with character %s with origin %s',
-          'with character %s',
-          (character,))
-
-        stories = stories.filter(**query)
+        stories, heading_addon = _stories_with_appearing(
+          stories, universe_id,
+          ('with character %s with origin %s', 'with character %s'),
+          (character,), character=character)
     if group_id:
         group = get_gcd_object(Group, group_id)
-        filter_group, universe_id, link_universe_id = \
-            _resolve_group_universe(group, universe_id)
-
-        query = {
-            'appearing_groups__group_name__in': _name_ids(
-              filter_group.group_names),
-            'appearing_groups__deleted': False
-        }
-
-        heading_addon = _build_universe_filter_and_heading(
-          universe_id, link_universe_id, query,
-          'appearing_groups__',
-          'with group %s with origin %s',
-          'with group %s',
-          (group,))
-
-        stories = stories.filter(**query)
+        stories, heading_addon = _stories_with_appearing(
+          stories, universe_id,
+          ('with group %s with origin %s', 'with group %s'),
+          (group,), group=group)
     if feature:
         stories = stories.filter(
           feature_name__in=_name_ids(feature.feature_names))
@@ -4644,6 +4633,23 @@ def feature_sequences(request, feature_id, country=None):
     return generic_sortable_list(request, stories, table, template, context)
 
 
+def _feature_story_types(feature, story_types):
+    """
+    Return the filter of the chosen story types for the sequences of a
+    feature, used by feature_issues and feature_name_issues.
+
+    For a feature of type 1 (a story) the types are asked of the
+    sequence itself. The other types (letter column, ad, in-house
+    column) are only on letters pages, ads and in-house columns, never
+    of a core type: so the types are asked of any sequence of the
+    issue, as the Story Type filter of IssueFilter gave these lists
+    before.
+    """
+    if feature.feature_type_id == 1:
+        return {'type__id__in': story_types}
+    return {'issue__story__type__id__in': story_types}
+
+
 def feature_issues(request, feature_id, to_be_migrated=False):
     feature = get_gcd_object(Feature, feature_id)
     heading = 'for feature %s' % (feature)
@@ -4660,16 +4666,10 @@ def feature_issues(request, feature_id, to_be_migrated=False):
           issue__story__type__id__in=story_types))
         result_disclaimer = ''
         heading = 'to be migrated for feature %s' % (feature)
-    elif feature.feature_type.id == 1:
-        issues = _issues_of_stories(Story.objects.filter(
-          feature_name__feature=feature, type__id__in=story_types,
-          deleted=False))
-        result_disclaimer = FEATURE_MIGRATE_DISCLAIMER
     else:
-        # as above: the story types on any sequence of the issue
         issues = _issues_of_stories(Story.objects.filter(
           feature_name__feature=feature, deleted=False,
-          issue__story__type__id__in=story_types))
+          **_feature_story_types(feature, story_types)))
         result_disclaimer = FEATURE_MIGRATE_DISCLAIMER
 
     filter, issues = filter_issues(request, issues, story_type_filter=True,
@@ -4715,16 +4715,12 @@ def feature_name_issues(request, feature_name_id, universe_id=None):
 
     story_types = process_story_type_filter_from_request(request)
 
+    issues = _issues_of_stories(Story.objects.filter(
+      feature_name=feature_name, deleted=False,
+      **_feature_story_types(feature, story_types)))
     if feature.feature_type_id == 1:
-        issues = _issues_of_stories(Story.objects.filter(
-          feature_name=feature_name, type__id__in=story_types,
-          deleted=False))
         result_disclaimer = ISSUE_CHECKLIST_DISCLAIMER + MIGRATE_DISCLAIMER
     else:
-        # as feature_issues: the story types on any sequence of the issue
-        issues = _issues_of_stories(Story.objects.filter(
-          feature_name=feature_name, deleted=False,
-          issue__story__type__id__in=story_types))
         result_disclaimer = FEATURE_MIGRATE_DISCLAIMER
 
     filter, issues = filter_issues(request, issues, story_type_filter=True,
