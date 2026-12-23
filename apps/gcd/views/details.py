@@ -782,6 +782,13 @@ def _get_creator_names_for_checklist(creator):
 
 
 def creator_series(request, creator_id, country=None, language=None):
+    """
+    Show the series with credits of a creator (/creator/<id>/series/).
+
+    The publisher, the country of the publisher and the publication
+    type that each row shows are prefetched, for the rows of the page
+    or of the download, so that a row reads none of them alone.
+    """
     if '_export' in request.GET:
         if request.GET['_export'] in ['db_csv', 'db_json']:
             return render(request, 'indexer/error.html',
@@ -794,7 +801,8 @@ def creator_series(request, creator_id, country=None, language=None):
       issue__story__credits__creator__in=names,
       issue__story__type__id__in=CORE_TYPES,
       issue__story__credits__deleted=False,
-      issue__story__credits__credit_type__id__lt=6).distinct()
+      issue__story__credits__credit_type__id__lt=6).distinct()\
+        .prefetch_related('publisher__country', 'publication_type')
     if country:
         country = get_object_or_404(Country, code=country)
         series = series.filter(country=country)
@@ -5367,6 +5375,14 @@ def character_issues_series(request, character_id, series_id,
 
 
 def character_series(request, character_id, universe_id=None):
+    """
+    Show the series in which a character appears
+    (/character/<id>/series/).
+
+    The country of the publisher and the publication type that each row
+    shows are prefetched for the rows of the page, so that a row reads
+    neither alone.
+    """
     character = get_gcd_object(Character, character_id)
     filter_character, universe_id, link_universe_id = \
         _resolve_character_universe(character, universe_id)
@@ -5387,7 +5403,8 @@ def character_series(request, character_id, universe_id=None):
       (character,))
 
     series = Series.objects.filter(**query).distinct()\
-        .select_related('publisher')
+        .select_related('publisher')\
+        .prefetch_related('publisher__country', 'publication_type')
     filter = filter_series(request, series)
     filter.filters.pop('language')
     series = filter.qs
