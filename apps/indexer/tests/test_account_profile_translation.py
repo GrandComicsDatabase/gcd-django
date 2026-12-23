@@ -11,6 +11,7 @@ import polib
 import pytest
 from django.contrib.auth.models import Permission, User
 from django.contrib.humanize.templatetags.humanize import ordinal
+from django.core import mail
 from django.urls import reverse
 from django.utils import translation
 
@@ -458,3 +459,90 @@ def test_points_for_a_vote(client, settings, mentee, lang, number, form):
     page = _page(client, reverse('view_profile', args=[mentee.id]), lang)
 
     assert _shown_for(VOTING, lang, form, imps=number) in page
+
+
+@EACH_LANGUAGE
+def test_release_by_a_member_who_may_not_mentor(client, mentee, lang):
+    """
+    A member who may not mentor and sends the form that releases a new
+    member as a full indexer gets a message.
+    """
+    newcomer = User.objects.get(username='newcomer')
+    client.force_login(mentee)
+
+    page = _page(client, reverse('mentor_not_new', args=[newcomer.id]),
+                 lang, {'mentor_not_new': 'on'})
+
+    assert not _missing(page, lang, [NO_MENTORING])
+
+
+# The mail of a message to a member: its subject and its lines.
+MESSAGE_SUBJECT, MESSAGE_HELLO, MESSAGE_FROM, MESSAGE_REPLY = _texts(
+  'Message from %(name)s via the GCD',
+  'Hello from the Grand Comics Database.',
+  '%(name)s <%(email)s> sends you the following message via your profile '
+  'at the GCD',
+  'This message was sent via your profile page '
+  'www.comics.org/accounts/profile/. When replying, please make sure that '
+  'the Reply-To set to %(email)s was observed and that the email therefore '
+  'does not have do-not-reply@comics.org as the recipient.')
+# The mail of a message to a member, as the site sends it in English: the
+# text of upstream/beta.
+MESSAGE_MAIL = (
+  'Hello from the Grand Comics Database.\n'
+  '\n'
+  'Some Indexer <indexer@example.com> sends you the following message via '
+  'your profile at the GCD\n'
+  '\n'
+  '+++++\n'
+  '\n'
+  'Some words for you.\n'
+  '\n'
+  '+++++\n'
+  '\n'
+  'This message was sent via your profile page '
+  'www.comics.org/accounts/profile/. When replying, please make sure that '
+  'the Reply-To set to indexer@example.com was observed and that the email '
+  'therefore does not have do-not-reply@comics.org as the recipient.\n'
+  '\n')
+
+
+def _message_mail(client, sender, receiver, lang):
+    """
+    The mail that the sender sends to the receiver with the form for a
+    message to a member, sent from a page in that language.
+    """
+    client.force_login(sender)
+    _page(client, reverse('django_contact_form', args=[receiver.id]), lang,
+          {'user_id': receiver.id, 'body': 'Some words for you.'})
+    sent, = mail.outbox
+    return sent
+
+
+@EACH_LANGUAGE
+def test_message_mail_in_the_language_of_the_page(client, mentor, mentee,
+                                                  lang):
+    """
+    The form for a message to a member, sent from a page in a language,
+    sends the mail in that language: its subject and each of its lines.
+    """
+    sent = _message_mail(client, mentee, mentor, lang)
+    lines = sent.body.replace('\r\n', '\n').split('\n')
+    values = {'name': mentee.get_full_name(), 'email': mentee.email}
+
+    assert sent.subject == _shown(MESSAGE_SUBJECT, lang, **values)
+    assert sent.to == [mentor.email]
+    for text in (MESSAGE_HELLO, MESSAGE_FROM, MESSAGE_REPLY):
+        assert _shown(text, lang, **values) in lines, text
+
+
+def test_message_mail_in_english_as_before(client, mentor, mentee):
+    """
+    In English the mail of a message to a member keeps the subject and
+    the text that the site sends today, line for line.
+    """
+    sent = _message_mail(client, mentee, mentor, 'en')
+
+    assert sent.subject == 'Message from Some Indexer via the GCD'
+    assert sent.reply_to == ['indexer@example.com']
+    assert sent.body.replace('\r\n', '\n') == MESSAGE_MAIL

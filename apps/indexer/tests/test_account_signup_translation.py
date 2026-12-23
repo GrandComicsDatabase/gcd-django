@@ -18,7 +18,9 @@ from django.urls import path, reverse
 from django.utils import translation
 
 from apps.indexer import forms
+from apps.gcd.models import Publisher, Series
 from apps.indexer.models import Indexer
+from apps.legacy.models import IndexCredit
 from apps.stddata.models import Country, Language
 from urls import urlpatterns as site_patterns
 
@@ -1025,3 +1027,96 @@ def test_days_in_the_resend_mail(client, settings, captcha_passes, lang,
 
     assert _link_parts(lang, RESEND_LINK, form, key, settings)[0] in (
       sent.body)
+
+
+# Texts of the registration form and of the account views that each have
+# a test of their own below.
+NAME_HELP, ITEMS_PER_PAGE, EXPIRED_WITH_DATA = _texts(
+  'You must provide at least one name (first, last or both). We prefer '
+  'real names, but you do not have to use them. While you can choose any '
+  'user name, the name of people entering data into the GCD is displayed '
+  "publicly and should be consistent with the GCD's objective of reputable "
+  'research about comics.  We recommend using your real name or a name '
+  'similar to your real name. Please do not choose a name which is likely '
+  'to be considered offensive, copies the name of a comics character, or '
+  'impersonates another person.',
+  'Items per page must be -1 (for default) or a positive integer.',
+  'A registration with email %(email)s was never confirmed, has expired, '
+  'but has data attached. Please contact %(contact)s if this is your '
+  'email.')
+USE_LOGOUT_BUTTON, MULTIPLE_ACCOUNTS = _texts(
+  'Please use the logout button to log out.',
+  'You already have multiple accounts with this email address.  Please '
+  'contact an editor to get your personal and/or shared accounts sorted '
+  'out before adding a new one.')
+
+
+@EACH_LANGUAGE
+def test_help_text_of_the_first_name(client, lang):
+    """The registration form tells under the first name what name to use."""
+    page = _page(client, reverse('register'), lang)
+
+    assert not _missing(page, lang, [NAME_HELP])
+
+
+@EACH_LANGUAGE
+def test_error_for_zero_items_per_page(lang):
+    """The registration form refuses 0 items per page."""
+    assert _shown(ITEMS_PER_PAGE, lang) in _registration_errors(
+      lang, items_per_page='0')
+
+
+@EACH_LANGUAGE
+def test_error_for_an_expired_registration_with_data(settings, lang):
+    """
+    A registration with the address of an account that was never
+    confirmed, whose key has expired and that has index credits, is
+    refused, since the site does not delete such an account.  The
+    address is the login name of the account.
+    """
+    old = _member('old', registration_key='aaa111',
+                  registration_expires=date.today() - timedelta(3))
+    old.username = old.email
+    old.save()
+    country = Country.objects.get(code='XZZ')
+    language = Language.objects.get(code='xzz')
+    series = Series.objects.create(
+      name='Some Series', sort_name='Some Series', year_began=1950,
+      country=country, language=language, is_comics_publication=True,
+      publication_dates='1950',
+      publisher=Publisher.objects.create(
+        name='Test Publisher', country=country, year_began=1950))
+    IndexCredit.objects.create(indexer=old.indexer, series=series)
+
+    assert _shown(EXPIRED_WITH_DATA, lang, email=old.email,
+                  contact=settings.EMAIL_CONTACT) in _registration_errors(
+      lang, email=old.email)
+
+
+@EACH_LANGUAGE
+def test_log_out_page_of_a_member(client, member, lang):
+    """A logged-in member who opens the log out address gets a message."""
+    client.force_login(member)
+
+    page = _page(client, reverse('logout'), lang)
+
+    assert not _missing(page, lang, [USE_LOGOUT_BUTTON])
+
+
+@EACH_LANGUAGE
+def test_registration_with_the_address_of_two_accounts(client,
+                                                       captcha_passes,
+                                                       lang):
+    """
+    A registration with an email address that two accounts already use is
+    sent to an editor.
+    """
+    for name in ('first', 'second'):
+        user = _member(name)
+        user.email = 'shared@example.com'
+        user.save()
+
+    page = _page(client, reverse('register'), lang,
+                 _registration_data(email='shared@example.com'))
+
+    assert not _missing(page, lang, [MULTIPLE_ACCOUNTS])
