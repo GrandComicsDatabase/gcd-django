@@ -7,6 +7,7 @@ in the items.
 import pytest
 
 from django.contrib.auth.models import Permission
+from django.db import reset_queries
 from django.urls import reverse
 
 from apps.gcd.models import (
@@ -477,6 +478,98 @@ def test_copy_to_another_language_runs_the_same_statements(
 
     assert first[1:] == [first[1]] * len(SIZES)
     assert second[1:] == [second[1]] * len(SIZES)
+
+
+# 507 characters: the real sequence 4514303 (English) has 507 and was
+# reprinted in the French sequence 4598854, the largest copy to another
+# language in the catalog
+KEPT_SIZES = (1, 10, 507)
+
+
+def _kept_in_another_language(client, changeset, base, start, n, parts,
+                              language, german):
+    """
+    Copy with keep, twice, a sequence with n characters in a group and n
+    groups that have German names, one more of each whose German names
+    the German target holds already, and a character and a group with no
+    German name. Check after each copy that the target holds its own
+    items, its text and the German copy of the others; return the
+    statements of the two copies.
+    """
+    numbers = range(start, start + n)
+    source = _empty(changeset, base)
+    target = _german_target(changeset, base, german)
+    target.characters = 'Some Hero'
+    target.save()
+    for number in list(numbers) + [start + n]:
+        spider, team = translated_pairs(number, language, german)
+        appearance = StoryCharacterRevision.objects.create(
+          changeset=changeset, story_revision=source, character=spider,
+          universe=parts.universes[0], role=parts.role, notes='')
+        appearance.group_name.add(team)
+        StoryGroupRevision.objects.create(
+          changeset=changeset, story_revision=source, group_name=team,
+          universe=parts.universes[1], notes='')
+    # the target holds the German character and group of the last number
+    StoryCharacterRevision.objects.create(
+      changeset=changeset, story_revision=target, notes='',
+      character=Character.objects.get(
+        name='Spinne %d' % (start + n)).official_name(),
+      universe=parts.universes[0])
+    StoryGroupRevision.objects.create(
+      changeset=changeset, story_revision=target, notes='',
+      group_name=Group.objects.get(
+        name='Mannschaft %d' % (start + n)).official_name(),
+      universe=parts.universes[1])
+    StoryCharacterRevision.objects.create(
+      changeset=changeset, story_revision=source, notes='',
+      character=new(Character, 'Lone %d' % start, language).official_name())
+    StoryGroupRevision.objects.create(
+      changeset=changeset, story_revision=source, notes='',
+      group_name=new(Group, 'Alone %d' % start, language).official_name())
+    expected = sorted([('Spinne %d' % (start + n), [])] + [
+      ('Spinne %d' % number, ['Mannschaft %d' % number])
+      for number in numbers])
+    counts = []
+    for _ in range(2):
+        # Django logs at most 9000 statements of a connection: each copy
+        # starts with an empty log, so earlier copies do not fill it
+        reset_queries()
+        _, count = _statements(lambda: _post(
+          client, target, source,
+          {'copy_select': 'Copy', 'field_to_copy': ['characters'],
+           'keep_characters': 'on'}))
+        counts.append(count)
+        assert copied_characters(target) == expected
+        assert sorted(group.group_name.name for group
+                      in target.story_group_revisions.all()) == sorted(
+          'Mannschaft %d' % number for number in range(start, start + n + 1))
+        assert StoryRevision.objects.get(id=target.id).characters == \
+            'Some Hero'
+    return counts
+
+
+@pytest.mark.django_db
+def test_copy_with_keep_to_another_language_runs_the_same_statements(
+      client, changeset, parts, any_added_story, any_language):
+    """
+    A copy with keep to a German sequence runs as many statements for 507
+    characters and groups as for 10 or one, the first time and when it is
+    sent again: the queries of a request stay few and constant in the items
+    (speed rule). The characters and groups whose German names the target
+    holds stay once, with the text of the characters; the others are added
+    with their German names; one with no German name is not copied.
+    """
+    german = Language.objects.create(code='XZG', name='Test German')
+    counts = []
+    start = 0
+    for n in (WARM_UP,) + KEPT_SIZES:
+        counts.append(_kept_in_another_language(
+          client, changeset, any_added_story, start, n, parts, any_language,
+          german))
+        start += n + 1
+
+    assert counts[1:] == [counts[1]] * len(KEPT_SIZES)
 
 
 def _replaced_in_the_same_language(client, changeset, base, n, parts):
