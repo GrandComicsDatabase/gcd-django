@@ -433,6 +433,20 @@ def test_the_page_says_how_many_credits_follow(client, creators, editor):
 
 
 @pytest.mark.django_db
+def test_the_page_says_credit_for_a_single_credit(client, creators, editor,
+                                                  any_added_story):
+    """One credit is named in the singular: "1 credit", not "1 credits"."""
+    name = _other_name(creators[0])
+    StoryCredit.objects.create(story=any_added_story, creator=name,
+                               credit_type=_credit_type())
+
+    html = client.get(_url(name)).content.decode()
+
+    assert '1 credit using this name' in html
+    assert '1 credits' not in html
+
+
+@pytest.mark.django_db
 def test_only_an_editor_can_move_a_name(client, creators, any_indexer):
     """An indexer without the approve permission is sent to the login."""
     any_indexer.user_permissions.add(Permission.objects.get(
@@ -914,6 +928,25 @@ def test_the_creator_page_links_the_move_for_editors_only(client, creators,
     client.force_login(any_indexer)
     assert _url(name) not in client.get(
       wrong.get_absolute_url()).content.decode()
+
+
+@pytest.mark.django_db
+def test_the_creator_page_has_no_move_link_for_a_name_of_a_relation(
+      client, creators, editor):
+    """
+    A name used by a relation of the creator cannot move, so the creator
+    page of an editor shows no move link for it; another name of the same
+    creator keeps its link.
+    """
+    wrong, right = creators
+    free = _other_name(wrong)
+    tied = _other_name(wrong, 'Relation Name')
+    _relation(wrong, right, tied)
+
+    html = client.get(wrong.get_absolute_url()).content.decode()
+
+    assert _url(free) in html
+    assert _url(tied) not in html
 
 
 def _page_queries(client, creator):
