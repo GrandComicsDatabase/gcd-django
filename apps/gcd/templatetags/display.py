@@ -348,18 +348,22 @@ def issue_image_status_color(issue):
 # TODO: move to an oi-templatetags file
 @register.filter
 def show_revision_type(cover):
+    """
+    The tag of an uploaded cover in the pending covers, in the language
+    of the page: what the upload does to the covers of its issue.
+    """
     if cover.deleted:
-        return '[DELETED]'
+        return gettext('[DELETED]')
     if cover.cover:
         if cover.cover.marked:
-            return '[REPLACEMENT]'
+            return gettext('[REPLACEMENT]')
         else:
-            return '[SUGGESTED REPLACEMENT]'
+            return gettext('[SUGGESTED REPLACEMENT]')
     if cover.changeset.issuerevisions.count():
-        return '[VARIANT]'
+        return gettext('[VARIANT]')
     if cover.issue.has_covers():
-        return '[ADDITIONAL]'
-    return '[ADDED]'
+        return gettext('[ADDITIONAL]')
+    return gettext('[ADDED]')
 
 
 @register.filter
