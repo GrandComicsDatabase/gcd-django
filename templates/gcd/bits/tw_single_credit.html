@@ -8,7 +8,7 @@
   {{ credit_type|field_name }}:
   {% else %}
     <a hx-get="/story/{{ story.id }}/{{ credit_type }}/history/" hx-target="body" hx-swap="beforeend" 
-    style="cursor: pointer; color: #2727eb;">{{ credit_type|field_name }}:</a>
+    style="cursor: pointer; color: #2727eb;">{{ credit_type|capfirst }}:</a>
   {% endif %}
   </td>
   <td><div class="flex flex-wrap gap-x-6">{{ value }} </div> </td>
