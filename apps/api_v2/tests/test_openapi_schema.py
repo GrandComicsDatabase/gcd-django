@@ -85,7 +85,6 @@ def test_story_arc_issues_schema_reuses_paginated_issue_contract(
         'id',
         'page',
         'page_size',
-        'cursor',
         'format',
     }
     description = operation['description'].lower()
