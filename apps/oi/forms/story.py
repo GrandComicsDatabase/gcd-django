@@ -1293,6 +1293,9 @@ class StoryRevisionForm(KeywordBaseForm):
             if cd['type'].id == STORY_TYPES['cover']:
                 raise forms.ValidationError(
                   ['No feature logos for cover sequences.'])
+            # the series of this request, as the save takes it; the page
+            # can send the code of a series left by Move Issue
+            code = self.fields['language_code'].initial
             for feature_logo in cd['feature_logo'].prefetch_related(
               FeatureLogo.names_prefetch()):
                 names = feature_logo.feature_name.all()
@@ -1315,7 +1318,7 @@ class StoryRevisionForm(KeywordBaseForm):
                 elif types & {2, 4}:
                     raise forms.ValidationError(
                       ['Incorrect feature logo for this sequence.'])
-                if not feature_logo.names_for_series(cd['language_code']) \
+                if not feature_logo.names_for_series(code) \
                    and not set(names) & set(cd['feature_name']):
                     raise forms.ValidationError(
                       ['The feature logo "%s" has features in several '
