@@ -657,53 +657,44 @@ StoryGroupRevisionFormSet = inlineformset_factory(
     can_delete=True, extra=1)
 
 
-CREDIT_TEXT_FIELDS = ['script', 'pencils', 'inks', 'colors', 'letters',
-                      'editing']
-
-# rows of the sequence form for fields that do not apply to a type, as
-# (rows, fields whose value keeps the rows shown, so that old values can be
-# removed); a name is a form field, a formset prefix or the data-field of a
-# row
+# rows of the sequence form for fields that a type does not have, as
+# (rows, fields whose value keeps the rows shown, so that an old value can
+# be removed); a name is a form field or the data-field of a row
 FEATURE_ROWS = [(['feature'], ['feature']),
                 (['feature_name', 'feature_genres'], ['feature_name'])]
 FEATURE_LOGO_ROWS = [(['feature_logo'], ['feature_logo'])]
 GENRE_ROWS = [(['genre', 'selected_genres'], ['genre'])]
-CHARACTER_FIELDS = ['universe', 'appearing_characters', 'group_name',
-                    'group_members', 'story_character_revisions',
-                    'characters', 'story_group_revisions']
-BLANK_PAGE_ROWS = [
-    (['title', 'title_inferred'], ['title', 'title_inferred']),
-    (['first_line'], ['first_line']),
-    (['story_arc'], ['story_arc']),
-    (['job_number'], ['job_number']),
-    (['creator_help'] + CREDIT_TEXT_FIELDS + ['story_credit_revisions'],
-     CREDIT_TEXT_FIELDS + ['story_credit_revisions']),
-    (CHARACTER_FIELDS +
-     ['characters_heading', 'character_help', 'use_universe',
-      'save_and_set_universe', 'one_character_help', 'character_order'] +
-     ['%s_%s' % (field, detail)
-      for field in ['appearing_characters', 'group_members']
-      for detail in ['additional_information', 'role', 'flashback',
-                     'origin', 'death', 'notes']],
-     CHARACTER_FIELDS),
-    (['synopsis'], ['synopsis']),
-    (['reprint_notes'], ['reprint_notes']),
-    (['keywords', 'keyword_objects'], ['keywords', 'keyword_objects']),
-]
+STORY_ARC_ROWS = [(['story_arc'], ['story_arc'])]
+SYNOPSIS_ROWS = [(['synopsis'], ['synopsis'])]
 
 
 def _hidden_rows():
     """
-    The rows of the sequence form each type hides, by type id: the wiki
-    Not applicable and Forbidden fields of the type.
+    The rows of the sequence form that storyrevision_form_utils.js hides
+    while they are empty, by type id; 'other' holds those of the types
+    not listed. Used for the data-hidden-rows of the Type field.
+
+    These are the fields that clean() refuses for the type: feature,
+    feature logo and genre on NO_FEATURE_TYPES and NO_GENRE_TYPES
+    (Feature.md, Genre.md), the feature logo on a cover (Feature_Logo.md)
+    and the story arc on every type but comic story. Synopsis is hidden on
+    a blank page too, where Synopsis.md ("only for story or article
+    sequences having a plot") and Type.md ("Empty page with no content")
+    leave no exception; the save still accepts it.
     """
-    hidden = {STORY_TYPES['cover']: list(FEATURE_LOGO_ROWS),
-              STORY_TYPES['blank']: list(BLANK_PAGE_ROWS)}
-    for type_id in NO_FEATURE_TYPES:
-        hidden.setdefault(type_id, []).extend(FEATURE_ROWS +
-                                              FEATURE_LOGO_ROWS)
-    for type_id in NO_GENRE_TYPES:
-        hidden.setdefault(type_id, []).extend(GENRE_ROWS)
+    hidden = {'other': STORY_ARC_ROWS, STORY_TYPES['comic story']: []}
+    for type_id in set(NO_FEATURE_TYPES + NO_GENRE_TYPES +
+                       [STORY_TYPES['cover'], STORY_TYPES['blank']]):
+        rows = list(STORY_ARC_ROWS)
+        if type_id in NO_FEATURE_TYPES:
+            rows += FEATURE_ROWS + FEATURE_LOGO_ROWS
+        elif type_id == STORY_TYPES['cover']:
+            rows += FEATURE_LOGO_ROWS
+        if type_id in NO_GENRE_TYPES:
+            rows += GENRE_ROWS
+        if type_id == STORY_TYPES['blank']:
+            rows += SYNOPSIS_ROWS
+        hidden[type_id] = rows
     return hidden
 
 
@@ -842,8 +833,7 @@ class StoryRevisionForm(KeywordBaseForm):
                            for field in fields[credits_start:
                                                characters_start-19]])
         field_list.append(HTML(
-          '<tr data-field="characters_heading">'
-          '<th><hr style="height:2px; background-color:#000;">&nbsp;'
+          '<tr><th><hr style="height:2px; background-color:#000;">&nbsp;'
           '<strong>Characters:</strong></th>'
           '<td class="align-top">'
           '<hr style="height:2px; background-color:#000;"></td></tr>'))
@@ -885,7 +875,7 @@ class StoryRevisionForm(KeywordBaseForm):
         field_list.append(Field(fields[characters_start],
                                 template='oi/bits/uni_field.html'))
         field_list.append(Formset('groups_formset'))
-        character_order_html = '<tr data-field="character_order"><th></th><td>'
+        character_order_html = '<th></th><td>'
         if has_appearance_order:
             character_order_html += '<input type="submit" ' \
               'name="edit_appearance_order"' \
@@ -906,7 +896,7 @@ class StoryRevisionForm(KeywordBaseForm):
               'name="create_importance_order"' \
               ' value="Save And Create Importance Order" ' \
               'class="m-0 btn-blue-editing inline"/>'
-        field_list.append(HTML(character_order_html + '</td></tr>'))
+        field_list.append(HTML(character_order_html + '</td>'))
         characters_end = len(field_list)
         field_list.extend([BaseField(Field(field,
                                            template='oi/bits/uni_field.html'))

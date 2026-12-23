@@ -170,22 +170,14 @@ $(function() {
         valueInputs = 'input[type=text], input[type=checkbox]:checked, ' +
                       'select, textarea';
 
-    // a name is a form field, a formset prefix or the data-field of a row
+    // a name is a form field or the data-field of a row
     function rows(name) {
-        var formsetRows = form.find('.formset_row-' + name);
-        if (formsetRows.length) {
-            return formsetRows.add(
-                formsetRows.last().nextAll('.dynamic-form-add').first());
-        }
         return form.find('[name="' + name + '"]').closest('tr')
             .add(form.find('tr[data-field="' + name + '"]'));
     }
 
     function hasValue(name) {
-        return rows(name).filter(function() {
-            // not removed with "Remove Above"
-            return $(this).find('input[id$="-DELETE"]').val() !== 'on';
-        }).find(valueInputs).filter(function() {
+        return rows(name).find(valueInputs).filter(function() {
             var value = $(this).val();
             return value !== null && value.length > 0;
         }).length > 0;
@@ -197,7 +189,10 @@ $(function() {
     function showRows() {
         hiddenForType.show();
         hiddenForType = $();
-        $.each(hiddenRows[type.val()] || [], function(i, group) {
+        // the types not listed hide the rows of 'other', no type hides none
+        var groups = hiddenRows[type.val()] ||
+                     (type.val() ? hiddenRows.other : []);
+        $.each(groups, function(i, group) {
             if (!group[1].some(hasValue)) {
                 $.each(group[0], function(j, name) {
                     var shown = rows(name).filter(function() {
