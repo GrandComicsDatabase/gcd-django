@@ -171,33 +171,50 @@ def _shown_cover(issue):
     Name-Value dump: the active cover of lowest position, then id. A
     variant with the status "No Difference" shows the cover of its base
     issue (wiki page Variant_Cover_Status). The covers come from
-    COVER_PREFETCH; main selects only issues that have such a cover.
+    COVER_PREFETCH; main selects only issues that have such a cover, yet
+    a cover deleted between that query and the fetch leaves the list
+    empty: then None, and the issue gets no line.
     """
     if issue.variant_of_id and \
        issue.variant_cover_status == VCS_Codes.NO_DIFFERENCE:
-        return issue.variant_of.cover_set.all()[0]
-    return issue.cover_set.all()[0]
+        covers = issue.variant_of.cover_set.all()
+    else:
+        covers = issue.cover_set.all()
+    if not covers:
+        return None
+    return covers[0]
 
 
 def _get_cover_image_url(issue):
+    """
+    The field "image_url" of the covers file: the address of the 400 pixel
+    wide scan of the cover shown first; empty, so no line, with no cover.
+    """
     cover = _shown_cover(issue)
+    if cover is None:
+        return ''
     return cover.get_base_url() + ("/w400/%d.jpg" % (cover.id))
 
 
 def _get_cover_last_upload(issue):
     """
     The field "last_upload" of the covers file; a cover with no upload date
-    gets no line, as the dump leaves out every empty value.
+    gets no line, as the dump leaves out every empty value, and so does an
+    issue with no cover.
     """
     cover = _shown_cover(issue)
-    if cover.last_upload is None:
+    if cover is None or cover.last_upload is None:
         return ''
     return "%s" % cover.last_upload
 
 
 def _is_wraparound(issue):
+    """
+    The field "is_wraparound" of the covers file: "True" for a wraparound
+    cover shown first; empty, so no line, for any other cover or none.
+    """
     cover = _shown_cover(issue)
-    if cover.is_wraparound:
+    if cover is not None and cover.is_wraparound:
         return "True"
     else:
         return ""
