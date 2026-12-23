@@ -11,7 +11,7 @@ from random import randint, choice
 
 from django.db.models import F, Q, Min, Count, Sum, Case, When, Value, \
                              Exists, OuterRef, Subquery, Prefetch, \
-                             ExpressionWrapper, BooleanField, \
+                             ExpressionWrapper, BooleanField, Max, \
                              prefetch_related_objects
 from django.db.models.functions import Coalesce
 from django.conf import settings
@@ -1551,6 +1551,16 @@ def _filter_issues_year_month(objects, year, month,
     return objects
 
 
+def _over_50(objects):
+    """
+    Tell whether objects has more than 50 rows by looking for the 51st
+    alone. publisher_monthly_covers chooses with it between all the
+    issues or covers of a publisher, those of a year and those of a
+    month, where a count would read every one of them.
+    """
+    return objects[50:51].exists()
+
+
 def publisher_monthly_covers(request,
                              publisher_id,
                              year=None,
@@ -1625,11 +1635,10 @@ def publisher_monthly_covers(request,
         heading = ''
         issues = Issue.objects.filter(series__publisher=publisher,
                                       variant_of=None, deleted=False)\
-                              .select_related('series')\
-                              .prefetch_related('cover_set')
+                              .select_related('series')
         continue_processing = False
         # overall more than 50
-        if issues.count() > 50:
+        if _over_50(issues):
             if use_on_sale:
                 heading += 'on-sale in '
             else:
@@ -1638,7 +1647,7 @@ def publisher_monthly_covers(request,
                                                use_on_sale, yearly=True)
             continue_processing = True
         # in this year more than 50
-        if issues.count() > 50:
+        if continue_processing and _over_50(issues):
             issues = _filter_issues_year_month(issues, year, month,
                                                use_on_sale)
         # otherwise we have less 50 for this year, modify links, etc.
@@ -1663,18 +1672,19 @@ def publisher_monthly_covers(request,
             heading += '%d ' % year
             continue_processing = False
         # there are none in the current month, redirect
-        if not issues.exists() and year == date.today().year and \
-           month == date.today().month:
+        if year == date.today().year and month == date.today().month and \
+           not issues.exists():
             issues = Issue.objects.filter(series__publisher=publisher,
                                           variant_of=None, deleted=False)
             if use_on_sale:
                 issues = issues.exclude(on_sale_date__contains='?')
-            if issues.exists():
-                if use_on_sale:
-                    latest_issues_date = issues.latest('on_sale_date')\
-                                               .on_sale_date
-                else:
-                    latest_issues_date = issues.latest('key_date').key_date
+                latest_field = 'on_sale_date'
+            else:
+                latest_field = 'key_date'
+            # the dates are never null: no latest one means no issue
+            latest_issues_date = issues.aggregate(
+              latest=Max(latest_field))['latest']
+            if latest_issues_date is not None:
                 year = latest_issues_date[:4]
                 month = latest_issues_date[5:7]
                 if not month or month == '00':
@@ -1745,7 +1755,7 @@ def publisher_monthly_covers(request,
         covers = Cover.objects.filter(issue__series__publisher=publisher,
                                       deleted=False).select_related('issue')
         continue_processing = False
-        if covers.count() > 50:
+        if _over_50(covers):
             if use_on_sale:
                 heading += 'on-sale in '
             else:
@@ -1754,7 +1764,7 @@ def publisher_monthly_covers(request,
                                                use_on_sale, cover=True,
                                                yearly=True)
             continue_processing = True
-        if covers.count() > 50:
+        if continue_processing and _over_50(covers):
             covers = _filter_issues_year_month(covers, year, month,
                                                use_on_sale, cover=True)
         elif continue_processing:
@@ -1777,19 +1787,19 @@ def publisher_monthly_covers(request,
                                  'month': 1})
             heading += '%d ' % year
             continue_processing = False
-        if not covers.exists() and year == date.today().year and \
-           month == date.today().month:
+        if year == date.today().year and month == date.today().month and \
+           not covers.exists():
             covers = Cover.objects.filter(
               issue__series__publisher=publisher, deleted=False)
             if use_on_sale:
                 covers = covers.exclude(issue__on_sale_date__contains='?')
-            if covers.exists():
-                if use_on_sale:
-                    latest_issues_date = covers.latest('issue__on_sale_date')\
-                                               .issue.on_sale_date
-                else:
-                    latest_issues_date = covers.latest('issue__key_date')\
-                                               .issue.key_date
+                latest_field = 'issue__on_sale_date'
+            else:
+                latest_field = 'issue__key_date'
+            # the dates are never null: no latest one means no cover
+            latest_issues_date = covers.aggregate(
+              latest=Max(latest_field))['latest']
+            if latest_issues_date is not None:
                 year = latest_issues_date[:4]
                 month = latest_issues_date[5:7]
                 if not month or month == '00':
@@ -6331,10 +6341,17 @@ def _mark_empty_public_character_panels(request, cover_story, stories,
 
 def issue(request, issue_id):
     """
-    Display the issue details page, including story details.
+    Display the issue details page, including story details. The credits
+    of the issue (Editing, shown above the sequences) come with what
+    display_credit shows of them, as the credits of the sequences do.
     """
+    issue_credits = Prefetch(
+      'credits', queryset=IssueCredit.objects
+      .select_related('creator__creator', 'creator__type')
+      .prefetch_related(*CreatorNameDetail.credit_name_prefetches()))
     issue = get_object_or_404(
-              Issue.objects.select_related('series__publisher'),
+              Issue.objects.select_related('series__publisher')
+                           .prefetch_related(issue_credits),
               id=issue_id)
 
     if issue.deleted:
@@ -6458,8 +6475,25 @@ def show_issue(request, issue, preview=False):
                                       deleted=False)
         cover_page = int(covers.count()/COVERS_PER_GALLERY_PAGE) + 1
 
+    # The names of the other variants, in their list and as the titles of
+    # their cover scans, show their series and publisher code number: read
+    # them once for all variants. A preview also lists the variants its
+    # changeset adds, as revisions, which have no such relations.
+    publisher_codes = Prefetch(
+      'code_number', queryset=PublisherCodeNumber.objects.filter(
+        number_type_id=1, deleted=False).only('issue_id', 'number'),
+      to_attr='_story_search_publisher_codes')
+    other_variants = issue.other_variants()
+    prefetch_related_objects(
+      [variant for variant in other_variants if isinstance(variant, Issue)],
+      'series', publisher_codes)
+    variant_covers = list(issue.variant_covers().select_related(
+      'issue__series', 'issue__variant_of'))
+    prefetch_related_objects([cover.issue for cover in variant_covers],
+                             publisher_codes)
+
     variant_image_tags = []
-    for variant_cover in issue.variant_covers():
+    for variant_cover in variant_covers:
         variant_image_tags.append(
           [variant_cover.issue,
            get_image_tag(variant_cover, zoom_level=ZOOM_SMALL,
@@ -6533,6 +6567,7 @@ def show_issue(request, issue, preview=False):
        'indexed_pages': indexed_pages,
        'oi_indexers': oi_indexers,
        'image_tag': image_tag,
+       'other_variants': other_variants,
        'variant_image_tags': variant_image_tags,
        'images_count': images_count,
        'cover_page': cover_page,
@@ -6565,7 +6600,7 @@ def show_issue_modal(request, issue_id):
     image_tag = get_image_tags_per_issue(issue=issue,
                                          zoom_level=ZOOM_MEDIUM,
                                          alt_text=alt_text)
-    cover_story, stories = issue.shown_stories()
+    cover_story, stories = issue.shown_stories(with_credits=False)
     not_shown_types = StoryType.objects.exclude(id__in=CORE_TYPES)\
                                .values_list('id', flat=True)
 

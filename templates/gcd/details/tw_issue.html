@@ -133,8 +133,8 @@
 {% if issue.variant_of %}
 This issue is a variant of <a href="{{ issue.variant_of.get_absolute_url }}">{{ issue.variant_of.full_name }}</a>.
 {% endif %}
-{% if issue.other_variants %}
-  {% with num_variants=issue.other_variants|length %}
+{% if other_variants %}
+  {% with num_variants=other_variants|length %}
     {% if num_variants > request.user.indexer.variant_threshold|default:6 %}
 <details class="[&_svg]:open:rotate-90 mt-1">
     {% else %}
@@ -152,7 +152,7 @@ This issue is a variant of <a href="{{ issue.variant_of.get_absolute_url }}">{{ 
   </summary>
   <dl class="contents">
     <ul class="object-page-link-list">
-    {% for variant in issue.other_variants %}
+    {% for variant in other_variants %}
       <li class="break-inside-avoid-column"><a href="{{ variant.get_absolute_url }}">{{ variant.display_full_descriptor }}</a>
     {% endfor %}
     </ul>

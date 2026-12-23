@@ -1,4 +1,5 @@
 import calendar
+import unicodedata
 import django.urls as urlresolvers
 from django.db import models
 from django.contrib.contenttypes.prefetch import GenericPrefetch
@@ -27,6 +28,36 @@ NAME_TYPES = {
     'joint': 13,
     'misspelled': 14,
 }
+
+
+# Letters that NFKD does not split into a base letter and an accent, with
+# the letters that the collation utf8mb4_0900_ai_ci finds equal to them:
+# o and l with a stroke, d and h with a bar, eth, the ligatures ae and
+# oe, and katakana, equal to hiragana. Names in the GCD data differ in o
+# and l with a stroke, ae, oe, katakana and the mark. The collation finds
+# d and h with a bar and eth equal to d and h, but no such pair is in the
+# data.
+_BASE_LETTERS = str.maketrans(
+  {'\u00f8': 'o', '\u0142': 'l', '\u0111': 'd', '\u0127': 'h',
+   '\u00f0': 'd', '\u00e6': 'ae', '\u0153': 'oe',
+   **{chr(code): chr(code - 0x60) for code in range(0x30a1, 0x30f7)}})
+
+
+def _folded_name(name):
+    """
+    Return name in lower case, without accents, format marks (such as a
+    left to right mark) and the letters of _BASE_LETTERS. display_credit
+    uses it to find the name of the creator behind a house name that
+    matches the house name. A database query found that name before,
+    with the collation of the name column (utf8mb4_0900_ai_ci). On the
+    GCD names the fold finds equal the same names as the collation, but
+    it does not copy every rule of the collation: it ignores the
+    Devanagari virama, which the collation keeps.
+    """
+    return ''.join(char for char in unicodedata.normalize('NFKD', name)
+                   if not unicodedata.combining(char)
+                   and unicodedata.category(char) != 'Cf')\
+        .casefold().translate(_BASE_LETTERS)
 
 
 def _display_day(date, table=False):
@@ -144,6 +175,7 @@ class CreatorNameDetail(GcdData):
         as_name = ''
         extra_name = ''
         compare_info = ''
+        relation = None
         credit_name = credit.credit_name
         if search:
             url = False
@@ -171,20 +203,23 @@ class CreatorNameDetail(GcdData):
                    self.creator.official_creator_detail.in_script_id):
                 as_name = self
             if self.type and self.type_id == NAME_TYPES['ghost']:
-                if self.creator_relation.filter(deleted=False).exists():
-                    as_name = self.creator_relation.get().to_creator
+                relation = self._active_relation()
+                if relation:
+                    as_name = relation.to_creator
                 else:
                     as_name = self
             elif self.type and self.type_id == NAME_TYPES['house']:
-                if self.creator_relation.filter(deleted=False).exists():
+                relation = self._active_relation()
+                if relation:
                     # point to both, creator and house name
-                    as_name = self.creator_relation.get().to_creator\
-                                  .active_names().get(is_official_name=True)
+                    names = relation.to_creator.active_name_list
+                    [as_name] = [detail for detail in names
+                                 if detail.is_official_name]
                     if as_name != self.name:
-                        matching_name = (
-                            as_name.creator.active_names()
-                            .filter(name=self.name)
-                            .first())
+                        folded = _folded_name(self.name)
+                        matching_name = next((detail for detail in names
+                                              if _folded_name(detail.name)
+                                              == folded), None)
                         if matching_name:
                             as_name = matching_name
                 else:
@@ -197,18 +232,20 @@ class CreatorNameDetail(GcdData):
                     else:
                         credit_name = 'house name'
             elif self.type and self.type_id == NAME_TYPES['joint']:
-                if self.creator_relation.filter(deleted=False).exists():
-                    as_name = self.creator_relation.get().to_creator\
-                                  .active_names().get(is_official_name=True)
+                relation = self._active_relation()
+                if relation:
+                    [as_name] = [detail for detail
+                                 in relation.to_creator.active_name_list
+                                 if detail.is_official_name]
                 else:
                     as_name = self
             elif compare or search:
                 # for compare and search use uncredited non-official-name
                 as_name = self
-            if self.type and self.type_id == NAME_TYPES['studio'] \
-               and self.creator_relation.filter(deleted=False).count():
-                co_name = self.creator_relation.filter(deleted=False).get()\
-                              .to_creator
+            if self.type and self.type_id == NAME_TYPES['studio']:
+                relation = self._active_relation()
+                if relation:
+                    co_name = relation.to_creator
 
         if credit.uncertain:
             name += ' ?'
@@ -249,7 +286,7 @@ class CreatorNameDetail(GcdData):
         if as_name:
             if self.type_id == NAME_TYPES['ghost']:
                 attribute = 'ghosted for '
-                if self.creator_relation.exists():
+                if relation:
                     display_as_name = as_name.gcd_official_name
                     if self.name != display_as_name:
                         extra_name = self.name
@@ -347,6 +384,56 @@ class CreatorNameDetail(GcdData):
             credit_text += compare_info
 
         return mark_safe(credit_text)
+
+    @staticmethod
+    def relations_for_credit():
+        """
+        Return the relations that are not deleted, with the creator each
+        leads to and the names of that creator that are not deleted, as
+        display_credit shows them for a ghost, house, joint or studio
+        name. CoverIssueStoryTable loads them with the credits of its rows.
+        """
+        return CreatorRelation.objects.filter(deleted=False)\
+            .select_related('to_creator')\
+            .prefetch_related(Prefetch(
+              'to_creator__creator_names',
+              queryset=CreatorNameDetail.objects.filter(deleted=False),
+              to_attr='active_name_list'))
+
+    @classmethod
+    def credit_name_prefetches(cls, path=''):
+        """
+        Return the prefetches, for a queryset of story or issue credits,
+        of what display_credit reads for a credit under a name that is
+        not the official one: the official name of the creator, to
+        compare its script, as official_names, and the relation of a
+        ghost, house, joint or studio name as active_relations.
+        CoverIssueStoryTable._credits uses them for the credits of the
+        sequences (issue page, on-sale lists), the issue view for the
+        credits of the issue, Compare Changes and the Preview for the
+        credits of a change. For a queryset of rows that have credits,
+        path is the lookup from a row to its credits, with the two
+        underscores that end it.
+        """
+        official_names = Prefetch(
+          path + 'creator__creator__creator_names',
+          queryset=cls.objects.filter(is_official_name=True).order_by(),
+          to_attr='official_names')
+        relations = Prefetch(
+          path + 'creator__creator_relation',
+          queryset=cls.relations_for_credit(),
+          to_attr='active_relations')
+        return [official_names, relations]
+
+    def _active_relation(self):
+        """
+        Return the relation of this name that is not deleted, or None, for
+        display_credit. A table that prefetched the relations as
+        active_relations reads it from there.
+        """
+        if hasattr(self, 'active_relations'):
+            return next(iter(self.active_relations), None)
+        return self.relations_for_credit().filter(creator_name=self).first()
 
     def get_absolute_url(self):
         return urlresolvers.reverse(
@@ -743,6 +830,24 @@ class CreatorSignature(GcdData):
             return None
 
     signature = property(_signature)
+
+    @staticmethod
+    def scan_prefetch(path=''):
+        """
+        Return the prefetch, for a queryset of story credits, of the scan
+        of the signature of each credit as signature_images, which the
+        signature property reads when display_credit shows a signed
+        credit. CoverIssueStoryTable._credits uses it for the credits of
+        the sequences, Compare Changes and the Preview for those of a
+        change. For a queryset of rows that have credits, path is the
+        lookup from a row to its credits, with the two underscores that
+        end it.
+        """
+        # type 7 is the scan of a signature
+        return Prefetch(
+          path + 'signature__image_resources',
+          queryset=Image.objects.filter(deleted=False, type_id=7),
+          to_attr='signature_images')
 
     def has_dependents(self):
         if self.credits.filter(deleted=False).exists():

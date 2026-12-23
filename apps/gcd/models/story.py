@@ -1021,7 +1021,16 @@ class Story(GcdData):
 
     @property
     def creator_credits(self):
+        """
+        Return the credits of the story that are not deleted, by creator
+        name with their credit types joined, for the grid view of the
+        issue page (tw_single_story.html). Issue.shown_stories can
+        prefetch the credits with what the list view shows of them; the
+        query below clears these lookups (prefetch_related(None)), so that
+        it does not run them again for each story.
+        """
         credits = self.credits.exclude(deleted=True)\
+                              .prefetch_related(None)\
                               .select_related('creator__creator',
                                               'creator__type')\
                               .order_by('credit_type__sort_code',

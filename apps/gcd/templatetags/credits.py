@@ -379,6 +379,7 @@ def __credit_value(story, credit_type, url, show_sources=False, use_div=False):
     # story is fetched from the db, otherwise the filter would invalidated
     # the prefetched data. Prefetching is done by
     # - issue.shown_stories for show_issue
+    # - the issue view for the credits of the issue
     # - the name-value export script
     #
     # For results from elasticsearch we need to go to the object.

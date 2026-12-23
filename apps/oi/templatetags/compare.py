@@ -20,9 +20,9 @@ from apps.gcd.views import ResponsePaginator
 
 from apps.oi import states
 from apps.oi.models import remove_leading_article, validated_isbn, CTYPES, \
-                           ReprintRevision, StoryRevision, IssueRevision, \
-                           IssueCreditRevision
-from apps.gcd.models import CREDIT_TYPES, VARIANT_COVER_STATUS
+                           ReprintRevision, StoryRevision, IssueRevision
+from apps.gcd.models import CREDIT_TYPES, VARIANT_COVER_STATUS, \
+                            CreatorNameDetail
 from apps.oi.templatetags.editing import is_locked
 
 register = template.Library()
@@ -123,18 +123,18 @@ def field_value(revision, field):
         if type(revision).__name__ == 'IssueRevision':
             if revision.changeset.change_type == CTYPES['issue_bulk']:
                 if not revision.changeset.issuecreditrevisions.exists():
-                    if revision.issue.active_credits:
-                        credits = revision.issue.active_credits
-                    else:
-                        credits = IssueCreditRevision.objects.none()
+                    # the credits of the issue itself, read once with
+                    # what display_credit reads for the name of each
+                    credits = revision.issue.active_credits.select_related(
+                        'creator__creator', 'creator__type')\
+                      .prefetch_related(
+                        *CreatorNameDetail.credit_name_prefetches())
                 else:
-                    credits = revision.issue_credit_revisions.filter(
-                        credit_type__id=CREDIT_TYPES[field],
-                        deleted=False)
+                    credits = revision.active_credit_revisions().filter(
+                        credit_type__id=CREDIT_TYPES[field])
             else:
-                credits = revision.issue_credit_revisions.filter(
-                    credit_type__id=CREDIT_TYPES[field],
-                    deleted=False)
+                credits = revision.active_credit_revisions().filter(
+                    credit_type__id=CREDIT_TYPES[field])
         else:
             # .all() uses the credits prefetched with the sequences
             credits = [credit for credit in

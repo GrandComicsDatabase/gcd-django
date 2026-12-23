@@ -21,6 +21,7 @@ from django.core.exceptions import ObjectDoesNotExist
 from django.shortcuts import get_object_or_404, render, redirect
 from django.db import transaction, IntegrityError
 from django.db.models import Min, Max, Count, F, Prefetch, Q
+from django.db.models import prefetch_related_objects
 from django.db.models.fields import Field
 from django.utils.html import (mark_safe, conditional_escape as esc,
                                format_html, format_html_join)
@@ -4186,6 +4187,11 @@ def compare_stories_copy(request, story_revision_id, story_id=None,
         compare_revision = get_object_or_404(StoryRevision,
                                              id=other_revision_id)
     if request.method != 'POST':
+        # Both sequences show their credits by name: load them, with what
+        # display_credit reads, in a few queries, not some per credit.
+        prefetch_related_objects([revision, compare_revision],
+                                 *StoryRevision.credit_prefetches(),
+                                 *StoryRevision.credit_name_prefetches())
         revision.compare_changes(compare_revision=compare_revision)
         field_list = revision.field_list()
         field_list.remove('sequence_number')
