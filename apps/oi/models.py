@@ -4237,24 +4237,29 @@ def _old_text_credits(revision, credit_revisions):
                   and not getattr(row, 'signature_id', None)]
     if not candidates:
         return {}
-    keys = {}
-    for type_id in {row.credit_type_id for row in candidates}:
-        for index, credit in enumerate(gone[type_id]):
-            keys['gone_%d_%d' % (type_id, index)] = (type_id, index, Case(
-              When(name__in=_text_credit_names(credit), then=Value(True)),
-              default=Value(False), output_field=models.BooleanField()))
+    # One column per distinct name of the gone credits, as the same name
+    # stands in several of them (pencils, inks and colors).
+    names = sorted({name for type_id in {row.credit_type_id
+                                         for row in candidates}
+                    for credit in gone[type_id]
+                    for name in _text_credit_names(credit)})
+    columns = {'text_name_%d' % index: Case(
+      When(name=name, then=Value(True)), default=Value(False),
+      output_field=models.BooleanField()) for index, name in enumerate(names)}
     named = defaultdict(set)
     for name in CreatorNameDetail.objects.filter(
-      deleted=False,
+      deleted=False, name__in=names,
       creator_id__in={row.creator.creator_id for row in candidates}).annotate(
-      **{key: value[2] for key, value in keys.items()}).values(
-      'creator_id', *keys):
+      **columns).values('creator_id', *columns):
         named[name['creator_id']].update(
-          value[:2] for key, value in keys.items() if name[key])
+          names[index] for index, column in enumerate(columns)
+          if name[column])
     old_credits = {}
     for row in candidates:
-        found = [index for type_id, index in named[row.creator.creator_id]
-                 if type_id == row.credit_type_id]
+        borne = named[row.creator.creator_id]
+        found = [index for index, credit
+                 in enumerate(gone[row.credit_type_id])
+                 if borne.intersection(_text_credit_names(credit))]
         if len(found) == 1:
             old_credits[row.id] = gone[row.credit_type_id][found[0]]
     return old_credits
