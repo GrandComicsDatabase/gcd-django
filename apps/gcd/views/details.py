@@ -2129,27 +2129,11 @@ def show_indicia_publisher(request, indicia_publisher, preview=False):
                'image_tag': image_tag,
                'image_issue': selected_issue,
                'preview': preview}
-    context['list_grid'] = True
-
-    covers = 'display' in request.GET and request.GET['display'] != 'list'
     # the Publisher's Brand Emblem column reads the emblems of the issue
-    relations = ('brand_emblem',)
-    indicia_publisher_issues = _prefetch_issue_rows(issues, covers=covers,
-                                                    relations=relations)
-    read_page_rows = partial(_read_issue_rows, covers=covers,
-                             relations=relations)
-    if not covers:
-        table = IndiciaPublisherIssueTable(
-          indicia_publisher_issues,
-          read_page_rows=read_page_rows,
-          template_name=TW_SORT_TABLE_TEMPLATE,
-          order_by=('issue'))
-    else:
-        table = IndiciaPublisherIssueCoverTable(
-          indicia_publisher_issues,
-          read_page_rows=read_page_rows,
-          template_name=TW_SORT_GRID_TEMPLATE,
-          order_by=('issue'))
+    indicia_publisher_issues, table = _brand_and_indicia_issue_table(
+      request, issues, context,
+      (IndiciaPublisherIssueTable, IndiciaPublisherIssueCoverTable),
+      ('brand_emblem',))
 
     return generic_sortable_list(request, indicia_publisher_issues, table,
                                  'gcd/details/tw_indicia_publisher.html',
@@ -2199,28 +2183,11 @@ def show_brand_group(request, brand_group, preview=False):
                'image_issue': selected_issue,
                'preview': preview
                }
-    context['list_grid'] = True
-
-    covers = 'display' in request.GET and request.GET['display'] != 'list'
     # the columns of the emblems and of the indicia publisher
-    relations = ('brand_emblem', 'indicia_publisher')
-    brand_issues = _prefetch_issue_rows(issues, covers=covers,
-                                        relations=relations)
-    read_page_rows = partial(_read_issue_rows, covers=covers,
-                             relations=relations)
-    if not covers:
-        table = BrandGroupIssueTable(brand_issues,
-                                     brand=brand_group,
-                                     read_page_rows=read_page_rows,
-                                     template_name=TW_SORT_TABLE_TEMPLATE,
-                                     order_by=('issue'))
-    else:
-        table = BrandGroupIssueCoverTable(
-          brand_issues,
-          brand=brand_group,
-          read_page_rows=read_page_rows,
-          template_name=TW_SORT_GRID_TEMPLATE,
-          order_by=('issue'))
+    brand_issues, table = _brand_and_indicia_issue_table(
+      request, issues, context,
+      (BrandGroupIssueTable, BrandGroupIssueCoverTable),
+      ('brand_emblem', 'indicia_publisher'), brand=brand_group)
 
     return generic_sortable_list(request, brand_issues, table,
                                  'gcd/details/tw_brand_group.html', context)
@@ -2268,37 +2235,34 @@ def _count_issues_of_uses(brand, uses):
     return issues_count
 
 
-def _brand_emblem_issue_table(request, issues, context):
+def _brand_and_indicia_issue_table(request, issues, context, tables,
+                                   relations, **kwargs):
     """
-    Return the issues of a brand emblem or of one of its uses with what
-    their rows show, and their table as a list or, with display=grid in
-    the address, as a grid of covers.
+    Return the issues of an indicia publisher, a brand group, a brand
+    emblem or a brand use with what their rows show, and their table as
+    a list or, with display=grid in the address, as a grid of covers;
+    set list_grid in the context for the List and Grid buttons.
 
-    The table sorts the ids of the issues and reads the rows of its page
-    by these ids (read_page_rows), with the rows of _prefetch_issue_rows
-    and the indicia publisher and the emblems with their groups that the
-    Indicia Publisher column reads. Used by show_brand and
-    show_brand_use, which give the same table.
+    tables is the pair (list table, grid table) of the page; relations
+    names what its columns read beyond _prefetch_issue_rows, as the
+    emblems of the Publisher's Brand Emblem column or the indicia
+    publisher; kwargs go to the table, as the brand group of
+    BrandGroupIssueTable. The table sorts the ids of the issues and reads
+    the rows of its page by these ids (read_page_rows). Used by
+    show_indicia_publisher, show_brand_group, show_brand and
+    show_brand_use.
     """
     context['list_grid'] = True
     covers = 'display' in request.GET and request.GET['display'] != 'list'
-    relations = ('indicia_publisher', 'brand_emblem__group')
-    brand_issues = _prefetch_issue_rows(issues, covers=covers,
-                                        relations=relations)
+    rows = _prefetch_issue_rows(issues, covers=covers, relations=relations)
     read_page_rows = partial(_read_issue_rows, covers=covers,
                              relations=relations)
-    if not covers:
-        table = BrandEmblemIssueTable(brand_issues,
-                                      read_page_rows=read_page_rows,
-                                      template_name=TW_SORT_TABLE_TEMPLATE,
-                                      order_by=('issue'))
-    else:
-        table = BrandEmblemIssueCoverTable(
-          brand_issues,
-          read_page_rows=read_page_rows,
-          template_name=TW_SORT_GRID_TEMPLATE,
-          order_by=('issue'))
-    return brand_issues, table
+    table_class = tables[1] if covers else tables[0]
+    template = TW_SORT_GRID_TEMPLATE if covers else TW_SORT_TABLE_TEMPLATE
+    table = table_class(rows, read_page_rows=read_page_rows,
+                        template_name=template, order_by=('issue'),
+                        **kwargs)
+    return rows, table
 
 
 def show_brand(request, brand, preview=False):
@@ -2349,7 +2313,10 @@ def show_brand(request, brand, preview=False):
                'image_issue': selected_issue,
                'preview': preview
                }
-    brand_issues, table = _brand_emblem_issue_table(request, issues, context)
+    brand_issues, table = _brand_and_indicia_issue_table(
+      request, issues, context,
+      (BrandEmblemIssueTable, BrandEmblemIssueCoverTable),
+      ('indicia_publisher', 'brand_emblem__group'))
     return generic_sortable_list(request, brand_issues, table,
                                  'gcd/details/tw_brand_emblem.html', context,
                                  known_count=issues_count)
@@ -2359,7 +2326,7 @@ def show_brand_use(request, brand_use_id):
     """
     Display the details page for a Brand Usage. Its issues show as for a
     brand emblem (show_brand), in the same table
-    (_brand_emblem_issue_table). The issues are counted once, for the
+    (_brand_and_indicia_issue_table). The issues are counted once, for the
     page and for its pages, and the random cover is picked among the ids
     of the issues with a cover, not among their full rows.
     """
@@ -2394,7 +2361,10 @@ def show_brand_use(request, brand_use_id):
                'image_issue': selected_issue,
                'issues_count': issues_count
                }
-    brand_issues, table = _brand_emblem_issue_table(request, issues, context)
+    brand_issues, table = _brand_and_indicia_issue_table(
+      request, issues, context,
+      (BrandEmblemIssueTable, BrandEmblemIssueCoverTable),
+      ('indicia_publisher', 'brand_emblem__group'))
     return generic_sortable_list(request, brand_issues, table,
                                  'gcd/details/tw_brand_use.html', context,
                                  known_count=issues_count)
