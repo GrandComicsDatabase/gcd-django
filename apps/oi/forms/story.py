@@ -123,13 +123,15 @@ def get_story_revision_form(revision=None, user=None,
         extra['empty_label'] = None
         if revision.issue:
             issue = revision.issue
+            series = issue.series
         else:
             # stories for variants in variant-add next to issue have issue
             if getattr(revision.my_issue_revision, 'other_issue_revision'):
                 issue = revision.my_issue_revision.other_issue_revision.issue
             else:
                 issue = revision.my_issue_revision.variant_of
-        series = issue.series
+            # as when adding the sequence, the series of the variant
+            series = revision.my_issue_revision.series
         if revision.genre:
             genres = revision.genre.split(';')
             for genre in genres:
@@ -560,12 +562,20 @@ class StoryCharacterRevisionForm(forms.ModelForm):
     )
 
     def clean(self):
+        """
+        Check the group fields of a character row against each other and
+        against the group memberships of the character. A field that
+        failed its own check (e.g. a group no longer in the database) is
+        not in cleaned_data and already shows its error, so the checks
+        that need it are left out.
+        """
         cd = self.cleaned_data
-        if cd['group_universe'] and not cd['group_name']:
+        if cd.get('group_universe') and 'group_name' in cd and \
+           not cd['group_name']:
             raise forms.ValidationError(
               ['Cannot select a group universe without a group.'])
 
-        if cd['group_name'] and 'character' in cd and cd['character']:
+        if cd.get('group_name') and 'character' in cd and cd['character']:
             character_groups = cd['character'].character.active_memberships()
             character_groups = character_groups.values_list('group', flat=True)
             for group in cd['group_name']:
@@ -1133,7 +1143,7 @@ class StoryRevisionForm(KeywordBaseForm):
       queryset=CharacterNameDetail.objects.all(),
       widget=autocomplete.ModelSelect2Multiple(
         url='character_name_autocomplete',
-        attrs={'class': 'w-full'},
+        attrs={'class': 'w-full', 'data-minimum-input-length': 1},
         forward=['language_code', ]),
       help_text='Select one or more appearing characters without additional '
                 'details.',

@@ -20,7 +20,7 @@ from django.core.cache import cache
 from django.core.exceptions import ObjectDoesNotExist
 from django.shortcuts import get_object_or_404, render, redirect
 from django.db import transaction, IntegrityError
-from django.db.models import Min, Max, Count, F, Q
+from django.db.models import Min, Max, Count, F, Prefetch, Q
 from django.db.models.fields import Field
 from django.utils.html import (mark_safe, conditional_escape as esc,
                                format_html, format_html_join)
@@ -358,11 +358,50 @@ def validate_revision_for_transition(revision, request):
     return _validation_messages(form, extra_forms)
 
 
+def _sequence_types(stories):
+    """The type ids of the stories in sequence order."""
+    return list(stories.order_by('sequence_number')
+                       .values_list('type_id', flat=True))
+
+
+def _covers_out_of_order(types):
+    """Whether the covers among the sequence types break the wiki order."""
+    covers = [i for i, type_id in enumerate(types)
+              if type_id == STORY_TYPES['cover']]
+    if not covers:
+        return False
+    return len(covers) > 2 or covers[0] != 0 or \
+        (len(covers) == 2 and covers[1] not in (1, len(types) - 1))
+
+
+def _cover_order_error(issue_revision):
+    """The cover order error, unless the approved issue had it already."""
+    if not _covers_out_of_order(
+       _sequence_types(issue_revision.active_stories())):
+        return None
+    issue = issue_revision.issue
+    if issue is not None and _covers_out_of_order(
+       _sequence_types(issue.active_stories())):
+        return None
+    return ('The cover must be the first sequence. A second cover is only '
+            'allowed right after it (dust jacket) or as the last sequence '
+            '(flip book). Wiki "Type", Cover: "The front cover, always the '
+            'first sequence indexed." and "There are two cases in which '
+            'there can be a second cover sequence".')
+
+
 def validate_changeset_revisions(changeset, request):
     """Return invalid changed issue/story revisions and their errors."""
     invalid = []
     revisions = list(changeset.issuerevisions.filter(deleted=False))
-    revisions.extend(changeset.storyrevisions.filter(deleted=False))
+    # Fetch each issue once rather than joining it to every sequence.
+    issues = Issue.objects.select_related('series__language')
+    # Comparison and both forms read the same saved Story links.
+    revisions.extend(changeset.storyrevisions.filter(deleted=False)
+                     .prefetch_related(
+                       Prefetch('issue', queryset=issues),
+                       *StoryRevision.credit_prefetches(),
+                       *StoryRevision.many_to_many_prefetches()))
     page_count_sum = 0
     page_count_uncertain = False
     page_count_changed = False
@@ -383,6 +422,13 @@ def validate_changeset_revisions(changeset, request):
         messages = validate_revision_for_transition(revision, request)
         if messages:
             invalid.append((revision, messages))
+    # Reserving an issue reserves all its sequences, so the change holds
+    # their whole order. A bulk issue change holds no sequences.
+    if changeset.storyrevisions.exists():
+        for issue_revision in changeset.issuerevisions.filter(deleted=False):
+            message = _cover_order_error(issue_revision)
+            if message:
+                invalid.append((issue_revision, [message]))
     if changeset.change_type == CTYPES['issue'] and page_count_sum > 0:
         issue = changeset.issuerevisions.first()
         if issue.page_count is not None and page_count_changed and \
@@ -745,8 +791,13 @@ def _display_edit_form(request, changeset, form, revision=None,
     return response
 
 
-def _invalid_revision_response(request, invalid_revisions, instruction):
-    """Render links to revisions that must be corrected before an action."""
+def _invalid_revision_response(request, invalid_revisions, instruction,
+                               back_url):
+    """
+    Render links to revisions that must be corrected before an action.
+
+    back_url is where the Go Back button leads without a referrer.
+    """
     error_items = []
     for revision, messages in invalid_revisions:
         error_items.append((
@@ -763,7 +814,8 @@ def _invalid_revision_response(request, invalid_revisions, instruction):
       {'error_text': format_html(
         '{} {}<ul>{}</ul>',
         _('This change still contains invalid issue or sequence data.'),
-        instruction, errors)})
+        instruction, errors),
+       'back_url': back_url})
 
 
 def _has_changed_revision(changeset):
@@ -771,7 +823,7 @@ def _has_changed_revision(changeset):
     Whether a revision changes data, also if the change gives no IMPs,
     e.g. a new order of the sequences.
     """
-    for revision in changeset.revisions:
+    for revision in changeset.revisions_for_comparison():
         revision.compare_changes()
         if revision.is_changed:
             return True
@@ -795,6 +847,7 @@ def submit(request, id):
 
     # Revalidate saved values because migrations and other non-form code paths
     # can modify a revision after its edit form was last submitted.
+    edit_url = urlresolvers.reverse('edit', kwargs={'id': changeset.id})
     invalid_revisions = validate_changeset_revisions(changeset, request)
     if invalid_revisions:
         instruction = format_html(
@@ -802,27 +855,23 @@ def submit(request, id):
             '<strong>{submit}</strong>. Affected revisions:'),
           submit=SUBMIT_CHANGES_FOR_APPROVAL)
         return _invalid_revision_response(
-          request, invalid_revisions, instruction)
+          request, invalid_revisions, instruction, edit_url)
 
     comment_text = request.POST['comments'].strip()
-    if comment_text == '' and changeset.approver is None and \
-       changeset.comments.count() == 1:
+    check_empty = (not comment_text and changeset.approver is None and
+                   changeset.comments.count() == 1)
+    if check_empty:
         changeset.calculate_imps()
         if changeset.imps == 0 and not \
            changeset.characterorderrevisions.exists() and not \
            _has_changed_revision(changeset):
-            edit_url = urlresolvers.reverse('edit', kwargs={'id':
-                                                            changeset.id})
             return oi_render(
               request, 'indexer/error.html',
-              {'error_text': mark_safe('A submission needs to consists of at '
-                                       'least one change to the data or have '
-                                       'a comment. <a href="%s">Go back.</a>'
-                                       % request.META.get('HTTP_REFERER',
-                                                          edit_url))
-               })
+              {'error_text': 'A submission needs to consists of at least '
+                             'one change to the data or have a comment.',
+               'back_url': edit_url})
 
-    changeset.submit(notes=comment_text)
+    changeset.submit(notes=comment_text, imps_calculated=check_empty)
     if changeset.approver is not None:
         if comment_text:
             comment = 'The submission includes the comment:\n"%s"' % \
@@ -865,7 +914,7 @@ thanks,
     # we can skip the reviewing and commit.
     if changeset.imps == 0 and changeset.characterorderrevisions.exists():
         is_changed = False
-        for c in changeset.revisions:
+        for c in changeset.revisions_for_comparison():
             c.compare_changes()
             if c.is_changed and type(c) is not CharacterOrderRevision:
                 is_changed = True
@@ -3801,7 +3850,7 @@ def add_group_member(request, group_id):
                        'group_membership',
                        initial=initial,
                        object_url=object_url,
-                       object_name='a Member to a Group',
+                       object_name='Group Member',
                        cancel=cancel)
 
 
