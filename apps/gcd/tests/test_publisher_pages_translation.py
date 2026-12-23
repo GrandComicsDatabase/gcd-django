@@ -419,6 +419,36 @@ def test_received_award_page(client, catalogs, data, language):
     assert _in(language, '[no name]') in unnamed
 
 
+def _api_names(client, language=None):
+    """
+    The names of the recipients of the test award, as the API v2 gives
+    them, by received award id.
+    """
+    response = client.get(
+      reverse('api-v2-award-recipients', kwargs={'pk': 9601}),
+      {'lang': language} if language else {},
+      HTTP_ACCEPT='application/json')
+    assert response.status_code == 200
+    return {row['id']: row['name'] for row in response.json()['results']}
+
+
+@in_each_language
+@pytest.mark.django_db
+def test_api_received_award_without_name(client, catalogs, data,
+                                         language):
+    """
+    The API v2 gives the name of a received award that has none in the
+    language of ?lang=, and in English when the request names no
+    language; a received award with a name keeps it.
+    """
+    english = _api_names(client)
+    named = _api_names(client, language)
+
+    assert english == {9601: 'Best Test', 9602: '[no name]'}
+    assert named == {9601: 'Best Test',
+                     9602: _in(language, '[no name]')}
+
+
 @pytest.mark.parametrize('list_name, columns', [
   ('brands', ("Publisher's Brand Group", 'Began', 'Ended',
               'Brand Emblems')),
