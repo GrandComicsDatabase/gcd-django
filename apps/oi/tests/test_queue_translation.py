@@ -13,6 +13,7 @@ from types import SimpleNamespace
 import polib
 import pytest
 from django.contrib.auth.models import Permission, User
+from django.template.defaultfilters import title
 from django.template.loader import render_to_string
 from django.urls import reverse
 from django.utils import translation
@@ -642,3 +643,61 @@ def test_deleted_record_note_in_each_language(client, word_catalogs,
         texts = _texts(client.get(url, {'lang': language}).content.decode())
         assert ('[%s] ' % language) + note in texts, language
     assert note in _texts(client.get(url).content.decode())
+
+
+# The texts of the column of changed fields for a change that added or
+# deleted a record, around the kind of the record.
+ADDED_DELETED = ('%(kind)s added', '%(kind)s deleted')
+
+
+@pytest.fixture
+def history_catalogs(word_catalogs, settings):
+    """
+    The message file of each language of word_catalogs also translates
+    the texts of a change that added or deleted a record.
+    """
+    folder = settings.LOCALE_PATHS[0]
+    for language in LANGUAGES:
+        path = '%s/%s/LC_MESSAGES/django.mo' % (folder, language)
+        catalog = polib.mofile(path)
+        for msgid in ADDED_DELETED:
+            catalog.append(polib.MOEntry(msgid=msgid,
+                                         msgstr=_in(language, '{' + msgid)))
+        catalog.save(path)
+    yield
+
+
+def _deleted_by_a_change(publisher):
+    """An approved change of the indexer that added publisher, which
+    deletes it."""
+    added = publisher.revisions.get().changeset
+    changeset = Changeset.objects.create(indexer=added.indexer,
+                                         state=states.APPROVED,
+                                         change_type=CTYPES['publisher'])
+    revision = PublisherRevision.clone(data_object=publisher,
+                                       changeset=changeset)
+    revision.deleted = True
+    revision.save()
+
+
+@pytest.mark.django_db
+def test_added_and_deleted_record_in_each_language(client, history_catalogs,
+                                                   any_added_publisher):
+    """
+    The column of changed fields of the change history says that a change
+    added or deleted the record, in the language of the page, with the
+    kind of the record named as the lists of changes name it and with
+    capitals as in English; in English the texts stay as before.
+    """
+    _deleted_by_a_change(any_added_publisher)
+    url = reverse('change_history', kwargs={
+        'model_name': 'publisher', 'id': any_added_publisher.id})
+
+    for language in LANGUAGES:
+        texts = _texts(client.get(url, {'lang': language}).content.decode())
+        kind = title(_in(language, '{publisher'))
+        expected = {_in(language, '{' + text) % {'kind': kind}
+                    for text in ADDED_DELETED}
+        assert (language, expected - texts) == (language, set())
+    texts = _texts(client.get(url).content.decode())
+    assert {'Publisher added', 'Publisher deleted'} - texts == set()
