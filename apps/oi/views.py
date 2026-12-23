@@ -25,7 +25,7 @@ from django.db.models.fields import Field
 from django.utils.html import (mark_safe, conditional_escape as esc,
                                format_html, format_html_join)
 from django.utils.translation import (gettext as _, gettext_lazy,
-                                      gettext_noop, pgettext_lazy)
+                                      gettext_noop)
 
 from django.contrib.auth.models import User
 from django.contrib.auth.decorators import login_required, permission_required
@@ -140,7 +140,7 @@ from apps.oi.covers import get_preview_image_tag, \
                            get_preview_generic_image_tag, \
                            get_preview_image_tags_per_page, UPLOAD_WIDTH
 from apps.oi import states
-from apps.oi.templatetags.editing import is_locked
+from apps.oi.templatetags.editing import is_locked, CHANGE_TYPE_NAMES
 
 REVISION_CLASSES = {
     'publisher': PublisherRevision,
@@ -7054,53 +7054,6 @@ def show_queue(request, queue_name):
     response['Cache-Control'] = "no-cache, no-store, max-age=0," \
                                 " must-revalidate"
     return response
-
-
-# The name of each kind of change in the change type filter of the lists
-# of reviewed changes (approved, commented, editor log), in the language
-# of the page; its English name is the key of the kind in CTYPES.
-CHANGE_TYPE_NAMES = {
-    'publisher': pgettext_lazy('change type', 'publisher'),
-    'brand': pgettext_lazy('change type', 'brand'),
-    'indicia_publisher': pgettext_lazy('change type', 'indicia_publisher'),
-    'series': pgettext_lazy('change type', 'series'),
-    'issue_add': pgettext_lazy('change type', 'issue_add'),
-    'issue': pgettext_lazy('change type', 'issue'),
-    'cover': pgettext_lazy('change type', 'cover'),
-    'issue_bulk': pgettext_lazy('change type', 'issue_bulk'),
-    'variant_add': pgettext_lazy('change type', 'variant_add'),
-    'two_issues': pgettext_lazy('change type', 'two_issues'),
-    'reprint': pgettext_lazy('change type', 'reprint'),
-    'image': pgettext_lazy('change type', 'image'),
-    'brand_group': pgettext_lazy('change type', 'brand_group'),
-    'brand_use': pgettext_lazy('change type', 'brand_use'),
-    'series_bond': pgettext_lazy('change type', 'series_bond'),
-    'creator': pgettext_lazy('change type', 'creator'),
-    'creator_art_influence':
-        pgettext_lazy('change type', 'creator_art_influence'),
-    'received_award': pgettext_lazy('change type', 'received_award'),
-    'creator_degree': pgettext_lazy('change type', 'creator_degree'),
-    'creator_membership': pgettext_lazy('change type', 'creator_membership'),
-    'creator_non_comic_work':
-        pgettext_lazy('change type', 'creator_non_comic_work'),
-    'creator_relation': pgettext_lazy('change type', 'creator_relation'),
-    'creator_school': pgettext_lazy('change type', 'creator_school'),
-    'award': pgettext_lazy('change type', 'award'),
-    'feature': pgettext_lazy('change type', 'feature'),
-    'feature_logo': pgettext_lazy('change type', 'feature_logo'),
-    'feature_relation': pgettext_lazy('change type', 'feature_relation'),
-    'printer': pgettext_lazy('change type', 'printer'),
-    'indicia_printer': pgettext_lazy('change type', 'indicia_printer'),
-    'creator_signature': pgettext_lazy('change type', 'creator_signature'),
-    'character': pgettext_lazy('change type', 'character'),
-    'group': pgettext_lazy('change type', 'group'),
-    'group_membership': pgettext_lazy('change type', 'group_membership'),
-    'character_relation': pgettext_lazy('change type', 'character_relation'),
-    'group_relation': pgettext_lazy('change type', 'group_relation'),
-    'universe': pgettext_lazy('change type', 'universe'),
-    'story_arc': pgettext_lazy('change type', 'story_arc'),
-    'story_arc_relation': pgettext_lazy('change type', 'story_arc_relation'),
-}
 
 
 class ChangesetTypeFilter(FilterSet):

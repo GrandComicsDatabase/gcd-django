@@ -5,6 +5,7 @@ from django.conf import settings
 from django.contrib.contenttypes.models import ContentType
 from django.utils.safestring import mark_safe
 from django.utils.html import conditional_escape as esc
+from django.utils.translation import pgettext_lazy
 
 from django import template
 
@@ -275,3 +276,61 @@ def link_other_reprint(reprint, is_source):
         else:
             text = '%s' % reprint
     return mark_safe(text)
+
+
+# The name of each kind of change, in the language of the page, in the
+# change type filter of the lists of reviewed changes (approved,
+# commented, editor log) and in the first column of their rows; its
+# English name is the key of the kind in CTYPES.
+CHANGE_TYPE_NAMES = {
+    'publisher': pgettext_lazy('change type', 'publisher'),
+    'brand': pgettext_lazy('change type', 'brand'),
+    'indicia_publisher': pgettext_lazy('change type', 'indicia_publisher'),
+    'series': pgettext_lazy('change type', 'series'),
+    'issue_add': pgettext_lazy('change type', 'issue_add'),
+    'issue': pgettext_lazy('change type', 'issue'),
+    'cover': pgettext_lazy('change type', 'cover'),
+    'issue_bulk': pgettext_lazy('change type', 'issue_bulk'),
+    'variant_add': pgettext_lazy('change type', 'variant_add'),
+    'two_issues': pgettext_lazy('change type', 'two_issues'),
+    'reprint': pgettext_lazy('change type', 'reprint'),
+    'image': pgettext_lazy('change type', 'image'),
+    'brand_group': pgettext_lazy('change type', 'brand_group'),
+    'brand_use': pgettext_lazy('change type', 'brand_use'),
+    'series_bond': pgettext_lazy('change type', 'series_bond'),
+    'creator': pgettext_lazy('change type', 'creator'),
+    'creator_art_influence':
+        pgettext_lazy('change type', 'creator_art_influence'),
+    'received_award': pgettext_lazy('change type', 'received_award'),
+    'creator_degree': pgettext_lazy('change type', 'creator_degree'),
+    'creator_membership': pgettext_lazy('change type', 'creator_membership'),
+    'creator_non_comic_work':
+        pgettext_lazy('change type', 'creator_non_comic_work'),
+    'creator_relation': pgettext_lazy('change type', 'creator_relation'),
+    'creator_school': pgettext_lazy('change type', 'creator_school'),
+    'award': pgettext_lazy('change type', 'award'),
+    'feature': pgettext_lazy('change type', 'feature'),
+    'feature_logo': pgettext_lazy('change type', 'feature_logo'),
+    'feature_relation': pgettext_lazy('change type', 'feature_relation'),
+    'printer': pgettext_lazy('change type', 'printer'),
+    'indicia_printer': pgettext_lazy('change type', 'indicia_printer'),
+    'creator_signature': pgettext_lazy('change type', 'creator_signature'),
+    'character': pgettext_lazy('change type', 'character'),
+    'group': pgettext_lazy('change type', 'group'),
+    'group_membership': pgettext_lazy('change type', 'group_membership'),
+    'character_relation': pgettext_lazy('change type', 'character_relation'),
+    'group_relation': pgettext_lazy('change type', 'group_relation'),
+    'universe': pgettext_lazy('change type', 'universe'),
+    'story_arc': pgettext_lazy('change type', 'story_arc'),
+    'story_arc_relation': pgettext_lazy('change type', 'story_arc_relation'),
+}
+
+
+@register.filter
+def change_type_name(source_name):
+    """
+    The name of a kind of change in the language of the page, from the
+    source name of its revision, the same name as in the change type
+    filter. A source name without a kind of change raises KeyError.
+    """
+    return CHANGE_TYPE_NAMES[source_name]

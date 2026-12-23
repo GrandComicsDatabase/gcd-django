@@ -3,6 +3,7 @@
 {% load display %}
 {% load humanize %}
 {% load l10n %}
+{% load editing %}
 
 <table class="border border-gray-200">
   <tr class="bg-blue-100 [&>th]:px-1.5">
@@ -25,7 +26,10 @@
 {% for changeset in items %}
 <tr class="hover:bg-blue-50 [&>td]:px-1.5 border border-gray-200">
 {% if changeset.inline %}
-    <td class="{{ changeset.changeset_action }}"><a href="{% url "compare" id=changeset.id %}">{{ changeset.inline_revision.source_name }}</a></td>
+    {% with kind=changeset.inline_revision.source_name|change_type_name %}
+    <td class="{{ changeset.changeset_action }}"><a
+      href="{% url "compare" id=changeset.id %}">{{ kind }}</a></td>
+    {% endwith %}
     <td><a href="{{ changeset.inline_revision.source.get_absolute_url }}">{{ changeset }}</a></td>
 {% else %}
     {% if changeset.change_type == CTYPES.issue %}
