@@ -16,13 +16,13 @@
              {% if story.deleted %}disabled{% endif %}>
       <button type="button" data-step="-1" aria-label="Move sequence up"
               title="Move sequence up"
-              class="rounded border border-gray-300 px-2 py-2
-                     hover:bg-gray-100 focus:ring-2 focus:ring-blue-500"
+              class="btn-blue-editing focus:ring-2 focus:ring-blue-500
+                     {% if story.deleted %}opacity-50{% endif %}"
               {% if story.deleted %}disabled{% endif %}>&#9650;</button>
       <button type="button" data-step="1" aria-label="Move sequence down"
               title="Move sequence down"
-              class="rounded border border-gray-300 px-2 py-2
-                     hover:bg-gray-100 focus:ring-2 focus:ring-blue-500"
+              class="btn-blue-editing focus:ring-2 focus:ring-blue-500
+                     {% if story.deleted %}opacity-50{% endif %}"
               {% if story.deleted %}disabled{% endif %}>&#9660;</button>
       {% if not story.deleted %}
       <a class="btn-blue-editing visited:text-black" href="{% url 'edit_revision' model_name='story' id=story.id %}">Edit</a>

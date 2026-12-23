@@ -77,19 +77,35 @@ def test_reorder_page_reads_the_same_queries_for_more_sequences(
     assert len(five) == len(two)
 
 
+def _stored_order(changeset):
+    """The ids of the sequences of the changeset by their stored number."""
+    return list(changeset.storyrevisions.order_by('sequence_number', 'id')
+                .values_list('id', flat=True))
+
+
 @pytest.mark.django_db
 def test_reorder_saves_the_same_queries_for_more_sequences(
       client, reorder_page):
-    """Saving the order of 5 sequences takes the queries of saving 2."""
+    """
+    Saving the order of 5 sequences takes the queries of saving 2.
+
+    Each POST must store the reversed order: a refused Reorder answers
+    302 too (render_error), so only the stored numbers tell a save from
+    a refusal.
+    """
     url, changeset, issue = reorder_page
     _add_sequences(changeset, issue, 2)
+    reversed_two = _stored_order(changeset)[::-1]
     with CaptureQueriesContext(connection) as two:
         response = client.post(url, _post_data(changeset))
     assert response.status_code == 302
+    assert _stored_order(changeset) == reversed_two
     _add_sequences(changeset, issue, 3)
+    reversed_five = _stored_order(changeset)[::-1]
     with CaptureQueriesContext(connection) as five:
         response = client.post(url, _post_data(changeset))
     assert response.status_code == 302
+    assert _stored_order(changeset) == reversed_five
 
     assert len(five) == len(two)
 

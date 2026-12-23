@@ -529,6 +529,27 @@ def test_range_counts_pages_of_rows_before_the_cover():
 
 
 @pytest.mark.skipif(NODE is None, reason='the script runs in Node.js')
+def test_row_before_a_cover_of_two_pages_shows_no_wraparound():
+    """No row wraps around when the first row is not the cover.
+
+    Dust jacket 1 page, cover 2, comic story 3, as the first rows of
+    issue 568689: only a cover that is the first row not marked to
+    delete is the outside of the issue ([1, last] with "wraparound").
+    The dust jacket before it is one page of its own, so no row of the
+    table reads [1, last], wraparound or gatefold.
+    """
+    result = run_page([(10, DUST_JACKET, '1'), (11, COVER, '2'),
+                       (12, STORY, '3')])
+
+    ranges = {row[0]: row[4] for row in result}
+    for text in ranges.values():
+        assert 'wraparound' not in text
+        assert 'gatefold' not in text
+        assert '[1,' not in text
+    assert page_numbers(ranges[10]) == (1, 1)
+
+
+@pytest.mark.skipif(NODE is None, reason='the script runs in Node.js')
 @pytest.mark.parametrize('layout', [
     # a row marked to delete before the cover does not count
     [(10, STORY, '1', True), (11, COVER, '2'), (12, STORY, '3')],
