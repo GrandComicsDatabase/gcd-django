@@ -310,16 +310,28 @@ class Issue(GcdData):
         else:
             return None
 
+    @staticmethod
+    def story_credit_prefetches():
+        """
+        Return the prefetches of the credits of published sequences with
+        their creators, the name types and the active names of the
+        creators, which the credit tags and display_credit read: a few
+        queries for all the sequences of a page. Used by shown_stories
+        for the issue page and by PreviewIssue.shown_stories for the
+        sequences of a base issue that is not in the change.
+        """
+        return ('credits__creator__creator',
+                'credits__creator__type',
+                CreatorNameDetail.active_names_prefetch(
+                  'credits__creator__creator'))
+
     def shown_stories(self):
         """ returns cover sequence and story sequences """
         if self.variant_of:
             stories_from = self.variant_of
         else:
             stories_from = self
-        name_prefetches = ('credits__creator__creator',
-                           'credits__creator__type',
-                           CreatorNameDetail.active_names_prefetch(
-                             'credits__creator__creator'))
+        name_prefetches = self.story_credit_prefetches()
         stories = list(stories_from.active_stories()
                                    .order_by('sequence_number')
                                    .select_related('type', 'migration_status')

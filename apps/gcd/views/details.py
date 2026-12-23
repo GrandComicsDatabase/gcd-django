@@ -6426,13 +6426,13 @@ def _load_grid_credits(stories):
     """
     Load the credit types and the portraits of the creators of the
     credits that the stories loaded, for the cards of the grid view of
-    the issue page (tw_single_story.html), in two queries for all the
-    sequences. Only the credits Issue.shown_stories prefetched count:
-    Story.creator_credits reads those.
+    the issue page and of its preview (tw_single_story.html), in two
+    queries for all the sequences. Only the credits loaded with the
+    stories count (Story.prefetched_credits): Story.creator_credits
+    reads those.
     """
     credits = [credit for story in stories
-               if 'credits' in getattr(story, '_prefetched_objects_cache', {})
-               for credit in story.credits.all()]
+               for credit in story.prefetched_credits() or ()]
     prefetch_related_objects(credits, 'credit_type',
                              Creator.portraits_prefetch('creator__creator'))
 
@@ -6503,12 +6503,12 @@ def show_issue(request, issue, preview=False):
     cover_story, stories = issue.shown_stories()
     displayed_stories = [cover_story] + stories if cover_story else stories
     indexed_pages = sum_page_counts(displayed_stories)
+    hidden_types = set(not_shown_types)
+    public_stories = [
+        story for story in displayed_stories
+        if story.type_id not in hidden_types
+    ]
     if not preview:
-        hidden_types = set(not_shown_types)
-        public_stories = [
-            story for story in displayed_stories
-            if story.type_id not in hidden_types
-        ]
         _load_public_story_reprints(public_stories)
         _load_public_story_arcs(public_stories)
         _load_public_story_universes(public_stories)
@@ -6543,7 +6543,7 @@ def show_issue(request, issue, preview=False):
     else:
         list_or_face = 'list'
 
-    if not preview and list_or_face == 'grid':
+    if list_or_face == 'grid':
         _load_grid_credits(public_stories)
 
     if not preview:

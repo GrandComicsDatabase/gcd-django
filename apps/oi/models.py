@@ -5497,8 +5497,14 @@ class PreviewIssue(Issue):
                 base_issue.series = base_issue_revision.series
                 stories = base_issue.active_stories(*shown)
             else:
+                # the published sequences of the base issue, with their
+                # credits and the creators' names, as on the issue page
                 base_issue = self.variant_of
-                stories = list(base_issue.active_stories())
+                stories = list(base_issue.active_stories()
+                                         .order_by('sequence_number')
+                                         .select_related('type')
+                                         .prefetch_related(
+                                           *self.story_credit_prefetches()))
         else:
             stories = self.active_stories(*shown)
 
@@ -7742,6 +7748,19 @@ class PreviewStory(Story):
         prefetched with the sequences.
         """
         return self.revision.story_credit_revisions
+
+    def prefetched_credits(self):
+        """
+        Return the list of all credits of the sequence revision, the
+        deleted ones too, when they came with the list of the page
+        (IssueRevision.story_set, with the names that
+        PreviewIssue.shown_stories adds), else None: Story.creator_credits
+        and details._load_grid_credits read them for the grid view of the
+        preview of an issue change.
+        """
+        if _prefetched(self.revision, 'story_credit_revisions'):
+            return list(self.revision.story_credit_revisions.all())
+        return None
 
     @property
     def active_credits(self):

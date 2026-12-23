@@ -26,7 +26,7 @@ from apps.gcd.models import (Creator, CreatorNameDetail, CreditType, Story,
                              StoryCredit, StoryType)
 from apps.gcd.models.story import CREDIT_TYPES
 from apps.oi import states
-from apps.oi.models import (Changeset, CTYPES, IssueRevision,
+from apps.oi.models import (Changeset, CTYPES, IssueRevision, PreviewIssue,
                             StoryCreditRevision, StoryRevision)
 from apps.oi.tests.test_compare_added_row import _approve
 from apps.oi.tests.test_sequence_credit_queries import (CREDIT_TABLES,
@@ -233,16 +233,16 @@ def test_the_variant_preview_grid_reads_the_names_in_constant_queries(
       client, editor, any_added_variant_rev):
     """
     The preview of a variant-add change whose base issue is not in the
-    change, in its grid view (Story.creator_credits of the sequences of
-    the base issue, each loaded alone), to a reader of English, reads
-    the name and creator tables as often with three uncredited
-    credits, set to an unmarked Cyrillic name of Latin official
-    creators, as with one, and shows each credit as
+    change, in its grid view (Story.creator_credits of the published
+    sequences of the base issue, loaded with their credits), to a reader
+    of English, reads the name and creator tables as often with three
+    uncredited credits, set to an unmarked Cyrillic name of Latin
+    official creators, as with one, and shows each credit as
     "<official> (<Cyrillic name>)", as on beta.
 
-    Only the name reads are counted: this fallback path of beta also
-    reads the credit type once per credit, which this change leaves as
-    it is.
+    Only the name reads are counted here: the other tables of the
+    credits are counted by
+    test_the_variant_preview_reads_the_credits_of_more_base_sequences.
     """
     story = Story.objects.create(
         issue=any_added_variant_rev.variant_of, sequence_number=1,
@@ -503,9 +503,10 @@ def test_the_preview_grid_shows_the_credits_in_order_with_their_roles(
     The grid view of the preview of an issue change of one sequence with
     a pencils credit with the credit name "breakdowns", added first, and
     a script credit of another creator shows the script card first, then
-    the pencils card with the role "pencils (breakdowns)", as before;
-    the list of the credits below still shows the credit name, since the
-    grid works on copies of the credits.
+    the pencils card with the role "pencils (breakdowns)", as before.
+    The grid works on copies of the credits loaded with the sequence: a
+    second reading gives the same roles and the loaded pencils credit
+    keeps its credit name.
     """
     changeset, _ = _add_credited(client, editor, any_added_issue, 1, 1)
     pencils = StoryCreditRevision.objects.get(changeset=changeset)
@@ -523,8 +524,15 @@ def test_the_preview_grid_shows_the_credits_in_order_with_their_roles(
         (script.creator.creator.get_absolute_url(), 'script'),
         (pencils.creator.creator.get_absolute_url(),
          'pencils (breakdowns)')]
-    # the list of the credits follows the last card
-    assert 'breakdowns' in content[cards[-1].end():]
+    preview = PreviewIssue.init(changeset.issuerevisions.get())
+    story = preview.shown_stories()[1][0]
+    for reading in range(2):
+        assert [credit.credit_type_name
+                for credit in story.creator_credits.values()] == \
+            ['script', 'pencils (breakdowns)']
+    assert [credit.credit_name
+            for credit in story.revision.story_credit_revisions.all()
+            if credit.id == pencils.id] == ['breakdowns']
 
 
 def _base_sequences(issue, first, count):
