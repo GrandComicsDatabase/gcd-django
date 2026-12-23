@@ -12,6 +12,7 @@ from django.urls import reverse
 from apps.gcd.models import (
   Cover, Creator, CreatorNameDetail, CreditType, Image, Issue, Publisher,
   Series, Story, StoryCredit)
+from apps.gcd.models.issue import CodeNumberType, PublisherCodeNumber
 from apps.gcd.models.story import CREDIT_TYPES, STORY_TYPES
 from apps.gcd.views.details import show_series
 from apps.stddata.models import Country, Language, Script
@@ -567,3 +568,55 @@ def test_status_grids_escape_the_issue_titles(client):
     assert '<Dogs>' not in page
     for href in (link, link + 'image/', upload):
         assert 'href="%s">%s' % (href, label) in page
+
+
+def _grid_cells(page, anchor, end_anchor=None):
+    """
+    Return the (link, label) pairs of the cells of one status grid.
+
+    The grid is the part of the series page between its anchor and the
+    anchor of the next grid, or the end of the page.
+    """
+    part = page.split('<a name="%s"></a>' % anchor, 1)[1]
+    if end_anchor:
+        part = part.split('<a name="%s"></a>' % end_anchor, 1)[0]
+    return re.findall(r'<a class="block hover:no-underline '
+                      r'link-with-text-color font-bold" href="([^"]*)">'
+                      r'([^<]*)</a>', part)
+
+
+@pytest.mark.django_db
+def test_status_grids_label_each_issue_by_number_and_code(client):
+    """
+    Index Status and Image Resources Status label a cell with the number
+    of the issue and its one publisher code, never the variant name.
+
+    Index Status shows the issues of Series.active_base_issues(): every
+    base issue, and a variant whose base is in another series, as no
+    base of the series stands for it; a variant of a base of the series
+    has no cell. Image Resources Status shows the issues that are not
+    variants. A base issue can have a variant name, as "Newsstand"; the
+    cell shows "1 (ABC-1)", as the series page did before this change
+    (issue_descriptor_series_status).
+    """
+    series, other = _comics_series(1), _comics_series(1)
+    base = series.active_issues().get()
+    Issue.objects.filter(id=base.id).update(variant_name='Newsstand')
+    code_type = CodeNumberType.objects.get_or_create(
+      id=1, defaults={'name': 'Some Code'})[0]
+    PublisherCodeNumber.objects.create(issue=base, number_type=code_type,
+                                       number='ABC-1')
+    Issue.objects.create(series=series, number='1', sort_code=2,
+                         variant_of=base, variant_name='Own Variant')
+    outside = Issue.objects.create(
+      series=series, number='7', sort_code=3,
+      variant_of=other.active_issues().get(), variant_name='Outside Variant')
+
+    page = _series_page(client, series).content.decode()
+
+    base_link = reverse('show_issue', kwargs={'issue_id': base.id})
+    outside_link = reverse('show_issue', kwargs={'issue_id': outside.id})
+    assert _grid_cells(page, 'index_status', 'cover_status') == [
+      (base_link, '1 (ABC-1)'), (outside_link, '7')]
+    assert _grid_cells(page, 'image_resources_status') == [
+      (base_link + 'image/', '1 (ABC-1)')]
