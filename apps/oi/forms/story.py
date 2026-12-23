@@ -1,5 +1,7 @@
 # -*- coding: utf-8 -*-
 
+import json
+
 from django import forms
 from django.conf import settings
 from django.forms.models import inlineformset_factory
@@ -655,6 +657,47 @@ StoryGroupRevisionFormSet = inlineformset_factory(
     can_delete=True, extra=1)
 
 
+# rows of the sequence form for fields that a type does not have, as
+# (rows, fields whose value keeps the rows shown, so that an old value can
+# be removed); a name is a form field or the data-field of a row
+FEATURE_ROWS = [(['feature'], ['feature']),
+                (['feature_name', 'feature_genres'], ['feature_name'])]
+FEATURE_LOGO_ROWS = [(['feature_logo'], ['feature_logo'])]
+GENRE_ROWS = [(['genre', 'selected_genres'], ['genre'])]
+STORY_ARC_ROWS = [(['story_arc'], ['story_arc'])]
+SYNOPSIS_ROWS = [(['synopsis'], ['synopsis'])]
+
+
+def _hidden_rows():
+    """
+    The rows of the sequence form that storyrevision_form_utils.js hides
+    while they are empty, by type id; 'other' holds those of the types
+    not listed. Used for the data-hidden-rows of the Type field.
+
+    These are the fields that clean() refuses for the type: feature,
+    feature logo and genre on NO_FEATURE_TYPES and NO_GENRE_TYPES
+    (Feature.md, Genre.md), the feature logo on a cover (Feature_Logo.md)
+    and the story arc on every type but comic story. Synopsis is hidden on
+    a blank page too, where Synopsis.md ("only for story or article
+    sequences having a plot") and Type.md ("Empty page with no content")
+    leave no exception; the save still accepts it.
+    """
+    hidden = {'other': STORY_ARC_ROWS, STORY_TYPES['comic story']: []}
+    for type_id in set(NO_FEATURE_TYPES + NO_GENRE_TYPES +
+                       [STORY_TYPES['cover'], STORY_TYPES['blank']]):
+        rows = list(STORY_ARC_ROWS)
+        if type_id in NO_FEATURE_TYPES:
+            rows += FEATURE_ROWS + FEATURE_LOGO_ROWS
+        elif type_id == STORY_TYPES['cover']:
+            rows += FEATURE_LOGO_ROWS
+        if type_id in NO_GENRE_TYPES:
+            rows += GENRE_ROWS
+        if type_id == STORY_TYPES['blank']:
+            rows += SYNOPSIS_ROWS
+        hidden[type_id] = rows
+    return hidden
+
+
 # TODO check with crispy 2.0, why here and in custom_layout ?
 class BaseField(Field):
     def render(self, form, context, renderer=None,
@@ -762,10 +805,12 @@ class StoryRevisionForm(KeywordBaseForm):
                                       template='oi/bits/uni_field.html'))
                       for field in fields[:genres]]
         field_list.append(HTML(
-            '<tr class="mb-2"><th>Genre from Feature:</th>'
+            '<tr class="mb-2" data-field="feature_genres">'
+            '<th>Genre from Feature:</th>'
             '<td><div id="feature-genres"></div></td></tr>'))
         field_list.append(HTML(
-          '<tr class="mb-2"><th>Selected Genre:</th>'
+          '<tr class="mb-2" data-field="selected_genres">'
+          '<th>Selected Genre:</th>'
           '<td id="selected-genres"></td></tr>'))
 
         credits_start = fields.index('creator_help')
@@ -882,6 +927,9 @@ class StoryRevisionForm(KeywordBaseForm):
               *(f for f in field_list[-3:]),
               HTML('</table>'))
         self.helper.doc_links = SEQUENCE_HELP_LINKS
+        # for storyrevision_form_utils.js: the rows each type hides
+        self.fields['type'].widget.attrs['data-hidden-rows'] = \
+            json.dumps(_hidden_rows())
     # The sequence number can only be changed through the reorder form, but
     # for new stories we add it through the initial value of a hidden field.
     sequence_number = forms.IntegerField(widget=forms.HiddenInput)
