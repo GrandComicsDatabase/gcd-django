@@ -19,6 +19,7 @@ from django.urls import reverse
 
 from apps.gcd.models import Issue, Publisher, Series, Story, StoryType
 from apps.gcd.models.feature import Feature, FeatureNameDetail, FeatureType
+from apps.gcd.models.support import whole_genre_q
 from apps.stddata.models import Country, Language
 
 PROCESS = reverse('process_advanced_search')
@@ -421,3 +422,18 @@ def test_two_features_of_the_genre_give_one_row(client, make_feature,
 
     assert _search(client, target='sequence', genre='animal') == (
         1, [story.pk])
+
+
+@pytest.mark.django_db
+def test_whole_genre_reads_the_genre_as_text(make_story):
+    """
+    The genre is matched as text: a dot in it matches a dot only, so a
+    genre given by other callers than the Genre checkboxes finds no
+    other genre.
+    """
+    story = make_story(genre='superhero')
+
+    assert not Story.objects.filter(
+        whole_genre_q('genre', 'super.ero')).exists()
+    assert list(Story.objects.filter(
+        whole_genre_q('genre', 'superhero'))) == [story]

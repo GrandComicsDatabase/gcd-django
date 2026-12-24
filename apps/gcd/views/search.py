@@ -59,6 +59,7 @@ from apps.gcd.models.publisher import PublisherSearchTable, \
                                       PrinterSearchTable
 from apps.gcd.models.story import StoryTable, MatchedSearchStoryTable, \
                                   HaystackMatchedStoryTable, HaystackStoryTable
+from apps.gcd.models.story import story_genre_q
 from apps.gcd.models.series import SeriesPublisherTable, TypedSeriesPublisherTable
 from apps.gcd.views import (paginate_response, ORDER_ALPHA, ORDER_CHRONO,
                             search_preview)
@@ -2839,9 +2840,7 @@ def search_stories(data, op, *, issue_preview=False, use_story_ids=False):
 
     if data['genre']:
         for genre in data['genre']:
-            q_and_only.append(Q(**{'%sgenre__icontains' % prefix: genre}) |
-                              Q(**{'%sfeature_name__feature__genre__icontains'
-                                   % prefix: genre}))
+            q_and_only.append(story_genre_q(genre, prefix))
 
     if data['story_reprinted'] != '':
         if data['story_reprinted'] == 'from':
