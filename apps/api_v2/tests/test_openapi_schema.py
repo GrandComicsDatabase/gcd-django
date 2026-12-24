@@ -318,11 +318,11 @@ def test_recent_cover_uploads_schema(client, restore_v2_urlconf):
         param['name']: param
         for param in schema['paths'][path]['get']['parameters']
     }
-    assert set(params) - {'page', 'page_size', 'cursor', 'format'} == {
-        'approved__gte'
-    }
-    assert params['approved__gte']['schema']['format'] == 'date-time'
-    assert '7-day window' in params['approved__gte']['description']
+    bounds = {'approved__gt', 'approved__gte', 'approved__lt', 'approved__lte'}
+    assert set(params) - {'page', 'page_size', 'cursor', 'format'} == bounds
+    for name in bounds:
+        assert params[name]['schema']['format'] == 'date-time'
+        assert '7-day window' in params[name]['description']
     response = _resolve_ref(schema, _response_schema(schema, path))
     item = _resolve_ref(schema, response['properties']['results']['items'])
     assert set(item['properties']) == {

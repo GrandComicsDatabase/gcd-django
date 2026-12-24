@@ -147,13 +147,18 @@ def test_paginate_distinct_issues(api_client, issue, approved_cover, extra):
     approved_cover(issue, NOW)
     approved_cover(issue, NOW)
     approved_cover(other, NOW - timedelta(seconds=1))
-    params = {'approved__gte': '2026-12-18T12:59:59+01:00', 'page_size': 1}
+    params = {
+        'approved__gte': '2026-12-18T12:59:59+01:00',
+        'approved__lte': NOW.isoformat(),
+        'page_size': 1,
+    }
     first = api_client.get(URL, params | extra)
     assert first.status_code == 200
     assert first.data['count'] is None
     assert first.data['results'][0]['id'] == issue.pk
     assert len(first.data['results'][0]['cover_uploads']) == 2
     assert 'approved__gte=' in first.data['next']
+    assert 'approved__lte=' in first.data['next']
     second = api_client.get(first.data['next'])
     assert second.status_code == 200
     assert second.data['results'][0]['id'] == other.pk
@@ -180,6 +185,104 @@ def test_replacement_retains_cover_id(
     (latest,) = row['cover_uploads']
     assert latest['id'] == cover.pk
     assert latest['approved'] == scan['approved']
+
+
+@pytest.mark.parametrize('extra', [{}, {'cursor': ''}])
+def test_current_scan_in_adjacent_windows(
+    api_client, issue, approved_cover, record_cover_change, extra
+):
+    """A later replacement must not expose its URL in an earlier window."""
+    start = NOW - timedelta(days=4)
+    boundary = NOW - timedelta(days=1)
+    other = Issue.objects.create(series=issue.series, sort_code=2)
+    replaced = approved_cover(issue, start)
+    unchanged = approved_cover(issue, start + timedelta(days=1))
+    only_replaced = approved_cover(other, start)
+    for scan in (replaced, only_replaced):
+        record_cover_change(scan, boundary, replacement=True)
+    # A pending replacement does not supersede the public scan.
+    pending = record_cover_change(unchanged, boundary, replacement=True)
+    pending.changeset.state = states.PENDING
+    pending.changeset.save(update_fields=['state'])
+
+    def request(**bounds):
+        params = {name: stamp.isoformat() for name, stamp in bounds.items()}
+        response = api_client.get(URL, params | extra | {'page_size': 2})
+        assert response.status_code == 200
+        assert response.data['next'] is None
+        return {
+            row['id']: [(c['id'], c['approved']) for c in row['cover_uploads']]
+            for row in response.data['results']
+        }
+
+    earlier = {issue.pk: [(unchanged.pk, '2026-12-15T12:00:00Z')]}
+    assert request(approved__gte=start, approved__lt=boundary) == earlier
+    combined = request(
+        approved__gte=start,
+        approved__gt=start - timedelta(days=1),
+        approved__lt=NOW,
+        approved__lte=boundary - timedelta(seconds=1),
+    )
+    assert combined == earlier
+    latest = {
+        issue.pk: [(replaced.pk, '2026-12-17T12:00:00Z')],
+        other.pk: [(only_replaced.pk, '2026-12-17T12:00:00Z')],
+    }
+    assert request(approved__gte=boundary, approved__lt=NOW) == latest
+    assert (
+        request(approved__gt=start + timedelta(days=1), approved__lte=boundary)
+        == latest
+    )
+    assert request(approved__gt=boundary) == {}
+    assert request(approved__lte=start) == {}
+    assert request(approved__gte=boundary, approved__lte=boundary) == latest
+    assert request(approved__gte=boundary, approved__lt=boundary) == {}
+
+
+@pytest.mark.parametrize('extra', [{}, {'cursor': ''}])
+def test_superseded_scan_does_not_take_a_page_slot(
+    api_client, issue, approved_cover, record_cover_change, extra
+):
+    """Apply the date range and replacement check to the same cover."""
+    start = NOW - timedelta(days=3)
+    end = NOW - timedelta(days=1)
+    replaced = approved_cover(issue, start + timedelta(days=1))
+    approved_cover(issue, start - timedelta(days=1))
+    record_cover_change(replaced, end, replacement=True)
+    other = Issue.objects.create(series=issue.series, sort_code=2)
+    visible = approved_cover(other, start)
+
+    params = {
+        'approved__gte': start.isoformat(),
+        'approved__lt': end.isoformat(),
+        'page_size': 1,
+    }
+    response = api_client.get(URL, params | extra)
+    assert response.status_code == 200
+    (row,) = response.data['results']
+    assert row['id'] == other.pk
+    assert [scan['id'] for scan in row['cover_uploads']] == [visible.pk]
+    assert response.data['next'] is None
+
+
+@pytest.mark.parametrize(
+    'name', ['approved__gt', 'approved__lt', 'approved__lte']
+)
+def test_other_bounds_stay_inside_window(api_client, db, name):
+    """Explicit bounds cannot exceed either end of the rolling window."""
+    for stamp in (CUTOFF - timedelta(seconds=1), NOW + timedelta(seconds=1)):
+        response = api_client.get(URL, {name: stamp.isoformat()})
+        assert response.status_code == 400
+        assert name in response.data
+
+
+def test_reject_reversed_bounds(api_client, db):
+    """Reject a lower bound later than the upper bound."""
+    params = {
+        'approved__gt': NOW.isoformat(),
+        'approved__lt': CUTOFF.isoformat(),
+    }
+    assert api_client.get(URL, params).status_code == 400
 
 
 def test_cursor_cannot_extend_window(api_client, issue, approved_cover):

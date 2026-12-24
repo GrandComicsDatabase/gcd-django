@@ -3,10 +3,8 @@
 
 """Viewsets for v2 issue endpoints."""
 
-from datetime import timedelta
-
-from django.conf import settings
-from django.db.models import Max, Prefetch
+from django.db.models import Max, OuterRef, Prefetch, Q, Subquery
+from django.db.models.lookups import IsNull
 from django.utils import timezone
 from django_filters.rest_framework import DjangoFilterBackend
 from drf_spectacular.types import OpenApiTypes
@@ -16,7 +14,6 @@ from drf_spectacular.utils import (
     extend_schema,
 )
 from rest_framework.decorators import action
-from rest_framework.exceptions import ValidationError
 
 from apps.api_v2.filters.issues import IssueFilterSet
 from apps.api_v2.pagination import V2IssuePageNumberPagination
@@ -42,7 +39,7 @@ from apps.gcd.models import (
     StoryCredit,
 )
 from apps.oi import states
-from apps.oi.models import CTYPES
+from apps.oi.models import CTYPES, CoverRevision
 
 
 def _issue_filter_queryset(request, *, pk=None, **kwargs):
@@ -184,6 +181,46 @@ ISSUE_ON_SALE_SCHEMA_PARAMETERS = [
 ]
 
 
+def _cover_upload_filter(bounds, now, prefix=''):
+    """Match the same current scans when querying covers or their issues."""
+    # Change History uses Changeset.modified as "Date Approved".
+    # Approval saves the changeset. Later comments leave it untouched.
+    # Cover.last_upload can predate approval by more than the window.
+    revision = dict(
+        changeset__state=states.APPROVED,
+        changeset__change_type=CTYPES['cover'],
+        committed=True,
+        deleted=False,
+    )
+    lower = {'changeset__modified__range': (bounds['approved__gte'], now)}
+    if 'approved__gt' in bounds:
+        lower['changeset__modified__gt'] = bounds['approved__gt']
+    upper = {}
+    if 'approved__lt' in bounds:
+        upper['changeset__modified__lt'] = bounds['approved__lt']
+    if 'approved__lte' in bounds:
+        upper['changeset__modified__lte'] = bounds['approved__lte']
+
+    criteria = {'deleted': False, 'limit_display': False}
+    for key, value in (revision | lower | upper).items():
+        criteria[f'revisions__{key}'] = value
+    match = Q(**{prefix + key: value for key, value in criteria.items()})
+    if upper:
+        # Keep both checks in one filter so they share the same cover join.
+        # The public URL serves only the current scan. Exclude a cover
+        # if a later approval superseded it beyond the requested end.
+        later = CoverRevision.objects.filter(
+            cover_id=OuterRef(prefix + 'pk'),
+            changeset__modified__lte=now,
+            **revision,
+        ).exclude(**upper)
+        # MySQL can materialize NOT EXISTS by scanning all changesets
+        # for narrow approval windows. A scalar subquery avoided that
+        # plan in our cursor pagination benchmarks.
+        match &= IsNull(Subquery(later.order_by().values('pk')[:1]), True)
+    return match
+
+
 class IssueViewSet(GCDBaseViewSet):
     """Read-only issue endpoints for the public v2 API surface."""
 
@@ -271,36 +308,23 @@ class IssueViewSet(GCDBaseViewSet):
     def recent_cover_uploads(self, request):
         """List issues with recently added or replaced scans.
 
-        Only the latest approved upload per visible cover is included.
+        Bounds apply to the latest approved upload per visible cover.
+        A replaced scan is omitted even if it matched the requested dates.
         The approved timestamp follows Date Approved in Change History.
         By default, issues are ordered by their latest matching approval,
         newest first, then by descending issue ID. Use ?cursor= to walk
         by ascending issue ID. Scans within each issue are always newest
         first. Each request checks the rolling window again.
         """
-        params = RecentCoverUploadParams(data=request.query_params.dict())
-        params.is_valid(raise_exception=True)
         now = timezone.now()
-        days = settings.API_V2_RECENT_COVER_UPLOAD_DAYS
-        earliest = now - timedelta(days=days)
-        since = params.validated_data.get('approved__gte', earliest)
-        if not earliest <= since <= now:
-            message = f'Must fall within the {days}-day window.'
-            raise ValidationError({'approved__gte': message})
-
-        # Change History uses Changeset.modified as "Date Approved".
-        # Approval saves the changeset. Later comments leave it untouched.
-        # Cover.last_upload can predate approval by more than the window.
-        criteria = dict(
-            deleted=False,
-            limit_display=False,
-            revisions__changeset__state=states.APPROVED,
-            revisions__changeset__change_type=CTYPES['cover'],
-            revisions__changeset__modified__range=(since, now),
-            revisions__committed=True,
-            revisions__deleted=False,
+        params = RecentCoverUploadParams(
+            data=request.query_params.dict(), context={'now': now}
         )
-        uploads = Cover.objects.filter(**criteria).order_by()
+        params.is_valid(raise_exception=True)
+        bounds = params.validated_data
+        uploads = Cover.objects.filter(
+            _cover_upload_filter(bounds, now)
+        ).order_by()
         scans = uploads.only('id', 'issue_id').annotate(
             approved=Max('revisions__changeset__modified')
         )
@@ -313,12 +337,9 @@ class IssueViewSet(GCDBaseViewSet):
                 .order_by('id')
             )
         else:
-            cover_filters = {
-                f'cover__{key}': value for key, value in criteria.items()
-            }
             issues = (
                 self.get_queryset()
-                .filter(**cover_filters)
+                .filter(_cover_upload_filter(bounds, now, prefix='cover__'))
                 .annotate(
                     latest_approved=Max(
                         'cover__revisions__changeset__modified'
