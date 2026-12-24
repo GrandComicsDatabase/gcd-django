@@ -1,11 +1,12 @@
 # -*- coding: utf-8 -*-
+import re
 from datetime import datetime, timedelta, timezone
 
 from django.conf import settings
 from django.contrib.contenttypes.models import ContentType
 from django.utils.safestring import mark_safe
 from django.utils.html import conditional_escape as esc
-from django.utils.translation import pgettext_lazy
+from django.utils.translation import gettext_lazy, pgettext_lazy
 
 from django import template
 
@@ -16,6 +17,250 @@ from apps.oi.coordinators import issue_revision_modified
 register = template.Library()
 
 DOC_URL = 'https://docs.comics.org/wiki/'
+
+
+# The title and the submit button of the page that adds a record, by the
+# name of the record that the view gives to the page.
+ADDING_TEXTS = {
+    'Publisher': (
+        gettext_lazy('Adding Publisher'),
+        gettext_lazy('Submit New Publisher')),
+    'Indicia / Colophon Publisher': (
+        gettext_lazy('Adding Indicia / Colophon Publisher'),
+        gettext_lazy('Submit New Indicia / Colophon Publisher')),
+    'Brand Group': (
+        gettext_lazy('Adding Brand Group'),
+        gettext_lazy('Submit New Brand Group')),
+    'Brand Emblem': (
+        gettext_lazy('Adding Brand Emblem'),
+        gettext_lazy('Submit New Brand Emblem')),
+    'Printer': (
+        gettext_lazy('Adding Printer'),
+        gettext_lazy('Submit New Printer')),
+    'Indicia Printer': (
+        gettext_lazy('Adding Indicia Printer'),
+        gettext_lazy('Submit New Indicia Printer')),
+    'Series': (
+        gettext_lazy('Adding Series'),
+        gettext_lazy('Submit New Series')),
+    'Issue': (
+        gettext_lazy('Adding Issue'),
+        gettext_lazy('Submit New Issue')),
+    'Issues': (
+        gettext_lazy('Adding Issues'),
+        gettext_lazy('Submit New Issues')),
+    'Variant Issue': (
+        gettext_lazy('Adding Variant Issue'),
+        gettext_lazy('Submit New Variant Issue')),
+    'Story': (
+        gettext_lazy('Adding Story'),
+        gettext_lazy('Submit New Story')),
+    'Feature': (
+        gettext_lazy('Adding Feature'),
+        gettext_lazy('Submit New Feature')),
+    'Feature Logo': (
+        gettext_lazy('Adding Feature Logo'),
+        gettext_lazy('Submit New Feature Logo')),
+    'Relation with Feature': (
+        gettext_lazy('Adding Relation with Feature'),
+        gettext_lazy('Submit New Relation with Feature')),
+    'StoryArc': (
+        gettext_lazy('Adding StoryArc'),
+        gettext_lazy('Submit New StoryArc')),
+    'Relation with Story Arc': (
+        gettext_lazy('Adding Relation with Story Arc'),
+        gettext_lazy('Submit New Relation with Story Arc')),
+    'Universe': (
+        gettext_lazy('Adding Universe'),
+        gettext_lazy('Submit New Universe')),
+    'Character': (
+        gettext_lazy('Adding Character'),
+        gettext_lazy('Submit New Character')),
+    'Relation with Character': (
+        gettext_lazy('Adding Relation with Character'),
+        gettext_lazy('Submit New Relation with Character')),
+    'Group': (
+        gettext_lazy('Adding Group'),
+        gettext_lazy('Submit New Group')),
+    'Relation with Group': (
+        gettext_lazy('Adding Relation with Group'),
+        gettext_lazy('Submit New Relation with Group')),
+    'Group Membership for a Character': (
+        gettext_lazy('Adding Group Membership for a Character'),
+        gettext_lazy('Submit New Group Membership for a Character')),
+    'Group Member': (
+        gettext_lazy('Adding Group Member'),
+        gettext_lazy('Submit New Group Member')),
+    'Award': (
+        gettext_lazy('Adding Award'),
+        gettext_lazy('Submit New Award')),
+    'Award of a Creator': (
+        gettext_lazy('Adding Award of a Creator'),
+        gettext_lazy('Submit New Award of a Creator')),
+    'Creator': (
+        gettext_lazy('Adding Creator'),
+        gettext_lazy('Submit New Creator')),
+    'Signature of a Creator': (
+        gettext_lazy('Adding Signature of a Creator'),
+        gettext_lazy('Submit New Signature of a Creator')),
+    'Relation with Creator': (
+        gettext_lazy('Adding Relation with Creator'),
+        gettext_lazy('Submit New Relation with Creator')),
+    'School of a Creator': (
+        gettext_lazy('Adding School of a Creator'),
+        gettext_lazy('Submit New School of a Creator')),
+    'School Degree of a Creator': (
+        gettext_lazy('Adding School Degree of a Creator'),
+        gettext_lazy('Submit New School Degree of a Creator')),
+    'Membership of a Creator': (
+        gettext_lazy('Adding Membership of a Creator'),
+        gettext_lazy('Submit New Membership of a Creator')),
+    'Art Influence of a Creator': (
+        gettext_lazy('Adding Art Influence of a Creator'),
+        gettext_lazy('Submit New Art Influence of a Creator')),
+    'Non Comic Work of a Creator': (
+        gettext_lazy('Adding Non Comic Work of a Creator'),
+        gettext_lazy('Submit New Non Comic Work of a Creator')),
+}
+
+# The name that the view gives to the page that adds the use of a brand
+# emblem at a publisher, and its title and submit button.
+BRAND_USE_NAME = re.compile(r'^BrandUse for (?P<brand>.*) at '
+                            r'(?P<publisher>.*)$', re.DOTALL)
+BRAND_USE_TEXTS = (
+    gettext_lazy('Adding BrandUse for %(brand)s at %(publisher)s'),
+    gettext_lazy('Submit New BrandUse for %(brand)s at %(publisher)s'))
+
+# The headings of the pages that add a record with more information, by
+# the form of the information that the view gives and the name of the
+# record; the first form that fits is used.
+ADDING_HEADINGS = (
+    (re.compile(r'^to (?P<series>.*)$', re.DOTALL),
+     {'Issue': gettext_lazy('Adding Issue to %(series)s'),
+      'Issues': gettext_lazy('Adding Issues to %(series)s')}),
+    (re.compile(r'^of (?P<issue>.*) and edit both$', re.DOTALL),
+     {'Variant Issue': gettext_lazy(
+         'Adding Variant Issue of %(issue)s and edit both')}),
+    (re.compile(r'^of (?P<issue>.*)$', re.DOTALL),
+     {'Variant Issue': gettext_lazy('Adding Variant Issue of %(issue)s')}),
+)
+
+# The information that the view gives to the page that adds a received
+# award, and the kinds of record that receive an award.
+RECEIVED_AWARD_INFO = re.compile(
+  r'^the Award: (?P<award>.*?) for (?P<kind>Story|Issue|Series): '
+  r'(?P<recipient>.*)$', re.DOTALL)
+RECEIVED_AWARD_KINDS = {
+    'Story': gettext_lazy('Story'),
+    'Issue': gettext_lazy('Issue'),
+    'Series': gettext_lazy('Series'),
+}
+
+# The submit buttons whose label is not "Submit New" and the name of the
+# record, by the label and the name that the view gives.
+ADDING_BUTTONS = {
+    ('Save New', 'Variant Issue'): gettext_lazy('Save New Variant Issue'),
+    ('Save', 'Story'): gettext_lazy('Save Story'),
+    ('Submit new received award', ''):
+        gettext_lazy('Submit new received award'),
+    ('Submit bulk change', 'Issues'):
+        gettext_lazy('Submit bulk change Issues'),
+}
+
+# The labels of the second submit button of the page that adds an issue.
+COPY_FROM_PREDECESSOR = 'Submit New Issue And Copy From Predecessor'
+EDIT_WITH_BASE = re.compile(r'^Save New Variant Issue For \*(?P<issue>.*)\* '
+                            r'And Edit Both$', re.DOTALL)
+
+# The labels of the scans of an issue on the page that edits it, by the
+# label of the model.
+SCAN_LABELS = {
+    'Indicia Scan': gettext_lazy('Indicia Scan'),
+    'Statement of Ownership Scan': gettext_lazy('Statement of Ownership Scan'),
+}
+
+
+def _adding_texts(object_name):
+    """
+    Return the title and the submit button of the page that adds the record
+    named object_name, or None for a name that no table has.
+    """
+    if object_name in ADDING_TEXTS:
+        return ADDING_TEXTS[object_name]
+    match = BRAND_USE_NAME.match(object_name or '')
+    if match:
+        return tuple(text % match.groupdict() for text in BRAND_USE_TEXTS)
+    return None
+
+
+@register.simple_tag
+def adding_title(object_name):
+    """
+    Return the title of the page that adds the record named object_name,
+    in the language of the page.
+    """
+    texts = _adding_texts(object_name)
+    if texts:
+        return texts[0]
+    return 'Adding %s' % object_name
+
+
+@register.simple_tag
+def adding_heading(object_name, extra_adding_info):
+    """
+    Return the heading of the page that adds the record named object_name,
+    with the extra information that the view gives, in the language of
+    the page.
+    """
+    extra_adding_info = str(extra_adding_info or '')
+    if not extra_adding_info:
+        return adding_title(object_name)
+    match = RECEIVED_AWARD_INFO.match(extra_adding_info)
+    if not object_name and match:
+        values = match.groupdict()
+        values['kind'] = RECEIVED_AWARD_KINDS[values['kind']]
+        return gettext_lazy('Adding the Award: %(award)s for %(kind)s: '
+                            '%(recipient)s') % values
+    for form, headings in ADDING_HEADINGS:
+        match = form.match(extra_adding_info)
+        if match and object_name in headings:
+            return headings[object_name] % match.groupdict()
+    return 'Adding %s %s' % (object_name, extra_adding_info)
+
+
+@register.simple_tag
+def adding_button(action_label, object_name):
+    """
+    Return the label of the submit button of the page that adds or changes
+    the records named object_name, in the language of the page.
+    """
+    if (action_label, object_name or '') in ADDING_BUTTONS:
+        return ADDING_BUTTONS[(action_label, object_name or '')]
+    texts = _adding_texts(object_name)
+    if texts and action_label in ('Submit new', 'Submit New'):
+        return texts[1]
+    return '%s %s' % (action_label, object_name)
+
+
+@register.simple_tag
+def adding_alternative(alternative_label):
+    """
+    Return the label of the second submit button of the page that adds an
+    issue, in the language of the page.
+    """
+    if alternative_label == COPY_FROM_PREDECESSOR:
+        return gettext_lazy('Submit New Issue And Copy From Predecessor')
+    match = EDIT_WITH_BASE.match(alternative_label or '')
+    if match:
+        return gettext_lazy('Save New Variant Issue For *%(issue)s* And '
+                            'Edit Both') % match.groupdict()
+    return alternative_label
+
+
+@register.simple_tag
+def scan_label(label):
+    """Return the label of a scan of an issue in the language of the page."""
+    return SCAN_LABELS.get(str(label), label)
 
 
 @register.simple_tag
@@ -253,10 +498,11 @@ def show_revision_short(revision, markup=True):
 def link_other_reprint(reprint, is_source):
     if is_source:
         if reprint.target:
-            text = '<a href="%s">%s</a> <br> of %s' % \
-                     (reprint.target.get_absolute_url(),
-                      show_story_short(reprint.target),
-                      reprint.target.issue.full_name())
+            text = gettext_lazy('%(story)s <br> of %(issue)s') % {
+              'story': '<a href="%s">%s</a>' % (
+                reprint.target.get_absolute_url(),
+                show_story_short(reprint.target)),
+              'issue': reprint.target.issue.full_name()}
         elif reprint.target_issue:
             text = '<a href="%s">%s</a>' % \
                      (reprint.target_issue.get_absolute_url(),
@@ -265,10 +511,11 @@ def link_other_reprint(reprint, is_source):
             text = '%s' % reprint
     else:
         if reprint.origin:
-            text = '<a href="%s">%s</a> <br> of %s' % \
-                     (reprint.origin.get_absolute_url(),
-                      show_story_short(reprint.origin),
-                      reprint.origin.issue.full_name())
+            text = gettext_lazy('%(story)s <br> of %(issue)s') % {
+              'story': '<a href="%s">%s</a>' % (
+                reprint.origin.get_absolute_url(),
+                show_story_short(reprint.origin)),
+              'issue': reprint.origin.issue.full_name()}
         elif reprint.origin_issue:
             text = '<a href="%s">%s</a>' % \
                      (reprint.origin_issue.get_absolute_url(),

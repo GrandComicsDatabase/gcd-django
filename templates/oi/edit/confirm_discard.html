@@ -1,18 +1,23 @@
 {% extends "oi/base_view.html" %}
 {% load static %}
+{% load i18n %}
 
 {% block title %}
-Confirm discard of {{ changeset }}
+{% blocktrans %}Confirm discard of {{ changeset }}{% endblocktrans %}
 {% endblock %}
 
 {% block view_body %}
-<h2>Are you sure you want to discard the change for {{ changeset }}?</h2>
+<h2>{% blocktrans trimmed %}
+  Are you sure you want to discard the change for {{ changeset }}?
+{% endblocktrans %}</h2>
 
 <div class="edit">
   <form action="{{ object_url }}" method="POST">
     {% csrf_token %}
-    <button class="btn-blue-editing inline" type="submit" name="discard">Confirm</button>
-    <button class="btn-blue-editing inline" type="submit" name="cancel">Cancel</button>
+    <button class="btn-blue-editing inline" type="submit"
+            name="discard">{% trans "Confirm" %}</button>
+    <button class="btn-blue-editing inline" type="submit"
+            name="cancel">{% trans "Cancel" %}</button>
   </form>
 </div>
 {% endblock %}
