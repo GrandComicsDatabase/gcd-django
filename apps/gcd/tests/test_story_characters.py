@@ -728,13 +728,15 @@ def test_revision_characters_read_as_often_for_more_items(cast, display):
     """
     The compare cell and the preview make as many statements for a
     sequence revision with a further team, its member and a further hero
-    with his civilian identity as for one without them: the universe, the
-    multiverse, the role and the group of each appearance come with the
-    appearances.
+    with his civilian identity as for one without them, the further member
+    and hero with a role: the universe, the multiverse, the role and the
+    group of each appearance come with the appearances.
     """
     counts = []
     for issue, variant in enumerate(('plain', 'more')):
         revision = _revision(cast, variant, issue)
+        revision.story_character_revisions.filter(
+          character__in=[cast.third, cast.another]).update(role=cast.role)
         with CaptureQueriesContext(connection) as queries:
             REVISION_DISPLAYS[display](revision)
         counts.append(len(queries.captured_queries))

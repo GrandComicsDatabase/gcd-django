@@ -7179,11 +7179,26 @@ class StoryRevision(Revision):
 
     @property
     def active_characters(self):
-        return self.story_character_revisions.exclude(deleted=True)
+        """
+        The appearances of characters in the sequence revision, without
+        the deleted ones, with the names, universe, multiverse and role
+        that the compare pages and the preview of a change show, as
+        Story.active_characters gives them for a sequence.
+        """
+        return self.story_character_revisions.exclude(deleted=True)\
+                   .select_related('character__character',
+                                   'universe__verse', 'role')
 
     @property
     def active_groups(self):
-        return self.story_group_revisions.exclude(deleted=True)
+        """
+        The appearances of groups in the sequence revision, without the
+        deleted ones, with the group, its name, universe and multiverse
+        that the compare pages and the preview of a change show, as
+        Story.active_groups gives them for a sequence.
+        """
+        return self.story_group_revisions.exclude(deleted=True)\
+                   .select_related('group_name__group', 'universe__verse')
 
     def show_characters(self, url=True, css_style=True, compare=False):
         return show_characters(self, url=url, css_style=css_style,
@@ -7728,11 +7743,13 @@ class PreviewStory(Story):
 
     @property
     def active_characters(self):
-        return self.revision.story_character_revisions.exclude(deleted=True)
+        """The appearances of characters of the sequence revision."""
+        return self.revision.active_characters
 
     @property
     def active_groups(self):
-        return self.revision.story_group_revisions.exclude(deleted=True)
+        """The appearances of groups of the sequence revision."""
+        return self.revision.active_groups
 
     @property
     def character_orders(self):
