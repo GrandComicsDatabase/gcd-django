@@ -3,7 +3,9 @@
 The characters and groups of an approved sequence, as its issue page, its
 text for the search index and the API, its credits and the compare page
 show them: the same text and lists as before, while the appearances of the
-sequence are read once, not again for each group, member and character.
+sequence are read once, not again for each group, member and character;
+and those of a sequence revision, as the compare pages and the preview of
+a change show them.
 """
 
 import re
@@ -12,6 +14,7 @@ from html import unescape
 from types import SimpleNamespace
 
 import pytest
+from django.contrib.auth.models import User
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
 
@@ -24,6 +27,11 @@ from apps.gcd.models import (Character, CharacterNameDetail, CharacterOrder,
 from apps.gcd.models.story import (CharacterThroughOrder,
                                    _build_character_identity_cache,
                                    show_characters)
+from apps.oi import states
+from apps.oi.models import (CTYPES, Changeset, PreviewStory,
+                            StoryCharacterRevision, StoryGroupRevision,
+                            StoryRevision)
+from apps.oi.templatetags.compare import field_value
 from apps.stddata.models import Country, Language
 
 # the ids in the links, which differ from one test database to the next
@@ -662,6 +670,75 @@ def test_appearances_are_read_once(client, cast, display):
              for issue, variant in enumerate(('plain', 'more'))]
     assert reads[0] == reads[1]
     assert reads[0]['gcd_story_character'] == 1
+
+
+def _revision(cast, variant, issue=0):
+    """
+    A sequence revision of an open change with the appearances of the
+    sequence of _sequence that are not deleted, as copying the sequence
+    gives them.
+    """
+    story = _sequence(cast, variant, issue)
+    indexer = User.objects.get_or_create(username='tester')[0]
+    changeset = Changeset.objects.create(
+      state=states.OPEN, indexer=indexer, change_type=CTYPES['issue'])
+    revision = StoryRevision.clone(story, changeset, fork=True)
+    for character in story.active_characters:
+        StoryCharacterRevision.clone(character, changeset, fork=True,
+                                     story_revision=revision)
+    for group in story.active_groups:
+        StoryGroupRevision.clone(group, changeset, fork=True,
+                                 story_revision=revision)
+    return StoryRevision.objects.get(id=revision.id)
+
+
+# The displays of a sequence revision: the compare cell of the compare
+# pages, and the characters credit and the list by name of the preview
+# of a change.
+REVISION_DISPLAYS = {
+  'compare': lambda revision: field_value(revision, 'characters'),
+  'labelled': lambda revision: PreviewStory.init(revision)
+  .show_characters(),
+  'by name': lambda revision: PreviewStory.init(revision)
+  .process_appearing_characters(),
+}
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('variant', ['plain', 'without a universe', 'more'])
+def test_revision_characters_are_shown_as_before(cast, variant):
+    """
+    The compare cell and the preview show the characters of a sequence
+    revision as the compare cell and the characters credit of the
+    sequence showed them on beta.
+    """
+    revision = _revision(cast, variant)
+    shown = {
+      'compare': _masked(REVISION_DISPLAYS['compare'](revision)),
+      'labelled': _masked(REVISION_DISPLAYS['labelled'](revision)),
+      'by name': _listed(REVISION_DISPLAYS['by name'](revision)),
+    }
+    assert shown == {display: EXPECTED[variant][display]
+                     for display in REVISION_DISPLAYS}
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('display', sorted(REVISION_DISPLAYS))
+def test_revision_characters_read_as_often_for_more_items(cast, display):
+    """
+    The compare cell and the preview make as many statements for a
+    sequence revision with a further team, its member and a further hero
+    with his civilian identity as for one without them: the universe, the
+    multiverse, the role and the group of each appearance come with the
+    appearances.
+    """
+    counts = []
+    for issue, variant in enumerate(('plain', 'more')):
+        revision = _revision(cast, variant, issue)
+        with CaptureQueriesContext(connection) as queries:
+            REVISION_DISPLAYS[display](revision)
+        counts.append(len(queries.captured_queries))
+    assert counts[0] == counts[1]
 
 
 class _Appearance:
