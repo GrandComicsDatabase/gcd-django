@@ -124,19 +124,28 @@ def _calculate_results(unresolved):
 
     An option named Abstain never wins (issue #175): its votes count
     towards the quorum, but it does not compete for a winning place.
-    A vote that leaves no option to win has no valid result.
+    A vote that leaves no option to win has no valid result, and so has a
+    vote below the agenda's quorum; the result mail says so, with the
+    count against the quorum in the second case.
     """
 
     for topic in unresolved:
         # if topic.agenda.quorum:
             # raise Exception, '%d / %d' % (topic.agenda.quorum, topic.num_voters())
-        if topic.agenda.quorum and topic.num_voters() < topic.agenda.quorum:
+        quorum = topic.agenda.quorum
+        num_voters = topic.num_voters() if quorum else 0
+        if quorum and num_voters < quorum:
             # Mark invalid with no results.  Somewhat counter-intuitively,
             # we consider the results to have been "calculated" in this case
             # (specifically, we calculated that there are no valid results).
+            # The result mail says so; it goes out once, as the topic is
+            # saved as calculated and is not counted again.
             topic.invalid = True
             topic.result_calculated = True
             topic.save()
+            _send_result_email(
+              topic, '\n\nThe vote did not reach its quorum: %d of the %d '
+                     'voters needed voted.' % (num_voters, quorum))
             continue
 
         # Currently, proceed with results even if there are fewer results
