@@ -7,6 +7,7 @@ import base64
 import hmac
 import time
 import urllib.parse
+from datetime import timedelta
 from hashlib import sha256
 
 from django.conf import settings
@@ -103,19 +104,50 @@ def _hmac_sign_url(url, secret):
 
 
 class RecentCoverUploadParams(serializers.Serializer):
-    """Optional lower bound for recent cover uploads."""
+    """Bounds on the approval time of each current cover scan."""
 
-    approved__gte = serializers.DateTimeField(required=False)
+    approved__gt = serializers.DateTimeField(required=False, help_text='after')
+    approved__gte = serializers.DateTimeField(
+        required=False, help_text='at or after'
+    )
+    approved__lt = serializers.DateTimeField(
+        required=False, help_text='before'
+    )
+    approved__lte = serializers.DateTimeField(
+        required=False, help_text='at or before'
+    )
 
     def get_fields(self):
         """Describe the configured window in the OpenAPI schema."""
         fields = super().get_fields()
         days = settings.API_V2_RECENT_COVER_UPLOAD_DAYS
-        fields['approved__gte'].help_text = (
-            'Include approvals at or after this time within the rolling '
-            f'{days}-day window. Defaults to the start of the window.'
-        )
+        for field in fields.values():
+            field.help_text = (
+                f'Include current scans approved {field.help_text} this '
+                f'time within the rolling {days}-day window.'
+            )
         return fields
+
+    def validate(self, attrs):
+        """Check every supplied bound against the same rolling window."""
+        now = self.context['now']
+        days = settings.API_V2_RECENT_COVER_UPLOAD_DAYS
+        earliest = now - timedelta(days=days)
+        for name, value in attrs.items():
+            if not earliest <= value <= now:
+                message = f'Must fall within the {days}-day window.'
+                raise serializers.ValidationError({name: message})
+
+        start = attrs.setdefault('approved__gte', earliest)
+        start = max(start, attrs.get('approved__gt', earliest))
+        end = min(
+            attrs.get('approved__lt', now), attrs.get('approved__lte', now)
+        )
+        if start > end:
+            raise serializers.ValidationError(
+                'The start must not be after the end.'
+            )
+        return attrs
 
 
 class CoverUploadSerializer(serializers.Serializer):
