@@ -70,17 +70,28 @@ def test_only_matching_scans_of_the_owning_issue_are_returned(
     assert 'cover_uploads' not in detail.data
 
 
-@pytest.mark.parametrize('params', [{}, {'approved__gte': CUTOFF.isoformat()}])
+@pytest.mark.parametrize(
+    'params',
+    [
+        {},
+        {'approved__gte': CUTOFF.isoformat()},
+        {'approved__lte': NOW.isoformat()},
+        {'cursor': ''},
+    ],
+)
 def test_window_includes_both_boundaries(
-    api_client, issue, approved_cover, params
+    api_client, issue, approved_cover, record_cover_change, params
 ):
-    """Ignore missing, future and expired approvals."""
+    """Include both ends of the window and omit superseded scans."""
     Cover.objects.create(issue=issue, last_upload=NOW)
     for stamp in (
         CUTOFF - timedelta(microseconds=1),
         NOW + timedelta(seconds=1),
     ):
         approved_cover(issue, stamp)
+    # A replacement approved after the request started shares the same URL.
+    replaced = approved_cover(issue, CUTOFF)
+    record_cover_change(replaced, NOW + timedelta(seconds=1), replacement=True)
     first = approved_cover(issue, CUTOFF)
     last = approved_cover(issue, NOW)
     response = api_client.get(URL, params)

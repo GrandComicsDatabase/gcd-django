@@ -211,7 +211,6 @@ def _cover_upload_filter(bounds, now, prefix=''):
         # if a later approval superseded it beyond the requested end.
         later = CoverRevision.objects.filter(
             cover_id=OuterRef(prefix + 'pk'),
-            changeset__modified__lte=now,
             **revision,
         ).exclude(**upper)
         # MySQL can materialize NOT EXISTS by scanning all changesets
@@ -322,15 +321,20 @@ class IssueViewSet(GCDBaseViewSet):
         )
         params.is_valid(raise_exception=True)
         bounds = params.validated_data
-        uploads = Cover.objects.filter(
-            _cover_upload_filter(bounds, now)
-        ).order_by()
-        scans = uploads.only('id', 'issue_id').annotate(
-            approved=Max('revisions__changeset__modified')
+        # Without an explicit end, defer the replacement check to this page.
+        # A replacement approved after now shares the same public URL.
+        scan_bounds = {'approved__lte': now, **bounds}
+        scans = (
+            Cover.objects.filter(_cover_upload_filter(scan_bounds, now))
+            .only('id', 'issue_id')
+            .annotate(approved=Max('revisions__changeset__modified'))
         )
         # Page by issue so that multiple matching scans stay together.
         if self.paginator.cursor_query_param in request.query_params:
             # A new approval must not move an issue past the cursor.
+            uploads = Cover.objects.filter(
+                _cover_upload_filter(bounds, now)
+            ).order_by()
             issues = (
                 self.get_queryset()
                 .filter(pk__in=uploads.values('issue_id'))
