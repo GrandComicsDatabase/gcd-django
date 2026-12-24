@@ -15,10 +15,13 @@ Three groups:
 
 import pytest
 from django.core.cache import cache
+from django.utils import timezone
 from rest_framework.authtoken.models import Token
 from rest_framework.test import APIClient
 
-from apps.gcd.models import Issue, Publisher, Series
+from apps.gcd.models import Cover, Issue, Publisher, Series
+from apps.oi import states
+from apps.oi.models import CTYPES, Changeset, CoverRevision
 from apps.stddata.models import Country, Language
 
 
@@ -131,3 +134,36 @@ def authenticated_client(authenticated_token):
         HTTP_AUTHORIZATION=f'Token {authenticated_token.key}',
     )
     return client
+
+
+@pytest.fixture
+def record_cover_change(django_user_model):
+    """Record a committed cover revision at a chosen approval time."""
+    user = django_user_model.objects.create(username='cover-indexer')
+
+    def record(cover, approved, *, replacement=False):
+        change = Changeset.objects.create(
+            indexer=user, state=states.APPROVED, change_type=CTYPES['cover']
+        )
+        Changeset.objects.filter(pk=change.pk).update(modified=approved)
+        return CoverRevision.objects.create(
+            changeset=change,
+            issue=cover.issue,
+            cover=cover,
+            committed=True,
+            is_replacement=replacement,
+        )
+
+    return record
+
+
+@pytest.fixture
+def approved_cover(record_cover_change):
+    """Create an approved scan independently of its upload time."""
+
+    def create(issue, approved=None, **kwargs):
+        cover = Cover.objects.create(issue=issue, **kwargs)
+        record_cover_change(cover, approved or timezone.now())
+        return cover
+
+    return create

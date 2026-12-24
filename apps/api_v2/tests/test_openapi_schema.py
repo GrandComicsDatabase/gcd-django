@@ -306,3 +306,35 @@ def test_v2_schema_documents_ranked_series_search(
     assert 'token prefix' in description
     assert 'substring' in description
     assert 'sort_name, year_began, and id' in description
+
+
+@pytest.mark.django_db
+@override_settings(MYCOMICS=False, API_V2_RECENT_COVER_UPLOAD_DAYS=7)
+def test_recent_cover_uploads_schema(client, restore_v2_urlconf):
+    """The upload action has its own time filter and compact response."""
+    schema = _schema(client)
+    path = '/api/v2/issues/recent-cover-uploads/'
+    params = {
+        param['name']: param
+        for param in schema['paths'][path]['get']['parameters']
+    }
+    bounds = {'approved__gt', 'approved__gte', 'approved__lt', 'approved__lte'}
+    assert set(params) - {'page', 'page_size', 'cursor', 'format'} == bounds
+    for name in bounds:
+        assert params[name]['schema']['format'] == 'date-time'
+        assert '7-day window' in params[name]['description']
+    response = _resolve_ref(schema, _response_schema(schema, path))
+    item = _resolve_ref(schema, response['properties']['results']['items'])
+    assert set(item['properties']) == {
+        'id',
+        'series',
+        'number',
+        'cover_uploads',
+    }
+    scan = _resolve_ref(schema, item['properties']['cover_uploads']['items'])
+    assert scan['properties']['approved']['format'] == 'date-time'
+    assert set(scan['properties']) == {
+        'id',
+        'approved',
+        'cover_url',
+    }
