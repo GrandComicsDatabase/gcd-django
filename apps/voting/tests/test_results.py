@@ -308,6 +308,54 @@ def test_vote_with_max_votes_and_no_vote_has_no_valid_result():
 
 
 @pytest.mark.django_db
+@override_settings(EMAIL_BACKEND=LOCMEM, BETA=False)
+def test_vote_below_its_quorum_sends_the_no_result_mail(mailoutbox):
+    """
+    Policy_Procedures: "If a quorum is not reached, the Policy
+    Coordinators may opt to either call for a vote to dismiss the agenda
+    item unresolved, or call for a re-vote after one week."  A vote below
+    its quorum has no valid result (the ballot page says so), and the
+    result mail tells the list, with the count against the quorum.
+    """
+    topic = _ballot('Choose One', max_votes=1, max_winners=1, quorum=3)
+    _vote(topic, A=1)
+
+    _calculate_results([topic])
+
+    assert _result(topic) == (True, [])
+    assert topic.result_calculated
+    assert len(mailoutbox) == 1
+    assert mailoutbox[0].subject == 'GCD Vote #%d Result: Election' % \
+        topic.id
+    assert 'failed to produce a valid result' in mailoutbox[0].body
+    assert 'quorum: 1 of the 3 voters' in mailoutbox[0].body
+    assert 'The following option(s) won' not in mailoutbox[0].body
+
+
+@pytest.mark.django_db
+@override_settings(EMAIL_BACKEND=LOCMEM, BETA=False)
+def test_ballot_nobody_voted_on_sends_the_no_result_mail(mailoutbox):
+    """
+    With the default quorum of 1, a ballot on which nobody voted has no
+    valid result, and the result mail says so once: the agenda page
+    counts only topics whose result is not yet calculated.
+    """
+    topic = _ballot('Ranked Choice', max_votes=None, max_winners=1)
+
+    _calculate_results([topic])
+
+    assert _result(topic) == (True, [])
+    assert len(mailoutbox) == 1
+    assert 'failed to produce a valid result' in mailoutbox[0].body
+    assert 'quorum: 0 of the 1 voters' in mailoutbox[0].body
+
+    _calculate_results(Topic.objects.filter(id=topic.id,
+                                            result_calculated=False))
+
+    assert len(mailoutbox) == 1
+
+
+@pytest.mark.django_db
 def test_renamed_motion_with_only_abstentions_has_no_valid_result():
     """
     A motion without its For option is counted like "Choose One", also
