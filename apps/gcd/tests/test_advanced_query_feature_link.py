@@ -293,3 +293,131 @@ def test_genre_on_sequence_and_feature_gives_one_row(client, make_feature,
 
     assert _search(client, target='sequence', genre='martial arts') == (
         2, [both.pk, own.pk])
+
+
+# Genres are one text separated by semicolons (the wiki, Genre: "A
+# sequence can belong to multiple genres, which should be separated by
+# semi-colons"), and the Genre field is a list of the official genres,
+# where "animal" and "anthropomorphic-funny animals" are two genres (the
+# wiki, Official Genres List). Ticking one finds that whole genre only.
+
+
+@pytest.mark.django_db
+def test_genre_matches_the_whole_own_genre(client, make_story):
+    """
+    Genre animal finds a sequence whose own genres hold animal, and
+    leaves out one whose own genre is anthropomorphic-funny animals.
+    """
+    make_story(genre='anthropomorphic-funny animals')
+    animal = make_story(genre='humor; animal')
+
+    assert _search(client, target='sequence', genre='animal') == (
+        1, [animal.pk])
+
+
+@pytest.mark.django_db
+def test_genre_matches_the_whole_feature_genre(client, make_feature,
+                                               make_story):
+    """
+    Genre animal leaves out a sequence with no genre of its own whose
+    linked feature is of anthropomorphic-funny animals, and finds a
+    humor sequence whose linked feature is of the genre animal.
+    """
+    __, funny = make_feature('Quacker Duck',
+                             genre='humor; anthropomorphic-funny animals')
+    __, real = make_feature('Brave Hound', genre='animal')
+    make_story(names=funny)
+    animal = make_story(genre='humor', names=real)
+
+    assert _search(client, target='sequence', genre='animal') == (
+        1, [animal.pk])
+
+
+@pytest.mark.django_db
+def test_genre_matches_the_whole_genre_for_issues(client, make_feature,
+                                                  make_story):
+    """
+    On the Issues target Genre animal leaves out the issue whose only
+    sequence is of anthropomorphic-funny animals, own or by its feature,
+    and finds the issue of an animal sequence.
+    """
+    __, funny = make_feature('Quacker Duck',
+                             genre='anthropomorphic-funny animals')
+    funny_issue = make_story(genre='anthropomorphic-funny animals').issue
+    make_story(names=funny, issue=funny_issue)
+    animal = make_story(genre='animal')
+
+    assert _search(client, target='issue', genre='animal') == (
+        1, [animal.issue_id])
+
+
+@pytest.mark.django_db
+def test_two_genres_need_both_whole_genres(client, make_feature,
+                                           make_story):
+    """
+    Genres animal and humor find the sequences that have both whole
+    genres, own or from a linked feature, and leave out a humor sequence
+    of anthropomorphic-funny animals and an animal sequence alone.
+    """
+    __, real = make_feature('Brave Hound', genre='animal')
+    own = make_story(genre='humor; animal')
+    by_feature = make_story(genre='humor', names=real)
+    make_story(genre='humor; anthropomorphic-funny animals')
+    make_story(genre='animal')
+
+    assert _search(client, target='sequence',
+                   genre=['animal', 'humor']) == (
+        2, [own.pk, by_feature.pk])
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('deleted', ['name', 'feature'])
+def test_genre_of_a_deleted_feature_is_not_matched(
+        client, make_feature, make_story, deleted):
+    """
+    Genre leaves out a sequence linked only to a deleted feature name,
+    or to a name of a deleted feature, of that genre.
+    """
+    feature, names = make_feature('Brave Hound', genre='animal')
+    make_story(names=names)
+    gone = names[0] if deleted == 'name' else feature
+    gone.deleted = True
+    gone.save()
+    own = make_story(genre='animal')
+
+    assert _search(client, target='sequence', genre='animal') == (
+        1, [own.pk])
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('stored, genre', [
+    ('Adventure;Humor ', 'humor'),
+    ('Superhero', 'superhero'),
+    (' crime', 'crime'),
+    ('humor; teen;  math & science', 'math & science'),
+], ids=['no-space-and-trailing', 'capitalized', 'leading-space',
+        'double-space'])
+def test_genre_matches_old_spellings(client, make_story, stored, genre):
+    """
+    Genres written by old imports, capitalized or with other spaces
+    around the semicolons, are still found by their genre.
+    """
+    old = make_story(genre=stored)
+    make_story(genre='western-frontier')
+
+    assert _search(client, target='sequence', genre=genre) == (
+        1, [old.pk])
+
+
+@pytest.mark.django_db
+def test_two_features_of_the_genre_give_one_row(client, make_feature,
+                                                make_story):
+    """
+    A sequence linked to two features of the genre counts and shows once.
+    """
+    __, first = make_feature('Brave Hound', genre='animal')
+    __, second = make_feature('Wild Mare', genre='nature; animal')
+    story = make_story(names=first + second)
+
+    assert _search(client, target='sequence', genre='animal') == (
+        1, [story.pk])
