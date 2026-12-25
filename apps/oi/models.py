@@ -6553,7 +6553,16 @@ class StoryRevision(Revision):
                             self.is_changed = True
 
         if 'characters' not in self.changed or not self.changed['characters']:
-            for story_character in self.story_character_revisions.all():
+            # with what comparing each with its previous revision reads
+            for story_character in self.story_character_revisions\
+                .select_related(
+                  'character', 'role', 'universe', 'group_universe',
+                  'previous_revision__character',
+                  'previous_revision__role',
+                  'previous_revision__universe',
+                  'previous_revision__group_universe')\
+                .prefetch_related('group_name',
+                                  'previous_revision__group_name'):
                 story_character.compare_changes()
                 if story_character.is_changed:
                     self.changed['characters'] = True
@@ -6561,7 +6570,10 @@ class StoryRevision(Revision):
                     break
 
         if 'characters' not in self.changed or not self.changed['characters']:
-            for story_group in self.story_group_revisions.all():
+            for story_group in self.story_group_revisions\
+                .select_related('group_name', 'universe',
+                                'previous_revision__group_name',
+                                'previous_revision__universe'):
                 story_group.compare_changes()
                 if story_group.is_changed:
                     self.changed['characters'] = True
