@@ -800,6 +800,34 @@ def test_a_row_that_cannot_be_reverted_still_claims_its_credit(
 
 
 @pytest.mark.django_db
+@pytest.mark.parametrize('script', ['Anna Alpha; Bob Beta',
+                                    'Anna Alpha; Carl Gamma [as Bob Beta]'],
+                         ids=['under his name', 'under his pseudonym'])
+def test_a_ghost_with_an_old_credit_of_his_own_leaves_the_other_box(
+        client, indexer, issue_change, any_edit_story_rev, names, script):
+    """
+    The old text credits Anna Alpha and Bob Beta, her ghost, one by one.
+
+    Migration made the two rows. The ghost name of Bob Beta is in the
+    credit of Anna Alpha, but his row has an old credit of its own. So
+    the row of Anna Alpha keeps its box, which puts her credit back and
+    removes her row alone.
+    """
+    _ghost_name(names['Bob Beta'], names['Anna Alpha'])
+    revision = _migrated_with(any_edit_story_rev, script=script)
+    assert revision.script == ''
+    assert _credits(revision) == [ANNA, BOB]
+    assert _offered(revision) == [ANNA]
+
+    response = _save(client, indexer, revision, revert=[ANNA])
+
+    assert response.status_code == 302
+    revision = _refetch(revision)
+    assert revision.script == 'Anna Alpha'
+    assert _credits(revision) == [BOB]
+
+
+@pytest.mark.django_db
 def test_a_deleted_second_row_of_the_creator_still_counts(migrated, names):
     """A deleted row of the same creator and type makes it ambiguous."""
     StoryCreditRevision.objects.create(
