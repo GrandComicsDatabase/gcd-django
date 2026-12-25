@@ -216,7 +216,9 @@ def compare_copy(client, indexer, source, target):
     """
     Copy the characters of the source revision into the target revision on
     the Compare & Copy page (compare_stories_copy), as the holder of the
-    reservation, and return the appearances of the target.
+    reservation, and return the appearances of the target. The page opens
+    the sequence form of the target, which has one appearance for each of
+    the source: every character of these tests has a German translation.
     """
     indexer.user_permissions.add(
       Permission.objects.get(codename='can_reserve'))
@@ -227,7 +229,11 @@ def compare_copy(client, indexer, source, target):
                       'other_revision_id': source.id}),
       {'field_to_copy': ['characters'], 'copy_select': 'Copy'})
     assert response.status_code == 302
-    return target.story_character_revisions.all()
+    assert response.url == reverse(
+      'edit_revision', kwargs={'model_name': 'story', 'id': target.id})
+    copied = target.story_character_revisions.all()
+    assert len(copied) == source.story_character_revisions.count() > 0
+    return copied
 
 
 def copied_characters(revision):
@@ -375,6 +381,92 @@ def test_copy_statements_do_not_grow_with_the_translated_items(
         assert sorted(group.group_name.name for group
                       in revision.story_group_revisions.all()) == sorted(
           'Mannschaft %d' % number for number in numbers)
+        counts.append(count)
+
+    assert counts[1:] == [counts[1]] * 3
+
+
+def fill_story_by_source(story, numbers, language, french, german):
+    """
+    Give the story, for each number, a character in a group, the group, a
+    feature and a story arc. Each is translated from a French object that
+    also has a German translation, so that the German one is found only
+    among the translations of the source.
+    """
+    kind = FeatureRelationType.objects.get_or_create(
+      id=1, defaults={'name': 'translation', 'description': '',
+                      'reverse_description': ''})[0]
+    for number in numbers:
+        found = {}
+        for model, name, german_name in ((Character, 'Spider', 'Spinne'),
+                                         (Group, 'Team', 'Mannschaft')):
+            item = new(model, '%s %d' % (name, number), language)
+            source = new(model, 'French %s %d' % (name, number), french)
+            relate(source, item, TRANSLATION)
+            relate(source, new(model, '%s %d' % (german_name, number),
+                               german), TRANSLATION)
+            found[model] = item.official_name()
+        appearance = StoryCharacter.objects.create(
+          story=story, character=found[Character], notes='')
+        appearance.group_name.add(found[Group])
+        StoryGroup.objects.create(story=story, group_name=found[Group],
+                                  notes='')
+        feature = new_feature('Feature %d' % number, language)
+        source = new_feature('Trait %d' % number, french)
+        for target in (feature, new_feature('Merkmal %d' % number, german)):
+            FeatureRelation.objects.create(
+              from_feature=source, to_feature=target, relation_type=kind,
+              notes='')
+        story.feature_name.add(feature.official_name())
+        arc = new_arc('Arc %d' % number, language)
+        source = new_arc('Arche %d' % number, french)
+        for target in (arc, new_arc('Bogen %d' % number, german)):
+            relate_arcs(source, target, ARC_TRANSLATION)
+        story.story_arc.add(arc)
+
+
+@pytest.mark.django_db
+def test_copy_statements_do_not_grow_with_the_translations_of_the_source(
+      any_added_story, any_added_variant_rev, any_language, german):
+    """
+    A sequence copied to German runs as many statements for 50 characters,
+    groups, features and story arcs as for one, also when the German
+    object is another translation of the object each is translated from:
+    the second step of TranslatedMixin._translation_ids reads the links of
+    all the sources at once (speed rule: queries constant in the items).
+    """
+    series = Series.objects.get(id=any_added_variant_rev.series_id)
+    series.pk = None
+    series.language = german
+    series.save()
+    any_added_variant_rev.series = series
+    any_added_variant_rev.save()
+    french = Language.objects.create(code='XZF', name='Test French')
+    counts = []
+    start = 0
+    # the first copy warms what is read once per process
+    for size in (1, 1, 5, 50):
+        numbers = range(start, start + size)
+        start += size
+        story = Story.objects.get(id=any_added_story.id)
+        story.pk = None
+        story.save()
+        fill_story_by_source(story, numbers, any_language, french, german)
+        story = Story.objects.get(id=story.id)
+        revision, count = statements(lambda: StoryRevision.copied_revision(
+          story, any_added_variant_rev.changeset,
+          issue_revision=any_added_variant_rev, copy_characters=True))
+        assert copied_characters(revision) == sorted(
+          ('Spinne %d' % number, ['Mannschaft %d' % number])
+          for number in numbers)
+        assert sorted(group.group_name.name for group
+                      in revision.story_group_revisions.all()) == sorted(
+          'Mannschaft %d' % number for number in numbers)
+        assert sorted(name.name for name
+                      in revision.feature_name.all()) == sorted(
+          'Merkmal %d' % number for number in numbers)
+        assert sorted(arc.name for arc in revision.story_arc.all()) == sorted(
+          'Bogen %d' % number for number in numbers)
         counts.append(count)
 
     assert counts[1:] == [counts[1]] * 3
