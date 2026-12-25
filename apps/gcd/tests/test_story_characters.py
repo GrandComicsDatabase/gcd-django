@@ -8,8 +8,10 @@ and those of a sequence revision, as the compare pages and the preview of
 a change show them.
 """
 
+import itertools
 import re
 from collections import Counter
+from datetime import timedelta
 from html import unescape
 from types import SimpleNamespace
 
@@ -826,6 +828,218 @@ def test_an_edited_appearance_marks_the_characters_as_changed(cast, edit):
     revision.compare_changes()
     assert revision.changed['characters']
     assert revision.is_changed
+
+
+def _remove(revision, names=(), group_names=()):
+    """
+    Mark the appearances of the characters names and of the teams
+    group_names as removed in revision, as the form of a sequence does.
+    """
+    for appearance in itertools.chain(
+      revision.story_character_revisions.filter(character__in=names),
+      revision.story_group_revisions.filter(group_name__in=group_names)):
+        appearance.deleted = True
+        appearance.save()
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('removed', ['character', 'team'])
+def test_a_removed_appearance_marks_the_characters_as_changed(cast,
+                                                              removed):
+    """
+    A change that only removes the appearance of a character, or of a
+    team, from a sequence marks the characters of the sequence revision
+    as changed on the compare pages.
+    """
+    revision = _edited_revision(cast, 'more')
+    if removed == 'character':
+        _remove(revision, names=[cast.another])
+    else:
+        _remove(revision, group_names=[cast.empty])
+    revision.compare_changes()
+    assert revision.changed['characters']
+    assert revision.is_changed
+
+
+@pytest.mark.django_db
+def test_removed_appearances_of_a_revision_are_not_shown(cast):
+    """
+    A change removes the further team, its member, the further hero and
+    his civilian identity from a sequence. The compare cell and the
+    preview then show the characters of the sequence revision as beta
+    showed those of the sequence without them.
+    """
+    revision = _edited_revision(cast, 'more')
+    _remove(revision, names=[cast.third, cast.another, cast.civilian],
+            group_names=[cast.further])
+    revision = StoryRevision.objects.get(id=revision.id)
+    shown = {
+      'compare': _masked(REVISION_DISPLAYS['compare'](revision)),
+      'labelled': _masked(REVISION_DISPLAYS['labelled'](revision)),
+      'by name': _listed(REVISION_DISPLAYS['by name'](revision)),
+    }
+    assert shown == {display: EXPECTED['plain'][display]
+                     for display in REVISION_DISPLAYS}
+
+
+def _twin(cast, name):
+    """A new character whose official name sorts as 'Twin'."""
+    character = Character.objects.create(
+      name=name, sort_name='Twin', disambiguation='',
+      language=cast.language, description='', notes='')
+    return CharacterNameDetail.objects.create(
+      name=name, sort_name='Twin', character=character,
+      is_official_name=True)
+
+
+@pytest.mark.django_db
+def test_revision_appearances_are_ordered_up_to_their_id(cast):
+    """
+    A sequence revision reads its appearances of characters and of groups
+    in an order that ends with the id of the revision of the appearance,
+    so that appearances with the same sort name come in one defined
+    order on the compare pages and in the preview of a change.
+    """
+    revision = _revision(cast, 'plain')
+    orders = {}
+    for model, appearances in (
+      (StoryCharacterRevision, lambda: list(revision.active_characters)),
+      (StoryGroupRevision, lambda: list(revision.active_groups))):
+        with CaptureQueriesContext(connection) as queries:
+            appearances()
+        assert len(queries.captured_queries) == 1
+        orders[model._meta.db_table] = queries.captured_queries[0][
+          'sql'].rsplit(' ORDER BY ', 1)[-1].strip()
+
+    for table, order in orders.items():
+        assert order.endswith('`%s`.`id` ASC' % table), order
+
+
+@pytest.mark.django_db
+def test_same_sort_names_of_a_revision_are_shown_in_revision_order(cast):
+    """
+    Two appearances of a sequence revision whose characters have the
+    same sort name are shown in the order of their revisions, in the
+    compare cell and in the preview: the first one names the character
+    created last, so neither the name nor its id gives this order.
+    """
+    revision = _revision(cast, 'plain')
+    first_name = _twin(cast, 'Twin Alpha')
+    last_name = _twin(cast, 'Twin Beta')
+    for name in (last_name, first_name):
+        StoryCharacterRevision(character=name).save_added_revision(
+          changeset=revision.changeset, story_revision=revision)
+
+    for display in ('compare', 'labelled'):
+        shown = str(REVISION_DISPLAYS[display](revision))
+        assert 0 < shown.index('Twin Beta') < shown.index('Twin Alpha')
+    by_name = _listed(REVISION_DISPLAYS['by name'](revision))[1]
+    assert [entry[0] for entry in by_name][-2:] == ['Twin Beta',
+                                                    'Twin Alpha']
+
+
+def _discarded_revision(cast, variant, issue=0, edit=None):
+    """
+    The revision of _edited_revision after its indexer discarded the
+    change; edit changes a value of it before that.
+    """
+    revision = _edited_revision(cast, variant, issue)
+    if edit:
+        edit(revision)
+    revision.changeset.discard(revision.changeset.indexer, 'Not wanted.')
+    return StoryRevision.objects.get(id=revision.id)
+
+
+@pytest.mark.django_db
+def test_comparing_a_discarded_revision_reads_as_often_for_more_items(cast):
+    """
+    The compare page of a discarded change makes as many statements for a
+    sequence with a further team, its member and a further hero with his
+    civilian identity as for one without them: the approved revision of
+    each appearance, and the names, roles, universes and groups of both,
+    are read for all appearances together.
+    """
+    counts = []
+    for issue, variant in enumerate(('plain', 'more')):
+        revision = _discarded_revision(cast, variant, issue)
+        assert revision.discarded
+        with CaptureQueriesContext(connection) as queries:
+            revision.compare_changes()
+        assert not revision.changed['characters']
+        counts.append(len(queries.captured_queries))
+    assert counts[0] == counts[1]
+
+
+def _edit_role(cast):
+    """The edit that takes the role of the further member away."""
+    def edit(revision):
+        revision.story_character_revisions.filter(
+          character=cast.third).update(role=None)
+    return edit
+
+
+def _edit_group(cast):
+    """The edit that moves the further member to the first team."""
+    def edit(revision):
+        revision.story_character_revisions.get(
+          character=cast.third).group_name.set([cast.team])
+    return edit
+
+
+def _edit_team_universe(cast):
+    """The edit that moves the further team to the second universe."""
+    def edit(revision):
+        revision.story_group_revisions.filter(
+          group_name=cast.further).update(universe=cast.other_universe)
+    return edit
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('edit', [_edit_role, _edit_group,
+                                  _edit_team_universe])
+def test_a_discarded_edit_marks_the_characters_as_changed(cast, edit):
+    """
+    The compare page of a discarded change marks the characters of a
+    sequence revision as changed for one edited value of one appearance
+    of a character or of a team, as that of an open change does.
+    """
+    revision = _discarded_revision(cast, 'more', edit=edit(cast))
+    revision.compare_changes()
+    assert revision.changed['characters']
+    assert revision.is_changed
+
+
+@pytest.mark.django_db
+def test_a_discarded_revision_is_compared_with_the_data_of_its_time(cast):
+    """
+    A discarded change is compared with the approved revision of each
+    appearance that was the last one when the change was made. An older
+    approved revision with another role, and a revision with another
+    universe that was approved after the change was made, do not mark the
+    characters as changed.
+    """
+    revision = _edited_revision(cast, 'more')
+    made = revision.story_character_revisions.get(character=cast.another)
+    approved = made.previous_revision
+    for created, values in (
+      (approved.created - timedelta(days=1), {'role': None}),
+      (made.created + timedelta(days=1),
+       {'universe': cast.other_universe})):
+        other = StoryCharacterRevision.objects.create(
+          changeset=approved.changeset,
+          story_revision=approved.story_revision,
+          story_character=approved.story_character,
+          character=approved.character, committed=True,
+          **{'role': approved.role, 'universe': approved.universe,
+             **values})
+        StoryCharacterRevision.objects.filter(id=other.id).update(
+          created=created)
+    revision.changeset.discard(revision.changeset.indexer, 'Not wanted.')
+    revision = StoryRevision.objects.get(id=revision.id)
+
+    revision.compare_changes()
+
+    assert not revision.changed['characters']
 
 
 class _Appearance:
