@@ -1010,7 +1010,8 @@ def _resolve_group_universe(group, universe_id):
 def _build_universe_filter_and_heading(universe_id, link_universe_id, query,
                                        universe_key_prefix,
                                        heading_with_fmt, heading_without_fmt,
-                                       fmt_args):
+                                       fmt_args,
+                                       heading_no_universe_fmt=None):
     """
     Helper to add universe filtering to query dict and build heading string.
 
@@ -1022,6 +1023,12 @@ def _build_universe_filter_and_heading(universe_id, link_universe_id, query,
         heading_with_fmt: Format string for heading when universe is specified
         heading_without_fmt: Format string for heading when no origin universe
         fmt_args: Tuple of arguments for format string (character, etc.)
+        heading_no_universe_fmt: Format string for the heading of the
+            appearances without a universe, one whole sentence. The series
+            lists of a character and of a group give it, with texts marked
+            for translation: their heading_with_fmt then has the slots
+            %(name)s and %(universe)s, so that a translation can put them
+            in its own order.
 
     Returns:
         heading: The formatted heading string
@@ -1037,7 +1044,13 @@ def _build_universe_filter_and_heading(universe_id, link_universe_id, query,
             universe_name = universe_obj.universe_name()
             query[universe_key_prefix + 'universe_id'] = universe_id
 
-    if link_universe_id:
+    if link_universe_id and heading_no_universe_fmt:
+        if universe_id == '-1':
+            heading = heading_no_universe_fmt % fmt_args
+        else:
+            heading = heading_with_fmt % {'name': fmt_args[0],
+                                          'universe': universe_name}
+    elif link_universe_id:
         # Add universe_name to the format args tuple
         heading = heading_with_fmt % (fmt_args + (universe_name,))
     else:
@@ -5428,9 +5441,10 @@ def character_series(request, character_id, universe_id=None):
     heading = _build_universe_filter_and_heading(
       universe_id, link_universe_id, query,
       'issue__story__appearing_characters__',
-      'with character %s with origin %s',
+      _('with character %(name)s with origin %(universe)s'),
       _('with character %s'),
-      (character,))
+      (character,),
+      _('with character %s with origin without a universe'))
 
     series = Series.objects.filter(**query).distinct()\
         .select_related('publisher')
@@ -6113,9 +6127,10 @@ def group_series(request, group_id, universe_id=None):
     heading = _build_universe_filter_and_heading(
       universe_id, link_universe_id, query,
       'issue__story__appearing_groups__',
-      'with group %s with origin %s',
+      _('with group %(name)s with origin %(universe)s'),
       _('with group %s'),
-      (group,))
+      (group,),
+      _('with group %s with origin without a universe'))
 
     series = Series.objects.filter(**query).distinct()\
         .select_related('publisher')
