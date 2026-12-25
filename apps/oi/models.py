@@ -4922,11 +4922,15 @@ class IssueRevision(Revision):
           list(self.issue.active_code_numbers().order_by('id'))]
         stories = list(self.issue.active_stories()
                                  .order_by('sequence_number', 'id'))
-        # the new revisions rise with the ids of their sources, which keeps
-        # the order of two credits of one credit type
+        # the new revisions rise as before: sequence by sequence, in the
+        # order of the model (characters and groups by sort name), then by
+        # the id of the source, which keeps the order of two credits of one
+        # credit type. The page Reorder Characters lists the characters of
+        # a sequence in the order of these ids.
         story_objects = [
           list(model.objects.filter(story__in=stories, **active)
-                            .order_by('id'))
+                            .order_by('story__sequence_number', 'story_id',
+                                      *model._meta.ordering, 'id'))
           for model, active in ((StoryCredit, {'deleted': False}),
                                 (CharacterOrder, {}),
                                 (StoryCharacter, {'deleted': False}),
