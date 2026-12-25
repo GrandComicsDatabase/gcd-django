@@ -67,6 +67,9 @@ CLOSED_ERROR = 'This changeset is no longer open for editing.'
 EMPTY_CHANGE_ERROR = ('A submission needs to consists of at least one '
                       'change to the data or have a comment.')
 TAB = re.compile(r'data-character-tab-label>\s*(\w+)\s*</label>')
+SEQUENCE_HEADING = re.compile(
+  r'<details class="mb-2" (open="open")?>\s*<summary>\s*<h3[^>]*>\s*'
+  r'There are (<u>no</u> )?changes\s+to this sequence')
 
 
 def _account(name, country, language, *permissions):
@@ -668,6 +671,44 @@ def test_compare_names_the_removed_order(editor_client, story):
         content = _compare(editor_client, changeset, query)
         assert content.count(REMOVED_LINE % 'Importance') == 1
         assert content.count('Order is removed') == 1
+
+
+def _sequence_headings(content):
+    """
+    Return, for each sequence of a page Compare Changes, whether its
+    block is open and whether its heading says that it has changes.
+    """
+    return [(bool(is_open), not no_changes)
+            for is_open, no_changes in SEQUENCE_HEADING.findall(content)]
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('query, untouched', [
+  ('', (True, False)),
+  ('?collapse=1', (False, False))], ids=['open', 'collapsed'])
+def test_compare_heading_of_a_sequence_with_a_removed_order(
+        editor_client, story, any_indexer, any_language, query, untouched):
+    """
+    Compare Changes says "There are changes to this sequence" for a
+    sequence with a removed order and keeps its block open, with
+    collapse=1 too.  A sequence with no change and no removed order
+    says "There are no changes", and so does the first sequence before
+    the removal and after the order is restored.
+    """
+    other = _add_sequence(story.issue, any_indexer, any_language, 1)
+    _orders_on_the_site(editor_client, story, other)
+    changeset, revision = _reserved(editor_client, story)
+    content = _compare(editor_client, changeset, query)
+    assert _sequence_headings(content) == [untouched, untouched]
+
+    _press(editor_client, revision, 'remove_importance_order')
+
+    content = _compare(editor_client, changeset, query)
+    assert content.count(REMOVED_LINE % 'Importance') == 1
+    assert _sequence_headings(content) == [(True, True), untouched]
+    _press(editor_client, revision, 'restore_importance_order')
+    content = _compare(editor_client, changeset, query)
+    assert _sequence_headings(content) == [untouched, untouched]
 
 
 @pytest.mark.django_db
