@@ -422,8 +422,9 @@ def test_pages_of_a_ballot_where_every_voter_abstains(
         client.force_login(voter)
         page = client.get(ballot_url).content.decode()
         if places:
-            data = {'option': re.search(r'name="option" value="(\d+)"[^>]*>Abstain',
-                                        page).group(1)}
+            abstain = re.search(r'name="option" value="(\d+)"[^>]*>Abstain',
+                                page)
+            data = {'option': abstain.group(1)}
         else:
             # A browser also sends the ranks that the voter leaves empty.
             ranks = dict(re.findall(r'name="(option_\d+)"[^>]*>(\w+)', page))
