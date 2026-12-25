@@ -5,6 +5,7 @@ clone per object (speed rule: the queries of a request stay few and
 constant in the items).
 """
 import itertools
+import re
 from types import SimpleNamespace
 
 import pytest
@@ -600,6 +601,76 @@ def test_reserve_keeps_the_order_of_the_credits(client, reserving, parts,
           credit.id for credit in sorted(
             credits, key=lambda credit: (credit.credit_type.sort_code,
                                          credit.id))]
+
+
+def _add_later(sequence, parts):
+    """
+    Add to a sequence, as an editor does later, an approved credit, and
+    an approved character and group that sort before those it has.
+    """
+    story_revision = StoryRevision.objects.get(story=sequence.story)
+    item = next(parts.numbers)
+    for kind, model, revision_class, values in (
+          (sequence.credits, StoryCredit, StoryCreditRevision,
+           _credit_values(item, parts)),
+          (sequence.characters, StoryCharacter, StoryCharacterRevision,
+           dict(_character_values(item, parts),
+                character=_named(Character, 'Added Character',
+                                 parts.language))),
+          (sequence.groups, StoryGroup, StoryGroupRevision,
+           dict(_group_values(item, parts),
+                group_name=_named(Group, 'Added Group', parts.language)))):
+        added = model.objects.create(story=sequence.story, **values)
+        _approved(revision_class, added, parts,
+                  story_revision=story_revision, **values)
+        kind.append((added, values))
+
+
+@pytest.mark.django_db
+def test_reserve_writes_the_items_sequence_by_sequence_and_by_name(
+      client, reserving, parts, issue, any_added_story):
+    """
+    The new revisions rise sequence by sequence, in each one the credits
+    by the id of their source, the characters and the groups by sort
+    name, also for a sequence moved to the start of the issue and for
+    items added to it later. The page Reorder Characters of a new
+    character order lists the characters of the sequence in the order of
+    these revisions, so by sort name.
+    """
+    written = _shape(issue, any_added_story, 2, 3, parts)
+    second, first = written.sequences
+    Story.objects.filter(id=first.story.id).update(sequence_number=0)
+    _add_later(first, parts)
+
+    changeset = _reserve(client, issue)
+
+    story_revision = changeset.storyrevisions.get(story=first.story)
+    order_type = CharacterOrderType.objects.create(name='Other Order')
+    response = client.get(reverse('create_character_order_revision', kwargs={
+      'story_revision_id': story_revision.id, 'type_id': order_type.id}),
+      follow=True)
+    assert response.status_code == 200
+    shown = re.findall(r'name="order_code_(\w+)"', response.content.decode())
+    reserved = dict(story_revision.story_character_revisions.values_list(
+      'story_character_id', 'id'))
+    assert shown == ['boundary'] + [
+      str(reserved[character.id]) for character in sorted(
+        (character for character, _ in first.characters),
+        key=lambda character: character.character.sort_name)]
+
+    for revision_class, kind, sort_key in (
+          (StoryCreditRevision, 'credits', lambda credit: credit.id),
+          (StoryCharacterRevision, 'characters',
+           lambda character: character.character.sort_name),
+          (StoryGroupRevision, 'groups',
+           lambda group: group.group_name.sort_name)):
+        expected = [item.id for sequence in (first, second) for item in
+                    sorted((item for item, _ in getattr(sequence, kind)),
+                           key=sort_key)]
+        assert list(revision_class.objects.filter(changeset=changeset)
+                    .order_by('id').values_list(
+                      revision_class.source_name + '_id',
+                      flat=True)) == expected
 
 
 @pytest.mark.django_db
