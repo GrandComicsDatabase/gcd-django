@@ -19,7 +19,7 @@ from apps.gcd.models import (
     Award, Brand, Character, CharacterNameDetail, Cover, CreditType,
     IndiciaPublisher, Issue, Publisher, ReceivedAward, Series, SeriesBond,
     SeriesBondType, SeriesPublicationType, Story, StoryCredit, StoryType)
-from apps.gcd.models.character import Group, GroupNameDetail
+from apps.gcd.models.character import Group, GroupNameDetail, Universe
 from apps.gcd.models.creator import Creator, CreatorNameDetail
 from apps.gcd.models.issue import INDEXED as INDEX_STATUS
 from apps.gcd.models.story import StoryCharacter, StoryGroup
@@ -96,6 +96,13 @@ LISTS = (
   'Have %(count)d', 'Need %(count)d', 'Add', 'for creator %(creator)s',
   'of current series for %(publisher)s', 'with character %s',
   'with group %s')
+# The headings of the series lists of a character or a group with an origin
+# universe, and of those without one.
+ORIGIN_HEADINGS = (
+  'with character %(name)s with origin %(universe)s',
+  'with character %s with origin without a universe',
+  'with group %(name)s with origin %(universe)s',
+  'with group %s with origin without a universe')
 # The labels of the filter above the series lists, in their order.
 FILTER_LABELS = ('Country', 'Language', 'Publisher')
 # The Tracking lines of the series page, one whole sentence each, for the
@@ -217,8 +224,8 @@ def message_files(settings, tmp_path):
     page asked with ?lang=<code> uses it.
     """
     texts = sorted(set(SERIES_PAGE + LEGENDS + DETAILS + TIMELINE +
-                       COLUMNS + LISTS + FILTER_LABELS + NOT_PRINTED +
-                       (COVER_ALT,) + TRACKING_TEXTS))
+                       COLUMNS + LISTS + ORIGIN_HEADINGS + FILTER_LABELS +
+                       NOT_PRINTED + (COVER_ALT,) + TRACKING_TEXTS))
     for code, (forms, _) in RULES.items():
         language = _Language(code)
         catalog = polib.POFile()
@@ -883,6 +890,46 @@ def test_series_list_headings(client, message_files, catalog, tr):
         title = re.search('<title>(.*?)</title>', page, re.S).group(1)
         assert ' '.join(title.split()) == 'GCD :: ' + heading
         assert re.search(r'\s%s\s+</div>' % re.escape(heading), page)
+
+
+@pytest.mark.parametrize('tr', LANGUAGES, ids=CODES)
+@pytest.mark.django_db
+def test_origin_universe_series_list_headings(client, message_files, catalog,
+                                              tr):
+    """
+    The heading and the title of the series lists of a character and a group
+    with an origin universe, and of those without a universe, are one whole
+    sentence in the language of the page. Each list shows the series.
+    """
+    universe = Universe.objects.create(id=9631, multiverse='Some Multiverse',
+                                       name='Some Universe',
+                                       designation='Earth-9631')
+    story = Story.objects.get(id=9631)
+    StoryCharacter.objects.create(
+      story=story, character_id=9631, universe=universe, notes='')
+    StoryGroup.objects.create(
+      story=story, group_name_id=9631, universe=universe, notes='')
+    hero, team = 'Some Hero (Testish S)', 'Some Team (Testish S)'
+    origin = 'Some Universe - Earth-9631'
+    pages = (
+      ('/character/9631/character_origin_universe/9631/series/',
+       tr('with character %(name)s with origin %(universe)s') % {
+         'name': hero, 'universe': origin}),
+      ('/character/9631/character_origin_universe/-1/series/',
+       tr('with character %s with origin without a universe') % hero),
+      ('/group/9631/group_origin_universe/9631/series/',
+       tr('with group %(name)s with origin %(universe)s') % {
+         'name': team, 'universe': origin}),
+      ('/group/9631/group_origin_universe/-1/series/',
+       tr('with group %s with origin without a universe') % team))
+
+    for address, heading in pages:
+        page = _get(client, address, tr)
+
+        title = re.search('<title>(.*?)</title>', page, re.S).group(1)
+        assert ' '.join(title.split()) == 'GCD :: ' + heading
+        assert re.search(r'\s%s\s+</div>' % re.escape(heading), page)
+        assert 'Test Series' in page
 
 
 @pytest.mark.parametrize('tr', LANGUAGES, ids=CODES)
