@@ -17,7 +17,7 @@ from django.contrib.auth.decorators import login_required, permission_required
 from django.contrib.contenttypes.models import ContentType
 from apps.indexer.views import render_error
 
-from apps.gcd.models import Cover, Issue, Image
+from apps.gcd.models import Cover, Issue, Image, IssueRelationType
 from apps.gcd.views.covers import get_image_tag, get_image_tags_per_issue, \
                                   get_generic_image_tag
 
@@ -253,10 +253,11 @@ def generate_sizes(cover, im):
 @login_required
 def edit_covers(request, issue_id):
     """
-    Overview of covers for an issue and possible actions
+    Overview of covers for an issue and possible actions. An also known
+    as record leads to the covers of the issue it names (#1179).
     """
 
-    issue = get_object_or_404(Issue, id=issue_id)
+    issue = get_object_or_404(Issue, id=issue_id).indexed_issue
     if request.method == 'POST' and 'first' in request.POST:
         return _show_cover_first(request, issue)
     if issue.has_covers():
@@ -272,7 +273,7 @@ def edit_covers(request, issue_id):
            'table_width': UPLOAD_WIDTH
            })
     else:
-        return upload_cover(request, issue_id=issue_id)
+        return upload_cover(request, issue_id=issue.id)
 
 
 def _show_cover_first(request, issue):
@@ -354,9 +355,7 @@ def uploaded_cover(request, revision_id):
     revision = get_object_or_404(CoverRevision, id=revision_id)
     issue = revision.issue
 
-    blank_issues = needed_issue_list(issue.series.active_issues()
-                                          .exclude(cover__isnull=False,
-                                                   cover__deleted=False),
+    blank_issues = needed_issue_list(issue.series.issues_without_covers(),
                                      issue)
     marked_covers = needed_issue_list(Cover.objects
                                       .filter(issue__series=issue.series,
@@ -596,7 +595,9 @@ def handle_uploaded_cover(request, cover, issue, variant=False,
     # the variant issue and copy the values which would not change
     # TODO are these reasonable assumptions below ?
     if variant:
-        current_variants = issue.variant_set.all().order_by('-sort_code')
+        # the also known as record sits in another series: never a place
+        current_variants = issue.variant_set.filter(
+          relation_type=IssueRelationType.VARIANT).order_by('-sort_code')
         if current_variants:
             add_after = current_variants[0]
         else:
@@ -715,9 +716,10 @@ def finish_cover_revision(request, revision, cd):
 @login_required
 def upload_variant(request, issue_id):
     """
-    Handles uploading of variant covers
+    Handles uploading of variant covers. For an also known as record the
+    variant is one of the issue it names (#1179).
     """
-    issue = get_object_or_404(Issue, id=issue_id)
+    issue = get_object_or_404(Issue, id=issue_id).indexed_issue
 
     if issue.variant_of:
         return render_error(
@@ -750,6 +752,9 @@ def upload_variant(request, issue_id):
         form = UploadVariantScanForm(initial=vars)
         kwargs = {'pending_variant_adds': Changeset.objects
                   .filter(issuerevisions__variant_of=issue,
+                          # not an "also known as" record
+                          issuerevisions__relation_type=(
+                              IssueRelationType.VARIANT),
                           # state__in=states.ACTIVE,
                           state__in=[states.PENDING, states.REVIEWING],
                           change_type__in=[CTYPES['issue_add'],
@@ -778,7 +783,8 @@ def upload_cover(request, cover_id=None, issue_id=None):
         issue = cover.issue
     # no cover_id, therefore upload a cover to an issue (first or variant)
     else:
-        issue = get_object_or_404(Issue, id=issue_id)
+        # the cover of an also known as record is that of its issue (#1179)
+        issue = get_object_or_404(Issue, id=issue_id).indexed_issue
         if not issue.can_have_cover():
             return render_error(
               request,

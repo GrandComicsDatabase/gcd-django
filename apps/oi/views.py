@@ -48,7 +48,8 @@ from apps.gcd.models import (
     Feature, FeatureLogo, FeatureRelation,
     Printer, IndiciaPrinter,
     CreatorSignature, Character, CharacterRelation, Group,
-    GroupRelation, GroupMembership, Universe, CREDIT_TYPES, VCS_Codes)
+    GroupRelation, GroupMembership, Universe, CREDIT_TYPES, VCS_Codes,
+    IssueRelationType)
 from apps.gcd.views import paginate_response
 # need this for preview-call
 from apps.gcd.views.details import (  # noqa: F401
@@ -108,6 +109,7 @@ from apps.oi.forms import (get_brand_group_revision_form,  # noqa: F401
                            IssueRevisionFormSet,
                            ExternalLinkRevisionFormSet,
                            PublisherCodeNumberFormSet,
+                           AlsoKnownAsRevisionForm,
                            get_story_revision_form,
                            StoryRevisionFormSet,
                            StoryCharacterRevisionFormSet,
@@ -414,7 +416,9 @@ def validate_changeset_revisions(changeset, request):
         if not revision.is_changed:
             continue
         elif type(revision) in [StoryRevision, IssueRevision]:
-            if revision.changed['page_count'] or revision.changed['page_count_uncertain']:
+            # an also known as record has no page count in its field list
+            if revision.changed.get('page_count') or \
+               revision.changed.get('page_count_uncertain'):
                 page_count_changed = True
         messages = validate_revision_for_transition(revision, request)
         if messages:
@@ -426,8 +430,15 @@ def validate_changeset_revisions(changeset, request):
             message = _cover_order_error(issue_revision)
             if message:
                 invalid.append((issue_revision, [message]))
-    if changeset.change_type == CTYPES['issue'] and page_count_sum > 0:
-        issue = changeset.issuerevisions.first()
+    # an issue change that adds the also known as record of the issue is
+    # checked too: the record holds no sequences and no page count
+    adds_record = changeset.change_type == CTYPES['variant_add'] and any(
+      type(revision) is IssueRevision and revision.is_also_known_as
+      for revision in revisions)
+    if (changeset.change_type == CTYPES['issue'] or adds_record) and \
+       page_count_sum > 0:
+        issue = changeset.issuerevisions.exclude(
+          relation_type=IssueRelationType.ALSO_KNOWN_AS).first()
         if issue.page_count is not None and page_count_changed and \
            not issue.page_count_uncertain and \
            page_count_sum > issue.page_count and not page_count_uncertain:
@@ -701,7 +712,13 @@ def confirm_two_edits(request, data, object_type, issue_two_id):
         return render_error(request, 'Issue %s is reserved.' % issue_one,
                             redirect=False)
 
-    issue_two = get_object_or_404(Issue, id=issue_two_id, deleted=False)
+    # an also known as record stands for the issue it names (#1179)
+    issue_two = get_object_or_404(Issue, id=issue_two_id,
+                                  deleted=False).indexed_issue
+    if issue_two == issue_one:
+        return render_error(request,
+                            'Choose an issue other than %s.' % issue_one,
+                            redirect=False)
     if is_locked(issue_two):
         return render_error(request, 'Issue %s is reserved.' % issue_two,
                             redirect=False)
@@ -719,9 +736,11 @@ def reserve_two_issues(request, issue_one_id, issue_two_id):
         return HttpResponseRedirect(urlresolvers.reverse(
           'show_issue', kwargs={'issue_id': issue_one_id}))
     issue_one = get_object_or_404(Issue, id=issue_one_id, deleted=False)
+    issue_two = get_object_or_404(Issue, id=issue_two_id,
+                                  deleted=False).indexed_issue
 
     kwargs = {'issue_one': issue_one}
-    return reserve(request, issue_two_id, 'issue',
+    return reserve(request, issue_two.id, 'issue',
                    callback=reserve_other_issue,
                    callback_args=kwargs)
 
@@ -1968,7 +1987,8 @@ def edit_issues_in_bulk(request):
     This view allows an indexer to apply the same change to multiple issues
     at once. The process is as follows:
     1.  The view is initiated from an advanced search result for issues.
-    2.  It fetches all issues matching the search criteria.
+    2.  It fetches all issues matching the search criteria, without the
+        also known as records, whose data is that of the issue they name.
     3.  It checks which of these issues are not currently reserved (locked) by
         other users. If all are reserved, an error is shown.
     4.  It analyzes the fields of the unreserved issues. A field is only
@@ -2020,7 +2040,9 @@ def edit_issues_in_bulk(request):
           'This should not happen. Please try again. If this error message '
           'persists, please contact an Editor.')
 
-    ids = list(items.values_list('id', flat=True))
+    # an also known as record holds none of the fields to change (#1179)
+    ids = list(items.exclude(relation_type=IssueRelationType.ALSO_KNOWN_AS)
+                    .values_list('id', flat=True))
     items = Issue.objects.filter(id__in=ids)
     nr_items = items.count()
     items_reserved = RevisionLock.objects.filter(
@@ -2681,9 +2703,10 @@ def init_added_variant(form_class, initial, issue, revision=False):
     initial['variant_name'] = ''
     if revision:
         issue = issue.issue
-    if issue.variant_set.filter(deleted=False).count():
-        initial['after'] = issue.variant_set.filter(deleted=False)\
-                                            .latest('sort_code').id
+    # the also known as record sits in another series: never a place
+    if issue.active_variant_issues().exists():
+        initial['after'] = issue.active_variant_issues() \
+                                .latest('sort_code').id
     form = form_class(initial=initial)
     return form
 
@@ -5645,7 +5668,9 @@ def confirm_reprint(request, data, object_type, selected_id):
         selected_issue = None
     else:
         selected_story = None
-        selected_issue = get_object_or_404(Issue, id=selected_id)
+        # an also known as record stands for the issue it names (#1179)
+        selected_issue = get_object_or_404(Issue,
+                                           id=selected_id).indexed_issue
 
     # A selector opened before deployment may lack this optional UX metadata;
     # save-time model validation remains the authoritative fallback.
@@ -5737,7 +5762,8 @@ def save_reprint(request, reprint_revision_id, changeset_id,
         if story_two_id:
             origin = Story.objects.get(id=story_two_id)
         else:
-            origin_issue = Issue.objects.get(id=issue_two_id)
+            origin_issue = Issue.objects.get(
+              id=issue_two_id).indexed_issue
     else:
         if story_one_id:
             origin = Story.objects.get(id=story_one_id)
@@ -5750,7 +5776,8 @@ def save_reprint(request, reprint_revision_id, changeset_id,
         if story_two_id:
             target = Story.objects.get(id=story_two_id)
         else:
-            target_issue = Issue.objects.get(id=issue_two_id)
+            target_issue = Issue.objects.get(
+              id=issue_two_id).indexed_issue
 
     notes = request.POST['reprint_link_notes']
     is_new_revision = revision is None
@@ -6018,6 +6045,33 @@ def _moved_issues(revision):
     return moved_issues
 
 
+def _series_with_id(request, series_id, refusal):
+    """
+    Return (series, None) for the series id of the url or, with 0 there,
+    of the series_id field of the form; or (None, error page) when there
+    is no such series or it is a singleton, which `refusal` explains.
+    Used by move_issue and add_also_known_as.
+    """
+    if series_id == 0:
+        if 'series_id' in request.GET:
+            try:
+                series_id = int(request.GET['series_id'])
+            except ValueError:
+                return None, render_error(
+                  request, 'Series id must be an integer number.',
+                  redirect=False)
+        else:
+            return None, render_error(request, 'No series id given.',
+                                      redirect=False)
+    series = Series.objects.filter(id=series_id, deleted=False).first()
+    if series is None:
+        return None, render_error(request, 'No series with id %s.'
+                                  % series_id, redirect=False)
+    if series.is_singleton:
+        return None, render_error(request, refusal, redirect=False)
+    return series, None
+
+
 @permission_required('indexer.can_reserve')
 def move_issue(request, issue_revision_id, series_id):
     """ move issue to series """
@@ -6027,26 +6081,29 @@ def move_issue(request, issue_revision_id, series_id):
         return render_error(
           request, 'Only the reservation holder may move issues.')
 
-    if series_id == 0:
-        if 'series_id' in request.GET:
-            try:
-                series_id = int(request.GET['series_id'])
-            except ValueError:
-                return render_error(request,
-                                    'Series id must be an integer number.',
-                                    redirect=False)
-        else:
-            return render_error(request,
-                                'No series id given.',
-                                redirect=False)
-    series = Series.objects.filter(id=series_id, deleted=False)
-    if not series:
-        return render_error(request, 'No series with id %s.'
-                            % series_id, redirect=False)
-    series = series[0]
-    if series.is_singleton:
-        return render_error(request, 'Issues cannot be moved into a '
-                            'singleton series.', redirect=False)
+    series, error = _series_with_id(
+      request, series_id,
+      'Issues cannot be moved into a singleton series.')
+    if error:
+        return error
+    series_id = series.id
+    # an issue and its also known as record are in two series: the record
+    # that this change adds, or the approved one
+    issue = issue_revision.issue
+    new_record = issue_revision.changeset.issuerevisions.filter(
+      variant_of=issue, relation_type=IssueRelationType.ALSO_KNOWN_AS,
+      deleted=False).first() if issue else None
+    if new_record and new_record.series_id == series_id:
+        return render_error(
+          request, '%s is also known as %s in this series in this change; '
+                   'remove that record first.' % (issue, new_record),
+          redirect=False)
+    record = issue.also_known_as() if issue else None
+    if record and record.series_id == series_id:
+        return render_error(
+          request, '%s is also known as %s in this series; delete that '
+                   'record first.' % (issue, record),
+          redirect=False)
 
     if request.method != 'POST':
         header_text = "Do you want to move %s to %s ?" % \
@@ -6099,6 +6156,79 @@ def move_issue(request, issue_revision_id, series_id):
             issue_revision.save()
         return HttpResponseRedirect(urlresolvers.reverse(
           'edit', kwargs={'id': issue_revision.changeset.id}))
+
+
+@permission_required('indexer.can_reserve')
+def add_also_known_as(request, issue_revision_id, series_id):
+    """
+    Add to the edit of an issue its "also known as" record in a second
+    series (#1179, ballot 179): the number printed for the issue there and
+    its place after an issue of that series. The record is an added
+    IssueRevision linked to the issue by variant_of with relation_type
+    ALSO_KNOWN_AS; it holds nothing else and is approved with the edit.
+    One record per issue: an issue with a record, or an edit that already
+    adds one or a variant, gets none.
+    """
+    issue_revision = get_object_or_404(IssueRevision, id=issue_revision_id,
+                                       deleted=False)
+    changeset = issue_revision.changeset
+    if request.user != changeset.indexer:
+        return render_error(
+          request, 'Only the reservation holder may add issue names.')
+    issue = issue_revision.issue
+    if not issue_revision.can_add_also_known_as():
+        # name the true cause: the record the issue already has
+        record = issue.also_known_as() if issue else None
+        if record:
+            return render_error(
+              request, 'This issue is already also known as %s %s.'
+                       % (record.series, record.display_number),
+              redirect=False)
+        return render_error(
+          request, 'This issue can get no other series name and number in '
+                   'this change.', redirect=False)
+    series, error = _series_with_id(
+      request, series_id,
+      'Issues cannot be added to a singleton series.')
+    if error:
+        return error
+    if series == issue_revision.series:
+        return render_error(
+          request, 'The other name of an issue is in another series.',
+          redirect=False)
+    # as Add Issue: no new issue in a series that a change deletes
+    if series.pending_deletion():
+        return render_error(
+          request, 'Cannot add an issue '
+          'since "%s" is deleted or pending deletion.' % series,
+          redirect=False)
+
+    edit_url = urlresolvers.reverse('edit', kwargs={'id': changeset.id})
+    if 'cancel' in request.POST:
+        return HttpResponseRedirect(edit_url)
+    form = AlsoKnownAsRevisionForm(request.POST or None, series=series)
+    if request.method == 'POST' and form.is_valid():
+        record = form.save(commit=False)
+        record.relation_type = IssueRelationType.ALSO_KNOWN_AS
+        record.save_added_revision(changeset=changeset, series=series,
+                                   variant_of=issue)
+        # the changesets of an issue with a new issue linked to it
+        changeset.change_type = CTYPES['variant_add']
+        changeset.save()
+        return HttpResponseRedirect(edit_url)
+
+    return oi_render(
+      request, 'oi/edit/add_frame.html',
+      {
+        'object_name': 'Also Known As Issue',
+        'object_url': urlresolvers.reverse(
+          'add_also_known_as',
+          kwargs={'issue_revision_id': issue_revision.id,
+                  'series_id': series.id}),
+        'extra_adding_info': 'of %s in %s' % (issue, series),
+        'action_label': 'Save New',
+        'form': form,
+      })
 
 
 def _story_move_creates_internal_reprint(story, new_issue):
@@ -6406,17 +6536,19 @@ def remove_variant_revision(request, id):
         if names:
             warning = 'These new sequences will be removed with it: %s' \
                       % '; '.join(names)
+        # the same view cancels a new also known as record
+        what = revision.relation_name.lower()
         return oi_render(
           request, 'oi/edit/confirm.html',
           {
             'type': 'Variant Removal',
-            'header_text': 'Do you want to remove the new variant %s ?'
-                           % revision.full_name(),
+            'header_text': 'Do you want to remove the new %s %s ?'
+                           % (what, revision.full_name()),
             'warning': warning,
             'url': urlresolvers.reverse('remove_variant_revision',
                                         kwargs={'id': id}),
             'cancel_button': 'Cancel',
-            'confirm_button': 'removal of variant %s' % revision,
+            'confirm_button': 'removal of %s %s' % (what, revision),
           })
 
     edit_url = urlresolvers.reverse('edit', kwargs={'id': changeset.id})
@@ -6442,7 +6574,7 @@ def remove_variant_revision(request, id):
     # Under variant_add the form of the base issue offers a variant name.
     # An issue without variants has none.
     base_revision = changeset.issuerevisions.get()
-    if not base_revision.issue.active_variants().exists():
+    if not base_revision.issue.active_variant_issues().exists():
         base_revision.variant_name = ''
         base_revision.save()
     return HttpResponseRedirect(edit_url)
@@ -7438,15 +7570,17 @@ def cover_compare(request, changeset, revision):
                 pending_covers.append([cover, get_preview_image_tag(cover,
                                        "pending cover", ZOOM_MEDIUM)])
             kwargs['pending_covers'] = pending_covers
+        # an "also known as" record is not a variant and has no cover
         kwargs['pending_variant_adds'] = Changeset.objects.filter(
           issuerevisions__variant_of=revision.issue,
+          issuerevisions__relation_type=IssueRelationType.VARIANT,
           state__in=[states.PENDING, states.REVIEWING],
           change_type__in=[CTYPES['issue_add'],
                            CTYPES['variant_add']])
         # TODO This doesn't include the case of a variant with a
         # deleted cover scan.
         kwargs['variants_without_covers'] = revision.issue.variant_set\
-                                                    .filter(cover=None)
+            .filter(cover=None, relation_type=IssueRelationType.VARIANT)
 
         if revision.deleted is False:
             kwargs['cover_width'] = get_cover_width(revision.base_dir() +
@@ -7736,7 +7870,8 @@ def add_received_award(request, award_id, model_name, id):
     if model_name == 'story':
         selected_object = get_object_or_404(Story, id=id)
     elif model_name == 'issue':
-        selected_object = get_object_or_404(Issue, id=id)
+        # an also known as record stands for the issue it names (#1179)
+        selected_object = get_object_or_404(Issue, id=id).indexed_issue
     elif model_name == 'series':
         selected_object = get_object_or_404(Series, id=id)
     else:

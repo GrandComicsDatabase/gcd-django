@@ -41,7 +41,7 @@ from apps.gcd.models import Publisher, Series, Issue, IssueCredit, Cover, \
                             CreatorArtInfluence, CreatorNonComicWork, \
                             CreatorNameDetail, SeriesPublicationType, \
                             Award, ReceivedAward, Character, Group, Universe, \
-                            Printer, StoryArc, Reprint
+                            Printer, StoryArc, Reprint, IssueRelationType
 from apps.gcd.models.character import CharacterSearchTable
 from apps.gcd.models.cover import CoverIssuePublisherEditTable
 from apps.gcd.models.creator import CreatorSearchTable
@@ -2028,7 +2028,9 @@ def search_brands(data, op):
                                        end_name='%syear_ended' % prefix))
     if data['brand_emblem']:
         if data['brand_emblem'] == IS_EMPTY and target == 'issue':
-            return Q(**{'%sisnull' % prefix: True}) & Q(**{'no_brand': False})
+            # an also known as record has no brand of its own to miss
+            return Q(**{'%sisnull' % prefix: True}) & \
+              Q(no_brand=False, relation_type=IssueRelationType.VARIANT)
         if data['brand_emblem'] == IS_NONE and target == 'issue':
             return Q(**{'no_brand': True})
         q_objs.append(
@@ -2061,7 +2063,9 @@ def search_indicia_publishers(data, op):
                                        end_name='%syear_ended' % prefix))
     if data['indicia_publisher']:
         if data['indicia_publisher'] == IS_EMPTY and target == 'issue':
-            return Q(**{'%sisnull' % prefix: True})
+            # nor does an also known as record miss an indicia publisher
+            return Q(**{'%sisnull' % prefix: True}) & \
+              Q(relation_type=IssueRelationType.VARIANT)
         q_objs.append(
           Q(**{'%sname__%s' % (prefix, op): data['indicia_publisher']}))
     if data['ind_pub_notes']:
@@ -2210,11 +2214,16 @@ def search_issues(data, op, stories_q=None):
     if data['variant_name']:
         q_objs.append(Q(**{'%svariant_name__%s' % (prefix, op):
                         data['variant_name']}))
+    # an also known as record is not a variant (#1179): it counts as an
+    # issue of its series
+    relation = '%srelation_type' % prefix
     if data['is_variant'] is not None:
         if data['is_variant'] is True:
-            q_objs.append(~Q(**{'%svariant_of' % prefix: None}))
+            q_objs.append(~Q(**{'%svariant_of' % prefix: None}) &
+                          Q(**{relation: IssueRelationType.VARIANT}))
         else:
-            q_objs.append(Q(**{'%svariant_of' % prefix: None}))
+            q_objs.append(Q(**{'%svariant_of' % prefix: None}) |
+                          Q(**{relation: IssueRelationType.ALSO_KNOWN_AS}))
     if data['has_variant_name'] is not None:
         # a negated exact through a join to several issues would reject the
         # whole publisher as soon as one of its issues has no name
@@ -2222,18 +2231,22 @@ def search_issues(data, op, stories_q=None):
         q_objs.append(Q(**{'%svariant_name__%s' % (prefix, lookup): ''}))
     if data['has_variants'] is not None:
         variants = Exists(Issue.objects.filter(
-          variant_of=OuterRef('%sid' % prefix), deleted=False))
+          variant_of=OuterRef('%sid' % prefix), deleted=False,
+          relation_type=IssueRelationType.VARIANT))
         q_objs.append(variants if data['has_variants'] else ~variants)
     if data['issue_date']:
         q_objs.append(
           Q(**{'%spublication_date__%s' % (prefix, op): data['issue_date']}))
     if data['cover_needed']:
         # an issue needs a cover if it has no active cover, or an active
-        # cover marked for replacement; deleted covers do not count
+        # cover marked for replacement; deleted covers do not count. An
+        # also known as record needs none, as in Series.issues_without_covers
         active_covers = Cover.objects.filter(
           issue_id=OuterRef('%sid' % prefix), deleted=False)
-        q_objs.append(~Exists(active_covers) |
-                      Exists(active_covers.filter(marked=True)))
+        q_objs.append(Q(**{'%srelation_type' % prefix:
+                           IssueRelationType.VARIANT}) &
+                      (~Exists(active_covers) |
+                       Exists(active_covers.filter(marked=True))))
     if data['is_indexed'] is not None:
         if data['is_indexed'] is True:
             q_objs.append(Q(**{'%sis_indexed' % prefix: INDEXED['full']}) &
@@ -2254,9 +2267,12 @@ def search_issues(data, op, stories_q=None):
             q_objs.append(
               Q(**{'%simage_resources__type__name' % prefix: 'IndiciaScan'}))
         if 'needs_indicia' in data['image_resources']:
+            # the scan of the indicia belongs to the indexed issue too
             q_objs.append(
-              (~Q(**{'%simage_resources__type__name' % prefix: 'IndiciaScan'}))
-              | Q(**{'%simage_resources__marked' % prefix: True}))
+              Q(**{'%srelation_type' % prefix: IssueRelationType.VARIANT}) &
+              ((~Q(**{'%simage_resources__type__name' % prefix:
+                      'IndiciaScan'}))
+               | Q(**{'%simage_resources__marked' % prefix: True})))
     if data['indexer']:
         q_objs.append(
           Q(**{'%srevisions__changeset__indexer__indexer__in' % prefix:

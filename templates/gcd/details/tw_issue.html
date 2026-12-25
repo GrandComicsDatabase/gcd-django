@@ -419,6 +419,16 @@ This issue is a variant of <a href="{{ issue.variant_of.get_absolute_url }}">{{ 
     Reorder Issues</a></btn>
     {% endif %}
   {% endif %}
+  {% if user.is_authenticated %}
+    {% for linked_issue in issues_edited_here %}
+      {% with name=linked_issue.get_relation_type_display|title %}
+  <div class="flex label-gcd-blue">Editing {{ name }} Issue</div>
+      {% endwith %}
+      {% with object=linked_issue object_class='issue' object_name='issue' %}
+        {% include "gcd/bits/tw_status_banner.html" %}
+      {% endwith %}
+    {% endfor %}
+  {% endif %}
 {% endblock editing %}
 
 {% block change_history %}

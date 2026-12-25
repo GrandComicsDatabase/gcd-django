@@ -145,6 +145,9 @@ class SeriesOverviewItemSerializer(serializers.ModelSerializer):
     - longest_story: the longest comic-story sequence (type 19) for the issue,
       or null if none exists.  Variant issues fall back to their parent's story,
       matching the HTML table behaviour.
+
+    An also known as record keeps its id, number and descriptor; its dates,
+    cover and longest story are those of the issue it names (#1179).
     """
 
     class Meta:
@@ -155,6 +158,10 @@ class SeriesOverviewItemSerializer(serializers.ModelSerializer):
         ]
 
     issue_id = serializers.IntegerField(source='id')
+    publication_date = serializers.CharField(
+        source='indexed_issue.publication_date')
+    on_sale_date = serializers.CharField(source='indexed_issue.on_sale_date')
+    key_date = serializers.CharField(source='indexed_issue.key_date')
 
     descriptor = serializers.SerializerMethodField()
 
@@ -164,7 +171,7 @@ class SeriesOverviewItemSerializer(serializers.ModelSerializer):
     cover_url = serializers.SerializerMethodField()
 
     def get_cover_url(self, obj) -> str:
-        covers = getattr(obj, 'active_covers_list', [])
+        covers = getattr(obj.indexed_issue, 'active_covers_list', [])
         if covers:
             cover = covers[0]
             return cover.get_base_url() + ("/w400/%d.jpg" % cover.id)
@@ -173,7 +180,7 @@ class SeriesOverviewItemSerializer(serializers.ModelSerializer):
     longest_story = serializers.SerializerMethodField()
 
     def get_longest_story(self, obj):
-        stories = getattr(obj, 'longest_story_list', [])
+        stories = getattr(obj.indexed_issue, 'longest_story_list', [])
         if stories:
             return StorySerializer(stories[0]).data
         return None

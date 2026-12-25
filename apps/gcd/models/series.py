@@ -3,7 +3,8 @@
 from django.db import models
 from django.contrib.contenttypes.fields import GenericRelation
 import django.urls as urlresolvers
-from django.db.models import Count, Case, When, F, Q, OuterRef, Subquery
+from django.db.models import Count, Case, When, F, Q, OuterRef, Subquery, \
+                             prefetch_related_objects
 from django.db.models.functions import Cast, Coalesce, Substr
 from django.template.defaultfilters import pluralize
 from django.utils.safestring import mark_safe
@@ -17,7 +18,8 @@ from apps.stddata.models import Country, Language
 from .gcddata import GcdData
 from .publisher import Publisher, Brand, IndiciaPublisher
 from .story import Story, AD_TYPES
-from .issue import Issue, INDEXED
+from .issue import Issue, INDEXED, IssueRelationType, indexed_value, \
+                   non_variants, place_key_date
 from .cover import Cover
 from .seriesbond import SeriesRelativeBond
 from .award import ReceivedAward
@@ -162,6 +164,32 @@ class Series(GcdData):
     def active_issues(self):
         return self.issue_set.exclude(deleted=True)
 
+    def active_own_issues(self):
+        """
+        The issues and variants whose data is in this series, without the
+        also known as records: such a record names an issue of another
+        series and holds none (#1179: its other fields stay empty). Used
+        where missing data is counted or asked for.
+        """
+        return self.active_issues().filter(
+            relation_type=IssueRelationType.VARIANT)
+
+    def also_known_as_records(self):
+        """
+        The also known as records of this series. Used by Details by
+        Issue and by own_issue_count.
+        """
+        return self.active_issues().filter(
+            relation_type=IssueRelationType.ALSO_KNOWN_AS)
+
+    def own_issue_count(self):
+        """
+        The issue count without the also known as records, which hold no
+        brand or indicia publisher. The compare page of a series that moves
+        tells how many of these issues have one set.
+        """
+        return self.issue_count - self.also_known_as_records().count()
+
     def active_base_issues(self):
         """
         All base issues, plus variants whose base is not in this series.
@@ -177,8 +205,11 @@ class Series(GcdData):
 
     def active_base_issues_variant_count(self):
         issues = self.active_base_issues().order_by('sort_code')
+        # an "also known as" record is the same issue, not a variant of it
         issues = issues.annotate(
-          variant_count=Count(Case(When(variant_set__deleted=False, then=1))))
+          variant_count=Count(Case(When(
+            variant_set__deleted=False,
+            variant_set__relation_type=IssueRelationType.VARIANT, then=1))))
         return issues
 
     def active_non_base_variants(self):
@@ -233,8 +264,13 @@ class Series(GcdData):
             # are considered "base issues" with respect to this series.
             counts['issues'] = self.active_base_issues() \
                                    .filter(variant_of=None).count()
-            counts['variant issues'] = self.active_non_base_variants().count()
-            counts['issue indexes'] = self.active_indexed_issues().count()
+            # "also known as" records are the same issues, not variants
+            counts['variant issues'] = self.active_non_base_variants() \
+                .filter(relation_type=IssueRelationType.VARIANT).count()
+            # the index of an issue counts once, at the issue: a variant
+            # or an "also known as" record copies its index status
+            counts['issue indexes'] = self.active_indexed_issues() \
+                .filter(variant_of=None).count()
         else:
             # Non comics publications do not count for global stats, but
             # for publisher series counts. But not for issue counts.
@@ -289,10 +325,11 @@ class Series(GcdData):
         #   FROM gcd_issue WHERE series_id=x GROUP BY unknown;
         # replacing x with the series id of course.
         return {
-            'no_brand': self.active_issues().filter(no_brand=True).count(),
-            'unknown': self.active_issues().filter(no_brand=False,
-                                                   brand_emblem__isnull=True)
-                                           .count(),
+            'no_brand': self.active_own_issues().filter(no_brand=True)
+                                                .count(),
+            'unknown': self.active_own_issues()
+                           .filter(no_brand=False, brand_emblem__isnull=True)
+                           .count(),
         }
 
     def ordered_indicia_publishers(self):
@@ -314,7 +351,7 @@ class Series(GcdData):
         with brand_info_counts which actually does return two counts.
         """
         return {
-            'unknown': self.active_issues()
+            'unknown': self.active_own_issues()
                            .filter(indicia_publisher__isnull=True).count(),
         }
 
@@ -342,10 +379,24 @@ class Series(GcdData):
     def scan_count(self):
         return Cover.objects.filter(issue__series=self, deleted=False).count()
 
+    def coverless_issues(self):
+        """
+        The issues that hold no cover, with the also known as records,
+        which never hold one. Used by the Covers tab, which shows each.
+        """
+        return self.active_issues()\
+                   .exclude(cover__isnull=False, cover__deleted=False)\
+                   .distinct()
+
     def issues_without_covers(self):
-        issues = Issue.objects.filter(series=self).exclude(deleted=True)
-        return issues.exclude(cover__isnull=False, cover__deleted=False)\
-                     .distinct()
+        """
+        The issues that need a cover. An also known as record needs none,
+        the cover is that of the issue it names (#1179). Used for the
+        number of covers needed and for the issues offered after a cover
+        upload.
+        """
+        return self.coverless_issues().filter(
+            relation_type=IssueRelationType.VARIANT)
 
     @cached_property
     def scan_needed_count(self):
@@ -392,18 +443,28 @@ class Series(GcdData):
         current series ends at present: its end is None and its last
         issue is not read. Series that have their dates already are
         skipped; a series with fewer than two issues gets None, as its
-        dates come from its only issue.
+        dates come from its only issue. An also known as record has the
+        dates of the issue it names (#1179); one query reads the issues
+        named by the first and last records of all the series.
         """
+        series_list = [series for series in series_list
+                       if not hasattr(series, '_publication_ends')]
+        ends = [series.first_issue for series in series_list
+                if series.issue_count]
+        ends += [series.last_issue for series in series_list
+                 if series.issue_count > 1 and not series.is_current]
+        prefetch_related_objects(
+          [issue for issue in ends if issue and issue.is_also_known_as],
+          'variant_of')
         found = {}
         before, after = [], []
         for series in series_list:
-            if hasattr(series, '_publication_ends'):
-                continue
             if series.issue_count < 2:
                 series._publication_ends = None
                 continue
-            start = series.first_issue
-            end = None if series.is_current else series.last_issue
+            start = series.first_issue.indexed_issue
+            end = (None if series.is_current
+                   else series.last_issue.indexed_issue)
             found[series.pk] = series
             series._publication_ends = (
               start.publication_date, end.publication_date if end else None)
@@ -421,17 +482,23 @@ class Series(GcdData):
             """The year of a key date, as a number."""
             return Cast(Substr(key_date, 1, 4), models.IntegerField())
 
-        issues = Issue.objects.annotate(year=year('key_date')).filter(
-          series=OuterRef('pk'), deleted=False, variant_of=None,
+        issues = Issue.objects.annotate(
+          place_date=place_key_date(), year=year(place_key_date()),
+          shown_date=Case(
+            When(relation_type=IssueRelationType.ALSO_KNOWN_AS,
+                 then='variant_of__publication_date'),
+            default='publication_date'),
+        ).filter(
+          non_variants(), series=OuterRef('pk'), deleted=False,
           year__gte=OuterRef('year_began'), year__lte=OuterRef('upper'))
         earliest = issues.filter(year__lt=OuterRef('first_year')).order_by(
-          'key_date', 'sort_code').values('publication_date')[:1]
+          'place_date', 'sort_code').values('shown_date')[:1]
         latest = issues.filter(year__gt=OuterRef('last_year')).order_by(
-          '-key_date', '-sort_code').values('publication_date')[:1]
+          '-place_date', '-sort_code').values('shown_date')[:1]
         dates = Series.objects.filter(pk__in=before + after).annotate(
           upper=Coalesce('year_ended', 9999),
-          first_year=year('first_issue__key_date'),
-          last_year=year('last_issue__key_date'),
+          first_year=year(indexed_value('key_date', 'first_issue__')),
+          last_year=year(indexed_value('key_date', 'last_issue__')),
         ).annotate(
           start=Case(When(pk__in=before, then=Subquery(earliest))),
           end=Case(When(pk__in=after, then=Subquery(latest))),
@@ -459,8 +526,8 @@ class Series(GcdData):
             return '%s%s' % (str(self.year_began),
                              self._date_uncertain(self.year_began_uncertain))
         elif self.issue_count == 1:
-            if self.first_issue.publication_date:
-                return self.first_issue.publication_date
+            if self.first_issue.indexed_issue.publication_date:
+                return self.first_issue.indexed_issue.publication_date
             else:
                 return '%s%s' % (str(self.year_began),
                                  self._date_uncertain(
@@ -544,7 +611,10 @@ class Series(GcdData):
                                                kwargs={'series_id': self.id})
             table_url = urlresolvers.reverse("series_scan_table",
                                              kwargs={'series_id': self.id})
-            if not self.scan_needed_count:
+            if not self.scan_needed_count and not self.scan_count:
+                # all are also known as records, with no cover of their own
+                return "No Covers"
+            elif not self.scan_needed_count:
                 return mark_safe('<a href="%s">Gallery (%d)</a>' % (
                   gallery_url, self.scan_count))
             elif self.has_gallery:
@@ -706,7 +776,9 @@ class TypedSeriesPublisherTable(SeriesPublisherTable):
                         covers.values_list('issue__series_id', 'scans', 'marked')}
         issues = Issue.objects.using(database).filter(deleted=False).order_by()
         missing_counts = dict(
-            issues.filter(series_id__in=cover_status_ids)
+            # as issues_without_covers: an also known as record needs none
+            issues.filter(series_id__in=cover_status_ids,
+                          relation_type=IssueRelationType.VARIANT)
             .exclude(cover__isnull=False, cover__deleted=False)
             .values('series_id').annotate(total=Count('pk', distinct=True))
             .values_list('series_id', 'total')

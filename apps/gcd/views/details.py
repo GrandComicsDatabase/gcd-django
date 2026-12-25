@@ -91,6 +91,8 @@ from apps.gcd.models.issue import IssueTable, BrandGroupIssueTable, \
                                   IssuePublisherTable, PublisherIssueTable, \
                                   SeriesDetailsIssueTable, \
                                   SeriesIndexStatusTable, VCS_Codes, \
+                                  IssueRelationType, non_variants, \
+                                  place_key_date, \
                                   IssueCoverTable, \
                                   IssueCoverPublisherTable, \
                                   PublisherIssueCoverTable, \
@@ -2246,8 +2248,10 @@ def series(request, series_id):
     Display the details page for a series.
     """
 
-    series = get_object_or_404(Series.objects.select_related('publisher'),
-                               id=series_id)
+    # an also known as record at an end shows the date of its issue
+    series = get_object_or_404(
+      Series.objects.select_related('publisher', 'first_issue__variant_of',
+                                    'last_issue__variant_of'), id=series_id)
     if series.deleted:
         return HttpResponseRedirect(
           urlresolvers.reverse('change_history',
@@ -2332,7 +2336,15 @@ def show_series(request, series, preview=False):
             if (scan_issue.variant_of_id is not None
                     and (not is_cover or not scan_issue.variant_name)):
                 variants.append(scan_issue)
-        prefetch_related_objects(variants, 'variant_of')
+        # A coverless row that shows the cover of its base issue reads the
+        # base covers from here: one query for all the rows.
+        prefetch_related_objects(
+            variants, 'variant_of__series',
+            Prefetch('variant_of__cover_set',
+                     queryset=Cover.objects.filter(deleted=False)
+                                           .order_by('issue', 'position',
+                                                     'id'),
+                     to_attr='active_covers_list'))
 
         # Keep every model instance: the same Issue can appear as a
         # separate instance in each of the three status tables.
@@ -2414,7 +2426,8 @@ def series_overview(request, series_id):
 
     series = get_gcd_object(Series, series_id)
 
-    issues = series.active_issues().filter(variant_of=None)\
+    # the also known as records too, each with the data of its issue
+    issues = series.active_issues().filter(non_variants())\
                    .annotate(longest_story_id=Subquery(Story.objects.filter(
                                               issue_id=OuterRef('pk'),
                                               type_id=19, deleted=False)
@@ -2463,13 +2476,14 @@ def series_details(request, series_id, by_date=False):
     issues_left_over = []
     bad_key_dates = []
     if by_date:
-        no_key_date_q = Q(key_date__isnull=True) | Q(key_date='')
-        with_key_dates = issues.exclude(no_key_date_q)
+        # an also known as record takes the key date of its issue
+        dated = issues.annotate(place_date=place_key_date())
+        with_key_dates = dated.filter(place_date__isnull=False)
 
         prev_year = None
         prev_month = None
-        for issue in with_key_dates.order_by('key_date', 'sort_code'):
-            m = re.search(KEY_DATE_REGEXP, issue.key_date)
+        for issue in with_key_dates.order_by('place_date', 'sort_code'):
+            m = re.search(KEY_DATE_REGEXP, issue.place_date)
             if m is None:
                 bad_key_dates.append(issue.id)
                 continue
@@ -2502,8 +2516,8 @@ def series_details(request, series_id, by_date=False):
             prev_year = grid_date.year
             prev_month = grid_date.month
 
-        issues_left_over = issues.filter(
-          no_key_date_q | Q(id__in=bad_key_dates))
+        issues_left_over = dated.filter(
+          Q(place_date__isnull=True) | Q(id__in=bad_key_dates))
 
     volume_present = (series.has_volume and
                       series.active_issues().filter(no_volume=False)
@@ -2529,6 +2543,28 @@ def series_details(request, series_id, by_date=False):
 
     if not by_date:
         exclude_columns = []
+        # the records of this series, each naming its indexed issue
+        also_known_as_present = series.also_known_as_records().exists()
+        # the records in second series that name issues of this series
+        named_issues_present = Issue.objects.filter(
+          deleted=False, relation_type=IssueRelationType.ALSO_KNOWN_AS,
+          variant_of__series=series).exists()
+        if also_known_as_present:
+            # the issues named by the records of the series, read at once
+            issues = issues.prefetch_related(Prefetch(
+              'variant_of',
+              queryset=Issue.objects.select_related('series__publisher')))
+        if named_issues_present:
+            # the records of the issues of the series, read at once
+            issues = issues.prefetch_related(Prefetch(
+              'variant_set',
+              queryset=Issue.objects.filter(
+                deleted=False, relation_type=IssueRelationType.ALSO_KNOWN_AS)
+              .select_related('series__publisher')
+              .order_by('series', 'sort_code', 'id'),
+              to_attr='also_known_as_records'))
+        if not (also_known_as_present or named_issues_present):
+            exclude_columns.append('also_known_as')
         if not volume_present:
             exclude_columns.append('volume')
         if not brand_present:
@@ -3078,9 +3114,14 @@ def series_index_status(request, series_id):
     # A variant shares the sequences of its base issue and has at most its
     # own cover sequence and cover scan, as its variant cover status allows;
     # a value that does not apply to a variant is left empty.
+    # An "also known as" record is listed as an issue of the series, but it
+    # shares everything, its cover too, with the issue it names.
     base = Q(variant_of=None)
-    own_cover = base | Q(variant_cover_status=VCS_Codes.ARTWORK_DIFFERENCE)
-    own_scan = base | ~Q(variant_cover_status=VCS_Codes.NO_DIFFERENCE)
+    variant = Q(relation_type=IssueRelationType.VARIANT)
+    own_cover = base | variant & Q(
+      variant_cover_status=VCS_Codes.ARTWORK_DIFFERENCE)
+    own_scan = base | variant & ~Q(
+      variant_cover_status=VCS_Codes.NO_DIFFERENCE)
 
     def only(condition, value):
         return Case(When(condition, then=value), default=None)
@@ -3088,7 +3129,8 @@ def series_index_status(request, series_id):
     show_variants = request.GET.get('variants') == '1'
     issues = series.active_issues()
     if not show_variants:
-        issues = issues.filter(base)
+        issues = issues.filter(
+          base | Q(relation_type=IssueRelationType.ALSO_KNOWN_AS))
     issues = issues.order_by('sort_code').annotate(
       indexed_pages=only(base, pages()),
       comic_pages=only(base, pages(STORY_TYPES['comic story'])),
@@ -3142,7 +3184,7 @@ def _get_scan_table(series, show_cover=True):
     # all a series' covers + all issues with no covers
     covers = Cover.objects.filter(issue__series=series, deleted=False) \
                           .select_related()
-    issues = series.issues_without_covers()
+    issues = series.coverless_issues()
 
     list_covers = list(covers)
     scans = list(issues)
@@ -6342,6 +6384,15 @@ def issue(request, issue_id):
           urlresolvers.reverse('change_history',
                                kwargs={'model_name': 'issue', 'id': issue_id}))
 
+    # an "also known as" record has no page of its own: one page per issue;
+    # the display options of the series navigation links go with it
+    if issue.relation_type == IssueRelationType.ALSO_KNOWN_AS:
+        url = urlresolvers.reverse('show_issue',
+                                   kwargs={'issue_id': issue.variant_of_id})
+        if request.GET:
+            url += '?' + request.GET.urlencode()
+        return HttpResponseRedirect(url)
+
     return show_issue(request, issue)
 
 
@@ -6469,6 +6520,12 @@ def show_issue(request, issue, preview=False):
 
     series = issue.series
     [prev_issue, next_issue] = issue.get_prev_next_issue()
+    # the record naming the issue in a second series, with the neighbours
+    # of the record there, for the third header line
+    also_known_as = None if preview else issue.also_known_as()
+    aka_prev = aka_next = None
+    if also_known_as:
+        aka_prev, aka_next = also_known_as.get_prev_next_issue()
 
     # TODO: Since the number of stories per issue is typically fairly small,
     # it seems more efficient to grab the whole list and only do one database
@@ -6528,6 +6585,11 @@ def show_issue(request, issue, preview=False):
       {'issue': issue,
        'prev_issue': prev_issue,
        'next_issue': next_issue,
+       'also_known_as': also_known_as,
+       # other issues edited from this page, each with its status banner
+       'issues_edited_here': [also_known_as] if also_known_as else [],
+       'aka_prev': aka_prev,
+       'aka_next': aka_next,
        'cover_story': cover_story,
        'stories': stories,
        'indexed_pages': indexed_pages,
@@ -6552,7 +6614,8 @@ def show_issue(request, issue, preview=False):
 
 def show_issue_modal(request, issue_id):
     """
-    Show short info and cover of an issue in a modal.
+    Show short info and cover of an issue in a modal. An also known as
+    record shows the issue it names, as its page does (#1179).
     """
     issue = get_object_or_404(
               Issue.objects.select_related('series__publisher'),
@@ -6561,6 +6624,7 @@ def show_issue_modal(request, issue_id):
     if issue.deleted:
         return HttpResponse("")
 
+    issue = issue.indexed_issue
     alt_text = 'Cover Thumbnail for %s' % issue.full_name()
     image_tag = get_image_tags_per_issue(issue=issue,
                                          zoom_level=ZOOM_MEDIUM,

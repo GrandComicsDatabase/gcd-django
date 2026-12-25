@@ -6,8 +6,9 @@ from decimal import Decimal
 from django.contrib.contenttypes.models import ContentType
 from django.contrib.contenttypes.fields import GenericRelation
 from django.db import models
-from django.db.models import Sum, Value
-from django.db.models.functions import NullIf
+from django.db.models import Case, Q, Sum, Value, When
+from django.db.models.functions import Coalesce, NullIf
+from django.utils.functional import cached_property
 from django.utils.safestring import mark_safe
 from django.utils.html import conditional_escape as esc
 from django.utils.html import escape, format_html
@@ -54,6 +55,57 @@ class VCS_Codes(models.IntegerChoices):
     NO_DIFFERENCE = 1
     ONLY_SCAN_DIFFERENCE = 2
     ARTWORK_DIFFERENCE = 3
+
+
+class IssueRelationType(models.IntegerChoices):
+    """
+    The kind of the link of an issue to the issue in variant_of (#197).
+
+    VARIANT: a variant of the issue. ALSO_KNOWN_AS: a record that names
+    the issue in a second series (ballot 179); it holds only its series,
+    number and place, the rest is read from the issue it links to.
+    """
+    VARIANT = 1, 'variant'
+    ALSO_KNOWN_AS = 2, 'also known as'
+
+
+def place_key_date():
+    """
+    Return the key date that places an issue in its series, as a query
+    expression: its own, or for an also known as record, which holds
+    none, the key date of the issue it names (#1179: the record sits at
+    its place). An empty key date is NULL. Used by Details by Issue, its
+    monthly timeline and the publication dates of a series; one join, no
+    extra query.
+    """
+    return indexed_value('key_date')
+
+
+def indexed_value(field, prefix=''):
+    """
+    Return a text field of an issue as a query expression: its own value,
+    or for an also known as record, which holds none, the value of the
+    issue it names. An empty value is NULL. The prefix leads to the issue
+    from the model of the query, as in first_issue__ from a series.
+    """
+    return Coalesce(
+        NullIf(prefix + field, Value('')),
+        Case(When(**{
+            prefix + 'relation_type': IssueRelationType.ALSO_KNOWN_AS},
+            then=NullIf(prefix + 'variant_of__' + field, Value('')))))
+
+
+def non_variants():
+    """
+    Return the condition for the issues that are not variants: those
+    without a base issue and the also known as records, which have the
+    issue they name in variant_of (#1179: these records are not variant
+    issues). Used where the issues of a series are listed without their
+    variants: the overview and its API, the dates of a series, the check
+    for duplicate numbers and the import of my.comics.org.
+    """
+    return Q(variant_of=None) | Q(
+        relation_type=IssueRelationType.ALSO_KNOWN_AS)
 
 
 def issue_descriptor(issue):
@@ -162,6 +214,8 @@ class Issue(GcdData):
     variant_name = models.CharField(max_length=255)
     variant_cover_status = models.IntegerField(choices=VCS_Codes.choices,
                                                default=3, db_index=True)
+    relation_type = models.IntegerField(choices=IssueRelationType.choices,
+                                        default=IssueRelationType.VARIANT)
     barcode = models.CharField(max_length=38, db_index=True)
     no_barcode = models.BooleanField(default=False)
     rating = models.CharField(max_length=255, default='', db_index=True)
@@ -275,6 +329,55 @@ class Issue(GcdData):
 
     def active_variants(self):
         return self._active_variants()
+
+    def active_variant_issues(self):
+        """
+        The variants proper, without the also known as record; used where
+        a variant is shown, counted or placed.
+        """
+        return self.active_variants().filter(
+            relation_type=IssueRelationType.VARIANT)
+
+    @property
+    def is_also_known_as(self):
+        """Whether this issue is the also known as record of another."""
+        return self.relation_type == IssueRelationType.ALSO_KNOWN_AS
+
+    @property
+    def has_own_data(self):
+        """
+        Whether this issue holds issue data of its own. An also known as
+        record holds only its series, number and place (#1179), so the
+        rows of Details by Issue (gcd/bits/series_detail_row.html) leave
+        its data cells empty, without the "?" of missing data.
+        """
+        return not self.is_also_known_as
+
+    @property
+    def indexed_issue(self):
+        """
+        The issue that holds the data: this one, or for an also known as
+        record the issue it names (#1179: cover, sequences and issue data
+        are shown from the indexed issue). Used where an issue is chosen,
+        as for a cover, a reprint link, an award or a collection, and
+        where the data of the issues of a series is shown.
+        """
+        return self.variant_of if self.is_also_known_as else self
+
+    @cached_property
+    def status_cover(self):
+        """
+        The cover that the cover status table of a series
+        (gcd/bits/scan_tables.html) shows for this issue, which has no
+        cover of its own: for an also known as record the first cover of
+        the issue it names (#1179: the cover is shown from the indexed
+        issue), else None, and the table offers the cover upload. Kept
+        after the first read, as the table reads it for its colour and
+        its link; the covers come from the prefetch of show_series.
+        """
+        if not self.is_also_known_as:
+            return None
+        return next(iter(self.variant_of.active_covers()), None)
 
     def active_awards(self):
         return self.awards.exclude(deleted=True)
@@ -434,7 +537,19 @@ class Issue(GcdData):
             variants = self.variant_of.active_variants().exclude(id=self.id)
         else:
             variants = self.active_variants()
-        return list(variants)
+        # an "also known as" record is the same issue, not a variant of it
+        return list(variants.filter(relation_type=IssueRelationType.VARIANT))
+
+    def also_known_as(self):
+        """
+        Return the record that names this issue in a second series, or None.
+
+        Used by the issue page for its "Also known as" header line and by
+        the editing page, which offers one such record per issue.
+        """
+        return self.variant_set.filter(
+            deleted=False, relation_type=IssueRelationType.ALSO_KNOWN_AS) \
+            .select_related('series__publisher').first()
 
     def _get_prev_next_issue(self):
         """
@@ -600,7 +715,9 @@ class Issue(GcdData):
 
         if self.series.is_comics_publication:
             if self.variant_of_id:
-                counts['variant issues'] = 1
+                # an "also known as" record is not one more variant
+                if self.relation_type == IssueRelationType.VARIANT:
+                    counts['variant issues'] = 1
             else:
                 counts['issues'] = 1
                 if self.is_indexed > INDEXED['some_data']:
@@ -630,7 +747,8 @@ class Issue(GcdData):
         code_number = self._publisher_code_suffix() if show_code else ''
         if self.variant_name:
             add_on = "[%s]" % (self.variant_name)
-        elif self.variant_of:
+        elif self.relation_type == IssueRelationType.VARIANT and \
+                self.variant_of:
             add_on = "[unnamed variant]"
         if add_on and code_number:
             code_number = " " + code_number
@@ -1224,6 +1342,12 @@ class SeriesDetailsIssueTable(PublisherIssueTable):
     key_date = tables.Column(verbose_name='Key Date')
     page_count = tables.Column(verbose_name='Pages')
     rating = tables.Column(verbose_name="Publisher's Age Guidelines")
+    # empty_values=(): an indexed issue holds no variant_of, but its cell
+    # names its record, read by render_also_known_as; the accessor is the
+    # id, so that the row of a variant reads no issue of its own
+    also_known_as = tables.Column(accessor='variant_of_id',
+                                  verbose_name='Also Known As',
+                                  orderable=False, empty_values=())
 
     def __init__(self, *args, **kwargs):
         exclude_columns = kwargs.pop('exclude_columns')
@@ -1237,16 +1361,20 @@ class SeriesDetailsIssueTable(PublisherIssueTable):
         fields = ('key_date', 'publication_date', 'on_sale_date', 'volume',
                   'issue', 'title', 'indicia_publisher', 'brand_emblem',
                   'page_count', 'price', 'indicia_frequency', 'isbn',
-                  'barcode', 'rating')
+                  'barcode', 'rating', 'also_known_as')
 
     def order_key_date(self, query_set, is_descending):
+        """
+        Order by key date; an also known as record, which holds no date,
+        takes the key date of the issue it names (#1179: the record sits
+        at its place in Details by Issue). One join, no extra query.
+        """
+        key_date = place_key_date()
         if is_descending:
-            query_set = query_set.order_by(NullIf('key_date', Value(''))
-                                           .desc(nulls_last=True),
+            query_set = query_set.order_by(key_date.desc(nulls_last=True),
                                            'sort_code')
         else:
-            query_set = query_set.order_by(NullIf('key_date', Value(''))
-                                           .asc(nulls_last=True),
+            query_set = query_set.order_by(key_date.asc(nulls_last=True),
                                            'sort_code')
         return (query_set, True)
 
@@ -1271,6 +1399,55 @@ class SeriesDetailsIssueTable(PublisherIssueTable):
     def render_page_count(self, record):
         from apps.gcd.templatetags.credits import show_page_count
         return show_page_count(record)
+
+    def render_indicia_publisher(self, record):
+        """An also known as record holds no indicia publisher: the
+        default of the table, as its other empty cells."""
+        if record.is_also_known_as:
+            return self.default
+        return super().render_indicia_publisher(record)
+
+    @staticmethod
+    def _known_as(record):
+        """
+        Return the "also known as" record of an indexed issue, or None.
+
+        Read from `also_known_as_records`, which series_details prefetches
+        for all the rows at once; a row without it has no record.
+        """
+        records = getattr(record, 'also_known_as_records', None)
+        return records[0] if records else None
+
+    def render_also_known_as(self, record):
+        """
+        Link the row of an "also known as" record to the issue it names,
+        as series and number. The row of an indexed issue names its record
+        as the issue page does: the series, linked, and the number. Other
+        rows get the default of the tables.
+        """
+        if record.is_also_known_as:
+            return format_html('<a href="{}">{}</a>',
+                               record.variant_of.get_absolute_url(),
+                               record.variant_of.full_name(
+                                 variant_name=False))
+        known_as = self._known_as(record)
+        if known_as:
+            return format_html('{} {}',
+                               known_as.series.full_name_with_link(),
+                               known_as.display_number)
+        return self.default
+
+    def value_also_known_as(self, record):
+        """
+        The issue named by an "also known as" record, or the record of an
+        indexed issue, as series and number for the export.
+        """
+        if record.is_also_known_as:
+            return record.variant_of.full_name(variant_name=False)
+        known_as = self._known_as(record)
+        if known_as:
+            return known_as.full_name(variant_name=False)
+        return ''
 
 
 def _aligned_page_count(page_count, uncertain=None):

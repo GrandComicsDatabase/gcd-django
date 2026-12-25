@@ -56,13 +56,21 @@ def _full_descriptor(issue):
 
 
 def _cover_url(issue):
-    """Return the best available cover URL for an issue."""
+    """Return the best available cover URL for an issue.
+
+    A variant without cover artwork of its own and an also known as record
+    show the cover of the issue in variant_of.
+    """
     covers = getattr(issue, 'active_cover_list', None)
     if covers is None:
         covers = list(
             issue.cover_set.filter(deleted=False).order_by('position', 'id')
         )
-    if not covers and issue.variant_of_id and issue.variant_cover_status == 1:
+    if (
+        not covers
+        and issue.variant_of_id
+        and (issue.variant_cover_status == 1 or issue.is_also_known_as)
+    ):
         base_issue = getattr(issue, 'variant_of', None)
         base_covers = getattr(base_issue, 'active_cover_list', None)
         if base_covers is None and base_issue is not None:
@@ -214,6 +222,7 @@ class IssueListSerializer(serializers.ModelSerializer):
     variant_of = serializers.IntegerField(
         source='variant_of_id', read_only=True, allow_null=True
     )
+    relation_type = serializers.SerializerMethodField()
     keywords = serializers.SlugRelatedField(
         many=True,
         read_only=True,
@@ -247,6 +256,7 @@ class IssueListSerializer(serializers.ModelSerializer):
             'indicia_frequency',
             'notes',
             'variant_of',
+            'relation_type',
             'keywords',
             'created',
             'modified',
@@ -294,6 +304,12 @@ class IssueListSerializer(serializers.ModelSerializer):
                 key=lambda brand: (brand.name, brand.id),
             )
         ]
+
+    def get_relation_type(self, obj) -> str | None:
+        """Return what the issue is to variant_of, None without one."""
+        if obj.variant_of_id is None:
+            return None
+        return obj.get_relation_type_display()
 
     def get_cover_url(self, obj) -> str:
         """Return the first available cover URL."""

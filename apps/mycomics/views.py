@@ -22,9 +22,9 @@ from djqscsv import render_to_csv_response
 import csv
 
 from apps.indexer.views import render_error, ErrorWithMessage
-from apps.gcd.models import Issue, Series, StoryArc
+from apps.gcd.models import Issue, IssueRelationType, Series, StoryArc
 from apps.gcd.models.issue import CollectionItemCoverTable, \
-                                  ReadingOrderItemCoverTable
+                                  ReadingOrderItemCoverTable, non_variants
 from apps.gcd.views import ResponsePaginator, paginate_response
 from apps.gcd.views.details import TW_SORT_GRID_TEMPLATE
 from apps.gcd.views.details import configure_table
@@ -882,10 +882,16 @@ def add_issues_to_collection(request, collection_id, issues, redirect,
                                                         collection_id)
     if not collection:
         return error_return
-    for issue in issues:
-        collected = create_collection_item(issue, collection)
+    # An also known as record stands for the issue it names (#1179), of
+    # which one copy is added also if both are selected.
+    collected = {}
+    for issue in issues.select_related('variant_of'):
+        comic = issue.indexed_issue
+        if comic.id not in collected:
+            collected[comic.id] = create_collection_item(comic, collection)
         if post_process_selection:
-            globals()[post_process_selection](collected)
+            globals()[post_process_selection](collected[comic.id],
+                                              issue.series)
     request.session['collection_id'] = collection_id
     return HttpResponseRedirect(redirect)
 
@@ -894,7 +900,7 @@ def add_issues_to_collection(request, collection_id, issues, redirect,
 def add_single_issue_to_collection(request, issue_id):
     if not request.POST:
         raise ErrorWithMessage("No collection was selected.")
-    issue = get_object_or_404(Issue, id=issue_id)
+    issue = get_object_or_404(Issue, id=issue_id).indexed_issue
     collection, error_return = get_collection_for_owner(
       request, collection_id=int(request.POST['collection_id']))
     if not collection:
@@ -1077,7 +1083,7 @@ def import_items(request):
             else:
                 issues = issues | issue
         if 'import_my_issues_base_only' in request.POST:
-            issues = issues.filter(variant_of=None)
+            issues = issues.filter(non_variants())
         issues = issues.distinct()
         tmpfile.close()
         os.remove(tmpfile_name)
@@ -1146,7 +1152,10 @@ def add_series_issues_to_collection(request, series_id):
             elif request.GET['which_issues'] == 'all_issues':
                 issues = series.active_issues()
             elif request.GET['which_issues'] == 'variant_issues':
-                issues = series.active_issues().exclude(variant_of=None)
+                # an also known as record is not a variant (#1179)
+                issues = series.active_issues().exclude(
+                    variant_of=None).filter(
+                    relation_type=IssueRelationType.VARIANT)
         return_url = urlresolvers.reverse('show_series',
                                           kwargs={'series_id': series_id})
         if issues:
@@ -1156,11 +1165,15 @@ def add_series_issues_to_collection(request, series_id):
             return HttpResponseRedirect(return_url)
 
 
-def post_process_subscription(item):
-    # set last_pulled of a subscription to today for those series
-    # for which at least one issue was added to the collection
-    subscription = item.issue.series.subscription_set\
-                                    .get(collection=item.collections.get())
+def post_process_subscription(item, series):
+    """
+    Set last_pulled of the subscription of the collection of the item to
+    today, for a series of which at least one issue was added. The series
+    is that of the selected issue: for an also known as record not that of
+    the item, which holds the issue it names.
+    """
+    subscription = series.subscription_set\
+                         .get(collection=item.collections.get())
     subscription.last_pulled = datetime.today()
     subscription.save()
 
@@ -1189,7 +1202,9 @@ def subscribed_into_collection(request, collection_id):
     for subscription in collection.subscriptions.all():
         new_issues = subscription.series.active_issues()\
           .filter(created__gte=subscription.last_pulled)\
-          .exclude(collectionitem__collections=collection)
+          .exclude(collectionitem__collections=collection)\
+          .exclude(relation_type=IssueRelationType.ALSO_KNOWN_AS,
+                   variant_of__collectionitem__collections=collection)
         issues |= new_issues
     return_url = urlresolvers.reverse('subscriptions_collection',
                                       kwargs={'collection_id': collection_id})
@@ -1463,7 +1478,7 @@ def add_single_issue_to_reading_order(request, issue_id):
         raise ErrorWithMessage("No reading order was selected.")
     if 'reading_order_id' not in request.POST:
         raise ErrorWithMessage("No reading order was selected.")
-    issue = get_object_or_404(Issue, id=issue_id)
+    issue = get_object_or_404(Issue, id=issue_id).indexed_issue
     reading_order, error_return = get_reading_order_for_owner(
       request, reading_order_id=int(request.POST['reading_order_id']))
     if not reading_order:

@@ -49,11 +49,11 @@ from apps.gcd.models import (
     Creator, CreatorArtInfluence, CreatorDegree, CreatorMembership,
     CreatorNameDetail, CreatorNonComicWork, CreatorSchool, CreatorRelation,
     CreatorSignature, NonComicWorkYear, Award, ReceivedAward, DataSource,
-    ExternalLink, STORY_TYPES, CREDIT_TYPES, VCS_Codes)
+    ExternalLink, STORY_TYPES, CREDIT_TYPES, VCS_Codes, IssueRelationType)
 
 from apps.gcd.models.gcddata import GcdData, GcdLink
 
-from apps.gcd.models.issue import issue_descriptor
+from apps.gcd.models.issue import issue_descriptor, non_variants
 from apps.gcd.models.reprint import validate_reprint_issue_ids
 from apps.gcd.models.story import show_feature, show_feature_as_text, \
                                   show_characters, show_title, \
@@ -677,8 +677,7 @@ class Changeset(models.Model):
                 name += issuerevisions[1].queue_name()
             return name
         elif self.change_type == CTYPES['variant_add']:
-            return self.issuerevisions \
-                       .get(variant_of__isnull=False).queue_name()
+            return self._added_issue_revision().queue_name()
         elif self.change_type == CTYPES['image']:
             return self.imagerevisions.get().queue_name()
         elif self.change_type == CTYPES['series_bond']:
@@ -688,11 +687,50 @@ class Changeset(models.Model):
         else:
             return self.inline_revision(cache_safe=True).queue_name()
 
+    def _added_issue_revision(self):
+        """
+        Return the issue revision a variant_add changeset adds, a variant
+        or an "also known as" record: the one linked to its base issue.
+
+        It is read from cached_revisions, so the queue name and the queue
+        descriptor of one queue row share one query.
+        """
+        return next(revision for revision in self.cached_revisions
+                    if isinstance(revision, IssueRevision) and
+                    revision.variant_of_id is not None)
+
+    def adds_a_variant(self):
+        """
+        Whether this variant_add changeset adds a variant proper, not an
+        "also known as" record; the base issue then gets a variant name.
+        """
+        return self.change_type == CTYPES['variant_add'] and \
+            not self.adds_an_also_known_as()
+
+    def adds_an_also_known_as(self):
+        """
+        Whether this variant_add changeset adds the "also known as" record
+        of its issue; the compare page then shows the record, not the
+        unchanged data of the issue.
+        """
+        return self.change_type == CTYPES['variant_add'] and \
+            self._added_issue_revision().is_also_known_as
+
+    def can_move_covers(self):
+        """
+        Whether the issue changeset page of this variant_add or two_issues
+        changeset offers Move Covers: not for an added also known as
+        record, which has no covers of its own.
+        """
+        return not self.adds_an_also_known_as()
+
     def queue_descriptor(self):
         if self.change_type == CTYPES['issue_add']:
             return '[ADDED]'
         elif self.change_type == CTYPES['variant_add']:
-            return '[VARIANT + BASE]'
+            # "[VARIANT + BASE]" or "[ALSO KNOWN AS + BASE]"
+            return '[%s + BASE]' % self._added_issue_revision() \
+                .get_relation_type_display().upper()
         return next(self.cached_revisions).queue_descriptor()
 
     def changeset_action(self):
@@ -1060,7 +1098,9 @@ class Changeset(models.Model):
         if self.change_type == CTYPES['two_issues']:
             return self.queue_name()
         if self.change_type == CTYPES['variant_add']:
-            return self.queue_name() + ' [Variant]'
+            # " [Variant]" or " [Also Known As]"
+            return '%s [%s]' % (self.queue_name(), self._added_issue_revision()
+                                .get_relation_type_display().title())
         if self.id:
             return 'Changeset: %d' % self.id
         return "Changeset"
@@ -1342,6 +1382,16 @@ class Revision(models.Model):
 
     def _get_source_name(self):
         raise NotImplementedError
+
+    @property
+    def has_own_preview(self):
+        """
+        Whether this revision has a preview page of its own. The compare
+        page and the issue changeset page link "Preview changes" to it
+        only then. A revision type whose object is shown on another
+        object's page overrides this.
+        """
+        return True
 
     @source.setter
     def source(self, value):
@@ -2298,8 +2348,10 @@ class Revision(models.Model):
 
         self._prev_rev = self.previous_revision
 
-        # prev_rev is self.previous_revision, unless it is a variant issue add
-        if self.added and type(self) is IssueRevision and self.variant_of:
+        # prev_rev is self.previous_revision, unless it is a variant issue
+        # add; an added "also known as" record has no previous revision
+        if self.added and type(self) is IssueRevision and self.variant_of \
+           and not self.is_also_known_as:
             # for variant adds compare against base issue
             self._prev_rev = self.variant_of.revisions \
                                  .filter(committed=True,
@@ -4227,6 +4279,8 @@ class IssueRevision(Revision):
     variant_name = models.CharField(max_length=255, blank=True, default='')
     variant_cover_status = models.IntegerField(choices=VCS_Codes.choices,
                                                default=3, db_index=True)
+    relation_type = models.IntegerField(choices=IssueRelationType.choices,
+                                        default=IssueRelationType.VARIANT)
 
     publication_date = models.CharField(max_length=255, blank=True, default='')
     key_date = models.CharField(
@@ -4300,7 +4354,9 @@ class IssueRevision(Revision):
     def fork_variant(cls, issue, changeset,
                      variant_name, variant_cover_revision=None,
                      reservation_requested=False):
-        current_variants = issue.variant_set.all().order_by('-sort_code')
+        # the also known as record sits in another series: never a place
+        current_variants = issue.variant_set.filter(
+            relation_type=IssueRelationType.VARIANT).order_by('-sort_code')
         if current_variants:
             add_after = current_variants[0]
         else:
@@ -4396,6 +4452,9 @@ class IssueRevision(Revision):
     def compare_changes(self, compare_revision=None):
         super(IssueRevision, self).compare_changes(
           compare_revision=compare_revision)
+        if self.is_also_known_as:
+            # a record holds no credits; its field list has no 'editing'
+            return
         if not self.deleted and not self.changed['editing']:
             if self.changeset.change_type == CTYPES['issue_bulk']:
                 if not self.changeset.issuecreditrevisions.exists():
@@ -4754,6 +4813,9 @@ class IssueRevision(Revision):
     def extra_forms(self, request):
         from apps.oi.forms import IssueRevisionFormSet, \
             PublisherCodeNumberFormSet
+        if self.relation_type == IssueRelationType.ALSO_KNOWN_AS:
+            # the record holds only its series, number and place (#1179)
+            return {}
         credits_formset = IssueRevisionFormSet(
           request.POST or None,
           instance=self,
@@ -4783,6 +4845,9 @@ class IssueRevision(Revision):
         return []
 
     def process_extra_forms(self, extra_forms):
+        if self.relation_type == IssueRelationType.ALSO_KNOWN_AS:
+            # no credits, code numbers or links: extra_forms gave none
+            return
         credits_formset = extra_forms['credits_formset']
         _process_formset(self, credits_formset, revision_type='issue_revision')
         removed_credits = credits_formset.deleted_forms
@@ -4920,7 +4985,8 @@ class IssueRevision(Revision):
         """
         For new issues in the queue, their possible duplicates: the base
         issues of the series with a number that the changeset adds, [nn]
-        left out, and such new base issues in the queue.
+        left out, and such new base issues in the queue. An also known as
+        record counts too: it has a number and a place in the series.
         """
         if not self.added or self.changeset.state not in states.ACTIVE:
             return '', []
@@ -4929,10 +4995,10 @@ class IssueRevision(Revision):
         return 'Issues of this series with the same number', [
           (issue.get_absolute_url(), str(issue), None, '')
           for issue in self.series.active_issues().filter(
-            variant_of=None, number__in=numbers).select_related('series')
+            non_variants(), number__in=numbers).select_related('series')
         ] + [issue.queued_compare_row()
              for issue in self.series.issue_revisions.filter(
-               previous_revision=None, variant_of=None,
+               non_variants(), previous_revision=None,
                number__in=numbers, changeset__state__in=states.ACTIVE)
              .exclude(changeset=self.changeset_id)
              .select_related('changeset', 'series')]
@@ -4965,6 +5031,124 @@ class IssueRevision(Revision):
         if self.variant_of and self.ordered_story_revisions().count() > 0:
             return False
         return True
+
+    @property
+    def is_also_known_as(self):
+        """Whether this revision is of the also known as record of an
+        issue in a second series."""
+        return self.relation_type == IssueRelationType.ALSO_KNOWN_AS
+
+    @property
+    def has_own_preview(self):
+        """
+        An also known as record has no preview of its own: its page is the
+        page of its issue. Read by the compare page and the issue
+        changeset page for their "Preview changes" links.
+        """
+        return not self.is_also_known_as
+
+    @property
+    def has_own_data(self):
+        """
+        Whether this revision holds issue data of its own. An also known as
+        record holds only its series, number and place (#1179): the issue
+        changeset page shows no data fields, sequences or add buttons for
+        it.
+        """
+        return not self.is_also_known_as
+
+    @property
+    def relation_name(self):
+        """
+        The name of the link of this revision to its base issue: 'Variant'
+        or 'Also Known As Issue'. Read by the Remove New ... button of the
+        issue changeset page and by the confirmation page of
+        remove_variant_revision.
+        """
+        if self.is_also_known_as:
+            return 'Also Known As Issue'
+        return 'Variant'
+
+    @property
+    def base_link_text(self):
+        """
+        The words before the base issue in the heading of this revision on
+        the issue changeset page: "variant of" or, for a record, "also
+        known as name of".
+        """
+        if self.is_also_known_as:
+            return 'also known as name of'
+        return 'variant of'
+
+    @property
+    def compare_link_template(self):
+        """
+        The template that compare_issue.html includes for a revision with a
+        base issue: the note of a variant, or the one of an also known as
+        record, which holds no data to compare.
+        """
+        if self.is_also_known_as:
+            return 'oi/bits/compare_also_known_as_issue.html'
+        return 'oi/bits/compare_variant_issue.html'
+
+    def compare_existing_variants(self):
+        """
+        The variants that the base issue of this revision has already, in
+        one query with their series, which the text of each link reads.
+        Listed by compare_variant_issue.html, the note on Compare Changes
+        of a new variant, until the variant is approved.
+        """
+        return list(
+            self.variant_of.active_variant_issues().select_related('series'))
+
+    def compare_base_cover_uploads(self):
+        """
+        The cover uploads of the base issue that wait for approval in
+        other changes: pending or under review. Listed by
+        compare_variant_issue.html, the note on Compare Changes of a new
+        variant, until the variant is approved.
+        """
+        return self.variant_of.cover_revisions.filter(
+            changeset__state__in=(states.PENDING, states.REVIEWING)
+        ).exclude(changeset_id=self.changeset_id).select_related('changeset')
+
+    def hides_unchanged_fields(self):
+        """
+        Whether the compare page shows a note in place of the field table
+        of this revision: the unchanged base issue of a change that adds
+        its also known as record, whose data the record does not touch.
+        Read after compare_changes, which sets is_changed.
+        """
+        return self.changeset.adds_an_also_known_as() and \
+            not self.is_changed
+
+    def queue_descriptor(self):
+        """
+        The queue row of a record names it as such: "[ALSO KNOWN AS]"
+        before the descriptor of the change, e.g. "[ALSO KNOWN AS]
+        [DELETED]"; an issue keeps the descriptor of every revision.
+        """
+        descriptor = super().queue_descriptor()
+        if self.is_also_known_as:
+            return ('[ALSO KNOWN AS] %s' % descriptor).strip()
+        return descriptor
+
+    def can_add_also_known_as(self):
+        """
+        Whether this edit of an issue may add the "also known as" record of
+        the issue in a second series. One record per issue (ballot 179:
+        two pairs of series name and number), added to an open edit of the
+        issue alone, as Add Variant Issue is. Used by the issue changeset
+        page for its button and by the add_also_known_as view.
+        """
+        changeset = self.changeset
+        return (changeset.state == states.OPEN and
+                changeset.change_type == CTYPES['issue'] and
+                self.issue is not None and self.variant_of_id is None and
+                not self.deleted and
+                changeset.issuerevisions.count() == 1 and
+                not changeset.reprintrevisions.exists() and
+                self.issue.also_known_as() is None)
 
     # we need two checks if relevant reprint revisions exist:
     # 1) revisions which are active and link self.issue with a story/issue
@@ -5177,6 +5361,15 @@ class IssueRevision(Revision):
         return 0
 
     def _field_list(self):
+        if self.is_also_known_as:
+            # the record holds only its number, its volume where the
+            # series has volumes, and in the change adding it its place
+            fields = ['number']
+            if self.series.has_volume:
+                fields += ['volume', 'display_volume_with_number']
+            if self.changeset.change_type == CTYPES['variant_add']:
+                return ['after'] + fields
+            return fields
         fields = get_issue_field_list()
         if self.changeset.change_type == CTYPES['issue_add'] or \
            self.changeset.change_type == CTYPES['variant_add'] and \
@@ -5213,8 +5406,12 @@ class IssueRevision(Revision):
             fields.remove('no_volume')
             fields.remove('volume_not_printed')
             fields.remove('display_volume_with_number')
-        if self.variant_of or (self.issue and self.issue.variant_set.count()) \
-           or self.changeset.change_type == CTYPES['variant_add']:
+        # a variant name only with variants proper, not for an also known
+        # as record (#1179: "These records are not variant issues")
+        if self.variant_of or \
+           (self.issue and self.issue.active_variant_issues().exists()) \
+           or self.changeset.change_type == CTYPES['variant_add'] and \
+           self.changeset.adds_a_variant():
             fields = fields[0:1] + ['variant_name'] + fields[1:]
             if self.variant_of:
                 fields = fields[0:2] + ['variant_cover_status'] + fields[2:]
@@ -5418,21 +5615,24 @@ class PreviewIssue(Issue):
         return self._active_variants()
 
     def other_variants(self):
+        # an "also known as" record, approved or added in this change, is
+        # not a variant (#1179)
+        variant = IssueRelationType.VARIANT
         if self.variant_of:
-            variants = self.variant_of.active_variants()
+            variants = self.variant_of.active_variant_issues()
             if self.id:
                 variants = variants.exclude(id=self.id)
+        elif self.id == 0:
+            variants = []
         else:
-            variants = self.active_variants()
+            variants = self.active_variants().filter(relation_type=variant)
         variants = list(variants)
 
         # check for newly added variants
-        if self.revision.changeset.issuerevisions.filter(variant_of=self,
-                                                         issue=None)\
-                                                 .exists():
-            variants.extend(self.revision.changeset.issuerevisions
-                                         .filter(variant_of=self,
-                                                 issue=None))
+        added = self.revision.changeset.issuerevisions.filter(
+            variant_of=self, issue=None, relation_type=variant)
+        if added.exists():
+            variants.extend(added)
         return variants
 
     def active_covers(self):
@@ -7239,7 +7439,8 @@ class StoryRevision(Revision):
            from the base to the version issue.
 
         These conditions work for our current only case of a story move: i.e.
-        issue versions.
+        issue versions. An "also known as" record is not an issue version:
+        it takes no sequence, so nothing moves to it.
         """
         if self.changeset.change_type == CTYPES['variant_add'] or \
            self.changeset.change_type == CTYPES['two_issues']:
@@ -7251,8 +7452,10 @@ class StoryRevision(Revision):
             if self.deleted:
                 return False
 
-            if self.my_issue_revision.other_issue_revision.variant_of \
-               is not None:
+            other_issue_revision = self.my_issue_revision.other_issue_revision
+            if other_issue_revision.is_also_known_as:
+                return False
+            if other_issue_revision.variant_of is not None:
                 # variants can only have one sequence, and it needs to be cover
                 if self.changeset.storyrevisions \
                                  .exclude(issue=self.issue).count() \

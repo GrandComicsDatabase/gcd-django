@@ -12,7 +12,7 @@ from django.db.models.signals import post_init
 from django.test.utils import CaptureQueriesContext
 
 from apps.gcd.models import Series, Issue, Cover
-from apps.gcd.models.issue import INDEXED
+from apps.gcd.models.issue import INDEXED, IssueRelationType
 from apps.gcd.models.story import STORY_TYPES
 
 
@@ -123,19 +123,26 @@ def test_other_variants():
 
         v1, v2, v3, v4 = [mock.MagicMock(spec=Issue) for x in range(0, 4)]
 
-        vo_mock.active_variants.return_value.exclude.return_value = [v1, v2]
-        vs_mock.return_value = [v3, v4]
+        # an "also known as" record is not a variant (#1179)
+        vo_mock.active_variants.return_value.exclude.return_value \
+               .filter.return_value = [v1, v2]
+        vs_mock.return_value.filter.return_value = [v3, v4]
 
         i = Issue()
         assert i.other_variants() == [v1, v2]
         i.variant_of.active_variants.return_value.exclude\
                     .assert_called_once_with(id=i.id)
         i.variant_of.active_variants.assert_called_once_with()
+        i.variant_of.active_variants.return_value.exclude.return_value\
+                    .filter.assert_called_once_with(
+                        relation_type=IssueRelationType.VARIANT)
 
         i.variant_of = None
         assert i.other_variants() == [v3, v4]
         i.active_variants.assert_called_once_with()
         i.active_variants.assert_called_once_with()
+        i.active_variants.return_value.filter.assert_called_once_with(
+            relation_type=IssueRelationType.VARIANT)
 
 
 def test_can_upload_variants(any_series):

@@ -23,10 +23,11 @@ from .support import (GENERIC_ERROR_MESSAGE, ISSUE_HELP_LINKS,
                       _strip_list, _set_title_case_button,
                       HiddenInputWithHelp, PageCountInput)
 
-from apps.oi.models import CTYPES, IssueRevision, IssueCreditRevision, \
+from apps.oi.models import IssueRevision, IssueCreditRevision, \
                            PublisherCodeNumberRevision, get_issue_field_list
 from apps.gcd.models import Issue, Brand, IndiciaPublisher, CreditType, \
-                            CreatorNameDetail, IndiciaPrinter
+                            CreatorNameDetail, IndiciaPrinter, \
+                            IssueRelationType
 
 
 def _common_clean(cd, data):
@@ -98,6 +99,9 @@ def _common_clean(cd, data):
 
 def get_issue_revision_form(publisher, series=None, revision=None,
                             variant_of=None, user=None, edit_with_base=False):
+    if revision is not None and \
+       revision.relation_type == IssueRelationType.ALSO_KNOWN_AS:
+        return get_also_known_as_revision_form(revision)
     if series is None and revision is not None:
         series = revision.series
     if revision is not None and revision.variant_of:
@@ -417,10 +421,11 @@ def get_issue_revision_form(publisher, series=None, revision=None,
             def __init__(self, *args, **kwargs):
                 super(RuntimeAddVariantIssueRevisionForm,
                       self).__init__(*args, **kwargs)
-                # can add after one of the variants
+                # can add after one of the variants, not after the also
+                # known as record, which is in another series
                 if 'after' in self.fields:
                     self.fields['after'].queryset = (
-                        variant_of.active_variants() |
+                        variant_of.active_variant_issues() |
                         Issue.objects.filter(id=variant_of.id))
                     self.fields['after'].empty_label = None
 
@@ -456,9 +461,11 @@ def get_issue_revision_form(publisher, series=None, revision=None,
 
         return RuntimeAddIssueRevisionForm
 
-    # the other issuerevision from 'variant_add' was taken care of above
-    if (revision.changeset.change_type == CTYPES['variant_add']) or \
-            revision.issue.active_variants().exists() or revision.variant_name:
+    # the other issuerevision from 'variant_add' was taken care of above;
+    # an also known as record gives the base no variant name
+    if revision.changeset.adds_a_variant() or \
+            revision.issue.active_variant_issues().exists() or \
+            revision.variant_name:
         class RuntimeBaseIssueRevisionForm(RuntimeIssueRevisionForm):
             class Meta(RuntimeIssueRevisionForm.Meta):
                 fields = RuntimeIssueRevisionForm.Meta.fields
@@ -472,6 +479,77 @@ def get_issue_revision_form(publisher, series=None, revision=None,
         return RuntimeBaseIssueRevisionForm
 
     return RuntimeIssueRevisionForm
+
+
+class AlsoKnownAsRevisionForm(forms.ModelForm):
+    """
+    The "also known as" record of an issue in a second series: its place
+    among the issues of that series and the number printed for it there,
+    with its volume where the series has volumes (wiki Issue Numbers:
+    "use the volume number in addition to the issue number field").
+    Used by the add_also_known_as view; the record holds nothing else.
+    """
+    VOLUME_FIELDS = ('volume', 'display_volume_with_number')
+
+    class Meta:
+        """
+        The fields of the record on the add form of the add_also_known_as
+        view; 'after' is labelled as the place in the second series.
+        """
+        model = IssueRevision
+        fields = ['after', 'number', 'volume', 'display_volume_with_number']
+        labels = {'after': 'Add this issue after'}
+
+    def __init__(self, *args, series, **kwargs):
+        """Offer as places the issues of `series`, the second series, and
+        its volume fields only if it has volumes."""
+        super().__init__(*args, **kwargs)
+        if not series.has_volume:
+            for field in self.VOLUME_FIELDS:
+                self.fields.pop(field, None)
+        if 'after' in self.fields:
+            # the label of each issue names its series: read them together
+            self.fields['after'].queryset = series.active_issues() \
+                                                  .select_related('series')
+            self.fields['after'].empty_label = '[add as first issue]'
+
+
+def get_also_known_as_revision_form(revision):
+    """
+    Return the edit form of the revision of an "also known as" record:
+    place and number while the record is being added, then the number
+    only, each with the volume where the series has volumes; an approved
+    record changes place by Reorder Issues of its series. Rendered with
+    crispy inside the form of oi/edit/revision.html.
+    """
+    class RuntimeAlsoKnownAsRevisionForm(AlsoKnownAsRevisionForm):
+        """
+        The edit form of one record's revision, returned to edit_revision
+        through get_issue_revision_form, with the comments field of the
+        other edit forms.
+        """
+        class Meta(AlsoKnownAsRevisionForm.Meta):
+            """
+            Number and volume only once the record is approved: its place
+            then changes by Reorder Issues of the second series.
+            """
+            if revision.source is not None:
+                fields = ['number', 'volume', 'display_volume_with_number']
+
+        comments = _get_comments_form_field()
+
+        def __init__(self, *args, **kwargs):
+            """Offer as places the issues of the record's second series
+            and lay the fields out for crispy inside revision.html."""
+            super().__init__(*args, series=revision.series, **kwargs)
+            self.helper = FormHelper()
+            self.helper.form_tag = False
+            self.helper.layout = Layout(*(
+                BaseField(Field(field, template='oi/bits/uni_field.html'))
+                for field in self.fields))
+            self.helper.doc_links = ISSUE_HELP_LINKS
+
+    return RuntimeAlsoKnownAsRevisionForm
 
 
 class IssueCreditRevisionForm(forms.ModelForm):
