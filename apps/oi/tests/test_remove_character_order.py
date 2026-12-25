@@ -63,6 +63,7 @@ RESTORE_BUTTONS = {
 # The note of the form on the orders that can be edited.
 ORDERS_NOTE = 'Character orders exist.'
 REMOVED_LINE = '<span class="deleted">%s Order is removed</span>'
+CLOSED_ERROR = 'This changeset is no longer open for editing.'
 EMPTY_CHANGE_ERROR = ('A submission needs to consists of at least one '
                       'change to the data or have a comment.')
 TAB = re.compile(r'data-character-tab-label>\s*(\w+)\s*</label>')
@@ -218,6 +219,35 @@ def _press(client, revision, button, **values):
     data.update(values)
     data[button] = _order_buttons(page).get(button, 'Pressed')
     return client.post(_process_url(revision), data)
+
+
+def _old_tab(client, revision):
+    """
+    Return the Sequence form as it is drawn now, for a tab that the
+    editor leaves open while the change goes on: its order buttons and
+    what a browser posts for it.
+    """
+    page, data = _form_data(client, revision)
+    return _order_buttons(page), data
+
+
+def _press_in_old_tab(client, revision, tab, button):
+    """
+    Press an order button of a Sequence form that was drawn earlier,
+    and return the page that the editor gets.
+    """
+    buttons, data = tab
+    return client.post(_process_url(revision),
+                       dict(data, **{button: buttons[button]}), follow=True)
+
+
+def _order_records():
+    """
+    Return the records of orders that the changes hold: the id of each
+    and whether it removes its order.
+    """
+    return list(CharacterOrderRevision.objects.order_by('id')
+                .values_list('id', 'deleted'))
 
 
 def _new_order(client, revision, kind):
@@ -659,25 +689,32 @@ def test_compare_of_a_deleted_sequence_names_no_order(editor_client, story):
     assert 'Order is removed' not in _compare(editor_client, changeset)
 
 
-def _compare_queries(client, changeset):
-    """Return how many queries the page Compare Changes costs."""
+def _order_queries(client, changeset):
+    """
+    Return how many queries of the page Compare Changes read the orders
+    of the change or the types of the orders.
+    """
+    tables = ['`%s`' % model._meta.db_table
+              for model in (CharacterOrderRevision, CharacterOrderType)]
     _compare(client, changeset)
     with CaptureQueriesContext(connection) as queries:
         _compare(client, changeset)
-    return len(queries)
+    return len([query for query in queries
+                if any(table in query['sql'] for table in tables)])
 
 
 def _removal_queries(client, issue, sequences):
     """
     Remove the Appearance Order of every sequence of the issue in a new
-    change, count the queries of its compare page, and discard it.
+    change, count the queries of its compare page that read the orders,
+    and discard it.
     """
     changeset = _reserve(client, issue)
     for revision in changeset.storyrevisions.all():
         _press(client, revision, 'remove_appearance_order')
     content = _compare(client, changeset)
     assert content.count(REMOVED_LINE % 'Appearance') == sequences
-    count = _compare_queries(client, changeset)
+    count = _order_queries(client, changeset)
     _discard(client, changeset)
     return count
 
@@ -686,8 +723,10 @@ def _removal_queries(client, issue, sequences):
 def test_compare_queries_constant_in_sequences(editor_client, story,
                                                any_indexer, any_language):
     """
-    The lines of the removed orders cost Compare Changes the same
-    queries for two sequences as for six.
+    Compare Changes reads the removed orders with the same number of
+    queries for two sequences as for six.  The other queries of the
+    page are not counted: they grow with the sequences without this
+    change too.
     """
     issue = story.issue
     _orders_on_the_site(
@@ -701,6 +740,7 @@ def test_compare_queries_constant_in_sequences(editor_client, story,
 
     six = _removal_queries(editor_client, issue, 6)
 
+    assert two > 0
     assert six == two
 
 
@@ -864,6 +904,121 @@ def test_remove_refused_for_others_and_get(editor_client, approver_client,
     editor_client.post(_process_url(revision), data)
     assert _change_orders(revision) == [
       (APPEARANCE, True, True, list(NAMES)), in_the_change[1]]
+
+
+@pytest.mark.django_db
+def test_old_tab_removes_no_record_of_closed_changes(editor_client, story):
+    """
+    An order is made in one change and removed in the next one, both
+    approved.  The button to remove it, pressed on a form of the first
+    change that stayed open in another tab, is refused: the two changes
+    keep their records of the order.
+    """
+    changeset, revision = _reserved(editor_client, story)
+    _place(editor_client, _new_order(editor_client, revision, 'appearance'),
+           NAMES)
+    tab = _old_tab(editor_client, revision)
+    _submit(editor_client, changeset)
+    later, removal = _reserved(editor_client, story)
+    _press(editor_client, removal, 'remove_appearance_order')
+    _submit(editor_client, later)
+    later.refresh_from_db()
+    assert later.state == states.APPROVED
+    assert _site_orders(story) == {}
+    records = [(revision.character_order_revisions.get().id, False),
+               (removal.character_order_revisions.get().id, True)]
+    assert _order_records() == records
+
+    page = _press_in_old_tab(editor_client, revision, tab,
+                             'remove_appearance_order')
+
+    assert _order_records() == records
+    assert CLOSED_ERROR in page.content.decode()
+
+
+@pytest.mark.django_db
+def test_old_tab_marks_no_order_of_a_closed_change(editor_client, story):
+    """
+    The button to remove an order, pressed on a form that stayed open
+    after its change was approved, is refused: the record of the order
+    in that change is not marked, and the order stays on the site.
+    """
+    changeset, revision = _reserved(editor_client, story)
+    _place(editor_client, _new_order(editor_client, revision, 'appearance'),
+           NAMES)
+    tab = _old_tab(editor_client, revision)
+    _submit(editor_client, changeset)
+    changeset.refresh_from_db()
+    assert changeset.state == states.APPROVED
+    in_the_change = [(APPEARANCE, False, True, list(NAMES))]
+    assert _change_orders(revision) == in_the_change
+
+    page = _press_in_old_tab(editor_client, revision, tab,
+                             'remove_appearance_order')
+
+    assert _change_orders(revision) == in_the_change
+    assert CLOSED_ERROR in page.content.decode()
+    assert _site_orders(story) == {APPEARANCE: ON_THE_SITE[APPEARANCE]}
+
+
+@pytest.mark.django_db
+def test_old_tab_restores_no_order_of_a_closed_change(editor_client, story):
+    """
+    The button to restore an order, pressed on a form that stayed open
+    after the removal was approved, is refused: the record of the
+    removal stays as it was approved, and the order stays removed.
+    """
+    _orders_on_the_site(editor_client, story)
+    changeset, revision = _reserved(editor_client, story)
+    _press(editor_client, revision, 'remove_appearance_order')
+    tab = _old_tab(editor_client, revision)
+    _submit(editor_client, changeset)
+    changeset.refresh_from_db()
+    assert changeset.state == states.APPROVED
+    removal = revision.character_order_revisions.get(type_id=APPEARANCE)
+    assert removal.deleted
+
+    page = _press_in_old_tab(editor_client, revision, tab,
+                             'restore_appearance_order')
+
+    removal.refresh_from_db()
+    assert removal.deleted
+    assert CLOSED_ERROR in page.content.decode()
+    assert _site_orders(story) == {IMPORTANCE: ON_THE_SITE[IMPORTANCE]}
+
+
+@pytest.mark.django_db
+def test_cancel_on_a_closed_change_keeps_its_records(editor_client, story):
+    """
+    An order with nothing placed in it is made in one change and
+    removed in the next one, both approved.  Cancel on a page Reordering
+    Characters of the first change that stayed open in another tab
+    opens the form and deletes nothing: the two changes keep their
+    records of the order.
+    """
+    changeset, revision = _reserved(editor_client, story)
+    _place(editor_client, _new_order(editor_client, revision, 'appearance'),
+           NAMES)
+    empty = _new_order(editor_client, revision, 'importance')
+    _place(editor_client, empty, ())
+    _submit(editor_client, changeset)
+    assert _site_orders(story) == {APPEARANCE: ON_THE_SITE[APPEARANCE],
+                                   IMPORTANCE: []}
+    later, removal = _reserved(editor_client, story)
+    _press(editor_client, removal, 'remove_importance_order')
+    _submit(editor_client, later)
+    later.refresh_from_db()
+    assert later.state == states.APPROVED
+    assert _site_orders(story) == {APPEARANCE: ON_THE_SITE[APPEARANCE]}
+    records = _order_records()
+    assert (empty.id, False) in records
+    assert len(records) == 4
+
+    response = _cancel(editor_client, empty)
+
+    assert response.status_code == 302
+    assert response.url == _form_url(revision)
+    assert _order_records() == records
 
 
 @pytest.mark.django_db

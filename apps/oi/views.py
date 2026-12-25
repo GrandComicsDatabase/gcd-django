@@ -1079,6 +1079,26 @@ def _save(request, form, revision, changeset=None, model_name=None):
             return HttpResponseRedirect(urlresolvers.reverse(
               'edit_character_order_revision',
               kwargs={'story_revision_id': revision.id, 'type_id': 2}))
+        if model_name == 'story':
+            for name, change_order, type_id in (
+              ('remove_appearance_order',
+               revision.remove_character_order, 1),
+              ('restore_appearance_order',
+               revision.restore_character_order, 1),
+              ('remove_importance_order',
+               revision.remove_character_order, 2),
+              ('restore_importance_order',
+               revision.restore_character_order, 2)):
+                if name in request.POST:
+                    if revision.changeset.state != states.OPEN:
+                        # A form that stayed open in another tab.
+                        return render_error(
+                          request,
+                          'This changeset is no longer open for editing.')
+                    change_order(type_id)
+                    return HttpResponseRedirect(urlresolvers.reverse(
+                      'edit_revision',
+                      kwargs={'model_name': model_name, 'id': revision.id}))
         if 'save_and_set_universe' in request.POST:
             if revision.universe.count() == 1:
                 characters = revision.story_character_revisions.filter(
@@ -1929,7 +1949,11 @@ def process_revision(request, id, model_name):
        or 'edit_appearance_order' in request.POST \
        or 'create_appearance_order' in request.POST \
        or 'edit_importance_order' in request.POST \
-       or 'create_importance_order' in request.POST:
+       or 'create_importance_order' in request.POST \
+       or 'remove_appearance_order' in request.POST \
+       or 'restore_appearance_order' in request.POST \
+       or 'remove_importance_order' in request.POST \
+       or 'restore_importance_order' in request.POST:
         revision = get_object_or_404(REVISION_CLASSES[model_name], id=id)
         if request.user != revision.changeset.indexer:
             return oi_render(
@@ -4386,15 +4410,17 @@ def edit_character_order_revision(request, story_revision_id, type_id):
         return render_error(
           request, 'Only the reservation holder may edit character orders.')
     type = get_object_or_404(CharacterOrderType, id=type_id)
-    if not story_revision.character_order_revisions.filter(type=type).exists():
+    # An order marked for removal is not there for an edit.
+    order_revision = story_revision.character_order_revisions.filter(
+      type=type, deleted=False).first()
+    if order_revision is None:
         return render_error(
           request,
           'A character order of type "%s" does not exist for story "%s".'
           % (type.name, story_revision))
     return HttpResponseRedirect(urlresolvers.reverse(
       'reorder_characters',
-      kwargs={'character_order_id':
-              story_revision.character_order_revisions.get(type=type).id}))
+      kwargs={'character_order_id': order_revision.id}))
 
 
 @permission_required('indexer.can_reserve')
@@ -6719,6 +6745,12 @@ def reorder_characters(request, character_order_id):
                          {'character_order': character_order_revision})
 
     if 'cancel' in request.POST:
+        if changeset.state == states.OPEN and \
+           character_order_revision.character_order_id is None and \
+           not character_order_revision.character_revisions.exists():
+            # An order made in this open change with nothing placed in
+            # it: Cancel takes back the button that made it.
+            character_order_revision.delete()
         return HttpResponseRedirect(urlresolvers.reverse(
           'edit_revision',
           kwargs={'id': character_order_revision.story_revision.id,

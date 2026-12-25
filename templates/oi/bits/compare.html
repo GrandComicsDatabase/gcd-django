@@ -31,6 +31,13 @@
 <h3>This sequence is <span class="changed">moved from the other issue</span>.</h3>
     {% endif %}
   {% endif %}
+  {% for order in revision.removed_character_orders %}
+    {% if order.type_id == 1 %}
+<h3>The <span class="deleted">Appearance Order is removed</span>.</h3>
+    {% else %}
+<h3>The <span class="deleted">Importance Order is removed</span>.</h3>
+    {% endif %}
+  {% endfor %}
 {% endif %} <!-- story -->
 
 

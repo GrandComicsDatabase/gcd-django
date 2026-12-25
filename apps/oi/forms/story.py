@@ -502,7 +502,8 @@ class StoryCharacterRevisionForm(forms.ModelForm):
                instance.is_flashback or instance.is_origin or \
                instance.is_death or instance.notes:
                 self.fields['additional_information'].initial = True
-            if instance.characterorderrevision_set.exists():
+            if instance.characterorderrevision_set.filter(
+               deleted=False).exists():
                 self.no_delete = True
                 self.fields['character'].help_text = \
                     'Characters that are part of a character order cannot be '\
@@ -796,12 +797,18 @@ class StoryRevisionForm(KeywordBaseForm):
                                 template='oi/bits/uni_field.html'))
         has_appearance_order = False
         has_importance_order = False
+        removes_appearance_order = False
+        removes_importance_order = False
         if 'instance' in kwargs and kwargs['instance'] and \
            kwargs['instance'].id:
-            if kwargs['instance'].character_order_revisions.filter(type__id=1):
-                has_appearance_order = True
-            if kwargs['instance'].character_order_revisions.filter(type__id=2):
-                has_importance_order = True
+            # The type of each order of the sequence, and whether the
+            # order is marked for removal.
+            orders = dict(kwargs['instance'].character_order_revisions
+                          .values_list('type_id', 'deleted'))
+            has_appearance_order = orders.get(1) is False
+            has_importance_order = orders.get(2) is False
+            removes_appearance_order = orders.get(1) is True
+            removes_importance_order = orders.get(2) is True
         if has_appearance_order or has_importance_order:
             field_list.append(HTML(
               '<tr><th></th><td>Character orders exist. To edit an order, '
@@ -836,6 +843,15 @@ class StoryRevisionForm(KeywordBaseForm):
               'name="edit_appearance_order"' \
               ' value="Save And Edit Appearance Order" ' \
               'class="m-0 btn-blue-editing inline"/>'
+            character_order_html += '<input type="submit" ' \
+                'name="remove_appearance_order"' \
+                ' value="Save And Remove Appearance Order" ' \
+                'class="m-0 btn-blue-editing inline"/>'
+        elif removes_appearance_order:
+            character_order_html += '<input type="submit" ' \
+                'name="restore_appearance_order"' \
+                ' value="Save And Restore Appearance Order" ' \
+                'class="m-0 btn-blue-editing inline"/>'
         else:
             character_order_html += '<input type="submit" ' \
               'name="create_appearance_order"' \
@@ -846,6 +862,15 @@ class StoryRevisionForm(KeywordBaseForm):
               'name="edit_importance_order"' \
               ' value="Save And Edit Importance Order" ' \
               'class="m-0 btn-blue-editing inline"/>'
+            character_order_html += '<input type="submit" ' \
+                'name="remove_importance_order"' \
+                ' value="Save And Remove Importance Order" ' \
+                'class="m-0 btn-blue-editing inline"/>'
+        elif removes_importance_order:
+            character_order_html += '<input type="submit" ' \
+                'name="restore_importance_order"' \
+                ' value="Save And Restore Importance Order" ' \
+                'class="m-0 btn-blue-editing inline"/>'
         else:
             character_order_html += '<input type="submit" ' \
               'name="create_importance_order"' \
