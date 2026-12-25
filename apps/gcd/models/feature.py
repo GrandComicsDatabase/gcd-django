@@ -12,7 +12,7 @@ from taggit.managers import TaggableManager
 import django_tables2 as tables
 
 from apps.stddata.models import Language
-from .gcddata import GcdData, GcdLink
+from .gcddata import GcdData, GcdLink, TranslatedMixin
 from .image import Image
 from .support_tables import TW_COLUMN_ALIGN_RIGHT, DailyChangesTable
 from .datasource import ExternalLink
@@ -46,11 +46,15 @@ class FeatureType(models.Model):
         return self.name
 
 
-class Feature(GcdData):
+class Feature(TranslatedMixin, GcdData):
     class Meta:
         app_label = 'gcd'
         ordering = ('sort_name', 'language__name')
         db_table = 'gcd_feature'
+
+    translation_link = 'feature'
+    translation_type_id = 1
+    official_names = 'feature_names'
 
     name = models.CharField(max_length=255, db_index=True)
     sort_name = models.CharField(max_length=255, db_index=True)
@@ -90,13 +94,6 @@ class Feature(GcdData):
     def official_name(self):
         return self.active_names().get(is_official_name=True)
 
-    def translated_from(self):
-        try:
-            relation = self.from_related_feature.get(relation_type__id=1)
-        except self.from_related_feature.model.DoesNotExist:
-            return None
-        return relation.from_feature
-
     def other_translations(self):
         if self.from_related_feature.filter(relation_type__id=1).count() == 1:
             source = self.from_related_feature.get(relation_type__id=1)
@@ -104,9 +101,6 @@ class Feature(GcdData):
               to_feature__language=self.language)
             return other_translations.exclude(to_feature=self)
         return None
-
-    def translations(self):
-        return self.to_related_feature.filter(relation_type__id=1)
 
     def get_absolute_url(self):
         return urlresolvers.reverse(
@@ -199,8 +193,30 @@ class FeatureLogo(GcdData):
 
     image_resources = GenericRelation(Image)
 
+    @staticmethod
+    def logo_prefetch(path):
+        """
+        The prefetch of the logo images of the feature logos that path
+        names, such as 'feature_logo__' for those of sequences, which the
+        logo property reads; so a page that shows many logos reads their
+        images in one query.
+        """
+        return models.Prefetch(
+          path + 'image_resources', to_attr='logo_images',
+          queryset=Image.objects.filter(deleted=False, type__id=6))
+
     @property
     def logo(self):
+        """
+        Return the logo image, or None. A page that prefetched the logo
+        images with logo_prefetch() reads it from there.
+        """
+        if hasattr(self, 'logo_images'):
+            # one logo image at most, as get() below expects
+            if not self.logo_images:
+                return None
+            [image] = self.logo_images
+            return image
         img = Image.objects.filter(
           object_id=self.id, deleted=False,
           content_type=ContentType.objects.get_for_model(self), type__id=6)

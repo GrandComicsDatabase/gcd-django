@@ -14,7 +14,7 @@ import django_tables2 as tables
 
 from apps.stddata.models import Language
 
-from .gcddata import GcdData, GcdLink
+from .gcddata import GcdData, GcdLink, TranslatedMixin
 from .award import ReceivedAward
 from .character import CharacterNameDetail, CharacterRelation, Group, \
                        GroupNameDetail, Universe, Multiverse
@@ -824,11 +824,14 @@ class StoryArcRelationType(models.Model):
         return self.name
 
 
-class StoryArc(GcdData):
+class StoryArc(TranslatedMixin, GcdData):
     class Meta:
         app_label = 'gcd'
         ordering = ('sort_name', 'language__name')
         db_table = 'gcd_story_arc'
+
+    translation_link = 'story_arc'
+    translation_type_id = 2
 
     name = models.CharField(max_length=255, db_index=True)
     sort_name = models.CharField(max_length=255, db_index=True)

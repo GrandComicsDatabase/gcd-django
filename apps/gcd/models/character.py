@@ -8,7 +8,7 @@ from taggit.managers import TaggableManager
 
 import django_tables2 as tables
 
-from .gcddata import GcdData, GcdLink
+from .gcddata import GcdData, GcdLink, TranslatedMixin
 from apps.stddata.models import Language
 from .datasource import ExternalLink
 from .support_tables import TW_COLUMN_ALIGN_RIGHT, DailyChangesTable
@@ -145,7 +145,7 @@ class CharacterRelationType(models.Model):
         return str(self.type)
 
 
-class CharacterGroupBase(GcdData):
+class CharacterGroupBase(TranslatedMixin, GcdData):
     class Meta:
         abstract = True
         app_label = 'gcd'
@@ -237,6 +237,10 @@ class Character(CharacterGroupBase):
         ]
         verbose_name_plural = 'Characters'
 
+    translation_link = 'character'
+    translation_type_id = 1
+    official_names = 'character_names'
+
     external_link = models.ManyToManyField(ExternalLink)
 
     def active_names(self):
@@ -303,31 +307,6 @@ class Character(CharacterGroupBase):
         universes = set(appearances.values_list('universe',
                                                 flat=True).distinct())
         return Universe.objects.filter(id__in=universes)
-
-    def translated_from(self):
-        try:
-            relation = self.from_related_character.get(relation_type__id=1)
-        except self.from_related_character.model.DoesNotExist:
-            return None
-        return relation.from_character
-
-    # what is with translation over character records ?
-    # German . English - French, copying from first to last ?
-    def translations(self, language):
-        relations = self.active_translations()
-        if relations.filter(to_character__language=language).count():
-            return Character.objects.filter(
-              language=language,
-              from_related_character__from_character=self,
-              from_related_character__relation_type_id=1,
-              deleted=False)
-        if relations.filter(from_character__language=language).count():
-            return Character.objects.filter(
-              language=language,
-              to_related_character__to_character=self,
-              to_related_character__relation_type_id=1,
-              deleted=False)
-        return Character.objects.none()
 
     def official_name(self):
         return self.active_names().get(is_official_name=True)
@@ -456,6 +435,10 @@ class Group(CharacterGroupBase):
         ]
         verbose_name_plural = 'Groups'
 
+    translation_link = 'group'
+    translation_type_id = 1
+    official_names = 'group_names'
+
     def active_names(self):
         return self.group_names.exclude(deleted=True)
 
@@ -514,31 +497,6 @@ class Group(CharacterGroupBase):
         universes = set(appearances.values_list('universe',
                                                 flat=True).distinct())
         return Universe.objects.filter(id__in=universes)
-
-    # what is with translation over character records ?
-    # German . English - French, copying from first to last ?
-    def translations(self, language):
-        relations = self.active_translations()
-        if relations.filter(to_group__language=language).count():
-            return Group.objects.filter(
-              language=language,
-              from_related_group__from_group=self,
-              from_related_group__relation_type_id=1,
-              deleted=False)
-        if relations.filter(from_group__language=language).count():
-            return Group.objects.filter(
-              language=language,
-              to_related_group__to_group=self,
-              to_related_group__relation_type_id=1,
-              deleted=False)
-        return Group.objects.none()
-
-    def translated_from(self):
-        try:
-            relation = self.from_related_group.get(relation_type__id=1)
-        except self.from_related_group.model.DoesNotExist:
-            return None
-        return relation.from_group
 
     def official_name(self):
         return self.active_names().get(is_official_name=True)

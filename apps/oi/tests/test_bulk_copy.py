@@ -51,8 +51,20 @@ def copy_context():
                 s for s in sources if s.id in kwargs['id__in'])
             return queryset
         stack.enter_context(patch('apps.oi.views.Story.objects.filter', side_effect=filter_sources))
-        copier = stack.enter_context(patch('apps.oi.views.StoryRevision.copied_revision'))
-        copier.side_effect = lambda *a, **kw: MagicMock(id=200, sequence_number=99)
+        # the preview reads what it shows of the sources from the database
+        stack.enter_context(patch('apps.oi.views.prefetch_related_objects'))
+        copier = MagicMock(side_effect=lambda *a, **kw: MagicMock(
+            id=200, sequence_number=99))
+        # copied_revisions copies all sequences at once; copier stands for
+        # its copy of each sequence, as copied_revision does for one
+        stack.enter_context(patch(
+            'apps.oi.views.StoryRevision.copied_revisions',
+            side_effect=lambda stories, changeset, issue_revision, options: [
+                copier(story, changeset, issue_revision=issue_revision,
+                       **options[story.id]) for story in stories]))
+        # the renumbered sequences are written with one UPDATE
+        stack.enter_context(patch(
+            'apps.oi.views.StoryRevision.objects.bulk_update'))
         render = stack.enter_context(patch('apps.oi.views.oi_render', return_value=HttpResponse()))
         yield SimpleNamespace(user=user, issue=issue, data=data, sources=sources,
                               existing=existing, receipts=receipts, copier=copier,

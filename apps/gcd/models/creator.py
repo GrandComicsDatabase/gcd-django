@@ -527,6 +527,20 @@ class Creator(GcdData):
     def active_names(self):
         return self.creator_names.exclude(deleted=True)
 
+    @staticmethod
+    def official_name_prefetch(path):
+        """
+        The prefetch of the official names of the creators that path names,
+        such as 'creator__creator__' for those of credits, which
+        official_creator_detail reads; a credit under another name compares
+        it with the official one, so a page that shows many credits reads
+        the official names in one query.
+        """
+        return Prefetch(
+          path + 'creator_names', to_attr='official_names',
+          queryset=CreatorNameDetail.objects.filter(is_official_name=True)
+                                            .order_by())
+
     def _official_creator_detail(self):
         """
         Return the official name of the creator. A table that prefetched
@@ -661,11 +675,8 @@ class Creator(GcdData):
         comes with its scan as signature_images, which the signature
         property of CreatorSignature reads.
         """
-        # type 7 is the scan of a signature
         return self.signatures.exclude(deleted=True).prefetch_related(
-          Prefetch('image_resources',
-                   queryset=Image.objects.filter(deleted=False, type_id=7),
-                   to_attr='signature_images'))
+          CreatorSignature.image_prefetch(''))
 
     _update_stats = True
 
@@ -722,6 +733,19 @@ class CreatorSignature(GcdData):
     generic = models.BooleanField(default=False)
     data_source = models.ManyToManyField(DataSource)
     image_resources = GenericRelation(Image)
+
+    @staticmethod
+    def image_prefetch(path):
+        """
+        The prefetch of the scans of the signatures that path names, such as
+        'signature__' for those of credits, which the signature property
+        reads; so a page that shows many signed credits reads their scans
+        in one query.
+        """
+        # type 7 is the scan of a signature
+        return Prefetch(
+          path + 'image_resources', to_attr='signature_images',
+          queryset=Image.objects.filter(deleted=False, type_id=7))
 
     def _signature(self):
         """
