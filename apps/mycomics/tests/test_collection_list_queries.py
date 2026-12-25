@@ -2,9 +2,11 @@
 The issue list of a My Comics collection runs as many queries for many
 items as for few, for its owner and for a visitor of a public collection,
 and still shows the first cover of each issue and its full name with the
-publisher code and the variant name.
+publisher code and the variant name. Its filter offers the publishers of
+the items.
 """
 import importlib
+import re
 
 import pytest
 from django.conf import settings
@@ -86,7 +88,8 @@ def _add_batch(site):
     - deleted_cover: only a deleted cover;
     - no_comics: an issue of the other series, not indexed, so it cannot
       have a cover;
-    - deleted: a deleted issue with one active type 1 code.
+    - deleted: a deleted issue with one active type 1 code;
+    - deleted_unnamed: a deleted variant of one_code with no name.
     """
     site['batches'] += 1
     n = site['batches']
@@ -133,17 +136,22 @@ def _add_batch(site):
     Cover.objects.create(issue=issue('deleted_cover', '5'), deleted=True)
     issue('no_comics', '1', series=other)
     code(issue('deleted', '6', deleted=True), 'E-%d' % n)
+    issue('deleted_unnamed', '2', variant_of=issues['one_code'],
+          variant_cover_status=1, deleted=True)
     return issues
 
 
-def _get(client, site, user):
-    """The response of the issue list and the number of its queries."""
+def _get(client, site, user, query=''):
+    """
+    The response of the issue list, with the query string of its filter,
+    and the number of its queries.
+    """
     if user:
         client.force_login(user)
     url = reverse('view_collection',
                   kwargs={'collection_id': site['collection'].id})
     with CaptureQueriesContext(connection) as queries:
-        response = client.get(url)
+        response = client.get(url + query)
     assert response.status_code == 200
     return response, len(queries)
 
@@ -162,13 +170,13 @@ def test_queries_do_not_grow_with_the_items(client, site, owner):
     # The first request fills the caches of the process.
     _get(client, site, user)
     response, few = _get(client, site, user)
-    assert len(response.context['table'].page.object_list) == 9
+    assert len(response.context['table'].page.object_list) == 10
 
     _add_batch(site)
     response, many = _get(client, site, user)
 
-    assert len(response.context['table'].page.object_list) == 18
-    assert len(response.context['deleted_items']) == 2
+    assert len(response.context['table'].page.object_list) == 20
+    assert len(response.context['deleted_items']) == 4
     assert many == few
 
 
@@ -224,3 +232,58 @@ def test_rows_show_the_first_cover_and_the_full_name(client, site):
     notice = page[page.index(NOTICE):]
     notice = notice[:notice.index('</div>')]
     assert series + ' #6 (E-1)</a>' in notice
+    assert series + ' #2 [unnamed variant]</a>' in notice
+
+
+def test_publisher_filter_offers_and_shows_the_publishers_of_the_items(
+        client, site):
+    """
+    The publisher filter offers each publisher of the items once, by name,
+    and no publisher without an item in the collection; with one chosen,
+    the list shows all the items of its series and no other item.
+    """
+    def publisher(name, **fields):
+        """Creates a publisher."""
+        return Publisher.objects.create(
+          name=name, sort_name=name, country=site['country'],
+          year_began=1990, **fields)
+
+    def item(publisher, **fields):
+        """Adds an issue of a new series of the publisher."""
+        series = Series.objects.create(
+          name='A Series', sort_name='A Series', year_began=1990,
+          country=site['country'], language=site['language'],
+          publisher=publisher, publication_dates='1990', **fields)
+        added = CollectionItem.objects.create(issue=Issue.objects.create(
+          number='1', series=series, sort_code=1, publication_date='1990',
+          key_date='1990-01-00'))
+        added.collections.add(site['collection'])
+        return added
+
+    second, first = publisher('Publisher B'), publisher('Publisher A')
+    # A series of the collection has the id of a publisher that is not in
+    # it: only the id of the publisher of a series may count.
+    outside = publisher('Publisher C', id=933001)
+    items = [item(first), item(second), item(first, id=outside.id)]
+
+    def shown(query):
+        """The items in the list and the options of the filter."""
+        response, _ = _get(client, site, site['owner'], query)
+        page = response.content.decode()
+        select = page[page.index('<select name="publisher"'):]
+        options = re.findall(r'<option value="(\d+)"( selected)?>([^<]*)<',
+                             select[:select.index('</select>')])
+        links = [each for each in items if '<a href="%s">' % reverse(
+          'view_item', kwargs={'item_id': each.id, 'collection_id':
+                               site['collection'].id}) in page]
+        return links, [(int(value), name, bool(selected))
+                       for value, selected, name in options]
+
+    assert shown('') == (items, [(first.id, 'Publisher A', False),
+                                 (second.id, 'Publisher B', False)])
+    assert shown('?publisher=%d' % first.id) == (
+      [items[0], items[2]], [(first.id, 'Publisher A', True),
+                             (second.id, 'Publisher B', False)])
+    assert shown('?publisher=%d' % second.id) == (
+      [items[1]], [(first.id, 'Publisher A', False),
+                   (second.id, 'Publisher B', True)])
