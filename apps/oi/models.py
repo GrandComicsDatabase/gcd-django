@@ -5477,8 +5477,12 @@ class PreviewIssue(Issue):
         return self.revision.code_number_revisions()
 
     def shown_stories(self):
-        # the fields that the preview shows, read for all its sequences
-        shown = StoryRevision.many_to_many_prefetches(previous=False)
+        # the fields that the preview shows, read for all its sequences;
+        # IssueRevision.story_set reads their credits with the creators, and
+        # here the creators' names come with them, which display_credit reads
+        shown = StoryRevision.many_to_many_prefetches(previous=False) + (
+            CreatorNameDetail.active_names_prefetch(
+              'story_credit_revisions__creator__creator'),)
         if self.variant_of:
             if self.issuerevisions.filter(issue=self.variant_of).exists():
                 # if base_issue is part of the changeset use the storyrevisions
@@ -5493,8 +5497,14 @@ class PreviewIssue(Issue):
                 base_issue.series = base_issue_revision.series
                 stories = base_issue.active_stories(*shown)
             else:
+                # the published sequences of the base issue, with their
+                # credits and the creators' names, as on the issue page
                 base_issue = self.variant_of
-                stories = list(base_issue.active_stories())
+                stories = list(base_issue.active_stories()
+                                         .order_by('sequence_number')
+                                         .select_related('type')
+                                         .prefetch_related(
+                                           *self.story_credit_prefetches()))
         else:
             stories = self.active_stories(*shown)
 
@@ -5507,11 +5517,15 @@ class PreviewIssue(Issue):
                     if self.variant_cover_status == 3:
                         cover_story = None
                         # can have only one sequence, the variant cover
-                        own_stories = self.active_stories()
+                        own_stories = self.active_stories(*shown)
                         if own_stories:
                             cover_story = own_stories[0]
-            elif self.variant_of and len(self.active_stories()):
-                cover_story = self.active_stories()[0]
+            elif self.variant_of:
+                # the base issue has no cover sequence, the variant's own
+                # cover sequence is shown, read once with its names
+                own_stories = self.active_stories(*shown)
+                if own_stories:
+                    cover_story = own_stories[0]
 
         if not self.variant_of_id:
             PreviewStory.prepare_reprints(
@@ -5598,6 +5612,17 @@ class StoryCreditRevision(Revision):
 
     source_name = 'story_credit'
     source_class = StoryCredit
+
+    def display_credit(self):
+        """
+        Return the credit as StoryCredit.display_credit does, for the cards
+        of the grid view of the preview of an issue change
+        (gcd/details/tw_single_story.html), which show the credits of the
+        sequence revisions as the issue page shows the published ones.
+        The source stands as text: the id is not one of a published
+        credit, which the link to the source needs.
+        """
+        return self.creator.display_credit(self, show_sources=True)
 
     @property
     def source(self):
@@ -6275,15 +6300,28 @@ class StoryRevision(Revision):
         self.story = value
 
     @staticmethod
-    def credit_prefetches():
+    def credit_prefetches(previous=True, names=False):
         """
-        The prefetches of the credits of sequence revisions and of their
-        previous revisions, with the rows that comparing and showing a
-        credit read, as Issue.shown_stories does for the sequences of an
-        issue. The readers walk story_credit_revisions.all() to use them.
+        The prefetches of the credits of sequence revisions and, with
+        previous, of their previous revisions, with the rows that comparing
+        and showing a credit read, as Issue.shown_stories does for the
+        sequences of an issue. The readers walk story_credit_revisions.all()
+        to use them.
+
+        With names the credits also come with the active names of their
+        creators, which display_credit reads to show a credit in the
+        visitor's script: credit_type_history (the credit history modal,
+        apps/gcd/views/details.py) asks for them, for the revision it
+        shows; the compare pages show no visitor's script and do not.
         """
         shown = StoryCreditRevision.objects.select_related(
           'creator__creator', 'creator__type', 'credit_type', 'signature')
+        if names:
+            shown = shown.prefetch_related(
+              CreatorNameDetail.active_names_prefetch('creator__creator'))
+        if not previous:
+            return (models.Prefetch('story_credit_revisions',
+                                    queryset=shown),)
         compared = shown.select_related('previous_revision__creator',
                                         'previous_revision__credit_type',
                                         'previous_revision__signature')
@@ -7721,6 +7759,19 @@ class PreviewStory(Story):
         prefetched with the sequences.
         """
         return self.revision.story_credit_revisions
+
+    def prefetched_credits(self):
+        """
+        Return the list of all credits of the sequence revision, the
+        deleted ones too, when they came with the list of the page
+        (IssueRevision.story_set, with the names that
+        PreviewIssue.shown_stories adds), else None: Story.creator_credits
+        and details._load_grid_credits read them for the grid view of the
+        preview of an issue change.
+        """
+        if _prefetched(self.revision, 'story_credit_revisions'):
+            return list(self.revision.story_credit_revisions.all())
+        return None
 
     @property
     def active_credits(self):
@@ -10470,6 +10521,8 @@ class CreatorNameDetailRevision(Revision):
                              null=True, blank=True)
     in_script = models.ForeignKey(Script, on_delete=models.CASCADE,
                                   default=Script.LATIN_PK)
+    is_script_official_name = models.BooleanField(
+      default=False, verbose_name='Official Name for Script')
 
     source_name = 'creator_name_detail'
     source_class = CreatorNameDetail
@@ -10503,7 +10556,8 @@ class CreatorNameDetailRevision(Revision):
 
     def _field_list(self):
         field_list = ['name', 'sort_name', 'is_official_name', 'given_name',
-                      'family_name', 'type', 'in_script']
+                      'family_name', 'type', 'in_script',
+                      'is_script_official_name']
         return field_list
 
     def _get_blank_values(self):
@@ -10514,7 +10568,8 @@ class CreatorNameDetailRevision(Revision):
             'family_name': '',
             'is_official_name': False,
             'type': None,
-            'in_script': ''
+            'in_script': '',
+            'is_script_official_name': False,
         }
 
     def _imps_for(self, field_name):

@@ -1,4 +1,10 @@
+from asgiref.local import Local
 from django.db import models
+from django.utils.translation.trans_real import parse_accept_lang_header
+
+# the scripts the browser languages of the visitor of the request use,
+# set by apps.gcd.locale_query.LocaleQueryMiddleware (Script.activate_reader)
+_reader = Local()
 
 
 class CountryManager(models.Manager):
@@ -142,7 +148,36 @@ class Language(models.Model):
 
 
 class Script(models.Model):
+    """
+    A writing system, by its ISO 15924 code. The class also knows the
+    scripts the visitor of the request reads, from the languages of the
+    browser (the Accept-Language header): credits on the pages show a
+    creator's name in one of them beside a name in another script (the
+    maintainer on PR #1293, issue #1240).
+    """
     LATIN_PK = 37
+    # the ids of the scripts of stddata/fixtures/script.yaml that browser
+    # languages use, by ISO 15924 code
+    PKS = {'Latn': 37, 'Cyrl': 14, 'Jpan': 31, 'Hang': 22, 'Hani': 23,
+           'Hans': 25, 'Hant': 26, 'Grek': 18, 'Arab': 2, 'Hebr': 27,
+           'Thai': 79}
+    # the scripts a reader of a language reads, by language tag in lower
+    # case; any other language is read in Latin script
+    LANGUAGE_SCRIPTS = dict(
+      [(language, ('Cyrl',)) for language in (
+        'ba', 'be', 'bg', 'cv', 'kk', 'ky', 'mk', 'mn', 'ru', 'tg', 'tt',
+        'uk')] +
+      [(language, ('Hant', 'Hans', 'Hani')) for language in (
+        'zh-tw', 'zh-hk', 'zh-mo', 'yue')] +
+      [(language, ('Arab',)) for language in ('ar', 'fa', 'ps', 'ur')] +
+      [(language, ('Hebr',)) for language in ('he', 'iw', 'yi')] +
+      [('sr', ('Cyrl', 'Latn')),
+       ('ja', ('Jpan', 'Hani')),
+       ('ko', ('Hang', 'Hani')),
+       ('zh', ('Hans', 'Hant', 'Hani')),
+       ('el', ('Grek',)),
+       ('th', ('Thai',))])
+
     class Meta:
         ordering = ('name',)
 
@@ -152,3 +187,65 @@ class Script(models.Model):
 
     def __str__(self):
         return self.name
+
+    @classmethod
+    def _language_script_codes(cls, language):
+        """
+        Return the codes of the scripts a reader of the language tag (in
+        lower case) reads. A script subtag after the language ('sr-latn',
+        'zh-hant') gives that script, with Han when the language uses it;
+        a script subtag the site does not know counts as Latin. Without a
+        subtag the table gives the scripts, by language and region
+        ('zh-tw') or by language alone ('zh-cn' as 'zh').
+        """
+        codes = {code.lower(): code for code in cls.PKS}
+        parts = language.split('-')
+        table = cls.LANGUAGE_SCRIPTS.get(
+          '-'.join(parts[:2]), cls.LANGUAGE_SCRIPTS.get(parts[0], ('Latn',)))
+        if len(parts) > 1 and len(parts[1]) == 4 and parts[1].isalpha():
+            script = codes.get(parts[1], 'Latn')
+            if 'Hani' in table and script != 'Hani':
+                return (script, 'Hani')
+            return (script,)
+        return table
+
+    @classmethod
+    def activate_reader(cls, accept_language):
+        """
+        Set the scripts the visitor of the request reads from the value of
+        the Accept-Language header (None or '' when not sent): the scripts
+        of its languages in their q order, without repeats, '*' and q=0
+        left out; Latin when none is left. They are not marked as read.
+        """
+        script_pks = []
+        for language, quality in parse_accept_lang_header(
+                accept_language or ''):
+            if language == '*' or quality <= 0:
+                continue
+            for code in cls._language_script_codes(language):
+                if cls.PKS[code] not in script_pks:
+                    script_pks.append(cls.PKS[code])
+        _reader.script_pks = script_pks or [cls.LATIN_PK]
+        _reader.read = False
+
+    @classmethod
+    def reader_script_pks(cls):
+        """
+        Return the ids of the scripts the visitor reads, first the script
+        of the first language, and mark them as read: the response then
+        depends on Accept-Language. Latin alone when none was set.
+        """
+        _reader.read = True
+        return list(getattr(_reader, 'script_pks', [cls.LATIN_PK]))
+
+    @classmethod
+    def reader_scripts_read(cls):
+        """Return whether the scripts of the visitor were read."""
+        return getattr(_reader, 'read', False)
+
+    @classmethod
+    def deactivate_reader(cls):
+        """Clear the scripts of the visitor and their read mark."""
+        for attribute in ('script_pks', 'read'):
+            if hasattr(_reader, attribute):
+                delattr(_reader, attribute)

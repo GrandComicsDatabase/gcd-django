@@ -1,3 +1,5 @@
+from copy import copy
+
 from django.contrib.contenttypes.fields import GenericRelation
 from django.db import models
 from django.db.models import Q
@@ -1019,13 +1021,48 @@ class Story(GcdData):
     def to_issue_reprints(self):
         return self.to_reprints.filter(target=None)
 
+    def prefetched_credits(self):
+        """
+        Return the list of all credits of the story, the deleted ones
+        too, when they were loaded with the story (prefetch_related of
+        credits, as Issue.shown_stories does), else None. Read by
+        creator_credits and by details._load_grid_credits, for the grid
+        view of the issue page and of its preview; PreviewStory returns
+        the credits loaded with its sequence revision.
+        """
+        if 'credits' in getattr(self, '_prefetched_objects_cache', {}):
+            return list(self.credits.all())
+        return None
+
     @property
     def creator_credits(self):
-        credits = self.credits.exclude(deleted=True)\
-                              .select_related('creator__creator',
-                                              'creator__type')\
-                              .order_by('credit_type__sort_code',
-                                        'id')
+        """
+        Return the active credits of the story by creator, for the grid
+        view of the issue page and of its preview (tw_single_story.html),
+        with their creators and names: display_credit reads them, no
+        query per credit.
+
+        It reads the credits that were loaded with the story, with their
+        creators and names (prefetched_credits), and works on copies of
+        them, since it writes credit_name and credit_type_name and the
+        rest of the page reads the same credits. A story loaded alone
+        reads its credits in one query and their names in another.
+        """
+        prefetched = self.prefetched_credits()
+        if prefetched is not None:
+            credits = sorted((copy(credit) for credit in prefetched
+                              if not credit.deleted),
+                             key=lambda credit: (credit.credit_type.sort_code,
+                                                 credit.id))
+        else:
+            credits = self.credits.exclude(deleted=True)\
+                                  .select_related('creator__creator',
+                                                  'creator__type')\
+                                  .prefetch_related(
+                                    CreatorNameDetail.active_names_prefetch(
+                                      'creator__creator'))\
+                                  .order_by('credit_type__sort_code',
+                                            'id')
         creator_credits = {}
         creator_doubled = {}
         if credits:
@@ -1411,6 +1448,54 @@ class StoryTable(tables.Table):
         return str(value)
 
 
+def matched_credits_prefetches(target):
+    """
+    Return the prefetches of the credits the Matched Search column of the
+    story search tables shows for target (show_credit), loaded as
+    _matched_search_credits of the sequences and, for the editing and
+    any-credit searches, of their issues, with the creators and their
+    names: a few queries for a page of rows, whatever its length.
+    A target that is not a credit search needs none.
+    """
+    any_credit = target.startswith('any:')
+    editor_search = target.startswith('editing_search:')
+    if any_credit:
+        credit_types = tuple(CREDIT_TYPES.values())
+    elif editor_search:
+        credit_types = (CREDIT_TYPES['editing'],)
+    elif target in CREDIT_TYPES:
+        credit_types = (CREDIT_TYPES[target],)
+    else:
+        return []
+
+    creator_fields = ('creator__creator', 'creator__type',
+                      'creator__in_script')
+    active_names = CreatorNameDetail.active_names_prefetch(
+        'creator__creator')
+    story_credits = StoryCredit.objects.filter(
+        deleted=False, credit_type_id__in=credit_types,
+    ).select_related(*creator_fields, 'signature').prefetch_related(
+        active_names,
+    ).order_by('pk')
+    # These filtered lists are only for the matched cell, not the
+    # regular related manager used by other renderers.
+    prefetches = [models.Prefetch(
+        'credits', queryset=story_credits, to_attr='_matched_search_credits',
+    )]
+    if any_credit or editor_search:
+        from .issue import IssueCredit
+        issue_credits = IssueCredit.objects.filter(
+            deleted=False, credit_type_id=CREDIT_TYPES['editing'],
+        ).select_related(*creator_fields).prefetch_related(
+            active_names,
+        ).order_by('pk')
+        prefetches.append(models.Prefetch(
+            'issue__credits', queryset=issue_credits,
+            to_attr='_matched_search_credits',
+        ))
+    return prefetches
+
+
 class MatchedSearchStoryTable(StoryTable):
     matched_search = tables.Column(accessor='id', orderable=False,
                                    verbose_name='Matched Search')
@@ -1419,9 +1504,17 @@ class MatchedSearchStoryTable(StoryTable):
         model = Story
         fields = ('matched_search',)
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, data, *args, **kwargs):
+        """
+        Show the sequences of data, a queryset of the search by name
+        without the search index, with the credits that matched target;
+        the page of rows loads them at once (matched_credits_prefetches).
+        """
         self.target = kwargs.pop('target')
-        super(MatchedSearchStoryTable, self).__init__(*args, **kwargs)
+        prefetches = matched_credits_prefetches(self.target)
+        if prefetches:
+            data = data.prefetch_related(*prefetches)
+        super(MatchedSearchStoryTable, self).__init__(data, *args, **kwargs)
 
     def render_matched_search(self, record):
         from apps.gcd.templatetags.credits import show_credit
@@ -1546,36 +1639,14 @@ class HaystackMatchedStoryTable(HaystackStoryTable):
         super(HaystackMatchedStoryTable, self).__init__(*args, **kwargs)
 
     def _story_queryset_for_page(self, queryset):
+        """
+        Return the queryset of the hits of the page with the credits the
+        Matched Search column shows (matched_credits_prefetches).
+        """
         queryset = super()._story_queryset_for_page(queryset)
-        any_credit = self.target.startswith('any:')
-        editor_search = self.target.startswith('editing_search:')
-        if any_credit:
-            credit_types = tuple(CREDIT_TYPES.values())
-        elif editor_search:
-            credit_types = (CREDIT_TYPES['editing'],)
-        elif self.target in CREDIT_TYPES:
-            credit_types = (CREDIT_TYPES[self.target],)
-        else:
-            return queryset
-
-        creator_fields = ('creator__creator', 'creator__type', 'creator__in_script')
-        story_credits = StoryCredit.objects.filter(
-            deleted=False, credit_type_id__in=credit_types,
-        ).select_related(*creator_fields, 'signature').order_by('pk')
-        # These filtered lists are only for the matched cell, not the
-        # regular related manager used by other renderers.
-        queryset = queryset.prefetch_related(models.Prefetch(
-            'credits', queryset=story_credits, to_attr='_matched_search_credits',
-        ))
-        if any_credit or editor_search:
-            from .issue import IssueCredit
-            issue_credits = IssueCredit.objects.filter(
-                deleted=False, credit_type_id=CREDIT_TYPES['editing'],
-            ).select_related(*creator_fields).order_by('pk')
-            queryset = queryset.prefetch_related(models.Prefetch(
-                'issue__credits', queryset=issue_credits,
-                to_attr='_matched_search_credits',
-            ))
+        prefetches = matched_credits_prefetches(self.target)
+        if prefetches:
+            queryset = queryset.prefetch_related(*prefetches)
         return queryset
 
     def value_matched_search(self, record):

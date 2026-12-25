@@ -6333,8 +6333,17 @@ def issue(request, issue_id):
     """
     Display the issue details page, including story details.
     """
+    # the issue-level credits come with their creators and names,
+    # read by issue|show_creator_credit, one query for all of them
+    issue_credits = Prefetch('credits', queryset=IssueCredit.objects
+                             .select_related('creator__creator',
+                                             'creator__type'))
     issue = get_object_or_404(
-              Issue.objects.select_related('series__publisher'),
+              Issue.objects.select_related('series__publisher')
+                           .prefetch_related(
+                             issue_credits,
+                             CreatorNameDetail.active_names_prefetch(
+                               'credits__creator__creator')),
               id=issue_id)
 
     if issue.deleted:
@@ -6413,6 +6422,21 @@ def _load_public_story_universes(stories):
         prefetch_related_objects(stories[offset:offset + 250], universes)
 
 
+def _load_grid_credits(stories):
+    """
+    Load the credit types and the portraits of the creators of the
+    credits that the stories loaded, for the cards of the grid view of
+    the issue page and of its preview (tw_single_story.html), in two
+    queries for all the sequences. Only the credits loaded with the
+    stories count (Story.prefetched_credits): Story.creator_credits
+    reads those.
+    """
+    credits = [credit for story in stories
+               for credit in story.prefetched_credits() or ()]
+    prefetch_related_objects(credits, 'credit_type',
+                             Creator.portraits_prefetch('creator__creator'))
+
+
 def show_issue(request, issue, preview=False):
     """
     Helper function to handle the main work of displaying an issue.
@@ -6479,12 +6503,12 @@ def show_issue(request, issue, preview=False):
     cover_story, stories = issue.shown_stories()
     displayed_stories = [cover_story] + stories if cover_story else stories
     indexed_pages = sum_page_counts(displayed_stories)
+    hidden_types = set(not_shown_types)
+    public_stories = [
+        story for story in displayed_stories
+        if story.type_id not in hidden_types
+    ]
     if not preview:
-        hidden_types = set(not_shown_types)
-        public_stories = [
-            story for story in displayed_stories
-            if story.type_id not in hidden_types
-        ]
         _load_public_story_reprints(public_stories)
         _load_public_story_arcs(public_stories)
         _load_public_story_universes(public_stories)
@@ -6518,6 +6542,9 @@ def show_issue(request, issue, preview=False):
         list_or_face = request.GET['display']
     else:
         list_or_face = 'list'
+
+    if list_or_face == 'grid':
+        _load_grid_credits(public_stories)
 
     if not preview:
         _mark_empty_public_character_panels(request, cover_story, stories,
@@ -6585,7 +6612,9 @@ def show_story_modal(request, story_id):
                               'feature_name',
                               'feature_logo__feature',
                               'credits__creator__creator',
-                              'credits__creator__type'),
+                              'credits__creator__type',
+                              CreatorNameDetail.active_names_prefetch(
+                                'credits__creator__creator')),
                               id=story_id)
 
     if story.deleted:
@@ -6638,7 +6667,7 @@ def issue_credit_source(request, credit_id):
 
 def credit_type_history(request, story_id, credit_type):
     from apps.oi.templatetags.compare import diff_list
-    from apps.oi.models import PreviewStory
+    from apps.oi.models import PreviewStory, StoryRevision
 
     if credit_type not in CREDIT_TYPES:
         raise ValueError
@@ -6672,9 +6701,13 @@ def credit_type_history(request, story_id, credit_type):
                                                            change[1],
                                                            credit_type)))
 
+    # the first revision is shown with its credits, read with their
+    # creators and names together
+    first = storyrevisions.prefetch_related(
+      *StoryRevision.credit_prefetches(previous=False, names=True)).first()
     return render(request, 'gcd/bits/credit_type_history.html',
                   {'changes': change_data,
-                   'first': PreviewStory.init(storyrevisions[0]),
+                   'first': PreviewStory.init(first),
                    'credit_type': credit_type})
 
 

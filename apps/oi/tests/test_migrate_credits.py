@@ -1,8 +1,10 @@
 """What a migration of text credits leaves behind."""
 import pytest
 
-from apps.gcd.models import CreditType
+from apps.gcd.models import (Creator, CreatorNameDetail, CreditType, Issue,
+                             IssueCredit, Story, StoryCredit)
 from apps.gcd.models.story import CREDIT_TYPES
+from apps.gcd.templatetags.credits import show_creator_credit
 from apps.oi import states
 from apps.oi.models import (Changeset, CreatorNameDetailRevision,
                             CreatorRevision, CTYPES)
@@ -263,3 +265,58 @@ def test_story_credit_note_is_migrated_as_before(
     assert credit.is_credited == is_credited
     assert credit.credited_as == ''
     assert credit.credit_name == credit_name
+
+
+def _native_creator():
+    """
+    Create a creator whose official name is in a non-Latin script, with
+    one Latin name; return the official name.
+    """
+    latin, _ = Script.objects.get_or_create(
+      id=Script.LATIN_PK,
+      defaults={'code': 'Latn', 'number': Script.LATIN_PK, 'name': 'Latin'})
+    japanese, _ = Script.objects.get_or_create(
+      code='Jpan', defaults={'number': 413, 'name': 'Japanese'})
+    creator = Creator.objects.create(
+      gcd_official_name='漫画家', sort_name='漫画家',
+      birth_date=Date.objects.create(), death_date=Date.objects.create())
+    CreatorNameDetail.objects.create(
+      name='Latin Name', sort_name='Latin Name', creator=creator,
+      in_script=latin)
+    return CreatorNameDetail.objects.create(
+      name='漫画家', sort_name='漫画家', creator=creator,
+      is_official_name=True, in_script=japanese)
+
+
+@pytest.mark.django_db
+def test_exported_credits_of_a_non_latin_name_migrate_back(
+  any_edit_story_rev, issue_revision, credit_types):
+    """
+    The credit texts the issue export and API v1 give for a creator with a
+    non-Latin official name and a Latin name, entered again as text
+    credits, migrate back to that creator.
+    """
+    official = _native_creator()
+    story = any_edit_story_rev.story
+    Story.objects.filter(pk=story.pk).update(script='')
+    Issue.objects.filter(pk=story.issue_id).update(editing='')
+    StoryCredit.objects.create(creator=official, story=story,
+                               credit_type_id=CREDIT_TYPES['script'],
+                               is_credited=True)
+    IssueCredit.objects.create(creator=official, issue=story.issue,
+                               credit_type_id=CREDIT_TYPES['editing'])
+    any_edit_story_rev.script = show_creator_credit(
+      Story.objects.get(pk=story.pk), 'script', url=False)
+    issue_revision.editing = show_creator_credit(
+      Issue.objects.get(pk=story.issue_id), 'editing', url=False)
+
+    any_edit_story_rev.migrate_credits()
+    issue_revision.migrate_credits()
+
+    assert [(credit.creator, credit.is_credited) for credit
+            in any_edit_story_rev.story_credit_revisions.all()] == [
+              (official, True)]
+    assert any_edit_story_rev.script == ''
+    assert [credit.creator for credit
+            in issue_revision.issue_credit_revisions.all()] == [official]
+    assert issue_revision.editing == ''
