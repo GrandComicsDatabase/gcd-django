@@ -1,7 +1,9 @@
 {% extends "gcd/tw_object_base.html" %}
 
+{% load i18n %}
+
 {% block title %}
-  GCD :: Received Award :: {{ received_award.award_name }}
+  GCD :: {% trans "Received Award" %} :: {{ received_award.award_name }}
 {% endblock %}
 
 {% block header %}
@@ -18,17 +20,17 @@
         <div>
           <ul>
   {% if received_award.award %}
-            <li><span class="font-bold">Award:</span>
+            <li><span class="font-bold">{% trans "Award:" %}</span>
             <a href="{{ received_award.award.get_absolute_url }}">{{ received_award.award }}</a></li>
   {% endif %}
-            <li><span class="font-bold">Award Name:</span>
+            <li><span class="font-bold">{% trans "Award Name:" %}</span>
             {{ received_award.display_name }}</li>
   {% if received_award.award_year %}
-            <li><span class="font-bold">Award Year:</span>
+            <li><span class="font-bold">{% trans "Award Year:" %}</span>
             {{ received_award.award_year }}</li>
   {% endif %}
   {% if received_award.notes %}
-            <li><span class="font-bold">Notes:</span>
+            <li><span class="font-bold">{% trans "Notes:" %}</span>
             {{ received_award.notes|urlizetrunc:75|linebreaksbr }}</li>
   {% endif %}
   {% with received_award.data_source.all as data_sources %}

@@ -7,7 +7,7 @@
 {% load django_tables2 %}
 
 {% block title %}
-  GCD :: Publisher's Brand Emblem :: {{ brand.name }}
+  GCD :: {% trans "Publisher's Brand Emblem" %} :: {{ brand.name }}
 {% endblock %}
 
 {% block header %}
@@ -33,18 +33,21 @@
     <td class="align-top">
       <div class="flex ps-1">
         <div>
-          {% with object=brand function="Publishing" %}
+          {% with object=brand %}
+            {% trans "Comics Publishing:" as comics_label %}
+            {% trans "Overall Publishing:" as overall_label %}
             {% include "gcd/bits/publisher_years.html" %}
           {% endwith %}
           <ul>
-            <li><span class="font-bold">Number of Issues:</span>
+            <li><span class="font-bold">{% trans "Number of Issues:" %}</span>
               {{ brand.issue_count }} (not counting variants)</li>
-            <li><span class="font-bold">Publisher's Brand Emblem:</span>
+            <li><span class="font-bold">{% blocktrans trimmed %}
+              Publisher's Brand Emblem:{% endblocktrans %}</span>
               {% if brand.emblem %}
               <img src="{{ brand.emblem.scaled_image_url }}">
               {% endif %}
               {% if brand.generic %}
-              generic
+              {% trans "generic" %}
               {% endif %}
             </li>
           </ul>
@@ -53,13 +56,13 @@
       <table class="[&_:is(th,td):where(:nth-child(1),)]:font-bold">
         {% if brand.url %}
         <tr>
-          <td class="ps-1">Web Site:</td>
+          <td class="ps-1">{% trans "Web Site:" %}</td>
           <td><a href="{{ brand.url }}">{{ brand.url }}</a></td>
         </tr>
         {% endif %}
         {% if brand.has_keywords %}
           <tr>
-            <td class="ps-1">Keywords:</td>
+            <td class="ps-1">{% trans "Keywords:" %}</td>
             <td>{{ brand.display_keywords }}</td>
           </tr>
         {% endif %}
@@ -72,26 +75,26 @@
 {% block content %}
 {% if not page.has_previous %}
   {% if brand.notes %}
-  <h3 class="mt-2">Notes:</h3>
+  <h3 class="mt-2">{% trans "Notes:" %}</h3>
     {{ brand.notes|render_markdown }}
   {% endif %}
   {% if brand.group.count %}
 <hr>
-<h3 class="mt-2">Publisher's brand emblem belongs to:</h3>
+<h3 class="mt-2">{% trans "Publisher's brand emblem belongs to:" %}</h3>
     {% render_table groups_table %}
   {% endif %}
   {% if uses.count %}
 <hr>
-<h3 class="mt-2">Publisher's brand emblem is in use at:</h3>
+<h3 class="mt-2">{% trans "Publisher's brand emblem is in use at:" %}</h3>
 <table class="border border-gray-200">
   <tr class="bg-blue-100 [&>th]:px-1">
-    <th> Publisher </th>
-    <th> Began </th>
-    <th> Ended </th>
-    <th> Notes </th>
-    <th> Issues </th>
+    <th> {% trans "Publisher" %} </th>
+    <th> {% trans "Began" %} </th>
+    <th> {% trans "Ended" %} </th>
+    <th> {% trans "Notes" %} </th>
+    <th> {% trans "Issues" %} </th>
     {% if user.is_authenticated %}
-    <th> Action </th>
+    <th> {% trans "Action" %} </th>
     {% endif %}
   </tr>
     {% for use in uses %}
@@ -104,21 +107,22 @@
       {% if user.is_authenticated and not MYCOMICS %}
     <td>
         {% if use|is_locked %}
-    is reserved
+    {% trans "is reserved" %}
         {% else %}
     <div class="flex">
     <btn class="btn btn-blue-editing">
             <form method="POST"
         action="{% url "reserve_revision" model_name='brand_use' id=use.id %}" style="display:inline">
           {% csrf_token %}
-        <input id="edit" name="edit" type="submit" value="Edit"></input>
+          {% trans "Edit" as label %}
+        <input id="edit" name="edit" type="submit" value="{{ label }}"></input>
       </form>
     </btn>
     <btn class="btn btn-blue-editing">
       <form method="POST"
         action="{% url "delete_revision" model_name='brand_use' id=use.id %}" style="display:inline">
           {% csrf_token %}
-        <input type="submit" value="Delete"></input>
+        <input type="submit" value="{% trans 'Delete' %}"></input>
       </form>
     </btn>
   </div>
@@ -134,7 +138,7 @@
 {% if page.paginator.count %}
 {% render_table table %}
 {% else %}
-<p>No issues found.</p>
+<p>{% trans "No issues found." %}</p>
 {% endif %}
 {% endblock content %}
 
@@ -146,23 +150,27 @@
     {% if user.is_authenticated %}
       {% if not brand.emblem|is_locked %}
   <a class="hover:no-underline" href="{% url 'replace_image' model_name='brand' id=brand.id image_id=brand.emblem.id %}">
-    <btn class="btn btn-blue-editing">Replace Publisher's Brand Image</btn>
+    <btn class="btn btn-blue-editing">{% blocktrans trimmed %}
+      Replace Publisher's Brand Image{% endblocktrans %}</btn>
   </a>
   <a class="hover:no-underline" href="{% url 'delete_revision' model_name='image' id=brand.emblem.id %}">
-    <btn class="btn btn-blue-editing">Delete Publisher's Brand Image</btn>
+    <btn class="btn btn-blue-editing">{% blocktrans trimmed %}
+      Delete Publisher's Brand Image{% endblocktrans %}</btn>
   </a>
       {% endif %}
     {% endif %}
   {% else %}
     {% if user.is_authenticated and not brand.generic %}
   <a class="hover:no-underline" href="{% url 'upload_image' model_name='brand' id=brand.id image_type='BrandScan' %}">
-    <btn class="btn btn-blue-editing">Add Publisher's Brand Image</btn>
+    <btn class="btn btn-blue-editing">{% blocktrans trimmed %}
+      Add Publisher's Brand Image{% endblocktrans %}</btn>
   </a>
     {% endif %}
   {% endif %}
   {% if user.is_authenticated %}
   <a class="hover:no-underline" href="{% url 'add_brand_use' brand_id=brand.id %}">
-    <btn class="btn btn-blue-editing">Add Publisher's Brand Use</btn>
+    <btn class="btn btn-blue-editing">{% blocktrans trimmed %}
+      Add Publisher's Brand Use{% endblocktrans %}</btn>
   </a>
   {% endif %}
 {% endblock editing %}
