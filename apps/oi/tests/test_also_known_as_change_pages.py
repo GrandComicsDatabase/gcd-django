@@ -15,6 +15,9 @@ queue's, as in the other tests of this feature.
 
 import io
 import os
+import re
+from datetime import timedelta
+from html import unescape
 from html.parser import HTMLParser
 from types import SimpleNamespace
 
@@ -22,8 +25,11 @@ import pytest
 from PIL import Image as pyImage
 from django.contrib.auth.models import Permission, User
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.db import connection
 from django.test import override_settings
+from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
+from django.utils import timezone
 
 from apps.gcd.models import Issue, Publisher, Story, StoryType
 from apps.gcd.tests.test_also_known_as_pages import _read
@@ -538,6 +544,247 @@ def test_compare_of_a_new_variant_lists_the_fields_of_its_base(
     assert len(tables) == 2
     assert all('number' in [name.lower() for name in names]
                for names in tables)
+
+
+def _new_variant(client, base):
+    """Submit the form of Add Variant Issue on the page of `base` as
+    rendered, named "New Cover"; return its open change, which holds the
+    new variant only."""
+    url = reverse('add_variant_issue', kwargs={'issue_id': base.id})
+    form = _form_to(client.get(url), url)
+    assert form is not None, 'no variant form'
+    submit = next(s for s in form['submits'] if s[0] == 'add')
+    page = client.post(url, _data(form, submit=submit,
+                                  variant_name='New Cover'))
+    assert 'Submit Changes For Approval' in _text(page)
+    changeset = Changeset.objects.get(
+        state=states.OPEN, issuerevisions__variant_of=base)
+    assert changeset.change_type == CTYPES['issue_add']
+    assert changeset.issuerevisions.count() == 1
+    return changeset
+
+
+def _variant_in_a_change_of_the_base(client, base):
+    """Add a variant in a change that also edits `base`; return the open
+    change."""
+    changeset = _add_variant(client, _page_reserve(client, base), base)
+    assert changeset.change_type == CTYPES['variant_add']
+    return changeset
+
+
+def _in_state(client, indexer, changeset, state):
+    """Bring an open change to `state`, by the steps of the queue."""
+    if state != states.OPEN:
+        assert _submit(client, changeset).status_code == 302
+        changeset = Changeset.objects.get(id=changeset.id)
+    if state == states.DISCARDED:
+        changeset.discard(discarder=indexer)
+    elif state == states.APPROVED:
+        _approve(changeset, indexer)
+    changeset = Changeset.objects.get(id=changeset.id)
+    assert changeset.state == state
+    return changeset
+
+
+def _two_variants(base):
+    """Give `base` two variants in its own series."""
+    for sort_code in (201, 202):
+        Issue.objects.create(
+            series=base.series, number=base.number, sort_code=sort_code,
+            variant_of=base, variant_name='Cover %s' % sort_code)
+
+
+def _twelve_variants(base, language):
+    """
+    Give `base` 12 variants in two series, with every form of an issue
+    name, and a deleted one; return the ids of the 12 in the order of the
+    site: the sort name of the series, then the place in it.
+
+    They are created in the reverse of that order, and the series that
+    sorts first is the newer one, so an order by an id does not pass.
+    """
+    series = base.series
+    series.has_issue_title = True
+    series.year_began_uncertain = True
+    series.save()
+    single = _series(series.publisher, language, 'Single Series', 2020, 1)
+    single.is_singleton = True
+    single.save()
+    named = [dict(number=base.number, variant_name='Cover %s' % letter)
+             for letter in 'CDEFG']
+    rows = [
+        (single, dict(number='[nn]')),
+        (single, dict(number='[nn]', variant_name='Foil & Gold')),
+        (single, dict(number='7')),
+        (series, dict(number='3', title='A Title')),
+        (series, dict(number='3', title='A Title', variant_name='B')),
+        (series, dict(number='3', volume='2',
+                      display_volume_with_number=True)),
+        (series, dict(number='3', volume='2', volume_not_printed=True,
+                      display_volume_with_number=True)),
+    ] + [(series, fields) for fields in named]
+    ids = [Issue.objects.create(series=place, sort_code=300 + code,
+                                variant_of=base, **fields).id
+           for code, (place, fields) in reversed(list(enumerate(rows)))]
+    Issue.objects.create(series=series, sort_code=400, number='3',
+                         variant_of=base, variant_name='Deleted',
+                         deleted=True)
+    return ids[::-1]
+
+
+def _cover_uploads(indexer, base, *change_states):
+    """Give `base` a cover upload in a change of its own for each state,
+    each older than the one before; return the changes."""
+    changesets = []
+    for days, state in enumerate(change_states):
+        changeset = Changeset.objects.create(
+            indexer=indexer, state=state, change_type=CTYPES['cover'])
+        upload = CoverRevision.objects.create(changeset=changeset,
+                                              issue=base)
+        CoverRevision.objects.filter(id=upload.id).update(
+            created=timezone.now() - timedelta(days=days))
+        changesets.append(changeset)
+    return changesets
+
+
+def _existing_variants(page):
+    """Return (address, text) of each link of "Existing variants are" of
+    a compare page, or None without that list."""
+    content = page.content.decode(page.charset)
+    _, found, rest = content.partition('Existing variants are')
+    if not found:
+        return None
+    return [(address, unescape(text)) for address, text in re.findall(
+        r'<li><a href="([^"]*)">(.*?)</a></li>',
+        rest.partition('</ul>')[0])]
+
+
+def _listed_uploads(page):
+    """Return the address of each "Current cover upload for the base
+    issue" of a compare page."""
+    return re.findall(
+        r'Current <a href="([^"]*)">cover upload</a> for the base issue',
+        page.content.decode(page.charset))
+
+
+def _statements(client, changeset):
+    """Return the SQL that the compare page of a change sends, read the
+    second time so that no first read of a cached table counts."""
+    assert _compare(client, changeset).status_code == 200
+    with CaptureQueriesContext(connection) as context:
+        assert _compare(client, changeset).status_code == 200
+    return [query['sql'] for query in context.captured_queries]
+
+
+NOT_APPROVED = pytest.mark.parametrize(
+    'state', (states.OPEN, states.PENDING, states.DISCARDED),
+    ids=('open', 'pending', 'discarded'))
+BOTH_WAYS = pytest.mark.parametrize(
+    'add', (_new_variant, _variant_in_a_change_of_the_base),
+    ids=('issue_add', 'variant_add'))
+
+
+@pytest.mark.django_db
+@NOT_APPROVED
+@BOTH_WAYS
+def test_variant_add_compare_reads_the_same_statements_for_any_count(
+        client, indexer, catalog, any_language, add, state):
+    """The compare of a new variant sends as many statements for a base
+    with 12 variants and 5 cover uploads as for one with 2 variants and 1
+    cover upload, and reads each of the two lists once."""
+    small = catalog.plain
+    _two_variants(small)
+    _cover_uploads(indexer, small, states.PENDING)
+    large = _published(indexer, catalog.base_series, number='4')
+    _twelve_variants(large, any_language)
+    _cover_uploads(indexer, large, states.PENDING, states.REVIEWING,
+                   states.PENDING, states.OPEN, states.APPROVED)
+    few = _statements(client, _in_state(
+        client, indexer, add(client, small), state))
+    many = _statements(client, _in_state(
+        client, indexer, add(client, large), state))
+
+    assert len(many) == len(few)
+    variants = [sql for sql in many if re.search(
+        r'`relation_type` = 1\b.* ORDER BY ', sql) and
+        '`variant_of_id` = %d ' % large.id in sql]
+    uploads = [sql for sql in many if 'FROM `oi_cover_revision`' in sql and
+               '`oi_cover_revision`.`issue_id` = %d' % large.id in sql]
+    assert (len(variants), len(uploads)) == (1, 1)
+
+
+@pytest.mark.django_db
+@NOT_APPROVED
+@BOTH_WAYS
+def test_variant_add_compare_names_the_existing_variants_in_order(
+        client, indexer, catalog, any_language, add, state):
+    """Under "Existing variants are" the compare of a new variant lists
+    each variant of the base once, by its full name, in the order of the
+    site; neither a deleted variant nor the also known as record of the
+    base (#1179: "These records are not variant issues")."""
+    ids = _twelve_variants(catalog.known, any_language)
+    changeset = _in_state(client, indexer, add(client, catalog.known),
+                          state)
+
+    listed = _existing_variants(_compare(client, changeset))
+
+    variants = [Issue.objects.get(id=variant_id) for variant_id in ids]
+    assert listed == [(variant.get_absolute_url(), str(variant))
+                      for variant in variants]
+
+
+@pytest.mark.django_db
+@NOT_APPROVED
+def test_variant_add_compare_lists_the_cover_uploads_that_wait(
+        client, indexer, catalog, state):
+    """The compare of a new variant links the cover uploads of the base
+    that wait for approval or are under review in another change, the
+    newest first; no other upload, and not the one of its own change."""
+    changesets = _cover_uploads(
+        indexer, catalog.plain, states.PENDING, states.REVIEWING,
+        states.PENDING, states.OPEN, states.DISCUSSED, states.APPROVED,
+        states.DISCARDED)
+    _cover_uploads(indexer, catalog.base, states.PENDING)
+    changeset = _new_variant(client, catalog.plain)
+    CoverRevision.objects.create(changeset=changeset, issue=catalog.plain)
+    changeset = _in_state(client, indexer, changeset, state)
+
+    listed = _listed_uploads(_compare(client, changeset))
+
+    assert listed == [reverse('compare', kwargs={'id': upload.id})
+                      for upload in changesets[:3]]
+
+
+@pytest.mark.django_db
+def test_variant_add_compare_of_a_base_without_variants_has_no_list(
+        client, indexer, catalog):
+    """The compare of the first variant of an issue has no "Existing
+    variants are" and no cover upload."""
+    changeset = _in_state(client, indexer, _new_variant(
+        client, catalog.plain), states.PENDING)
+
+    page = _compare(client, changeset)
+
+    assert 'new variant' in _text(page)
+    assert _existing_variants(page) is None
+    assert _listed_uploads(page) == []
+
+
+@pytest.mark.django_db
+def test_compare_of_an_approved_variant_has_no_list(client, indexer,
+                                                    catalog):
+    """Once the variant is approved, its compare lists neither the other
+    variants nor the cover uploads of the base."""
+    _two_variants(catalog.plain)
+    _cover_uploads(indexer, catalog.plain, states.PENDING)
+    changeset = _in_state(client, indexer, _new_variant(
+        client, catalog.plain), states.APPROVED)
+
+    page = _compare(client, changeset)
+
+    assert 'variant of' in _text(page)
+    assert _existing_variants(page) is None
+    assert _listed_uploads(page) == []
 
 
 # The cover pages
