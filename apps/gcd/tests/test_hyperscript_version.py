@@ -8,6 +8,9 @@ from django.contrib.staticfiles import finders
 from django.template.utils import get_app_template_dirs
 
 SCRIPT = re.compile(r'<script[^>]*hyperscript[^>]*>', re.IGNORECASE)
+# The whole argument of static in the src of a script tag.
+ASSET = re.compile(
+    r"""\ssrc=["']\{%\s*static\s+["']([^"']+)["']\s*%\}["']""")
 # The version is in the file name, as in htmx_2_0_8.min.js.
 COPY = re.compile(r'js/hyperscript_[0-9]+_[0-9]+_[0-9]+[.]min[.]js')
 
@@ -34,9 +37,9 @@ def test_hyperscript_is_loaded_at_one_version_everywhere():
     """Every loader names the same copy, and static/js has that file."""
     copies = {}
     for name, tag in hyperscript_loaders():
-        found = COPY.search(tag)
-        copies.setdefault(found and found.group(), []).append(name)
+        found = ASSET.search(tag)
+        copies.setdefault(found and found[1], []).append(name)
     assert len(copies) == 1, copies
     copy, = copies
-    assert copy is not None, copies
+    assert copy is not None and COPY.fullmatch(copy), copies
     assert finders.find(copy) is not None, copy
