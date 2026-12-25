@@ -602,7 +602,8 @@ def _twelve_variants(base, language):
 
     Every second one is created first, then the others, so their ids
     neither rise nor fall in that order, and the series that sorts first
-    is the newer one: an order by an id does not pass.
+    is the newer one, with the higher places: an order by an id or by the
+    place alone does not pass.
     """
     series = base.series
     series.has_issue_title = True
@@ -625,8 +626,10 @@ def _twelve_variants(base, language):
                       display_volume_with_number=True)),
     ] + [(series, fields) for fields in named]
     places = list(enumerate(rows))
-    ids = {code: Issue.objects.create(series=place, sort_code=300 + code,
-                                      variant_of=base, **fields).id
+    ids = {code: Issue.objects.create(
+               series=place, variant_of=base,
+               sort_code=(500 if place == single else 300) + code,
+               **fields).id
            for code, (place, fields) in places[1::2] + places[::2]}
     Issue.objects.create(series=series, sort_code=400, number='3',
                          variant_of=base, variant_name='Deleted',
