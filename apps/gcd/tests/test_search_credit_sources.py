@@ -117,8 +117,8 @@ def test_linked_story_ids_reads_the_ids_unsorted(linked_and_text):
     The ids of the creator names and of the stories go into an IN list,
     which needs no order: neither read sorts its rows. On a copy of the
     catalog the read of the names for Script "Stan Lee", sorted by sort
-    name and birth year as the names are by default, took 2.95 to 3.90
-    s; the same 12 ids without the sort took 1.40 to 1.63 s.
+    name and birth year as the names are by default, took 0.82 to 0.86
+    s; the same 12 ids without the sort took 0.39 to 0.50 s.
     """
     with CaptureQueriesContext(connection) as ctx:
         stories = _linked_story_ids(CREATOR, 'script', 'icontains')
