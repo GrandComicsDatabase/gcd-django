@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 
-from django.db import models
+from django.db import models, transaction
 from django.contrib.contenttypes.fields import GenericRelation
 import django.urls as urlresolvers
 from django.db.models import Count, Case, When, F, Q, OuterRef, Subquery
@@ -194,7 +194,22 @@ class Series(GcdData):
     def active_indexed_issues(self):
         return self.active_issues().filter(is_indexed__gt=INDEXED['some_data'])
 
-    def set_first_last_issues(self):
+    def set_first_last_issues(self, lock=True):
+        """
+        Write first_issue and last_issue from the active issues in sort
+        order. Called by the approval of an issue change, for its series
+        and the old series of a move (IssueRevision._post_save_object), by
+        Issue.delete and by the seed_development_data command.
+
+        lock=False: IssueRevision._post_save_object passes it when an
+        earlier issue of this series in the same approval has locked the
+        row already; the lock stays until the approval ends.
+        """
+        if lock and transaction.get_connection().in_atomic_block:
+            # Lock the row before reading the issues: an approval that adds
+            # or deletes one of them at this moment is waited for, and its
+            # issue is read.
+            Series.objects.select_for_update().filter(pk=self.pk).exists()
         issues = self.active_issues().order_by('sort_code')
         if issues.count() == 0:
             self.first_issue = None
