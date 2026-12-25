@@ -610,28 +610,55 @@ class SeriesTable(tables.Table):
         fields = ('name', 'year_began', 'issue_count', 'covers', 'published')
 
     def order_covers(self, query_set, is_descending):
+        """
+        Order the series by their covers that are not deleted.
+
+        A subquery counts the covers of each series, so the series rows
+        are not joined with their issues and covers and then grouped.
+        It counts all the covers of a series, as the Covers column shows
+        them, also when a search has filtered the issues. Equal counts
+        follow the sort name, the year and the id, so that the order is
+        unique and each series stays on one page of the list.
+        """
+        covers = (Cover.objects.filter(issue__series=OuterRef('pk'),
+                                       deleted=False)
+                  .order_by().values('issue__series')
+                  .annotate(count=Count('pk')).values('count'))
         query_set = query_set.annotate(
-          covers=Count('issue__cover', filter=Q(issue__cover__deleted=False)))
+          covers=Coalesce(Subquery(covers), 0))
         direction = '-' if is_descending else ''
         query_set = query_set.order_by(direction + 'covers',
                                        'sort_name',
-                                       'year_began')
+                                       'year_began',
+                                       'id')
         return (query_set, True)
 
     def order_name(self, QuerySet, is_descending):
+        """
+        Order the series of the Series column by their sort name; equal
+        names follow the year and the id, so that the order is unique.
+        """
         QuerySet = QuerySet.order_by(('-' if is_descending else '')
-                                     + 'sort_name', 'year_began')
+                                     + 'sort_name', 'year_began', 'id')
         return (QuerySet, True)
 
     def order_year_began(self, QuerySet, is_descending):
+        """
+        Order the series of the Year column by their first year; equal
+        years follow the sort name and the id.
+        """
         QuerySet = QuerySet.order_by(('-' if is_descending else '')
-                                     + 'year_began', 'sort_name')
+                                     + 'year_began', 'sort_name', 'id')
         return (QuerySet, True)
 
     def order_issue_count(self, QuerySet, is_descending):
+        """
+        Order the series of the Issues column by their issue count;
+        equal counts follow the sort name, the year and the id.
+        """
         QuerySet = QuerySet.order_by(('-' if is_descending else '')
                                      + 'issue_count', 'sort_name',
-                                     'year_began')
+                                     'year_began', 'id')
         return (QuerySet, True)
 
     def render_issue_count(self, record):
@@ -647,55 +674,32 @@ class SeriesTable(tables.Table):
     def value_name(self, value):
         return str(value)
 
-
-class SeriesPublisherTable(SeriesTable):
-    publisher = tables.Column(accessor='publisher',
-                              verbose_name='Publisher')
-
-    class Meta:
-        model = Series
-        fields = ('name', 'year_began', 'publisher', 'issue_count', 'covers',
-                  'published')
-
-    def order_publisher(self, query_set, is_descending):
-        query_set = query_set.annotate(publisher_name=F('publisher__name'))
-        direction = '-' if is_descending else ''
-        query_set = query_set.order_by(direction + 'publisher_name',
-                                       'sort_name')
-        return (query_set, True)
-
-    def render_publisher(self, value):
-        return render_publisher(value)
-
-    def value_publisher(self, value):
-        return str(value)
-
-
-class TypedSeriesPublisherTable(SeriesPublisherTable):
-    """
-    Batch the counts used when rendering a typed Series search page and
-    the series of a keyword, which shows them without the publisher.
-    """
-
-    class Meta(SeriesPublisherTable.Meta):
-        pass
-
     def before_render(self, request):
+        """
+        Read the counts that the Issues and Covers columns show for the
+        rows of the page in three queries, whatever the number of rows,
+        and keep them on the rows, where scan_count, scan_needed_count
+        and issue_indexed_count would read them one row at a time.
+
+        Tables without these columns, and exports, which do not render
+        the table, read nothing here.
+        """
         super().before_render(request)
-        if not hasattr(self, 'page'):
+        if not hasattr(self, 'page') or ('covers' not in self.columns and
+                                         'issue_count' not in self.columns):
             return
-        # Use the actual table page after sorting and pagination. Export
-        # paths do not render the table and retain their original behavior.
+        # The rows of the page, after sorting and pagination.
         records = [row.record for row in self.paginated_rows]
         if not records:
             return
         series_ids = [record.pk for record in records]
         cover_status_ids = {record.pk for record in records
-                            if record.issue_count and record.is_comics_publication}
+                            if record.issue_count and
+                            record.is_comics_publication}
         database = records[0]._state.db
 
-        # Match scan_count and marked_scans_count: a cover's own deletion
-        # flag controls the scan count, while marked covers are counted as-is.
+        # As scan_count and marked_scans_count: a deleted cover is not
+        # counted as a scan, a marked cover is counted as marked.
         covers = (Cover.objects.using(database)
                   .filter(issue__series_id__in=series_ids).order_by()
                   .values('issue__series_id')
@@ -703,8 +707,10 @@ class TypedSeriesPublisherTable(SeriesPublisherTable):
                             marked=Count('pk', filter=Q(marked=True))))
         cover_counts = {series_id: (scans, marked)
                         for series_id, scans, marked in
-                        covers.values_list('issue__series_id', 'scans', 'marked')}
-        issues = Issue.objects.using(database).filter(deleted=False).order_by()
+                        covers.values_list('issue__series_id', 'scans',
+                                           'marked')}
+        issues = (Issue.objects.using(database).filter(deleted=False)
+                  .order_by())
         missing_counts = dict(
             issues.filter(series_id__in=cover_status_ids)
             .exclude(cover__isnull=False, cover__deleted=False)
@@ -721,12 +727,47 @@ class TypedSeriesPublisherTable(SeriesPublisherTable):
             .values_list('series_id', 'total')
         )
 
-        # Seed the existing cached properties on these page instances only.
+        # Seed the cached properties of the rows of this page only.
         for record in records:
             record.scan_count, marked = cover_counts.get(record.pk, (0, 0))
             if record.pk in cover_status_ids:
-                record.scan_needed_count = missing_counts.get(record.pk, 0) + marked
+                record.scan_needed_count = (
+                  missing_counts.get(record.pk, 0) + marked)
             record.issue_indexed_count = indexed_counts.get(record.pk, 0)
+
+
+class SeriesPublisherTable(SeriesTable):
+    publisher = tables.Column(accessor='publisher',
+                              verbose_name='Publisher')
+
+    class Meta:
+        model = Series
+        fields = ('name', 'year_began', 'publisher', 'issue_count', 'covers',
+                  'published')
+
+    def order_publisher(self, query_set, is_descending):
+        query_set = query_set.annotate(publisher_name=F('publisher__name'))
+        direction = '-' if is_descending else ''
+        query_set = query_set.order_by(direction + 'publisher_name',
+                                       'sort_name', 'id')
+        return (query_set, True)
+
+    def render_publisher(self, value):
+        return render_publisher(value)
+
+    def value_publisher(self, value):
+        return str(value)
+
+
+class TypedSeriesPublisherTable(SeriesPublisherTable):
+    """
+    The series of a typed Series search page and of a keyword, which
+    shows them without the publisher. SeriesTable.before_render reads
+    the Issues and Covers counts of the rows of its page.
+    """
+
+    class Meta(SeriesPublisherTable.Meta):
+        pass
 
 
 class CharacterSeriesTable(SeriesPublisherTable):
@@ -751,10 +792,10 @@ class CharacterSeriesTable(SeriesPublisherTable):
     def order_appearances_count(self, QuerySet, is_descending):
         if is_descending:
             QuerySet = QuerySet.order_by('-appearances_count', 'sort_name',
-                                         'year_began')
+                                         'year_began', 'id')
         else:
             QuerySet = QuerySet.order_by('appearances_count', 'sort_name',
-                                         'year_began')
+                                         'year_began', 'id')
         return (QuerySet, True)
 
     def render_first_appearance(self, value):
@@ -812,10 +853,10 @@ class CreatorSeriesTable(SeriesPublisherTable):
     def order_credits_count(self, QuerySet, is_descending):
         if is_descending:
             QuerySet = QuerySet.order_by('-issue_credits_count', 'sort_name',
-                                         'year_began')
+                                         'year_began', 'id')
         else:
             QuerySet = QuerySet.order_by('issue_credits_count', 'sort_name',
-                                         'year_began')
+                                         'year_began', 'id')
         return (QuerySet, True)
 
     def render_first_credit(self, value):

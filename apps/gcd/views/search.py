@@ -11,17 +11,19 @@ from stdnum import isbn as stdisbn
 from random import randint
 
 from django.db.models import Q, Count, Min, Case, When, Value, F, Exists, \
-                             OuterRef, prefetch_related_objects, \
-                             CharField, TextField, Lookup
+                             OuterRef, Prefetch, prefetch_related_objects, \
+                             CharField, TextField, Lookup, QuerySet
 from django.conf import settings
+from django.core.exceptions import EmptyResultSet
+from django.db import connections
 from django.http import HttpResponse, HttpResponseRedirect
 import django.urls as urlresolvers
 from django.shortcuts import render
 from django.utils.safestring import mark_safe
 from urllib.parse import quote, unquote_plus
 
-from djqscsv import render_to_csv_response
 from django_tables2.data import TableQuerysetData
+from django_tables2.utils import segment
 from haystack.query import SearchQuerySet
 
 from apps.gcd.views.search_haystack import GcdNameQuery, \
@@ -45,10 +47,11 @@ from apps.gcd.models import Publisher, Series, Issue, IssueCredit, Cover, \
 from apps.gcd.models.character import CharacterSearchTable
 from apps.gcd.models.cover import CoverIssuePublisherEditTable
 from apps.gcd.models.creator import CreatorSearchTable
-from apps.gcd.models.feature import FeatureSearchTable
+from apps.gcd.models.feature import FeatureNameDetail, FeatureSearchTable
 from apps.gcd.models.issue import INDEXED, IssuePublisherTable, \
                                   BarcodePublisherIssueTable, \
-                                  ISBNPublisherIssueTable
+                                  ISBNPublisherIssueTable, \
+                                  PublisherCodeNumber
 from apps.gcd.models.publisher import PublisherSearchTable, \
                                       BrandGroupSearchTable, \
                                       BrandEmblemSearchTable, \
@@ -56,6 +59,7 @@ from apps.gcd.models.publisher import PublisherSearchTable, \
                                       PrinterSearchTable
 from apps.gcd.models.story import StoryTable, MatchedSearchStoryTable, \
                                   HaystackMatchedStoryTable, HaystackStoryTable
+from apps.gcd.models.story import story_genre_q
 from apps.gcd.models.series import SeriesPublisherTable, TypedSeriesPublisherTable
 from apps.gcd.views import (paginate_response, ORDER_ALPHA, ORDER_CHRONO,
                             search_preview)
@@ -63,6 +67,7 @@ from apps.gcd.forms.search import AdvancedSearch, \
                                   PAGE_RANGE_REGEXP, COUNT_RANGE_REGEXP
 from apps.gcd.views.details import issue, IS_EMPTY, \
                                    IS_NONE, generic_sortable_list, \
+                                   raw_export_response, \
                                    TW_SORT_TABLE_TEMPLATE, \
                                    TW_SORT_GRID_TEMPLATE
 
@@ -1142,15 +1147,39 @@ def _series_search_ids(series_name):
     return ids
 
 
+def _series_table_relations(request, things):
+    """
+    Read with the series the related rows that the series tables show:
+    the publication type in the Series column, the country of the
+    publisher in the Publisher column, the first and the last issue in
+    the Published column. Used by series_by_name and by the series
+    results of process_advanced.
+
+    A page prefetches these rows for its 100 series: a join would read
+    them for every match before the LIMIT. A download reads every row,
+    and a prefetch of thousands of issue ids makes MySQL scan gcd_issue,
+    so it joins the publisher and the two issues: only what the
+    download writes, so that it reads no row it does not use.
+    """
+    if request.GET.get('_export'):
+        # Of the first and the last issue, the download shows only the
+        # dates that Series.read_dated_ends and display_publication_dates
+        # read; the other columns, the long notes among them, stay unread.
+        kept = {'id', 'publication_date', 'key_date'}
+        unread = [prefix + field.name
+                  for prefix in ('first_issue__', 'last_issue__')
+                  for field in Issue._meta.concrete_fields
+                  if field.name not in kept]
+        return things.select_related('publisher', 'first_issue',
+                                     'last_issue').defer(*unread)
+    return things.prefetch_related('publisher__country', 'publication_type',
+                                   'first_issue', 'last_issue')
+
+
 def series_by_name(request, series_name='', sort=ORDER_ALPHA,
                    template='gcd/search/series_list.html', table_inline=False):
-    table_relations = ('publisher__country', 'publication_type',
-                       'first_issue', 'last_issue')
     if settings.USE_ELASTICSEARCH and series_name:
-        # Do not add joins to the paginated SELECT: they can reorder rows
-        # that tie on the table's existing sort keys.
-        things = Series.objects.filter(id__in=_series_search_ids(series_name)) \
-                               .prefetch_related(*table_relations)
+        things = Series.objects.filter(id__in=_series_search_ids(series_name))
     else:
         things = Series.objects.exclude(deleted=True)
         if series_name:
@@ -1165,7 +1194,7 @@ def series_by_name(request, series_name='', sort=ORDER_ALPHA,
                                        .distinct()
             matching_ids = set(series_ids_by_name) | set(series_ids_by_issue)
             things = things.filter(pk__in=matching_ids)
-        things = things.select_related(*table_relations)
+    things = _series_table_relations(request, things)
     return generic_by_name(request, series_name, None, sort, Series,
                            template=template, things=things,
                            table_inline=table_inline)
@@ -1473,8 +1502,12 @@ def _build_advanced_search(request, *, form_renderer=None,
         query = combine_q(data, stq_obj, iq_obj, sq_obj, pq_obj,
                           bq_obj, bgq_obj, ipq_obj, cq_obj)
         if linked_credits_q_objs:
+            # With only credits searched, the linked half has no other
+            # term (the target's deleted rows are excluded below): Q()
+            # then adds no condition.
             query_linked = combine_q(data, other_stq_obj, iq_obj, sq_obj,
-                                     pq_obj, bq_obj, bgq_obj, ipq_obj, cq_obj)
+                                     pq_obj, bq_obj, bgq_obj, ipq_obj,
+                                     cq_obj) or Q()
         terms = compute_order(data)
     except search_preview.CandidateLimitExceeded:
         invalid_search(search_preview.REFINE_SEARCH)
@@ -1707,35 +1740,205 @@ def used_search(search_values):
     return target, method, logic, used_search_terms
 
 
-def _advanced_result_count(items, target):
-    if target == 'issue':
-        # Related rows can duplicate an Issue. Deduplicate just its ID,
-        # leaving the original queryset and its ordering for pagination.
-        return items.order_by().values('pk').distinct().count()
-    return items.count()
+def _advanced_result_count(items):
+    """
+    Return the number of results of an Advanced Query for its header
+    and its paginator: the distinct ids of the target rows.
+
+    Related rows can repeat a row, and every counted column belongs to
+    the row, so its id counts it once. A DISTINCT over all the columns
+    of the rows, the long notes among them, made MySQL build and sort a
+    temporary table of wide rows. The order is cleared for the count;
+    items keeps it for the page.
+    """
+    return items.order_by().values('pk').distinct().count()
 
 
-class _AdvancedIssuePageData(TableQuerysetData):
+class _AdvancedQueryTableData(TableQuerysetData):
+    """
+    The rows of every results table of process_advanced.
+
+    compute_order ends the order with the id, so that no two rows tie
+    (#873). The id is no column of the table, so django-tables2 found
+    no column order in it: the headers lost their sort arrows and their
+    links sorted up again. This reads the order without the id, and
+    keeps the id last after the table sorts the rows by its columns.
+    """
+
+    @property
+    def ordering(self):
+        """Return the column order of the rows, without the final id."""
+        order = self.data.query.order_by
+        if order and order[-1] == 'id':
+            order = order[:-1]
+        aliases = {column.order_by_alias: column.order_by
+                   for column in self.table.columns}
+        return next(segment(order, aliases), None)
+
+    def order_by(self, aliases):
+        """Sort the rows by the columns of aliases, then by the id."""
+        super().order_by(aliases)
+        order = self.data.query.order_by
+        if order and order[-1] != 'id':
+            self.data = self.data.order_by(*order, 'id')
+
+
+# The memory of the range optimizer of MySQL for the reads of an
+# Advanced Query that hold a long list of ids: the ids of a page among
+# the listed matching ids, the rows of a download by those ids, and the
+# ids of the issues found by a story term, whose filter holds the ids
+# of the stories of a credit: 64 MB.
+ID_LIST_RANGE_MEMORY = 64 * 1024 * 1024
+
+
+def _range_memory_for_id_lists(execute, sql, params, many, context):
+    """
+    Give the range optimizer of MySQL ID_LIST_RANGE_MEMORY for the one
+    statement of sql; an execute_wrapper of _AdvancedPageData.__getitem__
+    (the ids of a page), of _MatchingRows (the rows of a download) and
+    of _advanced_matching_ids (the ids of the issues found by a story
+    term).
+
+    The page of an Advanced Query is read among the ids of its matches
+    (process_advanced for stories, search_preview.project_issues for
+    issues), at most ISSUE_RESULT_LIMIT + 1 of them. The default 8 MB of
+    the range optimizer holds a list of about 13,000 ids; with a longer
+    list MySQL gives up the read by id (warning 3170) and reads the
+    whole table again: for the stories found by a title, a second scan
+    of the story table. 64 MB holds the 50,001 ids of the limit. MySQL
+    reads the hint only right after the first SELECT. MariaDB has no
+    such limit and no such variable: its SQL stays as it is.
+
+    The issues found by a story term have their ids read once and their
+    page read among those ids too (process_advanced). The read of their
+    ids holds a list of the same kind when a credit is searched: the
+    ids of the credited stories, which the credit puts in the filter.
+    MySQL applies the hint of the first SELECT to the whole statement,
+    the derived table of that read included.
+    """
+    if (not context['connection'].mysql_is_mariadb
+            and sql.startswith('SELECT ')):
+        sql = 'SELECT /*+ SET_VAR(range_optimizer_max_mem_size=%d) */ %s' % (
+            ID_LIST_RANGE_MEMORY, sql[len('SELECT '):])
+    return execute(sql, params, many, context)
+
+
+def _filter_reads_stories(items):
+    """
+    Say whether the filter of items joins the story table, as a search
+    by a feature, a title, a genre or a credit of a story does.
+
+    No index serves a text condition on a story, so each statement with
+    such a filter reads the whole story table.
+    """
+    return Story._meta.db_table in items.query.alias_map
+
+
+def _advanced_matching_ids(items, limit):
+    """
+    Return the ids of the rows that items matches, each once and at most
+    limit + 1 of them: the ids that _advanced_result_count counts, read
+    by one statement.
+
+    The ids come from a derived table and the limit stands after it.
+    With the limit inside, MySQL walked the story table through its
+    index on deleted, which matches almost every row. The statement
+    runs under _range_memory_for_id_lists for the list of ids that a
+    credit puts in the filter. A filter that can match nothing (an
+    empty list of names: EmptyResultSet) has no SQL to send; the count
+    gave 0 for it, so it gives no ids.
+    """
+    ids = items.order_by().values('pk').distinct()
+    try:
+        sql, params = ids.query.get_compiler(items.db).as_sql()
+    except EmptyResultSet:
+        return []
+    # sql holds the %s of its parameters: it is joined, never formatted.
+    outside = ') matching LIMIT %d' % (limit + 1)
+    database = connections[items.db]
+    with database.execute_wrapper(_range_memory_for_id_lists):
+        with database.cursor() as cursor:
+            cursor.execute('SELECT * FROM (' + sql + outside, params)
+            return [row[0] for row in cursor.fetchall()]
+
+
+class _MatchingRows(QuerySet):
+    """
+    The rows of a download of process_advanced, read by the ids of its
+    matches (_matching_rows): each read of them runs under
+    _range_memory_for_id_lists, also after the view has returned, when
+    the streamed CSV file reads them as it is sent.
+    """
+
+    def _fetch_all(self):
+        """Read the rows under _range_memory_for_id_lists."""
+        with connections[self.db].execute_wrapper(
+                _range_memory_for_id_lists):
+            super()._fetch_all()
+
+
+def _matching_rows(items, ids):
+    """
+    Return the rows of items for a download of process_advanced (the
+    CSV route, the raw downloads and the download of the shown table):
+    the rows whose ids are ids, every id that items matches, in the
+    order of items and with its related rows.
+
+    The filter of items, which reads the story table with a text
+    condition that no index serves, is not read again: with it and
+    the list of ids outside _range_memory_for_id_lists, the read of
+    the rows of the CSV of the Issues with Script "Stan Lee" (15,654
+    issues) took 17 to 19 s on a copy of the catalog.
+    """
+    rows = _MatchingRows(items.model, using=items.db).filter(
+        pk__in=ids).order_by(*items.query.order_by).distinct()
+    rows.query.select_related = items.query.select_related
+    return rows
+
+
+class _AdvancedPageData(_AdvancedQueryTableData):
+    """
+    The rows of an issue, series or story results page of
+    process_advanced, read in two queries: the ids of the rows of the
+    page, then the rows by id from rows, a queryset of the target model
+    with the relations that its table shows, so that a row reads
+    nothing more for its display (publisher code, variant, country,
+    feature names).
+
+    The paginated query then selects only the ids and the sort columns:
+    a DISTINCT over every column of the rows and of their related rows
+    (the long notes and story texts among them) made MySQL sort wide
+    rows in a temporary table for each page.
+    """
+
+    def __init__(self, data, rows):
+        """Keep the result rows (data) and the read of a page (rows)."""
+        super().__init__(data)
+        self.rows = rows
+
     def __getitem__(self, key):
+        """Return the rows of the slice key, in the order of the rows."""
         items = self.data
         # Keep the default 100-row page plus one lookahead row bounded.
         # Larger custom pages and non-page access keep the original fetch.
-        if (not isinstance(key, slice) or key.step is not None or key.stop is None
+        if (not isinstance(key, slice) or key.step is not None
+                or key.stop is None
                 or not 0 < key.stop - (key.start or 0) <= 101
                 or not items.ordered):
             return super().__getitem__(key)
 
         # The table has already applied its sort. DISTINCT keeps any
-        # additional sort columns, so the same Issue can appear twice.
-        issue_ids = list(
-            items.select_related(None).values_list('pk', flat=True)[key])
-        issues = (Issue.objects.using(items.db).filter(deleted=False).order_by()
-                  .select_related('series__publisher').in_bulk(issue_ids))
-        if len(issues) != len(set(issue_ids)):
-            # An Issue disappeared between the two queries. Refetch the
+        # additional sort columns, so the same row can appear twice.
+        with connections[items.db].execute_wrapper(
+                _range_memory_for_id_lists):
+            row_ids = list(items.select_related(None).values_list(
+                'pk', flat=True)[key])
+        rows = self.rows.using(items.db).order_by().in_bulk(row_ids)
+        if len(rows) != len(set(row_ids)):
+            # A row disappeared between the two queries. Refetch the
             # original page rather than returning it with missing rows.
             return super().__getitem__(key)
-        return [issues[issue_id] for issue_id in issue_ids]
+        return [rows[row_id] for row_id in row_ids]
 
 
 class AdvancedSearchIssueTable(IssuePublisherTable):
@@ -1798,7 +2001,36 @@ def process_advanced(request, export_csv=False, *, preview=False):
     display_target, method, logic, used_search_terms = used_search(get_copy)
     query_string = urlencode(parse_qsl(query_string))
 
-    total_results = (_advanced_result_count(items, target)
+    matching_ids = None
+    if target == 'sequence' and known_count is None:
+        # No index serves a story text condition such as a title that
+        # contains a word: the count and the page ids each scanned the
+        # whole story table. Read the matching ids once, one past the
+        # limit, as search_preview.project_issues does; the count is
+        # their number and the page is read among them.
+        limit = search_preview.ISSUE_RESULT_LIMIT
+        story_ids = list(items.order_by().values_list(
+            'pk', flat=True).distinct()[:limit + 1])
+        known_count = len(story_ids)
+        if known_count <= limit:
+            items = items.filter(pk__in=story_ids)
+            matching_ids = story_ids
+    elif (target == 'issue' and known_count is None
+            and _filter_reads_stories(items)):
+        # The issues found by a story term had the same two scans. Read
+        # their ids once, one past the limit, with the limit outside the
+        # read (_advanced_matching_ids); the count is their number and
+        # the page is read among them. An Issues search with no story
+        # term keeps its count: to read and send back the ids of a long
+        # list costs more than to count it.
+        limit = search_preview.ISSUE_RESULT_LIMIT
+        issue_ids = _advanced_matching_ids(items, limit)
+        known_count = len(issue_ids)
+        if known_count <= limit:
+            items = items.filter(pk__in=issue_ids)
+            matching_ids = issue_ids
+
+    total_results = (_advanced_result_count(items)
                      if known_count is None else known_count)
     if total_results > search_preview.ISSUE_RESULT_LIMIT:
         if preview:
@@ -1814,15 +2046,12 @@ def process_advanced(request, export_csv=False, *, preview=False):
             return_url, query_string, return_label),
           redirect=False, is_safe=True)
 
+    if matching_ids is not None and (export_csv or '_export' in request.GET):
+        # A download reads every matching row: by the ids already read.
+        items = _matching_rows(items, matching_ids)
+
     if export_csv:
-        fields = [f.name for f in items.model._meta.get_fields()
-                  if f.auto_created is False]
-        fields = [f for f in fields if f not in {'created', 'modified',
-                                                 'deleted', 'keywords',
-                                                 'tagged_items'}]
-        fields.insert(0, 'id')
-        return render_to_csv_response(items.values(*fields),
-                                      append_datestamp=True)
+        return raw_export_response(items, 'db_csv')
 
     heading = mark_safe('matching your <a href="#search_terms">query</a>')
 
@@ -1848,21 +2077,45 @@ def process_advanced(request, export_csv=False, *, preview=False):
         if target == 'issue_cover':
             context['item_name'] = 'covers for issue'
         table = CoverIssuePublisherEditTable(
-          items, template_name=TW_SORT_GRID_TEMPLATE)
+          _AdvancedQueryTableData(items),
+          template_name=TW_SORT_GRID_TEMPLATE)
         return generic_sortable_list(request, items, table, template, context,
                                      50, known_count=total_results)
 
+    # The issue, series and story pages read the ids of their rows, then
+    # the rows by id; a download reads every row of items.
+    by_id = ('_export' not in request.GET
+             and 'random_search' not in request.GET)
+    # The issue name shows its publisher code number: only active type-1
+    # codes count toward the exactly-one rule (Issue._descriptor_addon).
+    publisher_codes = PublisherCodeNumber.objects.filter(
+        number_type_id=1, deleted=False).only('issue_id', 'number')
+
     if target == 'sequence':
-        table = StoryTable(items, template_name=TW_SORT_TABLE_TEMPLATE)
+        table_items = _AdvancedQueryTableData(items)
+        if by_id:
+            table_items = _AdvancedPageData(
+                items, Story.objects.filter(deleted=False).select_related(
+                    'issue__series__publisher__country',
+                    'issue__variant_of', 'type')
+                .prefetch_related('feature_name', Prefetch(
+                    'issue__code_number', queryset=publisher_codes,
+                    to_attr='_story_search_publisher_codes')))
+        table = StoryTable(table_items, template_name=TW_SORT_TABLE_TEMPLATE)
         if preview:
             context.update(item_name='stor', plural_suffix='y,ies')
         else:
             context['item_name'] = 'sequence'
 
     if target == 'issue':
-        table_items = items
-        if '_export' not in request.GET and 'random_search' not in request.GET:
-            table_items = _AdvancedIssuePageData(items)
+        table_items = _AdvancedQueryTableData(items)
+        if by_id:
+            table_items = _AdvancedPageData(
+                items, Issue.objects.filter(deleted=False).select_related(
+                    'series__publisher', 'variant_of')
+                .prefetch_related(Prefetch(
+                    'code_number', queryset=publisher_codes,
+                    to_attr='_story_search_publisher_codes')))
         table = AdvancedSearchIssueTable(table_items,
                                          template_name=TW_SORT_TABLE_TEMPLATE)
         context['item_name'] = 'issue'
@@ -1872,29 +2125,38 @@ def process_advanced(request, export_csv=False, *, preview=False):
             context['bulk_edit'] = urlresolvers.reverse('edit_issues_in_bulk')
 
     if target == 'series':
-        table = SeriesPublisherTable(items,
+        items = _series_table_relations(request, items)
+        table_items = _AdvancedQueryTableData(items)
+        if by_id:
+            table_items = _AdvancedPageData(items, _series_table_relations(
+                request, Series.objects.filter(deleted=False)
+                .select_related('publisher')))
+        table = SeriesPublisherTable(table_items,
                                      template_name=TW_SORT_TABLE_TEMPLATE)
         context['item_name'] = 'series'
         context['plural_suffix'] = ''
 
     if target == 'publisher':
-        table = PublisherSearchTable(items,
+        table = PublisherSearchTable(_AdvancedQueryTableData(items),
                                      template_name=TW_SORT_TABLE_TEMPLATE)
         context['item_name'] = 'publisher'
 
     if target == 'indicia_publisher':
         table = IndiciaPublisherSearchTable(
-          items, template_name=TW_SORT_TABLE_TEMPLATE)
+          _AdvancedQueryTableData(items),
+          template_name=TW_SORT_TABLE_TEMPLATE)
         context['item_name'] = 'indicia publisher'
 
     if target == 'brand_group':
         table = BrandGroupSearchTable(
-          items, template_name=TW_SORT_TABLE_TEMPLATE)
+          _AdvancedQueryTableData(items),
+          template_name=TW_SORT_TABLE_TEMPLATE)
         context['item_name'] = 'brand group'
 
     if target == 'brand_emblem':
         table = BrandEmblemSearchTable(
-          items, template_name=TW_SORT_TABLE_TEMPLATE)
+          _AdvancedQueryTableData(items),
+          template_name=TW_SORT_TABLE_TEMPLATE)
         context['item_name'] = 'brand emblem'
 
     return generic_sortable_list(request, items, table, template, context,
@@ -1912,6 +2174,49 @@ def combine_q(data, *qobjs):
     if filtered:
         return reduce(lambda x, y: x & y, filtered)
     return None
+
+
+# The model of the rows of each target of an Advanced Query.
+_ADVANCED_TARGET_MODELS = {
+    'publisher': Publisher, 'brand_group': BrandGroup,
+    'brand_emblem': Brand, 'indicia_publisher': IndiciaPublisher,
+    'series': Series, 'issue': Issue, 'cover': Cover,
+    'issue_cover': Cover, 'sequence': Story,
+}
+
+
+def _not_deleted_terms(target, prefix):
+    """
+    Return the term that keeps out the deleted rows of a searched table,
+    as a list of at most one Q, for the q_and_only of the search_*
+    functions of an Advanced Query; prefix leads from the target rows
+    to the searched table, as compute_prefix returns it.
+
+    - No prefix: the searched table is the target's own table, whose
+      deleted rows _build_advanced_search already excludes. A second
+      "deleted = False" on it made MySQL read the table through its
+      index on deleted, which matches almost every row, so no term.
+    - A prefix of required ForeignKeys only (the series of an issue,
+      the publisher of a series): each target row has exactly one row
+      there, so "not deleted" keeps the same rows as "deleted = False"
+      and lets MySQL read the table without its index on deleted.
+    - Any other prefix (a reverse relation, a ManyToManyField or a
+      ForeignKey that may be empty): "deleted < True", which there
+      means that a row matches that is not deleted; its negation would
+      mean that no matching row is deleted. deleted is never NULL, so
+      it keeps the rows of "deleted = False", for which MySQL read the
+      table through its index on deleted (an issue search by story
+      title, a series search by issue notes).
+    """
+    if not prefix:
+        return []
+    model = _ADVANCED_TARGET_MODELS[target]
+    for name in prefix[:-2].split('__'):
+        field = model._meta.get_field(name)
+        if not field.many_to_one or field.null:
+            return [Q(**{'%sdeleted__lt' % prefix: True})]
+        model = field.related_model
+    return [~Q(**{'%sdeleted' % prefix: True})]
 
 
 def search_dates(data, formatter=lambda d, start_end: d.year,
@@ -1978,7 +2283,7 @@ def search_publishers(data, op):
         q_objs.append(pub_notes_q)
 
     if q_and_only or q_objs:
-        q_and_only.append(Q(**{'%sdeleted__exact' % prefix: False}))
+        q_and_only.extend(_not_deleted_terms(target, prefix))
     return compute_qobj(data, q_and_only, q_objs)
 
 
@@ -2006,7 +2311,7 @@ def search_brand_groups(data, op):
           Q(**{'%snotes__%s' % (prefix, op): data['brand_notes']}))
 
     if q_and_only or q_objs:
-        q_and_only.append(Q(**{'%sdeleted__exact' % prefix: False}))
+        q_and_only.extend(_not_deleted_terms(target, prefix))
     return compute_qobj(data, q_and_only, q_objs)
 
 
@@ -2038,7 +2343,7 @@ def search_brands(data, op):
           Q(**{'%snotes__%s' % (prefix, op): data['brand_notes']}))
 
     if q_and_only or q_objs:
-        q_and_only.append(Q(**{'%sdeleted__exact' % prefix: False}))
+        q_and_only.extend(_not_deleted_terms(target, prefix))
     return compute_qobj(data, q_and_only, q_objs)
 
 
@@ -2074,7 +2379,7 @@ def search_indicia_publishers(data, op):
             q_objs.append(Q(**{'%sis_surrogate' % prefix: False}))
 
     if q_and_only or q_objs:
-        q_and_only.append(Q(**{'%sdeleted__exact' % prefix: False}))
+        q_and_only.extend(_not_deleted_terms(target, prefix))
     return compute_qobj(data, q_and_only, q_objs)
 
 
@@ -2161,7 +2466,7 @@ def search_series(data, op):
                           "100-, -200).")
 
     if q_and_only or q_objs:
-        q_and_only.append(Q(**{'%sdeleted__exact' % prefix: False}))
+        q_and_only.extend(_not_deleted_terms(target, prefix))
 
     return compute_qobj(data, q_and_only, q_objs)
 
@@ -2323,7 +2628,7 @@ def search_issues(data, op, stories_q=None):
     # issue_editing is handled in search_stories since it is a credit
     # need to account for that here
     if q_and_only or q_objs or data['issue_editing']:
-        q_and_only.append(Q(**{'%sdeleted__exact' % prefix: False}))
+        q_and_only.extend(_not_deleted_terms(target, prefix))
 
     return compute_qobj(data, q_and_only, q_objs)
 
@@ -2376,6 +2681,16 @@ def handle_numbers(field, data, prefix):
 
 
 def _linked_story_ids(creator, credit_field, op):
+    """
+    Return the ids of the stories with a linked credit of credit_field
+    for a creator name that matches creator by op, for the id IN list
+    of a credit term of an Advanced Query (_linked_story_credit_filters).
+
+    Neither read is sorted: an IN list needs no order, and the default
+    order of the creator names (sort name, then birth year) made the
+    read of the names for Script "Stan Lee" about twice as slow on a
+    copy of the catalog.
+    """
     creator_q_obj = Q(**{'name__%s' % op: creator})
     creator_q_obj |= Q(**{
         'creator__gcd_official_name__%s' % op: creator,
@@ -2383,11 +2698,28 @@ def _linked_story_ids(creator, credit_field, op):
     # Materialize the ids; MySQL optimizes IN (subquery) poorly. See
     # https://docs.djangoproject.com/en/5.2/ref/models/querysets/#nested-queries-performance
     creators = list(CreatorNameDetail.objects.filter(creator_q_obj)
-                    .values_list('id', flat=True))
+                    .order_by().values_list('id', flat=True))
     return list(Story.objects.filter(
         credits__creator__id__in=creators,
         credits__deleted=False,
         credits__credit_type__id=CREDIT_TYPES[credit_field])
+        .order_by().values_list('id', flat=True))
+
+
+def _linked_feature_name_ids(feature, op):
+    """
+    Return the ids of the feature names that the Feature field of an
+    Advanced Query finds as linked features (search_stories).
+
+    A sequence links to a name of a feature (Story.feature_name), so a
+    name matches by its own text, such as a second name of the feature,
+    or by the name of its feature, as the older link to the feature
+    did. The ids are read first, as _linked_story_ids does, so that the
+    query of the sequences holds no search over the names.
+    """
+    return list(FeatureNameDetail.objects.filter(
+        Q(**{'name__%s' % op: feature}) |
+        Q(**{'feature__name__%s' % op: feature}))
         .values_list('id', flat=True))
 
 
@@ -2487,28 +2819,28 @@ def search_stories(data, op, *, issue_preview=False, use_story_ids=False):
                           Q(**{'%sid__in' % prefix: links.values('target')}))
 
     if data['feature']:
-        if data['feature_is_linked'] is None:
-            q_and_only.append(Q(**{'%s%s__%s' % (prefix,
-                                                 'feature_object__name', op):
-                              data['feature']}) |
-                              Q(**{'%s%s__%s' % (prefix, 'feature', op):
-                                   data['feature']}))
-        elif data['feature_is_linked'] is True:
-            q_and_only.append(Q(**{'%s%s__%s' % (prefix,
-                                                 'feature_object__name', op):
-                              data['feature']}))
+        text_feature = Q(**{'%sfeature__%s' % (prefix, op): data['feature']})
+        if data['feature_is_linked'] is False:
+            q_and_only.append(text_feature)
         else:
-            q_and_only.append(Q(**{'%s%s__%s' % (prefix, 'feature', op):
-                                   data['feature']}))
+            names = _linked_feature_name_ids(data['feature'], op)
+            # The sequences of the names as a subquery: a join of the
+            # links under the OR with the text made MySQL look up the
+            # links of every sequence that it read.
+            linked = Story.feature_name.through.objects.filter(
+                featurenamedetail_id__in=names).values('story_id')
+            linked_feature = Q(**{'%sid__in' % prefix: linked})
+            if data['feature_is_linked'] is None:
+                q_and_only.append(linked_feature | text_feature)
+            else:
+                q_and_only.append(linked_feature)
 
     if data['type']:
         q_and_only.append(Q(**{'%stype__in' % prefix: data['type']}))
 
     if data['genre']:
         for genre in data['genre']:
-            q_and_only.append(Q(**{'%sgenre__icontains' % prefix: genre}) |
-                              Q(**{'%sfeature_object__genre__icontains' %
-                                   prefix: genre}))
+            q_and_only.append(story_genre_q(genre, prefix))
 
     if data['story_reprinted'] != '':
         if data['story_reprinted'] == 'from':
@@ -2554,7 +2886,7 @@ def search_stories(data, op, *, issue_preview=False, use_story_ids=False):
         return Q(story_exists), None, None, None
 
     if q_and_only or q_objs or text_credits_q_objs or linked_credits_q_objs:
-        q_and_only.append(Q(**{'%sdeleted__exact' % prefix: False}))
+        q_and_only.extend(_not_deleted_terms(target, prefix))
 
     # since issue_editing is credit use it here to allow correct 'OR' behavior
     if data['issue_editing']:
@@ -2717,6 +3049,11 @@ def compute_order(data):
     to the primary search table.  This is arguably a bug, or at least
     unduly confusing.  The computation is also an inelegant application
     of brute force.
+
+    The id comes last for every target, so that the order is unique
+    (#873): rows equal on the chosen terms, such as series of the same
+    name and year, keep one place on the pages and in the downloads of
+    do_advanced_search, also when a query reads them with other joins.
     """
 
     target = data['target']
@@ -2813,4 +3150,5 @@ def compute_order(data):
         if target == 'issue':
             terms.append('sort_code')
 
+    terms.append('id')
     return terms
