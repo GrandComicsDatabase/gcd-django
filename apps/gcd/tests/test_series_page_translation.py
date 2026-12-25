@@ -94,7 +94,8 @@ LISTS = (
   'Year', 'Issues', 'Covers', 'Published', 'Publisher', 'First Appearance',
   'First Credit', 'Role', 'No Covers', 'Gallery (%(count)d)',
   'Have %(count)d', 'Need %(count)d', 'Add', 'for creator %(creator)s',
-  'of current series for %(publisher)s', 'with character %s')
+  'of current series for %(publisher)s', 'with character %s',
+  'with group %s')
 # The labels of the filter above the series lists, in their order.
 FILTER_LABELS = ('Country', 'Language', 'Publisher')
 # The Tracking lines of the series page, one whole sentence each, for the
@@ -861,8 +862,8 @@ def test_tracking_lines(client, message_files, tracking, tr):
 def test_series_list_headings(client, message_files, catalog, tr):
     """
     The heading and the title of the series lists of a creator, a
-    character and the current series of a publisher are in the language
-    of the page.
+    character and a group and of the current series of a publisher are in
+    the language of the page.
     """
     pages = (
       ('/creator/9631/series/',
@@ -870,6 +871,8 @@ def test_series_list_headings(client, message_files, catalog, tr):
          'creator': 'Some Creator (b. 1950)'}),
       ('/character/9631/series/',
        tr('with character %s') % 'Some Hero (Testish S)'),
+      ('/group/9631/series/',
+       tr('with group %s') % 'Some Team (Testish S)'),
       ('/publisher/9631/current_series/',
        tr('of current series for %(publisher)s') % {
          'publisher': 'Test Publisher'}))

@@ -6114,7 +6114,7 @@ def group_series(request, group_id, universe_id=None):
       universe_id, link_universe_id, query,
       'issue__story__appearing_groups__',
       'with group %s with origin %s',
-      'with group %s',
+      _('with group %s'),
       (group,))
 
     series = Series.objects.filter(**query).distinct()\
