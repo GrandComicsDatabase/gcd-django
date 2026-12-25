@@ -18,7 +18,7 @@ from django.urls import reverse
 from django.utils.html import escape
 
 from apps.gcd.models import (Creator, CreatorNameDetail, CreatorSignature,
-                             CreditType, StoryCredit)
+                             CreditType, NameType, StoryCredit)
 from apps.gcd.models.issue import IssueCredit
 from apps.gcd.models.story import CREDIT_TYPES
 from apps.oi.forms import get_revision_form
@@ -720,25 +720,83 @@ def test_a_name_in_other_case_or_accents_is_still_traced(
     assert _refetch(revision).script == credit
 
 
-@pytest.mark.django_db
-def test_two_rows_ticked_on_one_credit_put_it_back_once(
-        client, indexer, issue_change, any_edit_story_rev, names):
-    """The second row finds its credit back in the text, and stays."""
-    revision = _migrated_with(any_edit_story_rev,
-                              script='Bob Beta [as Anna Alpha]')
-    revision.story_credit_revisions.all().delete()
-    for name in names.values():
-        StoryCreditRevision.objects.create(
-          changeset=revision.changeset, story_revision=revision,
-          creator=name, credit_type_id=CREDIT_TYPES['script'])
-    assert _offered(revision) == [ANNA, BOB]
+def _ghost_name(name, credited):
+    """
+    Give the creator of name the ghost name of the credited creator, as
+    the wiki page Credits tells for a creator who works as a ghost.
+    """
+    ghost, _ = NameType.objects.get_or_create(id=12,
+                                              defaults={'type': 'ghost'})
+    return CreatorNameDetail.objects.create(
+      name=credited.name, creator=name.creator, type=ghost,
+      in_script=name.in_script)
 
-    response = _save(client, indexer, revision, revert=[ANNA, BOB])
+
+@pytest.fixture(params=['pseudonym of another creator', 'ghost name'])
+def claimed_twice(request, issue_change, any_edit_story_rev, names):
+    """
+    A sequence whose only old script credit names the creators of two rows.
+
+    Migration made the row of Anna Alpha. An editor added the row of Bob
+    Beta by hand. The old credit names Bob Beta too: as the real name
+    before a pseudonym that is a name of Anna Alpha alone, or because
+    Bob Beta has the ghost name Anna Alpha.
+    """
+    script = 'Anna Alpha'
+    if request.param == 'ghost name':
+        _ghost_name(names['Bob Beta'], names['Anna Alpha'])
+    else:
+        script = 'Bob Beta [as Anna Alpha]'
+    revision = _migrated_with(any_edit_story_rev, script=script)
+    assert revision.script == ''
+    assert _credits(revision) == [ANNA]
+    StoryCreditRevision.objects.create(
+      changeset=revision.changeset, story_revision=revision,
+      creator=names['Bob Beta'], credit_type_id=CREDIT_TYPES['script'])
+    return revision
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('ticked', [[BOB], [ANNA, BOB]],
+                         ids=['the row added by hand', 'both rows'])
+def test_a_tick_on_rows_that_share_one_credit_changes_nothing(
+        client, indexer, claimed_twice, ticked):
+    """
+    Two rows that one old credit names cannot be told apart.
+
+    A save with the tick of the row added by hand, or of both rows, keeps
+    the two rows and puts nothing back in the text field.
+    """
+    response = _save(client, indexer, claimed_twice, revert=ticked)
 
     assert response.status_code == 302
-    revision = _refetch(revision)
-    assert revision.script == 'Bob Beta [as Anna Alpha]'
-    assert _credits(revision) == [BOB]
+    revision = _refetch(claimed_twice)
+    assert revision.script == ''
+    assert _credits(revision) == [ANNA, BOB]
+
+
+@pytest.mark.django_db
+def test_no_revert_when_one_credit_names_the_creators_of_two_rows(
+        claimed_twice):
+    """Neither of two rows that one old credit names gets the box."""
+    assert _credits(claimed_twice) == [ANNA, BOB]
+    assert _offered(claimed_twice) == []
+
+
+@pytest.mark.django_db
+def test_a_row_that_cannot_be_reverted_still_claims_its_credit(
+        claimed_twice):
+    """
+    A source mark on the migrated row takes its box away, and the row
+    added by hand does not get the old credit in its place.
+    """
+    migrated_row = claimed_twice.story_credit_revisions.order_by('id').first()
+    assert migrated_row.creator.name == 'Anna Alpha'
+    StoryCreditRevision.objects.filter(id=migrated_row.id).update(
+      is_sourced=True, sourced_by='the indicia')
+
+    assert _credits(claimed_twice) == [ANNA, BOB]
+    assert _offered(claimed_twice) == []
 
 
 @pytest.mark.django_db
