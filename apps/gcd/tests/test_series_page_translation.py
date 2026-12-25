@@ -1,9 +1,9 @@
 """
 The page of a series, its details and timeline pages, and the series lists
-of a publisher, a creator and a character show their texts in the language
-of the page when the message file translates them. The tests use six
-languages with different plural rules; any language of the site works the
-same way.
+of a publisher, a creator, a character, a group and a search by name show
+their texts in the language of the page when the message file translates
+them. The tests use six languages with different plural rules; any language
+of the site works the same way.
 """
 import html
 import re
@@ -19,9 +19,10 @@ from apps.gcd.models import (
     Award, Brand, Character, CharacterNameDetail, Cover, CreditType,
     IndiciaPublisher, Issue, Publisher, ReceivedAward, Series, SeriesBond,
     SeriesBondType, SeriesPublicationType, Story, StoryCredit, StoryType)
+from apps.gcd.models.character import Group, GroupNameDetail
 from apps.gcd.models.creator import Creator, CreatorNameDetail
 from apps.gcd.models.issue import INDEXED as INDEX_STATUS
-from apps.gcd.models.story import StoryCharacter
+from apps.gcd.models.story import StoryCharacter, StoryGroup
 from apps.gcd.views.details import _get_scan_table
 from apps.indexer.models import Indexer
 from apps.oi.models import OngoingReservation
@@ -94,6 +95,8 @@ LISTS = (
   'First Credit', 'Role', 'No Covers', 'Gallery (%(count)d)',
   'Have %(count)d', 'Need %(count)d', 'Add', 'for creator %(creator)s',
   'of current series for %(publisher)s', 'with character %s')
+# The labels of the filter above the series lists, in their order.
+FILTER_LABELS = ('Country', 'Language', 'Publisher')
 # The Tracking lines of the series page, one whole sentence each, for the
 # bond types 1 (numbering), 4 (subnumbering), 5 (merge) and 7 (reboot):
 # the lines on the page of the origin series, then those on the page of
@@ -213,8 +216,8 @@ def message_files(settings, tmp_path):
     page asked with ?lang=<code> uses it.
     """
     texts = sorted(set(SERIES_PAGE + LEGENDS + DETAILS + TIMELINE +
-                       COLUMNS + LISTS + NOT_PRINTED + (COVER_ALT,) +
-                       TRACKING_TEXTS))
+                       COLUMNS + LISTS + FILTER_LABELS + NOT_PRINTED +
+                       (COVER_ALT,) + TRACKING_TEXTS))
     for code, (forms, _) in RULES.items():
         language = _Language(code)
         catalog = polib.POFile()
@@ -290,9 +293,9 @@ def catalog(country, member):
     issues with good, bad and no key dates; a series that is not of comics;
     a one-issue series with a cover; a current series of five issues with
     no reservation; an empty series. One issue of the main series and every
-    issue of the other series is indexed. A creator and a character appear
-    in the main series. The ids are fixed so that the pages are the same on
-    every run.
+    issue of the other series is indexed. A creator, a character and a group
+    appear in the main series. The ids are fixed so that the pages are the
+    same on every run.
     """
     Script.objects.get_or_create(
       id=Script.LATIN_PK,
@@ -382,9 +385,16 @@ def catalog(country, member):
       story=story, character=CharacterNameDetail.objects.create(
         id=9631, character=character, name='Some Hero',
         sort_name='Some Hero', is_official_name=True), notes='')
+    group = Group.objects.create(
+      id=9631, name='Some Team', sort_name='Some Team', language_id=963,
+      description='', notes='')
+    StoryGroup.objects.create(
+      story=story, group_name=GroupNameDetail.objects.create(
+        id=9631, group=group, name='Some Team', sort_name='Some Team',
+        is_official_name=True), notes='')
     return {'main': main, 'magazine': magazine, 'annual': annual,
             'weekly': weekly, 'empty': empty, 'publisher': publisher,
-            'creator': creator, 'character': character}
+            'creator': creator, 'character': character, 'group': group}
 
 
 class _Headers(HTMLParser):
@@ -870,3 +880,29 @@ def test_series_list_headings(client, message_files, catalog, tr):
         title = re.search('<title>(.*?)</title>', page, re.S).group(1)
         assert ' '.join(title.split()) == 'GCD :: ' + heading
         assert re.search(r'\s%s\s+</div>' % re.escape(heading), page)
+
+
+@pytest.mark.parametrize('tr', LANGUAGES, ids=CODES)
+@pytest.mark.django_db
+def test_series_list_filter_labels(client, message_files, catalog, tr):
+    """
+    The filter above the series lists of a creator, a character, a group
+    and a search by name labels its choices of countries, languages and
+    publishers in the language of the page.
+    """
+    pages = (
+      _url('creator_series', catalog['creator'], 'creator_id'),
+      _url('character_series', catalog['character'], 'character_id'),
+      _url('group_series', catalog['group'], 'group_id'),
+      reverse('series_by_name', kwargs={'series_name': 'Test Series',
+                                        'sort': 'alpha'}))
+
+    for address in pages:
+        page = _get(client, address, tr)
+
+        form = re.search('<form[^>]*results-filter.*?</form>', page, re.S)
+        # The label of one choice names its checkbox with "for"; the label
+        # of a whole list of choices does not.
+        assert re.findall(r'<label(?![^>]*\sfor=)[^>]*>(.*?)</label>',
+                          form.group()) == [
+          tr(label) for label in FILTER_LABELS], address
