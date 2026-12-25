@@ -4,8 +4,8 @@ The details are the keywords, the awards, the genre of the features, the
 character orders and the check for linked characters. The page must read
 each of them in a fixed number of queries, whatever the number of
 sequences, and show the same HTML as the reads per sequence did. The
-reads of the appearances themselves (the character panel) are a separate
-part of the page and are not counted here.
+page reads the appearances for all sequences together, so every read of
+them counts here too, in any SQL form (COUNT, EXISTS or rows).
 """
 
 import re
@@ -38,13 +38,12 @@ from apps.stddata.models import Country, Language
 
 pytestmark = pytest.mark.django_db
 
-# Tables read only for the sequence details of this module.
+# Tables of the sequence details and of the appearances.
 DETAIL_TABLES = (
     'taggit_taggeditem', 'taggit_tag', 'gcd_received_award', 'gcd_award',
     'gcd_feature', 'gcd_character_order', 'gcd_character_order_type',
+    'gcd_story_character', 'gcd_group_character',
 )
-# Tables of the appearances; only their counts belong to the details.
-APPEARANCE_TABLES = ('gcd_story_character', 'gcd_group_character')
 
 
 @pytest.fixture
@@ -148,16 +147,13 @@ def _legacy(client, issue):
 
 
 def _detail_reads(queries):
-    """Return the SELECTs of the details, not of the character panel."""
+    """Return every SELECT that reads a table of DETAIL_TABLES."""
     reads = []
     for query in queries:
         sql = query['sql']
         if not sql.lstrip().upper().startswith('SELECT'):
             continue
         if any(f'`{table}`' in sql for table in DETAIL_TABLES):
-            reads.append(sql)
-        elif 'COUNT(' in sql.upper() and any(
-                f'`{table}`' in sql for table in APPEARANCE_TABLES):
             reads.append(sql)
     return reads
 
@@ -189,7 +185,11 @@ def _section(html, sequence):
 
 
 def test_detail_reads_do_not_grow_with_the_sequences(client, catalog):
-    """Two and four full sequences read the details in the same queries."""
+    """Two and four full sequences read the details in the same queries.
+
+    Each sequence has a character and a group, so a check per sequence
+    of its appearances, also an exists(), makes the reads grow.
+    """
     story = catalog['story']
     for title in ('First full sequence', 'Second full sequence'):
         _group_appearance(story(title))
