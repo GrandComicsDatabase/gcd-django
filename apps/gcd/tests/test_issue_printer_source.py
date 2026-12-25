@@ -110,6 +110,14 @@ def source_window(client, issue):
     return page(client, links[0])
 
 
+def all_sources_address(window):
+    """The address of "Show All Sources" in the window of a source."""
+    links = re.findall(r'<a\b[^>]*\bhref="([^"]+)"[^>]*>\s*<button[^>]*>'
+                       r'Show All Sources</button>', window)
+    assert len(links) == 1
+    return unescape(links[0])
+
+
 def preview_row(client, revision):
     """The printer row of the preview of a change."""
     return printer_row(page(client, reverse(
@@ -158,7 +166,9 @@ def test_link_opened_alone_shows_the_page_with_the_source(
         r'<a\b[^>]*\bhref="([^"]+)"[^>]*>\(sourced\)</a>', row)
 
     assert address, row
-    target = printer_row(page(client, unescape(address.group(1))))
+    address = unescape(address.group(1))
+    assert address == all_sources_address(source_window(client, issue))
+    target = printer_row(page(client, address))
     assert target.endswith('(sourced: %s) </li>' % SOURCE)
 
 
