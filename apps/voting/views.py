@@ -122,19 +122,30 @@ def _calculate_results(unresolved):
     Given a QuerySet of unresolved topics (with expired deadlines),
     resolve them into results, possibly indicating a tie of some sort.
 
-    TODO: Handle the case of abstaning being a "winning" option.
+    An option named Abstain never wins (issue #175): its votes count
+    towards the quorum, but it does not compete for a winning place.
+    A vote that leaves no option to win has no valid result, and so has a
+    vote below the agenda's quorum; the result mail says so, with the
+    count against the quorum in the second case.
     """
 
     for topic in unresolved:
         # if topic.agenda.quorum:
             # raise Exception, '%d / %d' % (topic.agenda.quorum, topic.num_voters())
-        if topic.agenda.quorum and topic.num_voters() < topic.agenda.quorum:
+        quorum = topic.agenda.quorum
+        num_voters = topic.num_voters() if quorum else 0
+        if quorum and num_voters < quorum:
             # Mark invalid with no results.  Somewhat counter-intuitively,
             # we consider the results to have been "calculated" in this case
             # (specifically, we calculated that there are no valid results).
+            # The result mail says so; the agenda page does not count a
+            # calculated topic again.
             topic.invalid = True
             topic.result_calculated = True
             topic.save()
+            _send_result_email(
+              topic, '\n\nThe vote did not reach its quorum: %d of the %d '
+                     'voters needed voted.' % (num_voters, quorum))
             continue
 
         # Currently, proceed with results even if there are fewer results
@@ -144,7 +155,10 @@ def _calculate_results(unresolved):
         # are four or five positions.
 
         extra = ''
-        options = topic.counted_options().filter(num_votes__gt=0)
+        # The options that compete for the winning places when the vote
+        # type has max_votes; Abstain does not compete.
+        options = topic.counted_options().filter(num_votes__gt=0)\
+                       .exclude(name__iexact='Abstain')
         num_options = options.count()
         for_and_against = _for_and_against(topic)
 
@@ -175,6 +189,8 @@ def _calculate_results(unresolved):
             # evaluate Schulze method. First collect votes, than use library.
             voters = User.objects.filter(votes__option__topic=topic).distinct()
             options = topic.options.all()
+            abstain_ids = set(options.filter(name__iexact='Abstain')
+                                     .values_list('id', flat=True))
             ballots = []
             for voter in voters:
                 votes = Vote.objects.filter(option__in=options, voter=voter)\
@@ -191,8 +207,32 @@ def _calculate_results(unresolved):
                         current_rank += 1
                     vote.rank = current_rank
                     vote.save()
-                ballot = {'ballot': ordered_votes}
-                ballots.append(ballot)
+                # Abstain is not a candidate of the count, so it cannot
+                # win; the other ranks of the voter count as ranked.  A
+                # voter who ranks Abstain first and all the other options
+                # together after it gives no ballot: the form stores the
+                # options left blank at one last rank.
+                if len(ordered_votes) <= 2 and \
+                   abstain_ids.issuperset(ordered_votes[0]):
+                    continue
+                ordered_votes = [
+                  [option_id for option_id in group
+                   if option_id not in abstain_ids]
+                  for group in ordered_votes]
+                ballots.append({'ballot': [group for group in ordered_votes
+                                           if group]})
+            if not ballots:
+                # No ballot is left: nobody voted, every voter abstained,
+                # or the ballot is secret and its rankings are stored
+                # without their voter, so they cannot be put together
+                # into ballots.  No option may win: as for a tie, there is
+                # no valid result, and the result mail asks the vote
+                # administrators to follow up.
+                topic.invalid = True
+                topic.result_calculated = True
+                topic.save()
+                _send_result_email(topic)
+                continue
             result = SchulzeMethod(
               ballots,
               ballot_notation=CondorcetHelper.BALLOT_NOTATION_GROUPING)
@@ -217,6 +257,11 @@ def _calculate_results(unresolved):
                 topic.save()
 
         elif topic.vote_type.max_votes <= topic.vote_type.max_winners:
+            if not num_options:
+                # Every voter chose Abstain, or nobody voted: no option may
+                # win, so there is no valid result, as in a ranked vote.
+                topic.invalid = True
+
             # Flag ties that affect the validity of the results,
             # and set any tied options after the valid winning range
             # to a "winning" result as well, indicating that they are all
