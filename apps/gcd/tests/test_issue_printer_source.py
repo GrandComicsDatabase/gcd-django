@@ -149,6 +149,19 @@ def test_link_opens_the_window_with_the_source(client, make_issue, printers):
     assert 'show_sources' in query.split('&')
 
 
+def test_link_opened_alone_shows_the_page_with_the_source(
+        client, make_issue, printers):
+    issue = make_issue(1, printers, SOURCE)
+    row = printer_row(page(client, issue.get_absolute_url()))
+
+    address = re.search(
+        r'<a\b[^>]*\bhref="([^"]+)"[^>]*>\(sourced\)</a>', row)
+
+    assert address, row
+    target = printer_row(page(client, unescape(address.group(1))))
+    assert target.endswith('(sourced: %s) </li>' % SOURCE)
+
+
 def test_two_printers_share_one_link(client, make_issue, printers):
     issue = make_issue(1, printers, SOURCE)
 
