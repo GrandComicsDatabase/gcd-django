@@ -1006,15 +1006,20 @@ class Changeset(models.Model):
                 # button deletes.  Similar to bulk adds counting the same
                 # as a single add.  Story objects are deleted one at a time,
                 # and multiple of them can be deleted in a single changeset
-                # without deleting the entire issue.  Issue and other objects,
-                # however, are only deleted when the entire action of the
-                # changeset is a deletion.  So they get one IMP_DELETE no
-                # matter what else was in the changeset.
+                # without deleting the entire issue.  The same is true for the
+                # parts of a record, such as its links, code numbers and names.
+                # Issue and other objects, however, are only deleted when the
+                # entire action of the changeset is a deletion.  So they get
+                # one IMP_DELETE no matter what else was in the changeset.
 
                 if revision.deleted:
                     if isinstance(revision, StoryRevision) or \
                        isinstance(revision, StoryCreditRevision) or \
                        isinstance(revision, IssueCreditRevision) or \
+                       isinstance(revision, ExternalLinkRevision) or \
+                       isinstance(revision, PublisherCodeNumberRevision) or \
+                       isinstance(revision, FeatureNameDetailRevision) or \
+                       isinstance(revision, GroupNameDetailRevision) or \
                        isinstance(revision, ReprintRevision) or \
                        isinstance(revision, CharacterNameDetailRevision) or \
                        isinstance(revision, CreatorNameDetailRevision) or \
