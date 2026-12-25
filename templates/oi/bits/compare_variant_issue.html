@@ -3,23 +3,21 @@
 <p>
   {% if not revision.issue %} {% comment %} only relevant for variant adds, i.e. issue is not set {% endcomment %}
 <ul>
-    {% for cover_revision in revision.variant_of.cover_revisions.all %}
-      {% if cover_revision.changeset != revision.changeset %}
-        {% if cover_revision.changeset.state == states.PENDING or cover_revision.changeset.state == states.REVIEWING %}
-  <li>Current <a href="{% url "compare" id=cover_revision.changeset.id %}">cover upload</a> for the base issue.
-        {% endif %}
-      {% endif %}
+    {% for cover_revision in revision.compare_base_cover_uploads %}
+  <li>Current <a href="{% url "compare" id=cover_revision.changeset_id %}">cover upload</a> for the base issue.
     {% endfor %}
 </ul>
 <p>The compare of the following issue record for the <span class="added_highlight">new variant</span> is against the <span class="comparison_highlight">current issue data of the base issue</span>.</p>
-    {% if revision.variant_of.active_variant_issues %}
+    {% with variants=revision.compare_existing_variants %}
+    {% if variants %}
    <p>Existing variants are</p>
       <ul>
-      {% for variant in revision.variant_of.active_variant_issues %}
+      {% for variant in variants %}
         <li>{{ variant|absolute_url }}</li>
       {% endfor %}
       </ul>
     {% endif %}
+    {% endwith %}
   {% endif %}
 This is a <span class="comparison_highlight">variant of {{ revision.variant_of|absolute_url }}</span>.
 </p>

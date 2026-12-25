@@ -5091,6 +5091,27 @@ class IssueRevision(Revision):
             return 'oi/bits/compare_also_known_as_issue.html'
         return 'oi/bits/compare_variant_issue.html'
 
+    def compare_existing_variants(self):
+        """
+        The variants that the base issue of this revision has already, in
+        one query with their series, which the text of each link reads.
+        Listed by compare_variant_issue.html, the note on Compare Changes
+        of a new variant, until the variant is approved.
+        """
+        return list(
+            self.variant_of.active_variant_issues().select_related('series'))
+
+    def compare_base_cover_uploads(self):
+        """
+        The cover uploads of the base issue that wait for approval in
+        other changes: pending or under review. Listed by
+        compare_variant_issue.html, the note on Compare Changes of a new
+        variant, until the variant is approved.
+        """
+        return self.variant_of.cover_revisions.filter(
+            changeset__state__in=(states.PENDING, states.REVIEWING)
+        ).exclude(changeset_id=self.changeset_id)
+
     def hides_unchanged_fields(self):
         """
         Whether the compare page shows a note in place of the field table
