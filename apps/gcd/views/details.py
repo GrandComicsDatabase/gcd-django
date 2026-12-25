@@ -6619,6 +6619,22 @@ def credit_source(request, credit_id):
                   {'credit': credit, 'issue_url': issue_url})
 
 
+def issue_printer_source(request, issue_id):
+    """
+    Show the source of the printers of an issue for use in a modal.
+    """
+    issue = get_object_or_404(Issue, id=issue_id)
+
+    if issue.deleted or not issue.indicia_printer_sourced_by:
+        return HttpResponse("")
+
+    issue_url = issue.get_absolute_url()
+    issue_url += '?show_all&show_sources'
+
+    return render(request, 'gcd/bits/printer_source.html',
+                  {'issue': issue, 'issue_url': issue_url})
+
+
 def issue_credit_source(request, credit_id):
     """
     Show the source of an issue credit for use in a modal.

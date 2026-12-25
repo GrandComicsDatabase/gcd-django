@@ -388,6 +388,8 @@ urlpatterns = [
       gcd_views.details.credit_source, name='credit_source'),
     path('issue_credit/<int:credit_id>/source/',
       gcd_views.details.issue_credit_source, name='issue_credit_source'),
+    path('issue/<int:issue_id>/printer/source/',
+      gcd_views.details.issue_printer_source, name='issue_printer_source'),
 
     # Stories
     path('story/<int:story_id>/<str:credit_type>/history/',
