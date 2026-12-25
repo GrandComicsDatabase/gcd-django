@@ -425,18 +425,23 @@ def test_two_features_of_the_genre_give_one_row(client, make_feature,
 
 
 @pytest.mark.django_db
-def test_whole_genre_reads_the_genre_as_text(make_story):
+@pytest.mark.parametrize('stored, genre, found', [
+    ('super.ero parody; superhero', 'super.ero', False),
+    ('horror (gothic)', 'horror (gothic)', True),
+], ids=['dot-is-a-dot', 'parentheses'])
+def test_whole_genre_reads_the_genre_as_text(make_story, stored, genre,
+                                             found):
     """
-    The genre is matched as text: a dot in it matches a dot only, so a
-    genre given by other callers than the Genre checkboxes finds no
-    other genre.
+    The signs of a regular expression in a genre are plain text: the
+    whole genre "superhero" is not "super.ero", also where another genre
+    of the same sequence holds that text, and a genre with parentheses
+    is found by its name. No official genre holds such a sign; this is
+    for other callers than the Genre checkboxes.
     """
-    story = make_story(genre='superhero')
+    make_story(genre=stored)
 
-    assert not Story.objects.filter(
-        whole_genre_q('genre', 'super.ero')).exists()
-    assert list(Story.objects.filter(
-        whole_genre_q('genre', 'superhero'))) == [story]
+    assert Story.objects.filter(
+        whole_genre_q('genre', genre)).exists() is found
 
 
 @pytest.mark.django_db
