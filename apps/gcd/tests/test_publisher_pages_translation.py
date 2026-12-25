@@ -2,8 +2,10 @@
 The pages of a publisher, brand group, brand emblem, brand use, indicia
 publisher, printer, indicia printer, award and received award, the lists
 of the brand groups, brand emblems and indicia publishers of a publisher,
-and the columns of the publisher tables show their texts in the language
-of the page when the message file of that language translates them.
+the columns of the publisher tables, the "Indicia Publisher" and
+"Publisher's Brand Emblem" columns of the issue tables and the "Country"
+filter of the searches by name show their texts in the language of the
+page when the message file of that language translates them.
 Three texts are not checked here: the "Issues" column of the publisher
 tables, the "Issues" column of the indicia printers of a printer and
 the words after the number of issues of a brand group and a brand
@@ -14,6 +16,7 @@ German, Spanish, French, Serbian and Japanese. No text of these pages
 changes with a number, so no text has plural forms.
 """
 import html
+import re
 
 import polib
 import pytest
@@ -78,7 +81,10 @@ TITLES = ('Publisher', 'Indicia / Colophon Publisher',
 COLUMNS = ('Name', 'Began', 'Ended', 'Series', 'Brands',
            'Indicia / Colophon Publishers', 'Parent Publisher', 'Surrogate',
            'Yes', "Publisher's Brand Group(s)", 'Emblem', 'Brand Emblems',
-           'Change History', 'Notes')
+           'Change History', 'Notes', 'Indicia Publisher')
+# The label of the filter in the searches for publishers, indicia
+# publishers and printers by name.
+FILTERS = ('Country',)
 # The image text of the random cover on the publisher, indicia publisher,
 # brand group, brand emblem and brand use pages.
 ALTS = ('Random Cover from Publisher', 'Random Cover from Indicia Publisher',
@@ -91,7 +97,7 @@ ALTS = ('Random Cover from Publisher', 'Random Cover from Indicia Publisher',
 SENTENCES = ('emblem %(emblem)s was used from %(began)s to %(ended)s by '
              '%(publisher)s.', 'used at %(publisher)s', '%(name)s [generic]')
 MSGIDS = sorted(set(LABELS + PUBLISHER + BRANDS + PRINTERS + AWARDS +
-                    TITLES + COLUMNS + ALTS + SENTENCES))
+                    TITLES + COLUMNS + FILTERS + ALTS + SENTENCES))
 # The test translation of each of the four whole image texts puts the
 # name first, as in a language with another word order. A page shows it
 # only when the code translates the whole text, not 'Random Cover from %s'
@@ -532,8 +538,95 @@ def test_daily_changes_publisher_table(catalogs, data, language):
       _in(language, 'Change History'))
 
 
+@pytest.fixture
+def cover(data):
+    """
+    The issue of the test series has the indicia publisher and the brand
+    emblem of the test publisher and one cover, so that the publisher,
+    indicia publisher, brand group, brand emblem and brand use pages all
+    pick that cover as their random cover, and the last four list the
+    issue in their issue table.
+    """
+    issue = Issue.objects.get(id=9601)
+    issue.indicia_publisher_id = 9601
+    issue.save()
+    issue.brand_emblem.add(9601)
+    Cover.objects.create(issue=issue)
+
+
+# The pages with an issue table and its columns that name an indicia
+# publisher or a brand emblem.
+ISSUE_TABLES = [
+  ('show_indicia_publisher', 'indicia_publisher_id',
+   ("Publisher's Brand Emblem",)),
+  ('show_brand_group', 'brand_group_id',
+   ("Publisher's Brand Emblem", 'Indicia Publisher')),
+  ('show_brand', 'brand_id', ('Indicia Publisher',)),
+  ('show_brand_use', 'brand_use_id', ('Indicia Publisher',)),
+]
+
+
+def _issue_columns(client, name, kwarg, language):
+    """
+    The column names of the issue table of the page. They come from that
+    table, because the brand group page has the same words in the table
+    of its brand emblems.
+    """
+    response = client.get(reverse(name, kwargs={kwarg: 9601}),
+                          {'lang': language})
+    assert response.status_code == 200
+    with translation.override(language):
+        return [str(column.header)
+                for column in response.context['table'].columns]
+
+
+@pytest.mark.parametrize('name, kwarg, columns', ISSUE_TABLES)
+@in_each_language
 @pytest.mark.django_db
-def test_english_pages_keep_their_texts(client, catalogs, editor):
+def test_issue_table_columns(client, catalogs, cover, language, name, kwarg,
+                             columns):
+    """
+    The columns of the indicia publisher and of the brand emblem in the
+    issue table of the page are in the language of the page.
+    """
+    headers = _issue_columns(client, name, kwarg, language)
+
+    assert _missing(headers, _all(language, columns)) == []
+
+
+# The searches by name with a filter by country, and the name to search.
+SEARCHES = [
+  ('publisher_by_name', 'publisher_name', 'Test Publisher'),
+  ('indicia_publisher_by_name', 'ind_pub_name', 'Test Indicia Publisher'),
+  ('printer_by_name', 'printer_name', 'Test Printer'),
+]
+
+
+def _filter_labels(client, name, kwarg, value, language=None):
+    """The labels of the filters of the search for the name."""
+    page = _page(client, reverse(name, kwargs={kwarg: value}), language)
+    return re.findall(r'<label[^>]*>([^<]*)</label>', page)
+
+
+@pytest.mark.parametrize('name, kwarg, value', SEARCHES)
+@in_each_language
+@pytest.mark.django_db
+def test_country_filter(client, catalogs, data, settings, language, name,
+                        kwarg, value):
+    """
+    The label of the country filter in the searches by name is in the
+    language of the page.
+    """
+    settings.USE_ELASTICSEARCH = False
+
+    labels = _filter_labels(client, name, kwarg, value, language)
+
+    assert _in(language, 'Country') in labels
+
+
+@pytest.mark.django_db
+def test_english_pages_keep_their_texts(client, catalogs, editor, cover,
+                                        settings):
     """
     In English the pages show the texts as before, with no test
     translation of any language; the white space between the words may
@@ -547,6 +640,7 @@ def test_english_pages_keep_their_texts(client, catalogs, editor):
                                      kwargs={'received_award_id': 9602}))
     brands = _page(client, '/publisher/9601/brands/')
     generic = _page(client, reverse('show_brand', kwargs={'brand_id': 9602}))
+    settings.USE_ELASTICSEARCH = False
 
     assert _missing(publisher, [
       'GCD :: Publisher :: Test Publisher', 'Comics Publishing:',
@@ -561,21 +655,12 @@ def test_english_pages_keep_their_texts(client, catalogs, editor):
     assert 'Generic Emblem [generic]' in generic
     assert 'used at <a href="%s">Test Publisher</a>' % reverse(
       'show_publisher', kwargs={'publisher_id': 9601}) in brands
-
-
-@pytest.fixture
-def cover(data):
-    """
-    The issue of the test series has the indicia publisher and the brand
-    emblem of the test publisher and one cover, so that the publisher,
-    indicia publisher, brand group, brand emblem and brand use pages all
-    pick that cover as their random cover.
-    """
-    issue = Issue.objects.get(id=9601)
-    issue.indicia_publisher_id = 9601
-    issue.save()
-    issue.brand_emblem.add(9601)
-    Cover.objects.create(issue=issue)
+    assert [name for name, kwarg, columns in ISSUE_TABLES
+            if _missing(_issue_columns(client, name, kwarg, 'en'),
+                        columns)] == []
+    assert [name for name, kwarg, value in SEARCHES
+            if 'Country' not in _filter_labels(client, name, kwarg,
+                                               value)] == []
 
 
 # The pages with a random cover, and the image text of that cover in
