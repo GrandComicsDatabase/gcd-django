@@ -4,7 +4,7 @@
 {% if value %}
 <tr>
   <td class="field-name-label">
-  {% if story.changeset %}
+  {% if story.revision %}
   {{ credit_type|capfirst }}:
   {% else %}
     <a hx-get="/story/{{ story.id }}/{{ credit_type }}/history/" hx-target="body" hx-swap="beforeend" 

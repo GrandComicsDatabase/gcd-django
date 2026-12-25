@@ -41,7 +41,7 @@
       </div>
       {% if not issue.no_editing %}
       <span class="font-bold">
-        {% if issue.changeset %}
+        {% if not issue.id %}
           Editing:
         {% else %}
         <a hx-get="/issue/{{ issue.id }}/editing/history/" hx-target="body" hx-swap="beforeend"
