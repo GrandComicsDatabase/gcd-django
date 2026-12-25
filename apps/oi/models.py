@@ -4216,14 +4216,14 @@ def _old_text_credits(revision, credit_revisions):
     records no link, so it is inferred: from the approved text of a credit
     type, the credits gone from the current text which name the creator of
     a row. A row takes its credit only when exactly one such credit names
-    its creator, and it is the only row without a source for that creator
-    and type, with no source mark and no signature. A credit that is the
-    one credit of two rows of its type goes to neither row, as a real name
-    before a pseudonym or a ghost name of another creator: the row that
-    migration made cannot be told from the other. A row that several
-    credits name takes no credit away from another row. The names are
-    compared in the database, whose collation ignores case and accents as
-    migration does. At most four queries, whatever the number of rows.
+    its creator, and the row has no source mark and no signature. A credit
+    that is the one credit of two rows without a source of its type goes
+    to neither row, as two rows of one creator, a real name before a
+    pseudonym or a ghost name of another creator: the row that migration
+    made cannot be told from the other. A row that several credits name
+    takes no credit away from another row. The names are compared in the
+    database, whose collation ignores case and accents as migration does.
+    At most four queries, whatever the number of rows.
     """
     if revision.source is None:
         return {}
@@ -4233,11 +4233,8 @@ def _old_text_credits(revision, credit_revisions):
     rows = list(credit_revisions.filter(
       credit_type_id__in=gone,
       **{credit_revisions.model.source_name: None}).select_related('creator'))
-    counts = Counter((row.credit_type_id, row.creator.creator_id)
-                     for row in rows)
     candidates = [row for row in rows
-                  if counts[row.credit_type_id, row.creator.creator_id] == 1
-                  and not row.is_sourced
+                  if not row.is_sourced
                   and not getattr(row, 'signature_id', None)]
     if not candidates:
         return {}
@@ -4283,19 +4280,17 @@ def _restore_text_credit(revision, credit_revision, credit):
     Undo the migration of a credit row, and return whether that was possible.
 
     credit is the old text credit the credits formset traced the row to,
-    or None. It is refused when it is back in the current text, as when
-    another row of the same credit was reverted first, or is no longer in
-    the approved text. Else the old text credit goes back before those that
-    followed it in the approved text, keeping any other edit of the text,
-    and the row is deleted.
+    or None. It is refused when it is no longer in the approved text. Else
+    the old text credit goes back before those that followed it in the
+    approved text, keeping any other edit of the text, and the row is
+    deleted.
     """
     if credit is None:
         return False
     field = _TEXT_CREDIT_FIELDS[credit_revision.credit_type_id]
     old = _text_credits(revision.previous(), field)
     current = _text_credits(revision, field)
-    if credit not in old or _normal_text_credit(credit) in [
-      _normal_text_credit(other) for other in current]:
+    if credit not in old:
         return False
     later = [_normal_text_credit(other)
              for other in old[old.index(credit) + 1:]]
