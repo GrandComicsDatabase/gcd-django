@@ -15,7 +15,6 @@ languages stand for all, with their different plural rules: Italian,
 German, Spanish, French, Serbian and Japanese. No text of these pages
 changes with a number, so no text has plural forms.
 """
-import html
 import re
 
 import polib
@@ -23,6 +22,7 @@ import pytest
 from django.contrib.auth.models import User
 from django.urls import reverse
 from django.utils import translation
+from django.utils.html import conditional_escape
 
 from apps.gcd.models import (
     Award, Brand, BrandGroup, BrandUse, Cover, Image, IndiciaPrinter,
@@ -212,10 +212,13 @@ def editor(data, client):
 
 
 def _page(client, address, language=None):
-    """The text of the page at the address, as a reader gets it."""
+    """
+    The HTML of the page at the address. Only the escaped apostrophe is
+    turned back, so that a link sent as text is not taken for a link.
+    """
     response = client.get(address, {'lang': language} if language else {})
     assert response.status_code == 200
-    return html.unescape(response.content.decode())
+    return response.content.decode().replace('&#x27;', "'")
 
 
 def _missing(page, texts):
@@ -525,7 +528,8 @@ def test_search_table_columns(catalogs, data, language, table_class, model,
 def test_daily_changes_publisher_table(catalogs, data, language):
     """
     The table of the publishers changed on a day names its columns and
-    the link to the change history in the language of the page.
+    the link to the change history in the language of the page. The link
+    is sent as a link, not as text.
     """
     with translation.override(language):
         table = DailyChangesPublisherTable(Publisher.objects.filter(id=9601))
@@ -534,7 +538,8 @@ def test_daily_changes_publisher_table(catalogs, data, language):
 
     assert _missing(headers, [_in(language, 'Publisher') + ' (1)',
                               _in(language, 'Change History')]) == []
-    assert link == '<a href="/publisher/9601/history">%s</a>' % (
+    assert conditional_escape(link) == (
+      '<a href="/publisher/9601/history">%s</a>' %
       _in(language, 'Change History'))
 
 
