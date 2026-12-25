@@ -5619,8 +5619,10 @@ class StoryCreditRevision(Revision):
         of the grid view of the preview of an issue change
         (gcd/details/tw_single_story.html), which show the credits of the
         sequence revisions as the issue page shows the published ones.
+        The source stands as text: the id is not one of a published
+        credit, which the link to the source needs.
         """
-        return self.creator.display_credit(self)
+        return self.creator.display_credit(self, show_sources=True)
 
     @property
     def source(self):
