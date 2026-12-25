@@ -743,6 +743,91 @@ def test_revision_characters_read_as_often_for_more_items(cast, display):
     assert counts[0] == counts[1]
 
 
+def _edited_revision(cast, variant, issue=0):
+    """
+    The revision of an open change that edits an approved sequence, with
+    the revision of each of its appearances, all as approved: each has
+    the approved revision as its previous one. The further member and
+    hero have a role.
+    """
+    approved = _revision(cast, variant, issue)
+    approved.story_character_revisions.filter(
+      character__in=[cast.third, cast.another]).update(role=cast.role)
+    story = Story.objects.get(issue=cast.issues[issue])
+    story.appearing_characters.filter(
+      character__in=[cast.third, cast.another]).update(role=cast.role)
+    StoryRevision.objects.filter(id=approved.id).update(
+      story=story, committed=True)
+    for character in story.active_characters:
+        approved.story_character_revisions.filter(
+          character=character.character).update(
+          story_character=character, committed=True)
+    for group in story.active_groups:
+        approved.story_group_revisions.filter(
+          group_name=group.group_name).update(
+          story_group=group, committed=True)
+    Changeset.objects.filter(id=approved.changeset_id).update(
+      state=states.APPROVED)
+    changeset = Changeset.objects.create(
+      state=states.OPEN, indexer=approved.changeset.indexer,
+      change_type=CTYPES['issue'])
+    revision = StoryRevision.clone(story, changeset)
+    for character in story.active_characters:
+        StoryCharacterRevision.clone(character, changeset,
+                                     story_revision=revision)
+    for group in story.active_groups:
+        StoryGroupRevision.clone(group, changeset, story_revision=revision)
+    return StoryRevision.objects.get(id=revision.id)
+
+
+@pytest.mark.django_db
+def test_comparing_a_revision_reads_as_often_for_more_items(cast):
+    """
+    The compare pages look for a change in each appearance of a sequence
+    revision. They make as many statements for a sequence with a further
+    team, its member and a further hero with his civilian identity as for
+    one without them: the previous revision of each appearance, and the
+    names, roles, universes and groups of both, come with the appearances.
+    """
+    counts = []
+    for issue, variant in enumerate(('plain', 'more')):
+        revision = _edited_revision(cast, variant, issue)
+        with CaptureQueriesContext(connection) as queries:
+            revision.compare_changes()
+        assert not revision.changed['characters']
+        counts.append(len(queries.captured_queries))
+    assert counts[0] == counts[1]
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('edit', ['character', 'role', 'universe', 'group',
+                                  'group universe', 'team universe'])
+def test_an_edited_appearance_marks_the_characters_as_changed(cast, edit):
+    """
+    One edited value of one appearance of a character or a team marks the
+    characters of the sequence revision as changed on the compare pages.
+    """
+    revision = _edited_revision(cast, 'more')
+    member = revision.story_character_revisions.get(character=cast.third)
+    if edit == 'group':
+        member.group_name.set([cast.team])
+    elif edit == 'team universe':
+        revision.story_group_revisions.filter(
+          group_name=cast.further).update(universe=cast.other_universe)
+    else:
+        field, value = {
+          'character': ('character', cast.gone),
+          'role': ('role', None),
+          'universe': ('universe', cast.other_universe),
+          'group universe': ('group_universe', cast.other_universe),
+        }[edit]
+        setattr(member, field, value)
+        member.save()
+    revision.compare_changes()
+    assert revision.changed['characters']
+    assert revision.is_changed
+
+
 class _Appearance:
     """
     An appearance as _build_character_identity_cache reads it: its id, its
