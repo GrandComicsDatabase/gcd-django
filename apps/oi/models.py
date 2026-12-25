@@ -4217,10 +4217,11 @@ def _old_text_credits(revision, credit_revisions):
     type, the credits gone from the current text which name the creator of
     a row. A row takes its credit only when exactly one such credit names
     its creator, and it is the only row without a source for that creator
-    and type, with no source mark and no signature. A credit that names
-    the creators of two rows of its type goes to neither row, as a real
-    name before a pseudonym or a ghost name of another creator: the row
-    that migration made cannot be told from the other. The names are
+    and type, with no source mark and no signature. A credit that is the
+    one credit of two rows of its type goes to neither row, as a real name
+    before a pseudonym or a ghost name of another creator: the row that
+    migration made cannot be told from the other. A row that several
+    credits name takes no credit away from another row. The names are
     compared in the database, whose collation ignores case and accents as
     migration does. At most four queries, whatever the number of rows.
     """
@@ -4257,19 +4258,23 @@ def _old_text_credits(revision, credit_revisions):
         named[name['creator_id']].update(
           names[index] for index, column in enumerate(columns)
           if name[column])
-    # The gone credits of its type that name the creator of each row, also
-    # of a row that is no candidate: it still claims its credits.
-    found = {row.id: [index for index, credit
-                      in enumerate(gone[row.credit_type_id])
-                      if named[row.creator.creator_id].intersection(
-                        _text_credit_names(credit))] for row in rows}
-    claims = Counter((row.credit_type_id, index)
-                     for row in rows for index in found[row.id])
+    # The one gone credit of its type that names the creator of each row,
+    # also of a row that is no candidate: it still takes its credit. A row
+    # that several credits name has none.
+    traced = {}
+    for row in rows:
+        found = [index for index, credit
+                 in enumerate(gone[row.credit_type_id])
+                 if named[row.creator.creator_id].intersection(
+                   _text_credit_names(credit))]
+        if len(found) == 1:
+            traced[row.id] = row.credit_type_id, found[0]
+    taken = Counter(traced.values())
     old_credits = {}
     for row in candidates:
-        if len(found[row.id]) == 1 \
-           and claims[row.credit_type_id, found[row.id][0]] == 1:
-            old_credits[row.id] = gone[row.credit_type_id][found[row.id][0]]
+        if row.id in traced and taken[traced[row.id]] == 1:
+            type_id, index = traced[row.id]
+            old_credits[row.id] = gone[type_id][index]
     return old_credits
 
 
