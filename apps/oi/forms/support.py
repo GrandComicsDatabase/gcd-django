@@ -1,8 +1,11 @@
 # -*- coding: utf-8 -*-
 
 import re
+from copy import copy
 from datetime import date
+from functools import partial
 
+from dal import autocomplete
 from django import forms
 from django.contrib.contenttypes.models import ContentType
 from django.core.exceptions import ObjectDoesNotExist, MultipleObjectsReturned
@@ -10,13 +13,16 @@ from django.core.files import File
 from django.db import IntegrityError
 from django.forms.utils import pretty_name
 from django.forms.widgets import TextInput
+from django.utils.functional import cached_property
+from django.utils.html import format_html
 from django.utils.safestring import mark_safe
 from markdownx.widgets import MarkdownxWidget
 
 from apps.gcd.models import ImageType, SourceType
 from apps.gcd.templatetags.credits import format_page_count
 from apps.oi import states
-from apps.oi.models import _get_revision_lock, ImageRevision
+from apps.oi.models import (_get_revision_lock, _old_text_credits,
+                            ImageRevision)
 from apps.oi.templatetags.editing import is_locked
 
 CREATOR_CREDIT_HELP = (
@@ -772,6 +778,225 @@ def _init_no_barcode(series, revision):
         return True
 
     return False
+
+
+def _render_known_choices(widget, known, selected_choices):
+    """
+    Keep only the empty choice and the chosen ones, as ModelSelect2 does.
+
+    It stands for filter_choices_to_render of the ModelSelect2 widget of a
+    credit row (see CreditRevisionFormSet.add_fields). The chosen choices
+    come from known(), the choices the formset read for all its rows at
+    once. ModelSelect2 reads them only for a value that is none of them:
+    a value that is the id of no record.
+    """
+    chosen = [choice for choice in selected_choices if choice]
+    choices = known()
+    if not all(choice in choices for choice in chosen):
+        return type(widget).filter_choices_to_render(widget,
+                                                     selected_choices)
+    field = widget.choices.field
+    empty = [('', field.empty_label)] if field.empty_label is not None else []
+    widget.choices = empty + [choices[choice] for choice in chosen]
+
+
+def _known_record(field, known, value):
+    """
+    Return the record of the value a credit row sent in a record field.
+
+    It stands for to_python of the field of a sent form (see
+    CreditRevisionFormSet.add_fields). The record is a copy of the one in
+    known(), the records the formset read for all its rows at once, so
+    that each row has its own, as from the field. A value that is none
+    of them goes to the field, which reads it or refuses it.
+    """
+    record = known().get(str(value))
+    if record is None:
+        return type(field).to_python(field, value)
+    return copy(record)
+
+
+def _clean_fields_not_read(row, exclude=None):
+    """
+    Check the fields of the credit row, but not the records it holds.
+
+    It stands for clean_fields of the credit row of a sent form (see
+    CreditRevisionFormSet.add_fields). The row holds the record of each
+    record field that its form read. The model would read that record
+    again, one row at a time, only to see that it exists.
+    """
+    read = {field.name for field in row._meta.concrete_fields
+            if field.is_relation
+            and field.get_cached_value(row, None) is not None}
+    type(row).clean_fields(row, exclude={*(exclude or ()), *read})
+
+
+class CreditRevisionFormSet(forms.BaseInlineFormSet):
+    """
+    Credits formset of the edit form of a sequence or an issue.
+
+    It reads the old text credits of all its saved rows at once, when the
+    first row is built, and hands them to each saved row for its Revert
+    migration box (see _init_revert_migration). It also reads at once the
+    records its rows offer or have chosen: the credit types of a plain
+    list, the creators and signatures of the autocomplete boxes and, in a
+    sent form, the record of each value of its rows (see add_fields), so
+    that the reads of the page, of its check and of its Save do not grow
+    with its rows. Save writes each row.
+    """
+
+    # The relations that the form follows from the record of an
+    # autocomplete box (CreatorNameDetail and CreatorSignature: the
+    # creator and its birth year, for the label of the record and for the
+    # check of the signature), read in the same query as the records.
+    label_related = {'creator': ['creator__birth_date'],
+                     'signature': ['creator__birth_date']}
+
+    def add_fields(self, form, index):
+        """
+        Share the records of the record fields of the row with all rows.
+
+        A plain list (the credit type) gets the choices the formset read
+        for the first row. A ModelSelect2
+        box gets the choices of the values the rows hold, read at its first
+        rendering. The box keeps its class, whose name is the CSS class
+        that the page writes for it. Each record field (the row itself, its
+        creator, credit type and signature) takes the record of a sent
+        value from one read for all rows, and the model does not read that
+        record again.
+        """
+        super().add_fields(form, index)
+        form.instance.clean_fields = partial(_clean_fields_not_read,
+                                             form.instance)
+        for name, field in form.fields.items():
+            if isinstance(field, forms.ModelChoiceField):
+                field.to_python = partial(
+                  _known_record, field,
+                  partial(self._chosen_records, name, field))
+            if isinstance(field.widget, autocomplete.ModelSelect2):
+                field.widget.filter_choices_to_render = partial(
+                  _render_known_choices, field.widget,
+                  partial(self._chosen_choices, name, field))
+            elif (isinstance(field, forms.ModelChoiceField)
+                  and type(field.widget) is forms.Select):
+                field.choices = self._list_choices(name, field)
+
+    def _list_choices(self, name, field):
+        """
+        Return the choices of the plain list field of a row.
+
+        The records are read once per field name: the rows of one formset
+        offer the same records (the issue form sets its credit types in
+        __init__, which runs before add_fields for each row and for the
+        empty form). The empty choice follows the field of the row, as
+        each row may set its own empty_label.
+        """
+        records = self._read_records.get(name)
+        if records is None:
+            records = self._read_records[name] = list(field.queryset)
+        iterator = field.iterator(field)
+        empty = ([('', field.empty_label)]
+                 if field.empty_label is not None else [])
+        return empty + [iterator.choice(record) for record in records]
+
+    def _chosen_choices(self, name, field):
+        """
+        Return the choices of the values the rows hold in field name.
+
+        They are made at the first call from the records of those values
+        (see _chosen_records), and kept by the value as text.
+        """
+        known = self._known_choices.get(name)
+        if known is None:
+            iterator = field.iterator(field)
+            known = self._known_choices[name] = {
+              value: iterator.choice(record) for value, record
+              in self._chosen_records(name, field).items()}
+        return known
+
+    def _chosen_records(self, name, field):
+        """
+        Return the records of the values the rows hold in field name.
+
+        They are read in one query at the first call, with the relations
+        the form follows from the record, and kept by the value as text.
+        A value that is no record id is left out, so that its row falls
+        back to the field or to ModelSelect2.
+        """
+        known = self._known_records.get(name)
+        if known is None:
+            values = {str(form[name].value()) for form in self.forms}
+            records = field.queryset.filter(
+              pk__in=[value for value in values if value.isdigit()])
+            related = self.label_related.get(name)
+            if related:
+                records = records.select_related(*related)
+            known = self._known_records[name] = {
+              str(record.pk): record for record in records}
+        return known
+
+    @cached_property
+    def _read_records(self):
+        """
+        Return the records of the plain lists, by field name.
+
+        The name alone is the key, as all rows of the formset offer the
+        same records in a field (see _list_choices).
+        """
+        return {}
+
+    @cached_property
+    def _known_choices(self):
+        """Return the choices of the autocomplete boxes, by field name."""
+        return {}
+
+    @cached_property
+    def _known_records(self):
+        """Return the records of the values of the rows, by field name."""
+        return {}
+
+    @cached_property
+    def old_text_credits(self):
+        """Return the old text credits of the saved rows, by row id."""
+        if self.instance.pk is None:
+            return {}
+        rows = self.model._default_manager.filter(
+          **{self.fk.name: self.instance})
+        return _old_text_credits(self.instance, rows)
+
+    def get_form_kwargs(self, index):
+        """Give a saved row the old text credits; new rows have none."""
+        kwargs = super().get_form_kwargs(index)
+        if index is not None and index < self.initial_form_count():
+            kwargs['old_text_credits'] = self.old_text_credits
+        return kwargs
+
+
+def _init_revert_migration(form, old_text_credits):
+    """
+    Keep the revert checkbox only on a row traced to one old text credit.
+
+    old_text_credits maps a row id to its old text credit, as the credits
+    formset read it, or is None. The credit is kept as old_text_credit for
+    the save, and the help text shows it, escaped as it is rendered safe.
+    """
+    credit = (old_text_credits or {}).get(form.instance.pk)
+    form.old_text_credit = credit
+    if credit is None:
+        del form.fields['revert_migration']
+    else:
+        form.fields['revert_migration'].help_text = format_html(
+          'On saving, remove this credit and put <i>{}</i> back in the '
+          'text field.', credit)
+
+
+def _clean_revert_migration(form):
+    """Refuse a revert with Save And Migrate, which would migrate it again."""
+    if form.cleaned_data.get('revert_migration') \
+       and 'save_migrate' in form.data:
+        form.add_error('revert_migration',
+                       'Save And Migrate would migrate this credit again. '
+                       'Use Save to revert it.')
 
 
 class HiddenInputWithHelp(forms.TextInput):
