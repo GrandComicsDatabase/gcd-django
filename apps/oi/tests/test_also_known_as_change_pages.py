@@ -600,8 +600,9 @@ def _twelve_variants(base, language):
     name, and a deleted one; return the ids of the 12 in the order of the
     site: the sort name of the series, then the place in it.
 
-    They are created in the reverse of that order, and the series that
-    sorts first is the newer one, so an order by an id does not pass.
+    Every second one is created first, then the others, so their ids
+    neither rise nor fall in that order, and the series that sorts first
+    is the newer one: an order by an id does not pass.
     """
     series = base.series
     series.has_issue_title = True
@@ -623,13 +624,14 @@ def _twelve_variants(base, language):
         (series, dict(number='3', volume='2', volume_not_printed=True,
                       display_volume_with_number=True)),
     ] + [(series, fields) for fields in named]
-    ids = [Issue.objects.create(series=place, sort_code=300 + code,
-                                variant_of=base, **fields).id
-           for code, (place, fields) in reversed(list(enumerate(rows)))]
+    places = list(enumerate(rows))
+    ids = {code: Issue.objects.create(series=place, sort_code=300 + code,
+                                      variant_of=base, **fields).id
+           for code, (place, fields) in places[1::2] + places[::2]}
     Issue.objects.create(series=series, sort_code=400, number='3',
                          variant_of=base, variant_name='Deleted',
                          deleted=True)
-    return ids[::-1]
+    return [ids[code] for code, _ in places]
 
 
 def _cover_uploads(indexer, base, *change_states):
