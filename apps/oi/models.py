@@ -2313,6 +2313,37 @@ class Revision(models.Model):
                                  .latest('created')
         return self._prev_rev
 
+    @classmethod
+    def previous_of_discarded(cls, revisions, joined=(), prefetched=()):
+        """
+        Give each of revisions that is discarded and has a source the
+        previous revision that previous() finds for it, the latest
+        approved one of its source at its creation, read for all of them
+        in two queries and not one by one. previous() then returns it.
+        joined and prefetched name the relations of the previous
+        revisions that comparing them reads (compare_changes).
+        """
+        source_id = cls.source_name + '_id'
+        discarded = [revision for revision in revisions
+                     if revision.committed is False
+                     and getattr(revision, source_id)]
+        if not discarded:
+            return
+        latest = cls.objects.filter(
+          committed=True, created__lte=models.OuterRef('created'),
+          **{source_id: models.OuterRef(source_id)}
+        ).order_by('-created', '-id').values('id')[:1]
+        previous_ids = dict(
+          cls.objects.filter(id__in=[revision.id for revision in discarded])
+          .order_by().values_list('id', models.Subquery(latest)))
+        previous = cls.objects.select_related(*joined)\
+                      .prefetch_related(*prefetched)\
+                      .in_bulk(set(previous_ids.values()) - {None})
+        for revision in discarded:
+            # without an approved revision previous() looks for it itself
+            if previous_ids[revision.id] in previous:
+                revision._prev_rev = previous[previous_ids[revision.id]]
+
     def posterior(self):
         # This would be in the db cache anyway, but this way we
         # save db-calls in some cases.
@@ -6554,15 +6585,22 @@ class StoryRevision(Revision):
 
         if 'characters' not in self.changed or not self.changed['characters']:
             # with what comparing each with its previous revision reads
-            for story_character in self.story_character_revisions\
-                .select_related(
-                  'character', 'role', 'universe', 'group_universe',
-                  'previous_revision__character',
-                  'previous_revision__role',
-                  'previous_revision__universe',
-                  'previous_revision__group_universe')\
-                .prefetch_related('group_name',
-                                  'previous_revision__group_name'):
+            story_characters = list(
+              self.story_character_revisions
+                  .select_related(
+                    'character', 'role', 'universe', 'group_universe',
+                    'previous_revision__character',
+                    'previous_revision__role',
+                    'previous_revision__universe',
+                    'previous_revision__group_universe')
+                  .prefetch_related('group_name',
+                                    'previous_revision__group_name'))
+            # a discarded change does not store its previous revisions
+            StoryCharacterRevision.previous_of_discarded(
+              story_characters,
+              joined=('character', 'role', 'universe', 'group_universe'),
+              prefetched=('group_name',))
+            for story_character in story_characters:
                 story_character.compare_changes()
                 if story_character.is_changed:
                     self.changed['characters'] = True
@@ -6570,10 +6608,14 @@ class StoryRevision(Revision):
                     break
 
         if 'characters' not in self.changed or not self.changed['characters']:
-            for story_group in self.story_group_revisions\
-                .select_related('group_name', 'universe',
-                                'previous_revision__group_name',
-                                'previous_revision__universe'):
+            story_groups = list(
+              self.story_group_revisions
+                  .select_related('group_name', 'universe',
+                                  'previous_revision__group_name',
+                                  'previous_revision__universe'))
+            StoryGroupRevision.previous_of_discarded(
+              story_groups, joined=('group_name', 'universe'))
+            for story_group in story_groups:
                 story_group.compare_changes()
                 if story_group.is_changed:
                     self.changed['characters'] = True
@@ -7195,11 +7237,14 @@ class StoryRevision(Revision):
         The appearances of characters in the sequence revision, without
         the deleted ones, with the names, universe, multiverse and role
         that the compare pages and the preview of a change show, as
-        Story.active_characters gives them for a sequence.
+        Story.active_characters gives them for a sequence. Ordered by
+        sort name, then by the id of the revision, so that appearances
+        with the same sort name come in one order.
         """
         return self.story_character_revisions.exclude(deleted=True)\
                    .select_related('character__character',
-                                   'universe__verse', 'role')
+                                   'universe__verse', 'role')\
+                   .order_by('character__sort_name', 'id')
 
     @property
     def active_groups(self):
@@ -7207,10 +7252,13 @@ class StoryRevision(Revision):
         The appearances of groups in the sequence revision, without the
         deleted ones, with the group, its name, universe and multiverse
         that the compare pages and the preview of a change show, as
-        Story.active_groups gives them for a sequence.
+        Story.active_groups gives them for a sequence. Ordered by sort
+        name, then by the id of the revision, so that appearances with
+        the same sort name come in one order.
         """
         return self.story_group_revisions.exclude(deleted=True)\
-                   .select_related('group_name__group', 'universe__verse')
+                   .select_related('group_name__group', 'universe__verse')\
+                   .order_by('group_name__sort_name', 'id')
 
     def show_characters(self, url=True, css_style=True, compare=False):
         return show_characters(self, url=url, css_style=css_style,
