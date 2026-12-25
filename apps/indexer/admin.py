@@ -53,6 +53,8 @@ class IndexerAdmin(admin.ModelAdmin):
             'fields': ('notify_on_approve', 'collapse_compare_view'),
         }),
     )
+    # With a list of all the accounts the browser hangs for seconds.
+    raw_id_fields = ('user',)
     filter_horizontal = ('languages',)
 
     def get_form(self, request, obj=None, **kwargs):

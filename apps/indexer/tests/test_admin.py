@@ -2,6 +2,7 @@ import re
 import threading
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
+from html.parser import HTMLParser
 from operator import attrgetter
 
 import pytest
@@ -150,6 +151,155 @@ def test_page_opens_for_staff_who_can_only_view_it(client, indexer):
 
     assert response.status_code == 200
     assert b'<select name="mentor"' not in response.content
+
+
+class _FormFields(HTMLParser):
+    """
+    The fields of a rendered admin page, as a browser would send them.
+    """
+
+    def __init__(self):
+        """Start with no fields."""
+        super().__init__()
+        self.data = {}
+        self._name = None
+
+    def handle_starttag(self, tag, attrs):
+        """Keep the value of an input or of the selected options."""
+        attrs = dict(attrs)
+        if tag == 'input' and attrs.get('name'):
+            kind = attrs.get('type')
+            if kind == 'submit' or (kind == 'checkbox'
+                                    and 'checked' not in attrs):
+                return
+            # A checked box without a value is sent as "on".
+            default = 'on' if kind == 'checkbox' else ''
+            self.data[attrs['name']] = attrs.get('value', default)
+        elif tag in ('select', 'textarea'):
+            self._name = attrs.get('name')
+            if tag == 'textarea':
+                self.data[self._name] = ''
+        elif tag == 'option' and self._name and 'selected' in attrs:
+            self.data.setdefault(self._name, []).append(attrs['value'])
+
+    def handle_data(self, data):
+        """Keep the text of a textarea."""
+        if isinstance(self.data.get(self._name), str):
+            self.data[self._name] += data
+
+    def handle_endtag(self, tag):
+        """Close a list or a textarea."""
+        if tag in ('select', 'textarea'):
+            self._name = None
+
+
+def _fields(response):
+    """
+    The fields of the rendered page, to be sent back with the Save button.
+    """
+    parser = _FormFields()
+    parser.feed(response.content.decode())
+    return {**parser.data, '_save': 'Save'}
+
+
+def _log_in(client, kind):
+    """
+    Log the client in as a superuser, or as a staff member who may add and
+    change indexers but not see the users.
+    """
+    if kind == 'superuser':
+        user = User.objects.create_superuser('a_superuser')
+    else:
+        user = _staff('view_indexer', 'add_indexer', 'change_indexer')
+    client.force_login(user)
+
+
+@pytest.mark.parametrize('kind', ['superuser', 'staff'])
+def test_change_page_names_no_other_account(client, kind, former_editor,
+                                            indexer):
+    """
+    The change page of an indexer names its own account, but does not list
+    all the others: the browser takes seconds to leave a page with them.
+    """
+    _log_in(client, kind)
+    response = client.get(CHANGE_URL % indexer.id)
+
+    assert response.status_code == 200
+    assert indexer.user.username in response.content.decode()
+    assert former_editor.username not in response.content.decode()
+
+
+@pytest.mark.parametrize('kind', ['superuser', 'staff'])
+def test_add_page_names_no_account(client, kind, former_editor, indexer):
+    """
+    The page that adds an indexer does not list the accounts.
+    """
+    _log_in(client, kind)
+    response = client.get(ADD_URL)
+
+    assert response.status_code == 200
+    assert indexer.user.username not in response.content.decode()
+    assert former_editor.username not in response.content.decode()
+
+
+@pytest.mark.parametrize('kind', ['superuser', 'staff'])
+def test_saved_change_page_keeps_the_user(client, kind, indexer):
+    """
+    The change page, sent back as it is rendered with one new value, saves
+    that value and keeps the account and the checked boxes of the indexer.
+    """
+    _log_in(client, kind)
+    assert indexer.notify_on_approve
+    indexer.languages.add(
+      Language.objects.get_or_create(code='xzz', name='Test Language')[0])
+    user = indexer.user
+    fields = _fields(client.get(CHANGE_URL % indexer.id))
+
+    response = client.post(CHANGE_URL % indexer.id,
+                           {**fields, 'max_reservations': 7})
+
+    assert response.status_code == 302
+    indexer.refresh_from_db()
+    assert indexer.user == user
+    assert indexer.max_reservations == 7
+    assert indexer.notify_on_approve
+
+
+@pytest.mark.parametrize('kind', ['superuser', 'staff'])
+def test_add_page_saves_the_user_of_the_given_id(client, kind,
+                                                 former_editor, indexer):
+    """
+    An indexer is added for the account whose id is in the User field.
+    """
+    _log_in(client, kind)
+    language = Language.objects.get_or_create(code='xzz',
+                                              name='Test Language')[0]
+    fields = _fields(client.get(ADD_URL))
+
+    response = client.post(
+      ADD_URL, {**fields, 'user': former_editor.id,
+                'country': indexer.country_id, 'languages': [language.id]})
+
+    assert response.status_code == 302
+    assert Indexer.objects.get(user=former_editor).country == indexer.country
+
+
+@pytest.mark.parametrize('kind', ['superuser', 'staff'])
+def test_id_of_no_account_is_refused(client, kind, indexer):
+    """
+    An id that no account has gives an error at the User field.
+    """
+    _log_in(client, kind)
+    user = indexer.user
+    fields = _fields(client.get(CHANGE_URL % indexer.id))
+
+    response = client.post(CHANGE_URL % indexer.id,
+                           {**fields, 'user': 999999999})
+
+    assert response.status_code == 200
+    assert 'user' in response.context['adminform'].form.errors
+    indexer.refresh_from_db()
+    assert indexer.user == user
 
 
 @pytest.fixture
