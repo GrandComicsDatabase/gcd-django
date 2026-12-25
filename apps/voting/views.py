@@ -138,8 +138,8 @@ def _calculate_results(unresolved):
             # Mark invalid with no results.  Somewhat counter-intuitively,
             # we consider the results to have been "calculated" in this case
             # (specifically, we calculated that there are no valid results).
-            # The result mail says so; it goes out once, as the topic is
-            # saved as calculated and is not counted again.
+            # The result mail says so; the agenda page does not count a
+            # calculated topic again.
             topic.invalid = True
             topic.result_calculated = True
             topic.save()
@@ -209,21 +209,25 @@ def _calculate_results(unresolved):
                     vote.save()
                 # Abstain is not a candidate of the count, so it cannot
                 # win; the other ranks of the voter count as ranked.  A
-                # voter who ranked only Abstain gives no ballot.
+                # voter who ranks Abstain first and all the other options
+                # together after it gives no ballot: the form stores the
+                # options left blank at one last rank.
+                if len(ordered_votes) <= 2 and \
+                   abstain_ids.issuperset(ordered_votes[0]):
+                    continue
                 ordered_votes = [
                   [option_id for option_id in group
                    if option_id not in abstain_ids]
                   for group in ordered_votes]
-                ordered_votes = [group for group in ordered_votes if group]
-                if ordered_votes:
-                    ballots.append({'ballot': ordered_votes})
+                ballots.append({'ballot': [group for group in ordered_votes
+                                           if group]})
             if not ballots:
-                # No ballot is left: nobody voted, every voter ranked
-                # only Abstain, or the ballot is secret and its rankings
-                # are stored without their voter, so they cannot be put
-                # together into ballots.  No option may win: as for a
-                # tie, there is no valid result, and the result mail asks
-                # the vote administrators to follow up.
+                # No ballot is left: nobody voted, every voter abstained,
+                # or the ballot is secret and its rankings are stored
+                # without their voter, so they cannot be put together
+                # into ballots.  No option may win: as for a tie, there is
+                # no valid result, and the result mail asks the vote
+                # administrators to follow up.
                 topic.invalid = True
                 topic.result_calculated = True
                 topic.save()
