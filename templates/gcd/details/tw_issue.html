@@ -197,6 +197,15 @@ This issue is a variant of <a href="{{ issue.variant_of.get_absolute_url }}">{{ 
 <li><span class="font-bold">Printer:</span>
     {% if issue.active_printers.count %}
       {{ issue.show_printer }}
+      {% if issue.indicia_printer_sourced_by %}
+        {% if show_sources or preview %}
+      (sourced: {{ issue.indicia_printer_sourced_by }})
+        {% else %}
+      <a hx-get="{% url 'issue_printer_source' issue.id %}"
+         hx-target="body" hx-swap="beforeend"
+         class="cursor-pointer">(sourced)</a>
+        {% endif %}
+      {% endif %}
     {% elif issue.indicia_printer_not_printed %}
       [none printed]
     {% else %}

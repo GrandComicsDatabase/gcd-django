@@ -8,6 +8,8 @@ from html import unescape
 
 import pytest
 from django.contrib.auth import get_user_model
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
 from apps.gcd.models import (
@@ -288,3 +290,40 @@ def test_window_of_a_credit_names_type_creator_and_source(
 
     assert ('<p>The source of the <b>printer test type</b> credit for '
             '<b>Test Person</b> is: <br> %s </p>' % SOURCE) in window
+
+
+@pytest.mark.parametrize('source, deleted', [('', False), (SOURCE, True)],
+                         ids=['no source', 'deleted issue'])
+def test_window_is_empty_without_a_source_to_show(
+        client, make_issue, printers, source, deleted):
+    issue = make_issue(1, printers[:1], source, deleted=deleted)
+
+    window = page(client, reverse('issue_printer_source',
+                                  kwargs={'issue_id': issue.id}))
+
+    assert window == ''
+
+
+def test_window_of_an_unknown_issue_is_not_found(client, make_issue):
+    issue = make_issue(1)
+    unknown = issue.id + 1
+
+    response = client.get(reverse('issue_printer_source',
+                                  kwargs={'issue_id': unknown}))
+
+    assert response.status_code == 404
+
+
+def test_window_reads_two_tables_for_any_number_of_printers(
+        client, make_issue, printers):
+    one = make_issue(1, printers[:1], SOURCE)
+    two = make_issue(2, printers, SOURCE)
+
+    for issue in (one, two):
+        # The savepoint around each request is a query too, but no read.
+        with CaptureQueriesContext(connection) as queries:
+            page(client, reverse('issue_printer_source',
+                                 kwargs={'issue_id': issue.id}))
+        reads = [query['sql'] for query in queries
+                 if query['sql'].startswith('SELECT')]
+        assert len(reads) == 2, reads
