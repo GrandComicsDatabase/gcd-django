@@ -12,6 +12,7 @@ from django.utils.safestring import mark_safe
 from django.utils.html import conditional_escape as esc
 from django.utils.html import escape, format_html
 from django.utils.translation import gettext as _
+from django.utils.translation import gettext_lazy
 import django.urls as urlresolvers
 
 import django_tables2 as tables
@@ -1096,7 +1097,8 @@ class BarcodePublisherIssueTable(IssuePublisherTable):
 
 class IndiciaPublisherIssueTable(IssueTable):
     brand_emblem = tables.Column(accessor='brand_emblem',
-                                 verbose_name="Publisher's Brand Emblem")
+                                 verbose_name=gettext_lazy(
+                                   "Publisher's Brand Emblem"))
 
     class Meta:
         model = Issue
@@ -1135,7 +1137,8 @@ class IndiciaPublisherIssueCoverTable(IndiciaPublisherIssueTable,
 
 class BrandEmblemIssueTable(IssueTable):
     indicia_publisher = tables.Column(accessor='indicia_publisher',
-                                      verbose_name='Indicia Publisher',
+                                      verbose_name=gettext_lazy(
+                                        'Indicia Publisher'),
                                       empty_values=())
 
     class Meta:
