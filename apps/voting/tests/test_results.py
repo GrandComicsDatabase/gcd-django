@@ -446,3 +446,48 @@ def test_pages_of_a_ballot_where_every_voter_abstains(
     assert 'INVALID' in row
     assert 'This ballot did not produce a valid result' in \
         ballot_page.content.decode()
+
+
+@pytest.mark.django_db
+@override_settings(EMAIL_BACKEND=LOCMEM, BETA=False)
+@pytest.mark.parametrize(('ranks', 'result'), (
+    ({'Abstain': '1', 'A': ''}, (True, [])),
+    ({'Abstain': '1', 'A': '2'}, (True, [])),
+    ({'A': '1', 'Abstain': ''}, (False, ['A'])),
+    ({'A': '1', 'Abstain': '1'}, (False, ['A'])),
+))
+def test_abstention_on_a_ranked_ballot_with_one_option(ranks, result, client):
+    """
+    Issue #175: an option does not win when every voter abstains.  The
+    ballot page tells the voter that a blank option is "the same as
+    giving those options a rank lower than all numbered options", so
+    Abstain first and A blank is the same vote as Abstain first and A
+    second, and neither is a vote for A.
+    """
+    topic = _ballot('Ranked Choice', max_votes=None, max_winners=1)
+    topic.options.get(name='B').delete()
+    can_vote = Permission.objects.get(content_type__app_label='indexer',
+                                      codename='can_vote')
+    Agenda.objects.filter(id=topic.agenda_id).update(permission=can_vote)
+    now = timezone.now()
+    Topic.objects.filter(id=topic.id).update(
+      open=True, deadline=now + datetime.timedelta(days=1))
+    voter = User.objects.create_user('voter', email='voter@example.org')
+    voter.user_permissions.add(can_vote)
+    client.force_login(voter)
+
+    response = client.post(reverse('vote'), {
+      'option_%d' % topic.options.get(name=name).id: rank
+      for name, rank in ranks.items()})
+
+    # A refused vote also answers 302, but to the page of render_error.
+    assert (response.status_code, response.url) == \
+        (302, reverse('ballot', kwargs={'id': topic.id}))
+    assert Vote.objects.filter(option__topic=topic, voter=voter).count() == 2
+    Topic.objects.filter(id=topic.id).update(
+      deadline=now - datetime.timedelta(hours=1))
+    topic.refresh_from_db()
+
+    _calculate_results([topic])
+
+    assert _result(topic) == result
