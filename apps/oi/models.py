@@ -5110,7 +5110,7 @@ class IssueRevision(Revision):
         """
         return self.variant_of.cover_revisions.filter(
             changeset__state__in=(states.PENDING, states.REVIEWING)
-        ).exclude(changeset_id=self.changeset_id)
+        ).exclude(changeset_id=self.changeset_id).select_related('changeset')
 
     def hides_unchanged_fields(self):
         """
