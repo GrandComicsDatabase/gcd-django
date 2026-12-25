@@ -233,6 +233,31 @@ def test_the_grid_view_shows_the_portrait_of_each_creator(
         static('img/avatar.png')
 
 
+def test_the_grid_view_links_a_sourced_credit_to_its_source(client):
+    """
+    The card of a sourced credit in the grid view of the issue page shows
+    "(sourced)" as a link with the id of the credit, not the text of the
+    source; the link opens the source of that credit.
+    """
+    issue = _issue()
+    credit = StoryCredit.objects.create(
+        creator=_creator('Sourced Example'), story=_story(issue, 1),
+        credit_type=_credit_type('pencils'), is_sourced=True,
+        sourced_by='Letter from the artist')
+
+    content, _ = _page(client, issue, 'grid', ())
+
+    grid = content[content.index('flex flex-wrap gap-x-2'):]
+    [card] = grid.split('min-w-[120px]')[1:]
+    [link] = re.findall(r'<a hx-get="([^"]*)"[^>]*>\(sourced\)</a>', card)
+    assert link == '/credit/%d/source/' % credit.id
+    assert '(sourced:' not in card
+    source = client.get(link)
+    assert source.status_code == 200
+    assert 'Sourced Example' in source.content.decode()
+    assert 'Letter from the artist' in source.content.decode()
+
+
 def _variant_with_own_cover(credits, name_type=None):
     """
     Create a variant with its own cover (variant_cover_status 3) of an

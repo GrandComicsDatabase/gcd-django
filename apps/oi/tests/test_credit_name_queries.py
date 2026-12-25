@@ -558,6 +558,34 @@ def test_the_preview_grid_shows_the_credit_names_on_the_cards(
         for creator, text in zip(creators, texts)]
 
 
+@pytest.mark.django_db
+def test_the_preview_grid_shows_the_source_of_a_credit_as_text(
+      client, editor, any_added_issue):
+    """
+    The grid view of the preview of an issue change of one sequence with
+    two credited pencils credits, the first with a source, shows on the
+    first card the credit with "(sourced: <text of the source>)", as
+    Compare Changes does, and no link to the source: that link takes the
+    id of a published credit (credit_source in gcd/views/details.py) and
+    the card has the id of a revision. The second card names no source.
+    """
+    changeset, texts = _add_credited(client, editor, any_added_issue, 1, 2)
+    sourced = StoryCreditRevision.objects.filter(
+      changeset=changeset).order_by('id').first()
+    sourced.is_sourced = True
+    sourced.sourced_by = 'Letter from the artist & editor'
+    sourced.save()
+
+    content, _ = _page_reads(client, _preview_url(changeset), 'grid', ())
+
+    first, second = [card[1] for card in GRID_CARD.findall(content)]
+    assert first.endswith(
+        '%s (sourced: Letter from the artist &amp; editor)' % texts[0])
+    assert '/source/' not in first
+    assert second.endswith(texts[1])
+    assert 'sourced' not in second
+
+
 def _base_sequences(issue, first, count):
     """
     Add to issue, published, count comic stories numbered first and on,
