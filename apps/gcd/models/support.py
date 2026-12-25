@@ -353,6 +353,10 @@ def whole_genre_q(field, genre):
     spaces around the semicolons are ignored, as rows of old imports
     hold "Superhero" or "Adventure;Humor ". Used by the Genre field of
     the Advanced Query, through story_genre_q of models/story.py.
+
+    The plain text test comes first: it is cheaper than the regular
+    expression, which then runs only on the texts that hold the genre.
     """
-    return Q(**{field + '__iregex':
-                r'(^|;)\s*' + re.escape(genre) + r'\s*(;|$)'})
+    return (Q(**{field + '__icontains': genre}) &
+            Q(**{field + '__iregex':
+                 r'(^|;)\s*' + re.escape(genre) + r'\s*(;|$)'}))
