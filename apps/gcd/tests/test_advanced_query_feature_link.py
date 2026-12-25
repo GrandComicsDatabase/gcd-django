@@ -437,3 +437,16 @@ def test_whole_genre_reads_the_genre_as_text(make_story):
         whole_genre_q('genre', 'super.ero')).exists()
     assert list(Story.objects.filter(
         whole_genre_q('genre', 'superhero'))) == [story]
+
+
+@pytest.mark.django_db
+def test_whole_genre_tests_the_plain_text_first():
+    """
+    The SQL of a whole genre holds the plain text test (LIKE) before the
+    regular expression, which is slower and so runs only on the texts
+    that hold the genre.
+    """
+    sql = str(Story.objects.filter(whole_genre_q('genre', 'animal')).query)
+
+    assert 'REGEXP' in sql
+    assert ' LIKE ' in sql.partition('REGEXP')[0], sql
