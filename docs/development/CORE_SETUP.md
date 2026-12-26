@@ -130,8 +130,8 @@ staging database and final development database coexist. The public dump does
 not contain uploaded cover/image files; development uses the deterministic fake
 image created by `seed_development_data` instead. The dump also does not
 replace the local migration ledger, accounts, statistics, or change-history
-fixtures. Keywords of catalog records are copied and linked to the local
-content types.
+fixtures. Keywords of catalog records are copied. The keywords and the
+recipients of received awards are linked to the local content types.
 
 If an older dump lacks Series Bond creation or modification timestamps, setup
 uses the import time for the missing values and preserves any timestamps in
