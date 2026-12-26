@@ -28,9 +28,30 @@ CREATOR_CREDIT_HELP = _(
     'credits are separated with semicolons. If the credit applies to '
     'this sequence type but the creator is unknown, enter a question mark.')
 
-NO_CREATOR_CREDIT_HELP = _(
-    'Check this box if %s does not apply to this sequence%s and leave the '
-    '%s field blank. ')
+# The help texts of the boxes "No script", "No pencils", "No inks", "No
+# colors" and "No letters" of a sequence, by the credit of the box. Each is
+# a whole sentence, so that it is translated for each request: a "%" on a
+# lazy text in the class of a form would keep the language of the first one.
+NO_CREATOR_CREDIT_HELP = {
+    'script': _(
+        'Check this box if script or plot does not apply to this sequence, '
+        'e.g. for a cover or single-page illustration, and leave the script '
+        'field blank. '),
+    'pencils': _(
+        'Check this box if pencils does not apply to this sequence, e.g. '
+        'for an unillustrated text article, and leave the pencils field '
+        'blank. '),
+    'inks': _(
+        'Check this box if inks does not apply to this sequence, e.g. for a '
+        'story colored straight from pencils, and leave the inks field '
+        'blank. '),
+    'colors': _(
+        'Check this box if colors does not apply to this sequence, e.g. for '
+        'a black-and-white comic, and leave the colors field blank. '),
+    'letters': _(
+        'Check this box if letters does not apply to this sequence and '
+        'leave the letters field blank. '),
+}
 
 
 KEYWORDS_HELP = _(
