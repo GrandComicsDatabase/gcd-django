@@ -12,7 +12,7 @@ import re
 
 import pytest
 
-from django.contrib.auth.models import Permission
+from django.contrib.auth.models import Permission, User
 from django.db import connection
 from django.http import QueryDict
 from django.test.utils import CaptureQueriesContext
@@ -21,6 +21,7 @@ from django.urls import reverse
 from apps.gcd.models import (CodeNumberType, Cover, CreditType, Issue,
                              Series)
 from apps.gcd.models.story import CREDIT_TYPES
+from apps.indexer.models import Indexer
 from apps.oi import states
 from apps.oi.models import (CTYPES, Changeset,
                             IssueRevision, PublisherCodeNumberRevision)
@@ -467,6 +468,40 @@ def test_preview_in_a_bulk_change_names_the_other_issue_as_stored(
     page = _text(editor, _preview_url(revision))
 
     assert _codes_with(page, variant) == ['K-555'] * 2
+
+
+@pytest.mark.parametrize('row_type', ['name_type', 'other_type'])
+@pytest.mark.parametrize('changed', ['base', 'variant'])
+def test_preview_in_a_bulk_change_ignores_an_added_code_number_in_names(
+        editor, two_issues, any_indexer, any_country, request, changed,
+        row_type):
+    """
+    A bulk change that was saved but not submitted lets its indexer edit
+    one of its issues. The approval of the change leaves the code numbers
+    of its issues as stored, so a row added there is not in the name of the
+    issue in the Preview of the other one.
+    """
+    base, variant = two_issues
+    issue, other, stored = {'base': (base, variant, 'K-111'),
+                            'variant': (variant, base, 'K-555')}[changed]
+    changeset = Changeset.objects.create(
+      indexer=any_indexer, state=states.OPEN,
+      change_type=CTYPES['issue_bulk'])
+    revision = IssueRevision.clone(issue, changeset=changeset)
+    other_revision = IssueRevision.clone(other, changeset=changeset)
+    _save(editor, revision,
+          added=[(request.getfixturevalue(row_type), 'K-999')])
+
+    page = _text(editor, _preview_url(other_revision))
+
+    assert _codes_with(page, issue) == [stored] * 2
+    approver = User.objects.create_user('approver')
+    Indexer.objects.create(user=approver, country=any_country)
+    changeset.submit()
+    changeset.assign(approver=approver)
+    changeset.approve()
+    page = _text(editor, other.get_absolute_url())
+    assert set(_codes_with(page, issue)) == {stored}
 
 
 def test_issue_page_reads_the_code_numbers_of_the_list_once(
