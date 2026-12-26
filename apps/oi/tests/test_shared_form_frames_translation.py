@@ -49,6 +49,7 @@ CANCEL = 'Cancel'
 ADD_ANOTHER, REMOVE_ABOVE = 'Add Another', 'Remove Above'
 ADDING_AWARD, SUBMIT_AWARD = 'Adding Award', 'Submit New Award'
 ADDING_RECEIVED = 'Adding the Award: %(award)s for %(kind)s: %(recipient)s'
+ADDING_RECEIVED_TITLE = 'Adding'
 SUBMIT_RECEIVED = 'Submit new received award'
 ISSUE = 'Issue'
 ADDING_PUBLISHER, SUBMIT_PUBLISHER = 'Adding Publisher', 'Submit New Publisher'
@@ -93,10 +94,11 @@ RESERVED = ('The following %(count)s issue is currently reserved by other '
 PLURALS = (MATCH, UNRESERVED, RESERVED)
 TEXTS = (
     CANCEL, ADD_ANOTHER, REMOVE_ABOVE, ADDING_AWARD, SUBMIT_AWARD,
-    ADDING_RECEIVED, SUBMIT_RECEIVED, ISSUE, ADDING_PUBLISHER,
-    SUBMIT_PUBLISHER, ADDING_ISSUE, ADDING_ISSUE_TITLE, SUBMIT_ISSUE,
-    COPY_ISSUE, ADDING_CREATOR, SUBMIT_CREATOR, COMPARE, DISCUSS, DISCARD,
-    INDICIA_SCAN, NEW_WINDOW, MIGRATE, DELETION_TITLE, DELETION_QUESTION,
+    ADDING_RECEIVED, ADDING_RECEIVED_TITLE, SUBMIT_RECEIVED, ISSUE,
+    ADDING_PUBLISHER, SUBMIT_PUBLISHER, ADDING_ISSUE, ADDING_ISSUE_TITLE,
+    SUBMIT_ISSUE, COPY_ISSUE, ADDING_CREATOR, SUBMIT_CREATOR, COMPARE,
+    DISCUSS, DISCARD, INDICIA_SCAN, NEW_WINDOW, MIGRATE,
+    DELETION_TITLE, DELETION_QUESTION,
     DELETION_REASON, CONFIRM_DELETION, CHANGING_ISSUES, BULK_NOTE,
     BULK_SUBMIT, REPRINT_OF, DISCARD_TITLE, DISCARD_QUESTION,
     CONFIRM) + REVISION_BUTTONS
@@ -176,6 +178,8 @@ def test_award_pages(indexer_client, languages, award, any_added_issue,
     assert show(ADDING_RECEIVED) % {
       'award': award, 'kind': show(ISSUE),
       'recipient': any_added_issue} in page
+    title = page.split('<title>', 1)[1].split('</title>', 1)[0]
+    assert title.strip() == show(ADDING_RECEIVED_TITLE)
     assert _not_on_page(page, [show(text) for text in (
       SUBMIT_RECEIVED, CANCEL)]) == []
 
