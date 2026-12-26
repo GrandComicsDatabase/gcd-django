@@ -105,6 +105,27 @@ def test_story_arc_issues_schema_reuses_paginated_issue_contract(
 
 @pytest.mark.django_db
 @override_settings(MYCOMICS=False)
+def test_v2_schema_says_when_a_story_list_has_no_count(
+    client,
+    restore_v2_urlconf,
+):
+    """The story list documents that text searches have a null count."""
+    schema = _schema(client)
+    response = _resolve_ref(
+        schema,
+        _response_schema(schema, '/api/v2/stories/'),
+    )
+
+    count = response['properties']['count']
+
+    assert count['nullable'] is True
+    assert 'story searches by title or genre' in count['description']
+    assert 'page=last' in count['description']
+    assert 'Null if cursor is given' in count['description']
+
+
+@pytest.mark.django_db
+@override_settings(MYCOMICS=False)
 def test_token_schema_separates_request_and_response(
     client,
     restore_v2_urlconf,

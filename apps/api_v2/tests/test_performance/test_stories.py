@@ -5,6 +5,7 @@
 
 from decimal import Decimal
 
+import pytest
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
@@ -264,6 +265,36 @@ def test_story_list_query_count(api_client, issue):
 
     assert response.status_code == 200
     assert len(context) == 3
+
+
+@pytest.mark.parametrize('rows', [1, 50])
+@pytest.mark.parametrize(
+    ('params', 'found'),
+    [
+        ({'title': 'Lead'}, True),
+        ({'genre': 'superhero'}, True),
+        ({'title': 'Absent'}, False),
+        ({'genre': 'absent'}, False),
+    ],
+)
+def test_wide_text_search_reads_the_stories_once(
+    api_client,
+    issue,
+    rows,
+    params,
+    found,
+):
+    """A title or genre search runs one query, the one for its page."""
+    for number in range(rows):
+        _create_story(issue, title='Lead Story', sequence_number=number)
+
+    with CaptureQueriesContext(connection) as context:
+        response = api_client.get(reverse('api-v2-story-list'), params)
+
+    assert response.status_code == 200
+    assert len(response.data['results']) == (rows if found else 0)
+    assert len(context) == 1
+    assert 'COUNT(' not in context[0]['sql']
 
 
 def test_story_detail_query_count(api_client, issue):
