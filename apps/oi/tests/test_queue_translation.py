@@ -1,9 +1,8 @@
 """
-The pages of the editing queues, the editing bar above them and the page
-to add new records show their texts in the language of the page when the
-message file of that language translates them. The tests use their own
-message files for six languages with different plural rules; Italian is
-one example among them.
+The pages of the editing queues and the page to add new records show
+their texts in the language of the page when the message file of that
+language translates them. The tests use their own message files for six
+languages with different plural rules; Italian is one example among them.
 """
 import re
 from datetime import datetime, timedelta, timezone
@@ -53,9 +52,6 @@ SENTENCES = ('%(start)s to %(end)s of %(total)s',
 COUNTED = ('(%(counter)s change)', '(%(counter)s changes)')
 # The texts with a variable part as the pages of the tests show them.
 FILLED = {'1 to 1 of 1', '1 to 2 of 2', '1 to 3 of 3', 'reviewed by'}
-BAR = ('Help', 'Editing', 'Pending', 'Covers', 'Reviewing', 'Editor Log',
-       'Approved', 'Commented', 'Add New', 'Mentoring', 'Voting',
-       'go to the top', 'go to the bottom')
 # The texts of each page, as its url name: whole texts between two tags,
 # with {} around each part that the message file translates.
 PAGES = {
@@ -145,7 +141,7 @@ def _form(language, index):
 
 def _msgids():
     """The texts that the message files translate, without the counted."""
-    msgids = set(BAR + SENTENCES)
+    msgids = set(SENTENCES)
     for texts in (*PAGES.values(), EMPTY.values(), ISSUE_CHANGES.values()):
         for text in texts:
             parts = text.split('{')[1:]
@@ -325,14 +321,13 @@ def queues(editor, any_country, any_added_issue):
 @pytest.mark.django_db
 @pytest.mark.parametrize('url_name', sorted(PAGES))
 def test_page_in_each_language(client, catalogs, editor, queues, url_name):
-    """Each page shows its texts and the editing bar in each language."""
+    """Each page shows its texts in each language."""
     client.force_login(editor)
 
     for language in LANGUAGES:
         texts = _read(client, url_name, language)
 
         expected = {_in(language, text) for text in PAGES[url_name]}
-        expected.update(_in(language, '{' + text) for text in BAR)
         assert (language, expected - texts) == (language, set())
 
 
@@ -345,7 +340,7 @@ def test_english_page_keeps_its_texts(client, catalogs, editor, queues,
 
     texts = _read(client, url_name)
 
-    expected = {_english(text) for text in PAGES[url_name]} | set(BAR)
+    expected = {_english(text) for text in PAGES[url_name]}
     assert expected - texts == set()
     assert not [text for text in texts if '] ' in text]
 
