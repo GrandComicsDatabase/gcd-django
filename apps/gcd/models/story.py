@@ -991,6 +991,7 @@ class Story(GcdData):
     keywords = TaggableManager()
 
     awards = GenericRelation(ReceivedAward)
+    award_revisions = GenericRelation('oi.ReceivedAwardRevision')
 
     # Fields from issue.
     issue = models.ForeignKey('Issue', on_delete=models.CASCADE)
