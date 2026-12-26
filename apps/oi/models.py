@@ -5524,8 +5524,7 @@ class PreviewIssue(Issue):
         shown = super().shown_code_numbers
         if self._in_bulk_change:
             shown.extend(self.revision.code_number_revisions()
-                             .filter(publisher_code_number=None,
-                                     deleted=False)
+                             .filter(publisher_code_number=None)
                              .order_by('id').prefetch_related('number_type'))
         return shown
 

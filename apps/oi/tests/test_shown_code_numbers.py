@@ -561,6 +561,32 @@ def test_preview_in_a_bulk_change_adds_its_rows_to_the_stored_ones(
     assert _name(approved) == _name(page)
 
 
+def test_preview_of_a_bulk_change_stays_the_same_after_the_approval(
+        editor, two_issues, any_indexer, any_country, name_type):
+    """
+    An issue whose code number of the name type was deleted gets a new one
+    in a bulk change. Its Preview, which Compare Changes also links after
+    the approval, lists the new one once and shows it in the title, and the
+    Preview of the variant names the issue with it; before the approval and
+    after it.
+    """
+    base, variant = two_issues
+    base.code_number.get(number='K-111').delete()
+    revision, variant_revision = _bulk_change(any_indexer, base, variant)
+    _save(editor, revision, added=[(name_type, 'K-999')])
+
+    for state in (states.OPEN, states.APPROVED):
+        assert revision.changeset.state == state
+        page = _text(editor, _preview_url(revision))
+        assert _listed(page) == [('Other Type', 'K-222'),
+                                 ('Name Type', 'K-999')]
+        assert _name(page).endswith('(K-999)')
+        assert _codes_with(_text(editor, _preview_url(variant_revision)),
+                           base) == ['K-999'] * 2
+        if state == states.OPEN:
+            _approve(revision.changeset, any_country)
+
+
 def test_preview_in_a_bulk_change_reads_the_stored_ones_together(
         editor, two_issues, any_indexer, name_type, other_type):
     """
