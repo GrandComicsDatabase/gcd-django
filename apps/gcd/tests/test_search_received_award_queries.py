@@ -149,3 +149,21 @@ def test_queries_do_not_grow_with_the_rows_on_elasticsearch(
     eight_rows = _queries(client, [1, 2])
 
     assert eight_rows == four_rows
+
+
+def test_a_deleted_award_still_in_the_index_is_not_listed(
+        client, add_awards, index_awards):
+    """An award deleted after the last update of the index has no row."""
+    add_awards(1)
+    index_awards()
+    ReceivedAward.objects.filter(
+        object_id=Series.objects.get(name='Test Series 1').id,
+        content_type__model='series').update(deleted=True)
+
+    response = client.get(reverse('received_award_by_name',
+                                  kwargs={'received_award_name': NAME}))
+
+    assert response.status_code == 200
+    page = response.content.decode()
+    assert 'Some Creator 1 (b. 1950)' in page
+    assert 'Test Series 1 (1965 series)</td>' not in page

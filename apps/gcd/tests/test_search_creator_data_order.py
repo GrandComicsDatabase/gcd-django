@@ -110,7 +110,12 @@ def test_database_order_ends_with_the_id(client, settings, db, url_name,
 def test_elasticsearch_order_ends_with_the_id(client, settings, monkeypatch,
                                               db, url_name, keyword, add,
                                               sort):
-    """With Elasticsearch, the id is the last key of the order."""
+    """
+    With Elasticsearch, the id is the last key of the order. The first key
+    is a field that Elasticsearch can sort: sort_name, or the year of the
+    received awards. It refuses to sort name, a text field, and the search
+    then finds nothing.
+    """
     settings.USE_ELASTICSEARCH = True
     backend = connections['default'].get_backend()
     server = _Elasticsearch()
@@ -122,5 +127,9 @@ def test_elasticsearch_order_ends_with_the_id(client, settings, monkeypatch,
 
     assert response.status_code == 200
     assert server.requests
+    by_year = sort == 'chrono' and url_name == 'received_award_by_name'
+    keys = ['year', 'sort_name'] if by_year else ['sort_name']
     for request in server.requests:
+        assert [key for field in request['sort'][:len(keys)]
+                for key in field] == keys
         assert request['sort'][-1] == {'django_id': {'order': 'asc'}}
