@@ -7561,6 +7561,8 @@ def preview(request, id, model_name):
             model_object.revision = revision
             model_object.on_sale_date = on_sale_date_as_string(revision)
             model_object.valid_isbn = validated_isbn(revision.isbn)
+            if revision.variant_of:
+                model_object.name_as_after_change([revision.variant_of])
             # on preview show all story types
             request.GET = request.GET.copy()
             request.GET['issue_detail'] = 2

@@ -19,6 +19,7 @@ from django.contrib.contenttypes.models import ContentType
 from django.contrib.contenttypes.fields import GenericForeignKey, \
                                                GenericRelation
 from django.utils import timezone
+from django.utils.functional import cached_property
 from django.utils.safestring import mark_safe
 from django.utils.html import conditional_escape as esc
 from django.core.validators import RegexValidator, URLValidator
@@ -5425,6 +5426,7 @@ class PreviewIssue(Issue):
         else:
             variants = self.active_variants()
         variants = list(variants)
+        self.name_as_after_change(variants)
 
         # check for newly added variants
         if self.revision.changeset.issuerevisions.filter(variant_of=self,
@@ -5434,6 +5436,12 @@ class PreviewIssue(Issue):
                                          .filter(variant_of=self,
                                                  issue=None))
         return variants
+
+    def variant_covers(self):
+        """The covers, their issues named as after the change."""
+        covers = super().variant_covers()
+        self.name_as_after_change([cover.issue for cover in covers])
+        return covers
 
     def active_covers(self):
         if self.can_have_cover():
@@ -5475,6 +5483,32 @@ class PreviewIssue(Issue):
 
     def active_code_numbers(self):
         return self.revision.code_number_revisions().exclude(deleted=True)
+
+    @cached_property
+    def _name_codes_of_change(self):
+        """
+        The code numbers that the names of the stored issues of the change
+        show after it, by issue id. An issue without code numbers in the
+        change, as in a bulk change, is not in it.
+        """
+        name_codes = {}
+        for code_number in self.revision.changeset\
+                .publishercodenumberrevisions.select_related('issue_revision'):
+            codes = name_codes.setdefault(
+              code_number.issue_revision.issue_id, [])
+            if code_number.number_type_id == 1 and not code_number.deleted:
+                codes.append(code_number)
+        return name_codes
+
+    def name_as_after_change(self, issues):
+        """
+        Let the issues that are also in the change show in their names the
+        code numbers that they have after it.
+        """
+        for issue in issues:
+            if issue.id in self._name_codes_of_change:
+                issue._series_detail_publisher_codes = \
+                  self._name_codes_of_change[issue.id]
 
     def shown_stories(self):
         # the fields that the preview shows, read for all its sequences
