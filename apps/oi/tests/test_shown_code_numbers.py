@@ -4,8 +4,9 @@ Preview of a change.
 
 The Preview shows the issue as it is after the change: a code number that
 the change removes is not in its Issue Data and not in the name of the
-issue. Compare Changes still shows the removal. Both pages read the types
-of the code numbers together.
+issue. Compare Changes still shows the removal. A change of an issue and
+its variant names each of them so in the Preview of the other one. Both
+pages read the types of the code numbers together.
 """
 import re
 
@@ -17,7 +18,7 @@ from django.http import QueryDict
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
-from apps.gcd.models import CodeNumberType, CreditType, Series
+from apps.gcd.models import CodeNumberType, Cover, CreditType, Series
 from apps.gcd.models.story import CREDIT_TYPES
 from apps.oi import states
 from apps.oi.models import (CTYPES, Changeset,
@@ -87,6 +88,21 @@ def _reserve(client, issue):
       state=states.OPEN, change_type=CTYPES['issue']).issuerevisions.get()
 
 
+def _reserve_two(client, variant):
+    """
+    Reserve the variant with its base issue, as the "Edit With Base Issue"
+    button of its page does, and return the revisions of both, base first.
+    """
+    response = client.post(reverse(
+      'reserve_two_issues', kwargs={'issue_one_id': variant.id,
+                                    'issue_two_id': variant.variant_of_id}))
+    assert response.status_code == 302
+    revisions = Changeset.objects.get(
+      state=states.OPEN, change_type=CTYPES['two_issues']).issuerevisions
+    return (revisions.get(issue=variant.variant_of),
+            revisions.get(issue=variant))
+
+
 def _browser_post(client, url, removed=(), added=()):
     """
     Return what a browser posts for the page at the address, with the
@@ -124,10 +140,11 @@ def _save(client, revision, removed=(), added=()):
     assert response.status_code == 302
 
 
-def _add(client, way, issue, added):
+def _add(client, way, issue, added=()):
     """
     Add an issue to the series of the issue, or a variant of the issue,
-    with the code numbers of added, and return its revision.
+    with the code numbers of added, and return its revision. The way "both"
+    adds a variant and reserves the issue in the same change.
     """
     if way == 'issue':
         url = reverse('add_issue', kwargs={'series_id': issue.series.id})
@@ -135,6 +152,8 @@ def _add(client, way, issue, added):
     else:
         url = reverse('add_variant_issue', kwargs={'issue_id': issue.id})
         values = {'variant_name': 'Some Variant'}
+        if way == 'both':
+            values['edit_with_base'] = ''
     data = _browser_post(client, url, added=added)
     for key, value in values.items():
         data[key] = value
@@ -176,6 +195,36 @@ def _name(page):
     """Return the name of the issue in the title of the page."""
     title = re.search(r'<title>(.*?)</title>', page, re.DOTALL).group(1)
     return ' '.join(title.split())
+
+
+def _codes_with(page, issue):
+    """
+    Return the code number in each name of the issue that the page shows in
+    a link to it, as text or as the title of its cover; '' for a name with
+    no code number.
+    """
+    links = re.findall(r'<a href="%s">(.*?)</a>' % issue.get_absolute_url(),
+                       page, re.DOTALL)
+    names = [name for link in links
+             for name in re.findall(r'title="([^"]*)"', link) or [link]
+             if issue.display_number in name]
+    codes = [re.search(r'\((K-\d+)\)$', name) for name in names]
+    return [code.group(1) if code else '' for code in codes]
+
+
+@pytest.fixture
+def two_issues(any_added_issue, any_added_variant, editor, name_type):
+    """
+    An issue and its variant of the same number, each with a cover and with
+    a code number that its name shows: K-111 the issue, K-555 the variant.
+    """
+    any_added_variant.number = any_added_issue.number
+    any_added_variant.save()
+    for issue, number in ((any_added_issue, 'K-111'),
+                          (any_added_variant, 'K-555')):
+        _store(issue, (name_type, number))
+        Cover.objects.create(issue=issue)
+    return any_added_issue, any_added_variant
 
 
 @pytest.fixture(params=['any_added_issue', 'any_added_variant'])
@@ -285,3 +334,116 @@ def test_preview_of_an_added_issue_reads_the_types_together(
                                            ('Other Type', 'K-222')]
     types, _ = _reads(editor, url, 'oi_issue_code_number_revision')
     assert types == 1
+
+
+@pytest.mark.parametrize('from_base, from_variant, base_code, variant_code', [
+    (['K-111'], ['K-555'], '', ''),
+    (['K-111'], [], '', 'K-555'),
+    ([], ['K-555'], 'K-111', ''),
+    ([], [], 'K-111', 'K-555'),
+])
+def test_preview_names_the_other_issue_as_after_the_change(
+        editor, two_issues, from_base, from_variant, base_code,
+        variant_code):
+    """
+    In a change of an issue and its variant, the Preview of each one names
+    the other, in the text and on its cover, without the code number that
+    the change removes and with the one that stays.
+    """
+    base, variant = two_issues
+    base_revision, variant_revision = _reserve_two(editor, variant)
+    _save(editor, base_revision, removed=from_base)
+    _save(editor, variant_revision, removed=from_variant)
+
+    of_base = _text(editor, _preview_url(base_revision))
+    of_variant = _text(editor, _preview_url(variant_revision))
+
+    assert _codes_with(of_variant, base) == [base_code] * 2
+    assert _codes_with(of_base, variant) == [variant_code] * 2
+
+
+def test_preview_names_the_other_issue_with_an_added_code_number(
+        editor, two_issues, name_type):
+    """
+    A code number that the change adds in place of the removed one is in
+    the name of the issue in the Preview of its variant.
+    """
+    base, variant = two_issues
+    base_revision, variant_revision = _reserve_two(editor, variant)
+    _save(editor, base_revision, removed=['K-111'],
+          added=[(name_type, 'K-999')])
+
+    page = _text(editor, _preview_url(variant_revision))
+
+    assert _codes_with(page, base) == ['K-999'] * 2
+
+
+@pytest.mark.parametrize('changed', ['base', 'variant'])
+def test_preview_names_an_issue_out_of_the_change_as_stored(
+        editor, two_issues, changed):
+    """
+    When only one of the two is in the change, its Preview names the other
+    one with the code number that is stored.
+    """
+    base, variant = two_issues
+    issue, number, other, stays = {
+        'base': (base, 'K-111', variant, 'K-555'),
+        'variant': (variant, 'K-555', base, 'K-111')}[changed]
+    revision = _reserve(editor, issue)
+    _save(editor, revision, removed=[number])
+
+    page = _text(editor, _preview_url(revision))
+
+    assert _codes_with(page, other) == [stays] * 2
+    assert number not in page
+
+
+@pytest.mark.parametrize('way, code', [('variant', 'K-111'), ('both', '')])
+def test_preview_of_a_new_variant_names_its_issue(
+        editor, any_added_issue, name_type, way, code):
+    """
+    The Preview of a new variant names its issue with the stored code
+    number, and without it when the change edits both and removes it.
+    """
+    _store(any_added_issue, (name_type, 'K-111'))
+    variant = _add(editor, way, any_added_issue)
+    if way == 'both':
+        _save(editor, variant.changeset.issuerevisions.get(
+          issue=any_added_issue), removed=['K-111'])
+
+    page = _text(editor, _preview_url(variant))
+
+    assert _codes_with(page, any_added_issue) == [code]
+
+
+def test_preview_in_a_bulk_change_names_the_other_issue_as_stored(
+        editor, two_issues, any_indexer):
+    """
+    A bulk change holds no code numbers and removes none: the Preview of an
+    issue in it names the variant with its stored code number.
+    """
+    base, variant = two_issues
+    changeset = Changeset.objects.create(
+      indexer=any_indexer, state=states.OPEN,
+      change_type=CTYPES['issue_bulk'])
+    revision = IssueRevision.clone(base, changeset=changeset)
+    IssueRevision.clone(variant, changeset=changeset)
+
+    page = _text(editor, _preview_url(revision))
+
+    assert _codes_with(page, variant) == ['K-555'] * 2
+
+
+def test_issue_page_reads_the_code_numbers_of_the_list_once(
+        editor, any_added_issue, other_type):
+    """
+    A code number in Issue Data adds no statement on the code numbers to
+    the Issue page: the page does not count them before it reads them.
+    """
+    url = any_added_issue.get_absolute_url()
+    table = 'gcd_issue_code_number'
+    without = _reads(editor, url, table)[1]
+    _store(any_added_issue, (other_type, 'K-222'))
+
+    assert _listed(_text(editor, url)) == [('Other Type', 'K-222')]
+    assert _reads(editor, url, table)[1] == without
