@@ -499,6 +499,33 @@ def test_restored_order_stays_on_the_site(editor_client, approver_client,
 
 
 @pytest.mark.django_db
+@pytest.mark.parametrize('kind, other', [('appearance', 'importance'),
+                                         ('importance', 'appearance')])
+def test_restore_takes_back_the_order_of_its_button(editor_client, story,
+                                                    kind, other):
+    """
+    While both orders of the sequence are marked for removal, each
+    Restore button takes back its own order, the one made first or the
+    one made second.  The other order stays marked.
+    """
+    _orders_on_the_site(editor_client, story)
+    changeset, revision = _reserved(editor_client, story)
+    _press(editor_client, revision, 'remove_appearance_order')
+    _press(editor_client, revision, 'remove_importance_order')
+    assert _change_orders(revision) == [
+      (APPEARANCE, True, True, list(NAMES)),
+      (IMPORTANCE, True, True, list(IMPORTANT))]
+
+    _press(editor_client, revision, 'restore_%s_order' % kind)
+
+    assert _change_orders(revision) == [
+      (APPEARANCE, kind != 'appearance', True, list(NAMES)),
+      (IMPORTANCE, kind != 'importance', True, list(IMPORTANT))]
+    assert _order_buttons(editor_client.get(_form_url(revision))) == {
+      **EDIT_AND_REMOVE_BUTTONS[kind], **RESTORE_BUTTONS[other]}
+
+
+@pytest.mark.django_db
 def test_sent_back_change_still_offers_restore(editor_client,
                                                approver_client, story):
     """

@@ -7176,6 +7176,10 @@ class StoryRevision(Revision):
 
         An order made in this change is deleted at once.  An order of
         the site is marked, and is removed when the change is approved.
+
+        Used by _save in the views, for the buttons "Save And Remove
+        Appearance Order" and "Save And Remove Importance Order" of the
+        Sequence form.
         """
         order = self.character_order_revisions.filter(
           type_id=type_id, deleted=False).first()
@@ -7193,6 +7197,10 @@ class StoryRevision(Revision):
 
         The characters removed from the sequence in the meantime lose
         their place in the order.
+
+        Used by _save in the views, for the buttons "Save And Restore
+        Appearance Order" and "Save And Restore Importance Order" of the
+        Sequence form.
         """
         order = self.character_order_revisions.filter(
           type_id=type_id, deleted=True).first()
