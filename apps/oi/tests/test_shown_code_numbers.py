@@ -132,13 +132,22 @@ def _browser_post(client, url, removed=(), added=()):
 
 
 def _save(client, revision, removed=(), added=()):
-    """Save the edit page of the revision as a browser does."""
+    """
+    Save the edit page of the revision as a browser does, and check that
+    the change holds the removals and the added (type, number) pairs.
+    """
     kwargs = {'model_name': 'issue', 'id': revision.id}
     data = _browser_post(client, reverse('edit_revision', kwargs=kwargs),
                          removed, added)
     data['save'] = ''
     response = client.post(reverse('process_revision', kwargs=kwargs), data)
     assert response.status_code == 302
+    rows = revision.code_number_revisions()
+    assert (set(rows.filter(deleted=True).values_list('number', flat=True))
+            == set(removed))
+    kept = rows.filter(deleted=False).values_list('number_type', 'number')
+    assert {(number_type.id, number)
+            for number_type, number in added} <= set(kept)
 
 
 def _add(client, way, issue, added=()):
