@@ -9,6 +9,12 @@ from pathlib import Path
 
 import pytest
 import yaml
+from django.contrib.contenttypes.models import ContentType
+from django.db import connection
+
+from apps.gcd.models import Brand
+from apps.gcd.models.award import Award, ReceivedAward
+from apps.gcd.models.creator import Creator
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
@@ -323,6 +329,166 @@ def test_dev_launcher_copies_catalog_keywords_by_content_type():
     assert 'target_type.app_label = source_type.app_label' in keywords
     assert 'target_type.model = source_type.model' in keywords
     assert "WHERE source_type.app_label = 'gcd'" in keywords
+
+
+def _run_award_recipients(tables='2', unlinked=''):
+    """
+    Run copy_dump_award_recipients of bin/dev with mocked MySQL commands.
+
+    tables is the answer to its count of the tables of the dump, unlinked
+    the answer to its query for recipients without a local content type.
+    The statements go to stderr, the messages of the function to stdout.
+    """
+    launcher = _read_project_file('bin/dev')
+    assert 'copy_dump_award_recipients() {' in launcher
+    body = launcher.split('copy_dump_award_recipients() {', 1)[1] \
+        .split('\n}\n', 1)[0]
+    shell = textwrap.dedent('''
+        set -euo pipefail
+        MYSQL_DATABASE=gcd_dev_copy_test
+        fake_tables="$1"
+        fake_unlinked="$2"
+        mysql_root_query() {
+          case "$1" in
+            *information_schema.tables*) printf '%s\\n' "$fake_tables" ;;
+            *) printf 'QUERY %s\\n' "$1" >&2; printf '%s' "$fake_unlinked" ;;
+          esac
+        }
+        mysql_root() { printf 'UPDATE_SQL ' >&2; cat >&2; }
+    ''')
+    shell += 'copy_dump_award_recipients() {' + body + '\n}\n'
+    shell += 'copy_dump_award_recipients\n'
+    result = subprocess.run(
+        ['bash', '-c', shell, 'award-recipients', tables, unlinked],
+        check=False,
+        capture_output=True,
+        cwd=PROJECT_ROOT,
+        text=True,
+    )
+    assert result.returncode == 0, result.stderr
+    return result
+
+
+def _award_recipient_statements():
+    """
+    Return the UPDATE and the query for unlinked recipients of bin/dev.
+
+    They read the staging database as tables with the prefix dump_ and
+    change the test database.
+    """
+    sql = _run_award_recipients().stderr \
+        .replace('gcd_dev_import_stage.', 'dump_') \
+        .replace('gcd_dev_copy_test.', '')
+    update, query = sql.split('UPDATE_SQL ', 1)[1].split('QUERY ', 1)
+    return update, query
+
+
+def _create_dump_tables(content_types, awards):
+    """
+    Create the two tables of a dump that name the recipients of awards.
+
+    Temporary tables do not commit the transaction of the test.
+    """
+    with connection.cursor() as cursor:
+        cursor.execute('CREATE TEMPORARY TABLE dump_django_content_type '
+                       '(id int, app_label varchar(100), model varchar(100))')
+        cursor.execute('CREATE TEMPORARY TABLE dump_gcd_received_award '
+                       '(id int, content_type_id int)')
+        cursor.executemany(
+            'INSERT INTO dump_django_content_type VALUES (%s, %s, %s)',
+            content_types)
+        cursor.executemany(
+            'INSERT INTO dump_gcd_received_award VALUES (%s, %s)', awards)
+
+
+@pytest.fixture
+def dump_tables(db):
+    """Give the function that creates the dump tables; drop them after."""
+    yield _create_dump_tables
+    with connection.cursor() as cursor:
+        cursor.execute('DROP TEMPORARY TABLE IF EXISTS '
+                       'dump_django_content_type, dump_gcd_received_award')
+
+
+def test_dev_launcher_links_award_recipients_after_the_catalog_copy():
+    """Recipients are linked after the copy and before the dump goes."""
+    launcher = _read_project_file('bin/dev')
+    setup_body = launcher.split('setup_dump_database() {', 1)[1] \
+        .split('\n}\n', 1)[0]
+    assert '\n  copy_dump_award_recipients\n' in setup_body
+    assert setup_body.index('\n  copy_dump_catalog\n') < \
+        setup_body.index('\n  copy_dump_award_recipients\n') < \
+        setup_body.index('DROP DATABASE gcd_dev_import_stage')
+
+
+def test_dump_award_recipients_get_the_local_content_type(dump_tables):
+    """
+    Awards of a dump keep their recipient when content type ids differ.
+
+    In the dump the ids of creators and brands are swapped, as ids of the
+    public dump are the local ids of other models. A second run changes
+    nothing.
+    """
+    update, query = _award_recipient_statements()
+    creator_type = ContentType.objects.get_for_model(Creator)
+    brand_type = ContentType.objects.get_for_model(Brand)
+    creator = Creator.objects.create(gcd_official_name='Test Creator')
+    brand = Brand.objects.create(name='Test Brand')
+    award = Award.objects.create(name='Test Award')
+    to_creator = ReceivedAward.objects.create(recipient=creator, award=award)
+    to_brand = ReceivedAward.objects.create(recipient=brand, award=award)
+    dump_tables(
+        [(brand_type.id, 'gcd', 'creator'), (creator_type.id, 'gcd', 'brand')],
+        [(to_creator.id, brand_type.id), (to_brand.id, creator_type.id)])
+    # the catalog copy leaves the ids of the dump in the rows
+    ReceivedAward.objects.filter(id=to_creator.id) \
+        .update(content_type=brand_type)
+    ReceivedAward.objects.filter(id=to_brand.id) \
+        .update(content_type=creator_type)
+
+    for run in ('first', 'second'):
+        with connection.cursor() as cursor:
+            cursor.execute(update)
+            cursor.execute(query)
+            assert cursor.fetchall() == (), run
+        assert ReceivedAward.objects.get(id=to_creator.id).recipient \
+            == creator, run
+        assert ReceivedAward.objects.get(id=to_brand.id).recipient \
+            == brand, run
+
+
+def test_dump_award_recipients_without_local_content_type_are_found(
+        dump_tables):
+    """
+    The query names each dump content type that no local one matches.
+
+    An award without a content type has no recipient to link.
+    """
+    query = _award_recipient_statements()[1]
+    dump_tables(
+        [(1, 'gcd', 'creator'), (2, 'gcd', 'gone_model'),
+         (3, 'gone_app', 'creator')],
+        [(1, 1), (2, 2), (3, 2), (4, 3), (5, 4), (6, None)])
+    with connection.cursor() as cursor:
+        cursor.execute(query)
+        assert cursor.fetchall() == (
+            ('gcd.gone_model: 2',), ('gone_app.creator: 1',),
+            ('content type 4: 1',))
+
+
+def test_dev_launcher_reports_award_recipients_it_cannot_link():
+    """Missing dump tables and unknown content types are never silent."""
+    result = _run_award_recipients(tables='1')
+    assert 'gcd_received_award' in result.stdout
+    assert 'django_content_type' in result.stdout
+    assert 'not linked' in result.stdout
+    assert result.stderr == ''
+
+    result = _run_award_recipients(unlinked='gcd.gone_model: 2')
+    assert 'not linked' in result.stdout
+    assert 'gcd.gone_model: 2' in result.stdout
+
+    assert _run_award_recipients().stdout == ''
 
 
 def test_dev_launcher_handles_crlf_dotenv_and_native_database_overrides():
