@@ -5474,7 +5474,7 @@ class PreviewIssue(Issue):
         return active_stories
 
     def active_code_numbers(self):
-        return self.revision.code_number_revisions()
+        return self.revision.code_number_revisions().exclude(deleted=True)
 
     def shown_stories(self):
         # the fields that the preview shows, read for all its sequences
