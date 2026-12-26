@@ -46,10 +46,12 @@ def _issue_filter_queryset(request, *, pk=None, **kwargs):
 issue_last_modified = make_last_modified(
     Issue,
     queryset_getter=_issue_filter_queryset,
+    aggregate_params=('series',),
 )
 issue_etag = make_etag(
     Issue,
     queryset_getter=_issue_filter_queryset,
+    aggregate_params=('series',),
 )
 
 ACTIVE_ISSUE_CREDIT_PREFETCH = Prefetch(

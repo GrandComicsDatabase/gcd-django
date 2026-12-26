@@ -23,8 +23,12 @@ class Reprint(GcdLink):
         app_label = 'gcd'
         indexes = [
             models.Index(
-                fields=['origin_issue', 'target_issue', 'id'],
-                name='gcd_reprint_v2_browse_idx',
+                fields=['origin_issue', 'target_issue', 'id', 'created'],
+                name='gcd_reprint_v2_list_idx',
+            ),
+            models.Index(
+                fields=['created', 'id'],
+                name='gcd_reprint_v2_created_idx',
             ),
         ]
 
