@@ -3,13 +3,15 @@
 
 """Performance tests for issue endpoints."""
 
+from datetime import UTC, datetime
 from decimal import Decimal
 
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
-from apps.gcd.models import Brand, Cover, Story, StoryType
+from apps.api_v2 import pagination
+from apps.gcd.models import Brand, Cover, Issue, Story, StoryType
 
 
 def _create_issue(
@@ -66,7 +68,7 @@ def test_issue_list_query_count(api_client, series):
         response = api_client.get(reverse('api-v2-issue-list'))
 
     assert response.status_code == 200
-    assert len(context) == 8
+    assert len(context) == 9
 
 
 def test_issue_detail_query_count(api_client, issue):
@@ -144,3 +146,62 @@ def test_issue_list_variant_cover_query_count(api_client, series):
         if 'FROM `gcd_cover`' in query['sql']
     ]
     assert len(cover_queries) == 2
+
+
+def test_issue_list_reads_the_ids_of_the_page_first(api_client, issue):
+    """The issue list finds its page by id, from an index alone."""
+    _create_issue(issue.series, number='2', sort_code=2)
+
+    with CaptureQueriesContext(connection) as context:
+        response = api_client.get(reverse('api-v2-issue-list'))
+
+    assert response.status_code == 200
+    pages = [
+        query['sql']
+        for query in context
+        if 'ORDER BY `gcd_issue`.`series_id`' in query['sql']
+        and 'LIMIT' in query['sql']
+    ]
+    assert len(pages) == 1
+    columns = pages[0].split(' FROM ')[0]
+    assert '`gcd_issue`.`id`' in columns
+    assert columns.count('`gcd_issue`.') == 1
+    assert ',' not in columns
+
+
+def test_issue_walk_by_created_stays_between_its_ids(
+    api_client, issue, monkeypatch
+):
+    """A walk by ``created`` reads no issue outside the ids it can give."""
+    monkeypatch.setattr(pagination, 'CURSOR_NEAR_IDS', 1, raising=False)
+    rows = [
+        _create_issue(issue.series, number=str(number), sort_code=number)
+        for number in range(2, 8)
+    ]
+    Issue.objects.update(created=datetime(2020, 1, 1, tzinfo=UTC))
+    wanted = [rows[2].id, rows[3].id]
+    Issue.objects.filter(id__in=wanted).update(
+        created=datetime(2026, 6, 1, tzinfo=UTC)
+    )
+
+    with CaptureQueriesContext(connection) as context:
+        response = api_client.get(
+            reverse('api-v2-issue-list'),
+            {'created__gte': '2026-01-01', 'cursor': ''},
+        )
+
+    assert [row['id'] for row in response.data['results']] == wanted
+    statements = [query['sql'] for query in context]
+    bounds = [
+        sql
+        for sql in statements
+        if 'MIN(`gcd_issue`.`id`)' in sql and 'MAX(`gcd_issue`.`id`)' in sql
+    ]
+    assert len(bounds) == 1
+    pages = [
+        sql
+        for sql in statements
+        if 'ORDER BY `gcd_issue`.`id` ASC LIMIT' in sql
+    ]
+    first, last = wanted
+    assert f'`gcd_issue`.`id` BETWEEN {first} AND {last}' in pages[-1]

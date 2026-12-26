@@ -935,8 +935,13 @@ class Story(GcdData):
         ordering = ['sequence_number']
         indexes = [
             models.Index(
-                fields=['deleted', 'issue', 'sequence_number', 'id'],
-                name='gcd_story_v2_browse_idx',
+                fields=['deleted', 'issue', 'sequence_number',
+                        'id', 'created', 'type'],
+                name='gcd_story_v2_list_idx',
+            ),
+            models.Index(
+                fields=['deleted', 'created', 'id'],
+                name='gcd_story_v2_created_idx',
             ),
             models.Index(
                 fields=['deleted', 'modified', 'id'],

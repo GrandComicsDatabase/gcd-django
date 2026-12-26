@@ -9,7 +9,7 @@ from django.conf import settings
 from django.core.cache import cache
 from django.core.exceptions import EmptyResultSet
 from django.core.paginator import Paginator as DjangoPaginator
-from django.db.models import QuerySet
+from django.db.models import Max, Min, QuerySet
 from django.utils.functional import cached_property
 from rest_framework import status
 from rest_framework.exceptions import APIException, NotFound
@@ -25,6 +25,10 @@ MAX_PAGE_OFFSET = getattr(settings, 'API_V2_MAX_PAGE_OFFSET', 10000)
 # millions of rows on every page request is expensive.
 COUNT_CACHE_SECONDS = getattr(settings, 'API_V2_COUNT_CACHE_SECONDS', 300)
 COUNT_CACHE_MINIMUM = getattr(settings, 'API_V2_COUNT_CACHE_MINIMUM', 10000)
+
+# How many ids after (or before) a cursor are read before the bounds of the
+# whole walk are looked up.
+CURSOR_NEAR_IDS = 50000
 
 
 class PageTooDeep(APIException):
@@ -174,7 +178,13 @@ class V2DeltaPageNumberPagination(V2PageNumberPagination):
             return None
 
         if not self._should_skip_exact_count(request, view):
-            return super().paginate_queryset(queryset, request, view=view)
+            # The ids of the page come from an index alone, without the joins
+            # that can lead MySQL to sort the whole table; then only the
+            # rows of the page are read.
+            ids = super().paginate_queryset(
+                queryset.values_list('pk', flat=True), request, view=view
+            )
+            return list(queryset.filter(pk__in=ids))
 
         page_number = request.query_params.get(self.page_query_param, 1)
         if page_number in self.last_page_strings:
@@ -198,6 +208,41 @@ class V2DeltaPageNumberPagination(V2PageNumberPagination):
         self._delta_page_size = page_size
         self._delta_has_next = len(window) > page_size
         return window[:page_size]
+
+    def _paginate_by_cursor(self, queryset, request, view):
+        """Walk rows filtered by ``created`` without reading all the others.
+
+        They can start or end millions of ids away from the cursor, and
+        MySQL would read each row in between. When the ids near the cursor
+        do not fill the page, the walk stays between the first and the
+        last id created in the dates asked for.
+        """
+        created = {
+            name: value
+            for name, value in request.query_params.items()
+            if name.startswith('created__') and value
+        }
+        if self.cursor_query_param not in request.query_params or not created:
+            return super()._paginate_by_cursor(queryset, request, view)
+
+        cursor = V2CursorPagination().decode_cursor(request)
+        reverse = cursor is not None and cursor.reverse
+        start = int(cursor.position or 0) if cursor else 0
+        end = start - CURSOR_NEAR_IDS if reverse else start + CURSOR_NEAR_IDS
+        near = queryset.filter(pk__range=sorted((start, end)))
+        page = super()._paginate_by_cursor(near, request, view)
+        pages = self._cursor_paginator
+        if pages.has_previous if reverse else pages.has_next:
+            return page
+
+        ids = view.filterset_class(
+            created, queryset=view.get_queryset()
+        ).qs.aggregate(first=Min('pk'), last=Max('pk'))
+        return super()._paginate_by_cursor(
+            queryset.filter(pk__range=(ids['first'] or 0, ids['last'] or 0)),
+            request,
+            view,
+        )
 
     def get_paginated_response(self, data):
         """Return the standard envelope, with nullable count in delta mode."""

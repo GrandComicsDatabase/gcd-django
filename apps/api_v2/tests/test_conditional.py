@@ -3,11 +3,16 @@
 
 """Tests for the conditional-request helpers in ``api_v2.utils``."""
 
-from datetime import datetime
+from datetime import UTC, datetime
 from unittest.mock import Mock
 
+import pytest
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
+from django.utils.http import http_date
+
 from apps.api_v2.utils.conditional import make_etag, make_last_modified
-from apps.gcd.models import Award
+from apps.gcd.models import Award, Issue, Series
 
 
 class _DummyModel:
@@ -109,3 +114,72 @@ def test_conditional_helpers_treat_an_unparsable_pk_as_a_missing_row():
 
     assert last_modified(request='request', pk='recipients') is None
     assert etag(request='request', pk='recipients') is None
+
+
+def _issue_changed(series, sort_code, day, deleted=False):
+    """Create an issue whose last change is of that day of June 2026."""
+    issue = Issue.objects.create(
+        number=str(sort_code),
+        sort_code=sort_code,
+        series=series,
+        deleted=deleted,
+    )
+    changed = datetime(2026, 6, day, tzinfo=UTC)
+    Issue.objects.filter(id=issue.id).update(modified=changed)
+    return changed
+
+
+# The query that reads the newest change in the index on ``modified``.
+NEWEST_CHANGE = 'SELECT `gcd_issue`.`modified` '
+
+
+def test_issues_of_a_series_read_only_its_own_changes(api_client, series):
+    """``?series=`` takes ``Last-Modified`` from the issues of the series."""
+    other = Series.objects.create(
+        name='Other Series',
+        sort_name='Other Series',
+        year_began=1990,
+        publication_dates='',
+        notes='',
+        tracking_notes='',
+        country=series.country,
+        language=series.language,
+        publisher=series.publisher,
+    )
+    _issue_changed(series, 1, 3)
+    newest = _issue_changed(series, 2, 8)
+    _issue_changed(series, 3, 5)
+    _issue_changed(series, 4, 20, deleted=True)
+    _issue_changed(other, 1, 25)
+
+    with CaptureQueriesContext(connection) as context:
+        response = api_client.get('/api/v2/issues/', {'series': series.id})
+
+    statements = [query['sql'] for query in context]
+    assert [sql for sql in statements if 'MAX(`gcd_issue`.`modified`)' in sql]
+    assert not [sql for sql in statements if sql.startswith(NEWEST_CHANGE)]
+    assert response['Last-Modified'] == http_date(newest.timestamp())
+    again = api_client.get(
+        '/api/v2/issues/',
+        {'series': series.id},
+        HTTP_IF_NONE_MATCH=response['ETag'],
+    )
+    assert again.status_code == 304
+
+
+@pytest.mark.parametrize('params', [{}, {'series': ''}])
+def test_issues_of_every_series_read_the_newest_change_in_the_index(
+    api_client, series, params
+):
+    """Without a series, ``Last-Modified`` is the first row by ``modified``."""
+    _issue_changed(series, 1, 3)
+    newest = _issue_changed(series, 2, 8)
+    _issue_changed(series, 3, 5)
+
+    with CaptureQueriesContext(connection) as context:
+        response = api_client.get('/api/v2/issues/', params)
+
+    statements = [query['sql'] for query in context]
+    assert not [sql for sql in statements if 'MAX(' in sql]
+    assert [sql for sql in statements if sql.startswith(NEWEST_CHANGE)]
+    assert response['Last-Modified'] == http_date(newest.timestamp())

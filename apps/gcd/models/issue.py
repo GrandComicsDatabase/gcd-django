@@ -130,16 +130,21 @@ class Issue(GcdData):
         app_label = 'gcd'
         indexes = [
             models.Index(
-                fields=['deleted', 'series', 'sort_code', 'id'],
-                name='gcd_issue_v2_browse_idx',
+                fields=['deleted', 'series', 'sort_code', 'id', 'created'],
+                name='gcd_issue_v2_list_idx',
+            ),
+            models.Index(
+                fields=['deleted', 'created', 'id'],
+                name='gcd_issue_v2_created_idx',
             ),
             models.Index(
                 fields=['deleted', 'modified', 'id'],
                 name='gcd_issue_v2_modified_idx',
             ),
             models.Index(
-                fields=['deleted', 'variant_of', 'sort_code', 'id'],
-                name='gcd_issue_v2_variant_idx',
+                fields=['deleted', 'variant_of', 'sort_code',
+                        'id', 'created'],
+                name='gcd_issue_v2_variant_list_idx',
             ),
         ]
         ordering = ['series', 'sort_code']
