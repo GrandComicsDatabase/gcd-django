@@ -11,7 +11,7 @@ from django.shortcuts import render, get_object_or_404
 from django.core.files import File
 from django.utils.safestring import mark_safe
 from django.utils.html import conditional_escape as esc
-from django.db.models import Min
+from django.db.models import Min, Prefetch, prefetch_related_objects
 from django.http import Http404, HttpResponseRedirect
 from django.contrib.auth.decorators import login_required, permission_required
 from django.contrib.contenttypes.models import ContentType
@@ -30,6 +30,7 @@ from apps.oi.forms import UploadScanForm, UploadVariantScanForm, \
 from apps.oi.templatetags.editing import is_locked
 
 from apps.gcd.models.cover import ZOOM_SMALL, ZOOM_MEDIUM, ZOOM_LARGE
+from apps.gcd.models.issue import PublisherCodeNumber
 
 # table width for displaying the medium sized current and active covers
 UPLOAD_WIDTH = 3
@@ -143,14 +144,38 @@ def get_preview_image_tags_per_page(page, series=None):
     """
     Produces a list of cover tags for the pending covers in a page.
     Intended for use as a callback with paginate_response().
+
+    What the uploads of the page show is read in a few queries for all of
+    them: the revisions with their covers and issues, the code numbers in
+    the issue names, and the covers that tell a first upload from an
+    additional one. A revision keeps the changeset of the page, which
+    already has the indexer and the approver.
     """
 
+    changes = list(page.object_list)
+    active_covers = Cover.objects.filter(deleted=False).order_by(
+      'position', 'id')
+    revisions = CoverRevision.objects.select_related(
+      'cover', 'previous_revision', 'issue__series__publisher',
+      'issue__variant_of__series').prefetch_related(
+      Prefetch('issue__code_number',
+               queryset=PublisherCodeNumber.objects.filter(
+                 number_type_id=1, deleted=False).only('issue_id', 'number'),
+               to_attr='_story_search_publisher_codes'),
+      Prefetch('issue__cover_set', queryset=active_covers,
+               to_attr='active_covers_list'),
+      # a variant can show the covers of its base
+      Prefetch('issue__variant_of__cover_set', queryset=active_covers,
+               to_attr='active_covers_list'))
+    prefetch_related_objects(
+      changes, Prefetch('coverrevisions', queryset=revisions),
+      'issuerevisions')
+
     cover_tags = []
-    for change in page.object_list:
+    for change in changes:
         # TODO if we ever do bulk uploads of covers this might need to change,
         # although we might generate one changeset for each cover there as well
-        cover = change.coverrevisions.select_related(
-          'changeset__indexer', 'issue__series__publisher').all()[0]
+        cover = change.coverrevisions.all()[0]
         issue = cover.issue
         alt_string = issue.series.name + ' #' + issue.number
         cover_tags.append([cover, issue, get_preview_image_tag(cover,

@@ -419,7 +419,14 @@ class Issue(GcdData):
             self.active_awards().count()
 
     def has_covers(self):
-        return self.can_have_cover() and self.active_covers().exists()
+        """
+        Say whether the issue shows a cover of its own or of its base. The
+        covers that a page has already loaded come as a list.
+        """
+        if not self.can_have_cover():
+            return False
+        covers = self.active_covers()
+        return bool(covers) if isinstance(covers, list) else covers.exists()
 
     def can_have_cover(self):
         if self.series.is_comics_publication:
