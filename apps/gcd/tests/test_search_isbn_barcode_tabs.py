@@ -240,11 +240,9 @@ def test_the_page_query_leaves_out_the_long_texts(series, field, route):
 
     The page query sorts all the matches before its LIMIT, and MySQL
     copies every selected column of every match first; the long notes and
-    editing texts, which the table does not show, made the page query of
-    barcode 07148602 (14263 issues) 380-600 ms and 0.9-9 s on its first
-    run on the catalog, 180-224 ms without them (decision S920-speed).
-    The series and the publisher still come in the same query, so there
-    is no query per row.
+    editing texts, which the table does not show, make the page query of
+    a text with many issues slower. The series and the publisher still
+    come in the same query, so there is no query per row.
     """
     issue = _issue(series, 1, **{field: '97833334444'})
 
@@ -314,8 +312,8 @@ def test_the_tab_needs_all_typed_characters_at_the_start(series, field):
     """An issue whose number starts with only some typed characters is out.
 
     The tab looks for the issues whose ISBN or barcode starts with all
-    the characters typed (decision S101: the hx route searches by prefix);
-    an issue that shares only the first characters is not listed.
+    the characters typed; an issue that shares only the first characters
+    is not listed.
     """
     issue = _issue(series, 1, **{field: '978111122220'})
     other = _issue(series, 2, **{field: '978199999990'})
@@ -408,9 +406,8 @@ def test_the_top_bar_finds_short_text_inside_the_number(
 def test_the_top_bar_shows_no_filter_without_issues(series, field):
     """A top-bar search with no issue found shows no filter form.
 
-    The filter form is built only when there are matches, as before the
-    fix (`if things:`) and as the other branches of generic_by_name
-    (`if things.exists():`).
+    The filter form is built only when there are matches, as in the
+    other branches of generic_by_name (`if things.exists():`).
     """
     _issue(series, 1, **{field: '978111122220'})
 
@@ -528,6 +525,24 @@ def test_tab_ignores_spaces_in_the_number(series, field, value, text):
     assert response.status_code == 200
     assert 'href="%s"' % issue.get_absolute_url() in \
         response.content.decode()
+
+
+def test_top_bar_looks_for_an_isbn_with_its_spaces(series):
+    """The top bar looks for the start of an ISBN with its spaces.
+
+    valid_isbn holds no spaces, so '978 0 306' lists no issue. The same
+    text with hyphens lists the issue: only the hyphens are removed.
+    """
+    issue = _issue(series, 1, isbn=VALID_ISBN)
+    link = 'href="%s"' % issue.get_absolute_url()
+
+    spaces, _ = _top_bar('/isbn/978%200%20306/')
+    hyphens, _ = _top_bar('/isbn/978-0-306/')
+
+    assert spaces.status_code == 200
+    assert 'No issues found.' in spaces.content.decode()
+    assert link not in spaces.content.decode()
+    assert link in hyphens.content.decode()
 
 
 def test_top_bar_finds_a_barcode_stored_with_a_space(series):
