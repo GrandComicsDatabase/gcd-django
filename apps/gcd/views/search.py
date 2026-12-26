@@ -86,14 +86,14 @@ class SearchError(Exception):
 # Barcode tabs of /search/name/ look for at the start of an ISBN or
 # barcode. A tab searches while the user types; on the catalog of
 # 2026-12-01 a 7-digit start finds up to 45004 issues, an 8-digit start
-# up to 14263 (barcode 07148602, about 0.3 s of database time).
+# up to 14263 (barcode 07148602, 0.12-0.23 s of database time).
 ISBN_BARCODE_MIN_LENGTH = 8
 # The long texts of an issue, its series and publisher that the ISBN and
 # Barcode table (top search bar and the tabs of /search/name/) does not
 # show. generic_by_name leaves them out of its issue query: the page
 # query sorts every match before its LIMIT, and MySQL copies every
 # selected column of every match first (catalog 2026-12-01, barcode
-# 07148602, 14263 issues: page query 380-600 ms with them, 180-224 ms
+# 07148602, 14263 issues: page query 150-190 ms with them, 65-100 ms
 # without).
 ISSUE_LIST_LONG_TEXTS = ('notes', 'editing', 'series__notes',
                          'series__tracking_notes',
