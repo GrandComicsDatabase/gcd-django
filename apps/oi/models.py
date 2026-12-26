@@ -5489,9 +5489,12 @@ class PreviewIssue(Issue):
         """
         The code numbers that the names of the stored issues of the change
         show after it, by issue id. An issue without code numbers in the
-        change, as in a bulk change, is not in it.
+        change is not in it. A bulk change of several issues leaves the
+        stored ones, also when a row was added to one of its issues.
         """
         name_codes = {}
+        if self.revision.changeset.change_type == CTYPES['issue_bulk']:
+            return name_codes
         for code_number in self.revision.changeset\
                 .publishercodenumberrevisions.select_related('issue_revision'):
             codes = name_codes.setdefault(
