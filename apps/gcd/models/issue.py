@@ -20,6 +20,8 @@ from django_mysql.models import GroupConcat
 
 from taggit.managers import TaggableManager
 
+from apps.oi import states
+
 from .gcddata import GcdData
 from .publisher import IndiciaPublisher, Brand, IndiciaPrinter
 from .image import Image
@@ -205,6 +207,7 @@ class Issue(GcdData):
     image_resources = GenericRelation(Image)
 
     awards = GenericRelation(ReceivedAward)
+    award_revisions = GenericRelation('oi.ReceivedAwardRevision')
 
     # In production, this is a tinyint(1) because the set of numbers
     # is very small.  But syncdb produces an int(11).
@@ -465,9 +468,21 @@ class Issue(GcdData):
     def has_variants(self):
         return self.active_variants().exists()
 
+    def has_story_awards(self):
+        """
+        Whether a sequence has an award, or an open change of one.
+        """
+        stories = self.active_stories()
+        return (
+          stories.filter(awards__deleted=False).exists() or
+          stories.filter(
+            award_revisions__changeset__state__in=states.ACTIVE).exists())
+
     def has_dependents(self):
-        # what about award_revisions ?
         has_non_story_deps = (
+            self.active_awards().exists() or
+            self.award_revisions.active_set().exists() or
+            self.has_story_awards() or
             self.has_variants() or
             self.has_reprints(ignore=None) or
             self.cover_revisions.active_set().exists() or

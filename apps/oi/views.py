@@ -65,6 +65,7 @@ from apps.gcd.templatetags.credits import format_page_count
 from apps.gcd.models.cover import ZOOM_LARGE, ZOOM_MEDIUM
 from apps.gcd.models.reprint import INTERNAL_REPRINT_ERROR, \
                                     validate_reprint_issue_ids
+from apps.gcd.templatetags.credits import show_award_list
 from apps.oi.templatetags.editing import show_revision_short
 from apps.select.views import store_select_data, get_cached_stories, \
                               get_cached_covers, get_ordered_cached_ids
@@ -6450,11 +6451,31 @@ def remove_variant_revision(request, id):
 
 @permission_required('indexer.can_reserve')
 def toggle_delete_story_revision(request, id):
+    """
+    Mark the sequence to be deleted, or restore it. A sequence with an
+    award, or with an open addition of one, is not marked: the message
+    links to each.
+    """
     story = get_object_or_404(StoryRevision, id=id)
     if request.user != story.changeset.indexer:
         return render_error(
           request,
           'Only the reservation holder may delete or restore stories.')
+
+    if not story.deleted and story.story:
+        awards = story.story.active_awards()
+        additions = story.story.award_revisions.active_set().filter(
+          received_award=None)
+        if awards or additions:
+            return show_error_with_return(request, format_html(
+              'Cannot delete "{}" since it has received awards. Delete '
+              'these awards first, or wait for the end of their pending '
+              'additions:<ul>{}{}</ul>', story.show_title(True),
+              show_award_list(awards),
+              format_html_join('', '<li><a href="{}">{}</a></li>', (
+                (urlresolvers.reverse('compare',
+                                      args=[addition.changeset_id]),
+                 addition) for addition in additions))), story.changeset)
 
     story.toggle_deleted()
     return HttpResponseRedirect(urlresolvers.reverse('edit',
@@ -7741,6 +7762,12 @@ def add_received_award(request, award_id, model_name, id):
         selected_object = get_object_or_404(Series, id=id)
     else:
         raise NotImplementedError
+
+    if selected_object.deleted or selected_object.pending_deletion():
+        return render_error(request, 'Cannot add Award for %s "%s" since the '
+                                     'record is deleted or pending '
+                                     'deletion.' % (model_name,
+                                                    selected_object))
 
     if form.is_valid():
         changeset = Changeset(indexer=request.user, state=states.OPEN,

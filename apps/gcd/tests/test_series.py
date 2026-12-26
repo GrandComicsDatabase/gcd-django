@@ -119,7 +119,11 @@ def test_delete():
 def test_has_dependents(issues, issue_revisions):
     with mock.patch('%s.active_issues' % SERIES_PATH) as is_mock, \
             mock.patch('%s.active_set' % REVMGR_PATH) as rev_mock, \
+            mock.patch('%s.active_awards' % SERIES_PATH) as aw_mock, \
+            mock.patch('%s.award_revisions' % SERIES_PATH) as ar_mock, \
             mock.patch('%s.has_series_bonds' % SERIES_PATH) as bond_mock:
+        aw_mock.return_value.exists.return_value = False
+        ar_mock.active_set.return_value.exists.return_value = False
         rev_mock.return_value.exists.return_value = issue_revisions
         bond_mock.return_value = False
         s = Series()

@@ -431,6 +431,7 @@ class Creator(GcdData):
 
     portrait = GenericRelation(Image)
     awards = GenericRelation(ReceivedAward)
+    award_revisions = GenericRelation('oi.ReceivedAwardRevision')
 
     bio = models.TextField()
     sample_scan = GenericRelation(Image)
@@ -506,9 +507,8 @@ class Creator(GcdData):
             return True
         if self.art_influence_revisions.active_set().exists():
             return True
-        # TODO how to handle GenericRelation for ReceivedAward
-        # if self.award_revisions.filter.active_set().count():
-            # return True
+        if self.award_revisions.active_set().exists():
+            return True
         if self.degree_revisions.active_set().exists():
             return True
         if self.membership_revisions.active_set().exists():
