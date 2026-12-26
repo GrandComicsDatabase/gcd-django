@@ -453,18 +453,36 @@ def test_preview_of_a_new_variant_names_its_issue(
     assert _codes_with(page, any_added_issue) == [code]
 
 
+def _bulk_change(indexer, *issues):
+    """
+    Return the revisions of the issues in an open bulk change, as the bulk
+    change form leaves them when it is saved and not submitted.
+    """
+    changeset = Changeset.objects.create(
+      indexer=indexer, state=states.OPEN, change_type=CTYPES['issue_bulk'])
+    for issue in issues:
+        RevisionLock.objects.create(locked_object=issue, changeset=changeset)
+    return [IssueRevision.clone(issue, changeset=changeset)
+            for issue in issues]
+
+
+def _approve(changeset, country):
+    """Submit the change and let another user approve it."""
+    approver = User.objects.create_user('approver')
+    Indexer.objects.create(user=approver, country=country)
+    changeset.submit()
+    changeset.assign(approver=approver)
+    changeset.approve()
+
+
 def test_preview_in_a_bulk_change_names_the_other_issue_as_stored(
         editor, two_issues, any_indexer):
     """
-    A bulk change holds no code numbers and removes none: the Preview of an
-    issue in it names the variant with its stored code number.
+    A bulk change holds no stored code numbers and removes none: the
+    Preview of an issue in it names the variant with its stored one.
     """
     base, variant = two_issues
-    changeset = Changeset.objects.create(
-      indexer=any_indexer, state=states.OPEN,
-      change_type=CTYPES['issue_bulk'])
-    revision = IssueRevision.clone(base, changeset=changeset)
-    IssueRevision.clone(variant, changeset=changeset)
+    revision, _ = _bulk_change(any_indexer, base, variant)
 
     page = _text(editor, _preview_url(revision))
 
@@ -473,38 +491,96 @@ def test_preview_in_a_bulk_change_names_the_other_issue_as_stored(
 
 @pytest.mark.parametrize('row_type', ['name_type', 'other_type'])
 @pytest.mark.parametrize('changed', ['base', 'variant'])
-def test_preview_in_a_bulk_change_ignores_an_added_code_number_in_names(
+def test_preview_in_a_bulk_change_names_the_other_issue_as_approved(
         editor, two_issues, any_indexer, any_country, request, changed,
         row_type):
     """
     A bulk change that was saved but not submitted lets its indexer edit
-    one of its issues. The approval of the change leaves the code numbers
-    of its issues as stored, so a row added there is not in the name of the
-    issue in the Preview of the other one.
+    one of its issues. The approval adds a code number typed there to the
+    stored ones, and a name shows the only one of the name type. The
+    Preview of the other issue names the edited one so: with its stored
+    code number, or with none when it gets a second one of that type.
     """
     base, variant = two_issues
     issue, other, stored = {'base': (base, variant, 'K-111'),
                             'variant': (variant, base, 'K-555')}[changed]
-    changeset = Changeset.objects.create(
-      indexer=any_indexer, state=states.OPEN,
-      change_type=CTYPES['issue_bulk'])
-    for locked in (issue, other):
-        RevisionLock.objects.create(locked_object=locked, changeset=changeset)
-    revision = IssueRevision.clone(issue, changeset=changeset)
-    other_revision = IssueRevision.clone(other, changeset=changeset)
+    expected = '' if row_type == 'name_type' else stored
+    revision, other_revision = _bulk_change(any_indexer, issue, other)
     _save(editor, revision,
           added=[(request.getfixturevalue(row_type), 'K-999')])
 
     page = _text(editor, _preview_url(other_revision))
 
-    assert _codes_with(page, issue) == [stored] * 2
-    approver = User.objects.create_user('approver')
-    Indexer.objects.create(user=approver, country=any_country)
-    changeset.submit()
-    changeset.assign(approver=approver)
-    changeset.approve()
+    assert _codes_with(page, issue) == [expected] * 2
+    _approve(revision.changeset, any_country)
     page = _text(editor, other.get_absolute_url())
-    assert set(_codes_with(page, issue)) == {stored}
+    assert set(_codes_with(page, issue)) == {expected}
+
+
+def test_preview_in_a_bulk_change_lists_the_stored_code_numbers(
+        editor, two_issues, any_indexer):
+    """
+    The Preview of an issue in a bulk change without added rows lists its
+    stored code numbers, and its title ends with the one of the name type.
+    """
+    for issue, revision, number in zip(
+      two_issues, _bulk_change(any_indexer, *two_issues),
+      ('K-111', 'K-555')):
+        page = _text(editor, _preview_url(revision))
+
+        assert _listed(page) == [('Name Type', number),
+                                 ('Other Type', 'K-222')]
+        assert _name(page).endswith('(%s)' % number)
+
+
+@pytest.mark.parametrize('row_type, listed, in_name', [
+    ('name_type', ('Name Type', 'K-999'), False),
+    ('other_type', ('Other Type', 'K-999'), True)])
+def test_preview_in_a_bulk_change_adds_its_rows_to_the_stored_ones(
+        editor, two_issues, any_indexer, any_country, request, row_type,
+        listed, in_name):
+    """
+    The Preview of an issue in a bulk change lists its stored code numbers
+    and the added one, and its title shows the only one of the name type.
+    The page of the issue after the approval has the same list and title.
+    """
+    base, variant = two_issues
+    revision, _ = _bulk_change(any_indexer, base, variant)
+    _save(editor, revision,
+          added=[(request.getfixturevalue(row_type), 'K-999')])
+
+    page = _text(editor, _preview_url(revision))
+
+    assert _listed(page) == [('Name Type', 'K-111'), ('Other Type', 'K-222'),
+                             listed]
+    assert _name(page).endswith('(K-111)') is in_name
+    assert 'K-999' not in _name(page)
+    _approve(revision.changeset, any_country)
+    approved = _text(editor, base.get_absolute_url())
+    assert _listed(approved) == _listed(page)
+    assert _name(approved) == _name(page)
+
+
+def test_preview_in_a_bulk_change_reads_the_stored_ones_together(
+        editor, two_issues, any_indexer, name_type, other_type):
+    """
+    Rows on a second issue of the bulk change, or more rows on one, add no
+    statement on the code numbers to the Preview.
+    """
+    revision, other_revision = _bulk_change(any_indexer, *two_issues)
+    url = _preview_url(revision)
+    tables = ('gcd_issue_code_number', 'oi_issue_code_number_revision')
+    _save(editor, revision, added=[(other_type, 'K-333')])
+    before = [_reads(editor, url, table) for table in tables]
+    _save(editor, revision, added=[(other_type, 'K-444')])
+    _save(editor, other_revision, added=[(name_type, 'K-666')])
+
+    page = _text(editor, url)
+
+    assert _listed(page)[2:] == [('Other Type', 'K-333'),
+                                 ('Other Type', 'K-444')]
+    assert _codes_with(page, two_issues[1]) == [''] * 2
+    assert [_reads(editor, url, table) for table in tables] == before
 
 
 def test_issue_page_reads_the_code_numbers_of_the_list_once(
