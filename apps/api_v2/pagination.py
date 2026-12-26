@@ -248,8 +248,9 @@ class V2DeltaPageNumberPagination(V2PageNumberPagination):
             'nullable': True,
             'example': 123,
             'description': (
-                'Exact total result count. Delta-style sync responses may '
-                'return null to avoid an expensive count.'
+                'Exact total result count. Null for delta-style sync '
+                'responses, and for story searches by title or genre '
+                'without an issue or series, to avoid an expensive count.'
             ),
         }
         return paginated
