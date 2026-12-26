@@ -3,8 +3,14 @@
 <script src="https://unpkg.com/hyperscript.org"></script>
 <link rel="stylesheet" type="text/css"
       href="{% static "css/gcd/default/modal.css" %}"/>
-<div id="modal" class="overflow-y-auto"
-     _="on closeModal add .closing then wait for animationend then remove me">
+{# invisible: only the window shows, not the shade that a browser adds #}
+<dialog class="invisible" hx-on:close="this.remove()"
+        hx-on::load="this.showModal();
+          htmx.find(this, 'select, textarea, input:not([type=hidden])')
+            ?.focus()">
+<div id="modal" class="visible overflow-y-auto" role="dialog" aria-modal="true"
+     _="on closeModal add .closing then wait for animationend
+        then call my.parentNode.close()">
   <div class="modal-underlay" _="on click trigger closeModal"></div>
   <div class="modal-content">
     <h2 class="bg-red-100 px-1">
@@ -13,3 +19,4 @@
     {% include "mycomics/bits/tw_collection_item_form.html" with dialog=True %}
   </div>
 </div>
+</dialog>

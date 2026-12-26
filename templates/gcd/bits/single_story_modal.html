@@ -2,7 +2,12 @@
 <script src="https://unpkg.com/hyperscript.org"></script>
 <link rel="stylesheet" type="text/css"
         href="{% static "css/gcd/default/modal.css" %}"/>
-<div id="modal" _="on closeModal add .closing then wait for animationend then remove me">
+{# invisible: only the window shows, not the shade that a browser adds #}
+<dialog class="invisible" hx-on::load="this.showModal()"
+        hx-on:close="this.remove()">
+<div id="modal" class="visible" role="dialog" aria-modal="true"
+     _="on closeModal add .closing then wait for animationend
+        then call my.parentNode.close()">
   <div class="modal-underlay" _="on click trigger closeModal"></div>
   <div class="modal-content">
 {% if image_tag %}
@@ -24,3 +29,4 @@
 {% endif %}
   </div>
 </div>
+</dialog>
