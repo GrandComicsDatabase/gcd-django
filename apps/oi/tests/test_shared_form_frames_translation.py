@@ -57,6 +57,7 @@ ADDING_ISSUE = 'Adding Issue to %(series)s'
 ADDING_ISSUE_TITLE = 'Adding Issue'
 SUBMIT_ISSUE = 'Submit New Issue'
 COPY_ISSUE = 'Submit New Issue And Copy From Predecessor'
+EDIT_BOTH = 'Save New Variant Issue For *%(issue)s* And Edit Both'
 ADDING_CREATOR, SUBMIT_CREATOR = 'Adding Creator', 'Submit New Creator'
 COMPARE = 'Compare Changes'
 DISCUSS = 'Discuss'
@@ -96,8 +97,8 @@ TEXTS = (
     CANCEL, ADD_ANOTHER, REMOVE_ABOVE, ADDING_AWARD, SUBMIT_AWARD,
     ADDING_RECEIVED, ADDING_RECEIVED_TITLE, SUBMIT_RECEIVED, ISSUE,
     ADDING_PUBLISHER, SUBMIT_PUBLISHER, ADDING_ISSUE, ADDING_ISSUE_TITLE,
-    SUBMIT_ISSUE, COPY_ISSUE, ADDING_CREATOR, SUBMIT_CREATOR, COMPARE,
-    DISCUSS, DISCARD, INDICIA_SCAN, NEW_WINDOW, MIGRATE,
+    SUBMIT_ISSUE, COPY_ISSUE, EDIT_BOTH, ADDING_CREATOR, SUBMIT_CREATOR,
+    COMPARE, DISCUSS, DISCARD, INDICIA_SCAN, NEW_WINDOW, MIGRATE,
     DELETION_TITLE, DELETION_QUESTION,
     DELETION_REASON, CONFIRM_DELETION, CHANGING_ISSUES, BULK_NOTE,
     BULK_SUBMIT, REPRINT_OF, DISCARD_TITLE, DISCARD_QUESTION,
@@ -217,6 +218,23 @@ def test_add_issue_page(indexer_client, languages, any_added_series,
     assert title.strip() == show(ADDING_ISSUE_TITLE)
     assert _not_on_page(page, [show(text) for text in (
       SUBMIT_ISSUE, COPY_ISSUE, CANCEL)]) == []
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('language', (None,) + LANGUAGES)
+def test_add_variant_page_button(indexer_client, languages, any_added_issue,
+                                 language):
+    """
+    The page that adds a variant shows the button that also opens the base
+    issue in the language, with the name of that issue in it.
+    """
+    show = (lambda text: _in(language, text)) if language else str
+    page = _content(_get(indexer_client, reverse('add_variant_issue', kwargs={
+      'issue_id': any_added_issue.id}), language))
+
+    button = page.split('name="edit_with_base"', 1)[1]
+    label = button.split('>', 1)[1].split('</button>', 1)[0]
+    assert label.strip() == show(EDIT_BOTH) % {'issue': any_added_issue}
 
 
 @pytest.mark.django_db
@@ -425,16 +443,17 @@ def test_bulk_page_in_english(indexer_client, languages, any_added_issue,
 
 @pytest.mark.django_db
 @pytest.mark.parametrize('language', (None,) + LANGUAGES)
-def test_reprint_link(languages, any_added_story, language):
+@pytest.mark.parametrize('side', ('target', 'origin'))
+def test_reprint_link(languages, any_added_story, side, language):
     """
-    The link to the story of a reprint joins the story and its issue with
-    a sentence of the language.
+    The link to the story of a reprint, its target or its origin, joins the
+    story and its issue with a sentence of the language.
     """
     show = (lambda text: _in(language, text)) if language else str
-    reprint = SimpleNamespace(target=any_added_story, target_issue=None)
+    reprint = SimpleNamespace(**{side: any_added_story})
 
     with translation.override(language or 'en'):
-        story = link_other_reprint(reprint, True)
+        story = link_other_reprint(reprint, side == 'target')
         story_link = '<a href="%s">%s</a>' % (
           any_added_story.get_absolute_url(),
           show_story_short(any_added_story))
