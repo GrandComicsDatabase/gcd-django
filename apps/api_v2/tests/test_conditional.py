@@ -6,6 +6,7 @@
 from datetime import UTC, datetime
 from unittest.mock import Mock
 
+import pytest
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
 from django.utils.http import http_date
@@ -128,6 +129,10 @@ def _issue_changed(series, sort_code, day, deleted=False):
     return changed
 
 
+# The query that reads the newest change in the index on ``modified``.
+NEWEST_CHANGE = 'SELECT `gcd_issue`.`modified` '
+
+
 def test_issues_of_a_series_read_only_its_own_changes(api_client, series):
     """``?series=`` takes ``Last-Modified`` from the issues of the series."""
     other = Series.objects.create(
@@ -152,9 +157,7 @@ def test_issues_of_a_series_read_only_its_own_changes(api_client, series):
 
     statements = [query['sql'] for query in context]
     assert [sql for sql in statements if 'MAX(`gcd_issue`.`modified`)' in sql]
-    assert not [
-        sql for sql in statements if 'ORDER BY `gcd_issue`.`modified`' in sql
-    ]
+    assert not [sql for sql in statements if sql.startswith(NEWEST_CHANGE)]
     assert response['Last-Modified'] == http_date(newest.timestamp())
     again = api_client.get(
         '/api/v2/issues/',
@@ -162,3 +165,20 @@ def test_issues_of_a_series_read_only_its_own_changes(api_client, series):
         HTTP_IF_NONE_MATCH=response['ETag'],
     )
     assert again.status_code == 304
+
+
+@pytest.mark.parametrize('params', [{}, {'series': ''}])
+def test_issues_of_every_series_read_the_newest_change_in_the_index(
+        api_client, series, params):
+    """Without a series, ``Last-Modified`` is the first row by ``modified``."""
+    _issue_changed(series, 1, 3)
+    newest = _issue_changed(series, 2, 8)
+    _issue_changed(series, 3, 5)
+
+    with CaptureQueriesContext(connection) as context:
+        response = api_client.get('/api/v2/issues/', params)
+
+    statements = [query['sql'] for query in context]
+    assert not [sql for sql in statements if 'MAX(' in sql]
+    assert [sql for sql in statements if sql.startswith(NEWEST_CHANGE)]
+    assert response['Last-Modified'] == http_date(newest.timestamp())

@@ -219,6 +219,21 @@ def _ids(response):
     return [row['id'] for row in response.data['results']]
 
 
+def _walk(api_client, url, params):
+    """Return the ids of each page of a walk forward and of its way back."""
+    response = api_client.get(url, {**params, 'cursor': ''})
+    forward = [_ids(response)]
+    assert response.data['previous'] is None
+    while response.data['next']:
+        response = api_client.get(response.data['next'])
+        forward.append(_ids(response))
+    back = [_ids(response)]
+    while response.data['previous']:
+        response = api_client.get(response.data['previous'])
+        back.insert(0, _ids(response))
+    return forward, back
+
+
 @pytest.mark.parametrize('cursor', [{}, {'cursor': ''}])
 @pytest.mark.parametrize('lookup', ['created__gte', 'created__gt'])
 def test_a_row_modified_before_it_was_created_is_listed(
@@ -248,22 +263,36 @@ def test_a_walk_by_created_gives_each_row_once(
     days = (1, 5, 8, 2, 3, 9, 7, 4, 1)
     wanted = [pk for pk, day in zip(add(*days), days) if 3 <= day <= 8]
 
-    response = api_client.get(url, {
+    forward, back = _walk(api_client, url, {
         'created__gte': '2026-06-03', 'created__lte': '2026-06-08T12:00:00',
-        'page_size': 2, 'cursor': ''})
-    forward = [_ids(response)]
-    assert response.data['previous'] is None
-    while response.data['next']:
-        response = api_client.get(response.data['next'])
-        forward.append(_ids(response))
-    back = [_ids(response)]
-    while response.data['previous']:
-        response = api_client.get(response.data['previous'])
-        back.insert(0, _ids(response))
+        'page_size': 2})
 
     assert sum(forward, []) == wanted
     assert len(forward) == 3
     assert sum(back, []) == wanted
+
+
+def test_a_walk_up_to_a_date_stops_at_its_last_row(
+        api_client, by_created, issue, monkeypatch):
+    """``created__lt`` alone also keeps the walk between two ids."""
+    monkeypatch.setattr(pagination, 'CURSOR_NEAR_IDS', 1, raising=False)
+    url, model, add = by_created
+    rows = add(5, 1, 20, 2, 21, 22, 23)
+    wanted = [rows[0], rows[1], rows[3]]
+    if model is Issue:
+        wanted.insert(0, issue.id)
+
+    with CaptureQueriesContext(connection) as context:
+        forward, back = _walk(api_client, url, {
+            'created__lt': '2026-06-10', 'page_size': 2})
+
+    assert sum(forward, []) == wanted
+    assert sum(back, []) == wanted
+    table = model._meta.db_table
+    assert [q for q in context if 'MAX(`%s`.`id`)' % table in q['sql']]
+    assert [q for q in context
+            if '`%s`.`id` BETWEEN %d AND %d' % (table, wanted[0], wanted[-1])
+            in q['sql']]
 
 
 def test_a_cursor_without_a_date_looks_up_no_bounds(api_client, by_created):
