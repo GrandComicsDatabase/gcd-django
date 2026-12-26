@@ -83,6 +83,23 @@ def test_the_text_is_searched_once(client, issue):
     assert len(searches) == 1
 
 
+def test_the_search_for_the_text_needs_no_order(client, issue):
+    """
+    The statement that looks for the text sorts nothing: an order by a
+    column outside the index reads the row of each sequence found.
+    """
+    _sequence(issue, 'one', 'QX-77')
+    _sequence(issue, 'two', 'QX-77')
+
+    with CaptureQueriesContext(connection) as queries:
+        assert _listed(client, 'QX-77') == ['one', 'two']
+
+    searches = [query['sql'] for query in queries
+                if re.search(r'job_number\W+LIKE\W+QX-77', query['sql'])]
+    assert searches
+    assert not [sql for sql in searches if 'ORDER BY' in sql]
+
+
 def test_the_text_is_found_anywhere_in_the_number(client, issue):
     """
     The start, the middle and the end of a job number are found, in upper
