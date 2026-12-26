@@ -24,7 +24,8 @@ from apps.gcd.models.story import CREDIT_TYPES
 from apps.indexer.models import Indexer
 from apps.oi import states
 from apps.oi.models import (CTYPES, Changeset,
-                            IssueRevision, PublisherCodeNumberRevision)
+                            IssueRevision, PublisherCodeNumberRevision,
+                            RevisionLock)
 from apps.oi.views import _add_form_data, _add_formset_data
 
 FORMSETS = ['credits_formset', 'code_number_formset',
@@ -487,6 +488,8 @@ def test_preview_in_a_bulk_change_ignores_an_added_code_number_in_names(
     changeset = Changeset.objects.create(
       indexer=any_indexer, state=states.OPEN,
       change_type=CTYPES['issue_bulk'])
+    for locked in (issue, other):
+        RevisionLock.objects.create(locked_object=locked, changeset=changeset)
     revision = IssueRevision.clone(issue, changeset=changeset)
     other_revision = IssueRevision.clone(other, changeset=changeset)
     _save(editor, revision,
