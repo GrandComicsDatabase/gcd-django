@@ -441,9 +441,16 @@ def test_form_asked_by_htmx_is_a_modal(client, site, name):
     assert 'mycomics/tw_base_view.html' not in names
     assert 'HX-Request' in response['Vary']
     elements = _elements(response)
-    assert ('div', {'id': 'modal', 'class': 'overflow-y-auto',
-                    '_': 'on closeModal add .closing then wait for '
-                         'animationend then remove me'}) in elements
+    # The browser opens the window as modal, and closeModal closes it.
+    [dialog] = [attrs for tag, attrs in elements if tag == 'dialog']
+    assert dialog['hx-on::load'].startswith('this.showModal()')
+    assert dialog['hx-on:close'] == 'this.remove()'
+    [window] = [attrs for tag, attrs in elements
+                if tag == 'div' and attrs.get('id') == 'modal']
+    assert 'overflow-y-auto' in window['class'].split()
+    assert ' '.join(window['_'].split()) == (
+      'on closeModal add .closing then wait for animationend '
+      'then call my.parentNode.close()')
     assert [attrs['action'] for tag, attrs in elements
             if tag == 'form'] == [url + '?series=0']
     buttons = [attrs for tag, attrs in elements
