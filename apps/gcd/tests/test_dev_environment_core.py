@@ -331,12 +331,14 @@ def test_dev_launcher_copies_catalog_keywords_by_content_type():
     assert "WHERE source_type.app_label = 'gcd'" in keywords
 
 
-def _run_award_recipients(tables='2', unlinked=''):
+def _run_award_recipients(tables='2', unlinked='', returncode=0):
     """
     Run copy_dump_award_recipients of bin/dev with mocked MySQL commands.
 
-    tables is the answer to its count of the tables of the dump, unlinked
-    the answer to its query for recipients without a local content type.
+    tables is the answer to its count of the tables of the dump; with
+    'error' this query fails. unlinked is the answer to its query for
+    recipients without a local content type. returncode is the exit code
+    that the function must end with.
     The statements go to stderr, the messages of the function to stdout.
     """
     launcher = _read_project_file('bin/dev')
@@ -350,7 +352,9 @@ def _run_award_recipients(tables='2', unlinked=''):
         fake_unlinked="$2"
         mysql_root_query() {
           case "$1" in
-            *information_schema.tables*) printf '%s\\n' "$fake_tables" ;;
+            *information_schema.tables*)
+              if [[ "$fake_tables" == error ]]; then return 1; fi
+              printf '%s\\n' "$fake_tables" ;;
             *) printf 'QUERY %s\\n' "$1" >&2; printf '%s' "$fake_unlinked" ;;
           esac
         }
@@ -365,7 +369,7 @@ def _run_award_recipients(tables='2', unlinked=''):
         cwd=PROJECT_ROOT,
         text=True,
     )
-    assert result.returncode == 0, result.stderr
+    assert result.returncode == returncode, result.stderr
     return result
 
 
@@ -489,6 +493,13 @@ def test_dev_launcher_reports_award_recipients_it_cannot_link():
     assert 'gcd.gone_model: 2' in result.stdout
 
     assert _run_award_recipients().stdout == ''
+
+
+def test_dev_launcher_stops_when_it_cannot_read_the_dump_tables():
+    """A failed query is an error, not a dump without the two tables."""
+    result = _run_award_recipients(tables='error', returncode=1)
+    assert result.stdout == ''
+    assert 'UPDATE_SQL' not in result.stderr
 
 
 def test_dev_launcher_handles_crlf_dotenv_and_native_database_overrides():
