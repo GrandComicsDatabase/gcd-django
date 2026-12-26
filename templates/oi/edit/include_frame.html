@@ -20,17 +20,12 @@
   {% endwith %}
   <div class="sticky-action-bar">
   {% if revision.source_label == "story" %}
-<button class="btn-blue-editing inline" type="submit"
-        name="save">{% trans "Save And Continue Editing" %}</button>
-<button class="btn-blue-editing inline" type="submit"
-        name="save_return">{% trans "Save And Return To Issue" %}</button>
-<button class="btn-blue-editing inline" type="submit"
-        name="cancel_return"
-        >{% trans "Return To Issue Without Saving" %}</button>
+<button class="btn-blue-editing inline" type="submit" name="save">Save And Continue Editing</button>
+<button class="btn-blue-editing inline" type="submit" name="save_return">Save And Return To Issue</button>
+<button class="btn-blue-editing inline" type="submit" name="cancel_return">Return to issue without saving</button>
   {% else %}
     {% if revision.source_label == "issue" %}
-<button class="btn-blue-editing inline" type="submit"
-        name="save">{% trans "Save And Continue Editing" %}</button>
+<button class="btn-blue-editing inline" type="submit" name="save">Save And Continue Editing</button>
     {% endif %}
 <button class="btn-blue-editing inline" type="submit" name="submit">{{ workflow_action_labels.submit }}</button>
     {% if changeset.approver %}
