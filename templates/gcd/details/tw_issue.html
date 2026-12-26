@@ -187,8 +187,8 @@ This issue is a variant of <a href="{{ issue.variant_of.get_absolute_url }}">{{ 
   {% if issue.rating and issue.series.has_rating %}
 <li><span class="font-bold">Publisher's Age Guidelines:</span> {{ issue.rating }}</li>
   {% endif %}
-  {% if issue.active_code_numbers.count %}
-    {% for code_number in issue.active_code_numbers %}
+  {% if issue.shown_code_numbers %}
+    {% for code_number in issue.shown_code_numbers %}
   <li><span class="font-bold">{{ code_number.number_type }}:</span> {{ code_number.number }}</li>
     {% endfor %}
   {% endif %}
