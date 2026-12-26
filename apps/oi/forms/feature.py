@@ -74,6 +74,7 @@ def get_feature_revision_form(revision=None, user=None):
                 revision.genre = selected_genres
 
         genre = _genre_choices(language=language)
+        genre.label = _('Genre')
 
     return RuntimeFeatureRevisionForm
 
@@ -142,6 +143,11 @@ class FeatureRevisionForm(CharacterBaseForm):
         model = FeatureRevision
         fields = model._base_field_list
         labels = FIELD_LABELS
+        help_texts = {
+            'disambiguation':
+                _('If needed a short phrase for the disambiguation of '
+                  'features with a similar or identical name.')
+        }
 
     def __init__(self, *args, **kwargs):
         super(FeatureRevisionForm, self).__init__(*args, **kwargs)

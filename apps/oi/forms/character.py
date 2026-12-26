@@ -50,6 +50,12 @@ FIELD_LABELS = {
     'notes': _('Notes'),
 }
 
+# The help text that the models of characters and groups give, marked for
+# translation.
+HELP_TEXTS = {
+    'disambiguation': _('if needed add a short phrase for disambiguation'),
+}
+
 
 def get_universe_revision_form(revision=None, user=None):
     class RuntimeUniverseRevisionForm(UniverseRevisionForm):
@@ -163,6 +169,7 @@ class CharacterRevisionForm(CharacterBaseForm):
         model = CharacterRevision
         fields = model._base_field_list
         labels = FIELD_LABELS
+        help_texts = HELP_TEXTS
 
     def __init__(self, *args, **kwargs):
         super(CharacterRevisionForm, self).__init__(*args, **kwargs)
@@ -299,6 +306,7 @@ class GroupRevisionForm(CharacterRevisionForm):
         model = GroupRevision
         fields = model._base_field_list
         labels = FIELD_LABELS
+        help_texts = HELP_TEXTS
 
     def __init__(self, *args, **kwargs):
         super(GroupRevisionForm, self).__init__(*args, **kwargs)

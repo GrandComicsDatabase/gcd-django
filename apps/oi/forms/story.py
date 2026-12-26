@@ -1447,6 +1447,11 @@ class StoryArcRevisionForm(BaseForm):
         model = StoryArcRevision
         fields = model._base_field_list
         labels = STORY_ARC_LABELS
+        help_texts = {
+            'disambiguation':
+                _('If needed a short phrase for the disambiguation of '
+                  'story arcs with a similar or identical name.')
+        }
 
     description = forms.CharField(widget=MarkdownxWidget(
       attrs={'class': 'w-full lg:w-4/5', 'rows': 7}), required=False,
