@@ -250,7 +250,8 @@ class V2DeltaPageNumberPagination(V2PageNumberPagination):
             'description': (
                 'Exact total result count. Null for delta-style sync '
                 'responses, and for story searches by title or genre '
-                'without an issue or series, to avoid an expensive count.'
+                'without an issue or series, to avoid an expensive count. '
+                'With page=last, the count is exact in these cases too.'
             ),
         }
         return paginated
