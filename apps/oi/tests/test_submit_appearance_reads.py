@@ -14,6 +14,7 @@ from types import SimpleNamespace
 import pytest
 
 from django.contrib.auth.models import Group as SiteGroup, User
+from django.core.exceptions import ValidationError
 from django.db import connection
 from django.http import QueryDict
 from django.test import RequestFactory
@@ -519,6 +520,31 @@ def _page_data(client, story):
     return data, prefixes
 
 
+@pytest.mark.django_db
+def test_edit_page_sends_the_id_of_each_row_out_of_sight(
+      client, cast, any_added_issue):
+    """
+    The edit page of a sequence holds the id of each appearance and of
+    each group row in a hidden input, and an empty one in the empty rows.
+    """
+    story = _sequence(any_added_issue, cast, FEW, 'T', added=False,
+                      order=False)
+    client.force_login(cast.indexer)
+
+    page = client.get(reverse(
+      'edit_revision',
+      kwargs={'model_name': 'story', 'id': story.id})).content.decode()
+
+    for prefix, rows in ((CHARACTERS, story.story_character_revisions),
+                         (GROUPS, story.story_group_revisions)):
+        inputs = re.findall(r'<input type="hidden" name="%s-\d+-id"[^>]*>'
+                            % prefix, page)
+        ids = [re.search(r'value="(\d+)"', tag) for tag in inputs]
+        assert sorted(int(found.group(1)) for found in ids if found) == \
+            sorted(rows.values_list('id', flat=True))
+        assert ids.count(None) == 1
+
+
 def _save_page(client, story, data):
     """Send the data of the edit page of the sequence to be saved."""
     return client.post(
@@ -624,6 +650,9 @@ def test_saving_the_edit_page_saves_the_rows(client, cast, any_added_issue):
     ('group that is gone', 'characters_formset',
      [{'group_name': ['Select a valid choice. 999999 is not one of the '
                       'available choices.']}]),
+    ('one group of two that is gone', 'characters_formset',
+     [{'group_name': ['Select a valid choice. 999999 is not one of the '
+                      'available choices.']}]),
     ('group universe without a group', 'characters_formset',
      [{'__all__': [NO_GROUP]}]),
     ('no group name', 'groups_formset',
@@ -634,9 +663,9 @@ def test_edit_page_with_a_wrong_row_is_shown_again(
     """
     The edit page of a sequence is not saved and shows the text of
     Django at the wrong row: a character or a group that is not in the
-    database, a character that is not sent as a number, a group row
-    without a group; or the text of the form for a group universe
-    without a group.
+    database, also when the row has another group that is, a character
+    that is not sent as a number, a group row without a group; or the
+    text of the form for a group universe without a group.
     """
     story = _sequence(any_added_issue, cast, FEW, 'T')
     client.force_login(cast.indexer)
@@ -649,6 +678,8 @@ def test_edit_page_with_a_wrong_row_is_shown_again(
         data[row + '-character'] = 'T Old 0'
     elif wrong == 'group that is gone':
         data.setlist(row + '-group_name', ['999999'])
+    elif wrong == 'one group of two that is gone':
+        data.appendlist(row + '-group_name', '999999')
     elif wrong == 'group universe without a group':
         del data[row + '-group_name']
     elif wrong == 'no group name':
@@ -727,6 +758,89 @@ def test_appearance_with_one_group_of_two_not_its_own_is_refused(
       {'__all__': ['%s is not member of the group %s' % (
         appearance.character.character, foreign_team.group)]}]
     assert _saved_rows(story) == before
+
+
+def _check_page_with_added_rows(client, story, cast, count):
+    """
+    Fill count empty rows of each kind on the edit page of the sequence
+    and check the rows as the save of the page does. Return the errors of
+    the rows and the tables read.
+    """
+    data, _ = _page_data(client, story)
+    for prefix in (CHARACTERS, GROUPS):
+        first = int(data[prefix + '-INITIAL_FORMS'])
+        data[prefix + '-TOTAL_FORMS'] = str(first + count)
+    for number in range(count):
+        hero, team = _hero('Added %d %d' % (count, number), cast)
+        row = '%s-%d' % (CHARACTERS,
+                         int(data[CHARACTERS + '-INITIAL_FORMS']) + number)
+        data[row + '-character'] = str(hero.id)
+        data[row + '-role'] = str(cast.role.id)
+        data[row + '-universe'] = str(cast.universe.id)
+        data.setlist(row + '-group_name', [str(team.id)])
+        data[row + '-group_universe'] = str(cast.group_universe.id)
+        row = '%s-%d' % (GROUPS,
+                         int(data[GROUPS + '-INITIAL_FORMS']) + number)
+        data[row + '-group_name'] = str(team.id)
+        data[row + '-universe'] = str(cast.universe.id)
+    request = RequestFactory().post('/', dict(data.lists()))
+    request.user = cast.indexer
+    story = StoryRevision.objects.get(id=story.id)
+    with CaptureQueriesContext(connection) as queries:
+        formsets = story.extra_forms(request)
+        errors = [formsets[name].errors
+                  for name in ('characters_formset', 'groups_formset')]
+    return errors, _tables(queries)
+
+
+@pytest.mark.django_db
+def test_check_of_added_rows_reads_the_same_for_few_and_many(
+      client, cast, any_added_issue):
+    """
+    The check of an edit page on which the indexer filled MANY empty rows
+    reads each table as often as with FEW.
+    """
+    story = _sequence(any_added_issue, cast, FEW, 'T', added=False,
+                      order=False)
+    client.force_login(cast.indexer)
+
+    few_errors, few_reads = _check_page_with_added_rows(
+      client, story, cast, FEW)
+    many_errors, many_reads = _check_page_with_added_rows(
+      client, story, cast, MANY)
+
+    assert few_errors == [[{}] * (FEW + FEW)] * 2
+    assert many_errors == [[{}] * (FEW + MANY)] * 2
+    assert few_reads == many_reads
+
+
+@pytest.mark.django_db
+def test_a_check_of_the_model_still_refuses_a_row(
+      client, cast, any_added_issue, monkeypatch):
+    """
+    The links that the selects found are not checked again by the model,
+    but its check of every other field stays: a check that the model puts
+    on the notes refuses the row and shows its text there.
+    """
+    def no_changed_note(value):
+        """Refuse one note."""
+        if value == 'Changed note':
+            raise ValidationError('Not this note.')
+
+    story = _sequence(any_added_issue, cast, FEW, 'T', added=False,
+                      order=False)
+    monkeypatch.setattr(StoryCharacterRevision._meta.get_field('notes'),
+                        'validators', [no_changed_note])
+    client.force_login(cast.indexer)
+    data, prefixes = _page_data(client, story)
+    data[prefixes['T Old 0'] + '-notes'] = 'Changed note'
+
+    response = _save_page(client, story, data)
+
+    assert response.status_code == 200
+    assert [form.errors for form
+            in response.context['characters_formset'].forms
+            if form.errors] == [{'notes': ['Not this note.']}]
 
 
 @pytest.mark.django_db

@@ -1,7 +1,5 @@
 # -*- coding: utf-8 -*-
 
-from copy import copy
-
 from django import forms
 from django.conf import settings
 from django.forms.models import inlineformset_factory
@@ -530,15 +528,8 @@ class ReadOnceChoicesFormSet(forms.models.BaseInlineFormSet):
         if not hasattr(self, '_rows_read_once'):
             self._rows_read_once = {}
         if name not in self._rows_read_once:
-            if name != self._pk_field.name:
-                rows = self._sent_rows(name, field)
-            elif self.initial_form_count():
-                # The rows of the sequence are read already. The forms
-                # change them, so the id fields get copies.
-                rows = [copy(row) for row in self.get_queryset()]
-            else:
-                rows = []
-            self._rows_read_once[name] = {str(row.pk): row for row in rows}
+            self._rows_read_once[name] = {
+              str(row.pk): row for row in self._sent_rows(name, field)}
         return self._rows_read_once[name]
 
     def _sent_rows(self, name, field):
@@ -706,12 +697,10 @@ class StoryCharacterRevisionForm(ReadOnceChoicesForm):
 
 
 class BaseStoryCharacterRevisionFormSet(ReadOnceChoicesFormSet):
-    # The check of a row reads the character and its memberships, and
-    # names the group in its message.
+    # The check of a row reads the memberships of its character.
     read_once_from = {
-        'character': CharacterNameDetail.objects.select_related(
-          'character').prefetch_related('character__memberships'),
-        'group_name': GroupNameDetail.objects.select_related('group'),
+        'character': CharacterNameDetail.objects.prefetch_related(
+          'character__memberships'),
     }
 
     def __init__(self, *args, **kwargs):
