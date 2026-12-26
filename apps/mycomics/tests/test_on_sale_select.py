@@ -170,9 +170,10 @@ def test_checked_issues_go_on_to_the_choice_of_a_collection(
     page = _page(client.post(action,
                              {'object_choice': ['issue_%d' % issue.id]}))
     assert 'the selected issues to your <select name="collection_id">' in page
-    assert 'href="%s"' % issue.get_absolute_url() in page
+    assert ('<input type="hidden" name="object_choices" value="issue_%d ">'
+            % issue.id) in page
     variant = Issue.objects.get(variant_of=issue)
-    assert 'href="%s"' % variant.get_absolute_url() not in page
+    assert 'issue_%d ' % variant.id not in page
 
 
 @pytest.mark.parametrize('route, kwargs, name', LISTS)

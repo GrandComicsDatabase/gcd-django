@@ -5,8 +5,8 @@
 
 {% comment %}
 Either confirm_selection and select_key can be used. 
-With confirm_selection one can confirm a list of issues. Its form does not
-send them: process_multiple_selects stored them.
+With confirm_selection one can confirm a list of issues. Its form sends
+them as one field, object_choices, read by process_multiple_selects.
 With select_key the user can select one (or more with multiple_selects) issues.
 {% endcomment %}
 
@@ -83,5 +83,7 @@ the selected issues to your
 {% endcompress %}
 {% endif %}
 {% if request.user.is_authenticated and confirm_selection %}
+<input type="hidden" name="object_choices"
+       value="{% for issue in items %}issue_{{ issue.id }} {% endfor %}">
 </form>
 {% endif %}
