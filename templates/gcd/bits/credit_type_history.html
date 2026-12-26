@@ -15,8 +15,9 @@
         href="{% static "css/gcd/default/modal.css" %}"/>
 
 {# invisible: only the window shows, not the shade that a browser adds #}
-<dialog class="invisible" hx-on::load="this.showModal()"
-        hx-on:close="this.remove()">
+{# open: the content also shows at its own address, without htmx #}
+<dialog open class="invisible" hx-on:close="this.remove()"
+        hx-on::load="this.open = false; this.showModal()">
 <div id="modal" class="visible" role="dialog" aria-modal="true"
      _="on closeModal add .closing then wait for animationend
         then call my.parentNode.close()">
