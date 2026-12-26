@@ -7600,6 +7600,8 @@ def preview(request, id, model_name):
             model_object.id = 0
         else:
             model_object.id = revision.source.id
+        if model_name == 'issue':
+            model_object.name_as_after_change([model_object])
         revision._copy_fields_to(model_object)
         # keywords are a TextField for the revision, but a M2M-relation
         # for the model, overwrite for preview.

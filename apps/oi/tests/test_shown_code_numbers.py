@@ -564,23 +564,34 @@ def test_preview_in_a_bulk_change_adds_its_rows_to_the_stored_ones(
 def test_preview_in_a_bulk_change_reads_the_stored_ones_together(
         editor, two_issues, any_indexer, name_type, other_type):
     """
-    Rows on a second issue of the bulk change, or more rows on one, add no
-    statement on the code numbers to the Preview.
+    With rows on three issues of a bulk change, the Preview of one reads
+    the stored code numbers twice, for its list and for the names of all
+    three, and more rows add no statement.
     """
-    revision, other_revision = _bulk_change(any_indexer, *two_issues)
-    url = _preview_url(revision)
-    tables = ('gcd_issue_code_number', 'oi_issue_code_number_revision')
-    _save(editor, revision, added=[(other_type, 'K-333')])
-    before = [_reads(editor, url, table) for table in tables]
-    _save(editor, revision, added=[(other_type, 'K-444')])
-    _save(editor, other_revision, added=[(name_type, 'K-666')])
+    base, variant = two_issues
+    third = IssueRevision(
+      changeset=base.revisions.get().changeset, number=base.number,
+      series=base.series, variant_of=base, variant_name='Other Variant')
+    third.save()
+    third.commit_to_display()
+    revisions = _bulk_change(any_indexer, base, variant, third.issue)
+    for revision in revisions:
+        _save(editor, revision, added=[(other_type, 'K-333')])
+    url = _preview_url(revisions[0])
+    changed_rows = _reads(editor, url, 'oi_issue_code_number_revision')
+    assert _reads(editor, url, 'gcd_issue_code_number')[1] == 2
+    for revision in revisions:
+        _save(editor, revision, added=[(name_type, 'K-444')])
 
     page = _text(editor, url)
 
     assert _listed(page)[2:] == [('Other Type', 'K-333'),
-                                 ('Other Type', 'K-444')]
-    assert _codes_with(page, two_issues[1]) == [''] * 2
-    assert [_reads(editor, url, table) for table in tables] == before
+                                 ('Name Type', 'K-444')]
+    assert _codes_with(page, variant) == [''] * 2
+    assert _codes_with(page, third.issue) == ['K-444']
+    assert _reads(editor, url, 'gcd_issue_code_number')[1] == 2
+    assert _reads(editor, url,
+                  'oi_issue_code_number_revision') == changed_rows
 
 
 def test_issue_page_reads_the_code_numbers_of_the_list_once(
