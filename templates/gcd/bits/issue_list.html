@@ -5,7 +5,8 @@
 
 {% comment %}
 Either confirm_selection and select_key can be used. 
-With confirm_selection one can confirm a list of issues.
+With confirm_selection one can confirm a list of issues. Its form sends
+them as one field, object_choices, read by process_multiple_selects.
 With select_key the user can select one (or more with multiple_selects) issues.
 {% endcomment %}
 
@@ -65,9 +66,6 @@ the selected issues to your
       {% endif %}
       </td>
     {% endif %}
-    {% if confirm_selection %}
-      <input type="hidden" name="object_choice" value="issue_{{ issue.id }}">
-    {% endif %}
       <td> <img {{ issue.series.country|show_country_info }}>
       <td> <a href="{{ issue.series.publisher.get_absolute_url }}">{{ issue.series.publisher.name }}</a></td>
       <td> {{ issue|show_issue }} </td>
@@ -85,5 +83,7 @@ the selected issues to your
 {% endcompress %}
 {% endif %}
 {% if request.user.is_authenticated and confirm_selection %}
+<input type="hidden" name="object_choices"
+       value="{% for issue in items %}issue_{{ issue.id }} {% endfor %}">
 </form>
 {% endif %}

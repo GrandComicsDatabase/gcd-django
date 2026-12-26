@@ -38,4 +38,12 @@ $(function () {
         }
         lastClickedCheckbox = target;
     });
+
+    // Send the checked choices as one field: the site refuses a form with
+    // too many fields (DATA_UPLOAD_MAX_NUMBER_FIELDS)
+    $(choices).closest('form').on('formdata', function (e) {
+        var data = e.originalEvent.formData;
+        data.set('object_choices', data.getAll('object_choice').join(' '));
+        data.delete('object_choice');
+    });
 });

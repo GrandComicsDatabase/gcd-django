@@ -123,13 +123,25 @@ def get_select_forms(request, initial, data, publisher=False,
 # uses them too; the return functions check whose collection it is.
 @login_required
 def process_multiple_selects(request, select_key):
+    """
+    Take the objects checked on a selection page and call the return function
+    of the select_key with them. It shows them on a page to confirm them.
+
+    The checked objects come as one field, object_choices, since a form with
+    more than DATA_UPLOAD_MAX_NUMBER_FIELDS fields is refused.
+    select_utils.js makes it of the checkboxes; without JavaScript they come
+    as one object_choice for each. The page to confirm them
+    (gcd/bits/issue_list.html) holds the field for the issues it lists, so
+    each such page adds its own.
+    """
     try:
         data = get_select_data(request, select_key)
     except KeyError:
         return _cant_get_key(request)
 
     allowed_selects = data['allowed_selects']
-    choices = request.POST.getlist('object_choice')
+    choices = (request.POST.getlist('object_choice') +
+               request.POST.get('object_choices', '').split())
     selections = {}
     for allowed in allowed_selects:
         selections[allowed] = []
