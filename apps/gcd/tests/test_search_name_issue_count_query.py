@@ -232,12 +232,17 @@ def test_page_joins_the_stories_in_one_query(client, settings, monkeypatch,
 
 
 @pytest.mark.parametrize('search', SEARCHES)
-def test_inline_search_joins_the_stories_in_one_query(client, search):
+def test_inline_search_joins_the_stories_in_one_query(client, settings,
+                                                      search):
     """
     The search as you type of three records reads the issue counts in the
     query of its rows alone, and shows each row with its issue count and
     language, and the total of the records.
+
+    The search reads the database, not Elasticsearch, whatever the setting
+    of the environment, because the records are not in an index.
     """
+    settings.USE_ELASTICSEARCH = False
     url_name, hx_name, keyword, add, plural = SEARCHES[search]
     records = _records(add)
     url = reverse(hx_name)
