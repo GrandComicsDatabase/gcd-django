@@ -29,7 +29,9 @@ from apps.gcd.templatetags.display import show_story_short
 from apps.oi import states
 from apps.oi.models import (CTYPES, AwardRevision, Changeset,
                             ChangesetComment, IssueRevision, RevisionLock)
-from apps.oi.templatetags.editing import link_other_reprint
+from apps.oi.templatetags.editing import (
+    adding_alternative, adding_button, adding_heading, adding_title,
+    link_other_reprint, scan_label)
 from apps.oi.tests.test_shared_forms_translation import (
     LANGUAGES, _content, _get, _in, _not_on_page, _post, _received_award_url,
     award, back_to_english, indexer_client)
@@ -77,10 +79,37 @@ BULK_NOTE = ('Note that only fields which are currently the same for all '
              'issues can be changed.')
 BULK_SUBMIT = 'Submit bulk change Issues'
 REPRINT_OF = '%(story)s <br> of %(issue)s'
+ADDING_STORY, SAVE_STORY = 'Adding Story', 'Save Story'
 DISCARD_TITLE = 'Confirm discard of %(changeset)s'
 DISCARD_QUESTION = ('Are you sure you want to discard the change for '
                     '%(changeset)s?')
 CONFIRM = 'Confirm'
+# The names of the records that the views of apps/oi/views.py give to the
+# page that adds a record.
+RECORDS = (
+    'Publisher', 'Indicia / Colophon Publisher', 'Brand Group',
+    'Brand Emblem', 'Printer', 'Indicia Printer', 'Series', 'Issue',
+    'Issues', 'Variant Issue', 'Story', 'Feature', 'Feature Logo',
+    'Relation with Feature', 'StoryArc', 'Relation with Story Arc',
+    'Universe', 'Character', 'Relation with Character', 'Group',
+    'Relation with Group', 'Group Membership for a Character',
+    'Group Member', 'Award', 'Award of a Creator', 'Creator',
+    'Signature of a Creator', 'Relation with Creator',
+    'School of a Creator', 'School Degree of a Creator',
+    'Membership of a Creator', 'Art Influence of a Creator',
+    'Non Comic Work of a Creator')
+BRAND_USE = 'BrandUse for %(brand)s at %(publisher)s'
+ADDING_ISSUES = 'Adding Issues to %(series)s'
+ADDING_VARIANT = 'Adding Variant Issue of %(issue)s'
+ADDING_VARIANT_BOTH = 'Adding Variant Issue of %(issue)s and edit both'
+AWARD_HOLDERS = ('Story', 'Issue', 'Series')
+SAVE_VARIANT = 'Save New Variant Issue'
+OWNERSHIP_SCAN = 'Statement of Ownership Scan'
+ADD_PAGE_TEXTS = (
+    ADDING_ISSUES, ADDING_VARIANT, ADDING_VARIANT_BOTH, SAVE_VARIANT,
+    OWNERSHIP_SCAN) + AWARD_HOLDERS + tuple(
+    text % name for name in RECORDS + (BRAND_USE,)
+    for text in ('Adding %s', 'Submit New %s'))
 # The texts that change with a number, as (singular, plural).
 MATCH = ('%(count)s issue matches the search criteria.',
          '%(count)s issues match the search criteria.')
@@ -102,7 +131,7 @@ TEXTS = (
     DELETION_TITLE, DELETION_QUESTION,
     DELETION_REASON, CONFIRM_DELETION, CHANGING_ISSUES, BULK_NOTE,
     BULK_SUBMIT, REPRINT_OF, DISCARD_TITLE, DISCARD_QUESTION,
-    CONFIRM) + REVISION_BUTTONS
+    CONFIRM, ADDING_STORY, SAVE_STORY) + REVISION_BUTTONS + ADD_PAGE_TEXTS
 
 
 def _plural(language, texts, form):
@@ -150,6 +179,17 @@ def languages(settings, tmp_path):
         folder.mkdir(parents=True)
         catalog.save_as_mofile(str(folder / 'django.mo'))
     settings.LOCALE_PATHS = [str(tmp_path)]
+
+
+def _title(page):
+    """Return the text of the tab of a page."""
+    return page.split('<title>', 1)[1].split('</title>', 1)[0].strip()
+
+
+def _button(page, name):
+    """Return the label of the button of a page with that name."""
+    button = page.split('name="%s"' % name, 1)[1]
+    return button.split('>', 1)[1].split('</button>', 1)[0].strip()
 
 
 @pytest.fixture
@@ -251,6 +291,104 @@ def test_add_creator_page(indexer_client, languages, language):
       ADDING_CREATOR, SUBMIT_CREATOR, CANCEL)]) == []
     assert "addText: '%s'" % escapejs(show(ADD_ANOTHER)) in page
     assert "deleteText: '%s'" % escapejs(show(REMOVE_ABOVE)) in page
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('language', (None,) + LANGUAGES)
+def test_add_sequence_page(indexer_client, languages, any_edit_story_rev,
+                           language):
+    """
+    The page that adds a sequence to an issue shows its title, its heading
+    and its two buttons in the language, and in English the same texts as
+    before.
+    """
+    show = (lambda text: _in(language, text)) if language else str
+    changeset = any_edit_story_rev.changeset
+    query = {'added_sequence_number': any_edit_story_rev.sequence_number + 1}
+    if language:
+        query['lang'] = language
+    response = indexer_client.get(reverse('add_story', kwargs={
+      'issue_revision_id': changeset.issuerevisions.get().id,
+      'changeset_id': changeset.id}), query)
+    assert response.status_code == 200
+    page = _content(response)
+
+    assert _title(page) == show(ADDING_STORY)
+    assert '<h1>%s</h1>' % show(ADDING_STORY) in page
+    assert _button(page, 'add') == show(SAVE_STORY)
+    assert _button(page, 'cancel_return') == show(CANCEL)
+
+
+def _texts_of_add_pages(show):
+    """
+    Return, for each page that adds a record, the texts that the page
+    shows and the texts that it must show, by the kind of text and the
+    values that the view gives. show gives a text in the language of the
+    page.
+    """
+    texts = {}
+    for name in RECORDS:
+        texts['title', name] = (adding_title(name), show('Adding ' + name))
+        texts['heading', name] = (adding_heading(name, ''),
+                                  show('Adding ' + name))
+        for label in ('Submit new', 'Submit New'):
+            texts['button', label, name] = (adding_button(label, name),
+                                            show('Submit New ' + name))
+    use = {'brand': 'Test Emblem', 'publisher': 'Test Publisher'}
+    name = BRAND_USE % use
+    texts['title', name] = (adding_title(name),
+                            show('Adding ' + BRAND_USE) % use)
+    texts['button', name] = (adding_button('Submit new', name),
+                             show('Submit New ' + BRAND_USE) % use)
+    texts['title', None] = (adding_title(None), show(ADDING_RECEIVED_TITLE))
+
+    for name, info, text, values in (
+            ('Issue', 'to X', ADDING_ISSUE, {'series': 'X'}),
+            ('Issues', 'to X', ADDING_ISSUES, {'series': 'X'}),
+            ('Variant Issue', 'of X', ADDING_VARIANT, {'issue': 'X'}),
+            ('Variant Issue', 'of X and edit both', ADDING_VARIANT_BOTH,
+             {'issue': 'X'})):
+        texts['heading', name, info] = (adding_heading(name, info),
+                                        show(text) % values)
+    for kind in AWARD_HOLDERS:
+        info = 'the Award: Test Award for %s: X' % kind
+        texts['heading', info] = (
+          adding_heading(None, info), show(ADDING_RECEIVED) % {
+            'award': 'Test Award', 'kind': show(kind), 'recipient': 'X'})
+
+    for label, name, text in (
+            ('Save New', 'Variant Issue', SAVE_VARIANT),
+            ('Save', 'Story', SAVE_STORY),
+            ('Submit new received award', '', SUBMIT_RECEIVED),
+            ('Submit bulk change', 'Issues', BULK_SUBMIT)):
+        texts['button', label, name] = (adding_button(label, name),
+                                        show(text))
+    texts['second button', 'copy'] = (adding_alternative(COPY_ISSUE),
+                                      show(COPY_ISSUE))
+    texts['second button', 'both'] = (
+      adding_alternative(EDIT_BOTH % {'issue': 'X'}),
+      show(EDIT_BOTH) % {'issue': 'X'})
+    for label in (INDICIA_SCAN, OWNERSHIP_SCAN):
+        texts['scan', label] = (scan_label(label), show(label))
+    return texts
+
+
+@pytest.mark.parametrize('language', (None,) + LANGUAGES)
+def test_texts_of_each_add_page(languages, language):
+    """
+    Each page that adds a record shows its title, its heading and its
+    buttons in the language, with the name of its record, and in English
+    "Adding" and "Submit New" with that name; the two scans of an issue
+    show their labels in the language.
+    """
+    show = (lambda text: _in(language, text)) if language else str
+
+    with translation.override(language or 'en'):
+        wrong = {key: (str(shown), expected) for key, (shown, expected)
+                 in _texts_of_add_pages(show).items()
+                 if str(shown) != expected}
+
+    assert wrong == {}
 
 
 def _award_change(indexer, award):
@@ -400,7 +538,8 @@ def test_bulk_page_in_each_language(indexer_client, languages,
     """
     The page that changes issues in bulk counts the issues, the
     unreserved issues and the reserved issues with the plural form of
-    each language, and shows its other texts in the language.
+    each language, and shows its other texts in the language, the title
+    of its tab and its heading too.
     """
     _more_issues(any_added_issue, count + 1)
     _reserve(any_added_issue, any_country)
@@ -415,6 +554,8 @@ def test_bulk_page_in_each_language(indexer_client, languages,
         assert found == {texts[0]: True for texts in PLURALS}
         assert _not_on_page(page, [_in(language, text) for text in (
           CHANGING_ISSUES, BULK_NOTE, BULK_SUBMIT, CANCEL)]) == []
+        assert _title(page) == _in(language, CHANGING_ISSUES)
+        assert '<h1>%s</h1>' % _in(language, CHANGING_ISSUES) in page
 
 
 @pytest.mark.django_db
@@ -431,6 +572,8 @@ def test_bulk_page_in_english(indexer_client, languages, any_added_issue,
     page = _bulk_page(indexer_client, any_added_issue.series)
     assert _not_on_page(page, (match, CHANGING_ISSUES, BULK_NOTE,
                                BULK_SUBMIT, CANCEL)) == []
+    assert _title(page) == CHANGING_ISSUES
+    assert '<h1>%s</h1>' % CHANGING_ISSUES in page
 
     if count > 1:
         # With its only issue reserved, the series has no issue to change

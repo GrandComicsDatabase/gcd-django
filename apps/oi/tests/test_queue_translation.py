@@ -11,6 +11,7 @@ from types import SimpleNamespace
 
 import polib
 import pytest
+from django.contrib.auth.context_processors import PermWrapper
 from django.contrib.auth.models import Permission, User
 from django.template.loader import render_to_string
 from django.urls import reverse
@@ -201,6 +202,17 @@ def _read(client, url_name, language=None):
     return _texts(response.content.decode())
 
 
+def _bar_texts(user, language):
+    """
+    The texts of the editing bar, at the top and at the end of each page,
+    as the user sees them in a language.
+    """
+    with translation.override(language):
+        return _texts(render_to_string(
+            'oi/bits/oi_bar.html',
+            {'user': user, 'perms': PermWrapper(user)}))
+
+
 def _user(username, first_name, last_name, country, permissions=(),
           **indexer_values):
     """A user with an indexer profile and permissions of the indexer app."""
@@ -321,7 +333,11 @@ def queues(editor, any_country, any_added_issue):
 @pytest.mark.django_db
 @pytest.mark.parametrize('url_name', sorted(PAGES))
 def test_page_in_each_language(client, catalogs, editor, queues, url_name):
-    """Each page shows its texts in each language."""
+    """
+    Each page shows its texts in each language, and shows none of them in
+    English, also where a text is on the page more than once. The editing
+    bar has texts of its own, some of them equal to a text of the page.
+    """
     client.force_login(editor)
 
     for language in LANGUAGES:
@@ -329,6 +345,9 @@ def test_page_in_each_language(client, catalogs, editor, queues, url_name):
 
         expected = {_in(language, text) for text in PAGES[url_name]}
         assert (language, expected - texts) == (language, set())
+        left = ({_english(text) for text in PAGES[url_name] if '{' in text}
+                & texts) - _bar_texts(editor, language)
+        assert (language, left) == (language, set())
 
 
 @pytest.mark.django_db
@@ -343,6 +362,28 @@ def test_english_page_keeps_its_texts(client, catalogs, editor, queues,
     expected = {_english(text) for text in PAGES[url_name]}
     assert expected - texts == set()
     assert not [text for text in texts if '] ' in text]
+
+
+@pytest.mark.django_db
+def test_covers_page_of_an_indexer(client, catalogs, queues):
+    """
+    An indexer who cannot approve changes reads beside each pending cover
+    that there is nothing to do, in the language of the page, and gets no
+    button to assign the cover; in English the text stays as before.
+    """
+    indexer = User.objects.get(username='some.indexer')
+    indexer.user_permissions.add(Permission.objects.get(
+        codename='can_reserve', content_type__app_label='indexer'))
+    client.force_login(indexer)
+
+    for language in LANGUAGES:
+        texts = _read(client, 'pending_covers', language)
+        assert _in(language, '{No actions available}') in texts, language
+        assert 'No actions available' not in texts, language
+        assert _in(language, '{Assign}') not in texts, language
+    texts = _read(client, 'pending_covers')
+    assert 'No actions available' in texts
+    assert 'Assign' not in texts
 
 
 @pytest.mark.django_db
