@@ -3,6 +3,7 @@
 from django import forms
 from django.conf import settings
 from django.forms.models import inlineformset_factory
+from django.utils.translation import gettext_lazy as _
 
 from dal import autocomplete, forward
 
@@ -1422,6 +1423,18 @@ class BiblioRevisionForm(forms.ModelForm):
                   ["Page ended must be larger than Page began."])
 
 
+# The labels that Django makes from the names of the fields of a story
+# arc, with the same texts, marked for translation.
+STORY_ARC_LABELS = {
+    'name': _('Name'),
+    'leading_article': _('Leading article'),
+    'disambiguation': _('Disambiguation'),
+    'language': _('Language'),
+    'year_first_published': _('Year first published'),
+    'year_first_published_uncertain': _('Year first published uncertain'),
+}
+
+
 def get_story_arc_revision_form(revision=None, user=None):
     class RuntimeStoryArcRevisionForm(StoryArcRevisionForm):
         pass
@@ -1433,13 +1446,20 @@ class StoryArcRevisionForm(BaseForm):
     class Meta:
         model = StoryArcRevision
         fields = model._base_field_list
+        labels = STORY_ARC_LABELS
+        help_texts = {
+            'disambiguation':
+                _('If needed a short phrase for the disambiguation of '
+                  'story arcs with a similar or identical name.')
+        }
 
     description = forms.CharField(widget=MarkdownxWidget(
       attrs={'class': 'w-full lg:w-4/5', 'rows': 7}), required=False,
-      help_text='A concise description. '
-                'For visual structure, one can use the '
-                '<a href="https://commonmark.org/help/">markdown syntax</a>. '
-                'See below after notes for more information.')
+      label=_('Description'),
+      help_text=_('A concise description. '
+                  'For visual structure, one can use the '
+                  '<a href="https://commonmark.org/help/">markdown syntax'
+                  '</a>. See below after notes for more information.'))
 
     def clean(self):
         cd = self.cleaned_data
@@ -1447,9 +1467,9 @@ class StoryArcRevisionForm(BaseForm):
             cd['name'] = cd['name'].strip()
             if (cd['leading_article'] and
                     cd['name'] == remove_leading_article(cd['name'])):
-                raise forms.ValidationError(
+                raise forms.ValidationError(_(
                     'The name is only one word, you cannot specify '
-                    'a leading article in this case.')
+                    'a leading article in this case.'))
         return cd
 
 
@@ -1460,7 +1480,8 @@ def get_story_arc_relation_revision_form(revision=None, user=None):
         additional_choices = StoryArcRelationType.objects.values_list(
                              'id', 'reverse_description')
         choices = combine_reverse_relations(choices, additional_choices)
-        relation_type = forms.ChoiceField(choices=choices)
+        relation_type = forms.ChoiceField(choices=choices,
+                                          label=_('Relation type'))
 
         def as_table(self):
             # if not user or user.indexer.show_wiki_links:
@@ -1476,18 +1497,20 @@ class StoryArcRelationRevisionForm(forms.ModelForm):
         fields = model._base_field_list
         # help_texts = STORY_ARC_RELATION_HELP_TEXTS
         labels = {'from_story_arc': 'Story Arc A', 'relation_type': 'Relation',
-                  'to_story_arc': 'Story Arc B'}
+                  'to_story_arc': 'Story Arc B', 'notes': _('Notes')}
 
     from_story_arc = forms.ModelChoiceField(
         queryset=StoryArc.objects.filter(deleted=False),
         widget=autocomplete.ModelSelect2(url='story_arc_autocomplete',
-                                         attrs={'style': 'min-width: 45em'})
+                                         attrs={'style': 'min-width: 45em'}),
+        label=_('From story arc')
     )
 
     to_story_arc = forms.ModelChoiceField(
         queryset=StoryArc.objects.filter(deleted=False),
         widget=autocomplete.ModelSelect2(url='story_arc_autocomplete',
-                                         attrs={'style': 'min-width: 45em'})
+                                         attrs={'style': 'min-width: 45em'}),
+        label=_('To story arc')
     )
 
     comments = _get_comments_form_field()
@@ -1504,6 +1527,6 @@ class StoryArcRelationRevisionForm(forms.ModelForm):
             cd['relation_type'] = StoryArcRelationType.objects.get(id=type)
         if 'from_story_arc' in cd and 'to_story_arc' in cd and \
            cd['from_story_arc'] == cd['to_story_arc']:
-            raise forms.ValidationError(
-              'Story Arc A and Story Arc B cannot be the same story arc.')
+            raise forms.ValidationError(_(
+              'Story Arc A and Story Arc B cannot be the same story arc.'))
         return cd

@@ -2,6 +2,7 @@
 
 from django import forms
 from django.forms.models import inlineformset_factory
+from django.utils.translation import gettext_lazy as _
 
 from collections import OrderedDict
 
@@ -28,6 +29,33 @@ from .support import (_get_comments_form_field, HiddenInputWithHelp,
                       GROUP_HELP_LINKS, OFFICIAL_NAME_MESSAGE,
                       OfficialNameFormSetMixin)
 
+# The labels that Django makes from the names of the model fields, with
+# the same texts, marked for translation.
+FIELD_LABELS = {
+    'multiverse': _('Multiverse'),
+    'verse': _('Verse'),
+    'name': _('Name'),
+    'designation': _('Designation'),
+    'sort_name': _('Sort name'),
+    'is_official_name': _('Is official name'),
+    'disambiguation': _('Disambiguation'),
+    'year_first_published': _('Year first published'),
+    'year_first_published_uncertain': _('Year first published uncertain'),
+    'language': _('Language'),
+    'membership_type': _('Membership type'),
+    'year_joined': _('Year joined'),
+    'year_joined_uncertain': _('Year joined uncertain'),
+    'year_left': _('Year left'),
+    'year_left_uncertain': _('Year left uncertain'),
+    'notes': _('Notes'),
+}
+
+# The help text that the models of characters and groups give, marked for
+# translation.
+HELP_TEXTS = {
+    'disambiguation': _('if needed add a short phrase for disambiguation'),
+}
+
 
 def get_universe_revision_form(revision=None, user=None):
     class RuntimeUniverseRevisionForm(UniverseRevisionForm):
@@ -41,23 +69,24 @@ class UniverseRevisionForm(CharacterBaseForm):
     class Meta:
         model = UniverseRevision
         fields = model._base_field_list
+        labels = FIELD_LABELS
         help_texts = {
             'multiverse':
-                'The name of the multiverse the universe belongs to, '
-                'e.g. DC or Marvel.',
+                _('The name of the multiverse the universe belongs to, '
+                  'e.g. DC or Marvel.'),
             'name':
-                'A description or common name for the universe, '
-                'e.g. mainstream, Ultimate, Absolute, MC2',
+                _('A description or common name for the universe, '
+                  'e.g. mainstream, Ultimate, Absolute, MC2'),
             'designation':
-                'The designation of the universe, e.g. Earth-1610, '
-                'Earth 1, Earth-982'
+                _('The designation of the universe, e.g. Earth-1610, '
+                  'Earth 1, Earth-982')
         }
 
     def clean(self):
         cd = self.cleaned_data
         if not cd['name'] and not cd['designation']:
             raise forms.ValidationError(
-              ['Either a name or a designation needs to be entered']
+              [_('Either a name or a designation needs to be entered')]
             )
 
         return cd
@@ -67,6 +96,7 @@ class CharacterNameDetailRevisionForm(forms.ModelForm):
     class Meta:
         model = CharacterNameDetailRevision
         fields = model._base_field_list
+        labels = FIELD_LABELS
         widgets = {
             'name': forms.TextInput(attrs={'autofocus': ''}),
             }
@@ -76,16 +106,17 @@ class CharacterNameDetailRevisionForm(forms.ModelForm):
         self.helper = FormHelper()
         self.helper.form_tag = True
         self.helper.layout = Layout(*(f for f in self.fields))
-        self.fields['sort_name'].help_text = "In the Western culture usually "\
-                                             " 'family name, given name'."
+        self.fields['sort_name'].help_text = _(
+            "In the Western culture usually "
+            " 'family name, given name'.")
 
         if self.instance.character_name_detail:
             if self.instance.character_name_detail.storycharacter_set\
                                                   .filter(deleted=False)\
                                                   .count():
                 self.no_delete = True
-                self.fields['name'].help_text = \
-                    'Character names with existing credits cannot be removed.'
+                self.fields['name'].help_text = _(
+                    'Character names with existing credits cannot be removed.')
             if self.instance.character_name_detail.is_official_name:
                 self.no_delete = True
 
@@ -137,6 +168,8 @@ class CharacterRevisionForm(CharacterBaseForm):
     class Meta:
         model = CharacterRevision
         fields = model._base_field_list
+        labels = FIELD_LABELS
+        help_texts = HELP_TEXTS
 
     def __init__(self, *args, **kwargs):
         super(CharacterRevisionForm, self).__init__(*args, **kwargs)
@@ -148,7 +181,7 @@ class CharacterRevisionForm(CharacterBaseForm):
         self.helper.field_class = 'col-md-9'
         self.helper.form_tag = False
         if self.instance.universe_id:
-            self.fields['universe'].help_text = (
+            self.fields['universe'].help_text = _(
                 'This field is deprecated. The universe should be set per '
                 'appearance in sequences. Please remove this value if this '
                 'is the only version of this character. If a specialization '
@@ -179,10 +212,10 @@ class CharacterRevisionForm(CharacterBaseForm):
     additional_names_help = forms.CharField(
         widget=HiddenInputWithHelp,
         required=False,
-        help_text="Several names for the character can be entered "
-                  "(for example a common name vs. a formal full name, "
-                  "or a maiden vs. a married name). One name is marked "
-                  "as the official name.",
+        help_text=_("Several names for the character can be entered "
+                    "(for example a common name vs. a formal full name, "
+                    "or a maiden vs. a married name). One name is marked "
+                    "as the official name."),
         label='')
 
     universe = forms.ModelChoiceField(
@@ -191,8 +224,9 @@ class CharacterRevisionForm(CharacterBaseForm):
                           url='universe_autocomplete',
                           attrs={'class': 'w-full lg:w-4/5', }),
       required=False,
-      help_text='Select the universe, if any, from which the character '
-                'originates.'
+      label=_('Universe'),
+      help_text=_('Select the universe, if any, from which the character '
+                  'originates.')
     )
 
 
@@ -200,6 +234,7 @@ class GroupNameDetailRevisionForm(forms.ModelForm):
     class Meta:
         model = GroupNameDetailRevision
         fields = model._base_field_list
+        labels = FIELD_LABELS
         widgets = {
             'name': forms.TextInput(attrs={'autofocus': ''}),
             }
@@ -209,16 +244,17 @@ class GroupNameDetailRevisionForm(forms.ModelForm):
         self.helper = FormHelper()
         self.helper.form_tag = True
         self.helper.layout = Layout(*(f for f in self.fields))
-        self.fields['sort_name'].help_text = "In the Western culture usually "\
-                                             " 'family name, given name'."
+        self.fields['sort_name'].help_text = _(
+            "In the Western culture usually "
+            " 'family name, given name'.")
 
         if self.instance.group_name_detail:
             if self.instance.group_name_detail.storygroup_set\
                                                   .filter(deleted=False)\
                                                   .count():
                 self.no_delete = True
-                self.fields['name'].help_text = \
-                    'Group names with existing credits cannot be removed.'
+                self.fields['name'].help_text = _(
+                    'Group names with existing credits cannot be removed.')
             if self.instance.group_name_detail.is_official_name:
                 self.no_delete = True
 
@@ -269,6 +305,8 @@ class GroupRevisionForm(CharacterRevisionForm):
     class Meta:
         model = GroupRevision
         fields = model._base_field_list
+        labels = FIELD_LABELS
+        help_texts = HELP_TEXTS
 
     def __init__(self, *args, **kwargs):
         super(GroupRevisionForm, self).__init__(*args, **kwargs)
@@ -280,7 +318,7 @@ class GroupRevisionForm(CharacterRevisionForm):
         self.helper.field_class = 'col-md-9'
         self.helper.form_tag = False
         if 'universe' in self.fields:
-            self.fields['universe'].help_text = (
+            self.fields['universe'].help_text = _(
                 'This field is deprecated. The universe should be set per '
                 'appearance in sequences. Please remove this value if this '
                 'is the only version of this group. If a specialization '
@@ -304,10 +342,10 @@ class GroupRevisionForm(CharacterRevisionForm):
     additional_names_help = forms.CharField(
         widget=HiddenInputWithHelp,
         required=False,
-        help_text="Several names for the group can be entered "
-                  "(for example a common name vs. a formal name, "
-                  "or different translations). One name is marked "
-                  "as the official name.",
+        help_text=_("Several names for the group can be entered "
+                    "(for example a common name vs. a formal name, "
+                    "or different translations). One name is marked "
+                    "as the official name."),
         label='')
 
 
@@ -336,8 +374,9 @@ def get_group_membership_revision_form(revision=None, user=None):
                         Group.objects.filter(id=group.id)
                     self.fields['group'].widget = forms.Select(
                       choices=[(group.id, group)])
-                    self.fields['group'].help_text = 'The above cannot be ' \
-                        'changed, character appearances with this group exist.'
+                    self.fields['group'].help_text = _(
+                        'The above cannot be changed, character appearances '
+                        'with this group exist.')
                     # nothing to choose, so nothing to narrow
                     del self.fields['character_language']
                     del self.fields['group_language']
@@ -357,6 +396,7 @@ class GroupMembershipRevisionForm(forms.ModelForm):
     class Meta:
         model = GroupMembershipRevision
         fields = model._base_field_list
+        labels = FIELD_LABELS
         # help_texts = CREATOR_MEMBERSHIP_HELP_TEXTS
 
     field_order = ['character_language', 'character', 'group_language',
@@ -370,9 +410,9 @@ class GroupMembershipRevisionForm(forms.ModelForm):
           id__in=Character.objects.filter(deleted=False).values('language')),
         to_field_name='code',
         required=False,
-        empty_label='All languages',
-        label='Character language',
-        help_text='Character lists only the characters of this language.'
+        empty_label=_('All languages'),
+        label=_('Character language'),
+        help_text=_('Character lists only the characters of this language.')
     )
 
     character = forms.ModelChoiceField(
@@ -383,6 +423,7 @@ class GroupMembershipRevisionForm(forms.ModelForm):
                                                     'character_language',
                                                     'language')],
                                          attrs={'style': 'min-width: 45em'}),
+        label=_('Character'),
     )
 
     # only narrows the list of Group, it is not saved
@@ -391,9 +432,9 @@ class GroupMembershipRevisionForm(forms.ModelForm):
           id__in=Group.objects.filter(deleted=False).values('language')),
         to_field_name='code',
         required=False,
-        empty_label='All languages',
-        label='Group language',
-        help_text='Group lists only the groups of this language.'
+        empty_label=_('All languages'),
+        label=_('Group language'),
+        help_text=_('Group lists only the groups of this language.')
     )
 
     group = forms.ModelChoiceField(
@@ -404,6 +445,7 @@ class GroupMembershipRevisionForm(forms.ModelForm):
                                                     'group_language',
                                                     'language')],
                                          attrs={'style': 'min-width: 45em'}),
+        label=_('Group'),
     )
 
     def clean(self):
@@ -416,9 +458,9 @@ class GroupMembershipRevisionForm(forms.ModelForm):
             memberships = memberships.exclude(
               id=self.instance.group_membership_id)
         if memberships.exists():
-            raise forms.ValidationError(
+            raise forms.ValidationError(_(
               'An identical membership of this character in this group '
-              'already exists.')
+              'already exists.'))
 
 
 def get_character_relation_revision_form(revision=None, user=None):
@@ -436,7 +478,8 @@ def get_character_relation_revision_form(revision=None, user=None):
                                                   .values_list('id',
                                                                'reverse_type')
         choices = combine_reverse_relations(choices, additional_choices)
-        relation_type = forms.ChoiceField(choices=choices)
+        relation_type = forms.ChoiceField(choices=choices,
+                                          label=_('Relation type'))
 
         def as_table(self):
             # if not user or user.indexer.show_wiki_links:
@@ -451,7 +494,7 @@ class CharacterRelationRevisionForm(forms.ModelForm):
         model = CharacterRelationRevision
         fields = model._base_field_list
         # help_texts = FEATURE_RELATION_HELP_TEXTS
-        labels = {'relation_type': 'Relation', }
+        labels = {'relation_type': 'Relation', 'notes': _('Notes')}
 
     field_order = ['from_character', 'relation_type', 'to_character_language',
                    'to_character']
@@ -460,7 +503,7 @@ class CharacterRelationRevisionForm(forms.ModelForm):
         queryset=Character.objects.filter(deleted=False),
         widget=autocomplete.ModelSelect2(url='character_autocomplete',
                                          attrs={'style': 'min-width: 45em'}),
-        label='Character A'
+        label=_('Character A')
     )
 
     # only narrows the list of Character B, it is not saved
@@ -469,9 +512,9 @@ class CharacterRelationRevisionForm(forms.ModelForm):
           id__in=Character.objects.filter(deleted=False).values('language')),
         to_field_name='code',
         required=False,
-        empty_label='All languages',
-        label='Language of B',
-        help_text='Character B lists only the characters of this language.'
+        empty_label=_('All languages'),
+        label=_('Language of B'),
+        help_text=_('Character B lists only the characters of this language.')
     )
 
     to_character = forms.ModelChoiceField(
@@ -483,7 +526,7 @@ class CharacterRelationRevisionForm(forms.ModelForm):
                                                     'to_character_language',
                                                     'language')],
                                          attrs={'style': 'min-width: 45em'}),
-        label='Character B'
+        label=_('Character B')
     )
 
     comments = _get_comments_form_field()
@@ -502,16 +545,16 @@ class CharacterRelationRevisionForm(forms.ModelForm):
 
         if 'from_character' in cd and 'to_character' in cd and \
               cd['from_character'] == cd['to_character']:
-            raise forms.ValidationError(
-              'Character A and Character B cannot be the same character.')
+            raise forms.ValidationError(_(
+              'Character A and Character B cannot be the same character.'))
         if cd['from_character'].language != cd['to_character'].language:
             if cd['relation_type'].id != 1:
-                raise forms.ValidationError(
-                  "Characters have a different language.")
+                raise forms.ValidationError(_(
+                  "Characters have a different language."))
         else:
             if cd['relation_type'].id == 1:
-                raise forms.ValidationError(
-                  "Characters have the same language.")
+                raise forms.ValidationError(_(
+                  "Characters have the same language."))
         return cd
 
 
@@ -529,7 +572,8 @@ def get_group_relation_revision_form(revision=None, user=None):
                                               .values_list('id',
                                                            'reverse_type')
         choices = combine_reverse_relations(choices, additional_choices)
-        relation_type = forms.ChoiceField(choices=choices)
+        relation_type = forms.ChoiceField(choices=choices,
+                                          label=_('Relation type'))
 
         def as_table(self):
             # if not user or user.indexer.show_wiki_links:
@@ -544,7 +588,7 @@ class GroupRelationRevisionForm(forms.ModelForm):
         model = GroupRelationRevision
         fields = model._base_field_list
         # help_texts = FEATURE_RELATION_HELP_TEXTS
-        labels = {'relation_type': 'Relation', }
+        labels = {'relation_type': 'Relation', 'notes': _('Notes')}
 
     field_order = ['from_group', 'relation_type', 'to_group_language',
                    'to_group']
@@ -553,7 +597,7 @@ class GroupRelationRevisionForm(forms.ModelForm):
         queryset=Group.objects.filter(deleted=False),
         widget=autocomplete.ModelSelect2(url='group_autocomplete',
                                          attrs={'style': 'min-width: 45em'}),
-        label='Group A'
+        label=_('Group A')
     )
 
     # only narrows the list of Group B, it is not saved
@@ -562,9 +606,9 @@ class GroupRelationRevisionForm(forms.ModelForm):
           id__in=Group.objects.filter(deleted=False).values('language')),
         to_field_name='code',
         required=False,
-        empty_label='All languages',
-        label='Language of B',
-        help_text='Group B lists only the groups of this language.'
+        empty_label=_('All languages'),
+        label=_('Language of B'),
+        help_text=_('Group B lists only the groups of this language.')
     )
 
     to_group = forms.ModelChoiceField(
@@ -576,7 +620,7 @@ class GroupRelationRevisionForm(forms.ModelForm):
                                                     'to_group_language',
                                                     'language')],
                                          attrs={'style': 'min-width: 45em'}),
-        label='Group B'
+        label=_('Group B')
     )
 
     comments = _get_comments_form_field()
@@ -595,14 +639,14 @@ class GroupRelationRevisionForm(forms.ModelForm):
 
         if 'from_group' in cd and 'to_group' in cd and \
               cd['from_group'] == cd['to_group']:
-            raise forms.ValidationError(
-              'Group A and Group B cannot be the same group.')
+            raise forms.ValidationError(_(
+              'Group A and Group B cannot be the same group.'))
         if cd['from_group'].language != cd['to_group'].language:
             if cd['relation_type'].id != 1:
-                raise forms.ValidationError(
-                  "Groups have a different language.")
+                raise forms.ValidationError(_(
+                  "Groups have a different language."))
         else:
             if cd['relation_type'].id == 1:
-                raise forms.ValidationError(
-                  "Groups have the same language.")
+                raise forms.ValidationError(_(
+                  "Groups have the same language."))
         return cd
