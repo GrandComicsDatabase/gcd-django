@@ -83,17 +83,11 @@ class SearchError(Exception):
 
 
 # The fewest characters, hyphens and spaces removed, that the ISBN and
-# Barcode searches look for at the start of an ISBN or barcode: the top
-# search bar (/isbn/<text>/, /barcode/<text>/) and the tabs of
-# /search/name/. On the catalog of 2026-12-01 the 8-digit prefix with the
-# most issues (barcode 07148602, 14263 issues) needs about 0.3 s of
-# database time; a 7-digit prefix finds up to 45004 issues, and the page
-# query of the 6-digit prefix 761941 alone takes 1.7 s.
+# Barcode tabs of /search/name/ look for at the start of an ISBN or
+# barcode. A tab searches while the user types; on the catalog of
+# 2026-12-01 a 7-digit start finds up to 45004 issues, an 8-digit start
+# up to 14263 (barcode 07148602, about 0.3 s of database time).
 ISBN_BARCODE_MIN_LENGTH = 8
-# The line of the top bar page when the text is shorter.
-ISBN_BARCODE_SHORT_TEXT = 'Type at least %d digits. The search finds the ' \
-                          'ISBNs or barcodes that start with them.' \
-                          % ISBN_BARCODE_MIN_LENGTH
 # The long texts of an issue, its series and publisher that the ISBN and
 # Barcode table (top search bar and the tabs of /search/name/) does not
 # show. generic_by_name leaves them out of its issue query: the page
@@ -112,11 +106,26 @@ def _compact_number(text):
 
     valid_isbn and barcode store the number without them (wiki Barcode:
     "enter them together with no spaces"), and users type or copy the
-    number as printed. issue_by_isbn and issue_by_barcode search for the
-    returned text, and generic_by_name counts its characters against
-    ISBN_BARCODE_MIN_LENGTH.
+    number as printed. The ISBN and Barcode tabs of /search/name/ search
+    for the returned text (issue_by_isbn, issue_by_barcode), and
+    generic_by_name counts its characters against ISBN_BARCODE_MIN_LENGTH.
     """
     return text.replace('-', '').replace(' ', '')
+
+
+def _issues_by_number(field, q_obj):
+    """
+    Return the condition for the issues whose `field`, valid_isbn or
+    barcode, matches `q_obj`: the pages /isbn/<text>/ and
+    /barcode/<text>/ of the top search bar, which find the text at any
+    place in the number (issue_by_isbn, issue_by_barcode).
+
+    The subquery reads only the field and the id, which the index of the
+    field holds, and only the issues with a number (field__gt=''). With
+    q_obj in the issue query itself the database reads the issue table.
+    """
+    matches = Issue.objects.filter(q_obj, **{'%s__gt' % field: ''})
+    return Q(id__in=matches.order_by().values('id'))
 
 
 @CharField.register_lookup
@@ -448,11 +457,12 @@ def generic_by_name(request, name, q_obj, sort,
 
     elif class_ is Issue:
         item_name = 'issue'
-        short_number = credit in ('isbn', 'barcode') and \
+        short_number = table_inline and credit in ('isbn', 'barcode') and \
             len(_compact_number(name)) < ISBN_BARCODE_MIN_LENGTH and \
             not stdisbn.is_valid(name)
         if short_number:
-            # too short a start of an ISBN or barcode: no issue is read
+            # too short a text in the ISBN or Barcode tab of
+            # /search/name/: no issue is read
             things = Issue.objects.none()
         elif things is None:
             things = Issue.objects.exclude(deleted=True).filter(q_obj) \
@@ -505,9 +515,6 @@ def generic_by_name(request, name, q_obj, sort,
                    'search_term': name,
                    'selected': selected,
                    'heading': heading}
-        if short_number and not table_inline:
-            # the tab of /search/name/ keeps its empty table
-            context['result_disclaimer'] = ISBN_BARCODE_SHORT_TEXT
 
         return generic_sortable_list(request, things, table, template,
                                      context)
@@ -1306,13 +1313,18 @@ def issue_by_isbn_hx(request):
 def issue_by_isbn(request, isbn, sort=ORDER_ALPHA, table_inline=False):
     """
     List the issues of an ISBN, for the top search bar (/isbn/<isbn>/) and
-    the ISBN tab of /search/name/ (table_inline), which asks at each
-    keystroke. A valid ISBN is matched whole, as ISBN-10 and ISBN-13. Any
-    other text, hyphens and spaces removed, is looked for at the start of
-    valid_isbn, which its index answers; generic_by_name reads no issue
-    for fewer than ISBN_BARCODE_MIN_LENGTH characters.
+    the ISBN tab of /search/name/ (table_inline). A valid ISBN is matched
+    whole, as ISBN-10 and ISBN-13. The top search bar finds any other text
+    at any place in valid_isbn. The tab asks while the user types: it
+    finds the text, hyphens and spaces removed, only at the start of
+    valid_isbn, and generic_by_name reads no issue for fewer than
+    ISBN_BARCODE_MIN_LENGTH characters.
     """
-    q_obj = compute_isbn_qobj(_compact_number(isbn), '', 'istartswith')
+    if table_inline:
+        q_obj = compute_isbn_qobj(_compact_number(isbn), '', 'istartswith')
+    else:
+        q_obj = _issues_by_number(
+          'valid_isbn', compute_isbn_qobj(isbn, '', 'icontains'))
     return generic_by_name(request, isbn, q_obj, sort, class_=Issue,
                            credit="isbn", table_inline=table_inline)
 
@@ -1339,13 +1351,16 @@ def issue_by_barcode(request, barcode, sort=ORDER_ALPHA, table_inline=False):
     """
     List the issues of a barcode, for the top search bar
     (/barcode/<barcode>/) and the Barcode tab of /search/name/
-    (table_inline), which asks at each keystroke. The text, hyphens and
-    spaces removed, is looked for at the start of the barcode, which its
-    index answers; so a full barcode also finds the issues stored with
-    an add-on after it. generic_by_name reads no issue for fewer than
-    ISBN_BARCODE_MIN_LENGTH characters.
+    (table_inline). The top search bar finds the text at any place in the
+    barcode, so also a second barcode after a semicolon. The tab asks
+    while the user types: it finds the text, hyphens and spaces removed,
+    only at the start of the barcode, and generic_by_name reads no issue
+    for fewer than ISBN_BARCODE_MIN_LENGTH characters.
     """
-    q_obj = Q(barcode__istartswith=_compact_number(barcode))
+    if table_inline:
+        q_obj = Q(barcode__istartswith=_compact_number(barcode))
+    else:
+        q_obj = _issues_by_number('barcode', Q(barcode__icontains=barcode))
     return generic_by_name(request, barcode, q_obj, sort, class_=Issue,
                            credit="barcode", table_inline=table_inline)
 
