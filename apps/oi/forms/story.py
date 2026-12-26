@@ -462,12 +462,120 @@ StoryRevisionFormSet = inlineformset_factory(
     can_delete=True, extra=1)
 
 
-class StoryCharacterRevisionForm(forms.ModelForm):
+class ReadOnceChoiceField(forms.ModelChoiceField):
+    """
+    A select of one row that is not read again for each form of a formset.
+
+    The formset reads, in one query of the queryset of this field, the
+    rows that all its forms send and puts them in read_once, by the text
+    of their id. A value that is not there goes the way of Django, with
+    its own read and its own error.
+    """
+    read_once = {}
+
+    def to_python(self, value):
+        """Return the row read for all the forms, else read it as Django."""
+        if value in self.read_once:
+            return self.read_once[value]
+        return super().to_python(value)
+
+
+class ReadOnceMultipleChoiceField(forms.ModelMultipleChoiceField):
+    """
+    A select of several rows that are not read again for each form of a
+    formset. See ReadOnceChoiceField.
+    """
+    read_once = {}
+
+    def _check_values(self, value):
+        """
+        Return the rows read for all the forms, in the order of the
+        queryset, when every value sent is one of them; else let Django
+        read them and give its own error.
+        """
+        if all(key in self.read_once for key in value):
+            return [row for key, row in self.read_once.items()
+                    if key in value]
+        return super()._check_values(value)
+
+
+class ReadOnceChoicesFormSet(forms.models.BaseInlineFormSet):
+    """
+    The rows of a sequence, with selects that read once for all the rows.
+
+    Without this each select of each row asks the database for its own
+    row, so the check of a sequence sends queries for each of its rows.
+    """
+    # For the name of a field: the queryset that reads its rows together
+    # with their links, where the check of a row reads those too.
+    read_once_from = {}
+
+    def add_fields(self, form, index):
+        """Give the read-once selects of a form the rows of all forms."""
+        super().add_fields(form, index)
+        # Same queryset and same answers as the field of Django.
+        made = form.fields[self._pk_field.name]
+        form.fields[self._pk_field.name] = ReadOnceChoiceField(
+          made.queryset, initial=made.initial, required=False,
+          widget=made.widget)
+        for name, field in form.fields.items():
+            if isinstance(field, (ReadOnceChoiceField,
+                                  ReadOnceMultipleChoiceField)):
+                field.read_once = self._read_once(name, field)
+
+    def _read_once(self, name, field):
+        """Return the rows the forms send in a field, by text of the id."""
+        if not hasattr(self, '_rows_read_once'):
+            self._rows_read_once = {}
+        if name not in self._rows_read_once:
+            self._rows_read_once[name] = {
+              str(row.pk): row for row in self._sent_rows(name, field)}
+        return self._rows_read_once[name]
+
+    def _sent_rows(self, name, field):
+        """
+        Read in one query the rows that all the forms send in a field.
+
+        Only values of digits are read here; any other value is left to
+        the check of its own form. A value of more digits than Python
+        converts to a number (4300), which no page sends, is an error
+        here already and gets no message in its form.
+        """
+        keys = set()
+        for index in range(self.total_form_count()):
+            sent = field.widget.value_from_datadict(
+              self.data, self.files, '%s-%s' % (self.add_prefix(index), name))
+            if not isinstance(sent, (list, tuple)):
+                sent = [sent]
+            keys.update(key for key in sent if key and key.isdecimal())
+        rows = self.read_once_from.get(name, field.queryset)
+        return rows.filter(pk__in=keys)
+
+
+class ReadOnceChoicesForm(forms.ModelForm):
+    """A row form that does not ask again for the rows its selects found."""
+
+    def _get_validation_exclusions(self):
+        """
+        Leave the links that a select has just found out of the model check.
+
+        A ReadOnceChoiceField gives only a row of its queryset, and the
+        model check of a ForeignKey would ask the database for that row
+        once more, for each link of each row.
+        """
+        exclude = super()._get_validation_exclusions()
+        exclude.update(name for name, field in self.fields.items()
+                       if isinstance(field, ReadOnceChoiceField))
+        return exclude
+
+
+class StoryCharacterRevisionForm(ReadOnceChoicesForm):
     class Meta:
         model = StoryCharacterRevision
         fields = ['character', 'additional_information', 'role', 'universe',
                   'group_name', 'group_universe',
                   'is_flashback', 'is_origin', 'is_death', 'notes']
+        field_classes = {'role': ReadOnceChoiceField}
         help_texts = {
             'role':
                 'You can enter what role the character played in the story',
@@ -513,7 +621,7 @@ class StoryCharacterRevisionForm(forms.ModelForm):
                                       'current_character_id')
                     ]
 
-    character = forms.ModelChoiceField(
+    character = ReadOnceChoiceField(
       queryset=CharacterNameDetail.objects.all(),
       widget=autocomplete.ModelSelect2(url='character_name_autocomplete',
                                        forward=['language_code', 'group_name'],
@@ -523,7 +631,7 @@ class StoryCharacterRevisionForm(forms.ModelForm):
                 ' database.'
     )
 
-    group_name = forms.ModelMultipleChoiceField(
+    group_name = ReadOnceMultipleChoiceField(
       queryset=GroupNameDetail.objects.all(),
       widget=autocomplete.ModelSelect2Multiple(
         url='group_name_autocomplete',
@@ -539,7 +647,7 @@ class StoryCharacterRevisionForm(forms.ModelForm):
       help_text='Click to enter role, group, flashback, origin, death, or '
                 'notes.')
 
-    universe = forms.ModelChoiceField(
+    universe = ReadOnceChoiceField(
       queryset=Universe.objects.all(),
       widget=autocomplete.ModelSelect2(
                           url='universe_autocomplete',
@@ -550,7 +658,7 @@ class StoryCharacterRevisionForm(forms.ModelForm):
                 'of a publisher.'
     )
 
-    group_universe = forms.ModelChoiceField(
+    group_universe = ReadOnceChoiceField(
       queryset=Universe.objects.all(),
       widget=autocomplete.ModelSelect2(
                           url='universe_autocomplete',
@@ -576,8 +684,10 @@ class StoryCharacterRevisionForm(forms.ModelForm):
               ['Cannot select a group universe without a group.'])
 
         if cd.get('group_name') and 'character' in cd and cd['character']:
-            character_groups = cd['character'].character.active_memberships()
-            character_groups = character_groups.values_list('group', flat=True)
+            # The memberships come with the characters of all the rows.
+            character_groups = {
+              membership.group_id for membership in
+              cd['character'].character.active_memberships()}
             for group in cd['group_name']:
                 if group.group_id not in character_groups:
                     raise forms.ValidationError(
@@ -586,7 +696,13 @@ class StoryCharacterRevisionForm(forms.ModelForm):
                     )
 
 
-class BaseStoryCharacterRevisionFormSet(forms.models.BaseInlineFormSet):
+class BaseStoryCharacterRevisionFormSet(ReadOnceChoicesFormSet):
+    # The check of a row reads the memberships of its character.
+    read_once_from = {
+        'character': CharacterNameDetail.objects.prefetch_related(
+          'character__memberships'),
+    }
+
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         queryset = kwargs.get('queryset')
@@ -605,7 +721,7 @@ StoryCharacterRevisionFormSet = inlineformset_factory(
     can_delete=True, extra=1)
 
 
-class StoryGroupRevisionForm(forms.ModelForm):
+class StoryGroupRevisionForm(ReadOnceChoicesForm):
     class Meta:
         model = StoryGroupRevision
         fields = ['group_name', 'universe', 'notes']
@@ -628,7 +744,7 @@ class StoryGroupRevisionForm(forms.ModelForm):
                       for field in fields]
         self.helper.layout = Layout(*(f for f in field_list))
 
-    group_name = forms.ModelChoiceField(
+    group_name = ReadOnceChoiceField(
       queryset=GroupNameDetail.objects.all(),
       widget=autocomplete.ModelSelect2(url='group_name_autocomplete',
                                        forward=['language_code'],
@@ -638,7 +754,7 @@ class StoryGroupRevisionForm(forms.ModelForm):
                 ' database.'
     )
 
-    universe = forms.ModelChoiceField(
+    universe = ReadOnceChoiceField(
       queryset=Universe.objects.all(),
       widget=autocomplete.ModelSelect2(
                           url='universe_autocomplete',
@@ -652,7 +768,7 @@ class StoryGroupRevisionForm(forms.ModelForm):
 
 StoryGroupRevisionFormSet = inlineformset_factory(
     StoryRevision, StoryGroupRevision, form=StoryGroupRevisionForm,
-    can_delete=True, extra=1)
+    formset=ReadOnceChoicesFormSet, can_delete=True, extra=1)
 
 
 # TODO check with crispy 2.0, why here and in custom_layout ?
