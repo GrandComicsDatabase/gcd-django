@@ -123,22 +123,34 @@ def get_select_forms(request, initial, data, publisher=False,
 # uses them too; the return functions check whose collection it is.
 @login_required
 def process_multiple_selects(request, select_key):
+    """
+    Take the objects checked on a selection page and call the return function
+    of the select_key with them. It shows them on a page to confirm them.
+
+    The checked objects come as one field, object_choices, that
+    select_utils.js makes of the checkboxes, since a form with more than
+    DATA_UPLOAD_MAX_NUMBER_FIELDS fields is refused. Without JavaScript they
+    come as one object_choice for each. The page to confirm them sends none:
+    the ones stored when it was made are used.
+    """
     try:
         data = get_select_data(request, select_key)
     except KeyError:
         return _cant_get_key(request)
 
-    allowed_selects = data['allowed_selects']
-    choices = request.POST.getlist('object_choice')
-    selections = {}
-    for allowed in allowed_selects:
-        selections[allowed] = []
-    for select in choices:
-        object_type, object_id = select.split('_')
-        if object_type in allowed_selects:
-            selections[object_type].append(int(object_id))
-    data['selections'] = selections
-    store_select_data(request, select_key, data)
+    if 'confirm_selection' not in request.POST:
+        allowed_selects = data['allowed_selects']
+        choices = (request.POST.getlist('object_choice') +
+                   request.POST.get('object_choices', '').split())
+        selections = {}
+        for allowed in allowed_selects:
+            selections[allowed] = []
+        for select in choices:
+            object_type, object_id = select.split('_')
+            if object_type in allowed_selects:
+                selections[object_type].append(int(object_id))
+        data['selections'] = selections
+        store_select_data(request, select_key, data)
     # all return functions for multiple selects are in mycomics.views.py
     import apps.mycomics.views  # here to avoid circular imports
     return_function = getattr(apps.mycomics.views, data['return'])
