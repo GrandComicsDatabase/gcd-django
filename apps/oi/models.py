@@ -574,6 +574,27 @@ class Changeset(models.Model):
         return reduce(operator.add,
                       [rs.count() for rs in self._revision_sets()])
 
+    def added_issue_rows(self):
+        """
+        The code numbers and external links that a bulk change or an add of
+        issues holds, as pairs of an issue revision and its rows. Compare
+        Changes shows them below the fields of the issues.
+        """
+        rows = {}
+        for code_number in self.publishercodenumberrevisions\
+                .select_related('number_type', 'next_revision')\
+                .order_by('id'):
+            rows.setdefault(code_number.issue_revision_id, [])\
+                .append(code_number)
+        for link in self.externallinkrevisions\
+                .select_related('site', 'next_revision').order_by('id'):
+            rows.setdefault(link.object_id, []).append(link)
+        if not rows:
+            return []
+        return [(issue_revision, rows[issue_revision.id])
+                for issue_revision in self.ordered_issue_revisions()
+                .filter(id__in=rows).select_related('series')]
+
     def inline(self):
         """
         If true, edit the revisions of the changeset inline in the changeset

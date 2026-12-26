@@ -1,0 +1,11 @@
+{% comment %}
+    The code numbers and links that a bulk change or an add of issues holds,
+    under the name of their issue. Used by compare_bulk_issue.html and
+    compare_issue_skeletons.html.
+{% endcomment %}
+{% for issue_revision, rows in changeset.added_issue_rows %}
+<h3>{{ issue_revision }}</h3>
+  {% for story_revision in rows %}
+    {% include 'oi/bits/compare_story.html' %}
+  {% endfor %}
+{% endfor %}
