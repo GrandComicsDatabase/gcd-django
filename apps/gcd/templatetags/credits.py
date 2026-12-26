@@ -600,6 +600,23 @@ def get_native_language_name(language_code):
     return language.get_native_name()
 
 
+def native_language_names():
+    """
+    Return a function that gives the native name for a language code. Its
+    first call reads all languages with one query, so make a new one for
+    each request. An unknown code is an error.
+    """
+    names = {}
+
+    def native_name(language_code):
+        if not names:
+            names.update((language.code, language.get_native_name())
+                         for language in Language.objects.all())
+        return names[language_code]
+
+    return native_name
+
+
 @register.filter
 def show_page_count(story, show_page=False):
     """

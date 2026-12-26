@@ -37,7 +37,7 @@ from apps.gcd.models import Publisher, Series, Issue, Story, StoryType, \
                             BrandGroup, \
                             STORY_TYPES, DEPRECATED_TYPES, CORE_TYPES
 from apps.stddata.models import Country, Language
-from apps.gcd.templatetags.credits import get_native_language_name
+from apps.gcd.templatetags.credits import native_language_names
 from apps.gcd.models.issue import IssuePublisherTable
 from apps.gcd.models.publisher import PublisherSearchTable
 from apps.gcd.models.series import SeriesPublisherTable
@@ -1874,7 +1874,7 @@ def filter_haystack(request, sqs):
     things = filter_facets(request, sqs, fields)
     filter_form = form_filter_facets(things,
                                      fields,
-                                     {'language': get_native_language_name})
+                                     {'language': native_language_names()})
     return things, filter_form(request.GET)
 
 
