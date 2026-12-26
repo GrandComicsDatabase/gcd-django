@@ -2,13 +2,18 @@
 {% load display %}
 {% load editing %}
 {% load humanize %}
+{% load i18n %}
 
 {% for section in data %}
   {% queue_section_count section as section_count %}
     {% if section_count %}
 <h2 class="py-1" id="{{ section.object_name }}">
-  {{ section.object_name }}
-  ({{ section_count }} change{{ section_count|pluralize }})
+  {{ section.title }}
+  {% blocktrans trimmed count counter=section_count %}
+    ({{ counter }} change)
+  {% plural %}
+    ({{ counter }} changes)
+  {% endblocktrans %}
 </h2>
 <table class="border border-gray-200">
   <tr class="bg-blue-100 [&>th]:px-1.5">
@@ -18,23 +23,24 @@
         {% endif %}
     <th> </th>
       {% endif %}
-    <th> Change</th>
+    <th> {% trans "Change" %}</th>
       {% if queue_name != 'editing' %}
-    <th> Indexer</th>
+    <th> {% trans "Indexer" %}</th>
       {% endif %}
       {% if queue_name != 'reviews' %}
-    <th class="max-sm:hidden"> Approver</th>
-    <th class="max-sm:hidden"> State </th>
+    <th class="max-sm:hidden"> {% trans "Approver" %}</th>
+    <th class="max-sm:hidden"> {% trans "State" %} </th>
       {% else %}
-    <th><span class="max-sm:hidden"> State </span><span class="sm:hidden"> S </span></th>
+    <th><span class="max-sm:hidden"> {% trans "State" %} </span><span
+      class="sm:hidden"> S </span></th>
       {% endif %}
       {% if queue_name == 'editing' %}
-    <th class="max-sm:hidden"> Last State Change </th>
-    <th> Expires </th>
+    <th class="max-sm:hidden"> {% trans "Last State Change" %} </th>
+    <th> {% trans "Expires" %} </th>
       {% else %}
-    <th class="max-sm:hidden"> Last Activity </th>
+    <th class="max-sm:hidden"> {% trans "Last Activity" %} </th>
       {% endif %}
-    <th> Actions </th>
+    <th> {% trans "Actions" %} </th>
   </tr>
       {% for changeset in section.changesets %}
   <tr class="hover:bg-blue-50 [&>td]:px-0.5 [&>td]:sm:px-1.5 border border-gray-200">
@@ -63,10 +69,14 @@
       <span class="{{ changeset.changeset_action }}">{{ changeset.queue_descriptor }}</span></a>
     </td>
         {% if queue_name != 'editing' %}
-    <td> {{ changeset.indexer.indexer|absolute_url|default:"None" }} </td>
+    <td>
+      {{ changeset.indexer.indexer|absolute_url|default:_("None") }}
+    </td>
         {% endif %}
         {% if queue_name != 'reviews' %}
-    <td  class="max-sm:hidden"> {{ changeset.approver.indexer|absolute_url|default:"None" }} </td>
+    <td  class="max-sm:hidden">
+      {{ changeset.approver.indexer|absolute_url|default:_("None") }}
+    </td>
     <td class="max-sm:hidden"> {{ changeset.display_state }} </td>
         {% else %}
     <td><span class="max-sm:hidden"> {{ changeset.display_state }} </span>
@@ -95,11 +105,11 @@
 {% if queue_empty %}
 <p>
   {% if queue_name == 'editing' %}
-  You are not editing any records.
+  {% trans "You are not editing any records." %}
   {% elif queue_name == 'pending' %}
-  No changes are pending review.
+  {% trans "No changes are pending review." %}
   {% else %}
-  No changes are under your review.
+  {% trans "No changes are under your review." %}
   {% endif %}
 </p>
 {% endif %}

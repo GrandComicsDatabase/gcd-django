@@ -1,19 +1,20 @@
 {% extends "oi/queues/paginated_queue.html" %}
 
+{% load i18n %}
 {% load static %}
 {% load display %}
 {% load humanize %}
 
 {% block title %}
-GCD :: {{ user.indexer }} :: Commented Changes
+GCD :: {{ user.indexer }} :: {% trans "Commented Changes" %}
 {% endblock %}
 
 {% block queue_description %}
-Changes With My Comments
+{% trans "Changes With My Comments" %}
 {% endblock %}
 
 {% block queue_title %}
-Commented Changes
+{% trans "Commented Changes" %}
 {% endblock %}
 
 {% block queue_content %}

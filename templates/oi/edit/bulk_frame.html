@@ -2,30 +2,50 @@
 {% load static %}
 {% load display %}
 {% load crispy_forms_tags %}
+{% load i18n editing %}
 
 {% block title %}
-Changing {{ object_name }}
+{% trans "Changing Issues" %}
 {% endblock %}
 
 {% block view_body %}
 {% include "oi/bits/jquery.html" %}
 
-<h1>Changing Issues</h1>
+<h1>{% trans "Changing Issues" %}</h1>
 {% include "gcd/bits/search_terms.html" %}
 <div class="left">
-{{ nr_items }} issues match the search criteria.
+{% blocktrans trimmed count count=nr_items %}
+  {{ count }} issue matches the search criteria.
+{% plural %}
+  {{ count }} issues match the search criteria.
+{% endblocktrans %}
 {% if nr_items != nr_items_unreserved %}
   <span class="instructions important">
-    <br>Only {{ nr_items_unreserved }} of these issues are currently unreserved and will be part of this bulk change.
+    <br>{% blocktrans trimmed count count=nr_items_unreserved %}
+      Only {{ count }} of these issues is currently unreserved and will be
+      part of this bulk change.
+    {% plural %}
+      Only {{ count }} of these issues are currently unreserved and will be
+      part of this bulk change.
+    {% endblocktrans %}
   </span><br>
-  The following {{ items_reserved.count }} issues are currently reserved by other indexers and will not be part of the change:
+  {% blocktrans trimmed count count=items_reserved.count %}
+    The following {{ count }} issue is currently reserved by other indexers
+    and will not be part of the change:
+  {% plural %}
+    The following {{ count }} issues are currently reserved by other
+    indexers and will not be part of the change:
+  {% endblocktrans %}
   <ul class="list-disc ps-4">
   {% for issue in items_reserved %}
     <li>{{ issue|absolute_url }}</li>
   {% endfor %}
   </ul>
 {% endif %}
-  <p>Note that only fields which are currently the same for all issues can be changed.</p>
+  <p>{% blocktrans trimmed %}
+    Note that only fields which are currently the same for all issues can
+    be changed.
+  {% endblocktrans %}</p>
 </div>
 <div class="left">
   <div class="edit">
@@ -39,11 +59,14 @@ Changing {{ object_name }}
   {% endif %}
       </table>
       <div class="sticky-action-bar">
-      <button><input class="btn-blue-editing" type="submit" name="add" value="{{ action_label}} {{ object_name }}"></button>
+      <button><input class="btn-blue-editing" type="submit"
+        name="add"
+        value="{% adding_button action_label object_name %}"></button>
 {% if object_name == "Story" %}
 <button><input class="btn-blue-editing" type="submit" name="cancel_return" value="Cancel"></button>
 {% else %}
-<button><input class="btn-blue-editing" type="submit" name="cancel" value="Cancel"></button>
+<button><input class="btn-blue-editing" type="submit"
+  name="cancel" value="{% trans "Cancel" %}"></button>
 {% endif %}
       </div>
     </form>

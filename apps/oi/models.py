@@ -18,8 +18,10 @@ from django.urls import reverse
 from django.contrib.contenttypes.models import ContentType
 from django.contrib.contenttypes.fields import GenericForeignKey, \
                                                GenericRelation
-from django.utils import timezone
+from django.utils import timezone, translation
 from django.utils.safestring import mark_safe
+from django.utils.translation import gettext as _, ngettext, \
+    gettext_lazy
 from django.utils.html import conditional_escape as esc
 from django.core.validators import RegexValidator, URLValidator
 from django.core.exceptions import ValidationError, FieldDoesNotExist
@@ -159,6 +161,18 @@ IMP_COVER_VALUE = 5
 IMP_IMAGE_VALUE = 5
 IMP_APPROVER_VALUE = 3
 IMP_DELETE = 1
+
+
+def in_english(function, *args, **kwargs):
+    """
+    Call function with the given arguments while English is active.
+
+    Mails and stored comments are read by many people in many languages,
+    so they keep the English text even when the editor uses the site in
+    another language.
+    """
+    with translation.override('en'):
+        return function(*args, **kwargs)
 
 
 def update_count(field, delta, language=None, country=None):
@@ -652,8 +666,11 @@ class Changeset(models.Model):
         if self.change_type in CTYPES_BULK:
             ir_count = self.issuerevisions.count()
             if self.change_type == CTYPES['issue_bulk']:
-                return str('%s and %d other issues' %
-                           (self.issuerevisions.all()[0], ir_count - 1))
+                return ngettext(
+                  '%(issue)s and %(count)d other issue',
+                  '%(issue)s and %(count)d other issues', ir_count - 1) % {
+                    'issue': self.issuerevisions.all()[0],
+                    'count': ir_count - 1}
             if self.change_type == CTYPES['issue_add']:
                 if ir_count == 1:
                     return str(self.issuerevisions.all()[0])
@@ -665,17 +682,17 @@ class Changeset(models.Model):
                     return '%s %s - %s' % (first.series,
                                            first.display_number,
                                            last.display_number)
-            return 'Unknown State'
+            return _('Unknown State')
         elif self.change_type == CTYPES['issue']:
             return next(self.cached_revisions).queue_name()
         elif self.change_type == CTYPES['two_issues']:
             issuerevisions = self.issuerevisions.all()
-            name = issuerevisions[0].queue_name() + " and "
             if issuerevisions[0].variant_of == issuerevisions[1].issue:
-                name += "base issue"
-            else:
-                name += issuerevisions[1].queue_name()
-            return name
+                return _('%(issue)s and base issue') % {
+                  'issue': issuerevisions[0].queue_name()}
+            return _('%(first)s and %(second)s') % {
+              'first': issuerevisions[0].queue_name(),
+              'second': issuerevisions[1].queue_name()}
         elif self.change_type == CTYPES['variant_add']:
             return self.issuerevisions \
                        .get(variant_of__isnull=False).queue_name()
@@ -689,10 +706,14 @@ class Changeset(models.Model):
             return self.inline_revision(cache_safe=True).queue_name()
 
     def queue_descriptor(self):
+        """
+        The tag after the name of the change in the queues, in the language
+        of the page.
+        """
         if self.change_type == CTYPES['issue_add']:
-            return '[ADDED]'
+            return _('[ADDED]')
         elif self.change_type == CTYPES['variant_add']:
-            return '[VARIANT + BASE]'
+            return _('[VARIANT + BASE]')
         return next(self.cached_revisions).queue_descriptor()
 
     def changeset_action(self):
@@ -1060,10 +1081,10 @@ class Changeset(models.Model):
         if self.change_type == CTYPES['two_issues']:
             return self.queue_name()
         if self.change_type == CTYPES['variant_add']:
-            return self.queue_name() + ' [Variant]'
+            return _('%(change)s [Variant]') % {'change': self.queue_name()}
         if self.id:
-            return 'Changeset: %d' % self.id
-        return "Changeset"
+            return _('Changeset: %(id)d') % {'id': self.id}
+        return _('Changeset')
 
 
 class ChangesetComment(models.Model):
@@ -2435,12 +2456,12 @@ class Revision(models.Model):
 
     def queue_descriptor(self):
         """
-        Display descriptor for queue name
+        Display descriptor for queue name, in the language of the page.
         """
         if self.source is None:
-            return '[ADDED]'
+            return _('[ADDED]')
         if self.deleted:
-            return '[DELETED]'
+            return _('[DELETED]')
         return ''
 
     def save_added_revision(self, changeset, **kwargs):
@@ -2557,7 +2578,8 @@ class OngoingReservation(models.Model):
     created = models.DateTimeField(auto_now_add=True, db_index=True)
 
     def __str__(self):
-        return '%s reserved by %s' % (self.series, self.indexer.indexer)
+        return _('%(series)s reserved by %(indexer)s') % {
+          'series': self.series, 'indexer': self.indexer.indexer}
 
 
 class ExternalLinkRevision(Revision):
@@ -2581,8 +2603,8 @@ class ExternalLinkRevision(Revision):
                                       null=True)
     site = models.ForeignKey(
       'gcd.ExternalSite', on_delete=models.CASCADE,
-      help_text='External site, links to its pages that are directly related'
-                ' to this record can be added.')
+      help_text=gettext_lazy('External site, links to its pages that are '
+                             'directly related to this record can be added.'))
     link = models.URLField(max_length=2000)
 
     source_name = 'external_link'
@@ -3158,7 +3180,8 @@ class BrandUseRevision(Revision):
         self.emblem = emblem
 
     def __str__(self):
-        return 'brand emblem %s used by %s.' % (self.emblem, self.publisher)
+        return _('brand emblem %(emblem)s used by %(publisher)s.') % {
+          'emblem': self.emblem, 'publisher': self.publisher}
 
     ######################################
     # TODO old methods, t.b.c
@@ -3195,8 +3218,9 @@ class BrandUseRevision(Revision):
         return 0
 
     def _queue_name(self):
-        return '%s at %s (%s)' % (self.emblem.name, self.publisher.name,
-                                  self.year_began)
+        return _('%(emblem)s at %(publisher)s (%(year)s)') % {
+          'emblem': self.emblem.name, 'publisher': self.publisher.name,
+          'year': self.year_began}
 
 
 class PrinterRevision(PublisherRevisionBase):
@@ -3793,7 +3817,7 @@ class SeriesRevision(Revision):
                           changeset__state__in=states.ACTIVE)
                   .exclude(changeset=self.changeset_id)
                   .select_related('changeset'))
-        return 'Series with the same name at this publisher', [
+        return _('Series with the same name at this publisher'), [
           (series.get_absolute_url(), str(series), None, '')
           for series in self.publisher.active_series().filter(sort_name=name)
         ] + [series.queued_compare_row() for series in queued
@@ -3963,7 +3987,8 @@ class SeriesBondRevision(Revision):
         return 'series_bond'
 
     def _queue_name(self):
-        return '%s continues at %s' % (self.origin, self.target)
+        return _('%(origin)s continues at %(target)s') % {
+          'origin': self.origin, 'target': self.target}
 
     def commit_to_display(self):
         series_bond = self.series_bond
@@ -3989,15 +4014,9 @@ class SeriesBondRevision(Revision):
             self.save()
 
     def __str__(self):
-        if self.origin_issue:
-            object_string = '%s' % self.origin_issue
-        else:
-            object_string = '%s' % self.origin
-        if self.target_issue:
-            object_string += ' continues at %s' % self.target_issue
-        else:
-            object_string += ' continues at %s' % self.target
-        return object_string
+        return _('%(origin)s continues at %(target)s') % {
+          'origin': self.origin_issue or self.origin,
+          'target': self.target_issue or self.target}
 
 
 def get_issue_field_list():
@@ -4926,7 +4945,7 @@ class IssueRevision(Revision):
             return '', []
         numbers = list(self.changeset.issuerevisions.exclude(number='[nn]')
                        .values_list('number', flat=True))
-        return 'Issues of this series with the same number', [
+        return _('Issues of this series with the same number'), [
           (issue.get_absolute_url(), str(issue), None, '')
           for issue in self.series.active_issues().filter(
             variant_of=None, number__in=numbers).select_related('series')
@@ -9453,28 +9472,33 @@ class ReprintRevision(Revision):
             self.target_issue = self.target.issue
 
     def __str__(self):
-        if self.origin or self.origin_revision:
-            if self.origin:
-                origin = self.origin
-            else:
-                origin = self.origin_revision
-            reprint = '%s %s of %s ' % (
-                origin, show_title(origin, True), origin.issue)
+        origin = self.origin or self.origin_revision
+        target = self.target or self.target_revision
+        names = {'origin_issue': self.origin_issue,
+                 'target_issue': self.target_issue}
+        if origin:
+            names.update(origin=origin, origin_issue=origin.issue,
+                         origin_title=show_title(origin, True))
+        if target:
+            names.update(target=target, target_issue=target.issue,
+                         target_title=show_title(target, True))
+        if origin and target:
+            reprint = _('%(origin)s %(origin_title)s of %(origin_issue)s '
+                        'reprinted in %(target)s %(target_title)s of '
+                        '%(target_issue)s') % names
+        elif origin:
+            reprint = _('%(origin)s %(origin_title)s of %(origin_issue)s '
+                        'reprinted in %(target_issue)s') % names
+        elif target:
+            reprint = _('%(origin_issue)s reprinted in %(target)s '
+                        '%(target_title)s of %(target_issue)s') % names
         else:
-            reprint = '%s ' % (self.origin_issue)
-        if self.target or self.target_revision:
-            if self.target:
-                target = self.target
-            else:
-                target = self.target_revision
-            reprint += 'reprinted in %s %s of %s' % (
-                target, show_title(target, True), target.issue)
-        else:
-            reprint += 'reprinted in %s' % (self.target_issue)
+            reprint = _('%(origin_issue)s reprinted in %(target_issue)s') \
+                      % names
         if self.notes:
             reprint = '%s [%s]' % (reprint, esc(self.notes))
         if self.deleted:
-            reprint += ' [DELETED]'
+            reprint += ' ' + _('[DELETED]')
         return mark_safe(reprint)
 
 
@@ -9615,8 +9639,8 @@ class ImageRevision(Revision):
         self.save()
 
     def __str__(self):
-        return '%s for %s' % (self.type.description.capitalize(),
-                              str(self.object))
+        return _('%(type)s for %(object)s') % {
+          'type': self.type.description.capitalize(), 'object': self.object}
 
 
 class AwardRevision(Revision):
@@ -10590,7 +10614,7 @@ class CreatorSignatureRevision(Revision):
               content_type=ContentType.objects.get_for_model(CreatorSignature),
               object_id__in=[signature.id for signature in signatures],
               type__name='CreatorSignature', deleted=False)}
-        return 'Other signatures of this creator', [
+        return _('Other signatures of this creator'), [
           (signature.get_absolute_url(), signature.name,
            images.get(signature.id),
            'generic' if signature.generic else '')
@@ -10600,8 +10624,8 @@ class CreatorSignatureRevision(Revision):
         return str(self)
 
     def __str__(self):
-        return '%s signature %s' % (str(self.creator),
-                                    self.name)
+        return _('%(creator)s signature %(name)s') % {
+          'creator': self.creator, 'name': self.name}
 
     # #####################################################################
     # Old methods. t.b.c, if deprecated.

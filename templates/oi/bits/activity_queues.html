@@ -1,22 +1,24 @@
+{% load i18n %}
 {% load static %}
 {% load display %}
 {% load humanize %}
 {% load l10n %}
+{% load editing %}
 
 <table class="border border-gray-200">
   <tr class="bg-blue-100 [&>th]:px-1.5">
-    <th> Changeset </th>
-    <th> Current Data </th>
+    <th> {% trans "Changeset" %} </th>
+    <th> {% trans "Current Data" %} </th>
     {% if not no_indexer %}
-    <th> Indexer </th>
+    <th> {% trans "Indexer" %} </th>
     {% endif %}
     {% if not no_approver %}
-    <th> Approver </th>
+    <th> {% trans "Approver" %} </th>
     {% endif %}
     {% if no_approver or no_indexer %}
-    <th> Last Activity </th>
+    <th> {% trans "Last Activity" %} </th>
     {% else %}
-    <th> Last Comment </th>
+    <th> {% trans "Last Comment" %} </th>
     {% endif %}
     <th></th>
   </tr>
@@ -24,20 +26,30 @@
 {% for changeset in items %}
 <tr class="hover:bg-blue-50 [&>td]:px-1.5 border border-gray-200">
 {% if changeset.inline %}
-    <td class="{{ changeset.changeset_action }}"><a href="{% url "compare" id=changeset.id %}">{{ changeset.inline_revision.source_name }}</a></td>
+    {% with kind=changeset.inline_revision.source_name|change_type_name %}
+    <td class="{{ changeset.changeset_action }}"><a
+      href="{% url "compare" id=changeset.id %}">{{ kind }}</a></td>
+    {% endwith %}
     <td><a href="{{ changeset.inline_revision.source.get_absolute_url }}">{{ changeset }}</a></td>
 {% else %}
     {% if changeset.change_type == CTYPES.issue %}
-    <td class="{{ changeset.changeset_action }}"><a href="{% url "compare" id=changeset.id %}">issue</a></td>
+    <td class="{{ changeset.changeset_action }}"><a
+      href="{% url "compare" id=changeset.id %}">{% trans "issue" %}</a></td>
     <td><a href="{{ changeset.issuerevisions.all.0.source.get_absolute_url }}">{{ changeset }}</a></td>
     {% else %}
       {% if changeset.change_type == CTYPES.issue_add %}
-    <td class="{{ changeset.changeset_action }}"><a href="{% url "compare" id=changeset.id %}">issue skeletons</a></td>
+    <td class="{{ changeset.changeset_action }}"><a
+      href="{% url "compare" id=changeset.id %}"
+      >{% trans "issue skeletons" %}</a></td>
       {% else %}
         {% if changeset.change_type == CTYPES.issue_bulk %}
-    <td class="{{ changeset.changeset_action }}"><a href="{% url "compare" id=changeset.id %}">issue bulk changes</a></td>
+    <td class="{{ changeset.changeset_action }}"><a
+      href="{% url "compare" id=changeset.id %}"
+      >{% trans "issue bulk changes" %}</a></td>
         {% else %}
-        <td class="{{ changeset.changeset_action }}"><a href="{% url "compare" id=changeset.id %}">issue variant add (with base)</a></td>
+        <td class="{{ changeset.changeset_action }}"><a
+          href="{% url "compare" id=changeset.id %}"
+          >{% trans "issue variant add (with base)" %}</a></td>
         {% endif %}
       {% endif %}
     <td>

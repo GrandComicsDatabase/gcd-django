@@ -1,8 +1,9 @@
 {% extends "oi/base_view.html" %}
+{% load i18n %}
 {% load static %}
 
 {% block title %}
-GCD :: Add Data Objects
+GCD :: {% trans "Add Data Objects" %}
 {% endblock %}
 
 {% block css_raw %}
@@ -15,7 +16,8 @@ GCD :: Add Data Objects
 <table class="add_page">
   <tr>
     <td>
-      <btn class="btn-blue-editing"><a href="{% url 'add_award' %}">Add Award</a></btn>
+      <btn class="btn-blue-editing"><a
+        href="{% url 'add_award' %}">{% trans "Add Award" %}</a></btn>
     </td>
     <td>
       {% include "gcd/bits/_htmx_search.html" with target='award' %}
@@ -23,14 +25,16 @@ GCD :: Add Data Objects
   </tr>
   <tr>
     <td>
-      <btn class="btn-blue-editing"><a href="{% url 'add_character' %}">Add Character</a></btn>
+      <btn class="btn-blue-editing"><a
+        href="{% url 'add_character' %}">{% trans "Add Character" %}</a></btn>
     </td>
     <td>
       {% include "gcd/bits/_htmx_search.html" with target='character' %}</td>
   </tr>
   <tr>
     <td>
-      <btn class="btn-blue-editing"><a href="{% url 'add_creator' %}">Add Creator</a></btn>
+      <btn class="btn-blue-editing"><a
+        href="{% url 'add_creator' %}">{% trans "Add Creator" %}</a></btn>
     </td>
     <td>
       {% include "gcd/bits/_htmx_search.html" with target='creator' %}</td>
@@ -38,7 +42,8 @@ GCD :: Add Data Objects
   </tr>
   <tr>
     <td>
-      <btn class="btn-blue-editing"><a href="{% url 'add_feature' %}">Add Feature</a></btn>
+      <btn class="btn-blue-editing"><a
+        href="{% url 'add_feature' %}">{% trans "Add Feature" %}</a></btn>
     </td>
     <td>
       {% include "gcd/bits/_htmx_search.html" with target='feature' %}</td>
@@ -46,7 +51,8 @@ GCD :: Add Data Objects
   </tr>
   <tr>
     <td>
-      <btn class="btn-blue-editing"><a href="{% url 'add_group' %}">Add Group</a></btn>
+      <btn class="btn-blue-editing"><a
+        href="{% url 'add_group' %}">{% trans "Add Group" %}</a></btn>
     </td>
     <td>
       {% include "gcd/bits/_htmx_search.html" with target='group' %}</td>
@@ -54,7 +60,8 @@ GCD :: Add Data Objects
   </tr>
   <tr>
     <td>
-      <btn class="btn-blue-editing"><a href="{% url 'add_printer' %}">Add Printer</a></btn>
+      <btn class="btn-blue-editing"><a
+        href="{% url 'add_printer' %}">{% trans "Add Printer" %}</a></btn>
     </td>
     <td>
       {% include "gcd/bits/_htmx_search.html" with target='printer' %}</td>
@@ -62,7 +69,8 @@ GCD :: Add Data Objects
   </tr>
   <tr>
     <td>
-      <btn class="btn-blue-editing"><a href="{% url 'add_publisher' %}">Add Publisher</a></btn>
+      <btn class="btn-blue-editing"><a
+        href="{% url 'add_publisher' %}">{% trans "Add Publisher" %}</a></btn>
     </td>
     <td>
       {% include "gcd/bits/_htmx_search.html" with target='publisher' %}</td>
@@ -70,7 +78,8 @@ GCD :: Add Data Objects
   </tr>
   <tr>
     <td>
-      <btn class="btn-blue-editing"><a href="{% url 'add_story_arc' %}">Add Story Arc</a></btn>
+      <btn class="btn-blue-editing"><a
+        href="{% url 'add_story_arc' %}">{% trans "Add Story Arc" %}</a></btn>
     </td>
     <td>
       {% include "gcd/bits/_htmx_search.html" with target='story_arc' %}</td>
@@ -78,7 +87,8 @@ GCD :: Add Data Objects
   </tr>
   <tr>
     <td>
-      <btn class="btn-blue-editing"><a href="{% url 'add_universe' %}">Add Universe</a></btn>
+      <btn class="btn-blue-editing"><a
+        href="{% url 'add_universe' %}">{% trans "Add Universe" %}</a></btn>
     </td>
     <td>
       {% include "gcd/bits/_htmx_search.html" with target='universe' %}</td>
@@ -94,8 +104,11 @@ GCD :: Add Data Objects
 </div>
 
 <p>
-      Issues are added from the corresponding series page, series from the publisher page
-      and brands and indicia publishers from the page of their parent publisher.
+  {% blocktrans trimmed %}
+    Issues are added from the corresponding series page, series from the
+    publisher page and brands and indicia publishers from the page of their
+    parent publisher.
+  {% endblocktrans %}
 </p>
 {% endblock %}
 

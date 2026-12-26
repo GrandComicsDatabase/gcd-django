@@ -1052,33 +1052,19 @@ class StoryRevisionForm(KeywordBaseForm):
 
     no_script = forms.BooleanField(
         required=False,
-        help_text=NO_CREATOR_CREDIT_HELP % (
-            'script or plot',
-            ', e.g. for a cover or single-page illustration,',
-            'script'))
+        help_text=NO_CREATOR_CREDIT_HELP['script'])
     no_pencils = forms.BooleanField(
         required=False,
-        help_text=NO_CREATOR_CREDIT_HELP % (
-            'pencils',
-            ', e.g. for an unillustrated text article,',
-            'pencils'))
+        help_text=NO_CREATOR_CREDIT_HELP['pencils'])
     no_inks = forms.BooleanField(
         required=False,
-        help_text=NO_CREATOR_CREDIT_HELP % (
-            'inks',
-            ', e.g. for a '
-            'story colored straight from pencils,',
-            'inks'))
+        help_text=NO_CREATOR_CREDIT_HELP['inks'])
     no_colors = forms.BooleanField(
         required=False,
-        help_text=NO_CREATOR_CREDIT_HELP % (
-            'colors',
-            ', e.g. for '
-            'a black-and-white comic,',
-            'colors'))
+        help_text=NO_CREATOR_CREDIT_HELP['colors'])
     no_letters = forms.BooleanField(
         required=False,
-        help_text=NO_CREATOR_CREDIT_HELP % ('letters', '', 'letters'))
+        help_text=NO_CREATOR_CREDIT_HELP['letters'])
     no_editing = forms.BooleanField(
         required=False,
         help_text='Check this box if there is no separate editor for this '

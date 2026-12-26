@@ -10,7 +10,11 @@ from django.core.files import File
 from django.db import IntegrityError
 from django.forms.utils import pretty_name
 from django.forms.widgets import TextInput
+from django.utils.html import escape
 from django.utils.safestring import mark_safe
+from django.utils.text import format_lazy
+from django.utils.translation import gettext_lazy as _
+from django.utils.translation import pgettext_lazy
 from markdownx.widgets import MarkdownxWidget
 
 from apps.gcd.models import ImageType, SourceType
@@ -19,23 +23,44 @@ from apps.oi import states
 from apps.oi.models import _get_revision_lock, ImageRevision
 from apps.oi.templatetags.editing import is_locked
 
-CREATOR_CREDIT_HELP = (
+CREATOR_CREDIT_HELP = _(
     'The %s and similar credits for this sequence, where multiple '
     'credits are separated with semicolons. If the credit applies to '
     'this sequence type but the creator is unknown, enter a question mark.')
 
-NO_CREATOR_CREDIT_HELP = (
-    'Check this box if %s does not apply to this sequence%s and leave the '
-    '%s field blank. ')
+# The help texts of the boxes "No script", "No pencils", "No inks", "No
+# colors" and "No letters" of a sequence, by the credit of the box. Each is
+# a whole sentence, so that it is translated for each request: a "%" on a
+# lazy text in the class of a form would keep the language of the first one.
+NO_CREATOR_CREDIT_HELP = {
+    'script': _(
+        'Check this box if script or plot does not apply to this sequence, '
+        'e.g. for a cover or single-page illustration, and leave the script '
+        'field blank. '),
+    'pencils': _(
+        'Check this box if pencils does not apply to this sequence, e.g. '
+        'for an unillustrated text article, and leave the pencils field '
+        'blank. '),
+    'inks': _(
+        'Check this box if inks does not apply to this sequence, e.g. for a '
+        'story colored straight from pencils, and leave the inks field '
+        'blank. '),
+    'colors': _(
+        'Check this box if colors does not apply to this sequence, e.g. for '
+        'a black-and-white comic, and leave the colors field blank. '),
+    'letters': _(
+        'Check this box if letters does not apply to this sequence and '
+        'leave the letters field blank. '),
+}
 
 
-KEYWORDS_HELP = (
+KEYWORDS_HELP = _(
     'Search terms for significant objects, locations, or themes depicted '
     'in the content, such as <i>Phantom Zone</i>, <i>red kryptonite</i>, '
     '<i>Vietnam</i>, or <i>time travel</i>. Multiple entries are to be '
-    'separated by semi-colons.')
+    'separated by semicolons.')
 
-NOTES_HELP = (
+NOTES_HELP = _(
     'The notes field is for information that does not fit in other fields, '
     'but is worth noting. For visual structure, one can use the '
     '<a href="https://commonmark.org/help/">markdown syntax</a>. E.g. **bold**'
@@ -52,25 +77,28 @@ NOTES_HELP = (
 
 # titleCaseField is in static/js/oi/title_case.js, the media of the forms;
 # the button sits behind the field name, as To Official in the creator tab
-TITLE_CASE_LABEL = (
-    'Title: <br class="max-sm:hidden">'
+TITLE_CASE_LABEL = format_lazy(
+    '{}: <br class="max-sm:hidden">'
     '<button type="button" class="mx-0 btn-blue-editing inline" '
-    'title="Capitalizes the words by the English rules of the wiki page '
-    'Title Capitalization. Check the result." '
-    'onclick="titleCaseField(this.parentElement.control)">To Title Case'
-    '</button>')
+    'title="{}" '
+    'onclick="titleCaseField(this.parentElement.control)">{}</button>',
+    escape(_('Title')),
+    escape(_('Capitalizes the words by the English rules of the wiki page '
+             'Title Capitalization. Check the result.')),
+    escape(_('To Title Case')))
 # shown under the field by the button after it changed a title in capitals
-TITLE_CASE_WARNING = (
+TITLE_CASE_WARNING = format_lazy(
     '<p data-title-case="warning" class="hidden font-medium text-red-700">'
-    'The title was in capitals only: check the abbreviations and names such '
-    'as USA or iTunes, which lost their capitals.</p>')
+    '{}</p>',
+    escape(_('The title was in capitals only: check the abbreviations and '
+             'names such as USA or iTunes, which lost their capitals.')))
 
-GENERIC_ERROR_MESSAGE = (
+GENERIC_ERROR_MESSAGE = _(
     'Please correct the field errors.  Scroll down to see the specific error '
     'message(s) next to each field.')
 
 # shown by the names formsets of characters, groups, creators and features
-OFFICIAL_NAME_MESSAGE = (
+OFFICIAL_NAME_MESSAGE = _(
     "Exactly one name needs to be marked with 'Is official name'.")
 
 
@@ -359,64 +387,65 @@ GROUP_HELP_LINKS = {
 
 CREATOR_HELP_TEXTS = {
     'disambiguation':
-        'If needed a short phrase for disambiguation of very similar '
-        'creator names can be added.',
+        _('If needed, add a short phrase for the disambiguation of very '
+          'similar creator names.'),
     'bio':
-        "A short biography (1-4 paragraphs) noting highlights of the career "
-        "of the creator, which might include a list of characters created."
-        "For visual structure, one can use the "
-        "<a href='https://commonmark.org/help/'>markdown syntax</a>."
-        "See below after notes for more information.",
+        _("A short biography (1-4 paragraphs) noting highlights of the career "
+          "of the creator, which might include a list of characters created."
+          " For visual structure, one can use the "
+          "<a href='https://commonmark.org/help/'>markdown syntax</a>."
+          " See below after notes for more information."),
     'whos_who':
-        "Link to the old Who’s Who, if available.",
+        _("Link to the old Who’s Who, if available."),
 }
 
 CREATOR_MEMBERSHIP_HELP_TEXTS = {
     'organization_name':
-        "Name of society or other organization, related to an artistic "
-        "profession, that the creator holds or held a membership in.",
+        _("Name of society or other organization, related to an artistic "
+          "profession, that the creator holds or held a membership in."),
 }
 
 CREATOR_ARTINFLUENCE_HELP_TEXTS = {
     'influence_name':
-        "Name of an artistic influence of the creator. We only document "
-        "influences self-identified by the creator.",
+        _("Name of an artistic influence of the creator. We only document "
+          "influences self-identified by the creator."),
     'influence_link':
-        "If the influence is a creator in our database, link to the creator "
-        "record instead of entering the name above.",
+        _("If the influence is a creator in our database, link to the creator "
+          "record instead of entering the name above."),
 }
 
 CREATOR_NONCOMICWORK_HELP_TEXTS = {
     'publication_title':
-        "Record the publication title if a physical publication, the title of "
-        "a play, movie, television, radio, or live show series, the name or "
-        "client of an advertising campaign, name of a fine art piece or "
-        "internet site, or feature of a web comic.",
+        _("Record the publication title if a physical publication, the title "
+          "of a play, movie, television, radio, or live show series, the name "
+          "or client of an advertising campaign, name of a fine art piece or "
+          "internet site, or feature of a web comic."),
     'employer_name':
-        "The name of the entity that paid for the work.",
+        _("The name of the entity that paid for the work."),
     'work_title':
-        "The title of the individual work, such as the title of an article "
-        "or web comic story, episode of a show, illustration in an "
-        "ad campaign, or blog entry.",
+        _("The title of the individual work, such as the title of an article "
+          "or web comic story, episode of a show, illustration in an "
+          "ad campaign, or blog entry."),
     'work_years':
-        "The years of the work. Separate years by ';', use year-year for "
-        "ranges and question marks for uncertain years.",
+        _("The years of the work. Separate years by ';', use year-year for "
+          "ranges and question marks for uncertain years."),
     'work_urls':
-        "Links to either the work or more information about the work, such as"
-        " the person's entry in the IMDb, a WorldCat search for a creator, or"
-        " a link to a web comic site. One URL per line."
+        _("Links to either the work or more information about the work, such "
+          "as the person's entry in the IMDb, a WorldCat search for a "
+          "creator, or a link to a web comic site. One URL per line.")
 }
 
 CREATOR_RELATION_HELP_TEXTS = {
-    'relation_type': "The type of relation between the two creators, where "
-                     "'Creator A' has the chosen relation with 'Creator B'"
+    'relation_type': _("The type of relation between the two creators, where "
+                       "'Creator A' has the chosen relation with 'Creator B'")
 }
 
 CREATOR_SIGNATURE_HELP_TEXTS = {
-    'name': "The text of the signature with an optional description of the "
-            "visual of the associated scan.",
-    'generic': "A generic signature is used to record the text of a signature "
-               "without being specific of the individual visual form."
+    'name': _("The text of the signature with an optional description of the "
+              "visual of the associated scan."),
+    'generic': _("A generic signature is used to record the text of a "
+                 "signature without being specific about the individual "
+                 "visual form.")
 }
 
 FEATURE_HELP_LINKS = {
@@ -431,283 +460,312 @@ FEATURE_HELP_LINKS = {
 
 PUBLISHER_HELP_TEXTS = {
     'year_began':
-        'The first year in which the publisher was active with comics.',
+        _('The first year in which the publisher was active with comics.'),
     'year_ended':
-        'The last year in which the publisher was active with comics. '
-        'Leave blank if the publisher is still active.',
+        _('The last year in which the publisher was active with comics. '
+          'Leave blank if the publisher is still active.'),
     'year_began_uncertain':
-        'Check if you are not certain of the beginning year.',
+        _('Check if you are not certain of the beginning year.'),
     'year_ended_uncertain':
-        'Check if you are not certain of the ending year, or if you '
-        'are not certain whether the publisher is still active.',
+        _('Check if you are not certain of the ending year, or if you '
+          'are not certain whether the publisher is still active.'),
     'year_overall_began':
-        'The first year in which the publisher was active.',
+        _('The first year in which the publisher was active.'),
     'year_overall_ended':
-        'The last year in which the publisher was active. '
-        'Leave blank if the publisher is still active.',
+        _('The last year in which the publisher was active. '
+          'Leave blank if the publisher is still active.'),
     'year_overall_began_uncertain':
-        'Check if you are not certain of the beginning year.',
+        _('Check if you are not certain of the beginning year.'),
     'year_overall_ended_uncertain':
-        'Check if you are not certain of the ending year, or if you '
-        'are not certain whether the publisher is still active.',
+        _('Check if you are not certain of the ending year, or if you '
+          'are not certain whether the publisher is still active.'),
     'notes':
-        "Anything that doesn't fit in other fields.  These notes are part "
-        "of the regular display.",
+        _("Anything that doesn't fit in other fields.  These notes are part "
+          "of the regular display."),
     'keywords':
         KEYWORDS_HELP,
     'url':
-        'The official web site of the publisher.  Must include "http://" or '
-        '"https://", for example "https://www.example.com" not '
-        '"www.example.com"', }
+        _('The official website of the publisher.  Must include "http://" or '
+          '"https://", for example "https://www.example.com" not '
+          '"www.example.com"'), }
 
 PRINTER_HELP_TEXTS = PUBLISHER_HELP_TEXTS.copy()
 PRINTER_HELP_TEXTS.update({
     'year_began':
-        'The first year in which the printer was active with comics.',
+        _('The first year in which the printer was active with comics.'),
     'year_ended':
-        'The last year in which the printer was active with comics. '
-        'Leave blank if the printer is still active.',
+        _('The last year in which the printer was active with comics. '
+          'Leave blank if the printer is still active.'),
     'year_ended_uncertain':
-        'Check if you are not certain of the ending year, or if you '
-        'are not certain whether the printer is still active.',
+        _('Check if you are not certain of the ending year, or if you '
+          'are not certain whether the printer is still active.'),
     'year_overall_began':
-        'The first year in which the printer was active.',
+        _('The first year in which the printer was active.'),
     'year_overall_ended':
-        'The last year in which the printer was active. '
-        'Leave blank if the printer is still active.',
+        _('The last year in which the printer was active. '
+          'Leave blank if the printer is still active.'),
     'year_overall_ended_uncertain':
-        'Check if you are not certain of the ending year, or if you '
-        'are not certain whether the printer is still active.',
+        _('Check if you are not certain of the ending year, or if you '
+          'are not certain whether the printer is still active.'),
     'url':
-        'The official web site of the printer.  Must include "http://" or '
-        '"https://", for example "https://www.example.com" not '
-        '"www.example.com"'
+        _('The official website of the printer.  Must include "http://" or '
+          '"https://", for example "https://www.example.com" not '
+          '"www.example.com"')
 })
 
 SERIES_HELP_TEXTS = {
     'name':
-        'Series name as it appears in the indicia (or cover only if there '
-        'is no indicia).',
+        _('Series name as it appears in the indicia (or cover only if there '
+          'is no indicia).'),
     'leading_article':
-        'Check if the name starts with an article.',
+        _('Check if the name starts with an article.'),
     'color':
-        'What sort of color is used in the printing.  Common '
-        'values include color, four color, painted, '
-        'two color, duotone, and black and white. '
-        'This may change over the life of the series.',
+        _('What sort of color is used in the printing.  Common '
+          'values include color, four color, painted, '
+          'two color, duotone, and black and white. '
+          'This may change over the life of the series.'),
     'dimensions':
-        'The size of the comic, such as standard Golden Age US '
-        '(or Silver or Modern), A4, A5, tabloid, digest, width x height: '
-        '8.5 in. x 11 in., 21 cm x 28 cm. This may change over the life of '
-        'the series.',
+        _('The size of the comic, such as standard Golden Age US '
+          '(or Silver or Modern), A4, A5, tabloid, digest, width x height: '
+          '8.5 in. x 11 in., 21 cm x 28 cm. This may change over the life of '
+          'the series.'),
     'paper_stock':
-        'Type of paper used for the interior pages, such as '
-        'newsprint, glossy, bond, Mando, Baxter, etc.  Information '
-        'about cover paper stock may also be noted. This may change '
-        'over the life of the series.',
+        _('Type of paper used for the interior pages, such as '
+          'newsprint, glossy, bond, Mando, Baxter, etc.  Information '
+          'about cover paper stock may also be noted. This may change '
+          'over the life of the series.'),
     'binding':
-        'Binding type, such as saddle-stitched (stapled in the spine, '
-        'like most U.S. monthly comics), stapled (from front cover '
-        'through to back cover, near the spine), bound, squarebound, '
-        'perfect bound, hardcover, trade paperback, mass market '
-        'paperback. This may change over the life of the series.',
+        _('Binding type, such as saddle-stitched (stapled in the spine, '
+          'like most U.S. monthly comics), stapled (from front cover '
+          'through to back cover, near the spine), bound, squarebound, '
+          'perfect bound, hardcover, trade paperback, mass market '
+          'paperback. This may change over the life of the series.'),
     'publishing_format':
-        'Indicates the nature of this publication as a series (or '
-        'non-series), such as ongoing series, limited series, '
-        'miniseries, maxiseries, one-shot, graphic novel.  '
-        '"was ongoing series" may be used if it has ceased '
-        'publication.',
+        _('Indicates the nature of this publication as a series (or '
+          'non-series), such as ongoing series, limited series, '
+          'miniseries, maxiseries, one-shot, graphic novel.  '
+          '"was ongoing series" may be used if it has ceased '
+          'publication.'),
     'publication_type':
-        "Describe the publication format for user reference.",
+        _("Describe the publication format for user reference."),
     'year_began':
-        'Year first issue published.',
+        _('Year first issue published.'),
     'year_ended':
-        'Leave blank if the series is still producing new issues.',
+        _('Leave blank if the series is still producing new issues.'),
     'year_began_uncertain':
-        'Check if you are not certain of the beginning year.',
+        _('Check if you are not certain of the beginning year.'),
     'year_ended_uncertain':
-        'Check if you are not certain of the ending year.',
+        _('Check if you are not certain of the ending year.'),
     'is_current':
-        'Check if new issues are still being produced for this '
-        'series. Only uncheck after the last issue is approved '
-        'and in our database.',
+        _('Check if new issues are still being produced for this '
+          'series. Only uncheck after the last issue is approved '
+          'and in our database.'),
     'tracking_notes':
-        'Field to track numbering from one series to another. '
-        'Supports the same Markdown formatting and links as Notes.',
+        _('Field to track numbering from one series to another. '
+          'Supports the same Markdown formatting and links as Notes.'),
     'has_barcode':
-        "Barcodes are present for issues of this series.",
+        _("Barcodes are present for issues of this series."),
     'has_indicia_frequency':
-        "Indicia frequencies are present for issues of this series.",
+        _("Indicia frequencies are present for issues of this series."),
     'has_indicia_printer':
-        "Indicia printers are present for issues of this series.",
+        _("Indicia printers are present for issues of this series."),
     'has_isbn':
-        "ISBNs are present for issues of this series.",
+        _("ISBNs are present for issues of this series."),
     'has_issue_title':
-        "Titles are present for issues of this series.",
+        _("Titles are present for issues of this series."),
     'has_volume':
-        "Volume numbers are present for issues of this series.",
+        _("Volume numbers are present for issues of this series."),
     'has_rating':
-        "Publisher's age guidelines are present for issues of this "
-        "series.",
+        _("Publisher's age guidelines are present for issues of this "
+          "series."),
     'is_comics_publication':
-        "Publications in this series are mostly comics publications.",
+        _("Publications in this series are mostly comics publications."),
     'has_publisher_code_number':
-        "Publisher code numbers from the approved number list are present "
-        "for issues of this series.",
+        _("Publisher code numbers from the approved number list are present "
+          "for issues of this series."),
     'has_about_comics':
-        "Issues in this series can contain sequences about comics.",
+        _("Issues in this series can contain sequences about comics."),
     'is_singleton':
-        "Series consists of one and only one issue by design. "
-        "Note that for an added series, or for a series with no issues, an "
-        "issue with no issue number will be created upon approval.",
+        _("Series consists of one and only one issue by design. "
+          "Note that for an added series, or for a series with no issues, an "
+          "issue with no issue number will be created upon approval."),
     'keywords':
         KEYWORDS_HELP,
 }
 
+# The labels that Django makes from the field names are written out, so
+# that they can be translated. The credit sense of "Editing" has its own
+# context: the plain message is the editing of the database.
 ISSUE_LABELS = {
-    'indicia_publisher': 'Indicia/colophon publisher',
-    'indicia_pub_not_printed': 'Indicia/colophon pub. not printed',
-    'key_date': 'Keydate',
-    'isbn': 'ISBN',
-    'no_isbn': 'No ISBN',
-    'rating': "Publisher's age guidelines",
-    'no_rating': "No publisher's age guidelines",
-    'brand_emblem': "Publisher's brand emblem",
-    'no_brand': "No publisher's brand emblem",
+    'reservation_requested': _('Reservation requested'),
+    'number': _('Number'),
+    'variant_name': _('Variant name'),
+    'variant_cover_status': _('Variant cover status'),
+    'title': _('Title'),
+    'no_title': _('No title'),
+    'volume': _('Volume'),
+    'no_volume': _('No volume'),
+    'volume_not_printed': _('Volume not printed'),
+    'display_volume_with_number': _('Display volume with number'),
+    'indicia_publisher': _('Indicia/colophon publisher'),
+    'indicia_pub_not_printed': _('Indicia/colophon pub. not printed'),
+    'publication_date': _('Publication date'),
+    'year_on_sale': _('Year on sale'),
+    'month_on_sale': _('Month on sale'),
+    'day_on_sale': _('Day on sale'),
+    'on_sale_date_uncertain': _('On sale date uncertain'),
+    'key_date': _('Keydate'),
+    'indicia_frequency': _('Indicia frequency'),
+    'no_indicia_frequency': _('No indicia frequency'),
+    'price': _('Price'),
+    'page_count': _('Page count'),
+    'page_count_uncertain': _('Page count uncertain'),
+    'editing': pgettext_lazy('credit', 'Editing'),
+    'no_editing': _('No editing'),
+    'indicia_printer_not_printed': _('Indicia printer not printed'),
+    'indicia_printer_sourced_by': _('Indicia printer sourced by'),
+    'isbn': _('ISBN'),
+    'no_isbn': _('No ISBN'),
+    'barcode': _('Barcode'),
+    'no_barcode': _('No barcode'),
+    'rating': _("Publisher's age guidelines"),
+    'no_rating': _("No publisher's age guidelines"),
+    'brand_emblem': _("Publisher's brand emblem"),
+    'no_brand': _("No publisher's brand emblem"),
 }
 
 # a migrated text credit can bring a description such as "Editor"
-CREDIT_NAME_LABEL = (
-    'Credit description: '
+CREDIT_NAME_LABEL = format_lazy(
+    '{}: '
     '<button type="button" class="mx-0 btn-blue-editing inline" '
     'onclick="const field = this.parentElement.control; '
-    'field.value = field.value.toLowerCase()">To Lower Case</button> '
-    )
+    'field.value = field.value.toLowerCase()">{}</button> ',
+    escape(_('Credit description')), escape(_('To Lower Case')))
 
 ISSUE_HELP_TEXTS = {
     'number':
-        'The issue number (or other label) as it appears in the indicia. '
-        'If there is no indicia the cover number may be used. '
-        'Series that number by year (mostly European series) should write '
-        'the year after a slash: <i>4/2009</i> for issue #4 in publication '
-        'year 2009.  Place brackets around an issue number if there is an '
-        'indicia but the number does not appear in it.  Use <i>[nn]</i> or '
-        'the next logical number in brackets like <i>[2]</i> if '
-        'there is no number printed anywhere on the issue.',
+        _('The issue number (or other label) as it appears in the indicia. '
+          'If there is no indicia the cover number may be used. '
+          'Series that number by year (mostly European series) should write '
+          'the year after a slash: <i>4/2009</i> for issue #4 in publication '
+          'year 2009.  Place brackets around an issue number if there is an '
+          'indicia but the number does not appear in it.  Use <i>[nn]</i> or '
+          'the next logical number in brackets like <i>[2]</i> if '
+          'there is no number printed anywhere on the issue.'),
 
     'title':
-        'The title of the issue. Refer to the wiki for the '
-        'cases when an issue can have a title.',
+        _('The title of the issue. Refer to the wiki for the '
+          'cases when an issue can have a title.'),
     'no_title':
-        'Check if there is no title.',
+        _('Check if there is no title.'),
 
     'volume':
-        'Volume number (only if listed on the item). For collections '
-        'or other items that only have a volume or book number, '
-        'put the same number in both this field and the issue number '
-        'and do *not* check "Display volume with number". ',
+        _('Volume number (only if listed on the item). For collections '
+          'or other items that only have a volume or book number, '
+          'put the same number in both this field and the issue number '
+          'and do *not* check "Display volume with number". '),
     'no_volume':
-        'If there is no volume, check this box and leave the volume field '
-        'blank. This lets us distinguish between confirmed no-volume '
-        'issues and issues indexed before we started tracking volume.',
+        _('If there is no volume, check this box and leave the volume field '
+          'blank. This lets us distinguish between confirmed no-volume '
+          'issues and issues indexed before we started tracking volume.'),
     'display_volume_with_number':
-        'Check to cause the site to display the volume as part of the '
-        'issue number.  For example with a volume of "2" and an issue '
-        'number of "1", checking this box will display "v2#1" instead '
-        'of just "1" in the status grids and issues lists for the series.',
+        _('Check to cause the site to display the volume as part of the '
+          'issue number.  For example with a volume of "2" and an issue '
+          'number of "1", checking this box will display "v2#1" instead '
+          'of just "1" in the status grids and issues lists for the series.'),
     'publication_date':
-        'The publication date as printed on or in the comic, using the full '
-        'year and the name of the month (if any) spelled out. Any part of the '
-        'date that is not printed on the comic but is known should be put '
-        'in square brackets, such as <i>[January] 2009</i>. ',
+        _('The publication date as printed on or in the comic, using the full '
+          'year and the name of the month (if any) spelled out. Any part of '
+          'the date that is not printed on the comic but is known should be '
+          'put in square brackets, such as <i>[January] 2009</i>. '),
     'key_date':
-        'Keydate is a translation of the publication date, possibly '
-        'supplemented by the on-sale date, into numeric '
-        'form for chronological ordering and searches. It is in the '
-        'format YYYY-MM-DD, where the parts of the date not given are '
-        'filled up with 00. For comics dated only by year, the keydate '
-        'is YYYY-00-00. For comics only dated by month the day (DD) '
-        'is 00. For the month (MM) on quarterlies, use 04 for Spring, '
-        '07 for Summer, 10 for Fall and 01 or 12 for Winter (in the '
-        'northern hemisphere, shift accordingly in the southern).',
+        _('Keydate is a translation of the publication date, possibly '
+          'supplemented by the on-sale date, into numeric '
+          'form for chronological ordering and searches. It is in the '
+          'format YYYY-MM-DD, where the parts of the date not given are '
+          'filled up with 00. For comics dated only by year, the keydate '
+          'is YYYY-00-00. For comics only dated by month the day (DD) '
+          'is 00. For the month (MM) on quarterlies, use 04 for Spring, '
+          '07 for Summer, 10 for Fall and 01 or 12 for Winter (in the '
+          'northern hemisphere, shift accordingly in the southern).'),
     'on_sale_date_uncertain':
-        'The uncertain flag only relates to the actual entered data, '
-        'therefore if e.g. no day is entered, but the month and year are '
-        'certain, the uncertain flag is not set.',
+        _('The uncertain flag only relates to the actual entered data, '
+          'therefore if e.g. no day is entered, but the month and year are '
+          'certain, the uncertain flag is not set.'),
     'indicia_frequency':
-        'If relevant, the frequency of publication specified in the '
-        'indicia, which may not match the actual publication schedule. '
-        'This is most often found on ongoing magazine series.',
+        _('If relevant, the frequency of publication specified in the '
+          'indicia, which may not match the actual publication schedule. '
+          'This is most often found on ongoing magazine series.'),
     'no_indicia_frequency':
-        'Check this box if there is no publication frequency printed '
-        'on the comic.',
+        _('Check this box if there is no publication frequency printed '
+          'on the comic.'),
     'no_indicia_printer':
-        'Check this box if there is no printer given in the issue.',
+        _('Check this box if there is no printer given in the issue.'),
     'price':
-        'Price in ISO format (<i>0.50 USD</i> for 50 cents (U.S.), '
-        '<i>2.99 CAD</i> for $2.99 Canadian.  Use a format like '
-        '<i>2/6 [0-2-6 GBP]</i> for pre-decimal British pounds. '
-        'Use <i>0.00 FREE</i> for free issues. '
-        'Separate multiple prices with a semicolon.  Use parentheses '
-        'after the currency code for notes: <i>2.99 USD; 3.99 USD '
-        '(newsstand)</i>. Use country codes after the currency code if more '
-        'than one price uses the same currency: '
-        '<i>3,99 EUR DE; 3,50 EUR AT; 1,50 EUR FR</i>.',
+        _('Price in ISO format (<i>0.50 USD</i> for 50 cents (U.S.), '
+          '<i>2.99 CAD</i> for $2.99 Canadian).  Use a format like '
+          '<i>2/6 [0-2-6 GBP]</i> for pre-decimal British pounds. '
+          'Use <i>0.00 FREE</i> for free issues. '
+          'Separate multiple prices with a semicolon.  Use parentheses '
+          'after the currency code for notes: <i>2.99 USD; 3.99 USD '
+          '(newsstand)</i>. Use country codes after the currency code if more '
+          'than one price uses the same currency: '
+          '<i>3,99 EUR DE; 3,50 EUR AT; 1,50 EUR FR</i>.'),
     'page_count':
-        "Count of all pages in the issue, including the covers but "
-        "excluding dust jackets and inserts.  A single sheet of paper "
-        "folded in half would count as 4 pages.",
+        _("Count of all pages in the issue, including the covers but "
+          "excluding dust jackets and inserts.  A single sheet of paper "
+          "folded in half would count as 4 pages."),
     'page_count_uncertain':
-        "Check if you do not know or aren't sure about the page count.",
+        _("Check if you do not know or aren't sure about the page count."),
 
     'editing':
-        'Text credits can be used for creators not currently in the '
-        'database or for special credit entries. ',
+        _('Text credits can be used for creators not currently in the '
+          'database or for special credit entries. '),
     'no_editing':
-        'Check if there is no editor or similar credit (such as '
-        'publisher) for the issue as a whole.',
+        _('Check if there is no editor or similar credit (such as '
+          'publisher) for the issue as a whole.'),
     'keywords':
         KEYWORDS_HELP,
     'indicia_publisher':
-        'The exact corporation listed as the publisher in the '
-        'indicia or colophon, if any.  If there is none, the copyright '
-        'holder (if any) may be used, with a comment in the notes field',
+        _('The exact corporation listed as the publisher in the '
+          'indicia or colophon, if any.  If there is none, the copyright '
+          'holder (if any) may be used, with a comment in the notes field'),
     'indicia_pub_not_printed':
-        "Check this box if no publisher name is listed "
-        "in the indicia or colophon.",
+        _("Check this box if no publisher name is listed "
+          "in the indicia or colophon."),
     'brand_emblem':
-        "The publisher's logo or tagline on the cover of the comic, "
-        "if any. If no matching brand emblem exists, it either "
-        " needs to be added to the database, or information for the "
-        "years used of an existing one needs to be changed.",
+        _("The publisher's logo or tagline on the cover of the comic, "
+          "if any. If no matching brand emblem exists, it either "
+          " needs to be added to the database, or information for the "
+          "years used of an existing one needs to be changed."),
     'no_brand':
-        "Some comics do not have any identifiable brand marks. Check "
-        "this box if there is no publisher's logo or tagline.",
+        _("Some comics do not have any identifiable brand marks. Check "
+          "this box if there is no publisher's logo or tagline."),
     'isbn':
-        'The ISBN as printed on the item. Do not use this field for '
-        'numbering systems other than ISBN. If both ISBN 10 and '
-        'ISBN 13 are listed, separate them with a semi-colon. '
-        ' Example: <i>978-0-307-29063-2; 0-307-29063-8</i>.',
+        _('The ISBN as printed on the item. Do not use this field for '
+          'numbering systems other than ISBN. If both ISBN 10 and '
+          'ISBN 13 are listed, separate them with a semicolon. '
+          ' Example: <i>978-0-307-29063-2; 0-307-29063-8</i>.'),
     'no_isbn':
-        "Check this box if there is no ISBN.",
+        _("Check this box if there is no ISBN."),
     'barcode':
-        'The barcode as printed on the item with no spaces. In case '
-        'two barcodes are present, separate them with a semi-colon.',
+        _('The barcode as printed on the item with no spaces. In case '
+          'two barcodes are present, separate them with a semicolon.'),
     'no_barcode':
-        'Check this box if there is no barcode.',
+        _('Check this box if there is no barcode.'),
 
     'rating':
-        "The publisher's age guidelines as printed on the item.",
+        _("The publisher's age guidelines as printed on the item."),
     'no_rating':
-        "Check this box if there are no publisher's age guidelines.",
+        _("Check this box if there are no publisher's age guidelines."),
 }
 
-VARIANT_NAME_HELP_TEXT = (
+VARIANT_NAME_HELP_TEXT = _(
     'Name of this variant. Examples are: <i>Cover A</i> (if listed as such in '
     'the issue), <i>Second Printing</i>, <i>Newsstand</i>, <i>Direct</i>, or '
     'the name of the artist if different from the base issue.')
 
-VARIANT_COVER_STATUS_HELP_TEXT = (
+VARIANT_COVER_STATUS_HELP_TEXT = _(
     'Select among <i>variant with both cover artwork and cover image scan '
     'identical to base</i> (No Difference), '
     '<i>variant with different cover image scan, but cover artwork identical '
@@ -716,9 +774,9 @@ VARIANT_COVER_STATUS_HELP_TEXT = (
     '(Artwork Difference).')
 
 BIBLIOGRAPHIC_ENTRY_HELP_TEXT = {
-    'page_began': 'Enter the first and if existing last page.',
-    'abstract': 'The printed abstract of the bibliographic entry.',
-    'doi': 'The Digital Object Identifier (DOI) for the entry.',
+    'page_began': _('Enter the first and if existing last page.'),
+    'abstract': _('The printed abstract of the bibliographic entry.'),
+    'doi': _('The Digital Object Identifier (DOI) for the entry.'),
 }
 
 
@@ -800,8 +858,16 @@ def _get_comments_form_field():
     return forms.CharField(
         widget=forms.Textarea(attrs={'class': 'w-full lg:w-4/5',
                                      'rows': 5}), required=False,
-        help_text='Information about the changes submitted. Will not be '
-                  'displayed, but is stored in the change history.')
+        label=_('Comments'),
+        help_text=_('Information about the changes submitted. Will not be '
+                    'displayed, but is stored in the change history.'))
+
+
+# the names of the years in the messages of the year checks
+YEAR_LABELS = {
+    'year_began': _('Year began'),
+    'year_ended': _('Year ended'),
+}
 
 
 def _check_year_range(form):
@@ -816,22 +882,22 @@ def _check_year_range(form):
         if year is not None and field in form.changed_data and \
            not 1700 <= year <= last_year:
             raise forms.ValidationError(
-              '%s must be between 1700 and %d.' % (
-                field.replace('_', ' ').capitalize(), last_year))
+              _('%(field)s must be between 1700 and %(year)d.') % {
+                'field': YEAR_LABELS[field], 'year': last_year})
 
 
 def _check_year_order(cleaned_data):
     """
     Raise a ValidationError if a year ended is before its year began.
     """
-    for began, ended in (('year_began', 'year_ended'),
-                         ('year_overall_began', 'year_overall_ended')):
+    for began, ended, message in (
+            ('year_began', 'year_ended',
+             _('Year ended cannot be before year began.')),
+            ('year_overall_began', 'year_overall_ended',
+             _('Year overall ended cannot be before year overall began.'))):
         if cleaned_data.get(began) and cleaned_data.get(ended) and \
            cleaned_data[ended] < cleaned_data[began]:
-            raise forms.ValidationError(
-              '%s cannot be before %s.' % (
-                ended.replace('_', ' ').capitalize(),
-                began.replace('_', ' ')))
+            raise forms.ValidationError(message)
 
 
 def _clean_keywords(cleaned_data):
@@ -845,15 +911,15 @@ def _clean_keywords(cleaned_data):
                 break
         if not_allowed:
             raise forms.ValidationError(
-                'The following characters are not allowed in a keyword: '
-                '< > { } : / \\ | @ , ’ Also a linebreak is not allowed.')
+                _('The following characters are not allowed in a keyword: '
+                  '< > { } : / \\ | @ , ’ Also a linebreak is not allowed.'))
         for keyword in keywords.split(';'):
             if len(keyword) >= 100:
                 raise forms.ValidationError(
-                    'A keyword cannot be longer than 100 characters.')
+                    _('A keyword cannot be longer than 100 characters.'))
             if keyword.strip() == '':
                 raise forms.ValidationError(
-                  'An extra ";" needs to removed.')
+                  _('An extra ";" needs to be removed.'))
     return keywords
 
 
@@ -879,25 +945,52 @@ def init_data_source_fields(field_name, revision, fields):
                 data_source_revision.source_type
 
 
+# The labels of the source description and source type fields, by the
+# sourced field; '' is the record itself. The English is what the names of
+# the form fields showed before.
+DATA_SOURCE_LABELS = {
+    '': (_('source description'), _('source type')),
+    'birth_date': (_('Birth date source description'),
+                   _('Birth date source type')),
+    'death_date': (_('Death date source description'),
+                   _('Death date source type')),
+    'birth_place': (_('Birth place source description'),
+                    _('Birth place source type')),
+    'death_place': (_('Death place source description'),
+                    _('Death place source type')),
+}
+
+
+def _data_source_labels(field_name):
+    """
+    The labels of the two source fields of a sourced field; None for a
+    field not in DATA_SOURCE_LABELS, which keeps the name of the form field.
+    """
+    return DATA_SOURCE_LABELS.get(field_name, (None, None))
+
+
 def add_data_source_fields(form, field_name):
+    description, source_type = _data_source_labels(field_name)
     form.fields['%s_source_description' % field_name] = forms.CharField(
       widget=forms.Textarea(attrs={'class': 'w-full', 'rows': '3'}),
-      required=False)
+      required=False, label=description)
     form.fields['%s_source_type' % field_name] = forms.ModelChoiceField(
-      queryset=SourceType.objects.all(), required=False)
+      queryset=SourceType.objects.all(), required=False, label=source_type)
 
 
 def insert_data_source_fields(field_name, ordering, fields, insert_after):
     index = ordering.index(insert_after)
+    description, source_type = _data_source_labels(field_name)
 
     ordering.insert(index+1, '%s_source_description' % field_name)
     fields.update({'%s_source_description' % field_name: forms.CharField(
       widget=forms.Textarea(attrs={'class': 'w-full lg:w-4/5', 'rows': '3'}),
-      required=False)})
+      required=False, label=description)})
 
     ordering.insert(index+2, '%s_source_type' % field_name)
     fields.update({'%s_source_type' % field_name: forms.ModelChoiceField(
-                        queryset=SourceType.objects.all(), required=False)})
+                        queryset=SourceType.objects.all(), required=False,
+                        label=source_type)})
 
 
 def _create_embedded_image_revision(instance, file, object_name):
@@ -972,11 +1065,13 @@ class ForeignKeyField(forms.IntegerField):
         try:
             return self.queryset.get(id=id)
         except ObjectDoesNotExist:
-            raise forms.ValidationError("%d is not the ID of a valid %s" %
-                                        (id, self.target_name))
+            raise forms.ValidationError(
+              _("%(id)d is not the ID of a valid %(target)s") % {
+                'id': id, 'target': self.target_name})
         except MultipleObjectsReturned:
             raise forms.ValidationError(
-              "%d matched multiple instances of %s" % (id, self.target_name))
+              _("%(id)d matched multiple instances of %(target)s") % {
+                'id': id, 'target': self.target_name})
 
 
 class KeywordsWidget(forms.TextInput):
@@ -1001,8 +1096,8 @@ class KeywordsField(forms.CharField):
         for c in self._NOT_ALLOWED:
             if c in value:
                 raise forms.ValidationError(
-                    'The following characters are not allowed in a keyword: ' +
-                    ' '.join(self._NOT_ALLOWED))
+                    _('The following characters are not allowed in a '
+                      'keyword: ') + ' '.join(self._NOT_ALLOWED))
 
         keywords = [k for k in self._SPLIT_RE.split(value) if k]
         keywords.sort()
@@ -1016,14 +1111,15 @@ class ModifiedPagedownWidget(MarkdownxWidget):
 class BaseForm(forms.ModelForm):
     notes = forms.CharField(widget=MarkdownxWidget(
       attrs={'class': 'w-full lg:w-4/5', 'rows': 7}), required=False,
-      help_text=NOTES_HELP)
+      label=_('Notes'), help_text=NOTES_HELP)
 
     comments = _get_comments_form_field()
 
 
 class KeywordBaseForm(BaseForm):
     keywords = forms.CharField(widget=forms.Textarea(
-      attrs={'class': 'w-full lg:w-4/5', 'rows': '3'}), required=False)
+      attrs={'class': 'w-full lg:w-4/5', 'rows': '3'}), required=False,
+      label=_('Keywords'))
 
     def clean_keywords(self):
         return _clean_keywords(self.cleaned_data)
@@ -1032,7 +1128,8 @@ class KeywordBaseForm(BaseForm):
 class CharacterBaseForm(KeywordBaseForm):
     description = forms.CharField(widget=MarkdownxWidget(
       attrs={'class': 'w-full lg:w-4/5', 'rows': 7}), required=False,
-      help_text='A concise description, including background and premise. '
-                'For visual structure, one can use the '
-                '<a href="https://commonmark.org/help/">markdown syntax</a>. '
-                'See below after notes for more information.')
+      label=_('Description'),
+      help_text=_('A concise description, including background and premise. '
+                  'For visual structure, one can use the '
+                  '<a href="https://commonmark.org/help/">markdown syntax</a>.'
+                  ' See below after notes for more information.'))
