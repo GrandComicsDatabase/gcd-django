@@ -949,6 +949,12 @@ class Story(GcdData):
                 fields=['issue', 'deleted', 'type', 'page_count'],
                 name='gcd_story_issue_longest_idx',
             ),
+            # Serves the search by job number (story_by_job_number), which
+            # reads the numbers from this index alone, not from the rows.
+            models.Index(
+                fields=['job_number'],
+                name='gcd_story_job_number_idx',
+            ),
         ]
 
     # Core story fields.
