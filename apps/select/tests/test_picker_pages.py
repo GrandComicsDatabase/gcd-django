@@ -14,8 +14,9 @@ from django.db import connection
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
-from apps.gcd.models import Character, Feature, FeatureType, Publisher
-from apps.stddata.models import Country, Language
+from apps.gcd.models import (Character, Creator, Feature, FeatureType,
+                             NameType, Publisher)
+from apps.stddata.models import Country, Date, Language, Script
 
 NAME = 'Test Hero'
 LONGER_NAME = 'Test Hero Squad'
@@ -121,14 +122,16 @@ def test_characters_of_a_name_and_year_follow_their_disambiguation(
     assert listed == [first.id, second.id, middle.id, last.id]
 
 
-def _name_page(client, **params):
-    """Fetch the Story picker's results without counting all matches."""
+def _name_page(client, model='character', **params):
+    """Fetch a name picker's results without counting all matches."""
     with CaptureQueriesContext(connection) as queries:
-        response = client.get(reverse('character_name_autocomplete'), params)
+        response = client.get(reverse(f'{model}_name_autocomplete'), params)
     assert response.status_code == 200
-    assert not [q['sql'] for q in queries
-                if 'gcd_character_name_detail' in q['sql']
-                and 'COUNT(' in q['sql'].upper()]
+    statements = [q['sql'].upper() for q in queries
+                  if f'gcd_{model}_name_detail' in q['sql']]
+    assert not any('COUNT(' in sql for sql in statements)
+    # Avoid replacing the count with a read of the entire result set.
+    assert any('LIMIT 11' in sql for sql in statements)
     return response.json()
 
 
@@ -175,4 +178,73 @@ def test_invalid_character_name_page(picker_client, page):
     """An invalid page or a page beyond the results is still a 404."""
     response = picker_client.get(reverse('character_name_autocomplete'),
                                  {'q': NAME, 'page': page})
+    assert response.status_code == 404
+
+
+@pytest.fixture
+def artist():
+    """A creator whose names can be used in credits."""
+    Script.objects.get_or_create(
+      id=Script.LATIN_PK, defaults={'code': 'Latn', 'number': Script.LATIN_PK,
+                                    'name': 'Latin'})
+    return Creator.objects.create(gcd_official_name='Test Artist',
+                                  birth_date=Date.objects.create(year='1940'))
+
+
+@pytest.mark.parametrize('size', [0, 10, 11, 20, 21])
+def test_creator_name_pages(picker_client, artist, size):
+    """Keep tied aliases in order and offer another page only if needed."""
+    names = [artist.creator_names.create(name=f'Alias {i}', sort_name='Alias')
+             for i in range(size)]
+    for start in range(0, max(1, size), 10):
+        data = _name_page(picker_client, 'creator', q='Ali',
+                          page=start // 10 + 1)
+        assert data['pagination']['more'] == (size > start + 10)
+        assert data['results'] == [
+          {'id': str(n.pk), 'text': str(n), 'selected_text': str(n)}
+          for n in names[start:start + 10]]
+
+
+def test_creator_name_open_and_last_page(picker_client, artist):
+    """Opening a Story credit honors year, deleted and excluded names."""
+    for type_id in (3, 4):
+        name_type, _ = NameType.objects.get_or_create(
+          pk=type_id, defaults={'type': f'Excluded {type_id}'})
+        artist.creator_names.create(name='Excluded', type=name_type)
+    artist.creator_names.create(name='Deleted', deleted=True)
+    later = Creator.objects.create(gcd_official_name='Later',
+                                   birth_date=Date.objects.create(year='1941'))
+    later.creator_names.create(name='Later')
+    unknown = Creator.objects.create(gcd_official_name='Unknown',
+                                     birth_date=Date.objects.create(year='?'))
+    alias = unknown.creator_names.create(name='Unknown', sort_name='Unknown')
+    names = [artist.creator_names.create(name=f'Alias {i}', sort_name='Alias')
+             for i in range(10)]
+    params = {'forward': json.dumps({'year': '1940'})}
+    first = _name_page(picker_client, 'creator', **params)
+    assert first['pagination']['more']
+    assert [r['id'] for r in first['results']] == [str(n.pk) for n in names]
+    last = _name_page(picker_client, 'creator', page=2, **params)
+    assert not last['pagination']['more']
+    assert [r['id'] for r in last['results']] == [str(alias.pk)]
+    assert picker_client.get(reverse('creator_name_autocomplete'),
+                             dict(params, page='last')).json() == last
+
+
+def test_creator_name_exact_and_partial_matches(picker_client, artist):
+    """An exact match also includes longer names, without duplicates."""
+    exact = artist.creator_names.create(name='Test Artist',
+                                        is_official_name=True)
+    alias = artist.creator_names.create(name='Test Artist Jr.')
+    data = _name_page(picker_client, 'creator', q='Test Artist')
+    assert sorted(int(r['id']) for r in data['results']) == [
+      exact.pk, alias.pk]
+    assert not data['pagination']['more']
+
+
+@pytest.mark.parametrize('page', [0, -1, 2, 'invalid', 10**30])
+def test_invalid_creator_name_page(picker_client, page):
+    """Reject invalid page numbers and pages beyond the last match."""
+    response = picker_client.get(reverse('creator_name_autocomplete'),
+                                 {'q': 'No Such Artist', 'page': page})
     assert response.status_code == 404
