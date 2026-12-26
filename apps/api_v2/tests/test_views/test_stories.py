@@ -5,6 +5,7 @@
 
 from decimal import Decimal
 
+import pytest
 from django.urls import reverse
 from rest_framework.request import Request
 from rest_framework.test import APIRequestFactory
@@ -12,6 +13,7 @@ from rest_framework.test import APIRequestFactory
 from apps.api_v2.views.stories import (
     ACTIVE_STORY_CHARACTER_PREFETCH,
     StoryViewSet,
+    story_etag,
 )
 from apps.gcd.models import (
     CREDIT_TYPES,
@@ -109,6 +111,31 @@ def _create_story(
         issue=issue,
         type=story_type or _create_story_type(),
         deleted=deleted,
+    )
+
+
+def _result_ids(response):
+    """Return the story ids of a list response, in its order."""
+    return [result['id'] for result in response.data['results']]
+
+
+def _create_feature_name(language, genre):
+    """Create a feature of a genre and return its official name."""
+    feature = Feature.objects.create(
+        name='Space Feature',
+        sort_name='Space Feature',
+        disambiguation='',
+        genre=genre,
+        language=language,
+        feature_type=FeatureType.objects.create(name='Character'),
+        year_first_published=1939,
+        notes='',
+    )
+    return FeatureNameDetail.objects.create(
+        feature=feature,
+        name='Space Feature',
+        sort_name='Space Feature',
+        is_official_name=True,
     )
 
 
@@ -599,8 +626,8 @@ def test_story_list_filters_by_linked_feature_genre(api_client, issue):
     )
 
     assert response.status_code == 200
-    assert response.data['count'] == 1
-    assert response.data['results'][0]['id'] == matching.pk
+    assert response.data['count'] is None
+    assert _result_ids(response) == [matching.pk]
 
 
 def test_story_endpoints_hide_soft_deleted_records(api_client, issue):
@@ -668,3 +695,217 @@ def test_story_detail_returns_304_for_if_none_match(
 
     assert cached_response.status_code == 304
     assert cached_response.content == b''
+
+
+WIDE_SEARCHES = [{'title': 'venus'}, {'genre': 'superhero'}]
+
+
+@pytest.mark.parametrize('params', WIDE_SEARCHES)
+def test_wide_text_search_has_no_count_and_no_validators(
+    api_client,
+    issue,
+    params,
+):
+    """A title or genre search of all stories is paged without a count."""
+    first = _create_story(issue, title='Venus One', sequence_number=1)
+    second = _create_story(issue, title='Venus Two', sequence_number=2)
+    _create_story(issue, title='Mars', sequence_number=3, genre='western')
+    url = reverse('api-v2-story-list')
+
+    page = api_client.get(url, {**params, 'page_size': 1})
+    last_page = api_client.get(page.data['next'])
+
+    assert _result_ids(page) == [first.pk]
+    assert _result_ids(last_page) == [second.pk]
+    assert last_page.data['next'] is None
+    assert last_page.data['previous'] is not None
+    for response in (page, last_page):
+        assert response.status_code == 200
+        assert response.data['count'] is None
+        assert 'ETag' not in response
+        assert 'Last-Modified' not in response
+
+
+@pytest.mark.parametrize('method', ['get', 'head'])
+@pytest.mark.parametrize('header', ['etag', 'date'])
+def test_wide_text_search_answers_a_conditional_request_in_full(
+    api_client,
+    issue,
+    method,
+    header,
+):
+    """Validators that a client kept do not give a 304 for a title search."""
+    story = _create_story(issue, title='Venus One', sequence_number=1)
+    url = reverse('api-v2-story-list')
+    params = {'title': 'Venus'}
+    if header == 'etag':
+        etag = story_etag(APIRequestFactory().get(url, params))
+        kept = {'HTTP_IF_NONE_MATCH': f'"{etag}"'}
+    else:
+        kept = {'HTTP_IF_MODIFIED_SINCE': 'Fri, 01 Jan 2100 00:00:00 GMT'}
+
+    response = getattr(api_client, method)(url, params, **kept)
+
+    assert response.status_code == 200
+    assert _result_ids(response) == [story.pk]
+
+
+def _kept_validators(response):
+    """Return the conditional headers a client sends for a kept response."""
+    names = {
+        'ETag': 'HTTP_IF_NONE_MATCH',
+        'Last-Modified': 'HTTP_IF_MODIFIED_SINCE',
+    }
+    return {names[name]: response[name] for name in names if name in response}
+
+
+def test_wide_title_search_shows_that_an_older_match_was_renamed(
+    api_client,
+    issue,
+):
+    """A repeated title search leaves out an older match with a new title."""
+    older = _create_story(issue, title='Venus One', sequence_number=1)
+    newest = _create_story(issue, title='Venus Two', sequence_number=2)
+    url = reverse('api-v2-story-list')
+    params = {'title': 'Venus'}
+
+    before = api_client.get(url, params)
+    older.title = 'Mars'
+    older.save()
+    after = api_client.get(url, params, **_kept_validators(before))
+
+    assert _result_ids(before) == [older.pk, newest.pk]
+    assert after.status_code == 200
+    assert _result_ids(after) == [newest.pk]
+
+
+def test_wide_genre_search_shows_that_a_feature_changed_its_genre(
+    api_client,
+    issue,
+):
+    """A repeated genre search follows the genre of a linked feature."""
+    newest = _create_story(
+        issue,
+        title='Venus Two',
+        sequence_number=2,
+        genre='',
+    )
+    older = _create_story(
+        issue,
+        title='Venus One',
+        sequence_number=1,
+        genre='',
+    )
+    feature_name = _create_feature_name(issue.series.language, 'superhero')
+    older.feature_name.add(feature_name)
+    newest.feature_name.add(feature_name)
+    _create_story(issue, title='Mars', sequence_number=3)
+    url = reverse('api-v2-story-list')
+    params = {'genre': 'superhero'}
+
+    before = api_client.get(url, params)
+    feature_name.feature.genre = 'western'
+    feature_name.feature.save()
+    after = api_client.get(url, params, **_kept_validators(before))
+
+    assert len(_result_ids(before)) == 3
+    assert after.status_code == 200
+    assert len(_result_ids(after)) == 1
+
+
+@pytest.mark.parametrize('params', WIDE_SEARCHES)
+@pytest.mark.parametrize('scope', ['issue', 'issue__series'])
+def test_text_search_in_one_issue_or_series_keeps_count_and_validators(
+    api_client,
+    issue,
+    params,
+    scope,
+):
+    """A title or genre search in an issue or series is counted as before."""
+    first = _create_story(issue, title='Venus One', sequence_number=1)
+    _create_story(issue, title='Venus Two', sequence_number=2)
+    ids = {'issue': issue.pk, 'issue__series': issue.series_id}
+    url = reverse('api-v2-story-list')
+    params = {**params, scope: ids[scope], 'page_size': 1}
+
+    response = api_client.get(url, params)
+    repeat = api_client.get(
+        url,
+        params,
+        HTTP_IF_NONE_MATCH=response['ETag'],
+    )
+
+    assert response.data['count'] == 2
+    assert _result_ids(response) == [first.pk]
+    assert 'Last-Modified' in response
+    assert repeat.status_code == 304
+
+
+@pytest.mark.parametrize('params', [{'title': ' '}, {'genre': ''}])
+def test_blank_text_search_keeps_count_and_validators(
+    api_client,
+    issue,
+    params,
+):
+    """A blank title or genre is no search: the full list is counted."""
+    _create_story(issue, title='Venus One', sequence_number=1)
+    _create_story(issue, title='Mars', sequence_number=2)
+
+    response = api_client.get(reverse('api-v2-story-list'), params)
+
+    assert response.data['count'] == 2
+    assert 'ETag' in response
+    assert 'Last-Modified' in response
+
+
+def test_wide_text_search_without_a_match_is_an_empty_page(api_client, issue):
+    """No match gives an empty page; a page past the end gives 404."""
+    _create_story(issue, title='Mars', sequence_number=1)
+    url = reverse('api-v2-story-list')
+
+    empty = api_client.get(url, {'title': 'Venus'})
+    past_end = api_client.get(url, {'title': 'Mars', 'page': 2})
+
+    assert empty.status_code == 200
+    assert empty.data == {
+        'count': None,
+        'next': None,
+        'previous': None,
+        'results': [],
+    }
+    assert past_end.status_code == 404
+
+
+def test_last_page_of_a_wide_text_search_is_counted(api_client, issue):
+    """The last page is found by its count, so the count is given."""
+    _create_story(issue, title='Venus One', sequence_number=1)
+    last = _create_story(issue, title='Venus Two', sequence_number=2)
+
+    response = api_client.get(
+        reverse('api-v2-story-list'),
+        {'title': 'Venus', 'page': 'last', 'page_size': 1},
+    )
+
+    assert response.data['count'] == 2
+    assert _result_ids(response) == [last.pk]
+
+
+@pytest.mark.parametrize(
+    ('params', 'skipped'),
+    [
+        ({'title': 'Venus'}, True),
+        ({'genre': 'superhero'}, True),
+        ({'title': 'Venus', 'type': '19'}, True),
+        ({'title': 'Venus', 'issue': '', 'issue__series': ''}, True),
+        ({'title': 'Venus', 'issue': '1'}, False),
+        ({'genre': 'superhero', 'issue__series': '1'}, False),
+        ({'title': ' ', 'genre': ''}, False),
+        ({'type': '19'}, False),
+        ({}, False),
+    ],
+)
+def test_story_list_skips_exact_count_for_wide_text_searches(params, skipped):
+    """Only a title or genre search of all stories opts out of the count."""
+    request = APIRequestFactory().get('/api/v2/stories/', params)
+
+    assert StoryViewSet().should_skip_exact_count(Request(request)) is skipped
