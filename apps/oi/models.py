@@ -559,6 +559,23 @@ class Changeset(models.Model):
                   'previous_revision__creator',
                   'previous_revision__credit_type',
                   'previous_revision__signature')
+            elif revisions.model is StoryCharacterRevision:
+                # compare_changes reads these of both revisions for
+                # each appearance.
+                revisions = revisions.select_related(
+                  'character', 'role', 'universe', 'group_universe',
+                  'previous_revision__character',
+                  'previous_revision__role',
+                  'previous_revision__universe',
+                  'previous_revision__group_universe').prefetch_related(
+                  'group_name', 'previous_revision__group_name')
+            elif revisions.model is StoryGroupRevision:
+                # compare_changes reads these of both revisions for
+                # each group row.
+                revisions = revisions.select_related(
+                  'group_name', 'universe',
+                  'previous_revision__group_name',
+                  'previous_revision__universe')
             yield from revisions
 
     @property
