@@ -4,9 +4,10 @@ of the page when the message file of that language translates them: the
 help texts, labels and messages of the module support, the award forms,
 the form that reserves the new issues of a series, the form of a date,
 the labels and the help text of an external link, the labels of the issue
-fields and the help texts of the boxes "No script", "No pencils", "No inks",
-"No colors" and "No letters" of a sequence. The tests use their own message files
-for six languages; Italian is one example among them.
+fields and the help texts of the boxes "No script", "No pencils",
+"No inks", "No colors" and "No letters" of a sequence. The tests use
+their own message files for six languages; Italian is one example among
+them.
 """
 import html
 import re
