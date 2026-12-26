@@ -1022,6 +1022,10 @@ class Changeset(models.Model):
                        isinstance(revision, StoryCharacterRevision) or \
                        isinstance(revision, StoryGroupRevision):
                         self.imps += IMP_DELETE
+                    elif isinstance(revision, CharacterOrderRevision):
+                        # An order gives no points when it is made or
+                        # changed, so none when it is removed.
+                        pass
                     else:
                         self.imps = IMP_DELETE
                         return
@@ -5853,6 +5857,9 @@ class CharacterOrderRevision(Revision):
         self.character_order = value
 
     def _pre_save_object(self, changes):
+        if self.deleted:
+            # The order is removed: there is no row to write to.
+            return
         self.character_order.story = self.story_revision.story
 
     def _pre_initial_save(self, fork=False, fork_source=None,
@@ -5860,6 +5867,9 @@ class CharacterOrderRevision(Revision):
         self.story_revision = kwargs['story_revision']
 
     def _post_save_object(self, changes):
+        if self.deleted:
+            # The placements go with the row of the order.
+            return
         current_orders = {
             current_order.story_character_id: current_order
             for current_order in CharacterThroughOrder.objects.filter(
@@ -7159,6 +7169,58 @@ class StoryRevision(Revision):
                 revision.deleted = self.deleted
                 revision.save()
         self.save()
+
+    def remove_character_order(self, type_id):
+        """
+        Remove the character order of this type from the sequence.
+
+        An order made in this change is deleted at once.  An order of
+        the site is marked, and is removed when the change is approved.
+
+        Used by _save in the views, for the buttons "Save And Remove
+        Appearance Order" and "Save And Remove Importance Order" of the
+        Sequence form.
+        """
+        order = self.character_order_revisions.filter(
+          type_id=type_id, deleted=False).first()
+        if order is None:
+            return
+        if order.character_order_id is None:
+            order.delete()
+        else:
+            order.deleted = True
+            order.save()
+
+    def restore_character_order(self, type_id):
+        """
+        Take back the removal of the character order of this type.
+
+        The characters removed from the sequence in the meantime lose
+        their place in the order.
+
+        Used by _save in the views, for the buttons "Save And Restore
+        Appearance Order" and "Save And Restore Importance Order" of the
+        Sequence form.
+        """
+        order = self.character_order_revisions.filter(
+          type_id=type_id, deleted=True).first()
+        if order is None:
+            return
+        CharacterThroughOrderRevision.objects.filter(
+          order=order, story_character__deleted=True).delete()
+        order.deleted = False
+        order.save()
+
+    def removed_character_orders(self):
+        """
+        The character orders that this change removes from the sequence,
+        for the compare page.  A deleted sequence shows none: its own
+        deletion says it.
+        """
+        if self.deleted:
+            return []
+        return [order for order in self.character_order_revisions.all()
+                if order.deleted]
 
     def get_absolute_url(self):
         if self.story is None:

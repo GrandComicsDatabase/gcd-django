@@ -853,6 +853,7 @@ def sequences_page(context, revision):
     sequences only.
     '''
     sequences = revision.ordered_story_revisions().prefetch_related(
+      'character_order_revisions',
       *StoryRevision.many_to_many_prefetches())
     paginator = ResponsePaginator(sequences,
                                   per_page=COMPARE_SEQUENCES_PER_PAGE)
