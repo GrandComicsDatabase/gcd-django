@@ -141,3 +141,23 @@ def test_checked_issues_in_one_field_are_selected(client, settings,
     fields = _ConfirmForm(page).fields
     assert client.post(address, fields).status_code == 302
     assert _collected(int(fields['collection_id'][0])) == left
+
+
+def test_each_page_adds_the_issues_it_lists(client, collector, series):
+    """
+    Two pages to pick a collection, made from one selection page with other
+    issues checked, add each the issues it lists.
+    """
+    address = _selection_address(client, series)
+    pages = []
+    for numbers in ((1, 2, 3), (10, 11, 12)):
+        response = client.post(
+          address, {'search_select': '', 'object_choices': ' '.join(
+            _choices(series.issue_set.filter(number__in=numbers)))})
+        pages.append(_ConfirmForm(response.content.decode()).fields)
+    collection_id = int(pages[0]['collection_id'][0])
+
+    assert client.post(address, pages[0]).status_code == 302
+    assert _collected(collection_id) == [1, 2, 3]
+    assert client.post(address, pages[1]).status_code == 302
+    assert _collected(collection_id) == [1, 2, 3, 10, 11, 12]
