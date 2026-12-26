@@ -57,6 +57,7 @@ class _ConfirmForm(HTMLParser):
         """Read the fields from the text of the page."""
         super().__init__()
         self.forms = []
+        self.in_form = False
         self.feed(page)
         self.fields = [form for form in self.forms
                        if 'confirm_selection' in form][0]
@@ -66,14 +67,20 @@ class _ConfirmForm(HTMLParser):
         attrs = dict(attrs)
         if tag == 'form':
             self.forms.append({})
-        elif self.forms and tag == 'select':
+            self.in_form = True
+        elif self.in_form and tag == 'select':
             self.choice = attrs['name']
-        elif self.forms and tag == 'option':
+        elif self.in_form and tag == 'option':
             self.forms[-1].setdefault(self.choice,
                                       [attrs.get('value', '')])
-        elif self.forms and tag in ('input', 'button') and 'name' in attrs:
+        elif self.in_form and tag in ('input', 'button') and 'name' in attrs:
             self.forms[-1].setdefault(attrs['name'], []).append(
               attrs.get('value', ''))
+
+    def handle_endtag(self, tag):
+        """Close the form: it does not send a field that comes after it."""
+        if tag == 'form':
+            self.in_form = False
 
 
 def _selection_address(client, series):
