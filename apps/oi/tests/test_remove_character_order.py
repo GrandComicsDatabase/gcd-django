@@ -289,6 +289,8 @@ def _place(client, order, names):
         data['order_code_%d' % character.id] = str(code)
     response = client.post(_reorder_url(order), data)
     assert response.status_code == 302
+    placed = order.ordered_characters.values_list('character__name', flat=True)
+    assert list(placed) == list(names)
 
 
 def _cancel(client, order):
@@ -306,6 +308,8 @@ def _approve(client, changeset):
     """Take the change for review and approve it; return the answer."""
     client.post(reverse('assign', kwargs={'id': changeset.id}),
                 {'comments': ''})
+    changeset.refresh_from_db()
+    assert changeset.state == states.REVIEWING
     return client.post(reverse('approve', kwargs={'id': changeset.id}),
                        {'comments': ''})
 
