@@ -19,6 +19,7 @@ from django.shortcuts import get_object_or_404, render
 from django.utils.datastructures import MultiValueDictKeyError
 from django.utils.html import format_html
 from django.utils.safestring import mark_safe
+from django.utils.translation import gettext_lazy
 from django import forms
 
 from django_filters import FilterSet, ModelChoiceFilter, \
@@ -1620,9 +1621,12 @@ class PublisherFilter(CommonFilter):
 
 
 class SeriesFilter(CommonFilter):
-    country = ModelMultipleChoiceFilter(queryset=Country.objects.all())
-    language = ModelMultipleChoiceFilter(queryset=Language.objects.all())
-    publisher = ModelMultipleChoiceFilter(queryset=Publisher.objects.all())
+    country = ModelMultipleChoiceFilter(label=gettext_lazy('Country'),
+                                        queryset=Country.objects.all())
+    language = ModelMultipleChoiceFilter(label=gettext_lazy('Language'),
+                                         queryset=Language.objects.all())
+    publisher = ModelMultipleChoiceFilter(label=gettext_lazy('Publisher'),
+                                          queryset=Publisher.objects.all())
 
     class Meta:
         model = Series

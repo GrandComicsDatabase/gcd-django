@@ -1,22 +1,19 @@
+{% load i18n %}
 {% load display %}
-{% load gcdtable %}
+{% load gcdtable %}{# Tailwind: display.py uses ms-[1px] mt-[1px] #}
 
 <div>
 <table class="status">
   <tr class="flex flex-wrap font-bold [&_td]:px-3 [&_td]:border-t-2 [&_td]:border-b-2">
-    <td class="bg-green-600 border-s-2"> Indexed </td>
-    <td class="bg-green-400"> Partially Indexed </td>
-    <td class="bg-green-200"> Some Data </td>
-    <td class=""> Skeleton Data Only </td>
-    <td class="bg-yellow-400"> Pending Approval </td>
-    <td class="bg-red-400 border-e-2"> Reserved </td>
+    <td class="bg-green-600 border-s-2"> {% trans "Indexed" %} </td>
+    <td class="bg-green-400"> {% trans "Partially Indexed" %} </td>
+    <td class="bg-green-200"> {% trans "Some Data" %} </td>
+    <td class=""> {% trans "Skeleton Data Only" %} </td>
+    <td class="bg-yellow-400"> {% trans "Pending Approval" %} </td>
+    <td class="bg-red-400 border-e-2"> {% trans "Reserved" %} </td>
   </tr>
 </table>
   <div class="flex flex-wrap">
-  {% for issue in index_status_issues %}
-    <div class="border {{ issue|index_status_color }} {{ issue_status_width }} text-center ms-[1px] mt-[1px] hover:bg-blue-400">
-      <a class="block hover:no-underline link-with-text-color font-bold" href="{{ issue.get_absolute_url }}">{{ issue.issue_descriptor_series_status|default:issue }}</a> </td>
-    </div>
-{% endfor %}
+  {% index_status_cells index_status_issues issue_status_width %}
   </div>
 </div>
