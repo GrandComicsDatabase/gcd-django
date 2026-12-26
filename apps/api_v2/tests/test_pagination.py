@@ -278,6 +278,24 @@ def test_a_cursor_without_a_date_looks_up_no_bounds(api_client, by_created):
     assert not [q for q in context if 'MIN(' in q['sql']]
 
 
+def test_a_page_filled_near_the_cursor_looks_up_no_bounds(
+        api_client, by_created):
+    """Both directions stop at the ids next to the cursor."""
+    url, _, add = by_created
+    rows = add(5, 6, 7, 8, 9)
+    created = {'created__gte': '2026-06-05', 'page_size': 1, 'cursor': ''}
+
+    with CaptureQueriesContext(connection) as context:
+        first = api_client.get(url, created)
+        second = api_client.get(first.data['next'])
+        third = api_client.get(second.data['next'])
+        back = api_client.get(third.data['previous'])
+
+    assert [_ids(page) for page in (first, second, third, back)] == [
+        rows[:1], rows[1:2], rows[2:3], rows[1:2]]
+    assert not [q for q in context if 'MIN(' in q['sql']]
+
+
 def test_a_page_by_created_keeps_the_order_of_the_list(
         api_client, by_created):
     """Pages of a list by ``created`` are pieces of the whole list."""
