@@ -87,22 +87,30 @@ def cast(any_indexer, any_country, any_language):
       order_type=CharacterOrderType.objects.create(name='Test order'))
 
 
-def _hero(name, cast, member=True):
+def _join(hero, team, cast, **values):
+    """Make the character a member of the group."""
+    GroupMembership.objects.create(
+      character=hero, group=team, membership_type=cast.member, notes='',
+      **values)
+
+
+def _hero(name, cast):
     """
-    The official names of a new character and of a new group; the
-    character is a member of the group unless member is False.
+    The official names of a new character and of a new group of which the
+    character is a member. The character, the group and the membership
+    have ids that differ, as on the site, so that none of them can stand
+    for another one.
     """
     hero = Character.objects.create(
       name=name, sort_name=name, disambiguation='',
       year_first_published=1980, language=cast.language, description='',
       notes='')
     team = Group.objects.create(
-      name=name + ' Team', sort_name=name + ' Team', disambiguation='',
+      id=hero.id + 1000, name=name + ' Team',
+      sort_name=name + ' Team', disambiguation='',
       year_first_published=1980, language=cast.language, description='',
       notes='')
-    if member:
-        GroupMembership.objects.create(
-          character=hero, group=team, membership_type=cast.member, notes='')
+    _join(hero, team, cast, id=hero.id + 2000)
     return (CharacterNameDetail.objects.create(
               name=name, sort_name=name, character=hero,
               is_official_name=True),
@@ -278,6 +286,23 @@ def test_form_check_reads_the_same_for_few_and_many(cast, any_added_issue):
 
     assert (few_messages, many_messages) == ([], [])
     assert few_reads == many_reads
+
+
+@pytest.mark.django_db
+def test_form_check_of_a_sequence_without_rows(cast, any_added_issue):
+    """
+    The check of a sequence without appearances and group rows, such as
+    a text page, has nothing to read together: it asks for the
+    appearances five times and for the group rows once, as before.
+    """
+    story = _sequence(any_added_issue, cast, 0, 'T', added=False,
+                      order=False)
+
+    messages, reads = _check(story, cast)
+
+    assert messages == []
+    assert (reads['oi_story_character_revision'],
+            reads['oi_story_group_revision']) == (5, 1)
 
 
 def _row_forms(story, cast):
@@ -594,6 +619,8 @@ def test_saving_the_edit_page_saves_the_rows(client, cast, any_added_issue):
 @pytest.mark.parametrize('wrong, rows, errors', [
     ('character that is gone', 'characters_formset',
      [{'character': [NO_SUCH_CHOICE]}]),
+    ('character that is no number', 'characters_formset',
+     [{'character': [NO_SUCH_CHOICE]}]),
     ('group that is gone', 'characters_formset',
      [{'group_name': ['Select a valid choice. 999999 is not one of the '
                       'available choices.']}]),
@@ -607,8 +634,9 @@ def test_edit_page_with_a_wrong_row_is_shown_again(
     """
     The edit page of a sequence is not saved and shows the text of
     Django at the wrong row: a character or a group that is not in the
-    database, a group row without a group; or the text of the form for a
-    group universe without a group.
+    database, a character that is not sent as a number, a group row
+    without a group; or the text of the form for a group universe
+    without a group.
     """
     story = _sequence(any_added_issue, cast, FEW, 'T')
     client.force_login(cast.indexer)
@@ -617,6 +645,8 @@ def test_edit_page_with_a_wrong_row_is_shown_again(
     row, group_row = prefixes['T Old 0'], prefixes['T Old 0 Team']
     if wrong == 'character that is gone':
         data[row + '-character'] = '999999'
+    elif wrong == 'character that is no number':
+        data[row + '-character'] = 'T Old 0'
     elif wrong == 'group that is gone':
         data.setlist(row + '-group_name', ['999999'])
     elif wrong == 'group universe without a group':
@@ -632,6 +662,70 @@ def test_edit_page_with_a_wrong_row_is_shown_again(
     assert [{field: list(texts) for field, texts in form.errors.items()}
             for form in response.context[rows].forms
             if form.errors] == errors
+    assert _saved_rows(story) == before
+
+
+@pytest.mark.django_db
+def test_appearance_with_two_groups_keeps_both(
+      client, cast, any_added_issue):
+    """
+    An appearance whose character is a member of two groups is saved with
+    both, and each group gets its group row with the group universe of
+    the appearance. The check of the sequence then has no message.
+    """
+    story = _sequence(any_added_issue, cast, FEW, 'T', added=False,
+                      order=False)
+    _, second_team = _hero('T Second', cast)
+    appearance = _appearance(story, 'T Old 0')
+    first_team = appearance.group_name.get()
+    _join(appearance.character.character, second_team.group, cast)
+    client.force_login(cast.indexer)
+    data, prefixes = _page_data(client, story)
+    data.setlist(prefixes['T Old 0'] + '-group_name',
+                 [str(first_team.id), str(second_team.id)])
+
+    response = _save_page(client, story, data)
+
+    assert response.status_code == 302
+    appearances, groups = _saved_rows(story)
+    assert appearances['T Old 0']['groups'] == ['T Old 0 Team',
+                                                'T Second Team']
+    assert [row for row in groups if row[1] == 'Other Universe'] == [
+      ('T Old 0 Team', 'Other Universe', '', False),
+      ('T Second Team', 'Other Universe', '', False)]
+    messages, _ = _check(story, cast)
+    assert messages == []
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('foreign', ['A Foreign', 'Z Foreign'])
+def test_appearance_with_one_group_of_two_not_its_own_is_refused(
+      client, cast, any_added_issue, foreign):
+    """
+    An appearance with two groups is not saved when its character is a
+    member of only one of them, whether the other group comes before or
+    after it in the order of the names. The row shows which group.
+    """
+    story = _sequence(any_added_issue, cast, FEW, 'T', added=False,
+                      order=False)
+    _, foreign_team = _hero(foreign, cast)
+    appearance = _appearance(story, 'T Old 0')
+    own_team = appearance.group_name.get()
+    client.force_login(cast.indexer)
+    before = _saved_rows(story)
+    data, prefixes = _page_data(client, story)
+    teams = sorted((own_team, foreign_team), key=lambda team: team.name)
+    data.setlist(prefixes['T Old 0'] + '-group_name',
+                 [str(team.id) for team in teams])
+
+    response = _save_page(client, story, data)
+
+    assert response.status_code == 200
+    assert [form.errors for form
+            in response.context['characters_formset'].forms
+            if form.errors] == [
+      {'__all__': ['%s is not member of the group %s' % (
+        appearance.character.character, foreign_team.group)]}]
     assert _saved_rows(story) == before
 
 

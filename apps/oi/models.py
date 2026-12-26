@@ -6732,8 +6732,7 @@ class StoryRevision(Revision):
         # The row forms read these of each appearance.
         story_characters = self.story_character_revisions.filter(
           deleted=False).select_related(
-          'character', 'role', 'universe',
-          'group_universe').prefetch_related(
+          'character', 'role', 'universe').prefetch_related(
           'group_name', 'characterorderrevision_set')
         character_list = _order_civilian_after_alias(story_characters)
         order = 0
@@ -6756,8 +6755,7 @@ class StoryRevision(Revision):
         groups_formset = StoryGroupRevisionFormSet(
           request.POST or None,
           instance=self,
-          queryset=self.story_group_revisions.filter(
-            deleted=False).select_related('group_name', 'universe'))
+          queryset=self.story_group_revisions.filter(deleted=False))
         return {'credits_formset': credits_formset,
                 'characters_formset': characters_formset,
                 'groups_formset': groups_formset}

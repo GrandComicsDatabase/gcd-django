@@ -470,21 +470,16 @@ class ReadOnceChoiceField(forms.ModelChoiceField):
 
     The formset reads, in one query of the queryset of this field, the
     rows that all its forms send and puts them in read_once, by the text
-    of their id. A value that is not there (a wrong one too) goes the way
-    of Django, with its own read and its own error.
+    of their id. A value that is not there goes the way of Django, with
+    its own read and its own error.
     """
-    read_once = None
-    # The id of a row: each form gets a row of its own, as from a read.
-    copy_rows = False
+    read_once = {}
 
     def to_python(self, value):
         """Return the row read for all the forms, else read it as Django."""
-        row = None
-        if self.read_once and isinstance(value, str):
-            row = self.read_once.get(value)
-        if row is None:
-            return super().to_python(value)
-        return copy(row) if self.copy_rows else row
+        if value in self.read_once:
+            return self.read_once[value]
+        return super().to_python(value)
 
 
 class ReadOnceMultipleChoiceField(forms.ModelMultipleChoiceField):
@@ -492,21 +487,18 @@ class ReadOnceMultipleChoiceField(forms.ModelMultipleChoiceField):
     A select of several rows that are not read again for each form of a
     formset. See ReadOnceChoiceField.
     """
-    read_once = None
+    read_once = {}
 
-    def clean(self, value):
+    def _check_values(self, value):
         """
         Return the rows read for all the forms, in the order of the
-        queryset, when every value sent is one of them. Any other case
-        (no value, a wrong one) is checked by Django.
+        queryset, when every value sent is one of them; else let Django
+        read them and give its own error.
         """
-        rows = self.read_once
-        if not rows or not value or not isinstance(value, (list, tuple)) \
-           or not all(isinstance(key, str) and key in rows
-                      for key in value):
-            return super().clean(value)
-        self.run_validators(value)
-        return [row for key, row in rows.items() if key in value]
+        if all(key in self.read_once for key in value):
+            return [row for key, row in self.read_once.items()
+                    if key in value]
+        return super()._check_values(value)
 
 
 class ReadOnceChoicesFormSet(forms.models.BaseInlineFormSet):
@@ -515,25 +507,19 @@ class ReadOnceChoicesFormSet(forms.models.BaseInlineFormSet):
 
     Without this each select of each row asks the database for its own
     row, so the check of a sequence sends queries for each of its rows.
-    Only a bound formset is changed: what the page shows stays.
     """
-    # For the name of a field: the links to join to its rows, and the
-    # links to read with them.
-    read_once_with = {}
+    # For the name of a field: the queryset that reads its rows together
+    # with their links, where the check of a row reads those too.
+    read_once_from = {}
 
     def add_fields(self, form, index):
         """Give the read-once selects of a form the rows of all forms."""
         super().add_fields(form, index)
-        if not self.is_bound:
-            return
-        pk_name = self._pk_field.name
-        made = form.fields.get(pk_name)
-        if isinstance(made, forms.ModelChoiceField):
-            # Same queryset and same answers as the field of Django.
-            form.fields[pk_name] = ReadOnceChoiceField(
-              made.queryset, initial=made.initial, required=False,
-              widget=made.widget)
-            form.fields[pk_name].copy_rows = True
+        # Same queryset and same answers as the field of Django.
+        made = form.fields[self._pk_field.name]
+        form.fields[self._pk_field.name] = ReadOnceChoiceField(
+          made.queryset, initial=made.initial, required=False,
+          widget=made.widget)
         for name, field in form.fields.items():
             if isinstance(field, (ReadOnceChoiceField,
                                   ReadOnceMultipleChoiceField)):
@@ -556,22 +542,23 @@ class ReadOnceChoicesFormSet(forms.models.BaseInlineFormSet):
         return self._rows_read_once[name]
 
     def _sent_rows(self, name, field):
-        """Read in one query the rows that all the forms send in a field."""
+        """
+        Read in one query the rows that all the forms send in a field.
+
+        Only values of digits are read here; any other value is left to
+        the check of its own form. A value of more digits than Python
+        converts to a number (4300), which no page sends, is an error
+        here already and gets no message in its form.
+        """
         keys = set()
         for index in range(self.total_form_count()):
             sent = field.widget.value_from_datadict(
               self.data, self.files, '%s-%s' % (self.add_prefix(index), name))
             if not isinstance(sent, (list, tuple)):
                 sent = [sent]
-            keys.update(key for key in sent if isinstance(key, str)
-                        and key.isascii() and key.isdigit())
-        if not keys:
-            return []
-        joined, read_with = self.read_once_with.get(name, ((), ()))
-        rows = field.queryset.filter(pk__in=sorted(keys))
-        if joined:
-            rows = rows.select_related(*joined)
-        return rows.prefetch_related(*read_with)
+            keys.update(key for key in sent if key and key.isdecimal())
+        rows = self.read_once_from.get(name, field.queryset)
+        return rows.filter(pk__in=keys)
 
 
 class ReadOnceChoicesForm(forms.ModelForm):
@@ -583,15 +570,11 @@ class ReadOnceChoicesForm(forms.ModelForm):
 
         A ReadOnceChoiceField gives only a row of its queryset, and the
         model check of a ForeignKey would ask the database for that row
-        once more, for each link of each row. An empty link stays in the
-        model check.
+        once more, for each link of each row.
         """
         exclude = super()._get_validation_exclusions()
-        for field in self.instance._meta.fields:
-            if field.many_to_one and isinstance(
-               self.fields.get(field.name), ReadOnceChoiceField) and \
-               self.cleaned_data.get(field.name) is not None:
-                exclude.add(field.name)
+        exclude.update(name for name, field in self.fields.items()
+                       if isinstance(field, ReadOnceChoiceField))
         return exclude
 
 
@@ -725,9 +708,10 @@ class StoryCharacterRevisionForm(ReadOnceChoicesForm):
 class BaseStoryCharacterRevisionFormSet(ReadOnceChoicesFormSet):
     # The check of a row reads the character and its memberships, and
     # names the group in its message.
-    read_once_with = {
-        'character': (('character',), ('character__memberships',)),
-        'group_name': (('group',), ()),
+    read_once_from = {
+        'character': CharacterNameDetail.objects.select_related(
+          'character').prefetch_related('character__memberships'),
+        'group_name': GroupNameDetail.objects.select_related('group'),
     }
 
     def __init__(self, *args, **kwargs):
