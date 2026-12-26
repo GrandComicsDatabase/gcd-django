@@ -274,6 +274,16 @@ This issue is a variant of <a href="{{ issue.variant_of.get_absolute_url }}">{{ 
       {% endif %}
     {% endwith %}
 </ul>
+    {% with awards=issue.series.active_awards %}
+      {% if awards %}
+<div class="ml-1">
+  <div class="field-name-label">Awards:</div>
+  <ul class="object-page-link-list columns-1">
+    {{ awards|show_award_list }}
+  </ul>
+</div>
+      {% endif %}
+    {% endwith %}
   {% endif %}
 
   {% if issue.notes %}
