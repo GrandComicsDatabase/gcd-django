@@ -59,7 +59,8 @@ from apps.gcd.models import Publisher, Series, Issue, StoryType, Image, \
                             Feature, FeatureNameDetail, FeatureLogo, \
                             FeatureRelation, \
                             Printer, IndiciaPrinter, School, Story, \
-                            Character, CharacterNameDetail, Group, \
+                            Character, CharacterNameDetail, \
+                            CharacterOrder, Group, \
                             GroupNameDetail, Universe, Multiverse, \
                             IssueCredit, \
                             StoryCharacter, StoryGroup, StoryCredit, \
@@ -6292,40 +6293,25 @@ def issue_form(request):
         raise Http404
 
 
-def _mark_empty_public_character_panels(request, cover_story, stories,
-                                        not_shown_types):
-    """Mark published Name panels with text but no structured links."""
-    candidates = [story for story in stories if story.characters]
-    if cover_story and cover_story.characters:
-        candidates.append(cover_story)
-    # Two bulk queries aren't worthwhile for a handful of candidates.
-    min_candidates = 16
-    if len(candidates) < min_candidates:
-        return
+def _mark_empty_public_character_panels(stories):
+    """
+    Mark which published Stories of a public Issue page have characters.
 
-    hidden_types = set(not_shown_types)
-    if hidden_types:
-        indexer = getattr(request.user, 'indexer', None)
-        hidden_interior_types = set(indexer.no_show_sequences.values_list(
-            'id', flat=True)) if indexer is not None else set()
-        candidates = [story for story in candidates
-                      if story.type_id not in hidden_types and
-                      (story is cover_story or
-                       story.type_id not in hidden_interior_types)]
-    story_ids = list(dict.fromkeys(story.pk for story in candidates))
-    if len(story_ids) < min_candidates:
-        return
-
-    linked_story_ids = set()
-    for offset in range(0, len(story_ids), 250):
-        batch = story_ids[offset:offset + 250]
-        for model in (StoryCharacter, StoryGroup):
-            linked_story_ids.update(
-                model.objects.filter(story_id__in=batch, deleted=False)
-                .order_by().values_list('story_id', flat=True).distinct()
-            )
-    for story in candidates:
-        if story.pk not in linked_story_ids:
+    Story.has_characters reads _public_has_linked_characters (has_content
+    and tw_single_story.html call it), and process_appearing_characters
+    skips the read of the rows when _public_empty_character_panel is set
+    (Name text, but no linked character or group). Deleted rows do not
+    count. stories are the displayed Stories of the shown types; a Story
+    whose type the indexer hides gets its marks too, as tw_issue.html
+    does not render it and the marks read no row.
+    It reads no row: it uses the lists of appearances without the deleted
+    ones that _load_public_story_characters set on the same Stories, so
+    show_issue calls it after that loader.
+    """
+    for story in stories:
+        linked = bool(story.active_characters) or bool(story.active_groups)
+        story._public_has_linked_characters = linked
+        if story.characters and not linked:
             story._public_empty_character_panel = True
 
 
@@ -6345,47 +6331,87 @@ def issue(request, issue_id):
     return show_issue(request, issue)
 
 
-def _ordered_public_reprints(rows, issue_field):
-    """Use the old lookup when the database sort could contain a tie."""
-    keys = set()
-    for reprint in rows:
-        issue = getattr(reprint, issue_field)
-        # Ignore text keys here: Python can't reproduce MySQL's collation
-        # for the issue date and series name.
-        key = (issue.series.year_began, issue.sort_code)
-        if key in keys:
-            return None
-        keys.add(key)
-    return rows
+def _public_reprint_query(source, story_ids):
+    """
+    Read the reprint rows of Stories for the reprint lines of an Issue.
+
+    ``source`` is 'target' for the rows a Story is reprinted from and
+    'origin' for the rows it is reprinted in. The rows come with the
+    Story and the Issue on the other side, as show_reprints and
+    follow_reprint_link (templatetags/credits.py) display them, and in
+    their order, with the id last so that rows which tie on the other
+    keys come in the same order as in their own queries.
+    """
+    other = 'origin' if source == 'target' else 'target'
+    issue_field = f'{other}_issue'
+    rows = Reprint.objects.filter(**{f'{source}_id__in': story_ids})
+    return rows.select_related(
+        other, f'{other}__issue', f'{issue_field}__series__publisher',
+        f'{issue_field}__series__country',
+    ).order_by(
+        f'{source}_id', f'{issue_field}__key_date', f'{issue_field}__series',
+        f'{issue_field}__sort_code', 'id',
+    )
 
 
 def _load_public_story_reprints(stories):
-    """Load the direct reprints of the Stories displayed on a public Issue."""
-    story_ids = list(dict.fromkeys(story.pk for story in stories))
-    incoming, outgoing = {}, {}
-    # Bound the IN lists for issues with many sequences.
-    for offset in range(0, len(story_ids), 250):
-        batch = story_ids[offset:offset + 250]
-        for source, other, grouped in (
-            ('target', 'origin', incoming),
-            ('origin', 'target', outgoing),
-        ):
-            issue_field = f'{other}_issue'
-            rows = Reprint.objects.filter(**{f'{source}_id__in': batch})
-            rows = rows.select_related(
-                other, f'{issue_field}__series__publisher',
-                f'{issue_field}__series__country',
-            ).order_by(
-                f'{source}_id', f'{issue_field}__key_date',
-                f'{issue_field}__series', f'{issue_field}__sort_code',
-            )
-            for reprint in rows:
-                pk = getattr(reprint, f'{source}_id')
-                grouped.setdefault(pk, []).append(reprint)
+    """
+    Load the reprints shown on a public Issue, level by level.
+
+    Level 0 holds the direct reprints of the displayed Stories. Each
+    next level holds the reprints of the Stories that the rows of the
+    level before link to: the origins of the rows a Story is reprinted
+    from, the targets of the rows it is reprinted in. follow_reprint_link
+    (templatetags/credits.py) shows these further reprints down to level
+    10, so the loader stops there, or earlier when a level links to no
+    Story. A Story already read in one direction is not read again in
+    it, which also ends reprint cycles. Each level reads at most two
+    queries per 250 Stories, whatever the number of rows.
+
+    Every instance of a read Story gets ``_public_reprint_rows`` as
+    (from rows, in rows), None for a direction not read: show_reprints
+    and follow_reprint_link display them. The displayed Stories also get
+    ``_public_reprint_count`` for Story.has_reprints and reprint_count.
+    The Issues of all rows get their active type-1 publisher codes in
+    ``_story_search_publisher_codes``, which Issue._publisher_code_suffix
+    shows after the issue number.
+    """
+    loaded = ({}, {})
+    linked = []
+    issues = {}
+    wanted = [[story.pk for story in stories]] * 2
+    # Level 0 and the levels 1 to 10 that follow_reprint_link shows.
+    for _level in range(11):
+        reached = ([], [])
+        for side, (source, other) in enumerate((('target', 'origin'),
+                                                ('origin', 'target'))):
+            story_ids = [pk for pk in dict.fromkeys(wanted[side])
+                         if pk not in loaded[side]]
+            for pk in story_ids:
+                loaded[side][pk] = []
+            # Bound the IN lists for issues with many sequences.
+            for offset in range(0, len(story_ids), 250):
+                for reprint in _public_reprint_query(
+                        source, story_ids[offset:offset + 250]):
+                    pk = getattr(reprint, f'{source}_id')
+                    loaded[side][pk].append(reprint)
+                    issue = getattr(reprint, f'{other}_issue')
+                    issues.setdefault(issue.pk, []).append(issue)
+                    story = getattr(reprint, other)
+                    if story is not None:
+                        reached[side].append(story)
+        linked += reached[0] + reached[1]
+        wanted = [[story.pk for story in reached[side]] for side in (0, 1)]
+        if not any(wanted):
+            break
+
+    for story in linked:
+        story._public_reprint_rows = tuple(rows.get(story.pk)
+                                           for rows in loaded)
 
     for story in stories:
-        from_rows = incoming.get(story.pk, ())
-        to_rows = outgoing.get(story.pk, ())
+        from_rows = loaded[0][story.pk]
+        to_rows = loaded[1][story.pk]
         ignore = () if story.type_id in (
             STORY_TYPES['preview'], STORY_TYPES['comics-form ad'],
         ) else AD_TYPES
@@ -6393,10 +6419,17 @@ def _load_public_story_reprints(stories):
             row.target_issue_id for row in to_rows
             if row.target is None or row.target.type_id not in ignore
         })
-        story._public_reprint_rows = (
-            _ordered_public_reprints(from_rows, 'origin_issue'),
-            _ordered_public_reprints(to_rows, 'target_issue'),
-        )
+        story._public_reprint_rows = (from_rows, to_rows)
+
+    codes = Prefetch(
+        'code_number', queryset=PublisherCodeNumber.objects.filter(
+            number_type_id=1, deleted=False),
+        to_attr='_story_search_publisher_codes')
+    issue_ids = list(issues)
+    for offset in range(0, len(issue_ids), 250):
+        prefetch_related_objects(
+            [issue for pk in issue_ids[offset:offset + 250]
+             for issue in issues[pk]], codes)
 
 
 def _load_public_story_arcs(stories):
@@ -6411,6 +6444,132 @@ def _load_public_story_universes(stories):
                          queryset=Universe.objects.select_related('verse'))
     for offset in range(0, len(stories), 250):
         prefetch_related_objects(stories[offset:offset + 250], universes)
+
+
+def _attach_public_universes(appearances):
+    """
+    Set the universe, with its multiverse, of each appearance of a
+    character or group from one read, for _load_public_story_characters.
+    The universes are read apart from the appearances, so that a page
+    whose sequences have no appearances does not read them.
+    """
+    ids = {appearance.universe_id for appearance in appearances
+           if appearance.universe_id is not None}
+    if not ids:
+        return
+    universes = Universe.objects.select_related('verse').in_bulk(ids)
+    for appearance in appearances:
+        if appearance.universe_id is not None:
+            appearance.universe = universes[appearance.universe_id]
+
+
+def _load_public_story_characters(stories):
+    """
+    Read the characters and groups of the Stories displayed on a public
+    Issue once for the page, for the characters panel of each Story
+    (process_appearing_characters and process_ordered_appearing_characters
+    in apps/gcd/models/story.py): the appearances of characters without
+    the deleted ones in _active_characters, with their group names; the
+    appearances of groups without the deleted ones in _active_groups; the
+    multiverses of all appearances of characters, the deleted ones too, in
+    _public_appearance_verses, for the reference universe; and the alias
+    relations of the characters in _public_character_relations, for their
+    civilian identities.
+    """
+    # Bound the IN lists for issues with many sequences.
+    for offset in range(0, len(stories), 250):
+        batch = stories[offset:offset + 250]
+        story_ids = list(dict.fromkeys(story.pk for story in batch))
+        characters, verses = {}, {}
+        appearances = list(
+            StoryCharacter.objects.filter(story_id__in=story_ids)
+            .select_related('character__character', 'role')
+            .order_by('character__sort_name', 'id'))
+        group_appearances = list(
+            StoryGroup.objects.filter(story_id__in=story_ids, deleted=False)
+            .select_related('group_name__group')
+            .order_by('group_name__sort_name', 'id'))
+        _attach_public_universes(appearances + group_appearances)
+        for appearance in appearances:
+            universe = appearance.universe
+            if universe is not None and universe.verse_id is not None:
+                verses.setdefault(appearance.story_id, {})[
+                    universe.verse_id] = universe.verse
+            if not appearance.deleted:
+                characters.setdefault(appearance.story_id, []).append(
+                    appearance)
+        groups = {}
+        for appearance in group_appearances:
+            groups.setdefault(appearance.story_id, []).append(appearance)
+
+        listed = [appearance for rows in characters.values()
+                  for appearance in rows]
+        prefetch_related_objects(listed, 'group_name')
+        character_ids = {appearance.character.character_id
+                         for appearance in listed}
+        relations = {}
+        if character_ids:
+            rows = CharacterRelation.objects.filter(relation_type_id=2)\
+                .filter(Q(from_character_id__in=character_ids) |
+                        Q(to_character_id__in=character_ids))\
+                .values_list('from_character_id', 'to_character_id')
+            for row in rows:
+                for character_id in row:
+                    relations.setdefault(character_id, set()).add(row)
+
+        for story in batch:
+            story._active_characters = characters.get(story.pk, [])
+            story._active_groups = groups.get(story.pk, [])
+            story._public_appearance_verses = verses.get(story.pk, {})
+            story._public_character_relations = {
+                row for appearance in story._active_characters
+                for row in relations.get(
+                    appearance.character.character_id, ())
+            }
+
+
+def _load_public_story_details(stories):
+    """
+    Load the details of the Stories displayed on a public Issue page.
+
+    Read in a fixed number of queries per 250 Stories:
+    - _public_keywords, the keywords sorted by name, for Story.has_keywords
+      and the keywords credit of credits.py;
+    - _public_active_awards, the awards not deleted, for
+      Story.active_awards (has_content, the Awards block of
+      tw_single_story.html and the show_awards credit);
+    - the feature of each feature name, for the genre credit, and
+      _public_has_feature_genre for Story.has_content;
+    - the character orders with their types, for the character tabs of
+      tw_single_story.html and Story.has_characters_order_appearance and
+      has_characters_order_importance.
+    """
+    story_type = ContentType.objects.get_for_model(Story)
+    awards = Prefetch(
+        'awards', queryset=ReceivedAward.objects.filter(deleted=False)
+        .select_related('award').order_by('award_year', 'id'),
+        to_attr='_public_active_awards')
+    orders = Prefetch(
+        'character_orders',
+        queryset=CharacterOrder.objects.select_related('type')
+        .order_by('id'))
+    for offset in range(0, len(stories), 250):
+        batch = stories[offset:offset + 250]
+        prefetch_related_objects(batch, awards, orders,
+                                 'feature_name__feature')
+        # Taggit refuses a Prefetch with its own queryset, and the order
+        # must follow the database collation, so read the tags here.
+        keywords = {}
+        tagged = TaggedItem.objects.filter(
+            content_type=story_type,
+            object_id__in=[story.pk for story in batch],
+        ).select_related('tag').order_by('tag__name', 'tag_id')
+        for item in tagged:
+            keywords.setdefault(item.object_id, []).append(item.tag)
+        for story in batch:
+            story._public_keywords = keywords.get(story.pk, [])
+            story._public_has_feature_genre = any(
+                name.feature.genre for name in story.feature_name.all())
 
 
 def show_issue(request, issue, preview=False):
@@ -6488,6 +6647,9 @@ def show_issue(request, issue, preview=False):
         _load_public_story_reprints(public_stories)
         _load_public_story_arcs(public_stories)
         _load_public_story_universes(public_stories)
+        _load_public_story_details(public_stories)
+        _load_public_story_characters(public_stories)
+        _mark_empty_public_character_panels(public_stories)
 
     # get reservations which got approved and make unique for indexers
     oi_indexers = []
@@ -6518,10 +6680,6 @@ def show_issue(request, issue, preview=False):
         list_or_face = request.GET['display']
     else:
         list_or_face = 'list'
-
-    if not preview:
-        _mark_empty_public_character_panels(request, cover_story, stories,
-                                            not_shown_types)
 
     return render(
       request, 'gcd/details/tw_issue.html',
