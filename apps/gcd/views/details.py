@@ -2262,6 +2262,27 @@ def series(request, series_id):
     return show_series(request, series)
 
 
+def load_index_status_issues(series):
+    """
+    Return the active base issues of the series for the Index Status grid
+    (gcd/bits/status_tables.html) outside the series page.
+
+    The reservation states (_load_series_index_reservations) and the type-1
+    publisher codes (Issue._publisher_code_suffix) are read for all issues at
+    once, as show_series does. Used by the Current issues grid of the compare
+    page of an issue add (apps.oi.views.compare), so that this page needs the
+    same few queries for a series of any length.
+    """
+    issues = list(series.active_base_issues())
+    _load_series_index_reservations(issues)
+    publisher_codes = PublisherCodeNumber.objects.filter(
+      number_type_id=1, deleted=False).only('issue_id', 'number')
+    prefetch_related_objects(
+      issues, Prefetch('code_number', queryset=publisher_codes,
+                       to_attr='_series_detail_publisher_codes'))
+    return issues
+
+
 def _load_series_index_reservations(issues):
     """Load reservation states for the issues rendered in Index Status."""
     if not issues:

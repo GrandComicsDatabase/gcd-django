@@ -645,8 +645,12 @@ class Changeset(models.Model):
     def ordered_issue_revisions(self):
         """
         Used in the display.  Natural revision order must be by timestamp.
+        The tables of the compare pages of an issue add and of a bulk issue
+        change show the series and the next change of each revision, so
+        these come with the revisions.
         """
-        return self.issuerevisions.order_by('revision_sort_code', 'id')
+        return self.issuerevisions.order_by('revision_sort_code', 'id') \
+                   .select_related('series', 'next_revision__changeset')
 
     def queue_name(self):
         if self.change_type in CTYPES_BULK:
