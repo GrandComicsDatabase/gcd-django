@@ -385,14 +385,11 @@ class Changeset(models.Model):
                         self.publishercodenumberrevisions.all(),
                         self.externallinkrevisions.all(),
                         self.characterorderrevisions.all(),)
-            elif self.issuerevisions.all().count() == 1:
-                return (self.issuerevisions.all(),
-                        self.issuecreditrevisions.all(),
-                        self.publishercodenumberrevisions.all())
-            else:
-                return (self.issuerevisions.all().select_related('issue',
-                                                                 'series'),
-                        self.issuecreditrevisions.all(),)
+            return (self.issuerevisions.all().select_related('issue',
+                                                             'series'),
+                    self.issuecreditrevisions.all(),
+                    self.publishercodenumberrevisions.all(),
+                    self.externallinkrevisions.all())
         if self.change_type == CTYPES['cover']:
             return (self.coverrevisions.all(),
                     self.issuerevisions.all(),
