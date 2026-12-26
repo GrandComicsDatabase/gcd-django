@@ -544,6 +544,7 @@ FIELD_LABELS = {
     'is_sourced': gettext_lazy('Is Sourced'),
     'is_surrogate': gettext_lazy('Surrogate?'),
     'isbn': gettext_lazy('ISBN'),
+    'issue': gettext_lazy('Issue'),
     'job_number': gettext_lazy('Job Number'),
     'key_date': gettext_lazy('Key Date'),
     'keywords': gettext_lazy('Keywords'),
