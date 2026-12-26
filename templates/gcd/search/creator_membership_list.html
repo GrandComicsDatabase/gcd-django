@@ -19,8 +19,14 @@
       <td>{{ creator_membership.creator }}</td>
       <td><a href="{{ creator_membership.get_absolute_url }}"> {{ creator_membership.organization_name  }}</a> </td>
       <td> {{ creator_membership.membership_type }} </td>
-      <td> {{ creator_membership.membership_begin_year}} </td>
-      <td> {{ creator_membership.membership_end_year}} </td>
+      <td>
+        {{ creator_membership.membership_year_began|default:'' }}
+        {% if creator_membership.membership_year_began_uncertain %}?{% endif %}
+      </td>
+      <td>
+        {{ creator_membership.membership_year_ended|default:'' }}
+        {% if creator_membership.membership_year_ended_uncertain %}?{% endif %}
+      </td>
     </tr>
     {% endwith %}
   {% endfor %}
