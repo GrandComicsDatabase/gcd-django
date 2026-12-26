@@ -121,6 +121,7 @@ def test_v2_schema_says_when_a_story_list_has_no_count(
     assert count['nullable'] is True
     assert 'story searches by title or genre' in count['description']
     assert 'page=last' in count['description']
+    assert 'Null if cursor is given' in count['description']
 
 
 @pytest.mark.django_db

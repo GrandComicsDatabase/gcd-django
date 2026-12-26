@@ -891,6 +891,27 @@ def test_last_page_of_a_wide_text_search_is_counted(api_client, issue):
 
 
 @pytest.mark.parametrize(
+    'params',
+    [{'title': 'Venus'}, {'modified__gt': '2000-01-01T00:00:00Z'}, {}],
+)
+def test_last_page_is_counted_only_without_a_cursor(
+    api_client,
+    issue,
+    params,
+):
+    """A cursor comes before page=last, and its answer has no count."""
+    _create_story(issue, title='Venus One', sequence_number=1)
+    url = reverse('api-v2-story-list')
+
+    last = api_client.get(url, {**params, 'page': 'last'})
+    cursor = api_client.get(url, {**params, 'page': 'last', 'cursor': ''})
+
+    assert last.data['count'] == 1
+    assert cursor.data['count'] is None
+    assert _result_ids(cursor) == _result_ids(last)
+
+
+@pytest.mark.parametrize(
     ('params', 'skipped'),
     [
         ({'title': 'Venus'}, True),
