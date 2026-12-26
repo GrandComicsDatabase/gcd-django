@@ -458,8 +458,7 @@ def generic_by_name(request, name, q_obj, sort,
     elif class_ is Issue:
         item_name = 'issue'
         short_number = table_inline and credit in ('isbn', 'barcode') and \
-            len(_compact_number(name)) < ISBN_BARCODE_MIN_LENGTH and \
-            not stdisbn.is_valid(name)
+            len(_compact_number(name)) < ISBN_BARCODE_MIN_LENGTH
         if short_number:
             # too short a text in the ISBN or Barcode tab of
             # /search/name/: no issue is read
