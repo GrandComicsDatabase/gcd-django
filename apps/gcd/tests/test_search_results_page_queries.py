@@ -22,7 +22,8 @@ from apps.gcd.models import (
     CreatorArtInfluence, CreatorMembership, CreatorNonComicWork, Feature,
     FeatureNameDetail, FeatureType, Group, IndiciaPrinter, IndiciaPublisher,
     Issue, NonComicWorkType, Printer, Publisher, PublisherCodeNumber,
-    ReceivedAward, School, Series, Story, StoryArc, StoryType, Universe,
+    ReceivedAward, School, Series, SeriesPublicationType, Story, StoryArc,
+    StoryType, Universe,
 )
 from apps.gcd.models.character import Multiverse
 from apps.mycomics import urls as mycomics_urls
@@ -79,6 +80,14 @@ class Records:
         """A variant with a publisher code, unnamed if no name is given."""
         return self.code(self.issue(variant_of=self.issue(), **fields),
                          'V-1')
+
+    def magazine(self):
+        """A series with a publication type of its own."""
+        series = self.series()
+        series.publication_type = SeriesPublicationType.objects.create(
+          name='magazine')
+        series.save()
+        return series
 
     def story(self, issue=None):
         self.made += 1
@@ -170,6 +179,9 @@ class Records:
           content_type=ContentType.objects.get_for_model(recipient),
           object_id=recipient.pk)
 
+    def award_of_creator(self):
+        return self.receivedaward(self.creator())
+
 
 # The kinds of results whose row shows something of another record.
 SHOWS_OTHERS = ('series', 'issue', 'story', 'storyarc', 'feature', 'universe',
@@ -255,6 +267,21 @@ def test_queries_do_not_grow_with_hits_of_all_kinds(client, records, found):
                for kind in KINDS]
 
     few = queries_of_page(client, SEARCH, found, objects[:2 * len(KINDS)])
+
+    assert queries_of_page(client, SEARCH, found, objects) == few
+
+
+@pytest.mark.parametrize('kind', ['variant', 'magazine',
+                                  'award_of_creator'])
+def test_queries_do_not_grow_with_names_that_need_more(
+        client, records, found, kind):
+    """
+    The name of an unnamed variant asks for its base issue, that of a series
+    for its publication type and that of a creator for the birth year.
+    """
+    objects = [getattr(records, kind)() for _ in range(12)]
+
+    few = queries_of_page(client, SEARCH, found, objects[:4])
 
     assert queries_of_page(client, SEARCH, found, objects) == few
 
@@ -354,6 +381,23 @@ def test_names_of_issues_in_the_order_of_the_search(client, records, found):
       'Tales (Publisher, 1950 series) #2 (A-02) (May 1950))',
       'Tales (Publisher, 1950 series) #4 (May 1950)',
       'Tales (Publisher, 1950 series) #3 (May 1950)']
+
+
+def test_names_show_only_an_active_publisher_code(client, records, found):
+    """Another type of code or a deleted code does not count as a second."""
+    issue = records.code(records.issue('5'), 'A-05')
+    PublisherCodeNumber.objects.create(
+      issue=issue, number='978-1',
+      number_type=CodeNumberType.objects.create(name='other code'))
+    deleted = records.code(issue, 'A-50').code_number.get(number='A-50')
+    deleted.deleted = True
+    deleted.save()
+    found[:] = pairs_of([issue, records.story(issue)])
+
+    names = [re.search(r'#5.*', row).group()
+             for row in rows(client.get(SEARCH))]
+
+    assert names == ['#5 (A-05) (May 1950)', '#5 (A-05) (May 1950))']
 
 
 def test_recipients_of_awards(client, records, found):
