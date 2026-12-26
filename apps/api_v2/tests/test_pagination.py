@@ -187,30 +187,40 @@ def by_created(request, issue):
     def add(*days):
         """Create one row for each of ``days``."""
         ids = []
-        issues = [
-            Issue.objects.create(number=str(n), sort_code=n, series=series)
-            for n in range(2, 2 + len(days))
-        ] if model is Reprint else []
+        issues = (
+            [
+                Issue.objects.create(number=str(n), sort_code=n, series=series)
+                for n in range(2, 2 + len(days))
+            ]
+            if model is Reprint
+            else []
+        )
         story_type, _ = StoryType.objects.get_or_create(
-            name='Comic Story', defaults={'sort_code': 19})
+            name='Comic Story', defaults={'sort_code': 19}
+        )
         for n, day in enumerate(days):
             if model is Story:
                 row = Story.objects.create(
-                    title='Story', issue=issue, type=story_type,
-                    sequence_number=100 - n)
+                    title='Story',
+                    issue=issue,
+                    type=story_type,
+                    sequence_number=100 - n,
+                )
             elif model is Issue:
                 row = Issue.objects.create(
-                    number=str(n), sort_code=100 - n, series=series)
+                    number=str(n), sort_code=100 - n, series=series
+                )
             else:
                 row = Reprint.objects.create(
-                    origin_issue=issue, target_issue=issues[-1 - n],
-                    notes='')
+                    origin_issue=issue, target_issue=issues[-1 - n], notes=''
+                )
             model.objects.filter(id=row.id).update(
-                created=datetime(2026, 6, day, 12, tzinfo=UTC))
+                created=datetime(2026, 6, day, 12, tzinfo=UTC)
+            )
             ids.append(row.id)
         return ids
 
-    return '/api/v2/%s/' % request.param, model, add
+    return f'/api/v2/{request.param}/', model, add
 
 
 def _ids(response):
@@ -237,17 +247,18 @@ def _walk(api_client, url, params):
 @pytest.mark.parametrize('cursor', [{}, {'cursor': ''}])
 @pytest.mark.parametrize('lookup', ['created__gte', 'created__gt'])
 def test_a_row_modified_before_it_was_created_is_listed(
-        api_client, by_created, lookup, cursor):
+    api_client, by_created, lookup, cursor
+):
     """An import can leave ``modified`` before ``created``."""
     url, model, add = by_created
     old, wanted = add(1, 10)
     modified = datetime(2026, 6, 10, 11, tzinfo=UTC)
     model.objects.filter(id=old).update(
-        modified=datetime(2026, 6, 1, 12, tzinfo=UTC))
+        modified=datetime(2026, 6, 1, 12, tzinfo=UTC)
+    )
     model.objects.filter(id=wanted).update(modified=modified)
 
-    response = api_client.get(
-        url, {lookup: '2026-06-10T11:30:00', **cursor})
+    response = api_client.get(url, {lookup: '2026-06-10T11:30:00', **cursor})
 
     assert _ids(response) == [wanted]
     assert response.data['count'] == (None if cursor else 1)
@@ -256,16 +267,23 @@ def test_a_row_modified_before_it_was_created_is_listed(
 
 @pytest.mark.parametrize('near', [1, 4])
 def test_a_walk_by_created_gives_each_row_once(
-        api_client, by_created, monkeypatch, near):
+    api_client, by_created, monkeypatch, near
+):
     """The ids and the dates of the rows are not in the same order."""
     monkeypatch.setattr(pagination, 'CURSOR_NEAR_IDS', near, raising=False)
     url, _, add = by_created
     days = (1, 5, 8, 2, 3, 9, 7, 4, 1)
     wanted = [pk for pk, day in zip(add(*days), days) if 3 <= day <= 8]
 
-    forward, back = _walk(api_client, url, {
-        'created__gte': '2026-06-03', 'created__lte': '2026-06-08T12:00:00',
-        'page_size': 2})
+    forward, back = _walk(
+        api_client,
+        url,
+        {
+            'created__gte': '2026-06-03',
+            'created__lte': '2026-06-08T12:00:00',
+            'page_size': 2,
+        },
+    )
 
     assert sum(forward, []) == wanted
     assert len(forward) == 3
@@ -273,7 +291,8 @@ def test_a_walk_by_created_gives_each_row_once(
 
 
 def test_a_walk_up_to_a_date_stops_at_its_last_row(
-        api_client, by_created, issue, monkeypatch):
+    api_client, by_created, issue, monkeypatch
+):
     """``created__lt`` alone also keeps the walk between two ids."""
     monkeypatch.setattr(pagination, 'CURSOR_NEAR_IDS', 1, raising=False)
     url, model, add = by_created
@@ -283,16 +302,16 @@ def test_a_walk_up_to_a_date_stops_at_its_last_row(
         wanted.insert(0, issue.id)
 
     with CaptureQueriesContext(connection) as context:
-        forward, back = _walk(api_client, url, {
-            'created__lt': '2026-06-10', 'page_size': 2})
+        forward, back = _walk(
+            api_client, url, {'created__lt': '2026-06-10', 'page_size': 2}
+        )
 
     assert sum(forward, []) == wanted
     assert sum(back, []) == wanted
     table = model._meta.db_table
-    assert [q for q in context if 'MAX(`%s`.`id`)' % table in q['sql']]
-    assert [q for q in context
-            if '`%s`.`id` BETWEEN %d AND %d' % (table, wanted[0], wanted[-1])
-            in q['sql']]
+    assert [q for q in context if f'MAX(`{table}`.`id`)' in q['sql']]
+    between = f'`{table}`.`id` BETWEEN {wanted[0]} AND {wanted[-1]}'
+    assert [q for q in context if between in q['sql']]
 
 
 def test_a_cursor_without_a_date_looks_up_no_bounds(api_client, by_created):
@@ -308,7 +327,8 @@ def test_a_cursor_without_a_date_looks_up_no_bounds(api_client, by_created):
 
 
 def test_a_page_filled_near_the_cursor_looks_up_no_bounds(
-        api_client, by_created):
+    api_client, by_created
+):
     """Both directions stop at the ids next to the cursor."""
     url, _, add = by_created
     rows = add(5, 6, 7, 8, 9)
@@ -321,12 +341,15 @@ def test_a_page_filled_near_the_cursor_looks_up_no_bounds(
         back = api_client.get(third.data['previous'])
 
     assert [_ids(page) for page in (first, second, third, back)] == [
-        rows[:1], rows[1:2], rows[2:3], rows[1:2]]
+        rows[:1],
+        rows[1:2],
+        rows[2:3],
+        rows[1:2],
+    ]
     assert not [q for q in context if 'MIN(' in q['sql']]
 
 
-def test_a_page_by_created_keeps_the_order_of_the_list(
-        api_client, by_created):
+def test_a_page_by_created_keeps_the_order_of_the_list(api_client, by_created):
     """Pages of a list by ``created`` are pieces of the whole list."""
     url, _, add = by_created
     rows = add(5, 1, 6, 7, 8, 2, 9)

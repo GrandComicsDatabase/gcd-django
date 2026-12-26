@@ -169,7 +169,8 @@ def test_issues_of_a_series_read_only_its_own_changes(api_client, series):
 
 @pytest.mark.parametrize('params', [{}, {'series': ''}])
 def test_issues_of_every_series_read_the_newest_change_in_the_index(
-        api_client, series, params):
+    api_client, series, params
+):
     """Without a series, ``Last-Modified`` is the first row by ``modified``."""
     _issue_changed(series, 1, 3)
     newest = _issue_changed(series, 2, 8)
