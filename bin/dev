@@ -394,8 +394,9 @@ copy_dump_catalog() {
 # label and model. The ids are read from the dump, not from the copied rows, so
 # a second run gives the same result.
 copy_dump_award_recipients() {
-  local stage="gcd_dev_import_stage" target="$MYSQL_DATABASE" unlinked
-  if [[ "$(mysql_root_query "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = '${stage}' AND table_name IN ('gcd_received_award', 'django_content_type');")" != "2" ]]; then
+  local stage="gcd_dev_import_stage" target="$MYSQL_DATABASE" tables unlinked
+  tables="$(mysql_root_query "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = '${stage}' AND table_name IN ('gcd_received_award', 'django_content_type');")"
+  if [[ "$tables" != "2" ]]; then
     echo "The dump lacks gcd_received_award or django_content_type; award recipients are not linked."
     return
   fi
