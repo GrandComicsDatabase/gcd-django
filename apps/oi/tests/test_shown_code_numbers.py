@@ -18,7 +18,8 @@ from django.http import QueryDict
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
-from apps.gcd.models import CodeNumberType, Cover, CreditType, Series
+from apps.gcd.models import (CodeNumberType, Cover, CreditType, Issue,
+                             Series)
 from apps.gcd.models.story import CREDIT_TYPES
 from apps.oi import states
 from apps.oi.models import (CTYPES, Changeset,
@@ -213,16 +214,18 @@ def _codes_with(page, issue):
 
 
 @pytest.fixture
-def two_issues(any_added_issue, any_added_variant, editor, name_type):
+def two_issues(any_added_issue, any_added_variant, editor, name_type,
+               other_type):
     """
-    An issue and its variant of the same number, each with a cover and with
-    a code number that its name shows: K-111 the issue, K-555 the variant.
+    An issue and its variant of the same number, each with a cover, with a
+    code number that its name shows, K-111 the issue and K-555 the variant,
+    and with one that only Issue Data shows.
     """
     any_added_variant.number = any_added_issue.number
     any_added_variant.save()
     for issue, number in ((any_added_issue, 'K-111'),
                           (any_added_variant, 'K-555')):
-        _store(issue, (name_type, number))
+        _store(issue, (name_type, number), (other_type, 'K-222'))
         Cover.objects.create(issue=issue)
     return any_added_issue, any_added_variant
 
@@ -376,6 +379,29 @@ def test_preview_names_the_other_issue_with_an_added_code_number(
     page = _text(editor, _preview_url(variant_revision))
 
     assert _codes_with(page, base) == ['K-999'] * 2
+
+
+def test_preview_reads_the_names_of_the_change_together(
+        editor, two_issues, other_type):
+    """
+    One more variant, or more code numbers in the change, add no statement
+    on the code numbers of the change and on its issues to the Preview.
+    """
+    base, variant = two_issues
+    base_revision, variant_revision = _reserve_two(editor, variant)
+    url = _preview_url(base_revision)
+    tables = ('oi_issue_code_number_revision', 'oi_issue_revision')
+    before = [_reads(editor, url, table)[1] for table in tables]
+    _save(editor, variant_revision,
+          added=[(other_type, 'K-333'), (other_type, 'K-444')])
+    Issue.objects.create(
+      number=base.number, variant_of=base, variant_name='Other Variant',
+      series=base.series, sort_code=base.sort_code + 1000)
+
+    page = _text(editor, url)
+    assert 'Other Variant' in page
+    assert _codes_with(page, variant) == ['K-555'] * 2
+    assert [_reads(editor, url, table)[1] for table in tables] == before
 
 
 @pytest.mark.parametrize('changed', ['base', 'variant'])
