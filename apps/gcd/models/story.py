@@ -1441,9 +1441,7 @@ class HaystackStoryTable(tables.Table):
                                      verbose_name='Publication Date',
                                      empty_values=('9999-99-99'))
 
-    @staticmethod
-    def story_queryset_for_page(queryset):
-        """Add to the stories what the rows of a search page show."""
+    def _story_queryset_for_page(self, queryset):
         from .issue import PublisherCodeNumber
 
         # Match Issue._descriptor_addon: only active type-1 codes count
@@ -1457,10 +1455,6 @@ class HaystackStoryTable(tables.Table):
             'issue__code_number', queryset=publisher_codes,
             to_attr='_story_search_publisher_codes',
         ))
-
-    def _story_queryset_for_page(self, queryset):
-        """The records of a page; a table with more columns adds to them."""
-        return self.story_queryset_for_page(queryset)
 
     def before_render(self, request):
         super().before_render(request)

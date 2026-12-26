@@ -8,9 +8,20 @@ from apps.gcd.models import Issue, Story, Publisher, IndiciaPublisher, Brand, \
     CreatorArtInfluence, ReceivedAward, CreatorNonComicWork, Feature, \
     Printer, IndiciaPrinter, Character, Group, Universe, StoryArc, School
 from apps.gcd.models.issue import PublisherCodeNumber
-from apps.gcd.models.story import HaystackStoryTable
 
 from apps.oi.models import on_sale_date_fields
+
+
+def publisher_codes(lookup):
+    """
+    Return the prefetch of the active publisher codes of the issues at
+    lookup. IssueIndex and StoryIndex use it for the issue names of a
+    results page, which show the code (Issue._publisher_code_suffix).
+    """
+    return Prefetch(
+      lookup, queryset=PublisherCodeNumber.objects.filter(
+        number_type_id=1, deleted=False).only('issue_id', 'number'),
+      to_attr='_story_search_publisher_codes')
 
 
 class ObjectIndex(object):
@@ -78,10 +89,8 @@ class IssueIndex(ObjectIndex, indexes.SearchIndex, indexes.Indexable):
 
     def load_all_queryset(self):
         """Also bring the publisher codes, which the issue name shows."""
-        return super().load_all_queryset().prefetch_related(Prefetch(
-          'code_number', queryset=PublisherCodeNumber.objects.filter(
-            number_type_id=1, deleted=False).only('issue_id', 'number'),
-          to_attr='_story_search_publisher_codes'))
+        return super().load_all_queryset().prefetch_related(
+          publisher_codes('code_number'))
 
     def get_model(self):
         return Issue
@@ -169,7 +178,8 @@ class SeriesIndex(ObjectIndex, indexes.SearchIndex, indexes.Indexable):
 
 
 class StoryIndex(ObjectIndex, indexes.SearchIndex, indexes.Indexable):
-    shown_relations = ('issue__series__country', 'issue__variant_of')
+    shown_relations = ('type', 'issue__series__country',
+                       'issue__series__publisher', 'issue__variant_of')
 
     text = indexes.CharField(document=True, use_template=True)
     title = indexes.CharField(model_attr="title")
@@ -208,9 +218,9 @@ class StoryIndex(ObjectIndex, indexes.SearchIndex, indexes.Indexable):
     relations_weight = indexes.FloatField()
 
     def load_all_queryset(self):
-        """Also bring what the sequence tables of the search load."""
-        return HaystackStoryTable.story_queryset_for_page(
-          super().load_all_queryset())
+        """Also bring the features and the codes in the issue name."""
+        return super().load_all_queryset().prefetch_related(
+          'feature_name', publisher_codes('issue__code_number'))
 
     def get_model(self):
         return Story
