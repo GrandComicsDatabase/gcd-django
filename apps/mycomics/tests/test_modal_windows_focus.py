@@ -25,28 +25,38 @@ urlpatterns += [path('', include('urls'))]
 
 VOID = {'area', 'br', 'col', 'hr', 'img', 'input', 'link', 'meta'}
 
-# The address of each window, and whether its content can scroll.
+# What a window does when htmx has put it in the page. The answer for a
+# reader also shows when a browser opens its address without htmx: its
+# dialog is open, and showModal() refuses an open dialog, so it closes
+# first. Chromium gives the focus first to a content that scrolls, so there
+# the first field that a person sees is asked for by name.
+READER = 'this.open = false; this.showModal()'
+BUTTONS = 'this.showModal()'
+FIELDS = ("this.showModal(); htmx.find(this, 'select, textarea, "
+          "input:not([type=hidden])') ?.focus()")
+
+# The address of each window, and how it opens.
 WINDOWS = {
-    'source of a sequence credit': ('/credit/{credit}/source/', False),
+    'source of a sequence credit': ('/credit/{credit}/source/', READER),
     'source of an issue credit': (
-        '/issue_credit/{issue_credit}/source/', False),
-    'history of a sequence credit': ('/story/{story}/script/history/', False),
-    'history of an issue credit': ('/issue/{issue}/editing/history/', False),
-    'preview of an issue': ('/issue/{issue}/modal/', False),
-    'preview of a sequence': ('/story/{story}/modal/', False),
-    'edit an item': ('/item/{item}/collection/1/edit/', True),
-    'delete an item': ('/item/{item}/collection/1/delete/', False),
-    'move an item': ('/item/{item}/collection/1/move/', True),
+        '/issue_credit/{issue_credit}/source/', READER),
+    'history of a sequence credit': ('/story/{story}/script/history/', READER),
+    'history of an issue credit': ('/issue/{issue}/editing/history/', READER),
+    'preview of an issue': ('/issue/{issue}/modal/', READER),
+    'preview of a sequence': ('/story/{story}/modal/', READER),
+    'edit an item': ('/item/{item}/collection/1/edit/', FIELDS),
+    'delete an item': ('/item/{item}/collection/1/delete/', BUTTONS),
+    'move an item': ('/item/{item}/collection/1/move/', FIELDS),
     'move the selected items': (
         '/collection/1/move_or_delete_items/?action=move&items={item}',
-        True),
+        FIELDS),
     'remove the selected items': (
         '/collection/1/move_or_delete_items/?action=delete&items={item}',
-        True),
+        FIELDS),
     'move without a selection': (
-        '/collection/1/move_or_delete_items/?action=move', True),
-    'edit a collection': ('/collection/edit/1/', True),
-    'edit the shown items': ('/collection/1/edit_items/', True),
+        '/collection/1/move_or_delete_items/?action=move', FIELDS),
+    'edit a collection': ('/collection/edit/1/', FIELDS),
+    'edit the shown items': ('/collection/1/edit_items/', FIELDS),
 }
 
 
@@ -103,13 +113,11 @@ def ids(client, db, settings):
             'story': credit.story_id, 'issue': issue.id, 'item': item.id}
 
 
-def _check_window(text, scrolls):
+def _check_window(text, opening):
     """The text is one window that the browser opens as a modal dialog."""
     tree = _Tree(text)
     dialog, _ = tree.only('dialog')
-    assert dialog['hx-on::load'].startswith('this.showModal();'
-                                            if scrolls else
-                                            'this.showModal()')
+    assert dialog['hx-on::load'] == opening
     assert dialog['hx-on:close'] == 'this.remove()'
     window, around = tree.only('div', id='modal')
     # The window closes the element right around it.
@@ -121,10 +129,8 @@ def _check_window(text, scrolls):
     assert dialog['class'].split() == ['invisible']
     assert 'visible' in window['class'].split()
     assert (window['role'], window['aria-modal']) == ('dialog', 'true')
-    # Chromium gives the focus first to a content that scrolls, so there
-    # the first field is asked for by name.
-    assert ('overflow-y-auto' in window['class'].split()) == scrolls
-    assert (".focus()" in dialog['hx-on::load']) == scrolls
+    assert ('overflow-y-auto' in window['class'].split()) == (
+        opening == FIELDS)
     closers = [attrs for tag, attrs, around in tree.elements
                if attrs.get('_') == 'on click trigger closeModal'
                and ('div', window) in around]
@@ -135,18 +141,29 @@ def _check_window(text, scrolls):
 def test_window_is_a_modal_dialog(client, ids, name):
     """Asked by htmx, the address answers with a window that takes the
     focus, closes on Escape and gives the focus back."""
-    address, scrolls = WINDOWS[name]
+    address, opening = WINDOWS[name]
     response = client.get(address.format(**ids),
                           headers={'HX-Request': 'true'})
     assert response.status_code == 200
-    _check_window(response.content.decode(), scrolls)
+    _check_window(response.content.decode(), opening)
+
+
+@pytest.mark.parametrize('name', [
+    name for name, (_, opening) in WINDOWS.items() if opening == READER])
+def test_address_opened_without_htmx_shows_the_window(client, ids, name):
+    """A browser that opens the address of a window for a reader, without
+    htmx, shows the content: a closed dialog would hide it."""
+    response = client.get(WINDOWS[name][0].format(**ids))
+    assert response.status_code == 200
+    _, around = _Tree(response.content.decode()).only('div', id='modal')
+    assert [tag for tag, attrs in around if 'open' not in attrs] == []
 
 
 def test_unused_issue_window_is_the_same(ids):
     """The copy of the issue window that no page opens is a dialog too."""
     _check_window(render_to_string(
         'gcd/bits/tw_issue_modal.html',
-        {'issue': Issue.objects.get(id=ids['issue'])}), False)
+        {'issue': Issue.objects.get(id=ids['issue'])}), READER)
 
 
 @pytest.mark.parametrize('address', [
