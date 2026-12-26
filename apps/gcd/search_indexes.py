@@ -1,18 +1,46 @@
 from datetime import date
+from django.contrib.contenttypes.prefetch import GenericPrefetch
+from django.db.models import Prefetch
 from haystack import indexes
 from haystack.fields import MultiValueField
 from apps.gcd.models import Issue, Story, Publisher, IndiciaPublisher, Brand, \
     Series,  BrandGroup, STORY_TYPES, Award, Creator, CreatorMembership, \
     CreatorArtInfluence, ReceivedAward, CreatorNonComicWork, Feature, \
     Printer, IndiciaPrinter, Character, Group, Universe, StoryArc, School
+from apps.gcd.models.issue import PublisherCodeNumber
 
 from apps.oi.models import on_sale_date_fields
 
 
+def publisher_codes(lookup):
+    """
+    Return the prefetch of the active publisher codes of the issues at
+    lookup. IssueIndex and StoryIndex use it for the issue names of a
+    results page, which show the code (Issue._publisher_code_suffix).
+    """
+    return Prefetch(
+      lookup, queryset=PublisherCodeNumber.objects.filter(
+        number_type_id=1, deleted=False).only('issue_id', 'number'),
+      to_attr='_story_search_publisher_codes')
+
+
 class ObjectIndex(object):
+    # The related records that the row of a hit shows in the results.
+    shown_relations = ()
+
     def index_queryset(self, using=None):
         """ Used when populating the search queryset with db models """
         return self.get_model().objects.filter(deleted=False)
+
+    def load_all_queryset(self):
+        """
+        Used to load the hits of a results page: brings what their rows in
+        search/tw_search.html show, so that no row needs its own queries.
+        """
+        queryset = self.read_queryset()
+        if self.shown_relations:
+            queryset = queryset.select_related(*self.shown_relations)
+        return queryset
 
     def get_updated_field(self):
         return "modified"
@@ -38,6 +66,8 @@ class ObjectIndex(object):
 
 
 class IssueIndex(ObjectIndex, indexes.SearchIndex, indexes.Indexable):
+    shown_relations = ('series__country', 'series__publisher', 'variant_of')
+
     text = indexes.CharField(document=True, use_template=True)
     title = indexes.CharField(model_attr="title")
     facet_model_name = indexes.CharField(faceted=True)
@@ -56,6 +86,11 @@ class IssueIndex(ObjectIndex, indexes.SearchIndex, indexes.Indexable):
                                   faceted=True, indexed=False)
 
     relations_weight = indexes.FloatField()
+
+    def load_all_queryset(self):
+        """Also bring the publisher codes, which the issue name shows."""
+        return super().load_all_queryset().prefetch_related(
+          publisher_codes('code_number'))
 
     def get_model(self):
         return Issue
@@ -97,6 +132,8 @@ class IssueIndex(ObjectIndex, indexes.SearchIndex, indexes.Indexable):
 
 
 class SeriesIndex(ObjectIndex, indexes.SearchIndex, indexes.Indexable):
+    shown_relations = ('country', 'publisher', 'publication_type')
+
     text = indexes.CharField(document=True, use_template=True)
     name = indexes.CharField(model_attr="name")
     facet_model_name = indexes.CharField(faceted=True)
@@ -141,6 +178,9 @@ class SeriesIndex(ObjectIndex, indexes.SearchIndex, indexes.Indexable):
 
 
 class StoryIndex(ObjectIndex, indexes.SearchIndex, indexes.Indexable):
+    shown_relations = ('type', 'issue__series__country',
+                       'issue__series__publisher', 'issue__variant_of')
+
     text = indexes.CharField(document=True, use_template=True)
     title = indexes.CharField(model_attr="title")
     sort_title = indexes.CharField(model_attr="title", indexed=False)
@@ -176,6 +216,11 @@ class StoryIndex(ObjectIndex, indexes.SearchIndex, indexes.Indexable):
     editing = indexes.MultiValueField(faceted=True, null=True)
 
     relations_weight = indexes.FloatField()
+
+    def load_all_queryset(self):
+        """Also bring the features and the codes in the issue name."""
+        return super().load_all_queryset().prefetch_related(
+          'feature_name', publisher_codes('issue__code_number'))
 
     def get_model(self):
         return Story
@@ -302,6 +347,8 @@ class StoryIndex(ObjectIndex, indexes.SearchIndex, indexes.Indexable):
 
 
 class FeatureIndex(ObjectIndex, indexes.SearchIndex, indexes.Indexable):
+    shown_relations = ('language', 'feature_type')
+
     text = indexes.CharField(
       document=True, use_template=True,
       template_name='search/indexes/gcd/feature_text.txt')
@@ -332,6 +379,8 @@ class FeatureIndex(ObjectIndex, indexes.SearchIndex, indexes.Indexable):
 
 
 class StoryArcIndex(ObjectIndex, indexes.SearchIndex, indexes.Indexable):
+    shown_relations = ('language',)
+
     text = indexes.CharField(
       document=True, use_template=True,
       template_name='search/indexes/gcd/story_arc_text.txt')
@@ -357,6 +406,8 @@ class StoryArcIndex(ObjectIndex, indexes.SearchIndex, indexes.Indexable):
 
 
 class UniverseIndex(ObjectIndex, indexes.SearchIndex, indexes.Indexable):
+    shown_relations = ('verse',)
+
     text = indexes.CharField(
       document=True, use_template=True,
       template_name='search/indexes/gcd/universe_text.txt')
@@ -386,6 +437,8 @@ class UniverseIndex(ObjectIndex, indexes.SearchIndex, indexes.Indexable):
 
 
 class CharacterIndex(ObjectIndex, indexes.SearchIndex, indexes.Indexable):
+    shown_relations = ('universe', 'language')
+
     text = indexes.CharField(
       document=True, use_template=True,
       template_name='search/indexes/gcd/character_text.txt')
@@ -417,6 +470,8 @@ class CharacterIndex(ObjectIndex, indexes.SearchIndex, indexes.Indexable):
 
 
 class GroupIndex(ObjectIndex, indexes.SearchIndex, indexes.Indexable):
+    shown_relations = ('universe', 'language')
+
     text = indexes.CharField(
       document=True, use_template=True,
       template_name='search/indexes/gcd/group_text.txt')
@@ -447,6 +502,8 @@ class GroupIndex(ObjectIndex, indexes.SearchIndex, indexes.Indexable):
 
 
 class PublisherIndex(ObjectIndex, indexes.SearchIndex, indexes.Indexable):
+    shown_relations = ('country',)
+
     text = indexes.CharField(
       document=True, use_template=True,
       template_name='search/indexes/gcd/publisher_text.txt')
@@ -474,6 +531,8 @@ class PublisherIndex(ObjectIndex, indexes.SearchIndex, indexes.Indexable):
 
 class IndiciaPublisherIndex(ObjectIndex, indexes.SearchIndex,
                             indexes.Indexable):
+    shown_relations = ('country', 'parent')
+
     text = indexes.CharField(
       document=True, use_template=True,
       template_name='search/indexes/gcd/publisher_text.txt')
@@ -517,6 +576,8 @@ class BrandIndex(ObjectIndex, indexes.SearchIndex, indexes.Indexable):
 
 
 class BrandGroupIndex(ObjectIndex, indexes.SearchIndex, indexes.Indexable):
+    shown_relations = ('parent__country',)
+
     text = indexes.CharField(
       document=True, use_template=True,
       template_name='search/indexes/gcd/publisher_text.txt')
@@ -538,6 +599,8 @@ class BrandGroupIndex(ObjectIndex, indexes.SearchIndex, indexes.Indexable):
 
 
 class PrinterIndex(ObjectIndex, indexes.SearchIndex, indexes.Indexable):
+    shown_relations = ('country',)
+
     text = indexes.CharField(
       document=True, use_template=True,
       template_name='search/indexes/gcd/publisher_text.txt')
@@ -580,6 +643,8 @@ class SchoolIndex(ObjectIndex, indexes.SearchIndex, indexes.Indexable):
 
 
 class IndiciaPrinterIndex(ObjectIndex, indexes.SearchIndex, indexes.Indexable):
+    shown_relations = ('country',)
+
     text = indexes.CharField(
       document=True, use_template=True,
       template_name='search/indexes/gcd/publisher_text.txt')
@@ -616,6 +681,8 @@ class AwardIndex(ObjectIndex, indexes.SearchIndex, indexes.Indexable):
 
 # TODO reconsider only award_name for name in index
 class ReceivedAwardIndex(ObjectIndex, indexes.SearchIndex, indexes.Indexable):
+    shown_relations = ('award',)
+
     text = indexes.CharField(
       document=True, use_template=True,
       template_name='search/indexes/gcd/received_award_text.txt')
@@ -641,6 +708,16 @@ class ReceivedAwardIndex(ObjectIndex, indexes.SearchIndex, indexes.Indexable):
         else:
             return None
 
+    def load_all_queryset(self):
+        """Also bring the recipients, deleted ones too, with their names."""
+        return super().load_all_queryset().prefetch_related(GenericPrefetch(
+          'recipient', [
+            Series.objects.all(),
+            Issue.objects.select_related('series'),
+            Story.objects.select_related('type')
+                 .prefetch_related('feature_name'),
+            Creator.objects.select_related('birth_date')]))
+
     def get_model(self):
         return ReceivedAward
 
@@ -649,6 +726,8 @@ class ReceivedAwardIndex(ObjectIndex, indexes.SearchIndex, indexes.Indexable):
 
 
 class CreatorIndex(ObjectIndex, indexes.SearchIndex, indexes.Indexable):
+    shown_relations = ('birth_country', 'birth_date')
+
     text = indexes.CharField(
       document=True, use_template=True,
       template_name='search/indexes/gcd/creator_text.txt')
@@ -719,6 +798,8 @@ class CreatorMembershipIndex(ObjectIndex, indexes.SearchIndex,
 
 class CreatorArtInfluenceIndex(ObjectIndex, indexes.SearchIndex,
                                indexes.Indexable):
+    shown_relations = ('creator', 'influence_link')
+
     text = indexes.CharField(
       document=True, use_template=True,
       template_name='search/indexes/gcd/creator_art_influence_text.txt')
