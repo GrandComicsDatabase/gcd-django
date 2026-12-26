@@ -3,9 +3,12 @@
 
 """Unit tests for v2 pagination helpers."""
 
+from datetime import UTC, datetime
+
 import pytest
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
+from django.utils.http import http_date
 from rest_framework.request import Request
 from rest_framework.test import APIRequestFactory
 from rest_framework.throttling import AnonRateThrottle
@@ -17,7 +20,7 @@ from apps.api_v2.pagination import (
     V2IssuePageNumberPagination,
     V2PageNumberPagination,
 )
-from apps.gcd.models import Issue
+from apps.gcd.models import Issue, Reprint, Story, StoryType
 
 
 class _DeltaView:
@@ -162,3 +165,147 @@ def test_throttles_take_the_address_cloudflare_saw(settings):
 
 def test_counting_an_empty_filter(db):
     assert CachedCountPaginator(Issue.objects.filter(id__in=[]), 2).count == 0
+
+
+# Lists by ``created``
+
+
+LISTS_BY_CREATED = {'stories': Story, 'issues': Issue, 'reprints': Reprint}
+
+
+@pytest.fixture(params=LISTS_BY_CREATED)
+def by_created(request, issue):
+    """Return the address of a list, its model and a function ``add``.
+
+    ``add`` creates a row for each day of June 2026 it is given and
+    returns their ids. The list shows them in the reverse order of ids.
+    """
+    model = LISTS_BY_CREATED[request.param]
+    series = issue.series
+    Issue.objects.update(created=datetime(2000, 1, 1, tzinfo=UTC))
+
+    def add(*days):
+        """Create one row for each of ``days``."""
+        ids = []
+        issues = [
+            Issue.objects.create(number=str(n), sort_code=n, series=series)
+            for n in range(2, 2 + len(days))
+        ] if model is Reprint else []
+        story_type, _ = StoryType.objects.get_or_create(
+            name='Comic Story', defaults={'sort_code': 19})
+        for n, day in enumerate(days):
+            if model is Story:
+                row = Story.objects.create(
+                    title='Story', issue=issue, type=story_type,
+                    sequence_number=100 - n)
+            elif model is Issue:
+                row = Issue.objects.create(
+                    number=str(n), sort_code=100 - n, series=series)
+            else:
+                row = Reprint.objects.create(
+                    origin_issue=issue, target_issue=issues[-1 - n],
+                    notes='')
+            model.objects.filter(id=row.id).update(
+                created=datetime(2026, 6, day, 12, tzinfo=UTC))
+            ids.append(row.id)
+        return ids
+
+    return '/api/v2/%s/' % request.param, model, add
+
+
+def _ids(response):
+    """Return the ids of the rows of a list answer."""
+    assert response.status_code == 200
+    return [row['id'] for row in response.data['results']]
+
+
+@pytest.mark.parametrize('cursor', [{}, {'cursor': ''}])
+@pytest.mark.parametrize('lookup', ['created__gte', 'created__gt'])
+def test_a_row_modified_before_it_was_created_is_listed(
+        api_client, by_created, lookup, cursor):
+    """An import can leave ``modified`` before ``created``."""
+    url, model, add = by_created
+    old, wanted = add(1, 10)
+    modified = datetime(2026, 6, 10, 11, tzinfo=UTC)
+    model.objects.filter(id=old).update(
+        modified=datetime(2026, 6, 1, 12, tzinfo=UTC))
+    model.objects.filter(id=wanted).update(modified=modified)
+
+    response = api_client.get(
+        url, {lookup: '2026-06-10T11:30:00', **cursor})
+
+    assert _ids(response) == [wanted]
+    assert response.data['count'] == (None if cursor else 1)
+    assert response['Last-Modified'] == http_date(modified.timestamp())
+
+
+@pytest.mark.parametrize('near', [1, 4])
+def test_a_walk_by_created_gives_each_row_once(
+        api_client, by_created, monkeypatch, near):
+    """The ids and the dates of the rows are not in the same order."""
+    monkeypatch.setattr(pagination, 'CURSOR_NEAR_IDS', near, raising=False)
+    url, _, add = by_created
+    days = (1, 5, 8, 2, 3, 9, 7, 4, 1)
+    wanted = [pk for pk, day in zip(add(*days), days) if 3 <= day <= 8]
+
+    response = api_client.get(url, {
+        'created__gte': '2026-06-03', 'created__lte': '2026-06-08T12:00:00',
+        'page_size': 2, 'cursor': ''})
+    forward = [_ids(response)]
+    assert response.data['previous'] is None
+    while response.data['next']:
+        response = api_client.get(response.data['next'])
+        forward.append(_ids(response))
+    back = [_ids(response)]
+    while response.data['previous']:
+        response = api_client.get(response.data['previous'])
+        back.insert(0, _ids(response))
+
+    assert sum(forward, []) == wanted
+    assert len(forward) == 3
+    assert sum(back, []) == wanted
+
+
+def test_a_cursor_without_a_date_looks_up_no_bounds(api_client, by_created):
+    """An empty ``created`` filter leaves the walk as it is."""
+    url, _, add = by_created
+    rows = add(1, 2)
+
+    with CaptureQueriesContext(connection) as context:
+        response = api_client.get(url, {'created__gte': '', 'cursor': ''})
+
+    assert _ids(response)[-2:] == rows
+    assert not [q for q in context if 'MIN(' in q['sql']]
+
+
+def test_a_page_by_created_keeps_the_order_of_the_list(
+        api_client, by_created):
+    """Pages of a list by ``created`` are pieces of the whole list."""
+    url, _, add = by_created
+    rows = add(5, 1, 6, 7, 8, 2, 9)
+    wanted = [rows[6], rows[4], rows[3], rows[2], rows[0]]
+    created = {'created__gte': '2026-06-05'}
+
+    assert _ids(api_client.get(url, created)) == wanted
+    response = api_client.get(url, {**created, 'page_size': 2, 'page': 2})
+
+    assert _ids(response) == wanted[2:4]
+    assert response.data['count'] == 5
+    assert 'page=3' in response.data['next']
+    assert 'page=1' not in response.data['previous']
+    assert _ids(api_client.get(response.data['next'])) == wanted[4:]
+    assert _ids(api_client.get(response.data['previous'])) == wanted[:2]
+
+
+@pytest.mark.parametrize('cursor, count', [({}, 0), ({'cursor': ''}, None)])
+def test_no_row_created_in_the_dates(api_client, by_created, cursor, count):
+    """A list by ``created`` without rows is an empty page, no error."""
+    url, _, add = by_created
+    add(1, 2)
+
+    response = api_client.get(url, {'created__gte': '2026-06-20', **cursor})
+
+    assert _ids(response) == []
+    assert response.data['count'] == count
+    assert response.data['next'] is None
+    assert response.data['previous'] is None
