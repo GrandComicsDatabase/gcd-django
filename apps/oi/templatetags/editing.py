@@ -197,8 +197,11 @@ def _adding_texts(object_name):
 def adding_title(object_name):
     """
     Return the title of the page that adds the record named object_name,
-    in the language of the page.
+    in the language of the page. The page of a received award gives no
+    name.
     """
+    if not object_name:
+        return gettext_lazy('Adding')
     texts = _adding_texts(object_name)
     if texts:
         return texts[0]
