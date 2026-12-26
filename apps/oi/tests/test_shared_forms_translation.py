@@ -3,8 +3,9 @@ The parts that all editing forms share show their texts in the language
 of the page when the message file of that language translates them: the
 help texts, labels and messages of the module support, the award forms,
 the form that reserves the new issues of a series, the form of a date,
-the labels and the help text of an external link and the labels of the
-issue fields. The tests use their own message files
+the labels and the help text of an external link, the labels of the issue
+fields and the help texts of the boxes "No script", "No pencils", "No inks",
+"No colors" and "No letters" of a sequence. The tests use their own message files
 for six languages; Italian is one example among them.
 """
 import html
@@ -101,6 +102,28 @@ ONGOING_HELP = ('The numeric database ID of a series that does not already '
                 'have an ongoing reservation')
 DATE_HELP = ('Enter date as YYYY-MM-DD or parts thereof. A ? can be used in '
              'each part to indicate uncertainty.')
+# The help texts of the boxes that say that a credit does not apply to a
+# sequence, by field name, with the space at their end.
+NO_CREDIT_HELP = {
+    'no_script': (
+        'Check this box if script or plot does not apply to this sequence, '
+        'e.g. for a cover or single-page illustration, and leave the script '
+        'field blank. '),
+    'no_pencils': (
+        'Check this box if pencils does not apply to this sequence, e.g. '
+        'for an unillustrated text article, and leave the pencils field '
+        'blank. '),
+    'no_inks': (
+        'Check this box if inks does not apply to this sequence, e.g. for a '
+        'story colored straight from pencils, and leave the inks field '
+        'blank. '),
+    'no_colors': (
+        'Check this box if colors does not apply to this sequence, e.g. for '
+        'a black-and-white comic, and leave the colors field blank. '),
+    'no_letters': (
+        'Check this box if letters does not apply to this sequence and '
+        'leave the letters field blank. '),
+}
 AWARD_FIELDS = ('Award', 'Award name', 'No award name', 'Award year',
                 'Award year uncertain', NOTES)
 # The message above a form that its checks refuse, as the module support
@@ -156,7 +179,7 @@ TEXTS = (
     NO_VALID_ID, MULTIPLE_IDS, KEYWORDS_FIELD, MATCHING, SITE, LINK,
     SITE_HELP, BOTH_NAMES, NO_NAME, SOURCE_BOTH, ONGOING_TARGET,
     ONGOING_HELP, DATE_HELP) + SOURCE + sum(SOURCED.values(), ()) + \
-    AWARD_FIELDS
+    AWARD_FIELDS + tuple(NO_CREDIT_HELP.values())
 
 
 def _in(language, text):
@@ -653,6 +676,33 @@ def test_refused_received_award(indexer_client, languages, award,
         page = _content(_post(indexer_client, url, data, language))
         assert _not_on_page(page, [_in(language, message)
                                    for message in messages]) == []
+
+
+@pytest.mark.django_db
+def test_no_credit_help_texts_of_each_request(
+      indexer_client, languages, any_editing_changeset, any_edit_story_rev):
+    """
+    The page that changes a sequence shows the help texts of the boxes
+    that say that a credit does not apply in the language of each request,
+    also when an earlier request to the same process was in another one,
+    and in English the same texts as before.
+    """
+    any_editing_changeset.change_type = CTYPES['issue']
+    any_editing_changeset.save()
+    url = reverse('edit_revision', kwargs={'model_name': 'story',
+                                           'id': any_edit_story_rev.id})
+
+    for language in (None,) + LANGUAGES + (None,):
+        response = _get(indexer_client, url, language or 'en')
+        form = response.context['form']
+        # read as the page writes them, in the language of the request
+        with translation.override(language or 'en'):
+            found = {name: str(form[name].help_text)
+                     for name in NO_CREDIT_HELP}
+        expected = {name: _in(language, text) if language else text
+                    for name, text in NO_CREDIT_HELP.items()}
+        assert found == expected
+        assert _not_on_page(_content(response), expected.values()) == []
 
 
 def _publisher_data(any_country, **values):
