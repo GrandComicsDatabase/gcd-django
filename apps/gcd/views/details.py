@@ -3236,7 +3236,7 @@ def daily_covers(request, show_date=None, user=False):
                                                datetime.combine(requested_date,
                                                                 time.max)),
           changeset__indexer=request.user, changeset__comments__new_state=5)
-        covers = covers.filter(revisions__in=revisions)
+        covers = covers.filter(id__in=revisions.values('cover_id'))
 
     covers = covers.order_by("issue__series__publisher__name",
                              "issue__series__sort_name",
