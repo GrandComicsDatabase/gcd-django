@@ -8,7 +8,10 @@ recipients. The order ends with the id of the record, so that it is
 unique and a record does not move from one page of the list to the next.
 """
 
+import re
+
 import pytest
+from django.db.models import QuerySet
 from django.urls import reverse
 from haystack import connections
 
@@ -17,6 +20,7 @@ from apps.gcd.models.creator import Creator, CreatorArtInfluence, \
                                     CreatorMembership, CreatorNonComicWork, \
                                     MembershipType, NonComicWorkRole, \
                                     NonComicWorkType
+from apps.gcd.tests.test_name_search_id_batches import index_records
 from apps.stddata.models import Date
 
 NAME = 'Order Test'
@@ -30,35 +34,35 @@ def _creator():
 
 
 def _membership():
-    """Add a membership that matches."""
-    CreatorMembership.objects.create(
+    """Return a new membership that matches."""
+    return CreatorMembership.objects.create(
         creator=_creator(), organization_name=NAME,
         membership_type=MembershipType.objects.create(type='Test Type'))
 
 
 def _received_award():
-    """Add a received award that matches."""
-    ReceivedAward.objects.create(
+    """Return a new received award that matches."""
+    return ReceivedAward.objects.create(
         recipient=_creator(), award=Award.objects.create(name='Test Award'),
         award_name=NAME, award_year=2000)
 
 
 def _art_influence():
-    """Add an influence that matches."""
-    CreatorArtInfluence.objects.create(creator=_creator(),
-                                       influence_name=NAME)
+    """Return a new influence that matches."""
+    return CreatorArtInfluence.objects.create(creator=_creator(),
+                                              influence_name=NAME)
 
 
 def _non_comic_work():
-    """Add a work that matches."""
-    CreatorNonComicWork.objects.create(
+    """Return a new work that matches."""
+    return CreatorNonComicWork.objects.create(
         creator=_creator(), publication_title=NAME,
         work_type=NonComicWorkType.objects.create(type='Test Type'),
         work_role=NonComicWorkRole.objects.create(role_name='Test Role'))
 
 
 # For each search: the name of its url, the keyword of the searched text in
-# the url and the function that adds a matching record.
+# the url and the function that returns a new matching record.
 SEARCHES = (
   ('creator_membership_by_name', 'creator_membership_name', _membership),
   ('received_award_by_name', 'received_award_name', _received_award),
@@ -69,6 +73,16 @@ SEARCHES = (
 )
 SEARCH_IDS = ('membership', 'received_award', 'art_influence',
               'non_comic_work')
+# With Elasticsearch, these searches sort in the index, and the others in
+# the database.
+INDEX_ORDER = SEARCHES[:2]
+DATABASE_ORDER = SEARCHES[2:]
+
+
+def _rows(response):
+    """Return the HTML of the rows of the page, without the heading."""
+    return ''.join(re.findall(r'<tr class="listing_.*?</tr>',
+                              response.content.decode(), re.DOTALL))
 
 
 class _Elasticsearch:
@@ -105,8 +119,27 @@ def test_database_order_ends_with_the_id(client, settings, db, url_name,
 
 
 @pytest.mark.parametrize('sort', ('alpha', 'chrono'))
-@pytest.mark.parametrize(('url_name', 'keyword', 'add'), SEARCHES,
-                         ids=SEARCH_IDS)
+@pytest.mark.parametrize(('url_name', 'keyword', 'add'), DATABASE_ORDER,
+                         ids=SEARCH_IDS[2:])
+def test_database_order_with_elasticsearch_ends_with_the_id(
+        client, settings, monkeypatch, db, url_name, keyword, add, sort):
+    """With Elasticsearch too, the id is the last key of the order."""
+    settings.USE_ELASTICSEARCH = True
+    index_records(monkeypatch, [add()])
+    url = reverse(url_name, kwargs={keyword: NAME, 'sort': sort})
+
+    response = client.get(url)
+
+    assert response.status_code == 200
+    assert NAME in _rows(response)
+    items = response.context['items']
+    assert isinstance(items, QuerySet)
+    assert items.query.order_by[-1] == 'id'
+
+
+@pytest.mark.parametrize('sort', ('alpha', 'chrono'))
+@pytest.mark.parametrize(('url_name', 'keyword', 'add'), INDEX_ORDER,
+                         ids=SEARCH_IDS[:2])
 def test_elasticsearch_order_ends_with_the_id(client, settings, monkeypatch,
                                               db, url_name, keyword, add,
                                               sort):
