@@ -8,7 +8,8 @@
    - fragments: the trees of the HTML strings the script puts into a
      template (the row_html of the server), by their text;
    - replies: what the server answers, by address: {status, body};
-     with wait: true the answer comes only at the step "answer";
+     with wait: true the answer comes only at the step "answer"; a
+     list of them answers the requests to that address in order;
    - steps: what the user does, in order: {type: "type", selector,
      value} types value into a field (input, then change, then the
      field loses the focus); {type: "edit", selector, value} types
@@ -386,7 +387,8 @@ globalThis.localStorage = {
 const waiting = [];
 globalThis.fetch = async (url, options) => {
   requests.push({url, body: options && options.body});
-  const reply = input.replies[url];
+  const replies = input.replies[url];
+  const reply = Array.isArray(replies) ? replies.shift() : replies;
   if (!reply) throw new Error('no reply given for ' + url);
   if (reply.wait) await new Promise(resolve => waiting.push(resolve));
   return {ok: reply.status < 400, status: reply.status,

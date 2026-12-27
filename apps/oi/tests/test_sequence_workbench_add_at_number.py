@@ -6,7 +6,9 @@ Sequence & Edit", the band shows the label "At Number", a field with
 the number of the new sequence and the sentence "(1.5 will go between
 1 & 2; -1 will go before 0)". The field starts at the next sequence
 number and follows the sequences until the user types a number; both
-add buttons put the new sequence at the number typed.
+add buttons put the new sequence at the number typed. After + Quick Add
+Sequence at a typed number the field shows the number after the new row,
+so that several adds in a row stay in the order of the adds.
 
 Sources: the request for this page, point 8 (the "at number" field
 with the text "(1.5 will go between 1 & 2; -1 will go before 0)",
@@ -33,7 +35,7 @@ from django.conf import settings
 from django.contrib.auth.models import Permission, User
 from django.template.loader import render_to_string
 from django.test import RequestFactory
-from django.urls import reverse
+from django.urls import resolve, reverse
 
 from apps.oi.models import CTYPES, StoryRevision
 from apps.oi.sequence_workbench import (add_sequence, sequence_version,
@@ -265,28 +267,64 @@ def _run_page(page, steps, report=(), replies=None, wait=()):
 
     steps: what the user does (see sequence_workbench_page.js); report:
     the selectors whose value is printed; replies: the server's answers
-    by address, as (status, body); wait: the addresses whose answer
-    comes only at the step "answer". Returns the rows of the table, as
+    by address, as (status, body), or a list of them for the requests
+    to that address in order; wait: the addresses whose answer comes
+    only at the step "answer". Returns the rows of the table, as
     [id, value of its number field] in their order, the values of
     report, the error line of the page and the requests of the script.
     """
-    replies = replies or {}
     fragments = {}
-    for status, body in replies.values():
-        if 'row_html' in body:
-            fragments[body['row_html']] = _json_tree(
-                _Tree(body['row_html']).root)
+    answers = {}
+    for url, given in (replies or {}).items():
+        several = isinstance(given, list)
+        answers[url] = []
+        for status, body in given if several else [given]:
+            answers[url].append({'status': status, 'body': body,
+                                 'wait': url in wait})
+            if 'row_html' in body:
+                fragments[body['row_html']] = _json_tree(
+                    _Tree(body['row_html']).root)
+        if not several:
+            answers[url] = answers[url][0]
     payload = {
         'page': _json_tree(_Tree(page).root), 'fragments': fragments,
-        'replies': {url: {'status': status, 'body': body,
-                          'wait': url in wait}
-                    for url, (status, body) in replies.items()},
-        'steps': steps, 'report': list(report)}
+        'replies': answers, 'steps': steps,
+        'report': list(report)}
     result = subprocess.run(
         [NODE, str(PAGE_JS), str(SEQUENCE_WORKBENCH_JS)],
         input=json.dumps(payload), capture_output=True, text=True)
     assert result.returncode == 0, result.stderr
     return json.loads(result.stdout)
+
+
+def _run_with_server(page, steps, user, report=(), wait=()):
+    """Run the page as _run_page, with the views as the server.
+
+    Each run gives one more request that has no answer yet; its view
+    answers it for real, on what the requests before it saved. The run
+    where every request has its answer is the one returned.
+    """
+    replies = {}
+    answered = 0
+    while True:
+        result = _run_page(page, steps, report, replies, wait)
+        if len(result['requests']) == answered:
+            return result
+        sent = result['requests'][answered]
+        request = RequestFactory().post(
+            sent['url'], data=sent['body'], content_type='application/json')
+        request.user = user
+        view = resolve(sent['url'])
+        response = view.func(request, *view.args, **view.kwargs)
+        replies.setdefault(sent['url'], []).append(
+            (response.status_code, json.loads(response.content)))
+        answered += 1
+
+
+def _added_rows(changeset, ids):
+    """The ids of the sequences added to ids, in the order of the adds."""
+    return list(changeset.storyrevisions.exclude(id__in=ids)
+                .order_by('id').values_list('id', flat=True))
 
 
 def _numbered(ids):
@@ -373,3 +411,100 @@ def test_number_typed_is_not_rewritten_by_the_page(four_sequences):
     assert untouched['values'][field] == '4'
     assert typed['rows'] == moved
     assert typed['values'][field] == '2.5'
+
+
+@pytest.mark.skipif(NODE is None, reason='the script runs in Node.js')
+def test_three_quick_adds_in_the_middle_stay_in_their_order(four_sequences):
+    """Adds in a row after one typed number stay in the order of the adds.
+
+    An editor types 2 and adds three sequences: the first goes to 2, and
+    At Number then shows the number after the new row, so the next one
+    goes just after it.
+    """
+    changeset, issue, user, ids = four_sequences
+    add = {'type': 'click', 'selector': '[data-add-sequence]'}
+
+    result = _run_with_server(
+        _rendered_page(changeset, user),
+        [{'type': 'type', 'selector': NUMBER_FIELD, 'value': '2'},
+         add, add, add], user, report=[NUMBER_FIELD])
+
+    added = _added_rows(changeset, ids)
+    assert len(added) == 3, result['error']
+    assert result['rows'] == _numbered(ids[:2] + added + ids[2:])
+    assert result['error'] == ''
+    assert result['values'][NUMBER_FIELD] == '5'
+
+
+@pytest.mark.skipif(NODE is None, reason='the script runs in Node.js')
+@pytest.mark.parametrize('typed, after', [('1.5', '3'), ('-1', '1')])
+def test_quick_add_shows_the_number_after_the_new_row(four_sequences, typed,
+                                                      after):
+    """At Number counts from the place of the new row, not from the text.
+
+    1.5 puts the row between 1 and 2, where it gets the number 2; -1
+    puts it first, with the number 0.
+    """
+    changeset, issue, user, ids = four_sequences
+
+    result = _run_with_server(
+        _rendered_page(changeset, user),
+        [{'type': 'type', 'selector': NUMBER_FIELD, 'value': typed},
+         {'type': 'click', 'selector': '[data-add-sequence]'}],
+        user, report=[NUMBER_FIELD])
+
+    assert result['error'] == ''
+    assert result['values'][NUMBER_FIELD] == after
+
+
+@pytest.mark.skipif(NODE is None, reason='the script runs in Node.js')
+def test_refused_quick_add_keeps_the_number_typed(four_sequences):
+    """An add that the server refuses changes nothing in At Number.
+
+    The sequences changed after the page was opened, so the server
+    refuses the add: no row, the error on the page, the same number.
+    """
+    changeset, issue, user, ids = four_sequences
+    page = _rendered_page(changeset, user)
+    story = StoryRevision.objects.get(pk=ids[0])
+    story.title = 'Changed in another tab'
+    story.save()
+
+    result = _run_with_server(
+        page, [{'type': 'type', 'selector': NUMBER_FIELD, 'value': '2'},
+               {'type': 'click', 'selector': '[data-add-sequence]'}],
+        user, report=[NUMBER_FIELD])
+
+    assert len(result['requests']) == 1
+    assert result['error'] != ''
+    assert result['rows'] == _numbered(ids)
+    assert _added_rows(changeset, ids) == []
+    assert result['values'][NUMBER_FIELD] == '2'
+
+
+@pytest.mark.skipif(NODE is None, reason='the script runs in Node.js')
+@pytest.mark.parametrize('later', ['3', '1'])
+def test_number_typed_during_a_quick_add_is_kept(four_sequences, later):
+    """A number typed while the add is on its way stays in At Number.
+
+    The click saves a pending title first; meanwhile the user types a
+    number for the next add, also the same one again. The row goes to
+    the number shown at the click.
+    """
+    changeset, issue, user, ids = four_sequences
+    save = reverse('save_changeset_sequences', kwargs={'id': changeset.id})
+
+    result = _run_with_server(
+        _rendered_page(changeset, user),
+        [{'type': 'type', 'selector': NUMBER_FIELD, 'value': '1'},
+         {'type': 'type', 'value': 'A new title',
+          'selector': '[data-row="%d"] [data-field="title"]' % ids[0]},
+         {'type': 'click', 'selector': '[data-add-sequence]'},
+         {'type': 'edit', 'selector': NUMBER_FIELD, 'value': later},
+         {'type': 'answer'}],
+        user, report=[NUMBER_FIELD], wait=[save])
+
+    added = _added_rows(changeset, ids)
+    assert result['error'] == ''
+    assert result['rows'] == _numbered(ids[:1] + added + ids[1:])
+    assert result['values'][NUMBER_FIELD] == later
