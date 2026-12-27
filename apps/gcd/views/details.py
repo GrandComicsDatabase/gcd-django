@@ -2762,8 +2762,17 @@ def series_issues_to_migrate(request, series_id):
 
 
 class KeywordsTable(tables.Table):
-    keyword = tables.Column(accessor='name')
+    keyword = tables.Column(accessor='name', order_by=('name', 'id'))
     objects_count = tables.Column(verbose_name='# Usages')
+
+    def order_objects_count(self, query_set, is_descending):
+        """
+        Sort the list of keywords by usages; those with the same number
+        go by name, in both directions.
+        """
+        direction = '-' if is_descending else ''
+        return (query_set.order_by(direction + 'objects_count', 'name', 'id'),
+                True)
 
     def render_keyword(self, record):
         url = urlresolvers.reverse(
@@ -2795,7 +2804,7 @@ def keywords(request, keyword=''):
       objects_count=Count(
         'taggit_taggeditem_items',
         filter=~Q(taggit_taggeditem_items__content_type__in=private_types)))\
-        .order_by('-objects_count').filter(objects_count__gt=0)
+        .order_by('-objects_count', 'name', 'id').filter(objects_count__gt=0)
     template = 'gcd/search/tw_list_sortable.html'
     context = {
         'item_name': 'keyword',
@@ -2809,7 +2818,7 @@ def keywords(request, keyword=''):
     table = KeywordsTable(keywords,
                           attrs={'class': 'sortable_listing'},
                           template_name=TW_SORT_TABLE_TEMPLATE,
-                          order_by=('keywords'))
+                          order_by=('-objects_count'))
     return generic_sortable_list(request, keywords, table, template, context)
 
 
@@ -2904,7 +2913,7 @@ def keyword(request, keyword, model_name=''):
           content_type__in=_private_content_types())
         content_types = set(objs.values_list('content_type', flat=True))
         filter = KeywordUsedFilter(request.GET,
-                                   queryset=objs,
+                                   queryset=objs.order_by('tag_id', 'id'),
                                    content_type=content_types)
         # one query for each kind of object, with what its name shows
         objs = filter.qs.prefetch_related(GenericPrefetch(
