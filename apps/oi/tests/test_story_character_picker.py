@@ -1,4 +1,4 @@
-"""Story character pickers: search on typing, but allow scoped browsing."""
+"""Story pickers: search on typing, but allow scoped browsing."""
 
 import shutil
 import subprocess
@@ -8,8 +8,9 @@ from unittest.mock import MagicMock
 import pytest
 from django.conf import settings
 
-from apps.gcd.models import Character
-from apps.oi.forms.story import StoryCharacterRevisionForm, StoryRevisionForm
+from apps.gcd.models import Character, Group
+from apps.oi.forms.story import (StoryCharacterRevisionForm,
+                                 StoryGroupRevisionForm, StoryRevisionForm)
 
 NODE = shutil.which('node')
 
@@ -31,6 +32,36 @@ def test_scoped_character_pickers_still_open_without_typing():
     assert 'data-minimum-input-length' not in str(row['character'])
 
 
+def test_standalone_group_names_wait_for_input():
+    """Both the main picker and added group rows wait for one character."""
+    for form in (StoryRevisionForm(user=MagicMock()),
+                 StoryGroupRevisionForm(prefix='story_group_revisions-0')):
+        assert 'data-minimum-input-length="1"' in str(form['group_name'])
+        assert form.fields['group_name'].widget.forward == ['language_code']
+
+
+def test_character_groups_still_open_without_typing():
+    """A character's memberships are browsable without a search term."""
+    row = StoryCharacterRevisionForm(prefix='story_character_revisions-0')
+    assert 'data-minimum-input-length' not in str(row['group_name'])
+    character, language = row.fields['group_name'].widget.forward
+    assert (character.src, character.dst) == ('character', 'character_name')
+    assert language == 'language_code'
+
+
+@pytest.mark.django_db
+def test_standalone_group_names_redisplay_selected_alias(any_language):
+    """Show the selected group name without opening the dropdown."""
+    group = Group.objects.create(name='Test Team', language=any_language)
+    alias = group.group_names.create(name='Team Alias', sort_name='Team Alias')
+    initial = {'group_name': alias.pk}
+    for form in (StoryRevisionForm(user=MagicMock(), initial=initial),
+                 StoryGroupRevisionForm(initial=initial)):
+        html = str(form['group_name'])
+        assert f'value="{alias.pk}" selected' in html
+        assert alias.name in html
+
+
 @pytest.mark.django_db
 def test_appearing_characters_redisplays_selected_names(any_language):
     """A previously selected name is available before the first search."""
@@ -45,7 +76,7 @@ def test_appearing_characters_redisplays_selected_names(any_language):
 
 
 @pytest.mark.skipif(NODE is None, reason='the script runs in Node.js')
-def test_clearing_or_closing_cancels_old_character_searches():
+def test_clearing_or_closing_cancels_old_name_searches():
     """A late result must not replace the prompt after clearing the input."""
     script = Path(settings.STATICFILES_DIRS[0], 'js', 'oi',
                   'storyrevision_form_utils.js')
@@ -71,17 +102,25 @@ require('vm').runInNewContext(
         $: () => ({on() {}, change() {}, ready() {}}),
         clearTimeout: id => calls.push(id)
     });
-const start = name => init({detail: {element: {name}}});
+const start = (name, minimumInputLength) =>
+    init({detail: {element: {name, dataset: {minimumInputLength}}}});
 start('group_members');
 start('character');
+start('story_character_revisions-0-group_name');
 assert.deepEqual(listeners, {});
-start('appearing_characters');
-listeners['results:message']({message: 'noResults'});
-assert.deepEqual(calls, []);
-listeners['results:message']({message: 'inputTooShort'});
-assert.deepEqual(calls, [42, 'abort']);
-calls.length = 0;
-listeners.close();
-assert.deepEqual(calls, [42, 'abort']);
+for (const name of ['appearing_characters', 'group_name',
+                    'story_group_revisions-0-group_name']) {
+    delete listeners.close;
+    delete listeners['results:message'];
+    start(name, '1');
+    listeners['results:message']({message: 'noResults'});
+    assert.deepEqual(calls, []);
+    listeners['results:message']({message: 'inputTooShort'});
+    assert.deepEqual(calls, [42, 'abort']);
+    calls.length = 0;
+    listeners.close();
+    assert.deepEqual(calls, [42, 'abort']);
+    calls.length = 0;
+}
 """
     subprocess.run([NODE, '-e', check, str(script)], check=True)
