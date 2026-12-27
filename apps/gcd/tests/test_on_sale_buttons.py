@@ -3,6 +3,7 @@ The buttons above the weekly and the monthly on-sale lists: "Switch to
 Weekly", "Switch to Monthly" and "Show With / Without Variants".
 """
 
+import re
 from html.parser import HTMLParser
 from urllib.parse import parse_qsl, urlencode, urlsplit
 
@@ -47,7 +48,7 @@ class _Buttons(HTMLParser):
     def handle_starttag(self, tag, attrs):
         """Remember the link, and whether a button is open."""
         if tag == 'a':
-            self.link = dict(attrs)['href']
+            self.link = dict(attrs).get('href')
         elif tag == 'button':
             self.in_button = True
 
@@ -115,6 +116,59 @@ def test_switch_to_monthly_opens_the_month_of_the_monday(client, series, week,
     assert _button(
         client, '/on_sale_weekly/%d/week/%d/' % week,
         'Switch to Monthly') == '/on_sale_monthly/%d/month/%d/' % month
+
+
+def _issues(client, address):
+    """Return the numbers of the test series that a list shows."""
+    response = client.get(address)
+    assert response.status_code == 200
+    ids = re.findall(r'href="/issue/(\d+)/', response.content.decode())
+    return set(Issue.objects.filter(id__in=ids)
+                            .values_list('number', flat=True))
+
+
+@pytest.mark.parametrize('variants', ['', 'no_variant/'])
+@pytest.mark.parametrize('with_day', [True, False])
+@pytest.mark.parametrize('month, week', [((2023, 1), (2023, 1)),
+                                         ((2023, 6), (2023, 23)),
+                                         ((2023, 12), (2023, 49))])
+def test_dates_without_a_day_or_a_month(client, series, month, week,
+                                        with_day, variants):
+    """
+    The monthly list shows the issues without a day in their date, the
+    weekly list does not, and none shows a date without a month. The
+    buttons go from the month to its week and back, also when that week
+    has no issues.
+    """
+    dates = {'year': '%d' % month[0], 'no month': '%d-??-08' % month[0],
+             'no day': '%d-%02d' % month}
+    if with_day:
+        dates['day'] = '%d-%02d-08' % month
+    for sort_code, (number, on_sale) in enumerate(dates.items(), 2):
+        issue = Issue.objects.create(
+            series=series, number=number, sort_code=sort_code * 2,
+            on_sale_date=on_sale)
+        Issue.objects.create(
+            series=series, number=number + ' variant', variant_of=issue,
+            sort_code=sort_code * 2 + 1, on_sale_date=on_sale)
+    of_week = {'day'} if with_day else set()
+    of_month = of_week | {'no day'}
+    if not variants:
+        of_week = of_week | {number + ' variant' for number in of_week}
+        of_month = of_month | {number + ' variant' for number in of_month}
+    monthly = '/on_sale_monthly/%d/month/%d/' % month
+    weekly = '/on_sale_weekly/%d/week/%d/' % week
+    show = 'Show With Variants' if variants else 'Show Without Variants'
+    other = '' if variants else 'no_variant/'
+
+    assert _issues(client, monthly + variants) == of_month
+    assert _issues(client, weekly + variants) == of_week
+    assert _button(client, monthly + variants,
+                   'Switch to Weekly') == weekly + variants
+    assert _button(client, weekly + variants,
+                   'Switch to Monthly') == monthly + variants
+    assert _button(client, monthly + variants, show) == monthly + other
+    assert _button(client, weekly + variants, show) == weekly + other
 
 
 # The address of a list with and without the date in it, and the button
