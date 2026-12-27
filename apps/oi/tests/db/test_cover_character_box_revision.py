@@ -8,10 +8,10 @@ from unittest import mock
 
 from django.contrib.auth.models import AnonymousUser, Permission, User
 from django.contrib.contenttypes.models import ContentType
-from django.db import IntegrityError, connection
+from django.db import IntegrityError, connection, transaction
 from django.test.utils import CaptureQueriesContext
 from django.template.loader import render_to_string
-from django.test import RequestFactory
+from django.test import Client, RequestFactory
 from django.urls import reverse
 from django.utils import timezone
 
@@ -1646,3 +1646,343 @@ def test_box_revision_names_its_character_and_cover(box_world):
         cover_character_box=box_world['box'])
     assert str(revision) == (
         'Alpha (Test Language) - Alpha on %s' % box_world['cover'])
+
+
+# The numbers of marked characters among the twelve of the sequence.
+MARKED = (1, 4, 12)
+
+# What the change does to the marked characters before it is approved, and
+# whether their boxes stay.
+APPROVALS = {
+    'boxes unchanged': True,
+    'boxes moved': True,
+    'boxes added': True,
+    'variant added': True,
+    'boxes removed': False,
+    'characters deleted': False,
+    'no longer a cover sequence': False,
+    'sequence deleted': False,
+    'issue deleted': False,
+    'sequence moved': False,
+    'cover moved': False,
+}
+
+
+class MarkedCover:
+    """
+    The cover sequence of box_world with twelve characters, some of them
+    marked, and the requests of an editor and an approver on it.
+    """
+
+    def __init__(self, box_world, indexer, language, client):
+        """Adds the characters without a box and logs both users in."""
+        self.cover = box_world['cover']
+        self.issue = self.cover.issue
+        self.indexer = indexer
+        approved = box_world['appearance'].revisions.get().story_revision
+        self.appearances = [box_world['appearance'],
+                            box_world['other_box'].story_character]
+        for number in range(len(self.appearances), max(MARKED)):
+            self.appearances.append(make_appearance(
+                make_name('Character %02d' % number, language), approved,
+                approved.story))
+        CoverCharacterBoxRevision.objects.all().delete()
+        CoverCharacterBox.objects.all().delete()
+        uploaded(self.cover, indexer)
+        self.client = client
+        logged_in_editor(client, indexer)
+        self.approver = User.objects.create_user('box_approver')
+        self.approver.user_permissions.add(Permission.objects.get(
+            codename='can_approve', content_type__app_label='indexer'))
+        Indexer.objects.create(user=self.approver,
+                               country=indexer.indexer.country)
+        self.approver_client = Client()
+        self.approver_client.force_login(self.approver)
+
+    def mark(self, count):
+        """Approved boxes for the first count characters."""
+        for appearance in self.appearances[:count]:
+            make_box(appearance, self.cover,
+                     appearance.revisions.get().changeset)
+
+    def post(self, name, data=None, client=None, **kwargs):
+        """The number of queries of a request that is not refused."""
+        with CaptureQueriesContext(connection) as captured:
+            response = (client or self.client).post(
+                reverse(name, kwargs=kwargs), data or {})
+        assert response.status_code == 302
+        assert not response.url.startswith(reverse('error'))
+        return len(captured.captured_queries)
+
+    def reserve(self):
+        """Reserves the issue; the change and the number of queries."""
+        queries = self.post('reserve_revision', model_name='issue',
+                            id=self.issue.id)
+        return Changeset.objects.latest('id'), queries
+
+    def delete_issue(self):
+        """Deletes the issue; the change and the number of queries."""
+        queries = self.post('delete_revision', {'comments': 'Delete'},
+                            model_name='issue', id=self.issue.id)
+        return Changeset.objects.latest('id'), queries
+
+    def reserve_with_other_issue(self):
+        """Reserves the issue with another one of the series."""
+        other = Issue.objects.create(
+            number='9', series=self.issue.series,
+            sort_code=self.issue.sort_code + 50)
+        IssueRevision.objects.create(
+            changeset=Changeset.objects.create(
+                state=states.APPROVED, indexer=self.indexer,
+                change_type=CTYPES['issue']),
+            committed=True, issue=other, series=other.series,
+            number=other.number)
+        self.post('reserve_two_issues', issue_one_id=self.issue.id,
+                  issue_two_id=other.id)
+        return Changeset.objects.latest('id')
+
+    def add_boxes(self, changeset, count):
+        """Marks the first count characters in the change."""
+        for character_revision in changeset.storycharacterrevisions.order_by(
+              'id')[:count]:
+            CoverCharacterBoxRevision.objects.create(
+                changeset=changeset, cover=self.cover,
+                story_character_revision=character_revision, **BOX_VALUES)
+
+    def changed(self, kind, count):
+        """
+        A change with count marked characters, ready to be approved, that
+        does what the kind of APPROVALS says.
+        """
+        if kind != 'boxes added':
+            self.mark(count)
+        if kind == 'issue deleted':
+            return self.delete_issue()[0]
+        if kind in ('sequence moved', 'cover moved'):
+            changeset = self.reserve_with_other_issue()
+        else:
+            changeset, _ = self.reserve()
+        story_revision = changeset.storyrevisions.get()
+        if kind == 'boxes added':
+            self.add_boxes(changeset, count)
+        elif kind == 'boxes moved':
+            for revision in changeset.covercharacterboxrevisions.all():
+                move_box(revision)
+        elif kind == 'boxes removed':
+            changeset.covercharacterboxrevisions.update(deleted=True)
+        elif kind == 'characters deleted':
+            changeset.storycharacterrevisions.update(deleted=True)
+        elif kind == 'no longer a cover sequence':
+            story_revision.type_id = STORY_TYPES['comic story']
+            story_revision.save()
+        elif kind == 'sequence deleted':
+            self.post('toggle_delete_story_revision', id=story_revision.id)
+        elif kind == 'sequence moved':
+            self.post('move_story_revision', id=story_revision.id)
+        elif kind == 'cover moved':
+            self.post('move_cover', id=changeset.id, cover_id=self.cover.id)
+        elif kind == 'variant added':
+            IssueRevision.objects.create(
+                changeset=changeset, series=self.issue.series,
+                number=self.issue.number, variant_of=self.issue,
+                variant_name='Added', variant_cover_status=2)
+            changeset.change_type = CTYPES['variant_add']
+            changeset.save()
+        return changeset
+
+    def approve(self, changeset):
+        """Approves the change; the number of queries."""
+        Changeset.objects.filter(id=changeset.id).update(
+            state=states.REVIEWING, approver=self.approver)
+        queries = self.post('approve', {'comments': ''},
+                            client=self.approver_client, id=changeset.id)
+        changeset.refresh_from_db()
+        assert changeset.state == states.APPROVED
+        return queries
+
+    def save_marks(self, kind, count):
+        """
+        Saves the page that marks the characters, with count boxes moved,
+        added, removed, or removed after they were added in the same change;
+        the number of queries.
+        """
+        if kind in ('moved', 'removed'):
+            self.mark(count)
+        changeset, _ = self.reserve()
+        if kind == 'added and removed':
+            self.add_boxes(changeset, count)
+        url_values = {
+            'story_revision_id': changeset.storyrevisions.get().id}
+        formset = self.client.get(reverse(
+            'mark_cover_characters', kwargs=url_values)).context['formset']
+        data = {'save': 'Save',
+                'box-TOTAL_FORMS': len(formset.forms),
+                'box-INITIAL_FORMS': len(formset.forms)}
+        moved = dict(BOX_VALUES, scan_aspect=15000)
+        for number, form in enumerate(formset.forms):
+            values = {name: form[name].value() for name in form.fields}
+            if number < count:
+                values.update(moved if kind in ('moved', 'added')
+                              else {'DELETE': 'on'})
+            data.update({form.add_prefix(name): value
+                         for name, value in values.items()
+                         if value not in (None, False)})
+        queries = self.post('mark_cover_characters', data, **url_values)
+        saved = changeset.covercharacterboxrevisions
+        if kind == 'added and removed':
+            assert not saved.exists()
+        elif kind == 'removed':
+            assert saved.filter(deleted=True).count() == count
+        else:
+            assert saved.filter(**moved).count() == count
+        return queries
+
+
+@pytest.fixture
+def marked_cover(box_world, any_indexer, any_language, client):
+    """The cover sequence with twelve characters and its two users."""
+    return MarkedCover(box_world, any_indexer, any_language, client)
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('request_kind', [
+    'reserve', 'delete issue', 'save moved', 'save added', 'save removed',
+    'save added and removed'] + ['approve ' + kind for kind in APPROVALS])
+def test_queries_of_a_request_do_not_grow_with_the_boxes(marked_cover,
+                                                         request_kind):
+    """
+    Every request that writes the boxes of a cover takes the same queries
+    for 1, 4 and 12 marked characters among the twelve of the sequence.
+    """
+    def queries(count):
+        """The number of queries of the request with count boxes."""
+        if request_kind.startswith('save '):
+            return marked_cover.save_marks(
+                request_kind[len('save '):], count)
+        if request_kind.startswith('approve '):
+            changeset = marked_cover.changed(
+                request_kind[len('approve '):], count)
+            result = marked_cover.approve(changeset)
+            revisions = changeset.covercharacterboxrevisions.filter(
+                committed=True)
+        else:
+            marked_cover.mark(count)
+            changeset, result = (
+                marked_cover.reserve() if request_kind == 'reserve'
+                else marked_cover.delete_issue())
+            revisions = changeset.covercharacterboxrevisions
+        assert revisions.count() == count
+        return result
+
+    counts = []
+    # The first request also reads what Django keeps for the next ones.
+    for count in MARKED[:1] + MARKED:
+        with transaction.atomic():
+            counts.append(queries(count))
+            transaction.set_rollback(True)
+
+    assert dict(zip(MARKED, counts[1:])) == dict.fromkeys(MARKED, counts[1])
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('kind', APPROVALS)
+def test_boxes_revisions_and_locks_left_by_an_approval(marked_cover, kind):
+    """
+    An approval writes every box of the change as its revision says, or
+    deletes it and keeps its history without it, frees the locks, and
+    dates the boxes and their revisions.
+    """
+    changeset = marked_cover.changed(kind, 4)
+    revisions = CoverCharacterBoxRevision.objects.filter(changeset=changeset)
+    history = CoverCharacterBoxRevision.objects.exclude(changeset=changeset)
+    earlier = set(CoverCharacterBox.objects.values_list('id', flat=True))
+    assert history.count() == len(earlier)
+    old = timezone.now() - timedelta(days=30)
+    CoverCharacterBox.objects.update(modified=old)
+    CoverCharacterBoxRevision.objects.update(modified=old)
+
+    marked_cover.approve(changeset)
+
+    assert revisions.count() == 4
+    assert not box_locks(*CoverCharacterBox.objects.all()).exists()
+    assert not RevisionLock.objects.filter(changeset=changeset).exists()
+    assert all(revision.committed and revision.modified > old
+               for revision in revisions)
+    if APPROVALS[kind]:
+        boxes = {revision.cover_character_box for revision in revisions}
+        assert boxes == set(CoverCharacterBox.objects.all())
+        assert len(boxes) == 4
+        assert {box.id for box in boxes} == earlier or not earlier
+        for revision in revisions:
+            box = revision.cover_character_box
+            assert not revision.deleted
+            assert box.modified > old
+            assert box.story_character == \
+                revision.story_character_revision.story_character
+            for name in ('cover', 'scan_date', *BOX_VALUES):
+                assert getattr(box, name) == getattr(revision, name)
+        assert {revision.cover_character_box_id
+                for revision in history} == earlier
+    else:
+        assert not CoverCharacterBox.objects.exists()
+        assert all(revision.deleted and revision.cover_character_box is None
+                   for revision in revisions)
+        assert history.count() == 4
+        assert all(revision.cover_character_box is None
+                   and revision.modified > old for revision in history)
+
+
+@pytest.mark.django_db
+def test_approval_needs_the_locks_of_all_its_boxes(marked_cover):
+    """
+    A box of the change without its lock stops the approval, as it does for
+    other data, because the change can have been approved already.
+    """
+    changeset = marked_cover.changed('boxes moved', 4)
+    boxes = list(CoverCharacterBox.objects.order_by('id'))
+    box_locks(boxes[2]).delete()
+    changeset.approver = marked_cover.approver
+    changeset.state = states.REVIEWING
+    changeset.save()
+
+    with pytest.raises(RevisionLock.DoesNotExist), transaction.atomic():
+        changeset.approve(notes='')
+
+    changeset.refresh_from_db()
+    assert changeset.state == states.REVIEWING
+    assert not changeset.covercharacterboxrevisions.filter(
+        committed=True).exists()
+    assert box_locks(*boxes).count() == 3
+    assert {box.top_left_x for box in CoverCharacterBox.objects.all()} == \
+        {BOX_VALUES['top_left_x']}
+
+
+@pytest.mark.django_db
+def test_reservation_needs_the_approved_revision_of_each_box(marked_cover,
+                                                             any_indexer):
+    """
+    A box without an approved revision cannot be cloned, as other data,
+    instead of losing its history.
+    """
+    marked_cover.mark(4)
+    CoverCharacterBoxRevision.objects.latest('id').delete()
+
+    with pytest.raises(CoverCharacterBoxRevision.DoesNotExist):
+        issue_changeset(marked_cover.issue, any_indexer)
+
+
+@pytest.mark.django_db
+def test_reservation_reads_boxes_once_for_all_characters(marked_cover,
+                                                         any_indexer):
+    """
+    Reserving an issue reads the boxes of its cover sequence once, not
+    again for each of its twelve characters.
+    """
+    marked_cover.mark(4)
+
+    with CaptureQueriesContext(connection) as queries:
+        changeset = issue_changeset(marked_cover.issue, any_indexer)
+
+    assert changeset.covercharacterboxrevisions.count() == 4
+    assert len([query for query in queries.captured_queries
+                if 'FROM `gcd_cover_character_box`' in query['sql']]) == 1
