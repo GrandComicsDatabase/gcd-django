@@ -185,7 +185,7 @@
             if (!event.isPrimary) stop(event);
             if (!current || event.button || !event.isPrimary) return;
             event.preventDefault();
-            svg.focus();
+            svg.focus({preventScroll: true});
             svg.setPointerCapture(event.pointerId);
             before = current.inputs.map(input => input.value);
             removed = current.remove.checked;
