@@ -315,6 +315,71 @@ def test_monthly_year_before_the_first_year(client, publisher, name):
           str(year) for year in range(date.today().year, 1947, -1)]
 
 
+@pytest.mark.parametrize('stored, first_year', [
+  ('1950-05-04', 1950),
+  ('1950-05', 1950),
+  ('1950', 1950),
+  # A year that is not known in full gives no year to begin with: the
+  # oldest one is then that of the issue of 1965.
+  ('195?-05', 1965),
+  ('????-05-04', 1965),
+])
+def test_monthly_years_begin_with_the_oldest_on_sale_date(
+  client, publisher, stored, first_year):
+    """
+    The years go from today to the oldest on-sale date, also if that has no
+    day or no month, and not only to the year of the page.
+    """
+    Issue.objects.create(
+      number='2', series=publisher.series_set.get(), sort_code=3,
+      publication_date='1950', key_date='1950-05-00', on_sale_date=stored)
+
+    bars = Bars(client.get(monthly_url('on_sale_monthly', publisher, 2020,
+                                       5)))
+
+    for form, fields in zip(bars.forms, bars.shown()):
+        assert (fields['year'], fields['month']) == ('2020', '5')
+        assert form['options']['year'] == [
+          str(year) for year in range(date.today().year, first_year - 1, -1)]
+
+
+@pytest.mark.parametrize('name, stored, month', [
+  ('on_sale', '2020', 1),
+  ('on_sale', '2020-03', 3),
+  ('pub_date', '2020-00-00', 1),
+  ('pub_date', '2020-03-00', 3),
+  ('pub_date', '2020-13-00', 12),
+])
+@pytest.mark.parametrize('kind', ['issues', 'covers'])
+def test_publisher_opens_on_a_latest_date_without_a_month_or_day(
+  client, publisher, kind, name, stored, month):
+    """
+    The list of a publisher opens on its latest date. Without a month that
+    is January, and the 13th month of a cover date is December. An on-sale
+    date with a '?' is not taken for the latest.
+    """
+    series = publisher.series_set.get()
+    dates = {'key_date': '1965-05-00', 'on_sale_date': '1965-05-04'}
+    field = 'on_sale_date' if name == 'on_sale' else 'key_date'
+    latest = [{**dates, field: stored}]
+    if name == 'on_sale':
+        latest += [{**dates, field: '2021-??-11'}, {**dates, field: '????-10'}]
+    Issue.objects.bulk_create(
+      Issue(number=str(number), series=series, sort_code=number, **values)
+      for number, values in enumerate([dates] * 50 + latest, 10))
+    Cover.objects.bulk_create(
+      Cover(issue=issue) for issue in series.issue_set.all())
+    url_name = 'publisher_monthly_%s_%s' % (kind, name)
+
+    response = client.get(
+      reverse(url_name, kwargs={'publisher_id': publisher.id}), follow=True)
+
+    assert len(response.redirect_chain) == 1
+    assert response.context['page'].paginator.count == 1
+    for fields in Bars(response).shown():
+        assert (fields['year'], fields['month']) == ('2020', str(month))
+
+
 @pytest.mark.parametrize('name', PUBLISHER_MONTHLY)
 def test_monthly_list_of_a_publisher_without_issues(client, publisher, name):
     """With nothing to list, this month is selected."""
@@ -354,6 +419,8 @@ def test_monthly_list_that_shows_the_whole_year(client, publisher):
   ((2020, 10), (2020, 10)),
   ((2020, 53), (2020, 53)),
   ((2021, 1), (2021, 1)),
+  # Week 1 of 2020 begins on Monday 30 December 2019.
+  ((2020, 1), (2020, 1)),
   # 2021 has 52 weeks: week 53 is week 1 of 2022.
   ((2021, 53), (2022, 1)),
 ])
@@ -753,6 +820,43 @@ def test_an_empty_list_shows_the_filters_that_are_on(client, issues, chosen,
     assert response.context['page'].paginator.count == 0
     assert Bars(response).boxes == {
       '%s_%s' % pair: True for pair in chosen if pair[0] != 'sort'}
+
+
+@pytest.mark.parametrize('name, dates', FILTERED)
+def test_an_empty_list_shows_the_chosen_language(client, issues, name,
+                                                 dates):
+    """A language that the reader has chosen comes back checked too."""
+    language = issues[0].series.language_id
+
+    response = client.get(reverse(name, kwargs=dates[1]),
+                          {'language': language})
+
+    assert response.context['page'].paginator.count == 0
+    assert Bars(response).boxes == {'language_%d' % language: True}
+
+
+@pytest.mark.parametrize('name, dates', FILTERED)
+def test_a_list_with_issues_offers_the_values_of_its_rows(client, issues,
+                                                          name, dates):
+    """
+    With issues on the date, the box offers only the values of the rows. A
+    chosen country without rows is not there, but it stays in the address
+    of the next date.
+    """
+    country = issues[0].series.country_id
+    without_rows = Country.objects.create(code='xno',
+                                          name='Testland of no issue').id
+    query = [('country', str(country)), ('country', str(without_rows))]
+
+    response = client.get(reverse(name, kwargs=dates[0]), query_params=query)
+
+    assert response.context['page'].paginator.count == 1
+    bars = Bars(response)
+    assert {key: value for key, value in bars.boxes.items()
+            if key and key.startswith('country_')} == {
+      'country_%d' % country: True}
+    assert [split(url) for url in bars.hrefs(' after')] == [
+      (reverse(name, kwargs=dates[1]), query)] * 2
 
 
 @pytest.mark.parametrize('name, dates', FILTERED)
