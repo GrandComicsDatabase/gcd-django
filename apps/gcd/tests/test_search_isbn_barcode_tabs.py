@@ -22,6 +22,7 @@ import pytest
 from django.db import connection
 from django.test import Client
 from django.test.utils import CaptureQueriesContext
+from stdnum import isbn as stdisbn
 
 from apps.gcd.models import Issue, Publisher, Series
 from apps.gcd.models.issue import CodeNumberType, PublisherCodeNumber
@@ -94,6 +95,36 @@ def test_isbn_tab_finds_the_issue_by_the_start_of_its_isbn(series):
     assert 'href="%s"' % issue.get_absolute_url() in \
         response.content.decode()
     assert TABLE in _templates(response)
+
+
+@pytest.mark.parametrize(('isbn', 'text'), (
+  ('978-0-7851-9000-4', '978-0-7851-9'),
+  ('978-0-7851-3200-4', '978-0-7851-32'),
+  ('0-7851-0902-1', '0-7851-090-2'),
+), ids=('sbn', 'isbn10', 'sbn_in_isbn10'))
+@pytest.mark.parametrize('route', ('tab', 'top_bar'))
+def test_the_start_of_an_isbn_can_be_a_valid_shorter_number(series, route,
+                                                            isbn, text):
+    """The start of an ISBN lists its issue when it is itself valid.
+
+    1 of 11 texts of 9 or 10 digits has by chance the check digit of an
+    old SBN or of an ISBN-10. Such a text can be a whole number or the
+    start of a longer one, so the issues of both are listed.
+    """
+    issue = _issue(series, 1, isbn=isbn)
+    whole = _issue(series, 2, isbn=stdisbn.compact(text))
+    other = _issue(series, 3, isbn=ISBN)
+
+    if route == 'tab':
+        response = _post('/isbn/search/', text)
+    else:
+        response, _ = _top_bar('/isbn/%s/' % text)
+
+    assert response.status_code == 200
+    body = response.content.decode()
+    assert 'href="%s"' % issue.get_absolute_url() in body
+    assert 'href="%s"' % whole.get_absolute_url() in body
+    assert 'href="%s"' % other.get_absolute_url() not in body
 
 
 def test_isbn_tab_does_not_look_inside_the_isbn(series):
