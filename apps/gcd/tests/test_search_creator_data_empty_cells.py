@@ -66,9 +66,11 @@ def test_a_membership_without_a_type(client, settings, monkeypatch, db,
     assert cells['Membership Type'] == ''
 
 
-def test_a_work_without_a_role(client, settings, db):
+@pytest.mark.parametrize('engine', (False, True),
+                         ids=('database', 'elasticsearch'))
+def test_a_work_without_a_role(client, settings, db, engine):
     """The row shows no role."""
-    settings.USE_ELASTICSEARCH = False
+    settings.USE_ELASTICSEARCH = engine
     _non_comic_work()
 
     cells = _cells(client, 'creator_non_comic_work_by_name',

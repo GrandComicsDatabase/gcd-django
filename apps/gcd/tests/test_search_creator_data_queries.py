@@ -14,6 +14,7 @@ from apps.gcd.models.creator import Creator, CreatorArtInfluence, \
                                     CreatorMembership, CreatorNonComicWork, \
                                     MembershipType, NonComicWorkRole, \
                                     NonComicWorkType
+from apps.gcd.tests.test_name_search_id_batches import index_records
 from apps.stddata.models import Date
 
 NAME = 'Query Count Test'
@@ -93,3 +94,23 @@ def test_queries_do_not_grow_with_the_rows(client, settings, db,
     five_rows = _queries(client, url_name, keyword, 5)
 
     assert five_rows == one_row
+
+
+@pytest.mark.parametrize(('url_name', 'keyword', 'add'), SEARCHES,
+                         ids=('membership', 'art_influence',
+                              'non_comic_work'))
+def test_queries_do_not_grow_with_the_rows_on_elasticsearch(
+        client, settings, monkeypatch, db, url_name, keyword, add):
+    """With Elasticsearch, the page with 30 rows runs the queries of 1."""
+    settings.USE_ELASTICSEARCH = True
+    records = [add(1)]
+    index_records(monkeypatch, records)
+    # the first page also fills the caches of the site
+    _queries(client, url_name, keyword, 1)
+    one_row = _queries(client, url_name, keyword, 1)
+    records += [add(number) for number in range(2, 31)]
+    index_records(monkeypatch, records)
+
+    thirty_rows = _queries(client, url_name, keyword, 30)
+
+    assert thirty_rows == one_row

@@ -3,16 +3,16 @@
 The Elasticsearch requests of the name searches.
 
 A name search (publisher, brand group, brand emblem, indicia publisher,
-printer, creator, character, group, feature, story arc, series, series and
-issue) asks Elasticsearch for the ids of its hits, and its table selects
-the rows of these ids from the database. The rule of the site is that every
-request ends within 1 s, with few requests, constant in the hits and never
-proportional to them. So the ids of all hits are read with one request,
-whatever the number of hits. Read one by one, haystack asks for 10 hits per
-request, so 10000 hits took 1000 requests (10002 ms on a test stack); read
-in batches of 500, as the series search did since #1093, they took 20
-requests and haystack made a result object of each whole hit (816 ms for
-the page).
+printer, creator, creator membership, character, group, feature, story arc,
+series, series and issue) asks Elasticsearch for the ids of its hits, and
+its table selects the rows of these ids from the database. The rule of the
+site is that every request ends within 1 s, with few requests, constant in
+the hits and never proportional to them. So the ids of all hits are read
+with one request, whatever the number of hits. Read one by one, haystack
+asks for 10 hits per request, so 10000 hits took 1000 requests (10002 ms on
+a test stack); read in batches of 500, as the series search did since
+#1093, they took 20 requests and haystack made a result object of each
+whole hit (816 ms for the page).
 
 The tests stand in for the Elasticsearch server, as the test stack of
 bin/dev runs no Elasticsearch: the client of the haystack backend answers
@@ -30,8 +30,9 @@ from elasticsearch.exceptions import RequestError
 from haystack import connections
 
 from apps.gcd.models import Brand, BrandGroup, Character, Creator, \
-                            Feature, FeatureType, Group, IndiciaPublisher, \
-                            Issue, Printer, Publisher, Series, StoryArc
+                            CreatorMembership, Feature, FeatureType, Group, \
+                            IndiciaPublisher, Issue, Printer, Publisher, \
+                            Series, StoryArc
 from apps.stddata.models import Country, Date, Language
 
 # The hits Elasticsearch counts and serves (index.max_result_window).
@@ -153,6 +154,12 @@ def _creator(name):
         birth_date=Date.objects.create(), death_date=Date.objects.create())
 
 
+def _creator_membership(name):
+    """Creates a membership of the organization with this name."""
+    return CreatorMembership.objects.create(
+        creator=_creator('Test Creator'), organization_name=name)
+
+
 def _character(name):
     """Creates a character with this name."""
     return Character.objects.create(name=name, sort_name=name,
@@ -225,6 +232,9 @@ SEARCHES = {
                                  'ind_pub_name')),
   'printer': (_printer, _by_name('printer_by_name', 'printer_name')),
   'creator': (_creator, _by_name('creator_by_name', 'creator_name')),
+  'creator_membership': (_creator_membership,
+                         _by_name('creator_membership_by_name',
+                                  'creator_membership_name')),
   'character': (_character,
                 _by_name('character_by_name', 'character_name')),
   'group': (_group, _by_name('group_by_name', 'group_name')),

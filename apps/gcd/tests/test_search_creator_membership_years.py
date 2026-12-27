@@ -11,12 +11,10 @@ import re
 
 import pytest
 from django.urls import reverse
-from haystack import connections
 
 from apps.gcd.models.creator import Creator, CreatorMembership, \
                                     MembershipType
-from apps.gcd.tests.test_search_received_award_queries import \
-    _Elasticsearch
+from apps.gcd.tests.test_name_search_id_batches import index_records
 from apps.stddata.models import Date
 
 NAME = 'Year Test'
@@ -60,16 +58,7 @@ def index_memberships(settings, monkeypatch, memberships):
     update of haystack does, and search there.
     """
     settings.USE_ELASTICSEARCH = True
-    backend = connections['default'].get_backend()
-    index = connections['default'].get_unified_index() \
-                                  .get_index(CreatorMembership)
-    server = _Elasticsearch()
-    server.documents = [
-      {key: backend._from_python(value)
-       for key, value in index.full_prepare(membership).items()}
-      for membership in memberships]
-    monkeypatch.setattr(backend, 'conn', server)
-    monkeypatch.setattr(backend, 'setup_complete', True)
+    index_records(monkeypatch, memberships)
 
 
 def _rows(client):
@@ -107,14 +96,10 @@ def test_the_rows_show_the_years_with_elasticsearch(client,
 def test_a_deleted_membership_still_in_the_index(client, memberships,
                                                  index_memberships):
     """
-    A membership deleted after the last update of the index has an empty
-    row, and the page shows the other memberships.
+    A membership deleted after the last update of the index has no row,
+    and the page shows the other memberships.
     """
     CreatorMembership.objects.filter(id=memberships[0].id).update(
         deleted=True)
 
-    rows = _rows(client)
-
-    assert rows[0] == ['', '', '', '', '']
-    assert [row[1] for row in rows[1:]] == [
-      row[1] for row in _expected_rows()[1:]]
+    assert _rows(client) == _expected_rows()[1:]

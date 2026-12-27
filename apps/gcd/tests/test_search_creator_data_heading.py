@@ -8,6 +8,7 @@ from apps.gcd.models.creator import Creator, CreatorArtInfluence, \
                                     CreatorMembership, CreatorNonComicWork, \
                                     MembershipType, NonComicWorkRole, \
                                     NonComicWorkType
+from apps.gcd.tests.test_name_search_id_batches import index_records
 from apps.stddata.models import Date
 
 NAME = 'Heading Test'
@@ -21,33 +22,36 @@ def _creator():
 
 
 def _memberships(creator):
-    """Add two memberships of the creator that match."""
+    """Return two new memberships of the creator that match."""
     membership_type = MembershipType.objects.create(type='Test Type')
-    for number in (1, 2):
-        CreatorMembership.objects.create(
-            creator=creator, organization_name='%s %d' % (NAME, number),
-            membership_type=membership_type)
+    return [
+      CreatorMembership.objects.create(
+          creator=creator, organization_name='%s %d' % (NAME, number),
+          membership_type=membership_type)
+      for number in (1, 2)]
 
 
 def _art_influences(creator):
-    """Add two influences of the creator that match."""
-    for number in (1, 2):
-        CreatorArtInfluence.objects.create(
-            creator=creator, influence_name='%s %d' % (NAME, number))
+    """Return two new influences of the creator that match."""
+    return [
+      CreatorArtInfluence.objects.create(
+          creator=creator, influence_name='%s %d' % (NAME, number))
+      for number in (1, 2)]
 
 
 def _non_comic_works(creator):
-    """Add two works of the creator that match."""
+    """Return two new works of the creator that match."""
     work_type = NonComicWorkType.objects.create(type='Test Type')
     work_role = NonComicWorkRole.objects.create(role_name='Test Role')
-    for number in (1, 2):
-        CreatorNonComicWork.objects.create(
-            creator=creator, publication_title='%s %d' % (NAME, number),
-            work_type=work_type, work_role=work_role)
+    return [
+      CreatorNonComicWork.objects.create(
+          creator=creator, publication_title='%s %d' % (NAME, number),
+          work_type=work_type, work_role=work_role)
+      for number in (1, 2)]
 
 
 # For each search: the name of its url, the keyword of the searched text in
-# the url, the function that adds two matching records, the name of the
+# the url, the function that returns two new matching records, the name of the
 # records in the heading and the name of their class.
 SEARCHES = (
   ('creator_membership_by_name', 'creator_membership_name', _memberships,
@@ -59,15 +63,18 @@ SEARCHES = (
 )
 
 
+@pytest.mark.parametrize('engine', (False, True),
+                         ids=('database', 'elasticsearch'))
 @pytest.mark.parametrize(('url_name', 'keyword', 'add', 'items',
                           'class_name'), SEARCHES,
                          ids=('membership', 'art_influence',
                               'non_comic_work'))
-def test_heading_names_the_records_once(client, settings, db, url_name,
-                                        keyword, add, items, class_name):
+def test_heading_names_the_records_once(client, settings, monkeypatch, db,
+                                        url_name, keyword, add, items,
+                                        class_name, engine):
     """The heading names the records once, then the searched text."""
-    settings.USE_ELASTICSEARCH = False
-    add(_creator())
+    settings.USE_ELASTICSEARCH = engine
+    index_records(monkeypatch, add(_creator()))
 
     response = client.get(reverse(url_name, kwargs={keyword: NAME}))
 

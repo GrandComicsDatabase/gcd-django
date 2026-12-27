@@ -64,19 +64,19 @@ def _non_comic_work():
 # For each search: the name of its url, the keyword of the searched text in
 # the url and the function that returns a new matching record.
 SEARCHES = (
-  ('creator_membership_by_name', 'creator_membership_name', _membership),
   ('received_award_by_name', 'received_award_name', _received_award),
+  ('creator_membership_by_name', 'creator_membership_name', _membership),
   ('creator_art_influence_by_name', 'creator_art_influence_name',
    _art_influence),
   ('creator_non_comic_work_by_name', 'creator_non_comic_work_name',
    _non_comic_work),
 )
-SEARCH_IDS = ('membership', 'received_award', 'art_influence',
+SEARCH_IDS = ('received_award', 'membership', 'art_influence',
               'non_comic_work')
-# With Elasticsearch, these searches sort in the index, and the others in
-# the database.
-INDEX_ORDER = SEARCHES[:2]
-DATABASE_ORDER = SEARCHES[2:]
+# With Elasticsearch, the first search sorts in the index, and the others
+# in the database.
+INDEX_ORDER = SEARCHES[:1]
+DATABASE_ORDER = SEARCHES[1:]
 
 
 def _rows(response):
@@ -120,7 +120,7 @@ def test_database_order_ends_with_the_id(client, settings, db, url_name,
 
 @pytest.mark.parametrize('sort', ('alpha', 'chrono'))
 @pytest.mark.parametrize(('url_name', 'keyword', 'add'), DATABASE_ORDER,
-                         ids=SEARCH_IDS[2:])
+                         ids=SEARCH_IDS[1:])
 def test_database_order_with_elasticsearch_ends_with_the_id(
         client, settings, monkeypatch, db, url_name, keyword, add, sort):
     """With Elasticsearch too, the id is the last key of the order."""
@@ -139,7 +139,7 @@ def test_database_order_with_elasticsearch_ends_with_the_id(
 
 @pytest.mark.parametrize('sort', ('alpha', 'chrono'))
 @pytest.mark.parametrize(('url_name', 'keyword', 'add'), INDEX_ORDER,
-                         ids=SEARCH_IDS[:2])
+                         ids=SEARCH_IDS[:1])
 def test_elasticsearch_order_ends_with_the_id(client, settings, monkeypatch,
                                               db, url_name, keyword, add,
                                               sort):
@@ -166,3 +166,33 @@ def test_elasticsearch_order_ends_with_the_id(client, settings, monkeypatch,
         assert [key for field in request['sort'][:len(keys)]
                 for key in field] == keys
         assert request['sort'][-1] == {'django_id': {'order': 'asc'}}
+
+
+@pytest.mark.parametrize('engine', (False, True),
+                         ids=('database', 'elasticsearch'))
+@pytest.mark.parametrize(('sort', 'letters'), (('alpha', 'ABC'),
+                                               ('chrono', 'BCA')))
+def test_memberships_by_name_and_by_year(client, settings, monkeypatch, db,
+                                         engine, sort, letters):
+    """
+    The memberships are sorted by the name of the organization, or by the
+    birth year of the creator.
+    """
+    settings.USE_ELASTICSEARCH = engine
+    memberships = []
+    for letter, year in (('C', '1935'), ('A', '1950'), ('B', '1920')):
+        membership = _membership()
+        membership.organization_name = '%s %s' % (NAME, letter)
+        membership.save()
+        Date.objects.filter(id=membership.creator.birth_date_id).update(
+            year=year)
+        memberships.append(membership)
+    index_records(monkeypatch, memberships)
+
+    response = client.get(reverse(
+        'creator_membership_by_name',
+        kwargs={'creator_membership_name': NAME, 'sort': sort}))
+
+    assert response.status_code == 200
+    assert re.findall(r'> %s (\w)</a>' % NAME,
+                      _rows(response)) == list(letters)
