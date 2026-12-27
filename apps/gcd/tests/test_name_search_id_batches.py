@@ -357,7 +357,7 @@ def test_order_ends_with_the_id(settings, monkeypatch, engine, search):
 
 
 @pytest.mark.django_db
-@pytest.mark.parametrize('search', ('award',))
+@pytest.mark.parametrize('search', SEARCHES)
 def test_a_deleted_record_still_in_the_index_is_not_listed(
         settings, monkeypatch, search):
     """
@@ -376,3 +376,21 @@ def test_a_deleted_record_still_in_the_index_is_not_listed(
     page = response.content.decode()
     assert ['href="%s"' % record.get_absolute_url() in page
             for record in records] == [True, False, True]
+
+
+@pytest.mark.django_db
+def test_a_deleted_issue_does_not_count_as_a_match(settings, monkeypatch):
+    """
+    The search of a series and an issue number opens the one issue that
+    is left, although the index still has the deleted one.
+    """
+    settings.USE_ELASTICSEARCH = True
+    create, get_page = SEARCHES['series_and_issue']
+    issues = [create('%s %s' % (TERM, letter)) for letter in 'AB']
+    index_records(monkeypatch, issues)
+    Issue.objects.filter(id=issues[0].id).update(deleted=True)
+
+    response = get_page(Client(raise_request_exception=False))
+
+    assert response.status_code == 302
+    assert response.headers['Location'] == issues[1].get_absolute_url()
