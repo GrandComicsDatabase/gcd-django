@@ -3,15 +3,19 @@
 
 A page of results loads the countries and the parent publishers that its
 rows show with the search, so its number of queries does not grow with
-the number of rows, and only the rows of the page take these joins.
+the number of rows, and only the rows of the page take these joins. The
+search of brand emblems loads the images and the brand groups the same
+way.
 """
 
 import pytest
+from django.contrib.contenttypes.models import ContentType
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
-from apps.gcd.models import BrandGroup, IndiciaPublisher, Publisher
+from apps.gcd.models import Brand, BrandGroup, IndiciaPublisher, Publisher
+from apps.gcd.models.image import Image, ImageType
 from apps.gcd.models.publisher import Printer
 from apps.stddata.models import Country
 
@@ -168,3 +172,48 @@ def test_only_the_rows_of_the_page_are_joined(client, settings, monkeypatch,
     assert joins
     # the table reads one row more, to know whether a next page follows
     assert [join for join in joins if join[0] > PAGE + 1] == []
+
+
+def _brand_emblem(number):
+    """Add a brand emblem that matches, with an image and a brand group."""
+    emblem = Brand.objects.create(name='%s %d' % (NAME, number),
+                                  year_began=1965)
+    emblem.group.add(BrandGroup.objects.create(
+        name='Some Group %d' % number, parent=_parent(number),
+        year_began=1965))
+    Image.objects.create(
+        content_type=ContentType.objects.get_for_model(Brand),
+        object_id=emblem.id,
+        type=ImageType.objects.get_or_create(
+            id=3, defaults={'name': 'Test Emblem',
+                            'description': 'Test'})[0])
+    return emblem
+
+
+@pytest.mark.parametrize('engine', (False, True),
+                         ids=('database', 'search_engine'))
+def test_queries_do_not_grow_with_the_brand_emblems(client, settings,
+                                                    monkeypatch, db, engine):
+    """
+    The page with 5 emblems runs the queries of the page with 1, and its
+    rows show the brand groups and their publishers.
+    """
+    settings.USE_ELASTICSEARCH = engine
+    monkeypatch.setattr('apps.gcd.views.search.SearchQuerySet',
+                        _SearchEngine)
+    _brand_emblem(1)
+    search = ('brand_by_name', 'brand_name')
+    # the first page also fills the caches of the site
+    _queries(client, *search, 1)
+    one_row = _queries(client, *search, 1)
+    for number in range(2, 6):
+        _brand_emblem(number)
+
+    five_rows = _queries(client, *search, 5)
+
+    assert five_rows == one_row
+    page = client.get(reverse('brand_by_name',
+                              kwargs={'brand_name': NAME})).content.decode()
+    for number in range(1, 6):
+        assert '>Some Group %d</a>' % number in page
+        assert 'Some Publisher %d' % number in page
