@@ -274,10 +274,12 @@ def generic_by_name(request, name, q_obj, sort,
     elif class_ in [Award, StoryArc]:
         if things is None:
             things = class_.objects.exclude(deleted=True).filter(q_obj)
+        # the id last, so that the order is unique
         if class_ == Award:
-            things = things.order_by("name")
+            things = things.order_by("name", "id")
         else:
-            things = things.order_by("sort_name")
+            things = things.select_related('language') \
+                           .order_by("sort_name", "id")
         things = things.distinct()
         if class_ is StoryArc:
             item_name = 'story arc'
