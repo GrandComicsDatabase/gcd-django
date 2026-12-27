@@ -3555,17 +3555,19 @@ def _select_on_sale_issues(request, context):
                     'all_pre_selected': True})
 
 
-def do_on_sale_weekly(request, year=None, week=None):
+def do_on_sale_weekly(request, year=None, week=None, variant=True):
     """
     Produce a page displaying the comics on-sale in a given week.
+    With variant False the date bar leads to the lists without variants.
     """
+    no_variant = '' if variant else '_no_variant'
     try:
         if 'week' in request.GET:
             year = int(request.GET['year'])
             week = int(request.GET['week'])
             # Do a redirect, otherwise pagination links point to today
             return HttpResponseRedirect(
-              urlresolvers.reverse('on_sale_weekly',
+              urlresolvers.reverse('on_sale_weekly' + no_variant,
                                    kwargs={'year': year,
                                            'week': week})), None
         if year:
@@ -3593,13 +3595,13 @@ def do_on_sale_weekly(request, year=None, week=None):
     query_val['start_date'] = monday.isoformat()
     query_val['end_date'] = sunday.isoformat()
     query_val['use_on_sale_date'] = True
-    choose_url = urlresolvers.reverse("on_sale_this_week")
-    choose_url_before = urlresolvers.reverse("on_sale_weekly",
+    choose_url = urlresolvers.reverse("on_sale_this_week" + no_variant)
+    choose_url_before = urlresolvers.reverse("on_sale_weekly" + no_variant,
                                              kwargs={
                                                'year': previous_week[0],
                                                'week': previous_week[1]})
     if next_week:
-        choose_url_after = urlresolvers.reverse("on_sale_weekly",
+        choose_url_after = urlresolvers.reverse("on_sale_weekly" + no_variant,
                                                 kwargs={
                                                   'year': next_week[0],
                                                   'week': next_week[1]})
@@ -3626,7 +3628,8 @@ def do_on_sale_weekly(request, year=None, week=None):
 
 
 def on_sale_weekly(request, year=None, week=None, variant=True):
-    issues_on_sale, context = do_on_sale_weekly(request, year, week)
+    issues_on_sale, context = do_on_sale_weekly(request, year, week,
+                                                variant)
     if context is None:
         # MYCOMICS
         return issues_on_sale
@@ -3682,16 +3685,19 @@ def on_sale_weekly(request, year=None, week=None, variant=True):
                                  context, 50)
 
 
-def do_on_sale_monthly(request, year=None, month=None):
+def do_on_sale_monthly(request, year=None, month=None, variant=True):
     """
     Produce a page displaying the comics on-sale in a given month.
+    With variant False the date bar leads to the lists without variants.
     """
+    no_variant = '' if variant else '_no_variant'
     if year and 'month' not in request.GET:
         year = int(year)
         month = int(month)
     else:
         return_val, show_date = _handle_date_picker(request,
-                                                    'on_sale_monthly',
+                                                    'on_sale_monthly'
+                                                    + no_variant,
                                                     monthly=True)
         if show_date is False:
             return return_val, None
@@ -3713,14 +3719,14 @@ def do_on_sale_monthly(request, year=None, month=None):
     issues_on_sale = issues_on_sale.filter(deleted=False)
     date_before = start_date + timedelta(-1)
     date_after = start_date + timedelta(31)
-    choose_url = urlresolvers.reverse("on_sale_monthly",
+    choose_url = urlresolvers.reverse("on_sale_monthly" + no_variant,
                                       kwargs={'year': year,
                                               'month': month})
-    choose_url_before = urlresolvers.reverse("on_sale_monthly",
+    choose_url_before = urlresolvers.reverse("on_sale_monthly" + no_variant,
                                              kwargs={
                                                'year': date_before.year,
                                                'month': date_before.month})
-    choose_url_after = urlresolvers.reverse("on_sale_monthly",
+    choose_url_after = urlresolvers.reverse("on_sale_monthly" + no_variant,
                                             kwargs={
                                               'year': date_after.year,
                                               'month': date_after.month})
@@ -3753,7 +3759,8 @@ def do_on_sale_monthly(request, year=None, month=None):
 
 
 def on_sale_monthly(request, year=None, month=None, variant=True):
-    issues_on_sale, context = do_on_sale_monthly(request, year, month)
+    issues_on_sale, context = do_on_sale_monthly(request, year, month,
+                                                 variant)
     if context is None:
         return issues_on_sale
     issues_on_sale = issues_on_sale.annotate(
