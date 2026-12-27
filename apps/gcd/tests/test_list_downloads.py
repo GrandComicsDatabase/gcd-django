@@ -13,9 +13,10 @@ from django.core.files.base import ContentFile
 from PIL import Image as PillowImage
 
 from apps.gcd.models import (
-    Brand, BrandGroup, BrandUse, Creator, CreatorNameDetail, CreditType,
-    Image, ImageType, IndiciaPublisher, Issue, Printer, Publisher, Series,
-    Story, StoryCredit, StoryType)
+    Brand, BrandGroup, BrandUse, Character, CharacterNameDetail, Creator,
+    CreatorNameDetail, CreditType, Group, GroupNameDetail, Image, ImageType,
+    IndiciaPublisher, Issue, Printer, Publisher, Series, Story,
+    StoryCharacter, StoryCredit, StoryGroup, StoryType)
 from apps.stddata.models import Country, Date, Language, Script
 
 # names with each character that HTML or CSV writes in its own way
@@ -216,3 +217,46 @@ def test_job_number_download_has_the_columns_of_the_page(
     assert 'Matched Search' in shown
     assert header == shown
     assert [row['Matched Search'] for row in rows] == ['Job Number: Z-154']
+
+
+def _character_or_group_name(model, name_model, text, language):
+    """Create a character or a group with one name and return the name."""
+    record = model.objects.create(name=text, sort_name=text,
+                                  language=language)
+    field = 'character' if model is Character else 'group'
+    return name_model.objects.create(name=text, sort_name=text,
+                                     is_official_name=True,
+                                     **{field: record})
+
+
+@pytest.mark.parametrize('export', ['csv', 'json'])
+def test_character_search_download_keeps_the_lines_of_the_page_apart(
+        client, django_user_model, catalog, export):
+    """
+    The page shows each group on its own line, then the other characters,
+    then the feature. The file has "; " between them, as between names.
+    """
+    user = django_user_model.objects.create_user('list_download_user')
+    story = Story.objects.filter(issue__series=catalog['series'],
+                                 job_number='').first()
+    story.feature = 'Zorn Girl & Co'
+    story.save()
+    language = story.issue.series.language
+    for text in ('A Club', 'B Squad'):
+        group = _character_or_group_name(Group, GroupNameDetail, text,
+                                         language)
+        StoryGroup.objects.create(story=story, group_name=group)
+    for text in ('Zorn Girl', 'Second Member', 'Loose Boy'):
+        appearance = StoryCharacter.objects.create(
+            story=story, character=_character_or_group_name(
+                Character, CharacterNameDetail, text, language))
+        if text != 'Loose Boy':
+            appearance.group_name.add(group)
+
+    _, rows = _download(client, user, '/story_by_character/Zorn Girl/',
+                        export)
+
+    # this search lists the sequence once for each of its characters
+    assert {row['Matched Search'] for row in rows} == {
+        'Characters: A Club; B Squad: Second Member; Zorn Girl; Loose Boy; '
+        'Feature: Zorn Girl & Co'}
