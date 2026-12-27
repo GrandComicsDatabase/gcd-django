@@ -28,6 +28,7 @@ from apps.oi.models import (
     StoryCharacterRevision, StoryRevision, CTYPES,
     _get_revision_lock)
 from apps.oi import states
+from apps.oi.views import validate_changeset_revisions
 from apps.gcd.templatetags.display import changed_story_list
 
 
@@ -1371,6 +1372,63 @@ def test_compare_page_reads_boxes_once_for_all_sequences(box_world,
 
     assert html.count('Cut-out after') == 31
     assert len(thirty_one) == len(one)
+
+
+@pytest.mark.django_db
+def test_history_shows_removed_box_as_removed(box_world, any_indexer):
+    """
+    The comparison of an approved change still shows its removed box as
+    removed: the cut-out before only, in the colour of a deletion.
+    """
+    changeset = issue_changeset(box_world['cover'].issue, any_indexer)
+    revision = changeset.covercharacterboxrevisions.get(
+        cover_character_box=box_world['box'])
+    revision.deleted = True
+    revision.save()
+    approve_as(changeset, any_indexer, 'removal_approver')
+    revision.refresh_from_db()
+    assert (revision.committed, revision.deleted) == (True, True)
+
+    story_revision = changeset.storyrevisions.get()
+    story_revision.compare_changes()
+
+    row, = [row for row in _compare_rows(story_revision, changeset)
+            if row[0].endswith('deleted')]
+    assert '<svg' in row[1][2] and row[1][3] == ''
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('step', ['points', 'submission check'])
+def test_box_reads_do_not_grow_with_the_sequences(box_world, any_indexer,
+                                                  step):
+    """
+    The points and the check at the submission of a change read the boxes
+    of all its sequences and what the change moves at once: 31 sequences
+    with boxes take the same queries for them as one.
+    """
+    changeset = issue_changeset(box_world['cover'].issue, any_indexer)
+    move_box(changeset.covercharacterboxrevisions.get(
+        cover_character_box=box_world['box']))
+    request = RequestFactory().post('/')
+    request.user = any_indexer
+
+    def box_queries():
+        """The queries of the step that read the box revisions."""
+        fresh = Changeset.objects.get(pk=changeset.pk)
+        with CaptureQueriesContext(connection) as captured:
+            if step == 'points':
+                fresh.calculate_imps()
+            else:
+                validate_changeset_revisions(fresh, request)
+        return len([query for query in captured.captured_queries
+                    if 'oi_cover_character_box_revision' in query['sql']])
+
+    one = box_queries()
+    assert one > 0
+    add_sequences_with_boxes(box_world, changeset, 30)
+    assert changeset.storyrevisions.count() == 31
+
+    assert box_queries() == one
 
 
 @pytest.mark.django_db
