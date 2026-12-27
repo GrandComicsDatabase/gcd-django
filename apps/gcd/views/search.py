@@ -426,7 +426,8 @@ def generic_by_name(request, name, q_obj, sort,
             elif class_ is CreatorNonComicWork:
                 sort_name = "publication_title"
 
-            things = class_.objects.exclude(deleted=True).filter(q_obj)
+            if things is None:
+                things = class_.objects.exclude(deleted=True).filter(q_obj)
             if related:
                 things = things.select_related(*related)
             if class_ is ReceivedAward:
@@ -439,18 +440,11 @@ def generic_by_name(request, name, q_obj, sort,
                 things = things.order_by(sort_name, sort_year, 'id')
             things = things.distinct()
         else:
-            sort_name = "sort_name"
-            things = sqs
-            if class_ != ReceivedAward:
-                things = things.order_by('sort_name', 'django_id')
+            # only the received awards
+            if sort == ORDER_CHRONO:
+                things = sqs.order_by('year', 'sort_name', 'django_id')
             else:
-                sort_year = 'year'
-                if sort == ORDER_CHRONO:
-                    things = things.order_by(sort_year,
-                                             sort_name, 'django_id')
-                else:
-                    things = things.order_by(sort_name,
-                                             sort_year, 'django_id')
+                things = sqs.order_by('sort_name', 'year', 'django_id')
 
         display_name = class_.__name__
         base_name = display_name.lower()
@@ -833,10 +827,14 @@ def creator_membership_by_name(request, creator_membership_name,
         sqs = SearchQuerySet().filter(
             name=GcdNameQuery(creator_membership_name)) \
             .models(CreatorMembership)
+        things = CreatorMembership.objects.filter(id__in=_search_ids(sqs),
+                                                  deleted=False)
         return generic_by_name(request, creator_membership_name, None, sort,
                                CreatorMembership,
                                'gcd/search/creator_membership_list.html',
-                               sqs=sqs)
+                               related=['creator__birth_date',
+                                        'membership_type'],
+                               things=things)
     else:
         q_obj = Q(organization_name__icontains=creator_membership_name)
         return generic_by_name(request, creator_membership_name, q_obj, sort,
