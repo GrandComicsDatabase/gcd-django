@@ -5,7 +5,8 @@ that is the cover calendars of a publisher, the gallery of a series and
 the covers uploaded on a day, run as many queries for many rows as for
 few, and each row still shows the name, the publisher code number and the
 cover of its issue. Covers equal in all the columns of a sort come in the
-order of their ids.
+order of their ids, and the Issue sort keeps the series in the order of
+their ids in both directions.
 """
 import re
 from datetime import datetime, timezone
@@ -345,15 +346,18 @@ def test_cover_sort_ends_with_the_cover_id(client, world, page, sort):
 
 
 @pytest.mark.parametrize('sort, reverse_numbers', [
-    ('publisher', False), ('-publisher', True),
-    ('publication_date', False), ('-publication_date', True),
-    ('on_sale_date', False), ('-on_sale_date', True)])
+    ('issue', False), ('-issue', True), ('publisher', False),
+    ('-publisher', True), ('publication_date', False),
+    ('-publication_date', True), ('on_sale_date', False),
+    ('-on_sale_date', True)])
 def test_equal_covers_come_once_in_the_order_of_their_ids(
         client, world, sort, reverse_numbers):
     """
     Two series with the same name, whose covers were uploaded last series
     and last issue first, and an issue with two covers: the two pages of
     the day show each cover once, equal covers in the order of their ids.
+    The Issue sort shows one series after the other, by their ids also
+    when it is descending; the other sorts mix the issues of the two.
     """
     twins = [_series('Twin Series', world['publisher']) for _ in range(2)]
     issues = [_issue(series, n, n) for series in twins
@@ -361,8 +365,10 @@ def test_equal_covers_come_once_in_the_order_of_their_ids(
     covers = [_cover(world, issue) for issue in reversed(issues)]
     covers.append(_cover(world, issues[0]))
     sign = -1 if reverse_numbers else 1
+    by_series = sort in ('issue', '-issue')
     expected = [cover.id for cover in sorted(
-        covers, key=lambda cover: (sign * cover.issue.sort_code, cover.id))]
+        covers, key=lambda cover: (cover.issue.series_id if by_series else 0,
+                                   sign * cover.issue.sort_code, cover.id))]
 
     pages = [_ids(_get(client, world, 'covers_by_date',
                        {'sort': sort, 'page': number})[0])

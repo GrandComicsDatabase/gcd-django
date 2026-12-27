@@ -12,6 +12,8 @@ without a cover. The issue lists keep their List and Grid buttons, their
 table or grid, their default order by the Issue column, and a .csv
 download whose queries do not grow with the issues.
 """
+import csv
+import json
 import re
 
 import pytest
@@ -25,6 +27,7 @@ from apps.gcd.models import Brand, BrandGroup, BrandUse, Cover, \
                             IndiciaPublisher, Issue, Publisher, Series
 from apps.gcd.models.image import Image, ImageType
 from apps.gcd.tests.test_brand_indicia_issue_lists_queries import _world
+from apps.gcd.views import details
 from apps.oi.models import RevisionLock
 from apps.stddata.models import Country, Language
 
@@ -847,3 +850,131 @@ def test_brand_group_emblem_sort_download_queries_do_not_grow(
 
     assert len(many_lines) == 1 + 3 * len(many['codes']['all'])
     assert many_queries == few_queries
+
+
+def test_brand_group_shows_an_issue_of_two_emblems_once(client, db):
+    """
+    The brand group page, in its default order, lists the issues of each
+    emblem of the group, and an issue with two of them once: of a group
+    with two emblems, an issue of the first, one of the second and one of
+    both, the page shows and counts three issues.
+    """
+    publisher = _publisher('Group Both')
+    group = BrandGroup.objects.create(name='Group Both', parent=publisher,
+                                      year_began=1950)
+    first, second = [Brand.objects.create(name='Emblem Both %s' % name,
+                                          year_began=1950)
+                     for name in ['First', 'Second']]
+    first.group.add(group)
+    second.group.add(group)
+    series = _series(publisher, 'Group Both')
+    issues = [_issue(series, '1990-0%d-01' % (number + 1), emblem)
+              for number, emblem in enumerate([first, second, first])]
+    issues[2].brand_emblem.add(second)
+
+    content, _, context = _page(client, group.get_absolute_url())
+
+    assert context['page'].paginator.count == 3
+    for issue in issues:
+        assert content.count('href="/issue/%d/"' % issue.id) == 1
+    assert _shown_ids(content) == [issue.id for issue in issues]
+
+
+@pytest.mark.parametrize('page', ['brand', 'brand_group', 'brand_use'])
+@pytest.mark.parametrize('export', ['db_csv', 'db_json'])
+def test_brand_raw_downloads_come_by_series_name_and_sort_code(
+        client, order_world, page, export):
+    """
+    The raw downloads of the issues of a brand emblem, a brand group and
+    a brand use, for a signed-in user, have the issues by series name,
+    then by sort code: the issue of "Alpha", then those of the three
+    series "Same" by their sort codes, 0, 2 and 5.
+    """
+    _login(client)
+
+    response = client.get(order_world[page].get_absolute_url(),
+                          {'_export': export})
+
+    assert response.status_code == 200
+    text = response.getvalue().decode('utf-8-sig')
+    if export == 'db_json':
+        sort_codes = [row['sort_code'] for row in json.loads(text)]
+    else:
+        sort_codes = [int(row['sort code'])
+                      for row in csv.DictReader(text.splitlines())]
+    assert sort_codes == [9, 0, 2, 5]
+
+
+@pytest.mark.parametrize('page,sort', PAGE_TIE_SORTS)
+def test_brand_issue_lists_sort_the_issues_of_a_series_by_sort_code(
+        client, tie_world, page, sort):
+    """
+    Sorted by brand emblem or by indicia publisher, the issues of one
+    series with the same emblem and the same indicia publisher come by
+    their sort code, from the lowest, and from the highest when the sort
+    is descending. The three issues are made with the sort codes 7, 5
+    and 6, so neither order is the order of their ids.
+    """
+    series = _series(tie_world['brand_use'].publisher, 'Sort Codes')
+    issues = {}
+    for sort_code in [7, 5, 6]:
+        issue = Issue.objects.create(
+            number=str(sort_code), series=series, sort_code=sort_code,
+            key_date='1990-01-00',
+            indicia_publisher=tie_world['indicia_publisher'])
+        issue.brand_emblem.add(tie_world['brand'])
+        issues[sort_code] = issue.id
+
+    content, _, _ = _page(client, tie_world[page].get_absolute_url(),
+                          {'sort': sort})
+
+    expected = [7, 6, 5] if sort.startswith('-') else [5, 6, 7]
+    assert [issue_id for issue_id in _shown_ids(content)
+            if issue_id in issues.values()] \
+        == [issues[sort_code] for sort_code in expected]
+
+
+def test_brand_page_order_of_the_uses_ends_with_the_use_id(client, db):
+    """
+    The query of the uses of the brand emblem page ends its order with
+    the id of the use, so that two uses of the same publisher from the
+    same year always come in the same order.
+    """
+    emblem = Brand.objects.create(name='Emblem Equal Uses', year_began=1950)
+    publisher = _publisher('Equal Uses')
+    uses = [BrandUse.objects.create(publisher=publisher, emblem=emblem,
+                                    year_began=1990) for _ in range(2)]
+
+    content, sqls, _ = _page(client, emblem.get_absolute_url())
+
+    for use in uses:
+        assert 'href="%s"' % use.get_absolute_url() in content
+    [order] = [match.group(1) for match in
+               (re.search(r' FROM `gcd_brand_use` .* ORDER BY (.+)$', sql)
+                for sql in sqls) if match]
+    assert order.endswith('`gcd_brand_use`.`id` ASC'), order
+
+
+def test_brand_use_page_random_cover_can_be_the_last(client, db,
+                                                     monkeypatch):
+    """
+    The random cover of the brand use page can be that of the last of its
+    issues with a cover: with a draw that always gives its highest
+    number, the page shows the cover of the third of three issues with a
+    cover, not of an issue without one that comes after it.
+    """
+    publisher = _publisher('Last Cover')
+    emblem = Brand.objects.create(name='Emblem Last Cover', year_began=1950)
+    use = BrandUse.objects.create(publisher=publisher, emblem=emblem,
+                                  year_began=1990, year_ended=1999)
+    series = _series(publisher, 'Last Cover')
+    covered = [_issue(series, '1990-01-00', emblem) for _ in range(3)]
+    for issue in covered:
+        Cover.objects.create(issue=issue)
+    _issue(series, '1990-01-00', emblem)
+    monkeypatch.setattr(details, 'randint', lambda low, high: high)
+
+    content, _, _ = _page(client, use.get_absolute_url())
+
+    assert re.findall(r'href="/issue/(\d+)/cover/4/"', content) \
+        == [str(covered[-1].id)]

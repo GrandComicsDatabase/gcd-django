@@ -88,9 +88,9 @@ from django.urls import reverse
 from apps.gcd.models import (CharacterNameDetail, CharacterRelation,
                              CharacterRelationType, CreditType,
                              GroupRelation, GroupRelationType, Issue,
-                             Publisher, Series, Story, StoryArc,
-                             StoryCharacter, StoryCredit, StoryGroup,
-                             StoryType, Universe)
+                             IssueCredit, Publisher, Series, Story,
+                             StoryArc, StoryCharacter, StoryCredit,
+                             StoryGroup, StoryType, Universe)
 from apps.gcd.models.character import Character, Group, GroupNameDetail
 from apps.gcd.models.creator import (NAME_TYPES, Creator,
                                      CreatorNameDetail, CreatorRelation,
@@ -3008,3 +3008,85 @@ def test_grid_without_publisher_column_reads_rows_by_id(client, catalog):
 
     assert _shown_ids(content) == [third.id]
     assert '`gcd_issue`.`notes`' not in _ordered_page_query(sqls)
+
+
+@pytest.mark.parametrize('sort', ['', 'publication_date',
+                                  '-publication_date', 'on_sale_date',
+                                  '-on_sale_date'])
+def test_issue_list_sorts_equal_dates_of_a_series_by_sort_code(
+        client, catalog, sort):
+    """
+    Issues of one series with the same dates come by their sort code,
+    from the lowest, and from the highest when the sort by date is
+    descending. The three issues are made with the sort codes 7, 5 and
+    6, so neither order is the order of their ids.
+    """
+    issues = {}
+    for sort_code in [7, 5, 6]:
+        issue = Issue.objects.create(
+            number=str(sort_code), series=catalog['series'],
+            sort_code=sort_code, key_date='1980-01-00',
+            publication_date='1980', on_sale_date='1980-01-01')
+        _story(issue, 'comic story', catalog['character_name'])
+        issues[sort_code] = issue.id
+
+    content, _ = _page(client, _character_url(catalog),
+                       {'sort': sort} if sort else None)
+
+    expected = [7, 6, 5] if sort.startswith('-') else [5, 6, 7]
+    assert [issue_id for issue_id in _shown_ids(content)
+            if issue_id in issues.values()] \
+        == [issues[sort_code] for sort_code in expected]
+
+
+@pytest.mark.parametrize('url_name, labels', [
+    ('creator_issues', NAME_SERIES + ['second_name']),
+    ('story_arc_creator_issues', CREDITED_SEQUENCES)])
+def test_creator_lists_leave_out_the_credits_of_a_deleted_name(
+        client, credited, url_name, labels):
+    """
+    The issue list of a creator, and that of a creator on a story arc,
+    leave out an issue whose only active credit is of a deleted name of
+    the creator, and keep the issues of its two other names.
+    """
+    credited['names']['deleted'] = CreatorNameDetail.objects.create(
+        name='Credited Deleted Name', creator=credited['creator'],
+        in_script=credited['names']['official'].in_script,
+        is_official_name=False, deleted=True)
+    _credited_issue(credited, 'deleted_name', 50, [
+        ('comic story', 'cgfa', ('deleted', 2, False), '')])
+    arguments = {'creator_id': credited['creator'].id}
+    if url_name == 'story_arc_creator_issues':
+        arguments['story_arc_id'] = credited['story_arc'].id
+
+    content, _ = _page(client, reverse(url_name, kwargs=arguments))
+
+    assert sorted(_shown_ids(content)) == sorted(
+        credited['issues'][label].id for label in labels)
+
+
+def test_edited_issues_need_an_active_issue_credit(client, credited):
+    """
+    The list of the issues edited by a creator shows an issue with two
+    active issue credits of the creator once, leaves out an issue whose
+    only issue credit is deleted, and counts one issue.
+    """
+    edited, not_edited = [
+        Issue.objects.create(number=str(number), series=credited['series'],
+                             sort_code=number, key_date='1960-01-00',
+                             publication_date='1960')
+        for number in [50, 51]]
+    for issue, name, deleted in [(edited, 'official', False),
+                                 (edited, 'second', False),
+                                 (not_edited, 'official', True)]:
+        IssueCredit.objects.create(
+            creator=credited['names'][name], issue=issue,
+            credit_type=credited['credit_types'][6], deleted=deleted)
+
+    content, _ = _page(client, reverse('creator_edited_issues', kwargs={
+        'creator_id': credited['creator'].id}))
+
+    assert content.count('href="/issue/%d/"' % edited.id) == 1
+    assert _shown_ids(content) == [edited.id]
+    assert ' of 1 issue' in content
+    assert ' of 1 issues' not in content
