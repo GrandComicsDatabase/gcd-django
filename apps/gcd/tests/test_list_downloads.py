@@ -260,3 +260,19 @@ def test_character_search_download_keeps_the_lines_of_the_page_apart(
     assert {row['Matched Search'] for row in rows} == {
         'Characters: A Club; B Squad: Second Member; Zorn Girl; Loose Boy; '
         'Feature: Zorn Girl & Co'}
+
+
+@pytest.mark.parametrize('export', ['csv', 'json'])
+def test_editor_search_download_keeps_both_editing_credits_apart(
+        client, django_user_model, catalog, export):
+    """The editing of the story and of the issue are two lines of the page."""
+    user = django_user_model.objects.create_user('list_download_user')
+    story = Story.objects.filter(issue__series=catalog['series'],
+                                 job_number='').first()
+    Story.objects.filter(id=story.id).update(editing='Zorn Editor')
+    Issue.objects.filter(id=story.issue_id).update(editing='Other Editor')
+
+    _, rows = _download(client, user, '/editor/name/Zorn Editor/', export)
+
+    assert [row['Matched Search'] for row in rows] == [
+        'Story Editing: Zorn Editor; Issue Editing: Other Editor']

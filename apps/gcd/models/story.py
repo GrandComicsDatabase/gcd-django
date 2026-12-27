@@ -1431,13 +1431,16 @@ class MatchedSearchStoryTable(StoryTable):
                                      tailwind=True))
 
     def value_matched_search(self, record):
-        """Return what the Matched Search column shows, as text."""
+        """
+        Return what the Matched Search column shows, as text, with "; "
+        between its lines and before each label.
+        """
         from apps.gcd.templatetags.credits import show_credit
         shown = show_credit(record, self.target, tailwind=True)
-        parts = shown.replace('<br>', '').split(
-          '<span class="field-name-label">')
-        texts = (' '.join(html.unescape(strip_tags(
-          part.replace(':</span>', ': ', 1))).split()) for part in parts)
+        lines = shown.replace('<span class="field-name-label">', '<br>')\
+                     .replace(':</span>', ': ').split('<br>')
+        texts = (' '.join(html.unescape(strip_tags(line)).split())
+                 for line in lines)
         return '; '.join(text for text in texts if text)
 
 
