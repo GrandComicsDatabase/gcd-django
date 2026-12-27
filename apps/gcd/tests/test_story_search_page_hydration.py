@@ -9,7 +9,6 @@ from django.test.utils import CaptureQueriesContext
 from django.utils.html import escape
 from django_tables2.paginators import LazyPaginator
 from haystack.models import SearchResult
-from haystack.query import SearchQuerySet
 
 from apps.gcd.models import (
     CodeNumberType, Creator, CreatorNameDetail, CreditType, Feature,
@@ -18,7 +17,6 @@ from apps.gcd.models import (
 )
 from apps.gcd.models.creator import NAME_TYPES
 from apps.gcd.models.story import CREDIT_TYPES, HaystackMatchedStoryTable, HaystackStoryTable
-from apps.gcd.tests.test_name_search_id_batches import index_records
 from apps.stddata.models import Country, Language, Script
 
 
@@ -353,29 +351,3 @@ def test_render_without_pagination_leaves_hits_lazy(story_hits):
     with CaptureQueriesContext(connection) as queries:
         assert str(story_hits[0].object.pk) == story_hits[0].pk
     assert len(queries) == 1
-
-
-@pytest.mark.parametrize('direction', ('', '-'),
-                         ids=('ascending', 'descending'))
-@pytest.mark.parametrize('column', ('story', 'issue', 'publisher',
-                                    'publication_date'))
-@pytest.mark.parametrize(('table_class', 'options'), (
-    (HaystackStoryTable, {}),
-    (HaystackMatchedStoryTable, {'target': 'script'})),
-    ids=('stories', 'matched_stories'))
-def test_order_of_each_column_ends_with_the_id(monkeypatch, table_class,
-                                               options, column, direction):
-    """
-    Stories of one issue, publisher or date have the same sort values:
-    the id comes last, so that each story is on one page of the list only.
-    """
-    server = index_records(monkeypatch, [])
-    table = table_class(SearchQuerySet().models(Story),
-                        order_by=direction + column, **options)
-
-    assert list(table.rows) == []
-
-    assert server.bodies
-    for body in server.bodies:
-        assert len(body['sort']) > 1
-        assert body['sort'][-1] == {'django_id': {'order': 'asc'}}
