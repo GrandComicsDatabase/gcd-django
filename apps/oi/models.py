@@ -909,6 +909,9 @@ class Changeset(models.Model):
                   "Only REVIEWING changes with an approver can be approved.")
 
         for revision in self.revisions:
+            if isinstance(revision, CoverCharacterBoxRevision):
+                # Committed together after this loop.
+                continue
             # TODO rethink the depency handling during committing
             #
             # We might have saved other revision due to dependencies.
@@ -935,6 +938,7 @@ class Changeset(models.Model):
                     _free_revision_lock(source)
                 # first free the lock, commit_to_display might delete source
                 revision.commit_to_display()
+        CoverCharacterBoxRevision.commit_all(self)
 
         self.comments.create(commenter=self.approver,
                              text=notes,
@@ -948,6 +952,8 @@ class Changeset(models.Model):
 
         # TODO remove once all type of revisions are re-factored
         for revision in self.revisions:
+            if isinstance(revision, CoverCharacterBoxRevision):
+                continue
             revision.committed = True
             revision.save()
 
@@ -4717,20 +4723,10 @@ class IssueRevision(Revision):
                     order_revision.character_revisions.add(
                       character_revision,
                       through_defaults={'order_code': order_code})
-                # Only the characters of a cover sequence have boxes.
-                boxes = character.cover_boxes.all() \
-                    if story.type_id == STORY_TYPES['cover'] else ()
-                for box in boxes:
-                    box_lock = _get_revision_lock(box,
-                                                  changeset=self.changeset)
-                    if box_lock is None:
-                        raise IntegrityError("needed Box lock not possible")
-                    box_revision = CoverCharacterBoxRevision.clone(
-                      box, self.changeset,
-                      story_character_revision=character_revision)
-                    if delete:
-                        box_revision.deleted = character_revision.deleted
-                        box_revision.save()
+            # Only the characters of a cover sequence have boxes.
+            if story.type_id == STORY_TYPES['cover']:
+                CoverCharacterBoxRevision.clone_sequence(story_revision,
+                                                         delete=delete)
             for group in story.active_groups:
                 group_lock = _get_revision_lock(group,
                                                 changeset=self.changeset)
@@ -6089,16 +6085,144 @@ class CoverCharacterBoxRevision(Revision):
         removed in the same changeset was never written, so its revision is
         only marked as committed.
         """
-        if not self.deleted and (self._drops_with_appearance()
-                                 or self._leaves_its_cover()):
-            self.deleted = True
-            self.save()
-        if self.deleted and self.source is None:
-            self.committed = True
-            self.save()
+        self._commit([self])
+
+    @classmethod
+    def commit_all(cls, changeset):
+        """
+        Frees the locks of the boxes of a change and commits their
+        revisions, for Changeset.approve after all other revisions.
+
+        As for the other data, a box without its lock stops the approval:
+        the change can have been approved already.
+        """
+        revisions = list(
+          cls.objects.filter(changeset=changeset).exclude(committed=True)
+          .order_by('id').select_related(
+            'changeset', 'cover__issue', 'cover_character_box',
+            'previous_revision',
+            'story_character_revision__story_character',
+            'story_character_revision__story_revision__issue',
+            'story_character_revision__story_revision__story__issue',
+            'story_character_revision__story_revision__previous_revision'))
+        box_ids = [revision.cover_character_box_id for revision in revisions
+                   if revision.cover_character_box_id is not None]
+        if box_ids:
+            freed, _ = RevisionLock.objects.filter(
+              content_type=ContentType.objects.get_for_model(
+                CoverCharacterBox),
+              object_id__in=box_ids).delete()
+            if freed != len(box_ids):
+                raise RevisionLock.DoesNotExist(
+                  '%d of the %d boxes of the change are locked.'
+                  % (freed, len(box_ids)))
+        cls._commit(revisions)
+
+    @classmethod
+    def _commit(cls, revisions):
+        """
+        Writes the box revisions of one change back as commit_to_display
+        describes, with the same queries for any number of them.
+        """
+        if not revisions:
             return
-        super(CoverCharacterBoxRevision, self).commit_to_display(
-          clear_reservation=clear_reservation)
+        now = timezone.now()
+        moves = change_moves(revisions[0].changeset)
+        added, edited, removed_ids = [], [], []
+        for revision in revisions:
+            if not revision.deleted:
+                revision.deleted = (revision._drops_with_appearance()
+                                    or revision._leaves_its_cover(moves))
+            revision.committed = True
+            # The bulk updates do not set the time of the change.
+            revision.modified = now
+            if revision.deleted:
+                if revision.source is not None:
+                    removed_ids.append(revision.source.id)
+                    revision.source = None
+                continue
+            if revision.source is None:
+                revision.source = cls.source_class()
+                added.append(revision)
+            else:
+                edited.append(revision)
+            revision._copy_fields_to(revision.source)
+            revision._pre_save_object({})
+            revision.source.modified = now
+
+        if removed_ids:
+            # As for links in Revision._pre_delete, the revisions keep the
+            # history without the box.
+            cls.objects.filter(cover_character_box__in=removed_ids).update(
+              cover_character_box=None, modified=now)
+            CoverCharacterBox.objects.filter(id__in=removed_ids).delete()
+        if edited:
+            CoverCharacterBox.objects.bulk_update(
+              [revision.source for revision in edited],
+              cls._base_field_list + ['story_character', 'modified'])
+        if added:
+            CoverCharacterBox.objects.bulk_create(
+              [revision.source for revision in added])
+            # MySQL does not return the ids of the created rows.
+            boxes = {
+              (box.story_character_id, box.cover_id): box
+              for box in CoverCharacterBox.objects.filter(
+                story_character__in=[revision.source.story_character_id
+                                     for revision in added])}
+            for revision in added:
+                revision.source = boxes[revision.source.story_character_id,
+                                        revision.cover_id]
+        cls.objects.bulk_update(revisions, [
+          'cover_character_box', 'deleted', 'committed', 'modified'])
+
+    @classmethod
+    def clone_sequence(cls, story_revision, delete=False):
+        """
+        Locks and clones the boxes of a cover sequence whose characters
+        have just been cloned in story_revision, with the same queries for
+        any number of characters and boxes.  With delete the revisions
+        are deleted as those of their characters.
+        """
+        appearances = {
+          appearance.story_character_id: appearance
+          for appearance in story_revision.story_character_revisions.all()}
+        boxes = sorted(
+          CoverCharacterBox.objects.filter(
+            story_character__in=appearances).select_related('cover'),
+          key=lambda box: (appearances[box.story_character_id].id, box.id))
+        if not boxes:
+            return
+        changeset = story_revision.changeset
+        box_type = ContentType.objects.get_for_model(CoverCharacterBox)
+        try:
+            with transaction.atomic():
+                RevisionLock.objects.bulk_create([
+                  RevisionLock(content_type=box_type, object_id=box.id,
+                               changeset=changeset) for box in boxes])
+        except IntegrityError:
+            raise IntegrityError("needed Box lock not possible")
+        # It is an error not to have one previous revision for each box,
+        # as in Revision.clone.
+        previous = {
+          revision.cover_character_box_id: revision
+          for revision in cls.objects.filter(
+            cover_character_box__in=boxes, next_revision=None,
+            changeset__state=states.APPROVED)}
+        if len(previous) != len(boxes):
+            raise cls.DoesNotExist(
+              '%d of the %d boxes have an approved revision.'
+              % (len(previous), len(boxes)))
+        revisions = []
+        for box in boxes:
+            appearance = appearances[box.story_character_id]
+            revisions.append(cls(
+              changeset=changeset, cover_character_box=box,
+              previous_revision=previous[box.id],
+              story_character_revision=appearance,
+              deleted=delete and appearance.deleted,
+              **{name: getattr(box, name)
+                 for name in cls._get_single_value_fields()}))
+        cls.objects.bulk_create(revisions)
 
     _base_field_list = ['cover', 'top_left_x', 'top_left_y', 'top_right_x',
                         'top_right_y', 'bottom_left_x', 'bottom_left_y',

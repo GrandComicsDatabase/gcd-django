@@ -22,6 +22,7 @@ from django.shortcuts import get_object_or_404, render, redirect
 from django.db import transaction, IntegrityError
 from django.db.models import Min, Max, Count, F, Prefetch, Q
 from django.db.models.fields import Field
+from django.utils import timezone
 from django.utils.html import (mark_safe, conditional_escape as esc,
                                format_html, format_html_join)
 from django.utils.translation import gettext as _, gettext_lazy
@@ -4457,40 +4458,56 @@ def _save_cover_boxes(formset, boxes, cover, changeset):
     One left as it was keeps its scan date, so a box on a scan replaced since
     keeps waiting to be drawn again: its proportions are those of the old
     scan.  A removed box added in this changeset is deleted, a cloned one
-    is marked as deleted; a row without a box changes nothing.
+    is marked as deleted; a row without a box changes nothing.  The queries
+    are the same for any number of boxes.
     """
-    with transaction.atomic():
-        for form in formset.forms:
-            data = form.cleaned_data
-            appearance_id = data.get('appearance')
-            if appearance_id is None:
-                continue
-            box = boxes.get(appearance_id)
-            if data.get('DELETE'):
-                if box is None:
-                    continue
-                if box.cover_character_box is None:
-                    box.delete()
-                elif not box.deleted:
-                    box.deleted = True
-                    box.save()
-                continue
-            if data['top_left_x'] is None:
-                continue
-            values = {name: data[name] for name in BOX_DRAWN_FIELDS}
-            if box is None or any(getattr(box, name) != value
-                                  for name, value in values.items()):
-                values['scan_date'] = cover.last_upload
-            values['deleted'] = False
+    added, changed, removed_ids = [], [], []
+    for form in formset.forms:
+        data = form.cleaned_data
+        appearance_id = data.get('appearance')
+        if appearance_id is None:
+            continue
+        box = boxes.get(appearance_id)
+        if data.get('DELETE'):
             if box is None:
-                CoverCharacterBoxRevision.objects.create(
-                  changeset=changeset, cover=cover,
-                  story_character_revision_id=appearance_id, **values)
-            elif any(getattr(box, name) != value
-                     for name, value in values.items()):
-                for name, value in values.items():
-                    setattr(box, name, value)
-                box.save()
+                continue
+            if box.cover_character_box_id is None:
+                removed_ids.append(box.id)
+            elif not box.deleted:
+                box.deleted = True
+                changed.append(box)
+            continue
+        if data['top_left_x'] is None:
+            continue
+        values = {name: data[name] for name in BOX_DRAWN_FIELDS}
+        if box is None or any(getattr(box, name) != value
+                              for name, value in values.items()):
+            values['scan_date'] = cover.last_upload
+        values['deleted'] = False
+        if box is None:
+            added.append(CoverCharacterBoxRevision(
+              changeset=changeset, cover=cover,
+              story_character_revision_id=appearance_id, **values))
+        elif any(getattr(box, name) != value
+                 for name, value in values.items()):
+            for name, value in values.items():
+                setattr(box, name, value)
+            changed.append(box)
+
+    # bulk_update does not set the time of the change.
+    now = timezone.now()
+    for box in changed:
+        box.modified = now
+    with transaction.atomic():
+        if removed_ids:
+            CoverCharacterBoxRevision.objects.filter(
+              id__in=removed_ids).delete()
+        if changed:
+            CoverCharacterBoxRevision.objects.bulk_update(
+              changed,
+              [*BOX_DRAWN_FIELDS, 'scan_date', 'deleted', 'modified'])
+        if added:
+            CoverCharacterBoxRevision.objects.bulk_create(added)
 
 
 @permission_required('indexer.can_reserve')
