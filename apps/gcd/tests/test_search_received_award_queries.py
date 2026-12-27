@@ -67,8 +67,9 @@ def _queries(client, numbers):
     assert response.status_code == 200
     page = response.content.decode()
     for number in numbers:
+        # the end of the cell tells the series from its issue
         for name in ('Some Creator %d (b. 1950)',
-                     'Test Series %d (1965 series)',
+                     'Test Series %d (1965 series)</td>',
                      'Test Series %d (1965 series) #1', 'Test Story %d'):
             assert name % number in page
     return len(context.captured_queries)
