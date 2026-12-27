@@ -461,6 +461,30 @@ def test_weekly_choice_changes_only_the_field_that_was_changed(client, db):
           'on_sale_weekly', kwargs={'year': 2020, 'week': 9})
 
 
+@pytest.mark.parametrize('name', ['on_sale_weekly',
+                                  'on_sale_weekly_no_variant'])
+@pytest.mark.parametrize('year', [
+  0, 26, 999, 1000, 1001, 1965, 2030, 9998, 9999, 10000])
+def test_weekly_year_that_the_field_takes_has_a_page(client, db, name, year):
+    """
+    A browser sends only a year between the ends of the field, and each of
+    them opens a page; 26 for 2026 is stopped in the field.
+    """
+    response = client.get(reverse(name, kwargs={'year': 2020, 'week': 10}))
+    taken = []
+    for form in Bars(response).forms:
+        ends = form['inputs']['year']
+        if (int(ends.get('min', year)) <= year
+                <= int(ends.get('max', year))):
+            taken.append(form)
+
+    assert len(taken) == (2 if 1001 <= year <= 9998 else 0)
+    for form in taken:
+        for week in (1, 53):
+            url = send(client, form, year=year, week=week)
+            assert client.get(url).status_code == 200
+
+
 # Every list
 
 @pytest.mark.parametrize('url', [
