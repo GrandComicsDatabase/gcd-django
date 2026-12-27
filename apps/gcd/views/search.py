@@ -170,6 +170,9 @@ def generic_by_name(request, name, q_obj, sort,
     display_name = class_.__name__
     base_name = display_name.lower()
     item_name = display_name.lower()
+    if things is not None:
+        # the search index can still have the id of a deleted record
+        things = things.filter(deleted=False)
     if (class_ in (Series, BrandGroup, Brand, IndiciaPublisher, Publisher,
                    Printer)):
         if class_ is Brand:
@@ -691,7 +694,7 @@ def award_by_name(request, award_name='', sort=ORDER_ALPHA,
     if settings.USE_ELASTICSEARCH and not award_name == '':
         sqs = SearchQuerySet().filter(name=GcdNameQuery(award_name)) \
                               .models(Award)
-        things = Award.objects.filter(id__in=_search_ids(sqs), deleted=False)
+        things = Award.objects.filter(id__in=_search_ids(sqs))
         return generic_by_name(request, award_name, None, sort, Award,
                                template, things=things,
                                include_template=include_template)
@@ -832,8 +835,7 @@ def creator_membership_by_name(request, creator_membership_name,
         sqs = SearchQuerySet().filter(
             name=GcdNameQuery(creator_membership_name)) \
             .models(CreatorMembership)
-        things = CreatorMembership.objects.filter(id__in=_search_ids(sqs),
-                                                  deleted=False)
+        things = CreatorMembership.objects.filter(id__in=_search_ids(sqs))
         return generic_by_name(request, creator_membership_name, None, sort,
                                CreatorMembership,
                                'gcd/search/creator_membership_list.html',
@@ -1269,7 +1271,7 @@ def series_and_issue(request, series_name, issue_nr, sort=ORDER_ALPHA):
         sqs = SearchQuerySet().filter(title=GcdNameQuery(search_term)) \
                               .models(Issue)
         issue_ids = _search_ids(sqs)
-        things = Issue.objects.filter(id__in=issue_ids)
+        things = Issue.objects.filter(id__in=issue_ids, deleted=False)
     else:
         things = Issue.objects.exclude(deleted=True) \
                     .filter(series__name__exact=series_name) \
