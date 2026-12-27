@@ -1804,13 +1804,15 @@ class MarkedCover:
         """
         Saves the page that marks the characters, with count boxes moved,
         added, removed, or removed after they were added in the same change;
-        the number of queries.
+        the number of queries.  The boxes left by the save are dated.
         """
         if kind in ('moved', 'removed'):
             self.mark(count)
         changeset, _ = self.reserve()
         if kind == 'added and removed':
             self.add_boxes(changeset, count)
+        old = timezone.now() - timedelta(days=30)
+        changeset.covercharacterboxrevisions.update(modified=old)
         url_values = {
             'story_revision_id': changeset.storyrevisions.get().id}
         formset = self.client.get(reverse(
@@ -1829,6 +1831,7 @@ class MarkedCover:
                          if value not in (None, False)})
         queries = self.post('mark_cover_characters', data, **url_values)
         saved = changeset.covercharacterboxrevisions
+        assert not saved.filter(modified=old).exists()
         if kind == 'added and removed':
             assert not saved.exists()
         elif kind == 'removed':
