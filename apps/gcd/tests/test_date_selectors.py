@@ -252,6 +252,17 @@ def test_monthly_lists_open_on_the_month_of_the_page(client, publisher,
         assert (fields['year'], fields['month']) == ('1965', '5')
 
 
+@pytest.mark.parametrize('month', range(1, 13))
+def test_each_month_of_the_page_is_selected(client, publisher, month):
+    """Each of the twelve months is the one selected on its own page."""
+    bars = Bars(client.get(monthly_url('on_sale_monthly', publisher, 1965,
+                                       month)))
+
+    for form, fields in zip(bars.forms, bars.shown()):
+        assert fields['month'] == str(month)
+        assert form['options']['month'] == [str(n) for n in range(1, 13)]
+
+
 @pytest.mark.parametrize('name', MONTHLY)
 def test_monthly_choice_changes_only_the_field_that_was_changed(
   client, publisher, name):
