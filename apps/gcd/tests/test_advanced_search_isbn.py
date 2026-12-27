@@ -1,8 +1,8 @@
 # -*- coding: utf-8 -*-
-"""Tests of the ISBN field of the Advanced Query.
+"""Tests of the ISBN and Barcode fields of the Advanced Query.
 
-The search method of the form applies to the ISBN field: "Contains" finds
-the text at any place in the ISBN, "Starts With" at its start, "Matches
+The search method of the form applies to both fields: "Contains" finds
+the text at any place in the number, "Starts With" at its start, "Matches
 Exactly" only the whole number. A whole valid ISBN is found in its ISBN-10
 and in its ISBN-13 form, whatever the method (wiki ISBN: either form can
 be the printed one).
@@ -30,6 +30,13 @@ VALID_STARTS = (
   ('978-0-7851-3200-4', '978-0-7851-32'),
   ('0-7851-0902-1', '0-7851-090-2'),
 )
+# without an estimate of the rows in MySQL
+SLOW = CONTAINS + ('startswith',)
+# The two fields: name in the form, column, number of an issue, its start.
+FIELDS = (
+  ('isbn', 'valid_isbn', '978-0-7851-9000-4', '978-0-7851-90'),
+  ('barcode', 'barcode', '70985397871800211', '709853978718'),
+)
 
 
 @pytest.fixture
@@ -52,6 +59,32 @@ def _issue(series, number, isbn, **kwargs):
     return Issue.objects.create(
         series=series, number=str(number), sort_code=number, isbn=isbn,
         valid_isbn=stdisbn.compact(isbn), **kwargs)
+
+
+@pytest.fixture
+def barcodes(series):
+    """Return the series of the tests, now with barcodes too."""
+    series.has_barcode = True
+    series.save()
+    return series
+
+
+def _issue_with(series, number, field, text):
+    """Add an issue of `series` with the text in the ISBN or barcode."""
+    if field == 'isbn':
+        return _issue(series, number, text)
+    return _issue(series, number, '', barcode=text)
+
+
+def _found(method, target='issue', **fields):
+    """Return the ids that the Advanced Query finds, and its queries."""
+    request = RequestFactory().get('/search/advanced/process/', {
+        'target': target, 'method': method, **fields})
+    request.user = AnonymousUser()
+    with CaptureQueriesContext(connection) as queries:
+        items, _ = do_advanced_search(request)
+        ids = sorted(items.values_list('id', flat=True))
+    return ids, [query['sql'] for query in queries.captured_queries]
 
 
 def _search(method, isbn, target='issue'):
@@ -201,3 +234,25 @@ def test_a_text_that_is_not_a_number_reads_no_ids_first(series):
     reads = [query['sql'] for query in queries.captured_queries
              if 'LIKE' in query['sql']]
     assert reads == [queries.captured_queries[-1]['sql']]
+
+
+@pytest.mark.parametrize('method', SLOW)
+@pytest.mark.parametrize(('field', 'column', 'number', 'text'), FIELDS,
+                         ids=('isbn', 'barcode'))
+def test_a_part_of_a_number_is_searched_with_its_index(
+        barcodes, method, field, column, number, text):
+    """One query reads the numbers, the last one only the ids it found.
+
+    MySQL has no estimate of the rows for these methods: a LIKE in the
+    query of the results makes it read every issue.
+    """
+    issue = _issue_with(barcodes, 1, field, number)
+
+    found, (*before, results) = _found(method, **{field: text})
+
+    assert found == [issue.id]
+    reads = [sql for sql in before if 'LIKE' in sql]
+    assert len(reads) == 1
+    assert "`%s` > ''" % column in reads[0]
+    assert 'ORDER BY' not in reads[0]
+    assert 'LIKE' not in results
