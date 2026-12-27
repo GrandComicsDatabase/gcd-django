@@ -469,6 +469,9 @@ function savedFields(row) {
         : 'You must supply a sequence number for the new story.');
       return;
     }
+    // The number of this add; what the user types during it says 'true'.
+    const number = quick && at.value;
+    if (quick && at.dataset.typed) at.dataset.typed = 'added';
     adding = true;
     try {
       await flush();
@@ -489,10 +492,15 @@ function savedFields(row) {
       state.issues = result.issues;
       state.version = result.version;
       state.issues.forEach(calculate);
-      // + Quick Add Sequence puts the new row at the number of At Number.
+      // + Quick Add Sequence puts the new row at the number of At Number,
+      // which then shows the number after it, for the next add.
       if (quick) {
-        reorder(rowFor({id: result.row_id}).querySelector('[data-sequence]'),
-          (rows, row) => placeSequence(rows, row, at.value));
+        const control = rowFor({id: result.row_id})
+          .querySelector('[data-sequence]');
+        reorder(control, (rows, row) => placeSequence(rows, row, number));
+        if (at.dataset.typed === 'added') {
+          at.value = rowContext(control).row.sequence + 1;
+        }
       }
       root.inert = false;
       rowFor({id: result.row_id}).querySelector('[data-field="title"]').focus();
@@ -682,7 +690,8 @@ function savedFields(row) {
     issue.rows = withDeletedInPlace(issue.rows, placed);
     arrange(issue, before);
   }
-  // A number typed in At Number is kept: calculate() leaves it.
+  // A number typed in At Number is kept: calculate() leaves it. Only a
+  // successful + Quick Add Sequence at that number changes it.
   root.addEventListener('input', event => {
     const field = event.target.closest('[data-next-sequence]');
     if (field) field.dataset.typed = 'true';
