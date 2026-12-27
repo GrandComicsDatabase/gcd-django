@@ -385,20 +385,21 @@ def generic_by_name(request, name, q_obj, sort,
                 things = class_.objects.exclude(deleted=True).filter(q_obj)
             if related:
                 things = things.select_related(*related)
+            # the id last, so that the order is unique
             if sort == ORDER_CHRONO:
-                things = things.order_by(sort_year, sort_name)
+                things = things.order_by(sort_year, sort_name, 'id')
             else:
-                things = things.order_by(sort_name, sort_year)
+                things = things.order_by(sort_name, sort_year, 'id')
             things = things.distinct()
         else:
             sort_year = "year"
             things = sqs
             if sort == ORDER_CHRONO:
                 things = things.order_by(sort_year,
-                                         'sort_name')
+                                         'sort_name', 'django_id')
             else:
                 things = things.order_by('sort_name',
-                                         sort_year)
+                                         sort_year, 'django_id')
 
         display_name = class_.__name__
         base_name = display_name.lower()
@@ -1002,8 +1003,13 @@ def universe_by_name(request, universe_name='', sort=ORDER_ALPHA,
                      template='gcd/search/generic_include_list.html'):
     include_template = 'gcd/search/character_base_list.html'
     if settings.USE_ELASTICSEARCH and not universe_name == '':
-        sqs = SearchQuerySet().filter(name=GcdNameQuery(universe_name)) \
-                              .models(Universe)
+        # load the universes of a page, with their multiverses, together
+        universes = Universe.objects.filter(deleted=False) \
+                                    .select_related('verse')
+        sqs = RelatedSearchQuerySet() \
+            .filter(name=GcdNameQuery(universe_name)) \
+            .models(Universe).load_all() \
+            .load_all_queryset(Universe, universes)
         return generic_by_name(request, universe_name, None, sort, Universe,
                                template, sqs=sqs,
                                include_template=include_template)
