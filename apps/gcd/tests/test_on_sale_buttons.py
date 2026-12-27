@@ -161,6 +161,38 @@ def test_buttons_keep_the_filters_and_the_order(client, series, address,
     assert sorted(_query(_button(client, page, show))) == sorted(query)
 
 
+# A hand-written address can name a date that its own list does not read.
+# The other list reads it: "week" without "year" is an error there, "month"
+# without "year" opens the month of today, and a full date opens that date.
+UNREAD_DATES = [
+    ('/on_sale_weekly/', 'Switch to Monthly', 'year=2022&month=6'),
+    ('/on_sale_weekly/2026/week/45/', 'Switch to Monthly',
+     'year=2022&month=6'),
+    ('/on_sale_weekly/2026/week/45/', 'Switch to Monthly', 'month=6'),
+    ('/on_sale_monthly/', 'Switch to Weekly', 'week=5'),
+    ('/on_sale_monthly/2026/month/11/', 'Switch to Weekly', 'week=5'),
+    ('/on_sale_monthly/2026/month/11/', 'Switch to Weekly',
+     'year=2022&week=5')]
+
+
+@pytest.mark.parametrize('variants', ['', 'no_variant/'])
+@pytest.mark.parametrize('address, text, unread', UNREAD_DATES)
+def test_buttons_leave_a_date_in_the_query_behind(client, series, address,
+                                                  text, unread, variants):
+    """
+    The path of a button names the list to open: the button carries the
+    filters and the order, and no date, and it opens that list.
+    """
+    query = [('country', str(series.country_id)), ('sort', '-issue')]
+    page = '%s%s?%s&%s' % (address, variants, unread, urlencode(query))
+    show = 'Show With Variants' if variants else 'Show Without Variants'
+
+    for name in (text, show):
+        button = _button(client, page, name)
+        assert _query(button) == query
+        assert client.get(button).status_code == 200
+
+
 @pytest.mark.parametrize('address, text', LISTS)
 def test_a_value_with_special_characters_stays_in_the_address(
         client, series, address, text):
