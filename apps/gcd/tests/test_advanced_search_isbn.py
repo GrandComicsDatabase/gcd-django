@@ -17,6 +17,7 @@ from stdnum import isbn as stdisbn
 
 from apps.gcd.models import Brand, BrandGroup, Cover, IndiciaPublisher, \
                             Issue, Publisher, Series, Story, StoryType
+from apps.gcd.views import search
 from apps.gcd.views.search import do_advanced_search
 from apps.stddata.models import Country, Language
 
@@ -162,8 +163,10 @@ def test_a_series_without_isbns_is_not_searched(series):
     assert _search('icontains', '978-0-7851-9') == []
 
 
-def test_each_search_target_finds_its_record(series):
-    """Every "Search For" of the form finds the record of the issue."""
+@pytest.fixture
+def records(barcodes):
+    """Return each "Search For" of the form with its record of one issue."""
+    series = barcodes
     parent = series.publisher
     group = BrandGroup.objects.create(name='Test Group', parent=parent,
                                       year_began=1991)
@@ -173,22 +176,33 @@ def test_each_search_target_finds_its_record(series):
         name='Test Indicia Publisher', parent=parent,
         country=parent.country, year_began=1991)
     issue = _issue(series, 1, '978-0-7851-9000-4',
+                   barcode='70985397871800211',
                    indicia_publisher=indicia_publisher)
     issue.brand_emblem.add(emblem)
     story = Story.objects.create(
         issue=issue, sequence_number=0,
         type=StoryType.objects.get(name='cover'))
     cover = Cover.objects.create(issue=issue)
-    found = {'issue': issue, 'sequence': story, 'cover': cover,
-             'issue_cover': cover, 'series': series, 'publisher': parent,
-             'brand_group': group, 'brand_emblem': emblem,
-             'indicia_publisher': indicia_publisher}
+    return {'issue': issue, 'sequence': story, 'cover': cover,
+            'issue_cover': cover, 'series': series, 'publisher': parent,
+            'brand_group': group, 'brand_emblem': emblem,
+            'indicia_publisher': indicia_publisher}
 
+
+def test_each_search_target_finds_its_record(records):
+    """Every "Search For" of the form finds the record of the issue."""
     # the second text is not a valid number
     for text in ('978-0-7851-9', '978-0-7851-90'):
-        for target, record in found.items():
+        for target, record in records.items():
             assert _search('icontains', text, target) == \
                 [record.id], (target, text)
+
+
+def test_each_search_target_finds_its_barcode(records):
+    """Every "Search For" finds the record by a part of the barcode."""
+    for target, record in records.items():
+        found, _ = _found('icontains', target, barcode='709853978718')
+        assert found == [record.id], target
 
 
 def test_the_isbn_is_searched_with_its_index(series):
@@ -256,3 +270,59 @@ def test_a_part_of_a_number_is_searched_with_its_index(
     assert "`%s` > ''" % column in reads[0]
     assert 'ORDER BY' not in reads[0]
     assert 'LIKE' not in results
+
+
+@pytest.mark.parametrize(('field', 'column', 'number', 'text'), FIELDS,
+                         ids=('isbn', 'barcode'))
+def test_more_numbers_than_the_limit_are_all_found(
+        barcodes, monkeypatch, field, column, number, text):
+    """A text in more numbers than the limit finds all of them."""
+    monkeypatch.setattr(search, 'ISSUE_NUMBER_LIMIT', 1)
+    old = barcodes.publisher
+    other = Publisher.objects.create(
+        country=old.country, name='Other Publisher', year_began=1991)
+    second = Series.objects.create(
+        name='Other Series', sort_name='Other Series', year_began=1991,
+        publisher=other, country=old.country, language=barcodes.language,
+        has_isbn=True, has_barcode=True)
+    issues = [_issue_with(one, 1, field, number)
+              for one in (barcodes, second)]
+
+    assert _found('icontains', **{field: text})[0] == \
+        [issue.id for issue in issues]
+    assert _found('icontains', 'publisher', **{field: text})[0] == \
+        [old.id, other.id]
+
+
+@pytest.mark.parametrize(('field', 'column', 'number', 'text'), FIELDS,
+                         ids=('isbn', 'barcode'))
+def test_as_many_numbers_as_the_limit_use_the_ids(
+        barcodes, monkeypatch, field, column, number, text):
+    """The limit itself still keeps the LIKE out of the results."""
+    monkeypatch.setattr(search, 'ISSUE_NUMBER_LIMIT', 2)
+    issues = [_issue_with(barcodes, i, field, number) for i in (1, 2)]
+
+    found, queries = _found('icontains', **{field: text})
+
+    assert found == [issue.id for issue in issues]
+    assert 'LIKE' not in queries[-1]
+
+
+def test_an_isbn_of_hyphens_alone_is_no_condition(series):
+    """Hyphens alone are an empty text, which every issue contains."""
+    issues = [_issue(series, 1, ''), _issue(series, 2, '978-0-7851-9000-4')]
+
+    assert _search('icontains', '-') == [issue.id for issue in issues]
+
+
+@pytest.mark.parametrize('limit', (10_000, 0))
+def test_a_barcode_with_the_text_inside_does_not_start_with_it(
+        barcodes, monkeypatch, limit):
+    """"Starts With" looks only at the start, below and above the limit."""
+    monkeypatch.setattr(search, 'ISSUE_NUMBER_LIMIT', limit)
+    issue = _issue_with(barcodes, 1, 'barcode', '70985397871800211')
+    _issue_with(barcodes, 2, 'barcode', '00709853978718')
+
+    found, _ = _found('startswith', barcode='709853978718')
+
+    assert found == [issue.id]
