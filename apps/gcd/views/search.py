@@ -218,6 +218,8 @@ def generic_by_name(request, name, q_obj, sort,
             elif class_ is Brand:
                 table_format = BrandEmblemSearchTable
                 context['selected'] = 'brand'
+                things = things.prefetch_related('group__parent__country',
+                                                 Brand.emblem_prefetch())
             elif class_ is BrandGroup:
                 table_format = BrandGroupSearchTable
                 things = things.select_related('parent__country')
