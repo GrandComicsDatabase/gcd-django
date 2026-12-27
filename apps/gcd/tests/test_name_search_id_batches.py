@@ -87,6 +87,23 @@ class CountingElasticsearch:
         }
 
 
+def index_records(monkeypatch, records):
+    """
+    Puts the records in the index of a stand-in Elasticsearch, as the
+    update of haystack does, and returns the stand-in. It finds them all,
+    in the given order.
+    """
+    backend = connections['default'].get_backend()
+    unified_index = connections['default'].get_unified_index()
+    server = CountingElasticsearch([
+      {key: backend._from_python(value) for key, value in
+       unified_index.get_index(type(record)).full_prepare(record).items()}
+      for record in records])
+    monkeypatch.setattr(backend, 'conn', server)
+    monkeypatch.setattr(backend, 'setup_complete', True)
+    return server
+
+
 def _country():
     """Returns the test country, made once."""
     return Country.objects.get_or_create(
