@@ -15,12 +15,15 @@ import pytest
 from django.conf import settings
 from django.contrib.auth.models import Permission, User
 from django.core.exceptions import ValidationError
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.utils import timezone
 
 from apps.gcd.models import (
     Character, CharacterNameDetail, Cover, CoverCharacterBox, Issue,
     Publisher, Series, Story, StoryCharacter, StoryType, STORY_TYPES)
+from apps.gcd.models.issue import CodeNumberType, PublisherCodeNumber
 from apps.indexer.models import Error, Indexer
 from apps.oi import states
 from apps.oi.forms import get_story_revision_form
@@ -1095,6 +1098,60 @@ def test_save_chooses_the_first_character_without_a_box(client, world,
     assert response.status_code == 200
     assert world['beta_revision'].id in _boxes(world)
     assert _parse(response).data['mark'] == chosen
+
+
+@pytest.mark.parametrize('sent_with_error', [False, True])
+def test_queries_do_not_grow_with_the_marked_characters(
+  client, world, sent_with_error):
+    """
+    The page reads the name of the issue, which the text of each cut-out
+    has with its publisher code number, once for all marked characters.
+    """
+    PublisherCodeNumber.objects.create(
+        issue=world['issue'], number='K-101',
+        number_type=CodeNumberType.objects.get_or_create(
+          id=1, defaults={'name': 'Test Code'})[0])
+    appearances = [world['beta_revision']]
+    for name in ('Gamma', 'Delta', 'Epsilon'):
+        character = Character.objects.create(
+            name=name, sort_name=name, disambiguation='',
+            language=world['issue'].series.language, description='',
+            notes='')
+        appearances.append(StoryCharacterRevision.objects.create(
+            changeset=world['changeset'],
+            character=CharacterNameDetail.objects.create(
+              name=name, sort_name=name, character=character,
+              is_official_name=True),
+            story_revision=world['story_revision'], notes=''))
+    client.force_login(world['user'])
+
+    def load():
+        """The cut-outs of the page and the number of its queries."""
+        data = _page_data(client, world)
+        with CaptureQueriesContext(connection) as captured:
+            if sent_with_error:
+                # Alpha has the box drawn on the older scan.
+                data['box-0-top_left_x'] = 'no number'
+                response = client.post(world['url'], data)
+            else:
+                response = client.get(world['url'])
+        assert response.status_code == 200
+        texts = [attrs['aria-label'] for tag, attrs in _tags(response)
+                 if tag == 'svg' and 'aria-label' in attrs]
+        return texts, len(captured.captured_queries)
+
+    counts = []
+    for marked, appearance in enumerate(appearances, start=1):
+        CoverCharacterBoxRevision.objects.create(
+            changeset=world['changeset'], cover=world['cover'],
+            story_character_revision=appearance,
+            scan_date=world['cover'].last_upload, **UPRIGHT)
+        texts, queries = load()
+        assert len(texts) == marked
+        assert all('(K-101)' in text for text in texts)
+        counts.append(queries)
+
+    assert counts == counts[:1] * len(appearances)
 
 
 @pytest.mark.parametrize('variant', [False, True])

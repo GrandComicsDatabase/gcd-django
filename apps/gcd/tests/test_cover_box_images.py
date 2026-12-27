@@ -10,6 +10,8 @@ from types import SimpleNamespace
 import pytest
 
 from django.contrib.auth.models import Permission, User
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.html import escape
@@ -21,7 +23,8 @@ from apps.gcd.models import (
     CharacterNameDetail, CharacterRelation, CharacterRelationType, Cover,
     CoverCharacterBox, Universe,
 )
-from apps.gcd.models.issue import VCS_Codes
+from apps.gcd.models.issue import (CodeNumberType, PublisherCodeNumber,
+                                   VCS_Codes)
 from apps.gcd.tests.page_ids import assert_valid_ids
 from apps.gcd.views import details
 from apps.gcd.views.details import _current_boxes, _character_page_images
@@ -177,6 +180,34 @@ def test_character_page_shows_three_used_images_in_random_order(
         in content
     assert 'aria-label="Superman on the cover of %s"' % escape(
         used[4].cover.issue.full_name()) in content
+
+
+def test_character_page_queries_do_not_grow_with_its_images(client, page):
+    """
+    The names of the issues of the images, which have their publisher
+    code numbers, are read once for all images.
+    """
+    code_type = CodeNumberType.objects.get_or_create(
+        id=1, defaults={'name': 'Test Code'})[0]
+    counts = []
+    for shown in (1, 2, 3):
+        issue = add_box(page).cover.issue
+        PublisherCodeNumber.objects.create(
+            issue=issue, number='K-%s' % issue.number,
+            number_type=code_type)
+        with CaptureQueriesContext(connection) as captured:
+            response = client.get(character_url(page))
+        content = response.content.decode()
+        images = response.context['box_images']
+        assert len(images) == shown
+        for image_issue, tag in images:
+            name = escape('%s (K-%s)' % (image_issue.number,
+                                         image_issue.number))
+            assert name in tag
+            assert name in content.replace(tag, '')
+        counts.append(len(captured.captured_queries))
+
+    assert counts == counts[:1] * 3
 
 
 @pytest.mark.parametrize('used, shown, width', [
