@@ -176,3 +176,40 @@ def test_invalid_character_name_page(picker_client, page):
     response = picker_client.get(reverse('character_name_autocomplete'),
                                  {'q': NAME, 'page': page})
     assert response.status_code == 404
+
+
+@pytest.mark.parametrize('text, page, expected, more', [
+  ('Test strip', 1, range(10), True),
+  ('Test strip', 2, [10, 11], False),
+  ('Test strip 05', 1, [5], False),
+  ('Unlisted strip', 1, [], False),
+])
+def test_feature_name_labels(picker_client, language, text, page,
+                             expected, more):
+    """Fetch the features, languages and types once per page of names."""
+    feature_type = FeatureType.objects.create(name='Column')
+    names = []
+    for i in range(0, 12, 2):
+        name, alias = f'Test strip {i:02}', f'Test strip {i + 1:02}'
+        feature = Feature.objects.create(
+          name=name, sort_name=name, disambiguation='Daily',
+          language=language, feature_type=feature_type)
+        names.append(feature.feature_names.create(
+          name=name, sort_name=name, is_official_name=True))
+        names.append(feature.feature_names.create(name=alias, sort_name=alias))
+
+    with CaptureQueriesContext(connection) as queries:
+        response = picker_client.get(reverse('feature_name_autocomplete'),
+                                     {'q': text, 'page': page})
+
+    data = response.json()
+    listed = [names[i] for i in expected]
+    assert data['results'] == [
+      {'id': str(n.pk), 'text': str(n), 'selected_text': str(n)}
+      for n in listed]
+    assert data['pagination']['more'] == more
+    tables = [connection.ops.quote_name(model._meta.db_table)
+              for model in (Feature, Language, FeatureType)]
+    reads = [q['sql'] for q in queries
+             if any(f'FROM {table}' in q['sql'] for table in tables)]
+    assert len(reads) == (1 if listed else 0)
