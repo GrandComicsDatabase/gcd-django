@@ -13,6 +13,7 @@ from random import randint
 from django.db.models import Q, Count, Min, Case, When, Value, F, Exists, \
                              OuterRef, Prefetch, prefetch_related_objects, \
                              CharField, TextField, Lookup
+from django.db.models.functions import Coalesce, NullIf
 from django.conf import settings
 from django.contrib.contenttypes.prefetch import GenericPrefetch
 from django.http import HttpResponse, HttpResponseRedirect
@@ -417,7 +418,11 @@ def generic_by_name(request, name, q_obj, sort,
                 sort_name = "award_name"
                 sort_year = "award_year"
             elif class_ is CreatorArtInfluence:
-                sort_name = "influence_name"
+                # the name that the row shows: a linked influence has the
+                # name of its creator only
+                sort_name = Coalesce(
+                  NullIf("influence_name", Value("")),
+                  "influence_link__gcd_official_name")
             elif class_ is CreatorNonComicWork:
                 sort_name = "publication_title"
 
