@@ -6,7 +6,11 @@ import io
 
 import pytest
 
+from django.contrib.auth.models import User
 from django.core.management import CommandError, call_command
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
+from django.urls import reverse
 
 from apps.gcd.views.details import (annotate_reprinted, in_scope,
                                     issue_counts, original_stories,
@@ -371,3 +375,45 @@ def test_feature_page_lists_its_reprinted_sequences(client, data):
     # the filter form keeps the choice
     assert ('<input type="hidden" name="status" value="reprinted">'
             in response.content.decode())
+
+
+@pytest.mark.parametrize('display', ['list', 'grid', 'csv'])
+@pytest.mark.parametrize('list_type, status, language, numbers', [
+    ('issues', 'not_reprinted', 'de', ['2', '3']),
+    ('partial', 'not_reprinted', 'de', ['1', '2', '3']),
+    ('issues', 'reprinted', 'de', []),
+    ('partial', 'reprinted', 'de', ['1']),
+    ('issues', 'not_reprinted', 'fr', ['1', '2', '3']),
+    ('partial', 'reprinted', 'fr', []),
+])
+def test_series_page_looks_for_the_reprints_once(
+        client, data, display, list_type, status, language, numbers):
+    """
+    The issue lists of a series read the reprints of its sequences in one
+    query, not once to count the issues and once more to show them, as a
+    list, as a grid and as a download, also when the list is empty.
+    """
+    Language.objects.get_or_create(code='fr', defaults={'name': 'French'})
+    parameters = {'list': list_type, 'status': status,
+                  'target_language': language, 'sort': 'issue'}
+    if display == 'csv':
+        client.force_login(User.objects.create_user('reprint_exporter'))
+        parameters['_export'] = 'csv'
+    else:
+        parameters['display'] = display
+    url = reverse('series_reprints_in_language', args=[data['series'].id])
+
+    with CaptureQueriesContext(connection) as queries:
+        response = client.get(url, parameters)
+
+    assert response.status_code == 200
+    if display == 'csv':
+        rows = list(csv.reader(io.StringIO(response.content.decode())))[1:]
+        assert len(rows) == len(numbers)
+        for row, number in zip(rows, numbers):
+            assert '#%s' % number in ' '.join(row)
+    else:
+        assert [issue.number for issue in _records(response)] == numbers
+    reads = [query['sql'] for query in queries
+             if '`gcd_reprint`' in query['sql']]
+    assert len(reads) == 1, '\n'.join(reads)
