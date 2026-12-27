@@ -125,6 +125,24 @@ def box_covers(issue):
       deleted=False)
 
 
+def with_issue_names(queryset, *covers):
+    """
+    The queryset with what the full names of the issues of its covers show,
+    their publisher code numbers included, read at once for all of them.
+    Each of covers is the path to a cover, '' for a queryset of covers.
+    """
+    codes = PublisherCodeNumber.objects.filter(
+      number_type_id=1, deleted=False).only('issue_id', 'number')
+    for cover in covers:
+        issue = cover + 'issue__'
+        queryset = queryset.select_related(
+          issue + 'series__publisher', issue + 'variant_of')\
+          .prefetch_related(Prefetch(
+            issue + 'code_number', queryset=codes,
+            to_attr='_story_search_publisher_codes'))
+    return queryset
+
+
 # Boxes on a cover of box_covers for the issue of their sequence.
 VALID_BOX_COVER = Q(cover__deleted=False) & (
   Q(cover__issue=F('story_character__story__issue'))

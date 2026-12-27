@@ -53,7 +53,7 @@ from apps.gcd.models import (
     ExternalLink, STORY_TYPES, CREDIT_TYPES, VCS_Codes)
 
 from apps.gcd.models.gcddata import GcdData, GcdLink
-from apps.gcd.models.cover import BOX_SIZE_LARGE
+from apps.gcd.models.cover import BOX_SIZE_LARGE, with_issue_names
 
 from apps.gcd.models.issue import issue_descriptor
 from apps.gcd.models.reprint import validate_reprint_issue_ids
@@ -6962,23 +6962,16 @@ class StoryRevision(Revision):
         for story_revision in story_revisions:
             story_revision._read_box_revisions = []
             by_sequence[story_revision.id] = story_revision
-        codes = PublisherCodeNumber.objects.filter(
-          number_type_id=1, deleted=False).only('issue_id', 'number')
         box_revisions = CoverCharacterBoxRevision.objects.filter(
           story_character_revision__story_revision__in=list(by_sequence))
         box_revisions = box_revisions.select_related(
-          'cover__issue__series__publisher',
-          'previous_revision__cover__issue__series__publisher',
           'previous_revision__story_character_revision__character',
           'story_character_revision__character__character',
           'story_character_revision__universe',
           'story_character_revision__story_revision__issue',
           'story_character_revision__story_revision__previous_revision')
-        box_revisions = box_revisions.prefetch_related(*(
-          models.Prefetch(cover + 'cover__issue__code_number',
-                          queryset=codes,
-                          to_attr='_story_search_publisher_codes')
-          for cover in ('', 'previous_revision__')))
+        box_revisions = with_issue_names(
+          box_revisions, 'cover__', 'previous_revision__cover__')
         box_revisions = box_revisions.order_by(
           'story_character_revision__character__sort_name', 'id')
         moves = {}

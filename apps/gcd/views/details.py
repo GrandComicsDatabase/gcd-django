@@ -119,7 +119,7 @@ from apps.gcd.models.cover import CoverIssuePublisherTable, \
                                   OnSaleCoverIssueTable, \
                                   CoverSeriesTable, CoverToReplaceTable, \
                                   CoverCharacterBox, \
-                                  VALID_BOX_COVER, \
+                                  VALID_BOX_COVER, with_issue_names, \
                                   BOX_SIZE_LARGE, BOX_SIZE_SMALL, \
                                   ZOOM_SMALL, ZOOM_MEDIUM, ZOOM_LARGE
 from apps.gcd.forms import get_generic_select_form
@@ -5535,8 +5535,8 @@ def _character_page_images(character):
             chosen.append(box_id)
             if len(chosen) == IMAGES_ON_CHARACTER_PAGE:
                 break
-    boxes = CoverCharacterBox.objects\
-        .select_related('cover__issue__series__publisher').in_bulk(chosen)
+    boxes = with_issue_names(CoverCharacterBox.objects.all(), 'cover__')\
+        .in_bulk(chosen)
     if len(chosen) == 1:
         size, proportion = BOX_SIZE_LARGE, None
     else:

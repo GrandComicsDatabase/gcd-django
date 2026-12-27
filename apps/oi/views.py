@@ -64,7 +64,8 @@ from apps.gcd.views.covers import get_image_tag, get_image_tags_per_issue, \
 from apps.gcd.views.search import do_advanced_search, used_search
 from apps.gcd.templatetags.credits import format_page_count
 from apps.gcd.models.cover import ZOOM_LARGE, ZOOM_MEDIUM, ZOOM_SMALL, \
-                                  box_covers, BOX_SIZE_SMALL
+                                  box_covers, with_issue_names, \
+                                  BOX_SIZE_SMALL
 from apps.gcd.models.reprint import INTERNAL_REPRINT_ERROR, \
                                     validate_reprint_issue_ids
 from apps.oi.templatetags.editing import show_revision_short
@@ -4536,7 +4537,7 @@ def mark_cover_characters(request, story_revision_id):
 
     moves = change_moves(changeset)
     covers = sorted(
-      [cover for cover in box_covers(issue).select_related('issue__series')
+      [cover for cover in with_issue_names(box_covers(issue), '')
        if cover_shows_sequence_after(moves, cover, story_revision)],
       key=lambda cover: (cover.issue_id != issue.id, cover.id))
     if not covers:
