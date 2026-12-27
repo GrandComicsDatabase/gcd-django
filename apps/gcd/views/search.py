@@ -879,42 +879,32 @@ def received_award_by_name(request, received_award_name, sort=ORDER_ALPHA):
 
 def creator_art_influence_by_name(request, creator_art_influence_name,
                                   sort=ORDER_ALPHA):
-    if settings.USE_ELASTICSEARCH:
-        sqs = SearchQuerySet().filter(
-            name=GcdNameQuery(creator_art_influence_name)) \
-            .models(CreatorArtInfluence)
-        return generic_by_name(request, creator_art_influence_name, None, sort,
-                               CreatorArtInfluence,
-                               'gcd/search/creator_art_influence_list.html',
-                               sqs=sqs)
-    else:
-        q_obj = Q(influence_name__icontains=creator_art_influence_name) | \
-                Q(influence_link__gcd_official_name__icontains=
-                  creator_art_influence_name)
-        return generic_by_name(request, creator_art_influence_name, q_obj,
-                               sort, CreatorArtInfluence,
-                               'gcd/search/creator_art_influence_list.html',
-                               related=['creator__birth_date',
-                                        'influence_link'])
+    """
+    Search on the database also with Elasticsearch: the index of these
+    records has no name to search.
+    """
+    q_obj = Q(influence_name__icontains=creator_art_influence_name) | \
+            Q(influence_link__gcd_official_name__icontains=
+              creator_art_influence_name)
+    return generic_by_name(request, creator_art_influence_name, q_obj,
+                           sort, CreatorArtInfluence,
+                           'gcd/search/creator_art_influence_list.html',
+                           related=['creator__birth_date',
+                                    'influence_link'])
 
 
 def creator_non_comic_work_by_name(request, creator_non_comic_work_name,
                                    sort=ORDER_ALPHA):
-    if settings.USE_ELASTICSEARCH:
-        sqs = SearchQuerySet().filter(
-            name=GcdNameQuery(creator_non_comic_work_name)) \
-            .models(CreatorNonComicWork)
-        return generic_by_name(request, creator_non_comic_work_name, None,
-                               sort, CreatorNonComicWork,
-                               'gcd/search/creator_non_comic_work_list.html',
-                               sqs=sqs)
-    else:
-        q_obj = Q(publication_title__icontains=creator_non_comic_work_name)
-        return generic_by_name(request, creator_non_comic_work_name, q_obj,
-                               sort, CreatorNonComicWork,
-                               'gcd/search/creator_non_comic_work_list.html',
-                               related=['creator__birth_date', 'work_type',
-                                        'work_role'])
+    """
+    Search on the database also with Elasticsearch: the index of these
+    records has no name to search.
+    """
+    q_obj = Q(publication_title__icontains=creator_non_comic_work_name)
+    return generic_by_name(request, creator_non_comic_work_name, q_obj,
+                           sort, CreatorNonComicWork,
+                           'gcd/search/creator_non_comic_work_list.html',
+                           related=['creator__birth_date', 'work_type',
+                                    'work_role'])
 
 
 def story_by_character(request, character, sort=ORDER_ALPHA):
