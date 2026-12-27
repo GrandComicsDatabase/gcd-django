@@ -66,7 +66,8 @@ def test_copy_of_about_comics_sequence(client, about_comics_story,
     client.post(reverse('confirm_copy_story',
                         kwargs={'issue_revision_id': target_revision.id,
                                 'story_id': about_comics_story.id,
-                                'sequence_number': 0}))
+                                'sequence_number': 0}),
+                {'copy_story_details': 'True'})
 
     assert _copied(target_revision) is has_about_comics
 

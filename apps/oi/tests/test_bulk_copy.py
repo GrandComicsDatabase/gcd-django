@@ -728,17 +728,18 @@ def test_global_copy_controls_only_render_for_multiple_sequences(count):
         html = body.nodelist.render(context)
     assert ('id="copy-all-credit-info"' in html) is (count > 1)
     assert ('id="copy-all-characters"' in html) is (count > 1)
-    assert ('id="copy-all-omit-details"' in html) is (count > 1)
+    assert ('id="copy-all-story-details"' in html) is (count > 1)
+    assert 'Leave out' not in html
 
 
 @pytest.mark.parametrize('with_cover', [False, True])
-def test_omit_details_is_chosen_for_each_sequence(copy_context, with_cover):
+def test_copy_of_details_is_chosen_for_each_sequence(copy_context, with_cover):
     c = copy_context
     if with_cover:
         c.sources[1].type_id = STORY_TYPES['cover']
         c.existing[0].type_id = STORY_TYPES['cover']
     post = {'confirm_bulk_copy': '1', 'copy_batch': confirmation(c),
-            'per_sequence_options': '1', 'omit_story_details_ids': ['7']}
+            'per_sequence_options': '1', 'copy_story_details_ids': ['8']}
     if with_cover:
         # A newly detected cover requires a placement review first.
         copy_cached_sequences.__wrapped__(request_for(c, post), c.data, 'batch')
@@ -752,6 +753,17 @@ def test_omit_details_is_chosen_for_each_sequence(copy_context, with_cover):
     assert response.status_code == 302
     assert [(call.args[0].id, call.kwargs['omit_story_details'])
             for call in c.copier.call_args_list] == [(8, False), (7, True)]
+
+
+def test_details_are_copied_without_options_per_sequence(copy_context):
+    """A confirmation that names no option per sequence copies the details."""
+    c = copy_context
+    response = copy_cached_sequences.__wrapped__(request_for(c, {
+        'confirm_bulk_copy': '1', 'copy_batch': confirmation(c),
+    }), c.data, 'batch')
+    assert response.status_code == 302
+    assert [call.kwargs['omit_story_details']
+            for call in c.copier.call_args_list] == [False, False]
 
 
 def test_about_comics_cannot_be_copied_to_series_without_them(copy_context):

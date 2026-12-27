@@ -165,6 +165,7 @@ def press_copy_cover(client, issue_revision, story):
 def copy_through_views(client, issue_revision, cover, **options):
     """Press Copy Cover Sequence, confirm, and return the last response."""
     url = press_copy_cover(client, issue_revision, cover)
+    options = dict(options, copy_story_details='True')
     response = client.post(url, options)
     assert response.status_code == 200
     return client.post(
@@ -326,7 +327,7 @@ def test_copy_cover_reprint_through_the_views(indexer_client,
     changeset = new_variant_rev.changeset
     url = press_copy_cover(indexer_client, new_variant_rev, cover_reprint)
 
-    response = indexer_client.post(url)
+    response = indexer_client.post(url, {'copy_story_details': 'True'})
 
     assert response.status_code == 302
     revision = changeset.storyrevisions.get()
