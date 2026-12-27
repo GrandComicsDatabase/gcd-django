@@ -175,12 +175,41 @@ def test_character_name_open_and_last_page(picker_client, language):
                              dict(params, page='last')).json() == last
 
 
+@pytest.mark.parametrize('picker', ['character_name_autocomplete',
+                                    'feature_logo_autocomplete'])
 @pytest.mark.parametrize('page', [0, -1, 2, 'invalid', 10**30])
-def test_invalid_character_name_page(picker_client, page):
+def test_invalid_name_page(picker_client, picker, page):
     """An invalid page or a page beyond the results is still a 404."""
-    response = picker_client.get(reverse('character_name_autocomplete'),
-                                 {'q': NAME, 'page': page})
+    response = picker_client.get(reverse(picker), {'q': NAME, 'page': page})
     assert response.status_code == 404
+
+
+def _assert_logo_lookahead(queries):
+    """Read one extra logo to check for another page, not a total."""
+    statements = [q['sql'].upper() for q in queries
+                  if 'gcd_feature_logo' in q['sql']]
+    assert not any('COUNT(' in sql for sql in statements)
+    assert any('LIMIT 11' in sql for sql in statements)
+
+
+@pytest.mark.parametrize('size', [0, 10, 11, 20, 21])
+def test_feature_logo_exact_pages(picker_client, size):
+    """Tied exact matches appear once each, even at page boundaries."""
+    logos = [FeatureLogo.objects.create(name=NAME, sort_name=NAME)
+             for _ in range(size)]
+    url = reverse('feature_logo_autocomplete')
+    listed = []
+    for start in range(0, max(1, size), 10):
+        with CaptureQueriesContext(connection) as queries:
+            data = picker_client.get(
+              url, {'q': NAME, 'page': start // 10 + 1}).json()
+        _assert_logo_lookahead(queries)
+        assert len(data['results']) == min(10, size - start)
+        assert data['pagination']['more'] == (size > start + 10)
+        listed.extend(row['id'] for row in data['results'])
+
+    assert sorted(listed) == sorted(str(logo.pk) for logo in logos)
+    assert picker_client.get(url, {'q': NAME, 'page': 'last'}).json() == data
 
 
 def _image_reads(queries):
@@ -203,6 +232,7 @@ def test_feature_logo_page_images(picker_client, text, page, start, end, more):
         response = picker_client.get(reverse('feature_logo_autocomplete'),
                                      {'q': text, 'page': page})
 
+    _assert_logo_lookahead(queries)
     data = response.json()
     assert data['results'] == [
       {'id': str(logo.pk), 'text': logo.name, 'selected_text': logo.name}
