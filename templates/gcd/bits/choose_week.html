@@ -1,7 +1,11 @@
 {% load i18n %}
+{% with no=None %}
+{% querystring page=no date=no year=no month=no week=no day=no as kept_query %}
 
 <div class="h-8 flex">
-  <a class="rounded-s-lg flex items-center justify-center h-8 navigation-bar-box-link" href="{{ choose_url_before }}{% querystring page=None date=None year=None month=None week=None day=None %}">&#5176;
+  <a class="rounded-s-lg flex items-center justify-center h-8
+            navigation-bar-box-link"
+     href="{{ choose_url_before }}{{ kept_query }}">&#5176;
 {% trans "week before" %}</a>
     <form class="items-center flex px-1" method="GET"
           action="{{ choose_url }}"
@@ -16,8 +20,11 @@
       <input class="px-2 py-0 h-7 bg-blue-100 border border-gray-400 hover:bg-blue-300 rounded" type="submit" value="{% trans 'Go' %}">
     </form>
   {% if choose_url_after %}
-  <a class="rounded-e-lg flex items-center justify-center h-8 navigation-bar-box-link" href="{{ choose_url_after }}{% querystring page=None date=None year=None month=None week=None day=None %}">
+  <a class="rounded-e-lg flex items-center justify-center h-8
+            navigation-bar-box-link"
+     href="{{ choose_url_after }}{{ kept_query }}">
     {% trans "week after" %} &#5171;</a>
 
   {% endif %}
 </div>
+{% endwith %}
