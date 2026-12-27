@@ -170,12 +170,46 @@ def test_character_name_open_and_last_page(picker_client, language):
                              dict(params, page='last')).json() == last
 
 
+@pytest.mark.parametrize('picker', ['character_name_autocomplete',
+                                    'feature_name_autocomplete'])
 @pytest.mark.parametrize('page', [0, -1, 2, 'invalid', 10**30])
-def test_invalid_character_name_page(picker_client, page):
+def test_invalid_name_page(picker_client, picker, page):
     """An invalid page or a page beyond the results is still a 404."""
-    response = picker_client.get(reverse('character_name_autocomplete'),
-                                 {'q': NAME, 'page': page})
+    response = picker_client.get(reverse(picker), {'q': NAME, 'page': page})
     assert response.status_code == 404
+
+
+def _assert_feature_name_lookahead(queries):
+    """Check for one extra name, not a count or an unbounded page."""
+    statements = [q['sql'].upper() for q in queries
+                  if 'gcd_feature_detail_name' in q['sql']]
+    assert not any('COUNT(' in sql for sql in statements)
+    assert any('LIMIT 11' in sql for sql in statements)
+
+
+@pytest.mark.parametrize('size', [0, 10, 11, 20, 21])
+def test_feature_name_pages(picker_client, language, size):
+    """Opening the picker keeps tied aliases in order across pages."""
+    feature = Feature.objects.create(
+      name=NAME, sort_name=NAME, language=language,
+      feature_type=FeatureType.objects.create(name='Strip'))
+    feature.feature_names.create(name='Deleted', deleted=True)
+    names = [feature.feature_names.create(name=f'Alias {i}', sort_name='Alias')
+             for i in range(size)]
+    url = reverse('feature_name_autocomplete')
+    params = {'forward': json.dumps({'language_code': language.code})}
+
+    for start in range(0, max(1, size), 10):
+        page = start // 10 + 1
+        with CaptureQueriesContext(connection) as queries:
+            response = picker_client.get(url, dict(params, page=page))
+        _assert_feature_name_lookahead(queries)
+        data = response.json()
+        assert data['pagination']['more'] == (size > start + 10)
+        assert [r['id'] for r in data['results']] == [
+          str(n.pk) for n in names[start:start + 10]]
+
+    assert picker_client.get(url, dict(params, page='last')).json() == data
 
 
 @pytest.mark.parametrize('text, page, expected, more', [
@@ -202,6 +236,7 @@ def test_feature_name_labels(picker_client, language, text, page,
         response = picker_client.get(reverse('feature_name_autocomplete'),
                                      {'q': text, 'page': page})
 
+    _assert_feature_name_lookahead(queries)
     data = response.json()
     listed = [names[i] for i in expected]
     assert data['results'] == [
