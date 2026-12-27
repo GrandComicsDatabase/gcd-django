@@ -1448,7 +1448,6 @@ console.log(JSON.stringify([scrolled, field('top_left_x'),
 """
 
 
-@pytest.mark.skipif(NODE is None, reason='the script runs in Node.js')
 def test_corner_lands_where_clicked_below_the_window():
     """
     A click on a drawing that goes below the window does not scroll the
