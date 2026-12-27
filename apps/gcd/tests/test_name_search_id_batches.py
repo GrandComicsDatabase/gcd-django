@@ -24,7 +24,8 @@ serves; the others are ids of no row.
 
 The rows of a page load with a number of queries that does not grow with
 the rows, and a record deleted since the last update of the index has no
-row.
+row. The order of awards and story arcs ends with the id, so that records
+with the same name keep their places.
 """
 
 import pytest
@@ -315,7 +316,7 @@ def _queries(get_page, names):
 @pytest.mark.django_db
 @pytest.mark.parametrize('engine', (False, True),
                          ids=('database', 'elasticsearch'))
-@pytest.mark.parametrize('search', ('award',))
+@pytest.mark.parametrize('search', ('award', 'story_arc'))
 def test_queries_do_not_grow_with_the_rows(settings, monkeypatch, engine,
                                            search):
     """The page with 30 rows runs the queries of the page with 1."""
@@ -333,6 +334,26 @@ def test_queries_do_not_grow_with_the_rows(settings, monkeypatch, engine,
     thirty_rows = _queries(get_page, names)
 
     assert thirty_rows == one_row
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('engine', (False, True),
+                         ids=('database', 'elasticsearch'))
+@pytest.mark.parametrize('search', ('award', 'story_arc'))
+def test_order_ends_with_the_id(settings, monkeypatch, engine, search):
+    """The page sorts its records by name, and those of one name by id."""
+    settings.USE_ELASTICSEARCH = engine
+    create, get_page = SEARCHES[search]
+    records = [create('%s %s' % (TERM, letter)) for letter in 'BAB']
+    index_records(monkeypatch, records)
+
+    response = get_page(Client(raise_request_exception=False))
+
+    assert response.status_code == 200
+    items = response.context['items']
+    assert [item.id for item in items] == [records[1].id, records[0].id,
+                                           records[2].id]
+    assert items.query.order_by[-1] == 'id'
 
 
 @pytest.mark.django_db
