@@ -968,10 +968,12 @@ def _prefetch_issue_rows(issues, covers=False, relations=()):
     Used by _table_issues_list_or_grid for the issue lists of creators,
     characters, groups, features and series, by the issue page of a
     keyword, by the issue list of a feature name (feature_name_issues),
-    and by the issue lists of the pages of an indicia
-    publisher, a brand group, a brand emblem and a brand use. Read after
-    the page, not joined to its query: joined, the columns make its
-    sorting of all the rows slower.
+    by the issue lists of the pages of an indicia publisher, a brand
+    group, a brand emblem and a brand use, by the grid of the issues of a
+    publisher in a month (publisher_monthly_covers), and by
+    _prefetch_cover_rows for the issue of each cover. Read after the
+    page, not joined to its query: joined, the columns make its sorting
+    of all the rows slower.
     """
     publisher_codes = PublisherCodeNumber.objects.filter(
       number_type_id=1, deleted=False).only('issue_id', 'number')
@@ -989,6 +991,24 @@ def _prefetch_issue_rows(issues, covers=False, relations=()):
                              queryset=active_covers,
                              to_attr='active_covers_list')]
     return issues.prefetch_related(*lookups)
+
+
+def _prefetch_cover_rows(covers):
+    """
+    Return the covers with the issue that each row of a cover grid names,
+    read after the page in a few queries for all its rows
+    (_prefetch_issue_rows), not per row.
+
+    Used by publisher_monthly_covers for the cover calendars of a
+    publisher, by series_covers for the gallery of a series and by
+    daily_covers for the covers uploaded on a day. An issue joined to
+    the covers would be kept as it is, without its relations, so the
+    join is dropped.
+    """
+    issues = _prefetch_issue_rows(
+      Issue.objects.select_related('series__publisher'))
+    return covers.select_related(None).prefetch_related(
+      Prefetch('issue', queryset=issues))
 
 
 def _read_issue_rows(ids, covers=False, relations=()):
@@ -1925,12 +1945,6 @@ def publisher_monthly_covers(request,
             if month == 1:
                 heading += '%d or ' % year
             heading += '%s ' % date(year, month, 1).strftime('%B %Y')
-        issues = issues.annotate(
-          longest_story_id=Subquery(Story.objects.filter(
-                                    issue_id=OuterRef('pk'),
-                                    type_id=19, deleted=False)
-                                    .values('pk')
-                                    .order_by('-page_count')[:1]))
         heading += 'from %s' % publisher
 
         if 'sort' in request.GET:
@@ -1958,12 +1972,16 @@ def publisher_monthly_covers(request,
         template = 'gcd/search/tw_list_sortable.html'
         context['list_grid'] = True
         if 'display' not in request.GET or request.GET['display'] == 'list':
+            longest_story = Story.objects.filter(
+              issue_id=OuterRef('pk'), type_id=19, deleted=False)\
+              .order_by('-page_count').values('pk')[:1]
+            issues = issues.annotate(longest_story_id=Subquery(longest_story))
             table = CoverIssueStoryTable(issues,
                                          template_name=TW_SORT_TABLE_TEMPLATE,
                                          order_by=(ordering))
         else:
             table = IssueCoverPublisherTable(
-              issues,
+              _prefetch_issue_rows(issues, covers=True),
               template_name=TW_SORT_GRID_TEMPLATE,
               order_by=(ordering))
 
@@ -2063,7 +2081,7 @@ def publisher_monthly_covers(request,
 
         template = 'gcd/search/tw_list_sortable.html'
         table = OnSaleCoverIssueTable(
-          covers,
+          _prefetch_cover_rows(covers),
           template_name=TW_SORT_GRID_TEMPLATE,
           order_by=(ordering))
         return generic_sortable_list(request, covers, table, template,
@@ -2709,7 +2727,7 @@ def series_covers(request, series_id):
 
     template = 'gcd/search/tw_list_sortable.html'
     table = CoverSeriesTable(
-      covers,
+      _prefetch_cover_rows(covers),
       template_name=TW_SORT_GRID_TEMPLATE,
       order_by=('issue'))
     return generic_sortable_list(request, covers, table, template,
@@ -3491,7 +3509,7 @@ def covers_to_replace(request, starts_with=None):
         heading += ' for series starting with %s' % starts_with
     covers = covers.order_by("issue__series__name",
                              "issue__series__year_began",
-                             "issue__key_date")
+                             "issue__key_date", "id")
     covers = covers.select_related('issue__series__publisher__country')
 
     filter, covers = filter_covers(request, covers)
@@ -3586,7 +3604,7 @@ def daily_covers(request, show_date=None, user=False):
 
     template = 'gcd/search/tw_list_sortable.html'
     table = CoverIssuePublisherEditTable(
-      covers,
+      _prefetch_cover_rows(covers),
       template_name=TW_SORT_GRID_TEMPLATE,
       order_by=('publisher'))
     return generic_sortable_list(request, covers, table, template,
@@ -4265,18 +4283,15 @@ def issue_counts(stories, reprinted=False, partial=False):
 
 def issues_by_reprint(stories, reprinted=False, partial=False):
     """
-    Like ``issue_counts``, but as an ``Issue`` queryset, without the
-    counts, for the issue tables.
-    """
-    def stories_of_issue(reprinted):
-        return stories.filter(reprinted=reprinted, issue_id=OuterRef('pk'))
+    The issues of ``issue_counts`` as an ``Issue`` queryset, without the
+    counts, for the issue tables of ``_reprints_in_language_list``.
 
-    issues = Issue.objects.filter(
-        id__in=stories.values('issue_id'),
-    ).filter(Exists(stories_of_issue(reprinted)))
-    if not partial:
-        issues = issues.exclude(Exists(stories_of_issue(not reprinted)))
-    return issues
+    Their ids are read once, so that the count, the sort and the rows of
+    the list do not look for the reprints of each story again.
+    """
+    issue_ids = list(issue_counts(stories, reprinted, partial)
+                     .order_by().values_list('issue_id', flat=True))
+    return Issue.objects.filter(id__in=issue_ids)
 
 
 REPRINT_LISTS = {

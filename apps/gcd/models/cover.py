@@ -197,7 +197,7 @@ class CoverIssuePublisherEditTable(IssuePublisherTable):
         query_set = query_set.order_by(direction + 'issue__series__sort_name',
                                        'issue__series__year_began',
                                        'issue__series__id',
-                                       direction + 'issue__sort_code')
+                                       direction + 'issue__sort_code', 'id')
         return (query_set, True)
 
     def order_publisher(self, query_set, is_descending):
@@ -205,21 +205,21 @@ class CoverIssuePublisherEditTable(IssuePublisherTable):
         query_set = query_set.order_by(
           direction + 'issue__series__publisher__name',
           direction + 'issue__series__sort_name',
-          direction + 'issue__sort_code')
+          direction + 'issue__sort_code', 'id')
         return (query_set, True)
 
     def order_publication_date(self, query_set, is_descending):
         direction = '-' if is_descending else ''
         query_set = query_set.order_by(direction + 'issue__key_date',
                                        direction + 'issue__series__sort_name',
-                                       direction + 'issue__sort_code')
+                                       direction + 'issue__sort_code', 'id')
         return (query_set, True)
 
     def order_on_sale_date(self, query_set, is_descending):
         direction = '-' if is_descending else ''
         query_set = query_set.order_by(direction + 'issue__on_sale_date',
                                        direction + 'issue__series__sort_name',
-                                       direction + 'issue__sort_code')
+                                       direction + 'issue__sort_code', 'id')
         return (query_set, True)
 
 
