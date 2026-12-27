@@ -783,6 +783,7 @@ def test_only_changed_boxes_are_written(client, world):
 
     response = client.post(world['url'], data)
     assert response.status_code == 302
+    assert not _is_error(response)
     assert len(_boxes(world)) == 1
     assert CoverCharacterBoxRevision.objects.get(
         id=box_revision.id).modified == modified
@@ -836,6 +837,8 @@ def test_box_left_as_it_was_stays_on_its_older_scan(client, world):
     response = client.post(world['url'], data)
 
     assert response.status_code == 302
+    assert not _is_error(response)
+    assert world['beta_revision'].id in _boxes(world)
     box = CoverCharacterBoxRevision.objects.get(
         id=world['box_revision'].id)
     assert box.scan_date == older
@@ -960,6 +963,7 @@ def test_removing_a_removed_box_again_writes_nothing(client, world):
     response = client.post(world['url'], data)
 
     assert response.status_code == 302
+    assert not _is_error(response)
     assert CoverCharacterBoxRevision.objects.get(
         id=box_revision.id).modified == modified
 
@@ -1006,6 +1010,7 @@ def test_remove_on_a_row_without_box_changes_nothing(client, world):
     response = client.post(world['url'], data)
 
     assert response.status_code == 302
+    assert not _is_error(response)
     assert world['beta_revision'].id not in _boxes(world)
     assert len(_boxes(world)) == 1
 
@@ -1362,7 +1367,9 @@ def test_same_form_sent_twice_adds_one_box(client, world):
                  for name, value in UPRIGHT.items()})
 
     for _ in range(2):
-        assert client.post(world['url'], data).status_code == 302
+        response = client.post(world['url'], data)
+        assert response.status_code == 302
+        assert not _is_error(response)
 
     assert CoverCharacterBoxRevision.objects.filter(
         changeset=world['changeset'],
