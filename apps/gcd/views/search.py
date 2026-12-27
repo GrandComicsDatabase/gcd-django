@@ -272,17 +272,13 @@ def generic_by_name(request, name, q_obj, sort,
             query_val[base_name] = name
 
     elif class_ in [Award, StoryArc]:
-        if sqs is None:
-            if things is None:
-                things = class_.objects.exclude(deleted=True).filter(q_obj)
-            if class_ == Award:
-                things = things.order_by("name")
-            else:
-                things = things.order_by("sort_name")
-            things = things.distinct()
+        if things is None:
+            things = class_.objects.exclude(deleted=True).filter(q_obj)
+        if class_ == Award:
+            things = things.order_by("name")
         else:
-            things = sqs
-            things = things.order_by('sort_name')
+            things = things.order_by("sort_name")
+        things = things.distinct()
         if class_ is StoryArc:
             item_name = 'story arc'
         selected = base_name
@@ -687,8 +683,9 @@ def award_by_name(request, award_name='', sort=ORDER_ALPHA,
     if settings.USE_ELASTICSEARCH and not award_name == '':
         sqs = SearchQuerySet().filter(name=GcdNameQuery(award_name)) \
                               .models(Award)
+        things = Award.objects.filter(id__in=_search_ids(sqs), deleted=False)
         return generic_by_name(request, award_name, None, sort, Award,
-                               template, sqs=sqs,
+                               template, things=things,
                                include_template=include_template)
     else:
         q_obj = Q(name__icontains=award_name)
