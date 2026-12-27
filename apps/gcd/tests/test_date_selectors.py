@@ -8,16 +8,22 @@ list. The tests read what a browser shows in the rendered page and send the
 form as it is, with only the field changed that a reader changes.
 """
 
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 from html.parser import HTMLParser
+from urllib.parse import parse_qsl, urlencode, urlsplit
 
 import pytest
 from django.conf import settings
 from django.contrib.auth.models import User
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
-from apps.gcd.models import Issue, Publisher, Series
+from apps.gcd.models import (Cover, Issue, Publisher, Series, Story,
+                             StoryType)
 from apps.indexer.models import Indexer
+from apps.mycomics.models import (Collection, CollectionItem, Collector,
+                                  ConditionGradeScale)
 from apps.stddata.models import Country, Language
 
 DAILY = ['covers_by_date', 'my_covers_by_date',
@@ -30,13 +36,18 @@ MONTHLY = ['on_sale_monthly'] + PUBLISHER_MONTHLY
 
 
 class Bars(HTMLParser):
-    """The date selectors of a page and the links beside them."""
+    """
+    The date selectors of a page, the links beside them and the checkboxes
+    of the filters, by id, with True for the checked ones.
+    """
 
     def __init__(self, response):
         """Read the page of the response, which must answer 200."""
         super().__init__()
         self.forms = []
         self.links = []
+        self.boxes = {}
+        self._path = response.request['PATH_INFO']
         self._form = self._select = self._link = None
         assert response.status_code == 200
         self.feed(response.content.decode())
@@ -49,10 +60,13 @@ class Bars(HTMLParser):
         attrs = dict(attrs)
         if tag == 'form':
             self._form = {'action': attrs.get('action'), 'fields': {},
-                          'inputs': {}, 'options': {}, 'ids': []}
+                          'inputs': {}, 'options': {}, 'ids': [],
+                          'page': self._path, 'pairs': []}
             self.forms.append(self._form)
         elif tag == 'a':
             self._link = [attrs.get('href'), '']
+        elif tag == 'input' and attrs.get('type') == 'checkbox':
+            self.boxes[attrs.get('id')] = 'checked' in attrs
         if self._form is None:
             return
         if 'id' in attrs:
@@ -60,15 +74,19 @@ class Bars(HTMLParser):
         if tag == 'select':
             self._select = attrs['name']
             self._form['options'][self._select] = []
+            self._form['pairs'].append([self._select, None])
         elif tag == 'option' and self._select:
             options = self._form['options'][self._select]
             # A browser shows the first option when none is selected.
             if not options or 'selected' in attrs:
                 self._form['fields'][self._select] = attrs.get('value')
+                self._form['pairs'][-1][1] = attrs.get('value')
             options.append(attrs.get('value'))
         elif tag == 'input' and attrs.get('name'):
             self._form['inputs'][attrs['name']] = attrs
             self._form['fields'][attrs['name']] = attrs.get('value', '')
+            self._form['pairs'].append([attrs['name'],
+                                        attrs.get('value', '')])
 
     def handle_data(self, data):
         """Add the text to the link that is open."""
@@ -96,8 +114,15 @@ class Bars(HTMLParser):
 
 
 def send(client, form, **changed):
-    """Return where Go leads after a change of these fields."""
-    response = client.get(form['action'] or '', {**form['fields'], **changed})
+    """
+    Return where Go leads after a change of these fields. Every field is
+    sent, also those of one name; the last one is the one a reader sees.
+    """
+    pairs = [list(pair) for pair in form['pairs']]
+    for name, value in changed.items():
+        [pair for pair in pairs if pair[0] == name][-1][1] = value
+    response = client.get((form['action'] or form['page']) + '?' +
+                          urlencode([tuple(pair) for pair in pairs]))
     assert response.status_code == 302
     return response.url
 
@@ -459,3 +484,384 @@ def test_lists_with_variants_stay_with_variants(client, publisher):
       monthly_url('on_sale_monthly', publisher, 1965, 5)] * 2
     assert monthly.hrefs('month after') == [
       monthly_url('on_sale_monthly', publisher, 1965, 6)] * 2
+
+
+# The filters and the order of the list
+
+# A list with two dates that follow each other, the one before them, and
+# what a reader changes in the selector to go from the first to the second.
+WEEK_10 = ({'year': 2020, 'week': 10}, {'year': 2020, 'week': 11},
+           {'year': 2020, 'week': 9}, {'week': '11'})
+MARCH = ({'year': 2020, 'month': 3}, {'year': 2020, 'month': 4},
+         {'year': 2020, 'month': 2}, {'month': '4'})
+MAY_4 = ({'show_date': '2020-05-04'}, {'show_date': '2020-05-05'},
+         {'show_date': '2020-05-03'}, {'date': '2020-05-05'})
+FILTERED = [('covers_by_date', MAY_4),
+            ('on_sale_weekly', WEEK_10),
+            ('on_sale_weekly_no_variant', WEEK_10),
+            ('on_sale_monthly', MARCH),
+            ('on_sale_monthly_no_variant', MARCH)]
+SORTED = [('my_covers_by_date', MAY_4),
+          ('changes_by_date', MAY_4),
+          ('my_changes_by_date', MAY_4),
+          ('publisher_monthly_issues_on_sale', MARCH),
+          ('publisher_monthly_issues_pub_date', MARCH)]
+
+
+def make_issue(tag, publisher=None):
+    """
+    Return an issue of a new country and language, with a cover, on sale
+    on 2020-03-04, in week 10; its cover was uploaded on 2020-05-04.
+    """
+    country = Country.objects.create(code='x%s' % tag,
+                                     name='Testland %s' % tag)
+    language = Language.objects.create(code='x%s' % tag,
+                                       name='Testish %s' % tag)
+    if publisher is None:
+        publisher = Publisher.objects.create(
+          name='Test Publisher %s' % tag, country=country, year_began=1950)
+    series = Series.objects.create(
+      name='Series %s' % tag, sort_name='Series %s' % tag, year_began=1950,
+      country=country, language=language, is_comics_publication=True,
+      has_gallery=True, publication_dates='1950', publisher=publisher)
+    issue = Issue.objects.create(
+      number='1', series=series, sort_code=1, publication_date='March 2020',
+      key_date='2020-03-00', on_sale_date='2020-03-04')
+    Cover.objects.create(
+      issue=issue,
+      last_upload=datetime(2020, 5, 4, 12, 0, tzinfo=timezone.utc))
+    return issue
+
+
+@pytest.fixture
+def issues(db):
+    """
+    Three issues of one date, each of its own country and language: the
+    first two of one publisher, the third of another one.
+    """
+    first = make_issue('1')
+    return [first, make_issue('2', first.series.publisher), make_issue('3')]
+
+
+@pytest.fixture
+def chosen(issues):
+    """The order, two countries and one publisher, as an address has them."""
+    return [('sort', 'publisher'),
+            ('country', str(issues[0].series.country_id)),
+            ('country', str(issues[1].series.country_id)),
+            ('publisher', str(issues[0].series.publisher_id))]
+
+
+def list_url(name, date_shown, issues):
+    """Return the address of a list, of the first publisher if of one."""
+    if name in PUBLISHER_MONTHLY:
+        date_shown = {**date_shown,
+                      'publisher_id': issues[0].series.publisher_id}
+    return reverse(name, kwargs=date_shown)
+
+
+def split(url):
+    """Return the path of an address and the names and values after it."""
+    parts = urlsplit(url)
+    return parts.path, parse_qsl(parts.query, keep_blank_values=True)
+
+
+def query_of(name, chosen):
+    """Return the names and values that the list of this name can have."""
+    if name in PUBLISHER_MONTHLY:
+        return [('sort', 'issue'), ('display', 'grid')]
+    return [('sort', 'name')] if 'changes' in name else chosen
+
+
+@pytest.mark.parametrize('name, dates', FILTERED + SORTED)
+def test_go_keeps_the_filters_and_the_order(client, indexer, issues, chosen,
+                                            name, dates):
+    """Go opens the new date with every value of the address, once."""
+    shown, after, _, changed = dates
+    query = query_of(name, chosen)
+    bars = Bars(client.get(list_url(name, shown, issues), query_params=query))
+
+    assert len(bars.forms) == 2
+    for form in bars.forms:
+        assert split(send(client, form, **changed)) == (
+          list_url(name, after, issues), query)
+
+
+@pytest.mark.parametrize('name, dates', FILTERED + SORTED)
+def test_links_keep_the_filters_and_the_order(client, indexer, issues,
+                                              chosen, name, dates):
+    """So do the links to the date before and to the date after."""
+    shown, after, before, _ = dates
+    query = query_of(name, chosen)
+    bars = Bars(client.get(list_url(name, shown, issues), query_params=query))
+
+    assert [split(url) for url in bars.hrefs(' before')] == [
+      (list_url(name, before, issues), query)] * 2
+    assert [split(url) for url in bars.hrefs(' after')] == [
+      (list_url(name, after, issues), query)] * 2
+
+
+@pytest.mark.parametrize('name, dates', FILTERED + SORTED)
+def test_the_page_number_stays_behind(client, indexer, issues, chosen, name,
+                                      dates):
+    """Page 2 is of the old list: the new date opens on its first page."""
+    shown, after, _, changed = dates
+    query = query_of(name, chosen)
+    bars = Bars(client.get(list_url(name, shown, issues),
+                           query_params=query + [('page', '2')]))
+
+    assert len(bars.forms) == 2
+    for form in bars.forms:
+        assert 'page' not in form['fields']
+        assert split(send(client, form, **changed))[1] == query
+    links = bars.hrefs(' before') + bars.hrefs(' after')
+    assert [split(url)[1] for url in links] == [query] * 4
+    # A link typed with a page and a date gives the date only.
+    response = client.get(list_url(name, shown, issues), query_params={
+      **dict(query), 'page': '2', 'year': '2020', 'month': '4', 'day': '5',
+      **changed, **({'week': '11'} if 'week' in changed else {})})
+    assert response.status_code == 302
+    assert 'page' not in dict(split(response.url)[1])
+
+
+@pytest.mark.parametrize('name, dates', FILTERED + SORTED)
+def test_names_of_a_date_stay_behind(client, indexer, issues, chosen, name,
+                                     dates):
+    """
+    The date is in the path. A name of a date that the list does not read,
+    or cannot read, does not go to the next date, where it could be read.
+    """
+    shown, after, before, changed = dates
+    query = query_of(name, chosen)
+    if 'weekly' in name:
+        # A week that cannot be read opens this week.
+        stray = [('year', '2020'), ('week', 'abc'), ('date', '2020-05-06')]
+        before = dict(zip(('year', 'week'), (
+          date.today() - timedelta(weeks=1)).isocalendar()))
+        after = {'year': 2020, 'week': 11}
+        changed = {'year': '2020', 'week': '11'}
+    elif 'date' in changed:
+        stray = [('month', '7'), ('week', '8'), ('day', '9')]
+    else:
+        stray = [('date', '2020-05-06'), ('week', '8'), ('day', '9')]
+    bars = Bars(client.get(list_url(name, shown, issues),
+                           query_params=query + stray))
+
+    assert [split(url) for url in bars.hrefs(' before')] == [
+      (list_url(name, before, issues), query)] * 2
+    assert len(bars.forms) == 2
+    for form in bars.forms:
+        assert split(send(client, form, **changed)) == (
+          list_url(name, after, issues), query)
+
+
+@pytest.mark.parametrize('name, dates', FILTERED + SORTED)
+def test_a_value_comes_back_as_it_was(client, indexer, issues, name, dates):
+    """The signs that an address or a page writes in another way too."""
+    shown, after, before, changed = dates
+    query = [('sort', 'a&b "c"')]
+    bars = Bars(client.get(list_url(name, shown, issues), query_params=query))
+
+    assert len(bars.forms) == 2
+    for form in bars.forms:
+        assert split(send(client, form, **changed)) == (
+          list_url(name, after, issues), query)
+    assert [split(url) for url in bars.hrefs(' before')] == [
+      (list_url(name, before, issues), query)] * 2
+
+
+@pytest.mark.parametrize('name, typed', [
+  ('covers_by_date', {'date': 'x'}),
+  ('covers_by_date', {'year': '2020', 'month': 'x', 'day': '1'}),
+  ('on_sale_monthly', {'year': 'x', 'month': '5'}),
+  ('on_sale_monthly_no_variant', {'year': 'x', 'month': '5'}),
+])
+def test_a_date_that_cannot_be_read_keeps_the_filters(client, issues, chosen,
+                                                      name, typed):
+    """It opens today, or this month, with the filters and the order."""
+    today = date.today()
+    shown, current = (MAY_4[0], {'show_date': today.isoformat()})
+    if 'monthly' in name:
+        shown, current = MARCH[0], {'year': today.year, 'month': today.month}
+
+    response = client.get(reverse(name, kwargs=shown),
+                          query_params=chosen + list(typed.items()))
+
+    assert response.status_code == 302
+    assert split(response.url) == (reverse(name, kwargs=current), chosen)
+
+
+def test_a_link_with_year_month_and_day_keeps_the_filters(client, issues,
+                                                          chosen):
+    """A saved link of the old selector does too."""
+    response = client.get(
+      reverse('covers_by_date', kwargs=MAY_4[0]),
+      query_params=chosen + [('year', '2020'), ('month', '5'), ('day', '5')])
+
+    assert response.status_code == 302
+    assert split(response.url) == (
+      reverse('covers_by_date', kwargs=MAY_4[1]), chosen)
+
+
+@pytest.mark.parametrize('name', PUBLISHER_MONTHLY)
+def test_the_latest_month_of_a_publisher_keeps_the_order(client, issues,
+                                                         name):
+    """
+    A publisher with more than 50 issues, none of them of this year, opens
+    on its latest month, in the order of the address.
+    """
+    publisher = issues[0].series.publisher
+    Issue.objects.bulk_create(
+      Issue(number=str(number), series=issues[0].series, sort_code=number,
+            key_date='2020-02-00', on_sale_date='2020-02-04')
+      for number in range(2, 52))
+    Cover.objects.bulk_create(
+      Cover(issue=issue) for issue in Issue.objects.filter(
+        series=issues[0].series, cover=None))
+
+    response = client.get(
+      reverse(name, kwargs={'publisher_id': publisher.id}),
+      {'sort': 'issue'})
+
+    assert response.status_code == 302
+    assert split(response.url) == (
+      list_url(name, {'year': 2020, 'month': '03'}, issues),
+      [('sort', 'issue')])
+
+
+@pytest.mark.parametrize('name, dates', FILTERED)
+def test_an_empty_list_shows_the_filters_that_are_on(client, issues, chosen,
+                                                     name, dates):
+    """
+    With nothing on the new date, the box holds the values that the reader
+    has chosen, checked, and no others.
+    """
+    response = client.get(reverse(name, kwargs=dates[1]),
+                          query_params=chosen)
+
+    assert response.context['page'].paginator.count == 0
+    assert Bars(response).boxes == {
+      '%s_%s' % pair: True for pair in chosen if pair[0] != 'sort'}
+
+
+@pytest.mark.parametrize('name, dates', FILTERED)
+def test_an_empty_list_without_a_filter_offers_none(client, issues, name,
+                                                    dates):
+    """An empty date offers no value that the reader has not chosen."""
+    assert Bars(client.get(reverse(name, kwargs=dates[1]))).boxes == {}
+
+
+@pytest.mark.parametrize('name, dates', FILTERED)
+def test_a_country_that_does_not_exist_filters_nothing(client, issues, name,
+                                                       dates):
+    """The whole list is shown, with all its values to choose from."""
+    response = client.get(reverse(name, kwargs=dates[0]),
+                          {'country': '999999999'})
+
+    assert response.context['page'].paginator.count == 3
+    boxes = Bars(response).boxes
+    assert not any(boxes.values())
+    assert {'country_%d' % issue.series.country_id
+            for issue in issues} <= set(boxes)
+
+
+@pytest.mark.parametrize('name, dates', FILTERED)
+@pytest.mark.parametrize('place', [0, 1])
+def test_two_countries_take_as_many_queries_as_one(client, issues, name,
+                                                   dates, place):
+    """
+    A second value costs no query, on a date with one issue of the first
+    country and none of the second, and on a date without issues.
+    """
+    url = reverse(name, kwargs=dates[place])
+    countries = [issues[0].series.country_id, Country.objects.create(
+      code='xno', name='Testland of no issue').id]
+    client.get(url, {'country': countries})
+
+    counts = []
+    for country in (countries[:1], countries):
+        with CaptureQueriesContext(connection) as queries:
+            response = client.get(url, {'country': country})
+        assert response.context['page'].paginator.count == 1 - place
+        counts.append(len(queries))
+
+    assert counts[0] == counts[1]
+
+
+@pytest.fixture
+def my_site(settings):
+    """The pages as my.comics.org serves them."""
+    settings.ROOT_URLCONF = 'apps.mycomics.tests.test_on_sale_select'
+    settings.MYCOMICS = True
+
+
+def make_collection(username, issue, name):
+    """Return a new collection of a new collector, with the issue in it."""
+    user = User.objects.create_user(username)
+    Indexer.objects.create(user=user, country=issue.series.country)
+    Collector.objects.create_collector(
+      user,
+      grade_system=ConditionGradeScale.objects.get_or_create(
+        name='Test Scale')[0],
+      default_language=issue.series.language)
+    collection = Collection.objects.create(
+      collector=user.collector, name=name, public=False)
+    CollectionItem.objects.create(issue=issue).collections.add(collection)
+    return collection
+
+
+@pytest.mark.parametrize('name, dates', FILTERED[1:])
+def test_my_list_keeps_the_filter_of_the_reader(client, my_site, issues,
+                                                name, dates):
+    """
+    On my.comics.org the date selector keeps this filter too, and the box
+    offers the filters of the reader on both dates, this one checked.
+    """
+    shown, after, before, changed = dates
+    collection = make_collection('some_reader', issues[0], 'Some Name')
+    client.force_login(collection.collector.user)
+    query = [('collection', str(collection.id))]
+    own = {'collection_%d' % own.id: own == collection
+           for own in collection.collector.collections.all()}
+    assert len(own) > 1
+
+    bars = Bars(client.get(reverse(name, kwargs=shown), query_params=query))
+
+    assert {key: value for key, value in bars.boxes.items()
+            if key and key.startswith('collection_')} == own
+    assert [split(url) for url in bars.hrefs(' before')] == [
+      (reverse(name, kwargs=before), query)] * 2
+    assert len(bars.forms) == 2
+    for form in bars.forms:
+        url = send(client, form, **changed)
+        assert split(url) == (reverse(name, kwargs=after), query)
+        assert Bars(client.get(url)).boxes == own
+
+
+@pytest.mark.parametrize('reader', ['visitor', 'visitor on my.comics.org',
+                                    'other reader on my.comics.org'])
+@pytest.mark.parametrize('name, dates', [FILTERED[1], FILTERED[3]])
+def test_box_offers_only_the_filters_of_the_reader(
+  client, request, issues, name, dates, reader):
+    """On an empty date too, the box offers the filters of the reader."""
+    if 'my.comics.org' in reader:
+        request.getfixturevalue('my_site')
+    collection = make_collection('some_reader', issues[0],
+                                 'Unique Zyxwv Name')
+    if reader.startswith('other'):
+        client.force_login(make_collection(
+          'other_reader', issues[1], 'Other Name').collector.user)
+    kind = StoryType.objects.get(name='comic story')
+    Story.objects.create(issue=issues[0], type=kind, sequence_number=1)
+    country = issues[0].series.country_id
+    query = {'collection': collection.id, 'country': country,
+             'story_type': kind.id}
+
+    for shown, count in zip(dates, (1, 0)):
+        response = client.get(reverse(name, kwargs=shown), query)
+        assert response.context['page'].paginator.count == count
+        assert 'Zyxwv' not in response.content.decode()
+        boxes = Bars(response).boxes
+        assert 'collection_%d' % collection.id not in boxes
+        assert 'story_type_%d' % kind.id not in boxes
+        assert boxes.get('country_%d' % country) is True
