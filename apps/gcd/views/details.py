@@ -272,11 +272,29 @@ def generic_sortable_list(request, items, table, template, context,
     return render(request, template, context)
 
 
+def _years_to_choose(first_year, shown_year):
+    """
+    Return the years of the list in bits/choose_date.html, newest first:
+    from first_year to today, and as far as shown_year if that is outside,
+    as on the months after December of this year.
+    """
+    return range(max(date.today().year, shown_year),
+                 min(first_year, shown_year) - 1, -1)
+
+
 def _handle_date_picker(request, url_reverse,
                         show_date=None, monthly=False, kwargs={}):
     try:
         daily = not monthly
-        if 'year' in request.GET:
+        if daily and 'date' in request.GET:
+            # The date field of bits/choose_date.html; the links with
+            # year, month and day are read below.
+            requested_date = date.fromisoformat(request.GET['date'])
+            return HttpResponseRedirect(
+              urlresolvers.reverse(
+                url_reverse,
+                kwargs={'show_date': requested_date.isoformat()})), False
+        elif 'year' in request.GET:
             year = int(request.GET['year'])
             month = int(request.GET['month'])
             if 'sort' in request.GET:
@@ -1715,9 +1733,9 @@ def publisher_monthly_covers(request,
           'item_name': 'issue',
           'plural_suffix': 's',
           'heading': heading,
-          'years': range(date.today().year,
-                         (publisher.year_began or 1900) - 1,
-                         -1),
+          'years': _years_to_choose(publisher.year_began or 1900,
+                                    start_date.year),
+          'shown_date': start_date,
           'sort': sort,
           'yearly': yearly,
           'choose_url': choose_url,
@@ -1818,9 +1836,9 @@ def publisher_monthly_covers(request,
           'publisher': publisher,
           'date': start_date,
           'monthly': True,
-          'years': range(date.today().year,
-                         (publisher.year_began or 1900) - 1,
-                         -1),
+          'years': _years_to_choose(publisher.year_began or 1900,
+                                    start_date.year),
+          'shown_date': start_date,
           'yearly': yearly,
           'choose_url': choose_url,
           'choose_url_after': choose_url_after,
@@ -3269,6 +3287,7 @@ def daily_covers(request, show_date=None, user=False):
         'publisher': publisher,
         'heading': 'uploaded on %s' % show_date,
         'years': range(date.today().year, 2003, -1),
+        'shown_date': requested_date,
         'daily': True,
         'choose_url_before': urlresolvers.reverse(
           '%scovers_by_date' % ('my_' if user else ''),
@@ -3483,6 +3502,7 @@ def daily_changes(request, show_date=None, user=False):
       {
         'date': show_date,
         'years': range(date.today().year, 2009, -1),
+        'shown_date': requested_date,
         'daily': True,
         'choose_url_before': urlresolvers.reverse(
           '%schanges_by_date' % ('my_' if user else ''),
@@ -3559,6 +3579,8 @@ def do_on_sale_weekly(request, year=None, week=None):
         year, week = date.today().isocalendar()[0:2]
     from apps.gcd.models.issue import issues_for_iso_week
     issues_on_sale, monday, sunday = issues_for_iso_week(int(year), int(week))
+    # Week 53 of a year with 52 weeks is week 1 of the next year.
+    year, week = monday.isocalendar()[0:2]
     previous_week = (monday - timedelta(weeks=1)).isocalendar()[0:2]
     if monday + timedelta(weeks=1) <= date.today():
         next_week = (monday + timedelta(weeks=1)).isocalendar()[0:2]
@@ -3592,6 +3614,8 @@ def do_on_sale_weekly(request, year=None, week=None):
         'items': issues_on_sale,
         'heading': heading,
         'choose_week': True,
+        'shown_year': year,
+        'shown_week': week,
         'choose_url': choose_url,
         'choose_url_after': choose_url_after,
         'choose_url_before': choose_url_before,
@@ -3713,9 +3737,9 @@ def do_on_sale_monthly(request, year=None, month=None):
 
     vars = {
         'items': issues_on_sale,
-        'years': range(date.today().year,
-                       int(oldest.on_sale_date[:4]) - 1,
-                       -1),
+        'years': _years_to_choose(int(oldest.on_sale_date[:4]),
+                                  start_date.year),
+        'shown_date': start_date,
         'heading': heading,
         'choose_url': choose_url,
         'choose_url_after': choose_url_after,

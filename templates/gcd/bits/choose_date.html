@@ -14,32 +14,75 @@
           action="{{ choose_url }}"
           style="display:inline">
       {% if sort %}
-      <select hidden name="sort" id="sort">
+      <select hidden name="sort">
         <option value="{{ sort }}">{{ sort }}</option>
       </select>
       {% endif %}
-      <select name="year" id="year">
+      {% if daily %}
+      <input type="date" name="date" required
+             aria-label="{% trans 'Date:' %}"
+             value="{{ shown_date|date:'Y-m-d' }}"
+             min="{{ years|last }}-01-01" max="{% now 'Y-m-d' %}">
+      {% else %}
+      <select name="year">
         {% for year in years  %}
-        <option value="{{ year }}">{{ year }}</option>
+        <option value="{{ year }}"
+                {% if year == shown_date.year %}selected{% endif %}>
+          {{ year }}
+        </option>
         {% endfor %}
       </select>
-      <select name="month" id="month">
-        <option value="1">{% trans 'January' %}</option>
-        <option value="2">{% trans 'February' %}</option>
-        <option value="3">{% trans 'March' %}</option>
-        <option value="4">{% trans 'April' %}</option>
-        <option value="5">{% trans 'May' %}</option>
-        <option value="6">{% trans 'June' %}</option>
-        <option value="7">{% trans 'July' %}</option>
-        <option value="8">{% trans 'August' %}</option>
-        <option value="9">{% trans 'September' %}</option>
-        <option value="10">{% trans 'October' %}</option>
-        <option value="11">{% trans 'November' %}</option>
-        <option value="12">{% trans 'December' %}</option>
+      <select name="month">
+        <option value="1"
+                {% if shown_date.month == 1 %}selected{% endif %}>
+          {% trans 'January' %}
+        </option>
+        <option value="2"
+                {% if shown_date.month == 2 %}selected{% endif %}>
+          {% trans 'February' %}
+        </option>
+        <option value="3"
+                {% if shown_date.month == 3 %}selected{% endif %}>
+          {% trans 'March' %}
+        </option>
+        <option value="4"
+                {% if shown_date.month == 4 %}selected{% endif %}>
+          {% trans 'April' %}
+        </option>
+        <option value="5"
+                {% if shown_date.month == 5 %}selected{% endif %}>
+          {% trans 'May' %}
+        </option>
+        <option value="6"
+                {% if shown_date.month == 6 %}selected{% endif %}>
+          {% trans 'June' %}
+        </option>
+        <option value="7"
+                {% if shown_date.month == 7 %}selected{% endif %}>
+          {% trans 'July' %}
+        </option>
+        <option value="8"
+                {% if shown_date.month == 8 %}selected{% endif %}>
+          {% trans 'August' %}
+        </option>
+        <option value="9"
+                {% if shown_date.month == 9 %}selected{% endif %}>
+          {% trans 'September' %}
+        </option>
+        <option value="10"
+                {% if shown_date.month == 10 %}selected{% endif %}>
+          {% trans 'October' %}
+        </option>
+        <option value="11"
+                {% if shown_date.month == 11 %}selected{% endif %}>
+          {% trans 'November' %}
+        </option>
+        <option value="12"
+                {% if shown_date.month == 12 %}selected{% endif %}>
+          {% trans 'December' %}
+        </option>
       </select>
-    {% if daily %}
-      <input type="text" name="day" id="day" size="2">
-    {% endif %}
+      {% endif %}
       <input class="px-2 py-0 h-7 bg-blue-100 border border-gray-400 hover:bg-blue-300 me-1 rounded" type="submit" value="{% trans 'Go' %}">
     </form>
   {% if choose_url_after %}

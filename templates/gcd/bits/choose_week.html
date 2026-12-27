@@ -7,9 +7,11 @@
           action="{{ choose_url }}"
           >
       <span class="flex items-center h-8 justify-center navigation-bar-box-link">year:</span>
-      <input type="text" name="year" id="year" size="4">
+      <input type="number" name="year" class="w-20" required
+             value="{{ shown_year }}">
       <span class="flex items-center h-8 justify-center navigation-bar-box-link">week:</span>
-      <input type="text" name="week" id="week" size="2">
+      <input type="number" name="week" class="w-16" required
+             min="1" max="53" value="{{ shown_week }}">
       <input class="px-2 py-0 h-7 bg-blue-100 border border-gray-400 hover:bg-blue-300 rounded" type="submit" value="{% trans 'Go' %}">
     </form>
   {% if choose_url_after %}
