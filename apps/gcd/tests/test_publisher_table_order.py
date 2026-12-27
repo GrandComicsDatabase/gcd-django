@@ -93,3 +93,55 @@ def test_equal_values_are_sorted_by_the_id(db, field):
 
     assert _numbers(publishers, field) == [3, 0, 2, 1]
     assert _numbers(publishers, '-' + field) == [1, 0, 2, 3]
+
+
+def _names(table):
+    """Return the names of the records in the rows of the table."""
+    return ' '.join(row.record.name for row in table.rows)
+
+
+@pytest.mark.parametrize(('order_by', 'names'), (
+    ('parent', 'B A C'), ('-parent', 'A C B')))
+def test_parents_are_sorted_in_both_directions(db, order_by, names):
+    """Indicia publishers sort by their publisher, then by the id."""
+    first, last = _publishers(sort_name=('Test 1', 'Test 2'))
+    for name, parent in (('A', last), ('B', first), ('C', last)):
+        IndiciaPublisher.objects.create(name=name, parent=parent,
+                                        country=parent.country)
+
+    assert _names(IndiciaPublisherSearchTable(
+        IndiciaPublisher.objects.all(), order_by=order_by)) == names
+
+
+@pytest.mark.parametrize(('order_by', 'names'), (
+    ('surrogate', 'B A C'), ('-surrogate', 'A C B')))
+def test_surrogates_are_sorted_in_both_directions(db, order_by, names):
+    """Indicia publishers sort by being a surrogate, then by the id."""
+    [parent] = _publishers(year_began=(1950,))
+    for name, is_surrogate in (('A', True), ('B', False), ('C', True)):
+        IndiciaPublisher.objects.create(
+            name=name, parent=parent, country=parent.country,
+            is_surrogate=is_surrogate)
+
+    assert _names(IndiciaPublisherPublisherTable(
+        IndiciaPublisher.objects.all(), order_by=order_by)) == names
+
+
+@pytest.mark.parametrize(('order_by', 'names'), (
+    ('emblem_count', 'B A C'), ('-emblem_count', 'A C B')))
+def test_emblem_counts_are_sorted_in_both_directions(db, order_by, names):
+    """
+    Brand groups sort by the number of their emblems, then by the id. The
+    numbers of issues of these groups have another order.
+    """
+    [parent] = _publishers(year_began=(1950,))
+    for name, emblems, issue_count in (('A', 1, 1), ('B', 0, 3),
+                                       ('C', 1, 2)):
+        group = BrandGroup.objects.create(name=name, parent=parent,
+                                          issue_count=issue_count)
+        for number in range(emblems):
+            Brand.objects.create(name=name).group.add(group)
+
+    groups = BrandGroup.objects.annotate(brand_emblem_count=Count('brand'))
+    assert _names(BrandGroupPublisherTable(groups,
+                                           order_by=order_by)) == names
