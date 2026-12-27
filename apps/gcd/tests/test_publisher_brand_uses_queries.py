@@ -212,3 +212,118 @@ def test_the_values_of_the_order_tell_every_two_rows_apart(
     values = list(ordered.values_list(*fields))
     assert len(values) == 130
     assert len(set(values)) == len(values), fields
+
+
+def _series(publisher):
+    """Return a new comics series of `publisher`."""
+    return Series.objects.create(
+        name=NAME + ' Series', sort_name=NAME + ' Series', year_began=1960,
+        country=_country(), publisher=publisher,
+        language=Language.objects.get_or_create(
+            code='zz', defaults={'name': 'Usish'})[0],
+        is_comics_publication=True, has_gallery=False)
+
+
+def _issue(series, key_date, *emblems, deleted=False):
+    """Add an issue of `series` with the key date and the emblems."""
+    number = Issue.objects.count()
+    issue = Issue.objects.create(number=str(number), sort_code=number,
+                                 series=series, key_date=key_date,
+                                 deleted=deleted)
+    issue.brand_emblem.add(*emblems)
+
+
+def test_the_issues_are_read_from_the_series_of_the_publisher(client,
+                                                              publisher):
+    """
+    An emblem that two publishers use can have many issues at the other
+    one. Each statement of the list that reads issues takes only those
+    of the series of its own publisher: this is a condition on the rows
+    that it reads (WHERE), not on the rows that it counts.
+    """
+    other = Publisher.objects.create(name='Other Publisher',
+                                     country=_country(), year_began=1965)
+    emblem = Brand.objects.create(name=NAME + ' Emblem', year_began=1965)
+    for user in (publisher, other):
+        BrandUse.objects.create(publisher=user, emblem=emblem,
+                                year_began=1965)
+        _issue(_series(user), '1970-01-00', emblem)
+
+    with CaptureQueriesContext(connection) as context:
+        response, rows = _rows(client, publisher, None)
+
+    assert [row.record.issue_count for row in rows] == [1]
+    readers = [query['sql'] for query in context.captured_queries
+               if '`gcd_issue_brand_emblem`' in query['sql']]
+    assert readers
+    own = '`gcd_series`.`publisher_id` = %d' % publisher.pk
+    assert [sql for sql in readers
+            if own not in sql.partition(' WHERE ')[2]] == []
+
+
+def test_queries_do_not_grow_with_the_rows_that_have_issues(client,
+                                                            publisher):
+    """The list of 5 uses with issues runs the queries of the list of 1."""
+    series = _series(publisher)
+    _use(publisher, 1)
+    _issue(series, '1970-01-00', Brand.objects.get(name=NAME + ' Emblem 1'))
+    # the first page also fills the caches of the site
+    _queries(client, publisher, 1)
+    one_row = _queries(client, publisher, 1)
+    for number in range(2, 6):
+        _use(publisher, number)
+        for year in range(1970, 1970 + number):
+            _issue(series, '%d-01-00' % year,
+                   Brand.objects.get(name='%s Emblem %d' % (NAME, number)))
+
+    assert _queries(client, publisher, 5) == one_row
+
+
+def test_each_use_counts_its_issues_at_the_publisher_in_its_years(
+        client, publisher):
+    """
+    The number of a use is the number of the issues of its emblem that
+    are not deleted, in the series of this publisher, from its first year
+    to its last year, both included. The year is the number at the start
+    of the key date, 0 for an empty key date. A use without a first year
+    starts at 0, a use without a last year ends at 9999.
+    """
+    other = Publisher.objects.create(name='Other Publisher',
+                                     country=_country(), year_began=1965)
+    emblem, second, unused = [
+        Brand.objects.create(name='%s %s' % (letter, NAME), year_began=1960)
+        for letter in 'ABC']
+    series = _series(publisher)
+    for key_date in ('', '1969-12-00', '1970-01-00', '1980-12-00',
+                     '1981-01-00'):
+        _issue(series, key_date, emblem)
+    # a malformed key date, as two issues of the site have; two emblems
+    _issue(series, '1975-06 00', emblem, second)
+    _issue(series, '1975-06-00', emblem, deleted=True)
+    _issue(_series(other), '1975-06-00', emblem)
+    expected = {
+        BrandUse.objects.create(publisher=user, emblem=brand,
+                                year_began=began, year_ended=ended): count
+        for user, brand, began, ended, count in (
+            (publisher, emblem, 1970, 1980, 3),
+            (publisher, emblem, 1980, None, 2),
+            (publisher, emblem, None, 1970, 3),
+            (publisher, emblem, None, None, 6),
+            (publisher, emblem, None, 0, 1),
+            (publisher, emblem, 1982, None, 0),
+            (publisher, second, 1970, None, 1),
+            (publisher, unused, 1970, None, 0),
+            (other, emblem, 1970, None, 1))}
+
+    for user, rows_shown in ((publisher, 8), (other, 1)):
+        response, rows = _rows(client, user, None)
+        page = response.content.decode()
+        uses = [use for use in expected if use.publisher == user]
+        assert len(rows) == len(uses) == rows_shown
+        for use in uses:
+            assert 'href="%s">%d</a>' % (use.get_absolute_url(),
+                                         expected[use]) in page, use.pk
+    for sort, numbers in (('issue_count', [0, 0, 1, 1, 2, 3, 3, 6]),
+                          ('-issue_count', [6, 3, 3, 2, 1, 1, 0, 0])):
+        _, rows = _rows(client, publisher, sort)
+        assert [row.record.issue_count for row in rows] == numbers
