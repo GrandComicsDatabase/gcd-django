@@ -163,6 +163,17 @@ def test_a_series_without_isbns_is_not_searched(series):
     assert _search('icontains', '978-0-7851-9') == []
 
 
+def test_a_series_without_barcodes_is_not_searched(barcodes):
+    """A barcode left on an issue of a series without barcodes is not found."""
+    issue = _issue_with(barcodes, 1, 'barcode', '70985397871800211')
+    assert _found('icontains', barcode='709853978718')[0] == [issue.id]
+
+    barcodes.has_barcode = False
+    barcodes.save()
+
+    assert _found('icontains', barcode='709853978718')[0] == []
+
+
 @pytest.fixture
 def records(barcodes):
     """Return each "Search For" of the form with its record of one issue."""
@@ -227,11 +238,12 @@ def test_the_isbn_is_searched_with_its_index(series):
     assert "`valid_isbn` " not in results.split(' WHERE ', 1)[1]
 
 
-def test_a_text_that_is_not_a_number_reads_no_ids_first(series):
-    """A short start with another field stays in the query of the results.
+def test_starts_with_a_short_text_reads_no_ids_first(series):
+    """"Starts With", case ignored, stays in the query of the results.
 
-    978 starts most ISBNs: a query for their ids would read them all,
-    also when the other field leaves only a few issues.
+    978 is not a whole number and starts most ISBNs: a query for their
+    ids would read them all, also when the other field leaves only a few
+    issues.
     """
     issue = _issue(series, 1, '978-0-7851-9000-4')
     _issue(series, 2, '978-0-306-40615-7')
