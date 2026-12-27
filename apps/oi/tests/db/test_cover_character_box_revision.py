@@ -1280,11 +1280,12 @@ def test_compare_flags_cut_outs_on_an_older_scan(box_world):
 
 
 @pytest.mark.django_db
-def test_compare_queries_do_not_grow_with_the_boxes(box_world):
+@pytest.mark.parametrize('variant_name', ['Scan', ''])
+def test_compare_queries_do_not_grow_with_the_boxes(box_world, variant_name):
     """
     The comparison reads the boxes with their covers and characters at
     once, not again for each box: boxes of the same appearance on more
-    covers add no queries.
+    covers add no queries, also on variants without a name.
     """
     changeset, story_revision, character_revision, revision = \
         edited_box(box_world)
@@ -1297,20 +1298,22 @@ def test_compare_queries_do_not_grow_with_the_boxes(box_world):
             _compare_rows(story_revision, changeset)
         return len(captured.captured_queries)
 
+    # The first comparison also reads what the revisions keep for the next.
+    queries()
     one = queries()
     issue = box_world['cover'].issue
     for number in (1, 2):
         variant = Issue.objects.create(
             number=issue.number, series=issue.series,
             sort_code=issue.sort_code + 10 + number, variant_of=issue,
-            variant_name='Scan %d' % number, variant_cover_status=2)
+            variant_name=variant_name, variant_cover_status=2)
         CoverCharacterBoxRevision.objects.create(
             changeset=changeset, story_character_revision=character_revision,
             cover=Cover.objects.create(issue=variant), **BOX_VALUES)
     three = queries()
 
     assert len(story_revision.cover_box_revisions) == 3
-    assert three <= one
+    assert three == one
 
 
 def add_sequences_with_boxes(box_world, changeset, count):

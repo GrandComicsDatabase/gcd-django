@@ -182,16 +182,24 @@ def test_character_page_shows_three_used_images_in_random_order(
         used[4].cover.issue.full_name()) in content
 
 
-def test_character_page_queries_do_not_grow_with_its_images(client, page):
+@pytest.mark.parametrize('variants', [False, True])
+def test_character_page_queries_do_not_grow_with_its_images(
+      client, page, variants):
     """
     The names of the issues of the images, which have their publisher
-    code numbers, are read once for all images.
+    code numbers, are read once for all images, also for variants
+    without a name.
     """
     code_type = CodeNumberType.objects.get_or_create(
         id=1, defaults={'name': 'Test Code'})[0]
     counts = []
     for shown in (1, 2, 3):
         issue = add_box(page).cover.issue
+        if variants:
+            issue.variant_of = Issue.objects.create(
+                number=issue.number, series=page.series,
+                sort_code=100 + shown)
+            issue.save()
         PublisherCodeNumber.objects.create(
             issue=issue, number='K-%s' % issue.number,
             number_type=code_type)
@@ -201,8 +209,9 @@ def test_character_page_queries_do_not_grow_with_its_images(client, page):
         images = response.context['box_images']
         assert len(images) == shown
         for image_issue, tag in images:
-            name = escape('%s (K-%s)' % (image_issue.number,
-                                         image_issue.number))
+            name = escape('%s %s(K-%s)' % (
+                image_issue.number, '[unnamed variant] ' if variants else '',
+                image_issue.number))
             assert name in tag
             assert name in content.replace(tag, '')
         counts.append(len(captured.captured_queries))
