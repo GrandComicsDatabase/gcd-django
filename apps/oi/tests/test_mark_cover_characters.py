@@ -2,12 +2,17 @@
 """
 Tests of the page marking the characters of a cover sequence on a cover.
 """
+import json
 import re
+import shutil
+import subprocess
 from datetime import timedelta
 from html.parser import HTMLParser
+from pathlib import Path
 
 import pytest
 
+from django.conf import settings
 from django.contrib.auth.models import Permission, User
 from django.core.exceptions import ValidationError
 from django.urls import reverse
@@ -1301,3 +1306,88 @@ def test_page_html_ids_are_unique(client, world, invalid):
         response = client.get(world['url'])
 
     assert_valid_ids(response.content.decode())
+
+
+BOX_JS = Path(settings.STATICFILES_DIRS[0], 'js', 'oi',
+              'cover_character_box.js')
+NODE = shutil.which('node')
+# Runs the script on a stand-in of the page, in a window of 1000 pixels: the
+# drawing of 1000 x 1000 pixels starts at 600, so its lower part is below
+# the window.  As in a browser, focus scrolls the page until the drawing is
+# in the window, unless preventScroll is given.  Two clicks aim at opposite
+# corners of a box; prints how far the page scrolled and the fields.
+CLICK_TWO_CORNERS = """
+const fs = require('fs');
+let scrolled = 0;
+class Element {
+    constructor() {
+        this.found = {};
+        this.listeners = {};
+        this.classList = {add() {}, toggle() {}};
+        this.dataset = {boxNumber: '1'};
+        this.labels = [{textContent: 'Test Hero'}];
+        this.value = this.textContent = '';
+        this.checked = false;
+    }
+    querySelector(selector) {
+        return this.found[selector] ||= new Element();
+    }
+    closest() { return new Element(); }
+    addEventListener(type, listener) { this.listeners[type] = listener; }
+    setAttribute() {}
+    appendChild(child) { return child; }
+    replaceChildren() {}
+    after(drawing) { this.drawing = drawing; }
+    setPointerCapture() {}
+    focus(options) {
+        if (!options || !options.preventScroll) scrolled = 600;
+    }
+    getBoundingClientRect() {
+        const top = 600 - scrolled;
+        return {left: 0, right: 1000, top, bottom: top + 1000};
+    }
+    getScreenCTM() {
+        return {inverse: () => ({top: this.getBoundingClientRect().top})};
+    }
+}
+class DOMPoint {
+    constructor(x, y) { Object.assign(this, {x, y}); }
+    matrixTransform({top}) {
+        return new DOMPoint(this.x * 10, (this.y - top) * 10);
+    }
+}
+const root = new Element(), row = new Element();
+const scan = root.querySelector('[data-box-image]');
+Object.assign(scan, {complete: true, naturalWidth: 1000,
+                     naturalHeight: 1000});
+row.querySelector('[data-box-select]').checked = true;
+require('vm').runInNewContext(fs.readFileSync(process.argv[1], 'utf8'), {
+    DOMPoint,
+    document: {querySelector: () => root, querySelectorAll: () => [row],
+               createElementNS: () => new Element()}});
+const click = (x, y) => {
+    const top = scan.drawing.getBoundingClientRect().top;
+    const event = {isPrimary: true, button: 0, pointerId: 1, clientX: x / 10,
+                   clientY: top + y / 10, preventDefault() {}};
+    scan.drawing.listeners.pointerdown(event);
+    scan.drawing.listeners.pointerup({...event, type: 'pointerup'});
+};
+click(2000, 1000);
+click(5000, 3000);
+const field = name => row.querySelector(`[name$="-${name}"]`).value;
+console.log(JSON.stringify([scrolled, field('top_left_x'),
+    field('top_left_y'), field('top_right_x'), field('bottom_left_y')]));
+"""
+
+
+@pytest.mark.skipif(NODE is None, reason='the script runs in Node.js')
+def test_corner_lands_where_clicked_below_the_window():
+    """
+    A click on a drawing that goes below the window does not scroll the
+    page, so each corner of the box lands on the point that was clicked.
+    """
+    result = subprocess.run([NODE, '-e', CLICK_TWO_CORNERS, str(BOX_JS)],
+                            capture_output=True, text=True)
+
+    assert result.returncode == 0, result.stderr
+    assert json.loads(result.stdout) == [0, 2000, 1000, 5000, 3000]
