@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""The At Number field of the band under the sequence table.
+"""The At Number field of the band above the sequence table.
 
 On the issue change page, next to "+ Quick Add Sequence" and "Add
 Sequence & Edit", the band shows the label "At Number", a field with
@@ -17,8 +17,9 @@ name="added_sequence_number" with data-next-sequence,
 inputmode="decimal", class w-16, the sentence in text-gray-600 with no
 text size class, so that sizes stay as on the site; the number follows
 the sequences only until the user has typed it; Quick Add moves the
-added row with placeSequence); the wiki page Sequence_Number for
-decimals and negatives.
+added row with placeSequence; the second Quick Add, under the table,
+has no number field and always adds at the end); the wiki page
+Sequence_Number for decimals and negatives.
 """
 
 import json
@@ -39,8 +40,8 @@ from apps.oi.models import CTYPES, StoryRevision
 from apps.oi.sequence_workbench import (add_sequence, sequence_version,
                                         workbench_context)
 from apps.oi.tests.test_sequence_workbench_add_buttons import (  # noqa: F401
-    _Tree, _add_and_edit, _add_story_form, _only, _page, _quick_add,
-    reference_types, workbench)
+    _Tree, _add_and_edit, _add_story_form, _end_quick_add, _only, _page,
+    _quick_add, reference_types, workbench)
 
 SENTENCE = '(1.5 will go between 1 & 2; -1 will go before 0)'
 FIELD_NAME = 'added_sequence_number'
@@ -176,9 +177,9 @@ def test_field_follows_the_add_buttons_and_comes_before_copy(
         workbench):  # noqa: F811
     """Quick Add, Add Sequence & Edit, At Number, field, sentence, Copy.
 
-    The request, point 8: under the table, in this order, + Quick Add
-    Sequence, Add Sequence & Edit, the "at number" field with its text;
-    then, on the right of the same band, Copy Sequences.
+    The request, point 8: in this order, + Quick Add Sequence, Add
+    Sequence & Edit, the "at number" field with its text; then, in the
+    same band, Copy Sequences.
     """
     changeset, issue, user = workbench
     tree = _Tree(_page(changeset, user))
@@ -289,6 +290,17 @@ def _run_page(page, steps, report=(), replies=None, wait=()):
     return json.loads(result.stdout)
 
 
+def _end_button(page):
+    """The selector of the + Quick Add Sequence under the table.
+
+    The value of its data-add-sequence tells it from the button above
+    the table, which has the same attribute.
+    """
+    value = _end_quick_add(_Tree(page)).attrs['data-add-sequence']
+    assert value, 'nothing tells the two Quick Add buttons apart'
+    return '[data-add-sequence="%s"]' % value
+
+
 def _numbered(ids):
     """The rows in the order of ids, numbered again from 0, as on the page.
     """
@@ -324,6 +336,33 @@ def test_quick_add_puts_the_new_row_at_the_number_typed(four_sequences,
 
     order = ids[:place] + [reply['row_id']] + ids[place:]
     assert result['rows'] == _numbered(order), result['error']
+
+
+@pytest.mark.skipif(NODE is None, reason='the script runs in Node.js')
+@pytest.mark.parametrize('typed', [None, '1.5', '-1', 'abc', ''])
+def test_quick_add_under_the_table_adds_at_the_end(four_sequences, typed):
+    """+ Quick Add Sequence under the table ignores At Number.
+
+    The design: the button under the table has no number field and
+    always adds at the end, whatever At Number says, also when it holds
+    text that the button above the table refuses. At Number keeps what
+    the user typed.
+    """
+    changeset, issue, user, ids = four_sequences
+    page = _rendered_page(changeset, user)
+    button = _end_button(page)
+    url, reply = _quick_add_reply(changeset, issue, user)
+    steps = [] if typed is None else [
+        {'type': 'type', 'selector': NUMBER_FIELD, 'value': typed}]
+    steps.append({'type': 'click', 'selector': button})
+
+    result = _run_page(page, steps, report=[NUMBER_FIELD],
+                       replies={url: (200, reply)})
+
+    assert result['rows'] == _numbered(ids + [reply['row_id']])
+    assert result['error'] == ''
+    assert result['values'][NUMBER_FIELD] == (
+        '5' if typed is None else typed)
 
 
 @pytest.mark.skipif(NODE is None, reason='the script runs in Node.js')

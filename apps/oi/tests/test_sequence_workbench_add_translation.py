@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """The number At Number gives the server, on every route of the band.
 
-The issue change page shows At Number under the sequence table. The
+The issue change page shows At Number above the sequence table. The
 user reads it as a place among the rows shown: "(1.5 will go between
 1 & 2; -1 will go before 0)". Add Sequence & Edit and Copy Sequences
 leave the page through the form of add_story; the server reads its
@@ -53,7 +53,7 @@ from apps.oi.tests.test_sequence_workbench_cover_order import (payload,
                                                                post)
 
 COVER = 6
-ADD_AND_EDIT = '#add_story'
+ADD_AND_EDIT = '[name="add"]'
 COPY = '[name="copy"]'
 COPY_COVER = '[name="copy_cover"]'
 BUTTONS = [ADD_AND_EDIT, COPY]
