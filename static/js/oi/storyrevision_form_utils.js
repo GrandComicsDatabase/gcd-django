@@ -1,6 +1,6 @@
 document.addEventListener('dal-element-initialized', function(event) {
     const field = event.detail.element;
-    if (field.name !== 'appearing_characters') {
+    if (!field.dataset.minimumInputLength) {
         return;
     }
 

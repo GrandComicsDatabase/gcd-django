@@ -923,7 +923,8 @@ class StoryRevisionForm(KeywordBaseForm):
       widget=autocomplete.ModelSelect2Multiple(
                           url='feature_logo_autocomplete',
                           forward=['language_code', 'type'],
-                          attrs={'data-html': True, 'class': 'w-full'}),
+                          attrs={'data-html': True, 'class': 'w-full',
+                                 'data-minimum-input-length': 1}),
       required=False,
       help_text='Only select a feature logo if it is present <b>directly</b> '
                 'on the sequence. The feature corresponding to the selected '
