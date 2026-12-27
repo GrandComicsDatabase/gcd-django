@@ -8,6 +8,7 @@ from urllib.parse import urlencode, parse_qsl
 from decimal import Decimal
 from haystack.backends import SQ
 from stdnum import isbn as stdisbn
+from stdnum.util import clean
 from random import randint
 
 from django.db.models import Q, Count, Min, Case, When, Value, F, Exists, \
@@ -2263,7 +2264,21 @@ def search_issues(data, op, stories_q=None):
                data['indexer']}) &
           Q(**{'%srevisions__changeset__state' % prefix: states.APPROVED}))
     if data['isbn']:
-        q_objs.append(compute_isbn_qobj(data['isbn'], prefix, op) &
+        # valid_isbn has no hyphens or spaces
+        isbn = clean(data['isbn'], ' -')
+        if stdisbn.is_valid(isbn):
+            # 1 of 11 parts of an ISBN with 9 or 10 digits is by chance
+            # a valid SBN or ISBN-10: also search for it as a part
+            with_isbn = Issue.objects.filter(
+                compute_isbn_qobj(isbn, '', op) |
+                Q(**{'valid_isbn__%s' % op: isbn}), valid_isbn__gt='')
+            # Materialize the ids; MySQL optimizes IN (subquery) poorly.
+            # This query reads only the index of valid_isbn.
+            isbn_q_obj = Q(**{'%sid__in' % prefix: list(
+                with_isbn.order_by().values_list('id', flat=True))})
+        else:
+            isbn_q_obj = compute_isbn_qobj(isbn, prefix, op)
+        q_objs.append(isbn_q_obj &
                       Q(**{'%sseries__has_isbn' % prefix: True}))
     if data['barcode']:
         q_objs.append(Q(**{'%sbarcode__%s' % (prefix, op): data['barcode']}) &
