@@ -4,10 +4,14 @@ Weekly", "Switch to Monthly" and "Show With / Without Variants".
 """
 
 from html.parser import HTMLParser
+from urllib.parse import parse_qsl, urlencode, urlsplit
 
 import pytest
+from django.contrib.auth.models import User
 
 from apps.gcd.models import Issue, Publisher, Series
+from apps.indexer.models import Indexer
+from apps.mycomics.models import Collector, ConditionGradeScale
 from apps.stddata.models import Country, Language
 
 
@@ -130,3 +134,65 @@ def test_switch_keeps_the_choice_of_variants(client, series, address, text):
     assert not _button(client, address, text).endswith('/no_variant/')
     assert _button(client, address + 'no_variant/',
                    text).endswith('/no_variant/')
+
+
+def _query(address):
+    """Return the pairs of name and value in the query of an address."""
+    return parse_qsl(urlsplit(address).query, keep_blank_values=True)
+
+
+@pytest.mark.parametrize('variants', ['', 'no_variant/'])
+@pytest.mark.parametrize('address, text', LISTS)
+def test_buttons_keep_the_filters_and_the_order(client, series, address,
+                                                text, variants):
+    """
+    Each button carries the filters, a filter of two values too, and the
+    order. The page number stays behind: the other list has other pages.
+    """
+    other = Country.objects.get_or_create(
+        code='zy', defaults={'name': 'Other Country'})[0]
+    query = [('country', str(series.country_id)), ('country', str(other.id)),
+             ('publisher', str(series.publisher_id)), ('sort', '-issue')]
+    page = '%s%s?%s' % (address, variants,
+                        urlencode(query[:2] + [('page', '2')] + query[2:]))
+    show = 'Show With Variants' if variants else 'Show Without Variants'
+
+    assert sorted(_query(_button(client, page, text))) == sorted(query)
+    assert sorted(_query(_button(client, page, show))) == sorted(query)
+
+
+@pytest.mark.parametrize('address, text', LISTS)
+def test_a_value_with_special_characters_stays_in_the_address(
+        client, series, address, text):
+    """
+    A value with an ampersand, quotes and angle brackets comes back the
+    same from the address of each button.
+    """
+    query = [('display', 'a&sort=b"\'><i>')]
+    page = '%s?%s' % (address, urlencode(query))
+
+    assert _query(_button(client, page, text)) == query
+    assert _query(_button(client, page, 'Show Without Variants')) == query
+
+
+@pytest.mark.parametrize('address, text', LISTS)
+def test_buttons_keep_the_collection_on_my_comics(client, series, settings,
+                                                  address, text):
+    """
+    On my.comics.org a collector sees the issues of one collection in the
+    lists: the buttons carry that choice too.
+    """
+    # The addresses of my.comics.org, which that test puts together.
+    settings.ROOT_URLCONF = 'apps.mycomics.tests.test_on_sale_select'
+    settings.MYCOMICS = True
+    user = User.objects.create_user('some_collector')
+    Indexer.objects.create(user=user, country=series.country)
+    Collector.objects.create_collector(
+        user, grade_system=ConditionGradeScale.objects.create(name='A Scale'),
+        default_language=series.language)
+    client.force_login(user)
+    query = [('collection', str(user.collector.collections.first().id))]
+    page = '%s?%s' % (address, urlencode(query))
+
+    assert _query(_button(client, page, text)) == query
+    assert _query(_button(client, page, 'Show Without Variants')) == query
