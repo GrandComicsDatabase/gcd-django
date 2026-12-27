@@ -14,7 +14,8 @@ from django.db import connection
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
-from apps.gcd.models import Character, Feature, FeatureType, Publisher
+from apps.gcd.models import (Character, Feature, FeatureType, Publisher,
+                             Universe)
 from apps.stddata.models import Country, Language
 
 NAME = 'Test Hero'
@@ -119,6 +120,43 @@ def test_characters_of_a_name_and_year_follow_their_disambiguation(
     listed = _listed(picker_client, 'character_autocomplete', NAME)
 
     assert listed == [first.id, second.id, middle.id, last.id]
+
+
+@pytest.mark.parametrize('text, page, forward, expected, more', [
+  (NAME, 1, {}, range(10), True),
+  (NAME, 2, {}, [10, 11], False),
+  ('Test Her', 1, {'language': 'zz'}, range(0, 12, 2), False),
+  (NAME, 1, {'language_code': 'zz', 'relation_type': '1'},
+   range(1, 12, 2), False),
+  ('Unknown hero', 1, {}, [], False),
+])
+def test_character_picker_labels(picker_client, language, text, page, forward,
+                                 expected, more):
+    """Only the visible characters need their languages and universes."""
+    other = Language.objects.get_or_create(
+      code='it', defaults={'name': 'Italian'})[0]
+    worlds = [Universe.objects.create(name='Earth', designation='One'),
+              Universe.objects.create(name='Earth', designation='Two'), None]
+    heroes = [Character.objects.create(
+      name=NAME, sort_name=NAME, year_first_published=1960 + i,
+      disambiguation=f'Version {i}', language=other if i % 2 else language,
+      universe=worlds[i % 3] if i < 10 else None) for i in range(12)]
+
+    with CaptureQueriesContext(connection) as queries:
+        response = picker_client.get(reverse('character_autocomplete'), {
+          'q': text, 'page': page, 'forward': json.dumps(forward)})
+
+    listed = [heroes[i] for i in expected]
+    data = response.json()
+    assert data['results'] == [
+      {'id': str(c.pk), 'text': str(c), 'selected_text': str(c)}
+      for c in listed]
+    assert data['pagination']['more'] == more
+    for model, needed in [(Language, bool(listed)),
+                          (Universe, any(c.universe_id for c in listed))]:
+        table = connection.ops.quote_name(model._meta.db_table)
+        reads = [q for q in queries if f'FROM {table}' in q['sql']]
+        assert len(reads) == int(needed)
 
 
 def _name_page(client, **params):

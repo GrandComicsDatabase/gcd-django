@@ -9,7 +9,8 @@ from django.contrib.auth.decorators import login_required, \
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.contrib.contenttypes.models import ContentType
 from django.db.models import BooleanField, Exists, ExpressionWrapper, \
-                             OuterRef, Q, Value, IntegerField, F
+                             OuterRef, Q, Value, IntegerField, F, \
+                             prefetch_related_objects
 from django.db.models.functions import Replace
 import django.urls as urlresolvers
 from django.http import Http404, HttpResponse, HttpResponseBadRequest, \
@@ -1197,6 +1198,12 @@ class CharacterAutocomplete(LoginRequiredMixin,
         qs = _filter_and_sort(qs, self.q, chrono_sort='year_first_published')
 
         return qs
+
+    def get_results(self, context):
+        """Load label data after pagination, including for UNION results."""
+        prefetch_related_objects(context['object_list'],
+                                 'language', 'universe')
+        return super().get_results(context)
 
 
 class CharacterNameAutocomplete(LoginRequiredMixin,
