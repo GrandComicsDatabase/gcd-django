@@ -184,12 +184,20 @@ def test_invalid_name_page(picker_client, picker, page):
     assert response.status_code == 404
 
 
-def _assert_logo_lookahead(queries):
+def _assert_logo_lookahead(queries, text, page):
     """Read one extra logo to check for another page, not a total."""
-    statements = [q['sql'].upper() for q in queries
-                  if 'gcd_feature_logo' in q['sql']]
-    assert not any('COUNT(' in sql for sql in statements)
-    assert any('LIMIT 11' in sql for sql in statements)
+    table = connection.ops.quote_name(FeatureLogo._meta.db_table)
+    statements = [q['sql'] for q in queries if table in q['sql']]
+    assert not any('COUNT(' in sql.upper() for sql in statements)
+
+    # Only the page query includes the substring match, even when it
+    # unions those rows with the results of an exact-name lookup.
+    page_queries = [sql for sql in statements if f'FROM {table}' in sql
+                    and (not text or ' LIKE ' in sql)]
+    assert len(page_queries) == 1
+    offset = (page - 1) * 10
+    limit = connection.ops.limit_offset_sql(offset, offset + 11)
+    assert page_queries[0].endswith(limit)
 
 
 @pytest.mark.parametrize('size', [0, 10, 11, 20, 21])
@@ -200,10 +208,10 @@ def test_feature_logo_exact_pages(picker_client, size):
     url = reverse('feature_logo_autocomplete')
     listed = []
     for start in range(0, max(1, size), 10):
+        page = start // 10 + 1
         with CaptureQueriesContext(connection) as queries:
-            data = picker_client.get(
-              url, {'q': NAME, 'page': start // 10 + 1}).json()
-        _assert_logo_lookahead(queries)
+            data = picker_client.get(url, {'q': NAME, 'page': page}).json()
+        _assert_logo_lookahead(queries, NAME, page)
         assert len(data['results']) == min(10, size - start)
         assert data['pagination']['more'] == (size > start + 10)
         listed.extend(row['id'] for row in data['results'])
@@ -232,7 +240,7 @@ def test_feature_logo_page_images(picker_client, text, page, start, end, more):
         response = picker_client.get(reverse('feature_logo_autocomplete'),
                                      {'q': text, 'page': page})
 
-    _assert_logo_lookahead(queries)
+    _assert_logo_lookahead(queries, text, page)
     data = response.json()
     assert data['results'] == [
       {'id': str(logo.pk), 'text': logo.name, 'selected_text': logo.name}
