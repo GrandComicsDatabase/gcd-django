@@ -111,3 +111,22 @@ def test_switch_to_monthly_opens_the_month_of_the_monday(client, series, week,
     assert _button(
         client, '/on_sale_weekly/%d/week/%d/' % week,
         'Switch to Monthly') == '/on_sale_monthly/%d/month/%d/' % month
+
+
+# The address of a list with and without the date in it, and the button
+# that opens the other list.
+LISTS = [('/on_sale_weekly/', 'Switch to Monthly'),
+         ('/on_sale_weekly/2026/week/45/', 'Switch to Monthly'),
+         ('/on_sale_monthly/', 'Switch to Weekly'),
+         ('/on_sale_monthly/2026/month/11/', 'Switch to Weekly')]
+
+
+@pytest.mark.parametrize('address, text', LISTS)
+def test_switch_keeps_the_choice_of_variants(client, series, address, text):
+    """
+    From a list without variants the other list opens without them, from
+    a list with variants with them.
+    """
+    assert not _button(client, address, text).endswith('/no_variant/')
+    assert _button(client, address + 'no_variant/',
+                   text).endswith('/no_variant/')
