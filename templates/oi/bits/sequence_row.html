@@ -1,6 +1,6 @@
 {% load compare credits %}
-<tr data-row="{{ story.id }}" class="flex flex-wrap items-start border-b border-gray-200 py-2 lg:table-row [&>td]:align-top hover:bg-gray-50 {% if story.deleted %}bg-red-50 text-gray-500{% endif %}">
-  <td class="w-full min-w-0 p-1 lg:w-auto">
+<tr data-row="{{ story.id }}" class="flex flex-wrap items-start border-b border-gray-200 py-2 md:grid md:grid-cols-5 lg:table-row [&>td]:align-top hover:bg-gray-50 {% if story.deleted %}bg-red-50 text-gray-500{% endif %}">
+  <td class="w-full min-w-0 basis-full p-1 sm:w-auto md:col-span-2">
     <div class="flex items-center gap-1">
       <span data-handle draggable="{% if story.deleted %}false{% else %}true{% endif %}" tabindex="0" role="button" aria-label="Drag to reorder sequence {{ story.sequence_number }}" title="Drag to reorder, or Alt + Up / Down" class="inline-flex shrink-0 cursor-grab items-center gap-1 rounded border border-dashed border-gray-300 px-2 py-2 text-xs text-gray-600 hover:bg-gray-100 focus:ring-2 focus:ring-blue-500 active:cursor-grabbing">
         <span aria-hidden="true">&#8942;&#8942;</span></span>
@@ -46,7 +46,7 @@
     </div>
   </td>
 
-  <td class="w-full min-w-0 p-1 lg:w-auto">
+  <td class="w-full min-w-0 basis-full p-1 sm:w-auto md:col-span-3">
     <span class="block text-xs font-normal leading-5 text-normal-gcd lg:hidden">Title</span>
     <div class="flex items-center gap-1">
       {# Unofficial title (title_inferred): on only with a title. #}
@@ -71,11 +71,11 @@
         {% if story.deleted %}disabled{% endif %}>
     </div>
   </td>
-  <td class="w-3/5 min-w-0 p-1 lg:w-auto">
+  <td class="w-3/5 min-w-0 flex-grow p-1 sm:w-auto sm:basis-64">
     <span class="block text-xs font-normal leading-5 text-normal-gcd lg:hidden">Feature</span>
     {% include "oi/bits/sequence_feature.html" %}
   </td>
-  <td class="w-2/5 min-w-0 p-1 lg:w-auto">
+  <td class="w-2/5 min-w-0 flex-grow p-1 sm:w-auto sm:basis-64">
     <span class="block text-xs font-normal leading-5 text-normal-gcd lg:hidden">Type</span>
     <select data-field="type" aria-label="Sequence type" class="w-full rounded-md border-gray-300" {% if story.deleted %}disabled{% endif %}>
       {% for type in sequence_types %}
@@ -83,7 +83,7 @@
       {% endfor %}
     </select>
   </td>
-  <td class="w-1/4 min-w-0 p-1 lg:w-auto">
+  <td class="min-w-0 flex-grow basis-96 p-1 max-sm:max-w-[25%]">
     <span class="block text-xs font-normal leading-5 text-normal-gcd lg:hidden">Pages</span>
     <input data-field="pages" aria-label="Page count" type="text"
       pattern="[0-9]{0,7}(\.[0-9]{1,3})?"
@@ -92,11 +92,11 @@
       class="h-10 w-full rounded-md border-gray-300"
       {% if story.deleted %}disabled{% endif %}>
   </td>
-  <td class="w-1/3 min-w-0 break-words p-1 lg:w-auto">
+  <td class="w-1/3 min-w-0 flex-grow break-words p-1 sm:w-auto sm:min-w-24">
     <span class="block text-xs font-normal leading-5 text-normal-gcd lg:hidden">Range</span>
     <span data-range class="flex min-h-10 items-center text-sm text-gray-600"></span>
   </td>
-  <td class="w-5/12 min-w-0 p-1 lg:w-auto">
+  <td class="w-5/12 min-w-0 flex-grow p-1 sm:w-auto sm:min-w-24">
     <span class="block text-xs font-normal leading-5 text-normal-gcd lg:hidden">Creators</span>
     <span class="flex min-h-10 items-center">
       <span data-credit-status class="whitespace-nowrap text-sm" title="S: Script; P: Pencils; I: Inks; C: Colors; L: Letters; E: Editing. Green: complete; red: incomplete; gray background: marked No.">{{ story|show_credit_status }}</span>
