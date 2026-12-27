@@ -3706,10 +3706,11 @@ def do_on_sale_monthly(request, year=None, month=None):
                           .exclude(on_sale_date__contains='?') \
                           .order_by('on_sale_date')[0]
 
+    # The week of the 8th lies in this month and names its own ISO year.
+    week_year, week = (start_date + timedelta(weeks=1)).isocalendar()[0:2]
     cross_link = urlresolvers.reverse("on_sale_weekly",
-                                      kwargs={'year': start_date.year,
-                                              'week': start_date.isocalendar()
-                                                                .week+1})
+                                      kwargs={'year': week_year,
+                                              'week': week})
 
     vars = {
         'items': issues_on_sale,
