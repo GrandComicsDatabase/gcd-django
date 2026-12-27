@@ -1,5 +1,6 @@
 """Only the visible HTML page of Story search hits is batch-loaded."""
 
+import json
 import re
 
 import pytest
@@ -7,6 +8,7 @@ from django.db import connection
 from django.test import RequestFactory
 from django.test.utils import CaptureQueriesContext
 from django.utils.html import escape
+from django_tables2.export.export import TableExport
 from django_tables2.paginators import LazyPaginator
 from haystack.models import SearchResult
 
@@ -351,3 +353,20 @@ def test_render_without_pagination_leaves_hits_lazy(story_hits):
     with CaptureQueriesContext(connection) as queries:
         assert str(story_hits[0].object.pk) == story_hits[0].pk
     assert len(queries) == 1
+
+
+@pytest.mark.parametrize('table_options', [{}, {'target': 'script'}],
+                         ids=['title', 'matched-credit'])
+def test_download_names_the_publisher_of_each_hit(story_hits, table_options):
+    """The download has the publisher of the index, without HTML."""
+    table_type = (HaystackMatchedStoryTable if table_options
+                  else HaystackStoryTable)
+    hits = [SearchResult('gcd', 'story', hit.pk, score=1,
+                         key_date='1991-01-00',
+                         publisher='Story Search & "Publisher", <Inc.>')
+            for hit in story_hits]
+
+    download = TableExport('json', table_type(hits, **table_options)).export()
+
+    assert [row['Publisher'] for row in json.loads(download)] == [
+        'Story Search & "Publisher", <Inc.>'] * 5
