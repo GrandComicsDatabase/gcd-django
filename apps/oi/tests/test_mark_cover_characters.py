@@ -672,6 +672,7 @@ def test_covers_follow_the_rule_of_box_covers(client, world):
                  for name, value in UPRIGHT.items()})
     response = client.post(world['url'], data)
     assert response.status_code == 302
+    assert not _is_error(response)
     assert CoverCharacterBoxRevision.objects.filter(
         changeset=world['changeset'], cover=scan_variant).count() == 1
 
@@ -762,6 +763,7 @@ def test_corners_may_leave_the_cover(client, world):
     response = client.post(world['url'], data)
 
     assert response.status_code == 302
+    assert not _is_error(response)
     box = _boxes(world)[world['beta_revision'].id]
     assert (box.top_left_x, box.top_right_x) == (-2000, 3000)
 
@@ -793,6 +795,7 @@ def test_only_changed_boxes_are_written(client, world):
     response = client.post(world['url'], data)
 
     assert response.status_code == 302
+    assert not _is_error(response)
     boxes = _boxes(world)
     assert CoverCharacterBoxRevision.objects.get(
         id=box_revision.id).modified == modified
@@ -815,6 +818,7 @@ def test_scan_date_comes_from_last_upload(client, world):
     response = client.post(world['url'], data)
 
     assert response.status_code == 302
+    assert not _is_error(response)
     box = CoverCharacterBoxRevision.objects.get(
         id=world['box_revision'].id)
     assert box.top_right_x == 4500
@@ -934,6 +938,7 @@ def test_remove_cloned_box_marks_it_deleted(client, world):
     response = client.post(world['url'], data)
 
     assert response.status_code == 302
+    assert not _is_error(response)
     box = CoverCharacterBoxRevision.objects.get(
         id=world['box_revision'].id)
     assert box.deleted is True
@@ -995,6 +1000,7 @@ def test_remove_added_box_deletes_it(client, world):
     response = client.post(world['url'], data)
 
     assert response.status_code == 302
+    assert not _is_error(response)
     assert not CoverCharacterBoxRevision.objects.filter(
         id=added.id).exists()
     assert world['box_revision'].id in {
@@ -1035,6 +1041,7 @@ def test_clear_removes_saved_boxes_on_saving(client, world):
     response = client.post(world['url'], data)
 
     assert response.status_code == 302
+    assert not _is_error(response)
     assert not CoverCharacterBoxRevision.objects.filter(
         id=added.id).exists()
     box = CoverCharacterBoxRevision.objects.get(
@@ -1295,6 +1302,7 @@ def test_cover_without_upload_date(client, world):
     response = client.post(world['url'], data)
 
     assert response.status_code == 302
+    assert not _is_error(response)
     added = _boxes(world)[world['beta_revision'].id]
     assert added.scan_date is None
     content = client.get(world['url']).content.decode()
@@ -1325,6 +1333,7 @@ def test_hidden_cover_keeps_its_boxes(client, world):
     response = client.post(world['url'], data)
 
     assert response.status_code == 302
+    assert not _is_error(response)
     box = CoverCharacterBoxRevision.objects.get(id=box_revision.id)
     assert box.scan_date == cover.last_upload
     for name, value in UPRIGHT.items():
@@ -1351,6 +1360,7 @@ def test_sequence_without_characters(client, world):
     modified = world['box_revision'].modified
     response = client.post(world['url'], parsed.data)
     assert response.status_code == 302
+    assert not _is_error(response)
     assert len(_boxes(world)) == 1
     assert CoverCharacterBoxRevision.objects.get(
         id=world['box_revision'].id).modified == modified
