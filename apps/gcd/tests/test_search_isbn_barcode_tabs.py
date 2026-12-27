@@ -127,6 +127,23 @@ def test_the_start_of_an_isbn_can_be_a_valid_shorter_number(series, route,
     assert 'href="%s"' % other.get_absolute_url() not in body
 
 
+@pytest.mark.parametrize('route', ('tab', 'top_bar'))
+def test_a_valid_number_inside_an_isbn_does_not_list_it(series, route):
+    """A valid SBN in the middle of an ISBN does not list its issue."""
+    issue = _issue(series, 1, isbn='978-978-078-519-2')
+    start = _issue(series, 2, isbn='978-0-7851-9000-4')
+
+    if route == 'tab':
+        response = _post('/isbn/search/', '978-0-7851-9')
+    else:
+        response, _ = _top_bar('/isbn/978-0-7851-9/')
+
+    assert response.status_code == 200
+    body = response.content.decode()
+    assert 'href="%s"' % start.get_absolute_url() in body
+    assert 'href="%s"' % issue.get_absolute_url() not in body
+
+
 def test_isbn_tab_does_not_look_inside_the_isbn(series):
     """8 characters from the middle of an ISBN do not list its issue."""
     issue = _issue(series, 1, isbn=VALID_ISBN)
