@@ -1228,6 +1228,12 @@ class SeriesDetailsIssueTable(PublisherIssueTable):
     def __init__(self, *args, **kwargs):
         exclude_columns = kwargs.pop('exclude_columns')
         super().__init__(*args, **kwargs)
+        # Issues alike in the sorted column keep the order of the series,
+        # else the pages repeat some of them and never show others. The
+        # columns with an order_ method do not use this.
+        for column in self.columns.iterall():
+            column.column.order_by = tables.utils.OrderByTuple(
+              (column.accessor, 'sort_code'))
         for column in exclude_columns:
             self.columns.hide(column)
             self.columns[column].column.exclude_from_export = True
@@ -1249,6 +1255,58 @@ class SeriesDetailsIssueTable(PublisherIssueTable):
                                            .asc(nulls_last=True),
                                            'sort_code')
         return (query_set, True)
+
+    def order_volume(self, query_set, is_descending):
+        """
+        Sort by the first number in the volume, "Anno 11" as 11. A volume
+        without digits, such as "XVII", is last in both directions.
+        """
+        volume = models.functions.Cast(
+          models.Func('volume', Value('[0-9]+'), function='REGEXP_SUBSTR'),
+          models.IntegerField())
+        if is_descending:
+            volume = volume.desc(nulls_last=True)
+        else:
+            volume = volume.asc(nulls_last=True)
+        return (query_set.order_by(volume, 'sort_code'), True)
+
+    def order_price(self, query_set, is_descending):
+        """
+        Sort by the currency and the amount of the first price, a free
+        issue before every price. The prices without an amount, such as
+        "[none]", are last in both directions.
+        """
+        # the first price with its currency: "13.99 USD", "0-2-6 GBP",
+        # or "0.00 FREE"
+        price = models.Func(
+          'price', Value(r'[.]?[0-9][^ ;]* +([A-Z]{3}|FREE)\b'),
+          function='REGEXP_SUBSTR')
+        # FREE is no currency: a free issue comes before those of every one
+        currency = models.functions.Replace(
+          models.functions.Upper(models.functions.Right(price, 3)),
+          Value('REE'), Value(''))
+        # "0-2-6 GBP" is 0 pounds, 2 shillings and 6 pence, "13.99 USD"
+        # gets two more parts of 0
+        parts = models.functions.Concat(
+          models.functions.Replace(price, Value(','), Value('.')),
+          Value('-0-0'))
+        amount = 0
+        for position, in_a_pound in ((1, 1), (2, 20), (3, 240)):
+            part = parts
+            # cut after the part, then keep what follows the last dash
+            for count in (position, -1):
+                part = models.Func(part, Value('-'), Value(count),
+                                   function='SUBSTRING_INDEX',
+                                   output_field=models.CharField())
+            amount += models.functions.Cast(
+              part, models.DecimalField(max_digits=12, decimal_places=3)
+              ) / in_a_pound
+        order = [currency, amount, models.F('price')]
+        if is_descending:
+            order = [key.desc(nulls_last=True) for key in order]
+        else:
+            order = [key.asc(nulls_last=True) for key in order]
+        return (query_set.order_by(*order, 'sort_code'), True)
 
     def render_isbn(self, value):
         from apps.gcd.templatetags.display import show_isbn
