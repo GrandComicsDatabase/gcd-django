@@ -18,7 +18,7 @@
     <tr class="{% cycle 'listing_even' 'listing_odd' %}">
       <td>{{ creator_membership.creator }}</td>
       <td><a href="{{ creator_membership.get_absolute_url }}"> {{ creator_membership.organization_name  }}</a> </td>
-      <td> {{ creator_membership.membership_type }} </td>
+      <td> {{ creator_membership.membership_type|default:'' }} </td>
       <td>
         {{ creator_membership.membership_year_began|default:'' }}
         {% if creator_membership.membership_year_began_uncertain %}?{% endif %}

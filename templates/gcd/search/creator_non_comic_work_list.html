@@ -22,7 +22,7 @@
       <td> {{ creator_noncomicwork.work_type }} </td>
       <td> {{ creator_noncomicwork.employer_name}} </td>
       <td> {{ creator_noncomicwork.work_title}} </td>
-      <td> {{ creator_noncomicwork.work_role}} </td>
+      <td> {{ creator_noncomicwork.work_role|default:'' }} </td>
     </tr>
     {% endwith %}
   {% endfor %}
