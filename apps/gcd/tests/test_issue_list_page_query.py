@@ -99,7 +99,7 @@ from apps.gcd.models.feature import (Feature, FeatureLogo,
                                      FeatureNameDetail, FeatureType)
 from apps.gcd.models.story import CORE_TYPES, STORY_TYPES
 from apps.gcd.views import details
-from apps.select.views import filter_issues
+from apps.select.views import filter_issues, filter_series
 from apps.stddata.models import Country, Date, Language, Script
 
 DISPLAYS = ['list', 'grid']
@@ -842,6 +842,31 @@ def test_issue_filter_counts_a_sorted_list_once(rf, counted):
     assert choices, queries
     for sql in choices:
         assert not re.search(r'ORDER BY (?!NULL$)', sql), sql
+
+
+def test_series_filter_choices_are_not_sorted(rf, catalog):
+    """
+    The filter of a series list offers the country, the language and the
+    publishers of its series, and reads them without a sort also when
+    the series come with their own sort, here by their name.
+    """
+    request = rf.get('/')
+
+    with CaptureQueriesContext(connection) as queries:
+        filter = filter_series(request, Series.objects.filter(
+            country__code='qx').order_by('sort_name'))
+
+    fields = filter.form.fields
+    assert [country.code for country in fields['country'].queryset] \
+        == ['qx']
+    assert [language.code for language in fields['language'].queryset] \
+        == ['qx']
+    assert {publisher.name for publisher in fields['publisher'].queryset} \
+        == set(PUBLISHERS.values())
+    choices = [query['sql'] for query in queries
+               if 'FROM `gcd_series`' in query['sql']]
+    assert len(choices) == 1, choices
+    assert 'ORDER BY' not in choices[0], choices
 
 
 # the issues of the kin catalog: who appears in their sequence, and how
@@ -2833,6 +2858,23 @@ def test_names_that_used_a_shared_name_are_read_apart(client, credited,
         assert ' OR ' not in sql, sql
 
 
+@pytest.mark.parametrize('name_type', ['house', 'joint'])
+def test_list_of_a_shared_name_leaves_out_other_relations(client, credited,
+                                                          name_type):
+    """
+    The issue list of a house name or a joint name shows the issues of
+    the creators that used the name, a relation of type 4. A creator
+    with another relation to it, here of type 3, did not use the name:
+    its issues are not in the list.
+    """
+    shared = _shared_name(credited, name_type, 3)
+
+    content, _ = _page(client, _shared_url(
+        shared, 'creator_issues', {'creator_id': 'shared'}))
+
+    assert _shown_ids(content) == [shared['issues']['own'].id]
+
+
 # the lists of a creator, or of its official name, with a character, a
 # group or a feature: the URL name, the entry of the credited catalog in
 # the address, True for the list of a name, and the issues the list
@@ -2947,3 +2989,22 @@ def test_list_without_publisher_column_reads_rows_by_id(client, catalog):
             if shown <= {int(item) for item in id_list.split(',')}:
                 row_queries.append(sql)
     assert len(row_queries) == 1, sqls
+
+
+def test_grid_without_publisher_column_reads_rows_by_id(client, catalog):
+    """
+    The grid of an issue list without the Publisher column, here of the
+    issues of a series with text credits to migrate, sorts the ids of
+    the page without reading the notes of the issues.
+    """
+    third = catalog['issues']['third']
+    story = third.story_set.first()
+    story.script = 'Some Writer'
+    story.save()
+
+    content, sqls = _page(client, reverse(
+        'series_migrate', kwargs={'series_id': catalog['series'].id}),
+        {'display': 'grid'})
+
+    assert _shown_ids(content) == [third.id]
+    assert '`gcd_issue`.`notes`' not in _ordered_page_query(sqls)

@@ -238,6 +238,20 @@ def test_brand_use_page_runs_no_issue_query_twice(client, brand_worlds,
     assert not repeated, repeated
 
 
+def test_brand_use_page_reads_the_cover_issue_with_its_series(
+        client, brand_worlds):
+    """
+    The brand use page reads the issue of its random cover together with
+    the series that its name shows: no query reads one series alone.
+    """
+    _, many = brand_worlds
+
+    content, sqls, _ = _page(client, many['brand_use'].get_absolute_url())
+
+    assert '/cover/4/"' in content
+    assert not [sql for sql in sqls if 'FROM `gcd_series`' in sql], sqls
+
+
 @pytest.mark.parametrize('page', PAGES)
 @pytest.mark.parametrize('display', DISPLAYS)
 def test_brand_issue_lists_sort_ids_and_read_rows_by_id(client, shape_world,
@@ -423,6 +437,25 @@ def test_brand_page_counts_the_issues_of_each_use(client, use_counts):
     for use, issues in uses.values():
         assert re.findall(r'href="%s">(\d+)</a>' % use.get_absolute_url(),
                           content) == [str(issues)]
+
+
+def test_brand_page_opens_the_last_page_of_all_its_issues(client, db):
+    """
+    The issue list of the brand emblem page, of 100 issues a page, goes
+    on to a second page when the issues of all its publishers together
+    are 101, also if no publisher has more than 60: the second page
+    shows the last issue.
+    """
+    emblem = Brand.objects.create(name='Emblem Pages', year_began=1950)
+    issues = []
+    for name, count in [('Pages First', 60), ('Pages Second', 41)]:
+        series = _series(_publisher(name), name)
+        issues += [_issue(series, '1990-01-00', emblem)
+                   for _ in range(count)]
+
+    content, _, _ = _page(client, emblem.get_absolute_url(), {'page': 2})
+
+    assert _shown_ids(content) == [issues[-1].id]
 
 
 def test_brand_group_shows_each_emblem_image(client, db):

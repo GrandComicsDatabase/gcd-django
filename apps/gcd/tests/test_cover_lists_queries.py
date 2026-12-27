@@ -234,21 +234,25 @@ def test_issue_grid_shows_the_first_active_cover(client, settings, world,
 @pytest.mark.parametrize('page', ISSUE_CALENDARS)
 def test_issue_list_shows_the_longest_story(client, world, page, display):
     """
-    The same page as a list shows the longest comic story of each issue.
+    The same page as a list shows the longest comic story of each issue,
+    not a longer one that is deleted or a longer text story.
     """
     issue = _add_rows(world, page, 1)[0][0]
-    comic_story = StoryType.objects.get(name='comic story')
-    for number, pages in enumerate([8, 20, 12]):
+    for number, (pages, type_name, deleted) in enumerate([
+            (8, 'comic story', False), (20, 'comic story', False),
+            (12, 'comic story', False), (30, 'comic story', True),
+            (40, 'text story', False)]):
         Story.objects.create(
-            issue=issue, sequence_number=number, type=comic_story,
+            issue=issue, sequence_number=number, deleted=deleted,
+            type=StoryType.objects.get(name=type_name),
             title='Story of %d pages' % pages, page_count=Decimal(pages))
     kwargs = dict(MONTH, publisher_id=world['publisher'].id)
     response = client.get(reverse(page, kwargs=kwargs), display)
 
     content = response.content.decode()
     assert 'Story of 20 pages' in content
-    assert 'Story of 8 pages' not in content
-    assert 'Story of 12 pages' not in content
+    for pages in (8, 12, 30, 40):
+        assert 'Story of %d pages' % pages not in content
 
 
 @pytest.mark.parametrize('page', COVER_GRIDS)
