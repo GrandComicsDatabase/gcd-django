@@ -1,5 +1,7 @@
 """Tests of the option of the copy page for the story details."""
+import json
 import re
+import subprocess
 
 import pytest
 from django.template import Context
@@ -9,6 +11,33 @@ from django.urls import reverse
 
 from apps.gcd.models import Story, StoryArc, StoryType, Universe
 from apps.oi.models import CTYPES, IssueRevision, StoryRevision
+
+# Run the script of the page on the checkboxes the page has, then clear one
+# row, use the box for all twice, and print the ticks after each step.
+BOX_FOR_ALL_CHECK = """
+const {boxes, script} = JSON.parse(require('fs').readFileSync(0, 'utf8'));
+const inputs = boxes.map(box => {
+    const listeners = [];
+    return {...box, addEventListener: (name, run) => listeners.push(run),
+            click() { this.checked = !this.checked;
+                      listeners.forEach(run => run()); }};
+});
+const other = {addEventListener() {}, querySelectorAll: selector =>
+    inputs.filter(input => selector === `input[name="${input.name}"]`)};
+require('vm').runInNewContext(script, {
+    window: {addEventListener() {}},
+    document: {getElementById: id => inputs.find(input => input.id === id) ||
+        (id.startsWith('copy-all-') ? null : other)}});
+const all = inputs.find(input => input.id === 'copy-all-story-details');
+const rows = inputs.filter(input => input.name === 'copy_story_details_ids');
+const steps = [];
+const note = () => steps.push([all.checked, rows.map(row => row.checked)]);
+note();
+rows[0].click(); note();
+all.click(); note();
+all.click(); note();
+console.log(JSON.stringify(steps));
+"""
 
 
 @pytest.fixture
@@ -376,6 +405,29 @@ def test_several_copies_follow_the_tick_of_their_row(
     copies = issue_revision.changeset.storyrevisions
     _assert_details_kept(copies.get(title='Test Story Title'))
     assert copies.get(title='Second Story').first_line == ''
+
+
+@pytest.mark.django_db
+def test_box_for_all_sequences_drives_the_box_of_each_row(
+  indexer_client, story_with_details, second_story, issue_revision):
+    """The box for all opens ticked, follows the rows and changes them."""
+    stories = [story_with_details, second_story]
+    url = _selection_page(indexer_client, issue_revision, stories)
+    html = _select_several(indexer_client, url, stories).content.decode()
+    boxes = [{'id': ''.join(re.findall(r' id="([^"]+)"', tag)),
+              'name': ''.join(re.findall(r' name="([^"]+)"', tag)),
+              'checked': bool(re.search(r'\schecked\b', tag))}
+             for tag in re.findall(r'<input type="checkbox"[^>]*>', html)]
+    script = re.search(r'<script>(\s*const copyForm.*?)</script>', html, re.S)
+
+    run = subprocess.run(
+      ['node', '-e', BOX_FOR_ALL_CHECK], capture_output=True, text=True,
+      input=json.dumps({'boxes': boxes, 'script': script.group(1)}))
+
+    assert run.returncode == 0, run.stderr
+    assert json.loads(run.stdout) == [
+      [True, [True, True]], [False, [False, True]],
+      [True, [True, True]], [False, [False, False]]]
 
 
 @pytest.mark.django_db
