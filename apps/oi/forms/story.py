@@ -713,7 +713,7 @@ class StoryRevisionForm(KeywordBaseForm):
         }
 
     class Media:
-        js = ('js/oi/title_case.js',)
+        js = ('js/oi/title_case.js', 'js/oi/name_picker.js')
 
     def __init__(self, *args, **kwargs):
         """
@@ -910,7 +910,8 @@ class StoryRevisionForm(KeywordBaseForm):
       widget=autocomplete.ModelSelect2Multiple(
                           url='feature_name_autocomplete',
                           forward=['language_code', 'type'],
-                          attrs={'class': 'w-full'}),
+                          attrs={'class': 'w-full',
+                                 'data-minimum-input-length': 1}),
       required=False,
       help_text='Only features for the series language can be selected. Enter '
                 '"&lt;space&gt;[&lt;text&gt;" to search the disambiguation. '
