@@ -7,15 +7,12 @@ page), "Add Sequence & Edit" (the full sequence form), At Number, Copy
 Sequences (or Copy Cover Sequence for a variant), then the actions on
 the whole issue or on every sequence: Reorder Issue Sequences, Edit
 Issue & Sequence Reprint Links, Add Reprint and Migrate All Credits.
-Under the table, after the row of the totals, "+ Quick Add Sequence"
-shows a second time, under the same conditions, with no number field:
-it adds the row at the end. No other button is shown twice.
+Each button is shown once, and none of them is under the table.
 
 Why: with many sequences the buttons above the table are reached
 without a scroll through the list, and the OI Tutorial of the wiki has
-Reorder and the reprint links "near the top of the page"; the second
-Quick Add stands where its new row appears. The variant notice goes
-with the add buttons, and Copy sends the number.
+Reorder and the reprint links "near the top of the page". The variant
+notice goes with the add buttons, and Copy sends the number.
 """
 
 from collections import Counter
@@ -197,19 +194,8 @@ def _quick_adds(tree):
 
 
 def _quick_add(tree):
-    """The button above the table that adds an empty row on the page."""
-    table = _table(tree)
-    return _only([button for button in _quick_adds(tree)
-                  if button.order < table.order],
-                 'Quick Add button above the table')
-
-
-def _end_quick_add(tree):
-    """The button under the table that adds an empty row at the end."""
-    table = _table(tree)
-    return _only([button for button in _quick_adds(tree)
-                  if button.order > table.order],
-                 'Quick Add button under the table')
+    """The one button that adds an empty row on the page."""
+    return _only(_quick_adds(tree), 'Quick Add button')
 
 
 def _add_and_edit(tree, form):
@@ -274,42 +260,27 @@ def _totals(tree):
                  'total')
 
 
-def test_only_quick_add_is_shown_again_under_the_table(workbench):
-    """Under the table: + Quick Add Sequence, no other button of the band.
+def test_each_button_is_shown_once_above_the_table(workbench):
+    """No button of the band is shown twice or under the table.
 
-    The second Quick Add follows the totals bar and comes before the
-    import part and the Move to Series form. It has the name of the
-    first, sends no form and belongs to none, and no number field
-    stands with it: the form of add_story is above the table only.
+    Under the table come the totals, the import part and the Move to
+    Series form; no add button, copy button or number field is there.
     """
     changeset, issue, user = workbench
     assert issue.can_add_reprints()
     tree = _Tree(_page(changeset, user))
     table = _table(tree)
-    move = reverse('move_issue', kwargs={'issue_revision_id': issue.id,
-                                         'series_id': 0})
-    move_form = _only(tree.root.find_all(
-        lambda e: e.tag == 'form' and e.attrs.get('action') == move),
-        'form of Move to Series')
-    imports = tree.root.find_all(
-        lambda e: e.tag == 'form' and 'data-import' in e.attrs)
-    assert imports, 'no import form'
-    end = _end_quick_add(tree)
 
-    assert ' '.join(end.text().split()) == '+ Quick Add Sequence'
-    assert end.attrs.get('type') == 'button'
-    assert not _of_form(end, _add_story_form(tree, changeset, issue))
-    assert _totals(tree).order < end.order < min(
-        [move_form.order] + [form.order for form in imports])
-    # the rest of the two bands, each shown once, is above the table
+    # the helpers refuse a button that is found twice
     for name, element in _add_band(tree, changeset, issue) + \
             _issue_band(tree, changeset, issue):
         assert element.order < table.order, \
             '%s is not above the table' % name
+    form = _add_story_form(tree, changeset, issue)
     assert not [e for e in tree.root.find_all(
         lambda e: 'data-next-sequence' in e.attrs
-        or e.attrs.get('name') == 'added_sequence_number')
-        if e.order > table.order], 'a number field is under the table'
+        or 'data-add-sequence' in e.attrs or _of_form(e, form))
+        if e.order > table.order], 'a part of the band is under the table'
 
 
 def test_add_buttons_have_their_new_names(workbench):
@@ -523,15 +494,15 @@ def test_no_reprint_links_outside_a_change_of_an_issue(
     # the same artwork as the base issue: no cover sequence
     (2, False, False),
 ])
-def test_both_quick_adds_follow_the_rule_of_a_variant(
+def test_quick_add_follows_the_rule_of_a_variant(
         reference_types, any_added_variant_rev, any_edit_story_rev,
         any_indexer, cover_status, sequence, shown):
-    """A variant shows both + Quick Add Sequence buttons, or none.
+    """A variant shows + Quick Add Sequence only when it takes a cover.
 
     add_sequence in apps/oi/sequence_workbench.py takes a sequence for a
     variant only with variant_cover_status 3 and no sequence; a button
-    that it refuses is not shown, above or under the table. The change
-    is Add Variant without an edit of the base issue: an issue_add.
+    that it refuses is not shown. The change is Add Variant without an
+    edit of the base issue: an issue_add.
     """
     variant = any_added_variant_rev
     variant.changeset.change_type = CTYPES['issue_add']
@@ -543,15 +514,13 @@ def test_both_quick_adds_follow_the_rule_of_a_variant(
                                      variant)
     assert variant.ordered_story_revisions().count() == int(sequence)
     tree = _Tree(_page(variant.changeset, any_indexer))
-    table = _table(tree)
 
-    assert [button.order > table.order for button in _quick_adds(tree)] == \
-        ([False, True] if shown else [])
+    assert len(_quick_adds(tree)) == int(shown)
 
 
 def test_no_quick_add_for_an_issue_not_yet_in_the_catalog(
         reference_types, any_added_issue_rev, any_indexer):
-    """A new issue shows no + Quick Add Sequence, above or under the table.
+    """A new issue shows no + Quick Add Sequence.
 
     add_sequence answers "Create the issue before adding sequences." for
     an issue revision with no issue, so the page offers no such button.
@@ -564,11 +533,11 @@ def test_no_quick_add_for_an_issue_not_yet_in_the_catalog(
 
 def test_page_asks_for_the_sequences_of_a_variant_once(
         reference_types, any_added_variant_rev, any_indexer):
-    """Both Quick Adds and the table share one list of the sequences.
+    """The add buttons and the table share one list of the sequences.
 
     The speed rule: the queries of a page do not grow. Whether a variant
-    has a sequence is asked above the table and under it; both answers
-    come from the list that the table shows.
+    has a sequence is asked above the table, and the answer comes from
+    the list that the table shows.
     """
     variant = any_added_variant_rev
     variant.variant_cover_status = 3
@@ -582,7 +551,7 @@ def test_page_asks_for_the_sequences_of_a_variant_once(
                            autospec=True, side_effect=real) as spy:
         page = render_to_string('oi/edit/issue_changeset.html', context)
 
-    assert len(_quick_adds(_Tree(page))) == 2
+    assert len(_quick_adds(_Tree(page))) == 1
     assert [call.args[0].id for call in spy.call_args_list] == [variant.id]
 
 
@@ -599,7 +568,7 @@ def test_no_id_twice_in_a_change_of_two_issues(
     variant.changeset = changeset
     variant.save()
     tree = _Tree(_page(changeset, user))
-    assert len(_quick_adds(tree)) == 4
+    assert len(_quick_adds(tree)) == 2
 
     ids = Counter(e.attrs['id'] for e in tree.root.find_all(
         lambda e: 'id' in e.attrs))
