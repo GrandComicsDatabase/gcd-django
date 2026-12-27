@@ -3584,9 +3584,7 @@ def do_on_sale_weekly(request, year=None, week=None):
     else:
         choose_url_after = ""
 
-    cross_link = urlresolvers.reverse("on_sale_monthly",
-                                      kwargs={'year': monday.year,
-                                              'month': monday.month})
+    cross_link = {'year': monday.year, 'month': monday.month}
 
     vars = {
         'items': issues_on_sale,
@@ -3642,10 +3640,13 @@ def on_sale_weekly(request, year=None, week=None, variant=True):
     switch_link = '<div class="flex"><div class="mt-1 flex-1"><a href="%s">' \
                   '<button class="btn btn-blue">%s</button></a></div>' % (
                     switch_url, switch_name)
+    cross_url = urlresolvers.reverse(
+      'on_sale_monthly' if variant else 'on_sale_monthly_no_variant',
+      kwargs=context['cross_link'])
     cross_link = '<div class="mt-1"><a href="%s">' \
                  '<button class="btn btn-blue">Switch to Monthly</button>' \
                  '</a></div>%s</div>' % (
-                   context['cross_link'],
+                   cross_url,
                    _other_site_link(request, 'Weekly on-sale list'))
     context['result_disclaimer'] = mark_safe(switch_link + cross_link)
     context['item_name'] = 'issue'
@@ -3708,9 +3709,7 @@ def do_on_sale_monthly(request, year=None, month=None):
 
     # The week of the 8th lies in this month and names its own ISO year.
     week_year, week = (start_date + timedelta(weeks=1)).isocalendar()[0:2]
-    cross_link = urlresolvers.reverse("on_sale_weekly",
-                                      kwargs={'year': week_year,
-                                              'week': week})
+    cross_link = {'year': week_year, 'week': week}
 
     vars = {
         'items': issues_on_sale,
@@ -3765,10 +3764,13 @@ def on_sale_monthly(request, year=None, month=None, variant=True):
     switch_link = '<div class="flex"><div class="mt-1 flex-1"><a href="%s">' \
                   '<button class="btn btn-blue">%s</button></a></div>' % (
                     switch_url, switch_name)
+    cross_url = urlresolvers.reverse(
+      'on_sale_weekly' if variant else 'on_sale_weekly_no_variant',
+      kwargs=context['cross_link'])
     cross_link = '<div class="mt-1"><a href="%s">' \
                  '<button class="btn btn-blue">Switch to Weekly</button>' \
                  '</a></div>%s</div>' % (
-                   context['cross_link'],
+                   cross_url,
                    _other_site_link(request, 'Monthly on-sale list'))
 
     context['result_disclaimer'] = mark_safe(switch_link + cross_link)
