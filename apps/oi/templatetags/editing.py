@@ -1,4 +1,5 @@
 # -*- coding: utf-8 -*-
+import re
 from datetime import datetime, timedelta, timezone
 
 from django.conf import settings
@@ -7,6 +8,7 @@ from django.utils.safestring import mark_safe
 from django.utils.html import conditional_escape as esc
 
 from django import template
+from django.utils.translation import gettext
 
 from apps.gcd.templatetags.display import absolute_url, show_story_short
 from apps.oi.models import RevisionLock, CTYPES, StoryRevision
@@ -237,6 +239,26 @@ def show_doc_link(doc_links, field):
                                                      doc_links[field]))
     else:
         return ""
+
+
+# an address also where no blank stands before or after it, as in
+# "E-mail:name@example.com"; no address in "12345@N00" or "/@45.46"
+# The first part, (?<!...), only keeps the search fast in a long text.
+EMAIL_ADDRESS = re.compile(
+    r"(?<![\w.+'-])[\w.+'-]+@(?:[\w-]+\.)+[^\W\d_][\w-]*")
+
+
+@register.filter
+def hide_email_addresses(text, user):
+    """
+    Put a placeholder in place of the e-mail addresses in the text, unless
+    the user is signed in. Used in oi/bits/comments.html for the comments of
+    a change, since visitors can open its compare page. It goes before
+    urlize, which makes links of the addresses.
+    """
+    if user.is_authenticated:
+        return text
+    return EMAIL_ADDRESS.sub(gettext('[email address hidden]'), text)
 
 
 @register.filter
