@@ -563,6 +563,41 @@ def test_button_only_with_a_cover_to_mark_on(world):
     assert _has_mark_button(story_revision, user)
 
 
+@pytest.mark.parametrize('use_tabs', [False, True])
+@pytest.mark.parametrize('has_cover', [True, False])
+def test_notes_name_the_button_only_when_it_shows(client, world, has_cover,
+                                                  use_tabs):
+    """
+    The notes above the characters name the button that marks them on the
+    cover, which is far below, and only on a page with that button.
+    """
+    user = world['user']
+    user.indexer.use_tabs = use_tabs
+    user.indexer.save()
+    issue = world['issue']
+    IssueRevision.objects.create(changeset=world['changeset'], issue=issue,
+                                 series=issue.series, number=issue.number)
+    world['cover'].deleted = not has_cover
+    world['cover'].save()
+    client.force_login(user)
+
+    page = client.get(reverse('edit_revision', kwargs={
+      'model_name': 'story', 'id': world['story_revision'].id}))
+
+    assert page.status_code == 200
+    content = page.content.decode()
+    notes = content.split('id="id_character_help_helptext">')[1]
+    notes = ' '.join(notes.split('</div>')[0].split())
+    assert 'Characters can be entered in several ways:' in notes
+    buttons = [attrs['value'] for tag, attrs in _tags(page)
+               if tag == 'input'
+               and attrs.get('name') == 'mark_cover_characters']
+    assert len(buttons) == has_cover
+    named = [button for button in buttons if button in notes]
+    assert named == buttons
+    assert ('On Cover' in notes) is has_cover
+
+
 def test_button_saves_the_sequence_and_opens_the_marking_page(client,
                                                               world):
     """
@@ -1027,6 +1062,39 @@ def test_buttons(client, world, button, target):
     assert response.url == urls[target]
     saved = world['beta_revision'].id in _boxes(world)
     assert saved is (button != 'cancel')
+
+
+@pytest.mark.parametrize('removed, chosen', [(False, '3'), (True, '1')])
+def test_save_chooses_the_first_character_without_a_box(client, world,
+                                                        removed, chosen):
+    """
+    After the save the page chooses the first character without a box, as
+    it does when it is opened, and not the one just marked.  A box taken
+    off in the same save counts as none.
+    """
+    gamma = Character.objects.create(
+        name='Gamma', sort_name='Gamma', disambiguation='',
+        language=world['issue'].series.language, description='', notes='')
+    StoryCharacterRevision.objects.create(
+        changeset=world['changeset'],
+        character=CharacterNameDetail.objects.create(
+          name='Gamma', sort_name='Gamma', character=gamma,
+          is_official_name=True),
+        story_revision=world['story_revision'], notes='')
+    client.force_login(world['user'])
+    data = _page_data(client, world)
+    assert data['mark'] == '2'
+    data.update({'box-1-%s' % name: value
+                 for name, value in UPRIGHT.items()})
+    if removed:
+        data['box-0-DELETE'] = 'on'
+    data['save'] = 'Go'
+
+    response = client.post(world['url'], data, follow=True)
+
+    assert response.status_code == 200
+    assert world['beta_revision'].id in _boxes(world)
+    assert _parse(response).data['mark'] == chosen
 
 
 @pytest.mark.parametrize('variant', [False, True])
