@@ -893,9 +893,9 @@ def creator_art_influence_by_name(request, creator_art_influence_name,
     Search on the database also with Elasticsearch: the index of these
     records has no name to search.
     """
-    q_obj = Q(influence_name__icontains=creator_art_influence_name) | \
-            Q(influence_link__gcd_official_name__icontains=
-              creator_art_influence_name)
+    q_obj = Q(influence_name__icontains=creator_art_influence_name)
+    q_obj |= Q(
+      influence_link__gcd_official_name__icontains=creator_art_influence_name)
     return generic_by_name(request, creator_art_influence_name, q_obj,
                            sort, CreatorArtInfluence,
                            'gcd/search/creator_art_influence_list.html',
