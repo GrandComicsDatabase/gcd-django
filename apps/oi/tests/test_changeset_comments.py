@@ -248,3 +248,25 @@ def test_visitor_reads_other_texts_with_an_at_sign(
     comment = _comment(any_changeset, any_indexer, text)
 
     assert _shown_to_visitor(comment) == text
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('text, shown', [
+    ("Ask 'one@example.org' now.", f"Ask '{HIDDEN}' now."),
+    ("Ask 'o'neil@example.org' now.", f"Ask '{HIDDEN}' now."),
+    ('Ask "one@example.org" now.', f'Ask "{HIDDEN}" now.'),
+    ('Ask -one@example.org- now.', f'Ask -{HIDDEN}- now.'),
+    ('Ask ...one@example.org now.', f'Ask ...{HIDDEN} now.'),
+    ('one@example.org+two@example.org', f'{HIDDEN}+{HIDDEN}'),
+    ("'one@example.org'+'two@example.org'", f"'{HIDDEN}'+'{HIDDEN}'"),
+])
+def test_visitor_reads_the_marks_around_an_email_address(
+    any_changeset,
+    any_indexer,
+    text,
+    shown,
+):
+    """A mark next to an address is of the sentence, not of the address."""
+    comment = _comment(any_changeset, any_indexer, text)
+
+    assert _shown_to_visitor(comment) == shown
