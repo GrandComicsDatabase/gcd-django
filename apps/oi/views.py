@@ -4591,7 +4591,11 @@ def mark_cover_characters(request, story_revision_id):
                 return HttpResponseRedirect(sequence_url)
             query = QueryDict(mutable=True)
             query['cover'] = str(cover.id)
-            if mark:
+            marked = CoverCharacterBoxRevision.objects.filter(
+              changeset=changeset, cover=cover, deleted=False,
+              story_character_revision__in=appearances).count()
+            # While a character has no box, the page chooses the next one.
+            if mark and marked == len(appearances):
                 query['mark'] = mark
             return HttpResponseRedirect('%s?%s' % (
               urlresolvers.reverse(
@@ -4626,8 +4630,8 @@ def mark_cover_characters(request, story_revision_id):
                      'cut_out': get_box_tag(
                        box, box_alt_text(appearance.character, cover.issue),
                        BOX_SIZE_SMALL) if status == 'marked' else ''})
-    # The row chosen for marking: the one marked last, else the first
-    # character without a box.
+    # The row chosen for marking: the one the parameter names, else the
+    # first character without a box.
     numbers = {str(row['number']): row['number'] for row in rows}
     selected = numbers.get(mark) or next(
       (row['number'] for row in rows if not row['is_marked']), 1)

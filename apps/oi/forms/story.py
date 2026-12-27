@@ -818,6 +818,10 @@ class StoryRevisionForm(KeywordBaseForm):
                 can_mark_on_cover = any(
                   cover_shows_sequence_after(moves, cover, instance)
                   for cover in box_covers(instance.issue))
+            if can_mark_on_cover:
+                self.fields['character_help'].help_text += (
+                  '<br>"Save And Mark Characters On Cover" below the '
+                  'characters opens the page to mark them on the cover.')
         if has_appearance_order or has_importance_order:
             field_list.append(HTML(
               '<tr><th></th><td>Character orders exist. To edit an order, '
