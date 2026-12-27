@@ -241,11 +241,14 @@ def show_doc_link(doc_links, field):
         return ""
 
 
-# an address also where no blank stands before or after it, as in
-# "E-mail:name@example.com"; no address in "12345@N00" or "/@45.46"
-# The first part, (?<!...), only keeps the search fast in a long text.
+# An address also where no blank stands before or after it, as in
+# "E-mail:name@example.com"; no address in "12345@N00" or "/@45.46".
+# The group holds the marks before an address, as in "'name@example.com'".
+# The last line takes each other word whole, without the group: this
+# keeps the search fast in a long text.
 EMAIL_ADDRESS = re.compile(
-    r"(?<![\w.+'-])[\w.+'-]+@(?:[\w-]+\.)+[^\W\d_][\w-]*")
+    r"([.+'-]*)\w[\w.+'-]*@(?:[\w-]+\.)+[^\W\d_](?:[\w-]*\w)?"
+    r"|[\w.+'-]+")
 
 
 @register.filter
@@ -258,7 +261,10 @@ def hide_email_addresses(text, user):
     """
     if user.is_authenticated:
         return text
-    return EMAIL_ADDRESS.sub(gettext('[email address hidden]'), text)
+    hidden = gettext('[email address hidden]')
+    return EMAIL_ADDRESS.sub(
+        lambda found: found[0] if found[1] is None else found[1] + hidden,
+        text)
 
 
 @register.filter
