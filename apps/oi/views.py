@@ -3983,41 +3983,27 @@ def _get_initial_add_story_data(request, issue_revision, seq):
 
 
 @permission_required('indexer.can_reserve')
-def copy_story_revision(request, issue_revision_id, changeset_id=None,
-                        story_revision_id=None):
-    if request.method != 'POST':
-        changeset = get_object_or_404(Changeset, id=changeset_id)
-        issue_revision = changeset.issuerevisions.get()
-        if issue_revision.id != int(issue_revision_id):
-            raise ViewTerminationError(render_error(
-                                       request,
-                                       'Error in accessing this routine.',
-                                       redirect=False))
-    else:
-        issue_revision = IssueRevision.objects.get(id=issue_revision_id)
-        changeset = issue_revision.changeset
+def copy_story_revision(request, issue_revision_id, story_revision_id):
+    """
+    Copy a sequence of the issue being edited, after asking what to copy.
+
+    GET shows the sequence and the choices, POST makes the copy and opens
+    its form. The sequence is taken by its id: one marked to delete can
+    have the same number as another, and is itself not found here.
+    """
+    issue_revision = get_object_or_404(IssueRevision, id=issue_revision_id)
+    changeset = issue_revision.changeset
     if request.user != changeset.indexer:
         raise ViewTerminationError(
           render_error(request,
                        'Only the reservation holder may add stories.',
                        redirect=False))
+    if request.method == 'POST' and 'cancel' in request.POST:
+        return HttpResponseRedirect(urlresolvers.reverse(
+          'edit', kwargs={'id': changeset.id}))
+    story_revision = get_object_or_404(issue_revision.active_stories(),
+                                       id=story_revision_id)
     if request.method != 'POST':
-        # pick sequence to copy
-        try:
-            sequence_number = int(request.GET['copied_sequence_number'])
-        except ValueError:
-            raise ViewTerminationError(render_error(
-                                    request,
-                                    "Sequence number must be a number.",
-                                    redirect=False))
-        try:
-            story_revision = changeset.storyrevisions.get(
-              sequence_number=sequence_number)
-        except StoryRevision.DoesNotExist:
-            raise ViewTerminationError(render_error(
-              request,
-              "Sequence with this number does not exist.",
-              redirect=False))
         story = PreviewStory.init(story_revision)
         return oi_render(request, 'oi/edit/confirm_copy_sequence.html',
                          {'issue_revision': issue_revision,
@@ -4025,10 +4011,6 @@ def copy_story_revision(request, issue_revision_id, changeset_id=None,
                           'story_revision': story_revision
                           })
     else:
-        if 'cancel' in request.POST:
-            return HttpResponseRedirect(urlresolvers.reverse(
-              'edit', kwargs={'id': changeset.id}))
-        story_revision = changeset.storyrevisions.get(id=story_revision_id)
         copy_credit_info = request.POST.get('copy_credit_info', False)
         copy_characters = request.POST.get('copy_characters', False)
         omit_details = request.POST.get('omit_story_details', False)

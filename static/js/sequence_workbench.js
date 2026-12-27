@@ -401,10 +401,10 @@ function savedFields(row) {
   });
   // Back from a cancelled discard (page restored from the back/forward cache).
   window.addEventListener('pageshow', () => { discarding = false; });
-  /* The add form of an issue (Add Sequence & Edit, Copy Sequences,
-     Copy Cover Sequence, Enter in At Number) gets in its hidden field
-     the value for add_story of the text in At Number, which has no
-     name; called on the pass that leaves, after the save. */
+  /* The add form of an issue (Add Sequence & Edit, Copy Sequences From
+     Other Issues, Copy Cover Sequence, Enter in At Number) gets in its
+     hidden field the value for add_story of the text in At Number, which
+     has no name; called on the pass that leaves, after the save. */
   function setAddedNumber(form) {
     const id = Number(form.getAttribute('id').slice('add-sequence-'.length));
     const issue = state.issues.find(i => i.id === id);

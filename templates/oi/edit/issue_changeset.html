@@ -41,11 +41,19 @@
     {% endif %}
     {% with stories=issue_revision.ordered_story_revisions %}
     {% if issue_revision.variant_of %}
+      {% if stories %}
+    <p class="border-b border-gray-200 p-3 text-gray-600">
+      A cover sequence exists for the cover artwork, which is different
+      between variant and base. Changes between variant and base besides
+      the cover are so far not supported, while some changes can be
+      captured in the notes.</p>
+      {% elif issue_revision.variant_cover_status == 3 %}
     <p class="border-b border-gray-200 p-3 text-gray-600">
       A cover sequence can be added in case the cover artwork is different
       between variant and base. Changes between variant and base besides
       the cover are so far not supported, while some changes can be
       captured in the notes.</p>
+      {% endif %}
     {% endif %}
     <div class="flex flex-wrap items-center gap-3 border-b border-gray-200
                 p-1">
@@ -79,7 +87,9 @@
             {% endwith %}
             {% if not variant %}
       <button type="submit" name="copy" form="add-sequence-{{ rev.id }}"
-              class="btn-blue-editing">Copy Sequences</button>
+              title="To copy a sequence of this issue, use the menu of its row"
+              class="btn-blue-editing"
+              >Copy Sequences From Other Issues</button>
             {% else %}
       <button type="submit" name="copy_cover"
               form="add-sequence-{{ rev.id }}"
