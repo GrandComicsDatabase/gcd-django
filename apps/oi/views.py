@@ -4462,10 +4462,10 @@ def _save_cover_boxes(formset, boxes, cover, changeset):
     with transaction.atomic():
         for form in formset.forms:
             data = form.cleaned_data
-            appearance = data.get('appearance')
-            if appearance is None:
+            appearance_id = data.get('appearance')
+            if appearance_id is None:
                 continue
-            box = boxes.get(appearance.id)
+            box = boxes.get(appearance_id)
             if data.get('DELETE'):
                 if box is None:
                     continue
@@ -4484,8 +4484,8 @@ def _save_cover_boxes(formset, boxes, cover, changeset):
             values['deleted'] = False
             if box is None:
                 CoverCharacterBoxRevision.objects.create(
-                  changeset=changeset, story_character_revision=appearance,
-                  cover=cover, **values)
+                  changeset=changeset, cover=cover,
+                  story_character_revision_id=appearance_id, **values)
             elif any(getattr(box, name) != value
                      for name, value in values.items()):
                 for name, value in values.items():

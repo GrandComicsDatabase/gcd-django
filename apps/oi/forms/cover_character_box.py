@@ -7,7 +7,6 @@ import math
 from django import forms
 from django.core.exceptions import ValidationError
 
-from apps.oi.models import StoryCharacterRevision
 
 # The three stored corners of a box, in affine coordinates of the front:
 # x in 1/10000 of its width, y in 1/10000 of its height.
@@ -43,13 +42,15 @@ class CoverCharacterBoxForm(forms.Form):
     The box of one character appearance on the cover shown on the page.
 
     The corners and scan_aspect are written by the script of the page and
-    are all empty while the character is not marked.  scan_date is written
+    are all empty while the character is not marked.  appearance is the id
+    of one of the appearances the page has read.  scan_date is written
     by the server: the last upload of the scan shown on the page, so that a
     scan replaced while the page was open is noticed before saving.
     """
-    appearance = forms.ModelChoiceField(
-      queryset=StoryCharacterRevision.objects.none(),
-      widget=forms.HiddenInput)
+    appearance = forms.TypedChoiceField(
+      coerce=int, widget=forms.HiddenInput,
+      error_messages={'invalid_choice': (
+        forms.ModelChoiceField.default_error_messages['invalid_choice'])})
     top_left_x = _corner_field()
     top_left_y = _corner_field()
     top_right_x = _corner_field()
@@ -67,12 +68,13 @@ class CoverCharacterBoxForm(forms.Form):
 
     def __init__(self, *args, appearances=None, cover=None, **kwargs):
         """
-        Limits the rows to the given appearances of the cover sequence and
+        Limits the rows to the given appearances of the cover sequence,
+        which the page has read already, so no row reads its own again, and
         keeps the cover the boxes are marked on.
         """
         super().__init__(*args, **kwargs)
-        if appearances is not None:
-            self.fields['appearance'].queryset = appearances
+        self.fields['appearance'].choices = [
+          (appearance.id, appearance.id) for appearance in appearances or ()]
         self.cover = cover
 
     def clean(self):
