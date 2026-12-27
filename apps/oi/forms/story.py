@@ -362,7 +362,8 @@ class StoryCreditRevisionForm(forms.ModelForm):
     creator = forms.ModelChoiceField(
       queryset=CreatorNameDetail.objects.all(),
       widget=autocomplete.ModelSelect2(url='creator_name_autocomplete',
-                                       attrs={'class': 'w-full'},
+                                       attrs={'class': 'w-full',
+                                              'data-minimum-input-length': 1},
                                        forward=['year']),
       required=True,
       help_text='By entering (any part of) a name select a creator from the'
@@ -713,7 +714,7 @@ class StoryRevisionForm(KeywordBaseForm):
         }
 
     class Media:
-        js = ('js/oi/title_case.js',)
+        js = ('js/oi/title_case.js', 'js/oi/name_picker.js')
 
     def __init__(self, *args, **kwargs):
         """
