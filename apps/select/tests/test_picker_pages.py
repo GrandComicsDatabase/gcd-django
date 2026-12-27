@@ -6,15 +6,20 @@ OFFSET, so the order of the list must leave no two entries tied: the
 database may return tied entries in another order on each query, and
 then one of them is listed twice and another never.
 """
+import io
 import json
 
 import pytest
+from PIL import Image as PILImage
 from django.contrib.auth.models import User
+from django.contrib.contenttypes.models import ContentType
+from django.core.files.base import ContentFile
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
-from apps.gcd.models import Character, Feature, FeatureType, Publisher
+from apps.gcd.models import (Character, Feature, FeatureLogo, FeatureType,
+                             Image, ImageType, Publisher)
 from apps.stddata.models import Country, Language
 
 NAME = 'Test Hero'
@@ -176,3 +181,72 @@ def test_invalid_character_name_page(picker_client, page):
     response = picker_client.get(reverse('character_name_autocomplete'),
                                  {'q': NAME, 'page': page})
     assert response.status_code == 404
+
+
+def _image_reads(queries):
+    table = connection.ops.quote_name(Image._meta.db_table)
+    return [q for q in queries if f'FROM {table}' in q['sql']]
+
+
+@pytest.mark.parametrize('text, page, start, end, more', [
+  ('', 1, 0, 10, True),
+  ('Strip', 2, 10, 12, False),
+  ('Strip 05', 1, 5, 6, False),
+  ('Unknown strip', 1, 0, 0, False),
+])
+def test_feature_logo_page_images(picker_client, text, page, start, end, more):
+    """Look up images once per page, even when none of the logos has one."""
+    logos = [FeatureLogo.objects.create(name=f'Strip {i:02}',
+                                        sort_name=f'Strip {i:02}')
+             for i in range(12)]
+    with CaptureQueriesContext(connection) as queries:
+        response = picker_client.get(reverse('feature_logo_autocomplete'),
+                                     {'q': text, 'page': page})
+
+    data = response.json()
+    assert data['results'] == [
+      {'id': str(logo.pk), 'text': logo.name, 'selected_text': logo.name}
+      for logo in logos[start:end]]
+    assert data['pagination']['more'] == more
+    assert len(_image_reads(queries)) == (1 if data['results'] else 0)
+
+
+def test_feature_logo_labels(picker_client, settings, tmp_path):
+    """Use the current icon for both labels, or the original text fallback."""
+    settings.MEDIA_ROOT = f'{tmp_path}/'
+    scan_type, _ = ImageType.objects.get_or_create(
+      id=6, defaults={'name': 'FeatureLogo', 'description': 'Feature Logo'})
+    other_type = ImageType.objects.create(name='Other scan')
+    scanned = FeatureLogo.objects.create(name='A', sort_name='A', generic=True)
+    generic = FeatureLogo.objects.create(name='B', sort_name='B', generic=True)
+    plain = FeatureLogo.objects.create(name='C', sort_name='C')
+    scan = Image.objects.create(object=scanned, type=scan_type)
+    content = io.BytesIO()
+    PILImage.new('RGB', (120, 60), 'blue').save(content, 'JPEG')
+    scan.image_file.save('logo.jpg', ContentFile(content.getvalue()))
+    Image.objects.create(object=generic, type=scan_type, deleted=True)
+    Image.objects.create(object=plain, type=other_type)
+    Image.objects.create(
+      content_type=ContentType.objects.get_for_model(Feature),
+      object_id=plain.pk, type=scan_type)
+
+    with CaptureQueriesContext(connection) as queries:
+        data = picker_client.get(reverse('feature_logo_autocomplete')).json()
+
+    icon = f'A <img src="{scan.icon_url}">'
+    assert data['results'] == [
+      {'id': str(logo.pk), 'text': label, 'selected_text': label}
+      for logo, label in [(scanned, icon), (generic, 'B [generic]'),
+                          (plain, 'C')]]
+    assert len(_image_reads(queries)) == 1
+
+
+def test_feature_logo_duplicate_images(picker_client):
+    """Do not silently pick a scan when a logo has two current images."""
+    scan_type, _ = ImageType.objects.get_or_create(
+      id=6, defaults={'name': 'FeatureLogo', 'description': 'Feature Logo'})
+    logo = FeatureLogo.objects.create(name='Strip', sort_name='Strip')
+    for _ in range(2):
+        Image.objects.create(object=logo, type=scan_type)
+    with pytest.raises(Image.MultipleObjectsReturned):
+        picker_client.get(reverse('feature_logo_autocomplete'))

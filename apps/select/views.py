@@ -9,7 +9,8 @@ from django.contrib.auth.decorators import login_required, \
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.contrib.contenttypes.models import ContentType
 from django.db.models import BooleanField, Exists, ExpressionWrapper, \
-                             OuterRef, Q, Value, IntegerField, F
+                             OuterRef, Q, Value, IntegerField, F, Prefetch, \
+                             prefetch_related_objects
 from django.db.models.functions import Replace
 import django.urls as urlresolvers
 from django.http import Http404, HttpResponse, HttpResponseBadRequest, \
@@ -30,7 +31,7 @@ from taggit.models import Tag
 
 from apps.gcd.models import Publisher, Series, Issue, Story, StoryType, \
                             Creator, CreatorNameDetail, CreatorSignature, \
-                            Feature, FeatureNameDetail, FeatureLogo, \
+                            Feature, FeatureNameDetail, FeatureLogo, Image, \
                             IndiciaPrinter, School, \
                             Character, CharacterNameDetail, Group, \
                             GroupNameDetail, Universe, StoryArc, Brand, \
@@ -1114,11 +1115,25 @@ class FeatureNameAutocomplete(LoginRequiredMixin,
 
 class FeatureLogoAutocomplete(LoginRequiredMixin,
                               autocomplete.Select2QuerySetView):
+    def get_results(self, context):
+        """Fetch the visible logos' scans once for both Select2 labels."""
+        prefetch_related_objects(
+          context['object_list'],
+          Prefetch('image_resources',
+                   queryset=Image.objects.filter(deleted=False, type_id=6),
+                   to_attr='logo_images'))
+        return super().get_results(context)
+
     def get_result_label(self, feature_logo):
-        if feature_logo.logo:
+        images = getattr(feature_logo, 'logo_images', None)
+        if images is None or len(images) > 1:
+            # Keep the model's behavior for unbatched or ambiguous logos.
+            image = feature_logo.logo
+        else:
+            image = images[0] if images else None
+        if image:
             return format_html(
-              '%s <img src="%s">' % (feature_logo.name,
-                                     feature_logo.logo.icon_url))
+              '%s <img src="%s">' % (feature_logo.name, image.icon_url))
         else:
             if feature_logo.generic:
                 return format_html('%s [generic]' % feature_logo.name)
