@@ -6441,21 +6441,35 @@ class StoryRevision(Revision):
             source_story = biblio_revision.source
             if fork is True:
                 source_story = fork_source
+            if hasattr(source_story, 'biblioentry'):
+                source_entry = source_story.biblioentry
+            else:
+                source_entry = source_story.get_or_create_biblio_revision()
             # copy single value fields which are specific to biblio_entry
             keys = biblio_revision._get_single_value_fields().keys()
             subtract_keys = biblio_revision.storyrevision_ptr\
                                            ._get_single_value_fields().keys()
             for field in keys - subtract_keys:
-                if hasattr(source_story, "biblioentry"):
-                    value = getattr(source_story.biblioentry, field)
-                else:
-                    value = getattr(source_story.biblioentryrevision, field)
-                setattr(biblio_revision, field, value)
+                setattr(biblio_revision, field, getattr(source_entry, field))
             biblio_revision.save()
+
+    def get_or_create_biblio_revision(self):
+        """
+        Return the bibliographic fields of an "about comics" sequence.
+
+        The full form adds them when it returns to the change; a sequence
+        that got its type in another way has none yet: they start empty.
+        """
+        if not hasattr(self, 'biblioentryrevision'):
+            biblio_revision = BiblioEntryRevision(storyrevision_ptr=self)
+            biblio_revision.__dict__.update(self.__dict__)
+            biblio_revision.save()
+        return self.biblioentryrevision
 
     def _handle_dependents(self, changes):
         # fields of BiblioEntry need to be handled separately
         if self.type.id == STORY_TYPES['about comics']:
+            self.get_or_create_biblio_revision()
             if not hasattr(self.source, 'biblioentry'):
                 biblio_entry = BiblioEntry(story_ptr=self.source)
                 biblio_entry.__dict__.update(self.source.__dict__)

@@ -1056,13 +1056,7 @@ def _save(request, form, revision, changeset=None, model_name=None):
             # BiblioEntry needs second form for specific fields
             if revision.source_class == Story \
               and revision.type.id == STORY_TYPES['about comics']:
-                if hasattr(revision, 'biblioentryrevision'):
-                    biblio_revision = revision.biblioentryrevision
-                else:
-                    biblio_revision = BiblioEntryRevision(
-                      storyrevision_ptr=revision)
-                    biblio_revision.__dict__.update(revision.__dict__)
-                    biblio_revision.save()
+                biblio_revision = revision.get_or_create_biblio_revision()
                 return HttpResponseRedirect(
                   urlresolvers.reverse('edit_revision',
                                        kwargs={'model_name': 'biblio_entry',
