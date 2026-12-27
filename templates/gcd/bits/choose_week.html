@@ -13,7 +13,7 @@
       {% include "gcd/bits/tw_hidden_query.html" %}
       <span class="flex items-center h-8 justify-center navigation-bar-box-link">year:</span>
       <input type="number" name="year" class="w-20" required
-             value="{{ shown_year }}">
+             min="1001" max="9998" value="{{ shown_year }}">
       <span class="flex items-center h-8 justify-center navigation-bar-box-link">week:</span>
       <input type="number" name="week" class="w-16" required
              min="1" max="53" value="{{ shown_week }}">
