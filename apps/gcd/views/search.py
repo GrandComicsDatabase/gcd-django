@@ -2178,6 +2178,30 @@ def issue_date_formatter(date, start_end):
     return '%04d-%02d-%02d' % (date.year, month, day)
 
 
+# With more ids than this, a list of ids makes a search that has also a date
+# or a publisher slower than the condition on the number itself.
+ISSUE_NUMBER_LIMIT = 10_000
+
+
+def _issue_number_qobj(field, text, prefix, op):
+    """
+    Return the condition on the ISBN or barcode of the Advanced Query.
+
+    field is 'valid_isbn' or 'barcode', prefix the path from the target to
+    the issue. For the three methods below MySQL has no estimate of the rows
+    and reads all issues, so the ids are read first, from the index of the
+    field. Too many ids: the condition stays in the query of the results.
+    """
+    if text and op in ('icontains', 'contains', 'startswith'):
+        ids = list(Issue.objects.filter(**{'%s__%s' % (field, op): text,
+                                           '%s__gt' % field: ''})
+                   .order_by().values_list('id', flat=True)
+                   [:ISSUE_NUMBER_LIMIT + 1])
+        if len(ids) <= ISSUE_NUMBER_LIMIT:
+            return Q(**{'%sid__in' % prefix: ids})
+    return Q(**{'%s%s__%s' % (prefix, field, op): text})
+
+
 def search_issues(data, op, stories_q=None):
     """
     Handle issue fields.
@@ -2277,11 +2301,12 @@ def search_issues(data, op, stories_q=None):
             isbn_q_obj = Q(**{'%sid__in' % prefix: list(
                 with_isbn.order_by().values_list('id', flat=True))})
         else:
-            isbn_q_obj = compute_isbn_qobj(isbn, prefix, op)
+            isbn_q_obj = _issue_number_qobj('valid_isbn', isbn, prefix, op)
         q_objs.append(isbn_q_obj &
                       Q(**{'%sseries__has_isbn' % prefix: True}))
     if data['barcode']:
-        q_objs.append(Q(**{'%sbarcode__%s' % (prefix, op): data['barcode']}) &
+        q_objs.append(_issue_number_qobj('barcode', data['barcode'], prefix,
+                                         op) &
                       Q(**{'%sseries__has_barcode' % prefix: True}))
     if data['indicia_frequency']:
         q_objs.append(Q(**{'%sindicia_frequency__%s' % (prefix, op):
