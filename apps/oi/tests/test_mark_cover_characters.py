@@ -231,12 +231,12 @@ def world(any_indexer, any_country, any_language):
     }
 
 
-def _variant_cover(issue, status):
+def _variant_cover(issue, status, sort_code=None):
     """
     The cover of a new variant of the issue with the variant cover status.
     """
     variant = Issue.objects.create(
-        number='1', series=issue.series, sort_code=status,
+        number='1', series=issue.series, sort_code=sort_code or status,
         publication_date='1965', key_date='1965-01-00', variant_of=issue,
         variant_name='Variant %d' % status, variant_cover_status=status)
     return Cover.objects.create(issue=variant, last_upload=timezone.now())
@@ -1100,6 +1100,58 @@ def test_save_chooses_the_first_character_without_a_box(client, world,
     assert _parse(response).data['mark'] == chosen
 
 
+def _added_appearance_revision(world, name):
+    """
+    The appearance of a new character added to the sequence in the change.
+    """
+    character = Character.objects.create(
+        name=name, sort_name=name, disambiguation='',
+        language=world['issue'].series.language, description='', notes='')
+    return StoryCharacterRevision.objects.create(
+        changeset=world['changeset'],
+        character=CharacterNameDetail.objects.create(
+          name=name, sort_name=name, character=character,
+          is_official_name=True),
+        story_revision=world['story_revision'], notes='')
+
+
+@pytest.mark.parametrize('request_kind', ['load', 'error', 'save'])
+def test_queries_do_not_grow_with_the_characters_and_covers(
+  client, world, request_kind):
+    """
+    The page is loaded, shown again with an error and saved with the same
+    queries for more characters in the sequence and more covers to choose.
+    """
+    client.force_login(world['user'])
+    world['box_revision'].scan_date = world['cover'].last_upload
+    world['box_revision'].save()
+    _variant_cover(world['issue'], 2)
+
+    def queries():
+        """The number of rows and of queries of the request."""
+        data = _page_data(client, world)
+        if request_kind == 'error':
+            data['box-0-top_left_x'] = 'no number'
+        with CaptureQueriesContext(connection) as captured:
+            if request_kind == 'load':
+                response = client.get(world['url'])
+            else:
+                response = client.post(world['url'], dict(data, save=''))
+        assert response.status_code == (
+            302 if request_kind == 'save' else 200)
+        assert not _is_error(response)
+        return int(data['box-TOTAL_FORMS']), len(captured.captured_queries)
+
+    rows, before = queries()
+    for number, name in enumerate(('Gamma', 'Delta', 'Epsilon')):
+        _added_appearance_revision(world, name)
+        _variant_cover(world['issue'], 2, sort_code=10 + number)
+    more_rows, after = queries()
+
+    assert (rows, more_rows) == (2, 5)
+    assert after == before
+
+
 @pytest.mark.parametrize('sent_with_error', [False, True])
 def test_queries_do_not_grow_with_the_marked_characters(
   client, world, sent_with_error):
@@ -1111,18 +1163,9 @@ def test_queries_do_not_grow_with_the_marked_characters(
         issue=world['issue'], number='K-101',
         number_type=CodeNumberType.objects.get_or_create(
           id=1, defaults={'name': 'Test Code'})[0])
-    appearances = [world['beta_revision']]
-    for name in ('Gamma', 'Delta', 'Epsilon'):
-        character = Character.objects.create(
-            name=name, sort_name=name, disambiguation='',
-            language=world['issue'].series.language, description='',
-            notes='')
-        appearances.append(StoryCharacterRevision.objects.create(
-            changeset=world['changeset'],
-            character=CharacterNameDetail.objects.create(
-              name=name, sort_name=name, character=character,
-              is_official_name=True),
-            story_revision=world['story_revision'], notes=''))
+    appearances = [world['beta_revision']] + [
+        _added_appearance_revision(world, name)
+        for name in ('Gamma', 'Delta', 'Epsilon')]
     client.force_login(world['user'])
 
     def load():
