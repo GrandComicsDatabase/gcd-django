@@ -4,9 +4,10 @@
 On the issue change page all the buttons of an issue share one band
 right above the table: "+ Quick Add Sequence" (an empty row on the
 page), "Add Sequence & Edit" (the full sequence form), At Number, Copy
-Sequences (or Copy Cover Sequence for a variant), then the actions on
-the whole issue or on every sequence: Reorder Issue Sequences, Edit
-Issue & Sequence Reprint Links, Add Reprint and Migrate All Credits.
+Sequences From Other Issues (or Copy Cover Sequence for a variant), then
+the actions on the whole issue or on every sequence: Reorder Issue
+Sequences, Edit Issue & Sequence Reprint Links, Add Reprint and Migrate
+All Credits.
 Each button is shown once, and none of them is under the table.
 
 Why: with many sequences the buttons above the table are reached
@@ -30,6 +31,7 @@ from apps.oi.models import CTYPES, Changeset, IssueRevision, StoryRevision
 from apps.oi.sequence_workbench import workbench_context
 
 VARIANT_NOTICE = 'A cover sequence can be added'
+VARIANT_HAS_COVER = 'A cover sequence exists for the cover artwork'
 
 
 class _Element:
@@ -216,7 +218,7 @@ def _add_band(tree, changeset, issue, edit=True):
     return [('+ Quick Add Sequence', _quick_add(tree)),
             ('Add Sequence & Edit',
              _add_and_edit(tree, form) if edit else form),
-            ('Copy Sequences', _only(tree.root.find_all(
+            ('Copy Sequences From Other Issues', _only(tree.root.find_all(
                 lambda e: e.attrs.get('name') == 'copy'), 'Copy'))]
 
 
@@ -303,9 +305,9 @@ def test_add_buttons_have_their_new_names(workbench):
 def test_band_keeps_the_order_of_the_sources(workbench):
     """Each button once, in the order of the sources.
 
-    Quick Add, Add Sequence & Edit, Copy Sequences, then Reorder Issue
-    Sequences, Edit Issue & Sequence Reprint Links, Add Reprint, and
-    Migrate All Credits last.
+    Quick Add, Add Sequence & Edit, Copy Sequences From Other Issues,
+    then Reorder Issue Sequences, Edit Issue & Sequence Reprint Links,
+    Add Reprint, and Migrate All Credits last.
     """
     changeset, issue, user = workbench
     assert issue.can_add_reprints()
@@ -321,10 +323,10 @@ def test_band_keeps_the_order_of_the_sources(workbench):
 def test_all_the_buttons_are_one_band_right_before_the_table(workbench):
     """The add, copy and issue-wide buttons share the band above the table.
 
-    Quick Add, Add Sequence & Edit, Copy Sequences, Reorder Issue
-    Sequences, Edit Issue & Sequence Reprint Links, Add Reprint and
-    Migrate All Credits go in a band between the heading (and the
-    compare links) and the table. The band is the element that comes
+    Quick Add, Add Sequence & Edit, Copy Sequences From Other Issues,
+    Reorder Issue Sequences, Edit Issue & Sequence Reprint Links, Add
+    Reprint and Migrate All Credits go in a band between the heading
+    (and the compare links) and the table. The band is the element that comes
     right before the one that holds the table.
     """
     changeset, issue, user = workbench
@@ -392,6 +394,57 @@ def test_variant_notice_comes_right_before_the_band(
         'the band does not follow the notice'
     assert following.contains(copy), 'Copy Cover Sequence not in the band'
     assert ' '.join(copy.text().split()) == 'Copy Cover Sequence'
+
+
+def test_variant_with_its_sequence_reads_that_the_cover_exists(
+        reference_types, any_added_variant_rev, any_added_issue,
+        story_add_values, any_indexer):
+    """A variant with its cover sequence does not read "can be added".
+
+    The page on beta tells such a variant that the cover sequence
+    exists, whatever its variant_cover_status; here too, once, above
+    the table. The change holds the base issue as well, as every change
+    that adds a variant does.
+    """
+    variant = any_added_variant_rev
+    IssueRevision.clone(any_added_issue, variant.changeset)
+    StoryRevision(changeset=variant.changeset, **dict(
+        story_add_values, issue=None, sequence_number=0,
+        type=StoryType.objects.get(name='cover'))).save()
+    for cover_status in (3, 2):
+        variant.variant_cover_status = cover_status
+        variant.save()
+        page = _page(variant.changeset, any_indexer)
+        section = _only(_Tree(page).root.find_all(
+            lambda e: e.attrs.get('data-issue') == str(variant.id)),
+            'part of the variant')
+
+        assert VARIANT_NOTICE not in page
+        assert page.count(VARIANT_HAS_COVER) == 1
+        notice = _only(section.find_all(
+            lambda e: e.tag == 'p' and VARIANT_HAS_COVER in e.text()),
+            'text of the existing cover sequence')
+        table = _only(section.find_all(lambda e: e.tag == 'table'), 'table')
+        assert notice.order < table.order
+
+
+def test_variant_reads_of_a_cover_only_when_it_can_be_added(
+        reference_types, any_added_variant_rev, any_indexer):
+    """Without a sequence only other cover artwork gets the notice.
+
+    On beta the text "A cover sequence can be added ..." is shown for
+    variant_cover_status 3 only, with the button that adds it.
+    """
+    variant = any_added_variant_rev
+    shown = {}
+    for cover_status in (3, 2, 1):
+        variant.variant_cover_status = cover_status
+        variant.save()
+        page = _page(variant.changeset, any_indexer)
+        assert VARIANT_HAS_COVER not in page
+        shown[cover_status] = VARIANT_NOTICE in page
+
+    assert shown == {3: True, 2: False, 1: False}
 
 
 def test_copy_cover_sends_the_number_of_the_add_story_form(

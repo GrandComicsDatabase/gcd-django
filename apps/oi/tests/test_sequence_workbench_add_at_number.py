@@ -180,7 +180,7 @@ def test_field_follows_the_add_buttons_and_comes_before_copy(
 
     The request, point 8: in this order, + Quick Add Sequence, Add
     Sequence & Edit, the "at number" field with its text; then, in the
-    same band, Copy Sequences.
+    same band, Copy Sequences From Other Issues.
     """
     changeset, issue, user = workbench
     tree = _Tree(_page(changeset, user))
@@ -191,7 +191,7 @@ def test_field_follows_the_add_buttons_and_comes_before_copy(
         ('At Number', _label(tree)),
         ('the field', _number_field(tree, changeset, issue)),
         ('the sentence', _sentence(tree)),
-        ('Copy Sequences', _only(tree.root.find_all(
+        ('Copy Sequences From Other Issues', _only(tree.root.find_all(
             lambda e: e.attrs.get('name') == 'copy'), 'Copy')),
     ]
 

@@ -30,7 +30,9 @@
    bodies the script sent; left, each form that left the page, with
    its action, its method, the name and value of each control it
    sends (as a browser does: the submitter among the buttons, checked
-   boxes only) and sent, the number of requests sent before it left.
+   boxes only) and sent, the number of requests sent before it left;
+   followed, each link that left the page, with its href and sent, the
+   number of requests sent before it left.
 
    Run as: node sequence_workbench_page.js <path of the script>. */
 'use strict';
@@ -325,6 +327,7 @@ const page = new Element('#page');
 page.append(...input.page.map(build));
 const requests = [];
 const left = [];
+const followed = [];
 
 // Whether element is a button: it is sent only as the submitter.
 const isButton = element => element.localName === 'button'
@@ -372,7 +375,9 @@ globalThis.document = {
     type, listener,
     capture: options === true || !!(options && options.capture)}),
 };
-globalThis.location = {origin: 'http://testserver', assign() {}};
+globalThis.location = {
+  origin: 'http://testserver',
+  assign: href => followed.push({href, sent: requests.length})};
 globalThis.window = {
   addEventListener() {}, scrollX: 0, scrollY: 0, scrollTo() {},
   location: globalThis.location, open: () => null};
@@ -469,7 +474,9 @@ function one(selector) {
       dispatch(element, 'change');
       element.blur();
     } else if (step.type === 'click') {
-      dispatch(element, 'click');
+      const event = dispatch(element, 'click');
+      const link = element.closest('a[href]');
+      if (link && !event.defaultPrevented) location.assign(link.href);
     } else if (step.type === 'submit') {
       const form = element.localName === 'form' ? element : element.form;
       if (!form) throw new Error('no form for ' + step.selector);
@@ -489,6 +496,7 @@ function one(selector) {
     error: (page.querySelector('[data-error]') || {}).textContent || '',
     requests,
     left,
+    followed,
   }));
 })().catch(error => {
   console.error(error.stack || String(error));

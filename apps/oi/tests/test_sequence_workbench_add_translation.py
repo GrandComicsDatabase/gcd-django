@@ -4,8 +4,9 @@
 The issue change page shows At Number above the sequence table. The
 user reads it as a place among the rows shown: "(1.5 will go between
 1 & 2; -1 will go before 0)". Add Sequence & Edit and Copy Sequences
-leave the page through the form of add_story; the server reads its
-number against the numbers saved, and a decimal x > 0 as int(x + 1).
+From Other Issues leave the page through the form of add_story; the
+server reads its number against the numbers saved, and a decimal x > 0
+as int(x + 1).
 So the form first saves the list, which numbers the rows from 0 in the
 order shown, and then sends the place minus one half, in a hidden
 field; the field shown has no name. + Quick Add Sequence refuses text
@@ -240,7 +241,7 @@ def _add_and_edit_place(change, page, typed):
 
 
 def _selection(change, page, typed):
-    """Copy Sequences with typed, up to the page that picks the story.
+    """Copy Sequences From Other Issues with typed, up to its page.
 
     Returns the address of that page, or what happened instead.
     """
@@ -256,7 +257,7 @@ def _selection(change, page, typed):
 
 
 def _copy_selected_place(change, page, typed):
-    """Copy Sequences with typed, then Copy Selected of the cached story.
+    """Copy Sequences From Other Issues with typed, then Copy Selected.
 
     The story is cached, ticked, previewed and the copy confirmed, as
     on the page that picks it. Returns the place of the copy.
@@ -282,7 +283,7 @@ def _copy_selected_place(change, page, typed):
 
 
 def _single_copy_place(change, page, typed):
-    """Copy Sequences with typed, then one story picked by its Select.
+    """Copy Sequences From Other Issues with typed, then one Select.
 
     The confirmation page is sent as rendered, with Confirm Copy.
     Returns the place of the copy.
@@ -333,9 +334,9 @@ def _undone(run, *args):
 def test_add_form_saves_before_it_leaves(issue_change, button):
     """The add form saves the list first, also with nothing pending.
 
-    The design: Add Sequence & Edit and Copy Sequences leave only after
-    a save of the list through the page's flush, also when nothing is
-    pending; the save sends the rows in the order shown.
+    The design: Add Sequence & Edit and Copy Sequences From Other Issues
+    leave only after a save of the list through the page's flush, also
+    when nothing is pending; the save sends the rows in the order shown.
     """
     ids = _lay_out(issue_change, G)
     page = _rendered_page(issue_change.changeset, issue_change.user)

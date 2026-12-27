@@ -695,10 +695,9 @@ def test_reorder_button_comes_before_the_reprint_links(workbench):
 
     The classic page on beta, templates/oi/edit/issue_changeset.html:
     Reorder, then the reprint links; the three go in the band above
-    the table,
-    Copy Sequences stays under it with the buttons that add rows
-    (test_sequence_workbench_add_buttons.py checks the bands). Only the
-    order among the three is checked here.
+    the table, after Copy Sequences From Other Issues and the buttons that
+    add rows (test_sequence_workbench_add_buttons.py checks the bands).
+    Only the order among the three is checked here.
     """
     changeset, issue, story, user = workbench
     StoryRevision.clone_revision(story, changeset, issue)
