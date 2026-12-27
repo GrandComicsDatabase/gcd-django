@@ -758,8 +758,15 @@ def test_an_empty_list_shows_the_filters_that_are_on(client, issues, chosen,
 @pytest.mark.parametrize('name, dates', FILTERED)
 def test_an_empty_list_without_a_filter_offers_none(client, issues, name,
                                                     dates):
-    """An empty date offers no value that the reader has not chosen."""
-    assert Bars(client.get(reverse(name, kwargs=dates[1]))).boxes == {}
+    """
+    An empty date offers no value that the reader has not chosen, and no
+    name of a filter with nothing beside it.
+    """
+    response = client.get(reverse(name, kwargs=dates[1]))
+
+    assert Bars(response).boxes == {}
+    for label in ('Country', 'Language', 'Publisher'):
+        assert '>%s</label>' % label not in response.content.decode()
 
 
 @pytest.mark.parametrize('name, dates', FILTERED)
