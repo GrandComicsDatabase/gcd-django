@@ -2772,6 +2772,10 @@ class KeywordsTable(tables.Table):
         return mark_safe('<a href="%s">%s</a>' % (url,
                                                   record.name))
 
+    def value_keyword(self, value):
+        """Return the keyword for the download, without its link."""
+        return value
+
 
 def _private_content_types():
     """
@@ -2822,6 +2826,10 @@ class KeywordTable(tables.Table):
         url = record.content_object.get_absolute_url()
         return mark_safe('<a href="%s">%s</a>' % (url,
                                                   record.content_object))
+
+    def value_item(self, value):
+        """Return the name of the tagged object for the download."""
+        return str(value)
 
 
 def keyword(request, keyword, model_name=''):

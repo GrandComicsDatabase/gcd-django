@@ -1,3 +1,5 @@
+import html
+
 from django.contrib.contenttypes.fields import GenericRelation
 from django.db import models
 from django.db.models import Q
@@ -5,7 +7,7 @@ from django.db.models.functions import NullIf
 from django.db.models import Value
 import django.urls as urlresolvers
 from django.utils.safestring import mark_safe
-from django.utils.html import conditional_escape as esc
+from django.utils.html import conditional_escape as esc, strip_tags
 from django.utils.translation import ngettext
 
 from taggit.managers import TaggableManager
@@ -1428,6 +1430,16 @@ class MatchedSearchStoryTable(StoryTable):
         return mark_safe(show_credit(record, self.target,
                                      tailwind=True))
 
+    def value_matched_search(self, record):
+        """Return what the Matched Search column shows, as text."""
+        from apps.gcd.templatetags.credits import show_credit
+        shown = show_credit(record, self.target, tailwind=True)
+        parts = shown.replace('<br>', '').split(
+          '<span class="field-name-label">')
+        texts = (' '.join(html.unescape(strip_tags(
+          part.replace(':</span>', ': ', 1))).split()) for part in parts)
+        return '; '.join(text for text in texts if text)
+
 
 class HaystackStoryTable(tables.Table):
     story = tables.TemplateColumn(
@@ -1526,6 +1538,10 @@ class HaystackStoryTable(tables.Table):
 
     def value_issue(self, record):
         return str(record.object.issue)
+
+    def value_publisher(self, value):
+        """Return the name of the publisher for the download."""
+        return value
 
 # TODO see if the two templates for sequence and issue can be combined or
 # included from each other

@@ -523,6 +523,14 @@ class PublisherBaseTable(tables.Table):
         return mark_safe('<a href="%sissues/">%d</a>' %
                          (record.get_absolute_url(), value))
 
+    def value_name(self, value):
+        """Return the name of the row for the download, without its link."""
+        return value
+
+    def value_issue_count(self, value):
+        """Return the number of issues for the download."""
+        return value
+
 
 class PublisherSearchTable(PublisherBaseTable):
     name = tables.Column(verbose_name='Publisher')
@@ -559,6 +567,18 @@ class PublisherSearchTable(PublisherBaseTable):
         return mark_safe('<a href="%s">%d</a>' %
                          (record.get_absolute_url(), value))
 
+    def value_brand_count(self, value):
+        """Return the number of brands for the download."""
+        return value
+
+    def value_indicia_publisher_count(self, value):
+        """Return the number of indicia publishers for the download."""
+        return value
+
+    def value_series_count(self, value):
+        """Return the number of series for the download."""
+        return value
+
 
 class DailyChangesPublisherTable(PublisherSearchTable, DailyChangesTable):
     pass
@@ -577,6 +597,10 @@ class IndiciaPublisherSearchTable(PublisherBaseTable):
 
     def render_parent(self, value):
         return render_publisher(value)
+
+    def value_parent(self, value):
+        """Return the name of the parent publisher for the download."""
+        return str(value)
 
 
 class IndiciaPublisherPublisherTable(IndiciaPublisherSearchTable):
@@ -624,6 +648,10 @@ class BrandGroupPublisherTable(BrandGroupSearchTable):
         return mark_safe('<a href="%s">%s</a>' %
                          (record.get_absolute_url(), value))
 
+    def value_emblem_count(self, value):
+        """Return the number of brand emblems for the download."""
+        return value
+
 
 class BrandEmblemSearchTable(PublisherBaseTable):
     name = tables.Column(verbose_name="Publisher's Brand Emblem")
@@ -658,6 +686,15 @@ class BrandEmblemSearchTable(PublisherBaseTable):
     def render_name(self, value, record):
         return mark_safe('<a href="%s">%s</a>' %
                          (record.get_absolute_url(), value))
+
+    def value_emblem(self, value):
+        """Say in the download that the row has a picture of the emblem."""
+        return 'Yes'
+
+    def value_group(self, value):
+        """Return the brand groups and their publishers for the download."""
+        return '; '.join('%s (%s)' % (group, group.parent)
+                         for group in value.all())
 
 
 class BrandEmblemPublisherTable(BrandEmblemSearchTable):
@@ -706,6 +743,12 @@ class BrandEmblemPublisherTable(BrandEmblemSearchTable):
     def render_name(self, value, record):
         return mark_safe('<a href="%s">%s</a>' %
                          (record.emblem.get_absolute_url(), value))
+
+    def value_group(self, value, record):
+        """Return the brand groups for the download, named as on the page."""
+        return '; '.join(str(group) if group.parent == record.publisher
+                         else '%s (%s)' % (group, group.parent)
+                         for group in value.all())
 
 
 class BrandEmblemGroupTable(BrandEmblemSearchTable):
