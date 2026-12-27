@@ -6,6 +6,7 @@ influences and non-comic works sort their records by name or by year.
 Many records have the same name and year, e.g. one award for many
 recipients. The order ends with the id of the record, so that it is
 unique and a record does not move from one page of the list to the next.
+Sorted by year, the records without a year come after the others.
 """
 
 import re
@@ -196,3 +197,30 @@ def test_memberships_by_name_and_by_year(client, settings, monkeypatch, db,
     assert response.status_code == 200
     assert re.findall(r'> %s (\w)</a>' % NAME,
                       _rows(response)) == list(letters)
+
+
+@pytest.mark.parametrize(('url_name', 'keyword', 'add'), SEARCHES,
+                         ids=SEARCH_IDS)
+def test_records_without_a_year_are_last_by_year(client, settings, db,
+                                                 url_name, keyword, add):
+    """
+    The year is that of the received award, and for the other records the
+    birth year of the creator, an empty text when it is not known.
+    """
+    settings.USE_ELASTICSEARCH = False
+    records = [add() for number in range(4)]
+    received = url_name == 'received_award_by_name'
+    for record, year in zip(records, ('', '1960', '', '1950')):
+        if received:
+            record.award_year = int(year) if year else None
+            record.save()
+        else:
+            Date.objects.filter(id=record.creator.birth_date_id).update(
+                year=year)
+
+    response = client.get(reverse(url_name, kwargs={keyword: NAME,
+                                                    'sort': 'chrono'}))
+
+    assert response.status_code == 200
+    assert [item.id for item in response.context['items']] == [
+      records[number].id for number in (3, 1, 0, 2)]

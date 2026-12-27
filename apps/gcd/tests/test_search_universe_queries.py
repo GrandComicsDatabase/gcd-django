@@ -132,3 +132,19 @@ def test_database_order_ends_with_the_id(client, settings, db, sort):
     assert response.status_code == 200
     assert _listed(response) == [universe.id for universe in universes]
     assert response.context['items'].query.order_by[-1] == 'id'
+
+
+def test_universes_without_a_year_are_last_by_year(client, settings, db):
+    """Sorted by year, the universes without a year come after the others."""
+    settings.USE_ELASTICSEARCH = False
+    universes = [Universe.objects.create(name='%s %d' % (NAME, number),
+                                         year_first_published=year)
+                 for number, year in enumerate((None, 1960, None, 1950))]
+
+    response = client.get(reverse(
+        'universe_by_name', kwargs={'universe_name': NAME,
+                                    'sort': 'chrono'}))
+
+    assert response.status_code == 200
+    assert _listed(response) == [universes[number].id
+                                 for number in (3, 1, 0, 2)]
