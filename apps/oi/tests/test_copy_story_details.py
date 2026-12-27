@@ -1,6 +1,7 @@
 """Tests of the option of the copy page for the story details."""
 import json
 import re
+import shutil
 import subprocess
 
 import pytest
@@ -11,6 +12,8 @@ from django.urls import reverse
 
 from apps.gcd.models import Story, StoryArc, StoryType, Universe
 from apps.oi.models import CTYPES, IssueRevision, StoryRevision
+
+NODE = shutil.which('node')
 
 # Run the script of the page on the checkboxes the page has, then clear one
 # row, use the box for all twice, and print the ticks after each step.
@@ -408,6 +411,7 @@ def test_several_copies_follow_the_tick_of_their_row(
 
 
 @pytest.mark.django_db
+@pytest.mark.skipif(NODE is None, reason='the script runs in Node.js')
 def test_box_for_all_sequences_drives_the_box_of_each_row(
   indexer_client, story_with_details, second_story, issue_revision):
     """The box for all opens ticked, follows the rows and changes them."""
@@ -421,7 +425,7 @@ def test_box_for_all_sequences_drives_the_box_of_each_row(
     script = re.search(r'<script>(\s*const copyForm.*?)</script>', html, re.S)
 
     run = subprocess.run(
-      ['node', '-e', BOX_FOR_ALL_CHECK], capture_output=True, text=True,
+      [NODE, '-e', BOX_FOR_ALL_CHECK], capture_output=True, text=True,
       input=json.dumps({'boxes': boxes, 'script': script.group(1)}))
 
     assert run.returncode == 0, run.stderr
