@@ -282,6 +282,37 @@ def _years_to_choose(first_year, shown_year):
                  min(first_year, shown_year) - 1, -1)
 
 
+def _redirect_to_date(request, url_name, **kwargs):
+    """
+    Redirect to the list of another date with the filters and the order of
+    the list; the date is in the path and the page number was of the old
+    list, so their names leave the query.
+    """
+    query = request.GET.copy()
+    for name in ('page', 'date', 'year', 'month', 'week', 'day'):
+        query.pop(name, None)
+    return HttpResponseRedirect(
+      urlresolvers.reverse(url_name, kwargs=kwargs, query=query))
+
+
+def _form_with_chosen_values(filter):
+    """
+    Return the form of the filter. An empty list has no values to offer
+    and its form has lost the country, language and publisher; the ones
+    the reader has chosen, on this date or on another, come back checked,
+    so that the page shows why it is empty and the filter can be taken off.
+    """
+    form = filter.form
+    for name in ('country', 'language', 'publisher'):
+        chosen = form.cleaned_data.get(name)
+        if chosen and name not in form.fields:
+            form.fields[name] = filter.filters[name].field
+            field = form[name].field
+            field.queryset = field.queryset.filter(
+              pk__in=[value.pk for value in chosen])
+    return form
+
+
 def _handle_date_picker(request, url_reverse,
                         show_date=None, monthly=False, kwargs={}):
     try:
@@ -290,33 +321,24 @@ def _handle_date_picker(request, url_reverse,
             # The date field of bits/choose_date.html; the links with
             # year, month and day are read below.
             requested_date = date.fromisoformat(request.GET['date'])
-            return HttpResponseRedirect(
-              urlresolvers.reverse(
-                url_reverse,
-                kwargs={'show_date': requested_date.isoformat()})), False
+            return _redirect_to_date(
+              request, url_reverse,
+              show_date=requested_date.isoformat()), False
         elif 'year' in request.GET:
             year = int(request.GET['year'])
             month = int(request.GET['month'])
-            if 'sort' in request.GET:
-                sort = '?sort=' + request.GET['sort']
-            else:
-                sort = ''
             if daily:
                 day = int(request.GET['day'])
                 # Do a redirect, otherwise pagination links point to today
                 requested_date = date(year, month, day)
                 show_date = requested_date.strftime('%Y-%m-%d')
-                return HttpResponseRedirect(
-                  urlresolvers.reverse(
-                    url_reverse,
-                    kwargs={'show_date': show_date})), False
+                return _redirect_to_date(request, url_reverse,
+                                         show_date=show_date), False
             elif monthly:
                 kwargs['year'] = int(year)
                 kwargs['month'] = int(month)
-                return HttpResponseRedirect(
-                  urlresolvers.reverse(
-                    url_reverse,
-                    kwargs=kwargs) + sort), False
+                return _redirect_to_date(request, url_reverse,
+                                         **kwargs), False
         elif show_date:
             year = int(show_date[0:4])
             month = int(show_date[5:7])
@@ -335,18 +357,13 @@ def _handle_date_picker(request, url_reverse,
             kwargs = {}
             kwargs['year'] = date.today().year
             kwargs['month'] = date.today().month
-            return HttpResponseRedirect(
-              urlresolvers.reverse(
-                url_reverse,
-                kwargs=kwargs)), False
+            return _redirect_to_date(request, url_reverse, **kwargs), False
         else:
             # Redirect so the user sees the date in the URL that matches
             # the output, instead of seeing the erroneous date.
-            return HttpResponseRedirect(
-              urlresolvers.reverse(
-                url_reverse,
-                kwargs={'show_date': date.today().strftime('%Y-%m-%d')})), \
-              False
+            return _redirect_to_date(
+              request, url_reverse,
+              show_date=date.today().strftime('%Y-%m-%d')), False
 
     if daily:
         return requested_date, show_date
@@ -1706,8 +1723,7 @@ def publisher_monthly_covers(request,
             else:
                 year = None
             if year:
-                return HttpResponseRedirect(urlresolvers.reverse(
-                  date_type, kwargs=kwargs))
+                return _redirect_to_date(request, date_type, **kwargs)
             else:
                 issues = Issue.objects.none()
         if continue_processing:
@@ -1722,13 +1738,6 @@ def publisher_monthly_covers(request,
                                     .order_by('-page_count')[:1]))
         heading += 'from %s' % publisher
 
-        if 'sort' in request.GET:
-            sort = request.GET['sort']
-            choose_url_after += '?sort=%s' % request.GET['sort']
-            choose_url_before += '?sort=%s' % request.GET['sort']
-        else:
-            sort = ''
-
         context = {
           'item_name': 'issue',
           'plural_suffix': 's',
@@ -1736,7 +1745,6 @@ def publisher_monthly_covers(request,
           'years': _years_to_choose(publisher.year_began or 1900,
                                     start_date.year),
           'shown_date': start_date,
-          'sort': sort,
           'yearly': yearly,
           'choose_url': choose_url,
           'choose_url_after': choose_url_after,
@@ -1821,8 +1829,7 @@ def publisher_monthly_covers(request,
             else:
                 year = None
             if year:
-                return HttpResponseRedirect(urlresolvers.reverse(
-                  date_type, kwargs=kwargs))
+                return _redirect_to_date(request, date_type, **kwargs)
             else:
                 covers = Cover.objects.none()
         if continue_processing:
@@ -3295,7 +3302,7 @@ def daily_covers(request, show_date=None, user=False):
         'choose_url_after': choose_url_after,
         'choose_date': True,
         'result_disclaimer': result_disclaimer,
-        'filter_form': filter.form,
+        'filter_form': _form_with_chosen_values(filter),
     }
 
     template = 'gcd/search/tw_list_sortable.html'
@@ -3566,10 +3573,8 @@ def do_on_sale_weekly(request, year=None, week=None, variant=True):
             year = int(request.GET['year'])
             week = int(request.GET['week'])
             # Do a redirect, otherwise pagination links point to today
-            return HttpResponseRedirect(
-              urlresolvers.reverse('on_sale_weekly' + no_variant,
-                                   kwargs={'year': year,
-                                           'week': week})), None
+            return _redirect_to_date(request, 'on_sale_weekly' + no_variant,
+                                     year=year, week=week), None
         if year:
             year = int(year)
         if week:
@@ -3677,7 +3682,7 @@ def on_sale_weekly(request, year=None, week=None, variant=True):
     context['result_disclaimer'] = mark_safe(switch_link + cross_link)
     context['item_name'] = 'issue'
     context['plural_suffix'] = 's'
-    context['filter_form'] = filter.form
+    context['filter_form'] = _form_with_chosen_values(filter)
     context['variant'] = variant
     _select_on_sale_issues(request, context)
     return generic_sortable_list(request, issues_on_sale, table,
@@ -3804,7 +3809,7 @@ def on_sale_monthly(request, year=None, month=None, variant=True):
     context['result_disclaimer'] = mark_safe(switch_link + cross_link)
     context['item_name'] = 'issue'
     context['plural_suffix'] = 's'
-    context['filter_form'] = filter.form
+    context['filter_form'] = _form_with_chosen_values(filter)
     context['variant'] = variant
     _select_on_sale_issues(request, context)
     table = CoverIssueStoryPublisherTable(issues_on_sale,
