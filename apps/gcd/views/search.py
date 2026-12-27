@@ -1318,17 +1318,23 @@ def issue_by_isbn(request, isbn, sort=ORDER_ALPHA, table_inline=False):
     """
     List the issues of an ISBN, for the top search bar (/isbn/<isbn>/) and
     the ISBN tab of /search/name/ (table_inline). A valid ISBN is matched
-    whole, as ISBN-10 and ISBN-13. The top search bar finds any other text
-    at any place in valid_isbn. The tab asks while the user types: it
-    finds the text, hyphens and spaces removed, only at the start of
-    valid_isbn, and generic_by_name reads no issue for fewer than
-    ISBN_BARCODE_MIN_LENGTH characters.
+    whole, as ISBN-10 and ISBN-13, and at the start of valid_isbn: 1 of 11
+    starts of an ISBN with 9 or 10 digits is by chance a valid SBN or
+    ISBN-10 (978-0-7851-9). The top search bar finds any other text at any
+    place in valid_isbn. The tab asks while the user types: it finds the
+    text, hyphens and spaces removed, only at the start of valid_isbn, and
+    generic_by_name reads no issue for fewer than ISBN_BARCODE_MIN_LENGTH
+    characters.
     """
+    number = _compact_number(isbn)
     if table_inline:
-        q_obj = compute_isbn_qobj(_compact_number(isbn), '', 'istartswith')
+        q_obj = compute_isbn_qobj(number, '', 'istartswith')
     else:
-        q_obj = _issues_by_number(
-          'valid_isbn', compute_isbn_qobj(isbn, '', 'icontains'))
+        q_obj = compute_isbn_qobj(isbn, '', 'icontains')
+    if stdisbn.is_valid(isbn):
+        q_obj |= Q(valid_isbn__istartswith=number)
+    if not table_inline:
+        q_obj = _issues_by_number('valid_isbn', q_obj)
     return generic_by_name(request, isbn, q_obj, sort, class_=Issue,
                            credit="isbn", table_inline=table_inline)
 
