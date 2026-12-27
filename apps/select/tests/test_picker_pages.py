@@ -212,6 +212,33 @@ def test_feature_name_pages(picker_client, language, size):
     assert picker_client.get(url, dict(params, page='last')).json() == data
 
 
+def test_feature_name_exact_match_pages(picker_client, language):
+    """A typed exact match lists each tied alias once across both pages."""
+    feature_type = FeatureType.objects.create(name='Strip')
+    expected = []
+    for i in range(11):
+        title = f'Strip {i}'
+        feature = Feature.objects.create(
+          name=title, sort_name=title, language=language,
+          year_first_published=2000, feature_type=feature_type)
+        feature.feature_names.create(name=title, sort_name=title,
+                                     is_official_name=True)
+        alias = feature.feature_names.create(name=NAME, sort_name=NAME)
+        expected.append(str(alias.pk))
+
+    url = reverse('feature_name_autocomplete')
+    params = {'q': NAME,
+              'forward': json.dumps({'language_code': language.code})}
+    listed = []
+    for page, size in [(1, 10), (2, 1)]:
+        data = picker_client.get(url, dict(params, page=page)).json()
+        assert len(data['results']) == size
+        assert data['pagination']['more'] == (page == 1)
+        listed.extend(result['id'] for result in data['results'])
+
+    assert sorted(listed) == sorted(expected)
+
+
 @pytest.mark.parametrize('text, page, expected, more', [
   ('Test strip', 1, range(10), True),
   ('Test strip', 2, [10, 11], False),
