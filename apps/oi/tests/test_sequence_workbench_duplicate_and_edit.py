@@ -246,8 +246,7 @@ def test_band_names_the_copy_from_other_issues(workbench):
     button = _only(copies, 'Copy Sequences button')
     assert _words(button.text()) == 'Copy Sequences From Other Issues'
     assert button.attrs.get('name') == 'copy'
-    assert button.attrs.get('title') == \
-        'To copy a sequence of this issue, use the menu of its row'
+    assert 'title' not in button.attrs
 
 
 @pytest.fixture
