@@ -387,7 +387,8 @@ def generic_by_name(request, name, q_obj, sort,
                 things = things.select_related(*related)
             # the id last, so that the order is unique
             if sort == ORDER_CHRONO:
-                things = things.order_by(sort_year, sort_name, 'id')
+                things = things.order_by(F(sort_year).asc(nulls_last=True),
+                                         sort_name, 'id')
             else:
                 things = things.order_by(sort_name, sort_year, 'id')
             things = things.distinct()
@@ -409,13 +410,14 @@ def generic_by_name(request, name, q_obj, sort,
     elif (class_ in (CreatorMembership, ReceivedAward, CreatorArtInfluence,
                      CreatorNonComicWork)):
         if sqs is None:
-            sort_year = "creator__birth_date__year"
+            # an unknown birth year is an empty text
+            sort_year = NullIf("creator__birth_date__year", Value(""))
 
             if class_ is CreatorMembership:
                 sort_name = "organization_name"
             elif class_ is ReceivedAward:
                 sort_name = "award_name"
-                sort_year = "award_year"
+                sort_year = F("award_year")
             elif class_ is CreatorArtInfluence:
                 # the name that the row shows: a linked influence has the
                 # name of its creator only
@@ -434,7 +436,8 @@ def generic_by_name(request, name, q_obj, sort,
                   _received_award_recipients())
             # the id last, so that the order is unique
             if (sort == ORDER_CHRONO):
-                things = things.order_by(sort_year, sort_name, 'id')
+                things = things.order_by(sort_year.asc(nulls_last=True),
+                                         sort_name, 'id')
             else:
                 things = things.order_by(sort_name, sort_year, 'id')
             things = things.distinct()
