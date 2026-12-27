@@ -37,8 +37,8 @@
           <p><label><input type="checkbox" id="copy-all-credit-info"> Copy credits with credited/signed qualifiers for all sequences</label></p>
           <p><label><input type="checkbox" id="copy-all-characters"> Copy characters for all sequences</label></p>
           <p><label>
-            <input type="checkbox" id="copy-all-omit-details">
-            Leave out first line, job number, story arcs, keywords, synopsis,
+            <input type="checkbox" id="copy-all-story-details">
+            Copy first line, job number, story arcs, keywords, synopsis,
             notes and reprint notes for all sequences
           </label></p>
         </fieldset>
@@ -60,10 +60,10 @@
           <p><label><input type="checkbox" name="copy_credit_info_ids" value="{{ row.story.id }}" {% if row.copy_credit_info %}checked{% endif %}> Copy credits with credited/signed qualifiers</label></p>
           <p><label><input type="checkbox" name="copy_characters_ids" value="{{ row.story.id }}" {% if row.copy_characters %}checked{% endif %}> Copy characters</label></p>
           <p><label>
-            <input type="checkbox" name="omit_story_details_ids"
+            <input type="checkbox" name="copy_story_details_ids"
                    value="{{ row.story.id }}"
-                   {% if row.omit_story_details %}checked{% endif %}>
-            Leave out first line, job number, story arcs, keywords, synopsis,
+                   {% if not row.omit_story_details %}checked{% endif %}>
+            Copy first line, job number, story arcs, keywords, synopsis,
             notes and reprint notes
           </label></p>
           {% with story=row.story preview=1 %}
@@ -82,7 +82,7 @@
       const optionGroups = [
         ['copy-all-credit-info', 'copy_credit_info_ids'],
         ['copy-all-characters', 'copy_characters_ids'],
-        ['copy-all-omit-details', 'omit_story_details_ids'],
+        ['copy-all-story-details', 'copy_story_details_ids'],
       ].filter(([id]) => document.getElementById(id)).map(([id, name]) => {
         const all = document.getElementById(id);
         const items = Array.from(copyForm.querySelectorAll(`input[name="${name}"]`));
@@ -135,14 +135,14 @@
             <td><input type="checkbox" name="copy_characters" value=True {% if copy_characters %}checked{% endif %}></td>
           </tr>
           <tr>
-            <th><label for="omit_story_details">
-              Leave out first line, job number, story arcs, keywords, synopsis,
+            <th><label for="copy_story_details">
+              Copy first line, job number, story arcs, keywords, synopsis,
               notes and reprint notes:
             </label></th>
             <td>
-              <input type="checkbox" name="omit_story_details" value=True
-                     id="omit_story_details"
-                     {% if omit_story_details %}checked{% endif %}>
+              <input type="checkbox" name="copy_story_details" value=True
+                     id="copy_story_details"
+                     {% if not omit_story_details %}checked{% endif %}>
             </td>
           </tr>
         </table>

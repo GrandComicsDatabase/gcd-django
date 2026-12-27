@@ -4095,7 +4095,7 @@ def copy_story_revision(request, issue_revision_id, changeset_id=None,
         story_revision = changeset.storyrevisions.get(id=story_revision_id)
         copy_credit_info = request.POST.get('copy_credit_info', False)
         copy_characters = request.POST.get('copy_characters', False)
-        omit_details = request.POST.get('omit_story_details', False)
+        omit_details = 'copy_story_details' not in request.POST
         rev = StoryRevision.clone_revision(story_revision, changeset,
                                            issue_revision=issue_revision,
                                            copy_credit_info=copy_credit_info,
@@ -5117,7 +5117,9 @@ def _single_copy_context(request, issue_revision, story, position,
         'cover_plan': token, 'copy_plan_changed': changed,
         'copy_credit_info': 'copy_credit_info' in request.POST,
         'copy_characters': 'copy_characters' in request.POST,
-        'omit_story_details': 'omit_story_details' in request.POST,
+        # the first display has no choice yet and opens with the tick
+        'omit_story_details': (changed and
+                               'copy_story_details' not in request.POST),
     }
 
 
@@ -5304,11 +5306,15 @@ def copy_cached_sequences(request, data, select_key):
         story.id: {
             option: (str(story.id) in request.POST.getlist(option + '_ids')
                      if per_sequence else option in request.POST)
-            for option in ('copy_credit_info', 'copy_characters',
-                           'omit_story_details')
+            for option in ('copy_credit_info', 'copy_characters')
         }
         for story in stories
     }
+    # The details are copied unless the page was sent without their tick.
+    details_ids = request.POST.getlist('copy_story_details_ids')
+    for story in stories:
+        copy_options[story.id]['omit_story_details'] = (
+            per_sequence and str(story.id) not in details_ids)
     if not confirming or changed or needs_main or main_changed:
         if not confirming:
             cache.set(batch_key, 'ready', timeout=3600)
@@ -5454,7 +5460,7 @@ def copy_sequence(request, issue_revision_id, story_id=None,
                                      sequence_number, placement, changed=True))
         copy_credit_info = request.POST.get('copy_credit_info', False)
         copy_characters = request.POST.get('copy_characters', False)
-        omit_details = request.POST.get('omit_story_details', False)
+        omit_details = 'copy_story_details' not in request.POST
         story_revision = StoryRevision.copied_revision(
           story, issue_revision.changeset, issue_revision=issue_revision,
           copy_credit_info=copy_credit_info, copy_characters=copy_characters,

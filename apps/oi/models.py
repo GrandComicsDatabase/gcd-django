@@ -6464,9 +6464,12 @@ class StoryRevision(Revision):
         'fork' is set to true in such a case.
         With omit_story_details the STORY_DETAIL_FIELDS stay empty.
         """
+        # clone reads keywords as tags, a revision has them as text
         omitted = STORY_DETAIL_FIELDS if omit_story_details else {'keywords'}
         new_revision = StoryRevision.clone(story_revision, changeset,
                                            fork=True, exclude=omitted)
+        if not omit_story_details:
+            new_revision.keywords = story_revision.keywords
         new_revision.issue = issue_revision.issue
         new_revision.sequence_number = issue_revision.next_sequence_number()
         new_revision.save()
