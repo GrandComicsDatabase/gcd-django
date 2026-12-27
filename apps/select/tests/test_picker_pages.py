@@ -14,7 +14,8 @@ from django.db import connection
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
-from apps.gcd.models import Character, Feature, FeatureType, Publisher
+from apps.gcd.models import (Character, Feature, FeatureType, Group,
+                             GroupMembership, GroupMembershipType, Publisher)
 from apps.stddata.models import Country, Language
 
 NAME = 'Test Hero'
@@ -176,3 +177,53 @@ def test_invalid_character_name_page(picker_client, page):
     response = picker_client.get(reverse('character_name_autocomplete'),
                                  {'q': NAME, 'page': page})
     assert response.status_code == 404
+
+
+@pytest.mark.parametrize('text, page, member, expected, more', [
+  ('Test team', 1, False, range(10), True),
+  ('Test team', 2, False, [10, 11], False),
+  ('Test team 05', 1, False, [5], False),
+  ('Unknown team', 1, False, [], False),
+  ('', 1, True, [4, 5], False),
+])
+def test_group_name_labels(picker_client, language, text, page, member,
+                           expected, more):
+    """Fetch groups and languages once per page, including member lists."""
+    neutral = Language.objects.get_or_create(
+      code='zxx', defaults={'name': 'No linguistic content'})[0]
+    names = []
+    for i in range(0, 12, 2):
+        name, alias = f'Test team {i:02}', f'Test team {i + 1:02}'
+        group = Group.objects.create(
+          name=name, sort_name=name, language=neutral if i == 4 else language,
+          disambiguation='Original', year_first_published=1963)
+        names.append(group.group_names.create(
+          name=name, sort_name=name, is_official_name=True))
+        names.append(group.group_names.create(name=alias, sort_name=alias))
+
+    forward = {'language_code': language.code}
+    if member:
+        hero = _character(language)
+        hero_name = hero.character_names.create(name=NAME, sort_name=NAME)
+        forward['character_name'] = str(hero_name.pk)
+        role = GroupMembershipType.objects.create(type='Member')
+        for year in (1963, 1975):
+            GroupMembership.objects.create(
+              character=hero, group=names[4].group, membership_type=role,
+              year_joined=year)
+
+    with CaptureQueriesContext(connection) as queries:
+        response = picker_client.get(reverse('group_name_autocomplete'), {
+          'q': text, 'page': page, 'forward': json.dumps(forward)})
+
+    data = response.json()
+    listed = [names[i] for i in expected]
+    assert data['results'] == [
+      {'id': str(n.pk), 'text': str(n), 'selected_text': str(n)}
+      for n in listed]
+    assert data['pagination']['more'] == more
+    tables = [connection.ops.quote_name(model._meta.db_table)
+              for model in (Group, Language)]
+    reads = [q['sql'] for q in queries
+             if any(f'FROM {table}' in q['sql'] for table in tables)]
+    assert len(reads) == (1 if listed else 0)
