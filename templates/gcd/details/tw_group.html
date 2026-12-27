@@ -63,6 +63,12 @@ GCD :: Group :: {{ group.name }}
             <li><a href='{% url "group_features" group_id=group.id %}'>Feature List</a></li>
             <li><a href='{% url "group_characters" group_id=group.id %}'>Character List</a></li>
             <li><a href='{% url "group_sequences" group_id=group.id %}'>Sequences List</a></li>
+{% if member_count %}
+            <li>
+              <a href='{% url "group_members" group_id=group.id %}'>
+                {% trans "Group Members" %}</a>
+            </li>
+{% endif %}
           </ul>
       {% if group.external_link.count %}
           <ul class="list-disc md:columns-2 list-outside ps-4">
@@ -203,9 +209,10 @@ GCD :: Group :: {{ group.name }}
 </ol>
 {% endif %}
 
-{% if group.active_members %}
+{% if member_count %}
       <hr>
       <h3>Group Members:</h3>
+  {% if list_members %}
       <ol class="object-page-numbered-list">
   {% for member in group.active_members %}
       <li class="break-inside-avoid-column">
@@ -218,6 +225,14 @@ GCD :: Group :: {{ group.name }}
       </li>
   {% endfor %}
         </ol>
+  {% else %}
+      <a href="{% url 'group_members' group_id=group.id %}">
+        {% blocktrans trimmed count counter=member_count %}
+          {{ counter }} membership in a sortable table
+        {% plural %}
+          {{ counter }} memberships in a sortable table
+        {% endblocktrans %}</a>
+  {% endif %}
 {% endif %}
 
 {% endblock content %}

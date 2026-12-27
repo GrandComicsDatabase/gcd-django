@@ -1,8 +1,10 @@
 import django.urls as urlresolvers
 from django.db import models
 from django.db.models import F
+from django.db.models.functions import NullIf
 from django.utils.safestring import mark_safe
-from django.utils.html import conditional_escape as esc
+from django.utils.html import conditional_escape as esc, format_html
+from django.utils.translation import gettext_lazy as _
 
 from taggit.managers import TaggableManager
 
@@ -440,6 +442,16 @@ class GroupNameDetail(GcdData):
         return '%s - %s' % (str(self.group), str(self.name))
 
 
+# The unique order of the memberships of a group, in the numbered list of
+# its page and, after the sorted column, in GroupMemberTable. An unknown
+# year, stored as null or as 0, is last.
+GROUP_MEMBER_ORDER = ('character__sort_name',
+                      'character__disambiguation',
+                      'character_id',
+                      NullIf('year_joined', 0).asc(nulls_last=True),
+                      'id')
+
+
 class Group(CharacterGroupBase):
     class Meta(CharacterGroupBase.Meta):
         indexes = [
@@ -476,7 +488,16 @@ class Group(CharacterGroupBase):
         return self.active_relations().filter(relation_type_id=1)
 
     def active_members(self):
-        return self.members.all()
+        """
+        The memberships of characters that are not deleted, for the list
+        on the page of the group and for the table of its members, with
+        the records that the two show.
+        """
+        return self.members.filter(character__deleted=False)\
+                           .select_related('character__language',
+                                           'character__universe',
+                                           'membership_type')\
+                           .order_by(*GROUP_MEMBER_ORDER)
 
     def active_universe_origins(self):
         from .story import StoryGroup
@@ -545,7 +566,7 @@ class Group(CharacterGroupBase):
 
     def has_dependents(self):
         if super(Group, self).has_dependents() or \
-          self.active_members().exists():
+          self.members.exists():
             return True
         from .story import StoryGroup
         if StoryGroup.objects.filter(group_name__group=self,
@@ -956,6 +977,89 @@ class CharacterGroupTable(UniverseGroupTable):
                             'group_id': record.id})
         return mark_safe('<a href="%s">%s</a>' % (url,
                                                   record.issue_count))
+
+
+class GroupMemberTable(tables.Table):
+    """
+    The memberships of a group, for the page group_members. A character
+    with several memberships in the group has one row for each.
+    """
+    name = tables.Column(accessor='character', verbose_name=_('Character'))
+    # without empty_values a year of null never reaches its render method
+    year_joined = tables.Column(verbose_name=_('Year Joined'),
+                                empty_values=())
+    year_left = tables.Column(verbose_name=_('Year Left'), empty_values=())
+    membership_type = tables.Column(verbose_name=_('Membership Type'))
+    notes = tables.Column(verbose_name=_('Notes'), orderable=False)
+
+    @staticmethod
+    def _year_order(field, is_descending):
+        """The order by a year, with null and 0 last in both directions."""
+        year = NullIf(field, 0)
+        if is_descending:
+            return year.desc(nulls_last=True)
+        return year.asc(nulls_last=True)
+
+    def order_name(self, query_set, is_descending):
+        """Order by the sort name, which can differ from the name."""
+        direction = '-' if is_descending else ''
+        query_set = query_set.order_by(
+          direction + 'character__sort_name',
+          direction + 'character__disambiguation',
+          *GROUP_MEMBER_ORDER[2:])
+        return (query_set, True)
+
+    def order_year_joined(self, query_set, is_descending):
+        """Order by the year joined, unknown years always last."""
+        query_set = query_set.order_by(
+          self._year_order('year_joined', is_descending),
+          *GROUP_MEMBER_ORDER)
+        return (query_set, True)
+
+    def order_year_left(self, query_set, is_descending):
+        """
+        Order by the year left. The rows without a year are always last,
+        those that show ? before those that show present.
+        """
+        query_set = query_set.order_by(
+          self._year_order('year_left', is_descending),
+          '-year_left_uncertain',
+          *GROUP_MEMBER_ORDER)
+        return (query_set, True)
+
+    def order_membership_type(self, query_set, is_descending):
+        """Order by the word of the membership type."""
+        direction = '-' if is_descending else ''
+        query_set = query_set.order_by(
+          direction + 'membership_type__type',
+          *GROUP_MEMBER_ORDER)
+        return (query_set, True)
+
+    def render_name(self, value):
+        """The character, linked to its page."""
+        return format_html('<a href="{}">{}</a>',
+                           value.get_absolute_url(), value)
+
+    def value_name(self, value):
+        """The character as plain text, for the downloads."""
+        return str(value)
+
+    def render_year_joined(self, record):
+        """The first half of the years on the page of the group."""
+        return record.display_years().split(' - ', 1)[0]
+
+    def render_year_left(self, record):
+        """The second half of the years on the page of the group."""
+        return record.display_years().split(' - ', 1)[1]
+
+    def render_membership_type(self, record, value):
+        """The type, linked to the page of the membership."""
+        return format_html('<a href="{}">{}</a>',
+                           record.get_absolute_url(), value)
+
+    def value_membership_type(self, value):
+        """The type as plain text, for the downloads."""
+        return str(value)
 
 
 class CharacterCharacterTable(UniverseCharacterTable):

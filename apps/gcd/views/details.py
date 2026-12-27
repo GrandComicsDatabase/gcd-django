@@ -29,6 +29,7 @@ from django.template.loader import render_to_string
 from django.views.decorators.clickjacking import xframe_options_sameorigin
 from django.utils.html import format_html
 from django.utils.safestring import mark_safe
+from django.utils.translation import gettext as _
 from django.utils.translation.trans_real import parse_accept_lang_header
 
 from django_tables2 import RequestConfig
@@ -77,6 +78,7 @@ from apps.gcd.models.character import CharacterTable, CreatorCharacterTable, \
                                       CharacterCharacterTable, \
                                       CharacterGroupTable, \
                                       GroupCharacterTable, \
+                                      GroupMemberTable, \
                                       DailyChangesCharacterTable
 from apps.gcd.models.feature import FeatureTable, CreatorFeatureTable, \
                                     CharacterFeatureTable, \
@@ -119,7 +121,7 @@ from apps.gcd.models.cover import CoverIssuePublisherTable, \
                                   CoverSeriesTable, CoverToReplaceTable, \
                                   ZOOM_SMALL, ZOOM_MEDIUM, ZOOM_LARGE
 from apps.gcd.forms import get_generic_select_form
-from apps.gcd.templatetags.display import sum_page_counts
+from apps.gcd.templatetags.display import absolute_url, sum_page_counts
 from apps.oi import states
 from apps.oi.models import IssueRevision, SeriesRevision, PublisherRevision, \
                            BrandGroupRevision, BrandRevision, CoverRevision, \
@@ -143,6 +145,10 @@ COVERS_PER_GALLERY_PAGE = 50
 
 IS_EMPTY = '[IS_EMPTY]'
 IS_NONE = '[IS_NONE]'
+
+# Up to this number of memberships the page of a group lists them, above
+# it only links to their table.
+MAX_LISTED_GROUP_MEMBERS = 25
 
 ISSUE_CHECKLIST_DISCLAIMER = 'Results for stories, covers, '\
                              'and cartoons are shown.'
@@ -5612,7 +5618,10 @@ def show_group(request, group, preview=False):
         image_tag = ''
         selected_issue = None
 
+    member_count = group.active_members().count()
     context = {'group': group,
+               'member_count': member_count,
+               'list_members': member_count <= MAX_LISTED_GROUP_MEMBERS,
                'additional_names': group.active_names()
                                         .filter(is_official_name=False),
                'error_subject': '%s' % group,
@@ -6191,6 +6200,28 @@ def show_group_membership(request, group_membership, preview=False):
             'error_subject': group_membership,
             'preview': preview}
     return render(request, 'gcd/details/tw_group_membership.html', vars)
+
+
+def group_members(request, group_id):
+    """
+    Display the memberships of a group in a sortable table, linked from
+    the page of the group.
+    """
+    group = get_gcd_object(Group, group_id)
+    memberships = group.active_members()
+    context = {
+        'item_name': 'membership',
+        'plural_suffix': 's',
+        'heading': format_html(_('in the group {group}'),
+                               group=absolute_url(group)),
+        'group': group,
+    }
+    table = GroupMemberTable(memberships,
+                             template_name=TW_SORT_TABLE_TEMPLATE,
+                             order_by=('name'))
+    return generic_sortable_list(request, memberships, table,
+                                 'gcd/details/tw_group_members.html',
+                                 context, 500)
 
 
 def cover(request, issue_id, size):
