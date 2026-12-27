@@ -506,15 +506,27 @@ class PublisherBaseTable(tables.Table):
     def order_name(self, query_set, is_descending):
         direction = '-' if is_descending else ''
         query_set = query_set.order_by(direction + 'name',
-                                       'year_began',)
+                                       'year_began', 'id')
         return (query_set, True)
 
     def order_issue_count(self, query_set, is_descending):
         direction = '-' if is_descending else ''
         query_set = query_set.order_by(direction + 'issue_count',
                                        'name',
-                                       'year_began',)
+                                       'year_began', 'id')
         return (query_set, True)
+
+    def order_year_began(self, query_set, is_descending):
+        """Records without a year last, equal years by id."""
+        year = F('year_began')
+        year = year.desc(nulls_last=True) if is_descending \
+            else year.asc(nulls_last=True)
+        return (query_set.order_by(year, 'id'), True)
+
+    def order_year_ended(self, query_set, is_descending):
+        """Equal years by id, so that each row is on one page only."""
+        direction = '-' if is_descending else ''
+        return (query_set.order_by(direction + 'year_ended', 'id'), True)
 
     def render_name(self, record):
         return render_publisher(record)
@@ -544,7 +556,24 @@ class PublisherSearchTable(PublisherBaseTable):
         """Sort by the name without its leading article."""
         direction = '-' if is_descending else ''
         query_set = query_set.order_by(direction + 'sort_name',
-                                       'year_began')
+                                       'year_began', 'id')
+        return (query_set, True)
+
+    def order_series_count(self, query_set, is_descending):
+        """Equal numbers of series by id."""
+        direction = '-' if is_descending else ''
+        return (query_set.order_by(direction + 'series_count', 'id'), True)
+
+    def order_brand_count(self, query_set, is_descending):
+        """Equal numbers of brands by id."""
+        direction = '-' if is_descending else ''
+        return (query_set.order_by(direction + 'brand_count', 'id'), True)
+
+    def order_indicia_publisher_count(self, query_set, is_descending):
+        """Equal numbers of indicia publishers by id."""
+        direction = '-' if is_descending else ''
+        query_set = query_set.order_by(direction + 'indicia_publisher_count',
+                                       'id')
         return (query_set, True)
 
     def render_brand_count(self, value, record):
@@ -575,6 +604,11 @@ class IndiciaPublisherSearchTable(PublisherBaseTable):
         return mark_safe('<a href="%s">%d</a>' %
                          (record.get_absolute_url(), value))
 
+    def order_parent(self, query_set, is_descending):
+        """Equal publishers by id."""
+        direction = '-' if is_descending else ''
+        return (query_set.order_by(direction + 'parent', 'id'), True)
+
     def render_parent(self, value):
         return render_publisher(value)
 
@@ -588,6 +622,11 @@ class IndiciaPublisherPublisherTable(IndiciaPublisherSearchTable):
     class Meta:
         fields = ('name', 'year_began', 'year_ended', 'surrogate',
                   'issue_count')
+
+    def order_surrogate(self, query_set, is_descending):
+        """Equal values by id."""
+        direction = '-' if is_descending else ''
+        return (query_set.order_by(direction + 'is_surrogate', 'id'), True)
 
     def render_surrogate(self, value):
         return 'Yes' if value else ''
@@ -619,6 +658,12 @@ class BrandGroupPublisherTable(BrandGroupSearchTable):
     class Meta:
         fields = ('name', 'year_began', 'year_ended', 'emblem_count',
                   'issue_count')
+
+    def order_emblem_count(self, query_set, is_descending):
+        """Equal numbers of brand emblems by id."""
+        direction = '-' if is_descending else ''
+        return (query_set.order_by(direction + 'brand_emblem_count', 'id'),
+                True)
 
     def render_emblem_count(self, value, record):
         return mark_safe('<a href="%s">%s</a>' %
@@ -677,14 +722,14 @@ class BrandEmblemPublisherTable(BrandEmblemSearchTable):
     def order_name(self, query_set, is_descending):
         direction = '-' if is_descending else ''
         query_set = query_set.order_by(direction + 'emblem__name',
-                                       'year_began',)
+                                       'year_began', 'id')
         return (query_set, True)
 
     def order_issue_count(self, query_set, is_descending):
         direction = '-' if is_descending else ''
         query_set = query_set.order_by(direction + 'issue_count',
                                        'emblem__name',
-                                       'year_began',)
+                                       'year_began', 'id')
         return (query_set, True)
 
     def render_issue_count(self, value, record):
