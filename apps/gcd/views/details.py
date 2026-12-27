@@ -11,9 +11,9 @@ from random import randint, choice
 
 from django.db.models import F, Q, Min, Count, Sum, Case, When, Value, \
                              Exists, OuterRef, Subquery, Prefetch, \
-                             ExpressionWrapper, BooleanField, \
+                             ExpressionWrapper, BooleanField, FloatField, \
                              prefetch_related_objects
-from django.db.models.functions import Coalesce
+from django.db.models.functions import Cast, Coalesce
 from django.conf import settings
 import django.urls as urlresolvers
 from django.shortcuts import get_object_or_404, \
@@ -2082,6 +2082,38 @@ def publisher_brands(request, publisher_id):
                                  context)
 
 
+def _issue_count_of_brand_uses(publisher):
+    """
+    Return the expression that gives each brand use of the publisher its
+    number of issues, for the list of publisher_brand_uses().
+
+    An issue counts for a use when it has the emblem of the use, its
+    series is of the publisher and its key date falls in the years of the
+    use; a use without a first year starts at 0, one without a last year
+    ends at 9999. One grouped query counts the issues of the publisher by
+    emblem and year: a count in the list itself reads all the issues of
+    each emblem, also those of other publishers. The key date is read as
+    a number, as MySQL compares it with a year: 0 when it is empty.
+    """
+    groups = Issue.objects.filter(
+      series__publisher=publisher, deleted=False,
+      brand_emblem__isnull=False).order_by().values_list(
+      'brand_emblem', Cast('key_date', FloatField())).annotate(Count('id'))
+    issues = {}
+    for emblem_id, year, count in groups:
+        issues.setdefault(emblem_id, []).append((year, count))
+
+    cases = []
+    for use_id, emblem_id, first, last in publisher.branduse_set.values_list(
+      'id', 'emblem', 'year_began', 'year_ended'):
+        first = 0 if first is None else first
+        last = 9999 if last is None else last
+        count = sum(count for year, count in issues.get(emblem_id, ())
+                    if first <= year <= last)
+        cases.append(When(id=use_id, then=Value(count)))
+    return Case(*cases, default=Value(0))
+
+
 def publisher_brand_uses(request, publisher_id):
     """
     Finds brand emblems used at a publisher and presents them as a
@@ -2106,13 +2138,8 @@ def publisher_brand_uses(request, publisher_id):
     else:
         order_by = 'name'
 
-    brand_uses = brand_uses.annotate(issue_count=Count(
-      'emblem__issue', filter=Q(emblem__issue__deleted=False,
-                                emblem__issue__series__publisher=publisher,
-                                emblem__issue__key_date__gte=Coalesce(
-                                  F('year_began'), 0),
-                                emblem__issue__key_date__lte=Coalesce(
-                                  F('year_ended'), 9999))))
+    brand_uses = brand_uses.annotate(
+      issue_count=_issue_count_of_brand_uses(publisher))
 
     context = {'item_name': "publisher's brand emblem",
                'plural_suffix': 's',
