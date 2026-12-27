@@ -3510,10 +3510,12 @@ def daily_changes(request, show_date=None, user=False):
 def _on_sale_url(request, url_name, **kwargs):
     """
     Return the address of another on-sale list with the
-    filters and the order of this one; its page number stays behind.
+    filters and the order of this one. Its page number stays behind, and
+    so does a date in the query: the path names the list to open.
     """
     query = request.GET.copy()
-    query.pop('page', None)
+    for name in ('page', 'year', 'month', 'week'):
+        query.pop(name, None)
     return urlresolvers.reverse(url_name, kwargs=kwargs, query=query)
 
 
