@@ -4,15 +4,15 @@ The Elasticsearch requests of the name searches.
 
 A name search (publisher, brand group, brand emblem, indicia publisher,
 printer, creator, creator membership, character, group, feature, story arc,
-series, series and issue) asks Elasticsearch for the ids of its hits, and
-its table selects the rows of these ids from the database. The rule of the
-site is that every request ends within 1 s, with few requests, constant in
-the hits and never proportional to them. So the ids of all hits are read
-with one request, whatever the number of hits. Read one by one, haystack
-asks for 10 hits per request, so 10000 hits took 1000 requests (10002 ms on
-a test stack); read in batches of 500, as the series search did since
-#1093, they took 20 requests and haystack made a result object of each
-whole hit (816 ms for the page).
+award, series, series and issue) asks Elasticsearch for the ids of its
+hits, and its table selects the rows of these ids from the database. The
+rule of the site is that every request ends within 1 s, with few requests,
+constant in the hits and never proportional to them. So the ids of all hits
+are read with one request, whatever the number of hits. Read one by one,
+haystack asks for 10 hits per request, so 10000 hits took 1000 requests
+(10002 ms on a test stack); read in batches of 500, as the series search
+did since #1093, they took 20 requests and haystack made a result object of
+each whole hit (816 ms for the page).
 
 The tests stand in for the Elasticsearch server, as the test stack of
 bin/dev runs no Elasticsearch: the client of the haystack backend answers
@@ -21,18 +21,24 @@ past the 10000th, and the fields of a hit as the request asks for them,
 as Elasticsearch does. Haystack's own code builds the requests. Two hits
 are rows of the database, the first and the last that Elasticsearch
 serves; the others are ids of no row.
+
+The rows of a page load with a number of queries that does not grow with
+the rows, and a record deleted since the last update of the index has no
+row.
 """
 
 import pytest
+from django.db import connection
 from django.test import Client
+from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from elasticsearch.exceptions import RequestError
 from haystack import connections
 
-from apps.gcd.models import Brand, BrandGroup, Character, Creator, \
-                            CreatorMembership, Feature, FeatureType, Group, \
-                            IndiciaPublisher, Issue, Printer, Publisher, \
-                            Series, StoryArc
+from apps.gcd.models import Award, Brand, BrandGroup, Character, \
+                            Creator, CreatorMembership, Feature, \
+                            FeatureType, Group, IndiciaPublisher, Issue, \
+                            Printer, Publisher, Series, StoryArc
 from apps.stddata.models import Country, Date, Language
 
 # The hits Elasticsearch counts and serves (index.max_result_window).
@@ -186,6 +192,11 @@ def _story_arc(name):
                                    language=_language())
 
 
+def _award(name):
+    """Creates an award with this name."""
+    return Award.objects.create(name=name)
+
+
 def _series(name):
     """Creates a series with this name."""
     return Series.objects.create(
@@ -240,6 +251,7 @@ SEARCHES = {
   'group': (_group, _by_name('group_by_name', 'group_name')),
   'feature': (_feature, _by_name('feature_by_name', 'feature_name')),
   'story_arc': (_story_arc, _story_arc_search),
+  'award': (_award, _by_name('award_by_name', 'award_name')),
   'series': (_series, _by_name('series_by_name', 'series_name')),
   'series_and_issue': (_issue, _series_and_issue),
 }
@@ -288,3 +300,58 @@ def test_name_search_reads_ids_in_one_request(settings, monkeypatch, search,
     for row in (first, last):
         assert 'href="%s"' % row.get_absolute_url() in page
     assert server.requests == [(0, WINDOW)]
+
+
+def _queries(get_page, names):
+    """Returns the number of queries of the page, which lists the names."""
+    with CaptureQueriesContext(connection) as context:
+        response = get_page(Client(raise_request_exception=False))
+    assert response.status_code == 200
+    page = response.content.decode()
+    assert [name for name in names if name not in page] == []
+    return len(context.captured_queries)
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('engine', (False, True),
+                         ids=('database', 'elasticsearch'))
+@pytest.mark.parametrize('search', ('award',))
+def test_queries_do_not_grow_with_the_rows(settings, monkeypatch, engine,
+                                           search):
+    """The page with 30 rows runs the queries of the page with 1."""
+    settings.USE_ELASTICSEARCH = engine
+    create, get_page = SEARCHES[search]
+    names = ['%s %02d' % (TERM, number) for number in range(1, 31)]
+    records = [create(names[0])]
+    index_records(monkeypatch, records)
+    # the first page also fills the caches of the site
+    _queries(get_page, names[:1])
+    one_row = _queries(get_page, names[:1])
+    records += [create(name) for name in names[1:]]
+    index_records(monkeypatch, records)
+
+    thirty_rows = _queries(get_page, names)
+
+    assert thirty_rows == one_row
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('search', ('award',))
+def test_a_deleted_record_still_in_the_index_is_not_listed(
+        settings, monkeypatch, search):
+    """
+    The page lists the other two records, and not the one that was deleted
+    after the last update of the index.
+    """
+    settings.USE_ELASTICSEARCH = True
+    create, get_page = SEARCHES[search]
+    records = [create('%s %s' % (TERM, letter)) for letter in 'ABC']
+    index_records(monkeypatch, records)
+    type(records[1]).objects.filter(id=records[1].id).update(deleted=True)
+
+    response = get_page(Client(raise_request_exception=False))
+
+    assert response.status_code == 200
+    page = response.content.decode()
+    assert ['href="%s"' % record.get_absolute_url() in page
+            for record in records] == [True, False, True]
