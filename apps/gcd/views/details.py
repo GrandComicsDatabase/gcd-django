@@ -2137,7 +2137,10 @@ def publisher_indicia_publishers(request, publisher_id):
                                kwargs={'model_name': 'publisher',
                                        'id': publisher_id}))
 
-    indicia_publishers = publisher.active_indicia_publishers()
+    # each row shows the flag of its country: read with the list, not with
+    # a query for each row
+    indicia_publishers = publisher.active_indicia_publishers()\
+                                  .select_related('country')
 
     sort = request.GET.get('sort', None)
     if (sort == ORDER_CHRONO):
