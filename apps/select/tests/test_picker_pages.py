@@ -159,6 +159,32 @@ def test_character_picker_labels(picker_client, language, text, page, forward,
         assert len(reads) == int(needed)
 
 
+@pytest.mark.parametrize('text', ['', 'Test Her', NAME])
+@pytest.mark.parametrize('size', [0, 10, 11, 20, 21])
+def test_character_pages(picker_client, language, size, text):
+    """Look one character ahead without counting or skipping tied names."""
+    heroes = [_character(language, NAME if i < 10 else LONGER_NAME)
+              for i in range(size)]
+    url = reverse('character_autocomplete')
+    params = {'q': text, 'forward': json.dumps({'language': language.code})}
+    table = connection.ops.quote_name(Character._meta.db_table)
+
+    for start in range(0, max(1, size), 10):
+        page = start // 10 + 1
+        with CaptureQueriesContext(connection) as queries:
+            data = picker_client.get(url, dict(params, page=page)).json()
+        statements = [q['sql'] for q in queries if f'FROM {table}' in q['sql']]
+        assert not any('COUNT(' in sql.upper() for sql in statements)
+        # The exact-name probe precedes the page query for typed searches.
+        limit = connection.ops.limit_offset_sql(start, start + 11)
+        assert statements[-1].endswith(limit)
+        assert data['pagination']['more'] == (size > start + 10)
+        assert [r['id'] for r in data['results']] == [
+          str(c.pk) for c in heroes[start:start + 10]]
+
+    assert picker_client.get(url, dict(params, page='last')).json() == data
+
+
 def _name_page(client, **params):
     """Fetch the Story picker's results without counting all matches."""
     with CaptureQueriesContext(connection) as queries:
@@ -208,9 +234,10 @@ def test_character_name_open_and_last_page(picker_client, language):
                              dict(params, page='last')).json() == last
 
 
+@pytest.mark.parametrize('picker', ['character_name_autocomplete',
+                                    'character_autocomplete'])
 @pytest.mark.parametrize('page', [0, -1, 2, 'invalid', 10**30])
-def test_invalid_character_name_page(picker_client, page):
+def test_invalid_name_page(picker_client, picker, page):
     """An invalid page or a page beyond the results is still a 404."""
-    response = picker_client.get(reverse('character_name_autocomplete'),
-                                 {'q': NAME, 'page': page})
+    response = picker_client.get(reverse(picker), {'q': NAME, 'page': page})
     assert response.status_code == 404

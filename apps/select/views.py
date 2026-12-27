@@ -981,6 +981,22 @@ class CreatorAutocomplete(LoginRequiredMixin,
         return qs
 
 
+class _NamePickerPaginationMixin:
+    def get_paginator(self, queryset, per_page, **kwargs):
+        """Select2 only needs to know whether another match follows."""
+        try:
+            page = int(self.request.GET.get(self.page_kwarg) or 1)
+        except ValueError:
+            # Django handles "last" and rejects non-numeric page numbers.
+            return super().get_paginator(queryset, per_page, **kwargs)
+
+        # LazyPaginator treats zero as page one and slices before checking
+        # the upper bound. Keep invalid offsets out of the database.
+        if not 1 <= page <= sys.maxsize // per_page:
+            raise Http404
+        return LazyPaginator(queryset, per_page, **kwargs)
+
+
 class CreatorNameAutocomplete(LoginRequiredMixin,
                               autocomplete.Select2QuerySetView):
     def get_queryset(self):
@@ -1177,7 +1193,7 @@ class StoryArcAutocomplete(LoginRequiredMixin,
         return qs
 
 
-class CharacterAutocomplete(LoginRequiredMixin,
+class CharacterAutocomplete(LoginRequiredMixin, _NamePickerPaginationMixin,
                             autocomplete.Select2QuerySetView):
     def get_queryset(self):
         qs = Character.objects.filter(deleted=False)
@@ -1206,22 +1222,8 @@ class CharacterAutocomplete(LoginRequiredMixin,
         return super().get_results(context)
 
 
-class CharacterNameAutocomplete(LoginRequiredMixin,
+class CharacterNameAutocomplete(LoginRequiredMixin, _NamePickerPaginationMixin,
                                 autocomplete.Select2QuerySetView):
-    def get_paginator(self, queryset, per_page, **kwargs):
-        """Select2 only needs to know whether another match follows."""
-        try:
-            page = int(self.request.GET.get(self.page_kwarg) or 1)
-        except ValueError:
-            # Django handles "last" and rejects non-numeric page numbers.
-            return super().get_paginator(queryset, per_page, **kwargs)
-
-        # LazyPaginator treats zero as page one and slices before checking
-        # the upper bound. Keep invalid offsets out of the database.
-        if not 1 <= page <= sys.maxsize // per_page:
-            raise Http404
-        return LazyPaginator(queryset, per_page, **kwargs)
-
     def get_queryset(self):
         qs = CharacterNameDetail.objects.filter(deleted=False)
         qs = qs.exclude(character__universe__isnull=False,
