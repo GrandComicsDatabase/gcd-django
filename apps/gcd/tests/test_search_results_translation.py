@@ -934,10 +934,13 @@ def test_issues_of_a_series_found_take_the_form_of_their_number(
                   'year_ended': 1990}
     text = _series_result(rf, series, language, **fields)
 
-    end = (_translated(language, 'Present') if fields['is_current']
-           else '1990')
+    if fields['is_current']:
+        dates = '1965 - %s' % _translated(language, 'Present')
+    else:
+        # no issue has no range of years, as one issue
+        dates = '1965' if count == 0 else '1965 - 1990'
     assert '(%s) %s' % (NAME, _form(language, count, ISSUES_IN[0]) % {
-        'count': count, 'dates': '1965 - %s' % end}) in text
+        'count': count, 'dates': dates}) in text
 
 
 @pytest.mark.parametrize('language', LANGUAGES)
