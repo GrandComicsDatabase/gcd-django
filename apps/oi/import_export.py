@@ -126,7 +126,16 @@ def _convert_upload_to_file(request, request_file):
         os.write(tmpfile_handle, chunk)
     os.close(tmpfile_handle)
     with open(tmpfile_name, 'rb') as binary_file:
-        encoding = chardet.detect(binary_file.read())['encoding']
+        content = binary_file.read()
+    encoding = chardet.detect(content)['encoding']
+    if not content.isascii():
+        # The site writes UTF-8, which chardet misses if few letters have an
+        # accent. ASCII bytes stay with it, they can be UTF-16 or ISO-2022.
+        try:
+            content.decode('utf-8')
+            encoding = 'utf-8-sig'
+        except UnicodeDecodeError:
+            pass
     request.tmpfile = open(tmpfile_name, encoding=encoding)
     request.tmpfile_name = tmpfile_name
     return request.tmpfile
@@ -552,6 +561,19 @@ def _process_issue_data(request, issue_fields, series, changeset_url):
     return parsed_data, False
 
 
+def _keep_boxes_left_out(parsed_data, issue_data):
+    """
+    Remove the boxes which a JSON or YAML file leaves out, they stay as they
+    are in the change. The JSON download holds no "not printed", "uncertain"
+    or "no ..." box. A value in the file still clears its "no ..." box.
+    """
+    for field in [name for name, value in parsed_data.items()
+                  if value is False]:
+        name = 'brand_emblem' if field == 'no_brand' else field[3:]
+        if not field.startswith('no_') or not issue_data.get(name):
+            del parsed_data[field]
+
+
 def _create_issue_add(parsed_data, request, series, series_url):
     # check for variant add
     if parsed_data.get('variant_name'):
@@ -802,6 +824,8 @@ def import_issue_from_file(request, issue_id, changeset_id, use_csv=False):
                   request, issue_data, issue_revision.series, changeset_url)
             if failure:
                 return parsed_data
+            if use_json or use_yaml:
+                _keep_boxes_left_out(parsed_data, issue_data)
 
             for field, value in parsed_data.items():
                 if field in ['brand_emblem', 'indicia_printer']:
