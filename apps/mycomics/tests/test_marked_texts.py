@@ -13,12 +13,16 @@ from django.contrib.auth.models import User
 from django.contrib.messages import get_messages
 from django.test import Client, override_settings
 from django.urls import clear_url_caches, reverse
+from django.utils.html import escape
+from django.utils.text import capfirst
 
-from apps.gcd.models import Cover, Issue, Publisher, Series
+from apps.gcd.models import Cover, Issue, Publisher, Series, Story, \
+                            StoryArc, StoryType
 from apps.indexer.models import Indexer
 from apps.mycomics import urls as mycomics_urls
 from apps.mycomics.models import Collection, CollectionItem, Collector, \
-                                 ConditionGradeScale, ReadingOrder, \
+                                 ConditionGradeScale, Location, \
+                                 PurchaseLocation, ReadingOrder, \
                                  ReadingOrderItem, Subscription
 from apps.stddata.models import Country, Language
 
@@ -91,6 +95,169 @@ GERMAN_PLURAL = [
      'In %(total)s Sammlung erfasst.',
      'In %(total)s Sammlungen erfasst.'),
 ]
+
+# The other marked texts as their msgids. The German message file holds each
+# of them as "DE " and the text, see _text().
+COLLECTION_LABELS = [
+    'collection is public and can be viewed by all',
+    'show condition',
+    'show acquisition date',
+    'show sell data',
+    'show location',
+    'default location when adding items to this collection',
+    'show purchase location',
+    'default purchase location when adding items to this collection',
+    'show own/want status',
+    'default ownership status when adding items to this collection',
+    'show read status',
+    'show for sale status',
+    'default for sale status when adding items to this collection',
+    'show signed status',
+    'show price paid',
+    'show entered market value',
+    'show sell price',
+    'track digital versions',
+    'rate comics',
+]
+OWN_OR_WANT = ['I own this comic.', 'I want this comic.']
+FOR_SALE = ['comic is for sale', 'comic is not for sale']
+# The fields posted without their "show" setting and the error they give.
+SETTINGS_ERRORS = {
+    'own_default':
+        'To use "Default ownership status" the "Show own/want status" needs '
+        'to be activated.',
+    'for_sale_default':
+        'To use "Default for sale status" the "Show for sale status" needs '
+        'to be activated.',
+    'location_default':
+        'To use "Default location" the "Show location" needs to be '
+        'activated.',
+    'purchase_location_default':
+        'To use "Default purchase location" the "Show purchase location" '
+        'needs to be activated.',
+}
+RATINGS = ['1 - Poor', '2 - Fair', '3 - Good', '4 - Very Good',
+           '5 - Excellent']
+READING_LIST_LABELS = ['reading list is public', 'show read status']
+READING_LIST_HELP = 'If checked, other users will be able to view this ' \
+                    'reading list.'
+# a field with two boxes, from and to, has its name in a legend
+FILTER_LABELS = {'Year Acquired': 'legend', 'Publication Date': 'legend',
+                 'Publisher': 'label', 'Series': 'label'}
+FILTER_CHOICES = ['I own', 'I want', 'Yes', 'No']
+EDIT_ITEMS_HELP = (
+    '<h3>This is new functionality being <b>TESTED</b>.</h3>You can edit the '
+    'selected %(count)d items from the collection %(collection)s. You can '
+    'change the values of the fields and save them. </p><p>Values already '
+    'set for an item will not be changed. <br><b>Only</b> if all items have '
+    'the <b>same value</b> for a field, the value of that field is '
+    'pre-filled, and changing it will <b>override</b> the value for all '
+    'selected items.')
+STATUS_LEGEND = ['Owned', 'Wanted', 'Owned and Wanted', 'In a Collection',
+                 'Not in a Collection']
+SERIES_BOX_BUTTONS = ['Select Issues From This Series', 'Add All Issues',
+                      'Import Issues From File']
+SERIES_BOX_CHOICES = ['without variants', 'with variants', 'only variants']
+MENU_BAR = ['Help', 'Collections', 'Reading Lists']
+HELP_TEXTS = [
+    'Comics are organized in collections. Initally two collections exist, '
+    'but more can be created using the "Add new"-button on the main page.',
+    'To add comics to a collection search inside the database using the '
+    'regular search options or the <a href="%(search_url)s">advanced '
+    'search</a>. You can select and add comics from search results, from '
+    'the series page, and from the issue pages.',
+    'Ongoing series can be <a href="%(url)s">subscribed</a> to a '
+    'collection. You can pull issues added to the database since the last '
+    'time you did such a pull.',
+    'You can add a comic several times to a collection, e.g. if you have '
+    'several copies, or if you want a second copy.',
+    'A collection has several settings which control what additional '
+    'information can be stored about a comic in that collection. You can '
+    'store the following information',
+    'condition, where several grade systems are available',
+    'date of acquistion or sale',
+    'is owned vs. is wanted',
+    'location of storage or purchase',
+    'was read, is for sale, or is signed',
+    'purchase price, market value, or sell price.',
+    'is in digital form',
+    'quality rating from 1 (poor) to 5 (excellent)',
+    "Items in the default have collection will get the 'own' status per "
+    "default, and all items in the default want collection will have the "
+    "'want' status. For other collections these will not be set "
+    "automatically, but the defaults can be changed accordingly.",
+    'One can import existing collection data in two ways',
+    'a list of issue numbers per series, one number per line',
+    'a cvs-file where each line consists of series name, issue number, '
+    'publisher name (optional), language code (optional)',
+    'You can download the information of each collection as a csv-file, use '
+    'the download button <span class="glyphicon glyphicon-download"></span>.',
+    'If a collection is set as public, indicated by <span class="glyphicon '
+    'glyphicon-eye-open"></span>, others can view that collection under the '
+    'same URL you use, i.e. my.comics.org/collection/&lt;number&gt;/.',
+    'Discussion about functionality and bug reports takes mainly place on '
+    'the <a href="http://groups.google.com/group/gcd-main">gcd-main</a> '
+    'mailing list, via our <a '
+    'href="https://www.facebook.com/GrandComicsDatabase/">facebook page and '
+    'group</a>, or send us an <a href="mailto:contact@comics.org">e-mail</a>.',
+]
+LOGIN_TEXTS = [
+    'Just search inside the GCD database using the my.comics.org site, '
+    'marked by the top bar in red, and select comics from search results to '
+    'add to your collection, which includes a possible separation into have '
+    'and want lists. Additionally, ongoing series can be subscribed to a '
+    'collection, so you can pull new issues into a collection once they are '
+    'added to the database. There are some (limited) ways to import existing '
+    'collection data, and you will always be able to export your collection '
+    'data. Note that you can mark a collection as public and provide view '
+    'access to others by giving out the link, for example to distribute your '
+    'want or for sale lists.',
+    'Click on <i>help</i> above for more details on the capabilities, '
+    'including how to store information such as condition, location, or was '
+    'read.',
+]
+OWNER_ERRORS = {
+    'my_issue': 'Only the owner of a collection can add issues to it.',
+    'add_to_reading_order':
+        'Only the owner of a reading order can add issues to it.',
+}
+MESSAGES = {
+    'all issues added':
+        "All issues added to your <a href='%(link)s'>%(collection)s</a> "
+        "collection.",
+    'no variants': 'no corresponding issues found',
+    'nothing to pull': 'No new issues for subscribed series found.',
+    'reading list copied':
+        "Copy of Reading List <a href='%(link)s'>%(name)s</a> was added as "
+        "<a href='%(link_new)s'>%(name_new)s</a> reading order.",
+    'story arc added':
+        "Story Arc <a href='%(link)s'>%(story_arc)s</a> was added to your "
+        "<a href='%(list_link)s'>%(list)s</a> reading order.",
+    'issue added to a reading list':
+        "Issue <a href='%(link)s'>%(issue)s</a> was added to your "
+        "<a href='%(list_link)s'>%(list)s</a> reading order.",
+}
+OTHER_TEXTS = [
+    'public collection', 'provided by %(name)s', 'Issues',
+    'Editing Collection Items', 'Editing Reading List Item: %(issue)s',
+    'Add This Issue To Reading List', 'Issue at my.comics.org',
+    'Series at my.comics.org', READING_LIST_HELP, EDIT_ITEMS_HELP,
+]
+ALL_TEXTS = {
+    *COLLECTION_LABELS, *OWN_OR_WANT, *FOR_SALE, *SETTINGS_ERRORS.values(),
+    *RATINGS, *READING_LIST_LABELS, *FILTER_LABELS, *FILTER_CHOICES,
+    *STATUS_LEGEND, *SERIES_BOX_BUTTONS, *SERIES_BOX_CHOICES, *MENU_BAR,
+    *HELP_TEXTS, *LOGIN_TEXTS, *OWNER_ERRORS.values(), *MESSAGES.values(),
+    *OTHER_TEXTS,
+}
+
+
+def _text(lang, msgid, **values):
+    """The text that a page shows for the msgid in German or in English."""
+    if lang == 'de':
+        msgid = GERMAN.get(msgid, 'DE ' + msgid)
+    return msgid % values if values else msgid
+
 
 # The three texts with a number of the My Comics box of the issue page, as
 # singular and plural msgids, and their test translations in six languages:
@@ -172,8 +339,8 @@ def german(settings, tmp_path):
     catalog = polib.POFile()
     catalog.metadata = {'Content-Type': 'text/plain; charset=UTF-8',
                         'Plural-Forms': 'nplurals=2; plural=(n != 1);'}
-    for msgid, msgstr in GERMAN.items():
-        catalog.append(polib.POEntry(msgid=msgid, msgstr=msgstr))
+    for msgid in GERMAN.keys() | ALL_TEXTS:
+        catalog.append(polib.POEntry(msgid=msgid, msgstr=_text('de', msgid)))
     for msgid, plural, one, other in GERMAN_PLURAL:
         catalog.append(polib.POEntry(msgid=msgid, msgid_plural=plural,
                                      msgstr_plural={0: one, 1: other}))
@@ -413,6 +580,306 @@ def test_collection_series_cover_in_german(client, data):
                          '?lang=de').content.decode()
 
     assert 'alt="Titelbild von %s"' % data['issue'].full_name() in content
+
+
+both_languages = pytest.mark.parametrize('lang', ['de', 'en'])
+
+
+def _open(client, lang, name, kwargs=None, query='', status=200):
+    """The page of the route, asked in the language."""
+    response = client.get(reverse(name, kwargs=kwargs) + '?lang=' + lang +
+                          query)
+    assert response.status_code == status
+    return response.content.decode()
+
+
+def _set_have(data, **fields):
+    """Sets fields of the default have collection."""
+    Collection.objects.filter(id=data['have'].id).update(**fields)
+
+
+@both_languages
+def test_collection_settings_labels(client, data, lang):
+    """The collection settings name each setting and the default choices."""
+    content = _open(client, lang, 'edit_collection', _have(data))
+
+    for label in COLLECTION_LABELS:
+        assert '>%s:</label>' % capfirst(_text(lang, label)) in content
+    for choice in OWN_OR_WANT + FOR_SALE:
+        assert '%s</label>' % _text(lang, choice) in content
+
+
+@both_languages
+@pytest.mark.parametrize('field', SETTINGS_ERRORS)
+def test_collection_settings_errors(client, data, field, lang):
+    """A default without its "show" setting is refused with its reason."""
+    collector = data['have'].collector
+    value = {
+      'location_default': lambda: Location.objects.create(
+        user=collector, name='Some Shelf').id,
+      'purchase_location_default': lambda: PurchaseLocation.objects.create(
+        user=collector, name='Some Shop').id}.get(field, lambda: 'True')()
+
+    response = client.post(reverse('edit_collection', kwargs=_have(data)) +
+                           '?lang=' + lang,
+                           {'name': 'Default have collection', field: value})
+
+    assert response.status_code == 200
+    assert escape(_text(lang, SETTINGS_ERRORS[field])) in \
+        response.content.decode()
+
+
+@both_languages
+def test_edit_item_choices(client, data, lang):
+    """The edit page of an item offers own or want and the five ratings."""
+    _set_have(data, rating_used=True)
+
+    content = _open(client, lang, 'edit_item', _item(data))
+
+    for choice in OWN_OR_WANT + RATINGS:
+        assert '>%s</option>' % _text(lang, choice) in content
+
+
+@both_languages
+def test_edit_shown_items(client, data, lang):
+    """Edit Shown Items has its heading, its help and own or want."""
+    content = _open(client, lang, 'edit_collection_items', _have(data))
+
+    assert _text(lang, 'Editing Collection Items') in content
+    assert '<p>%s</p>' % _text(
+      lang, EDIT_ITEMS_HELP, count=1,
+      collection='Default have collection') in content
+    for choice in OWN_OR_WANT:
+        assert '>%s</option>' % _text(lang, choice) in content
+
+
+@both_languages
+def test_collection_filter(client, data, lang):
+    """The filter of a collection names its fields and their choices."""
+    _set_have(data, acquisition_date_used=True, signed_used=True)
+
+    content = _open(client, lang, 'view_collection', _have(data))
+
+    for label, tag in FILTER_LABELS.items():
+        assert '>%s:</%s>' % (_text(lang, label), tag) in content
+    for choice in FILTER_CHOICES:
+        assert '>%s</option>' % _text(lang, choice) in content
+
+
+@both_languages
+def test_reading_list_settings(client, data, lang):
+    """The settings of a reading list name each setting."""
+    content = _open(client, lang, 'edit_reading_order',
+                    {'reading_order_id': data['reading_order'].id})
+
+    for label in READING_LIST_LABELS:
+        assert '>%s:</label>' % capfirst(_text(lang, label)) in content
+    assert '>%s</' % _text(lang, READING_LIST_HELP) in content
+
+
+@both_languages
+def test_edit_reading_list_item_heading(client, data, lang):
+    """The edit page of an item of a reading list names the issue."""
+    content = _open(client, lang, 'edit_reading_order_item',
+                    {'item_id': data['reading_item'].id,
+                     'reading_order_id': data['reading_order'].id})
+
+    assert _text(lang, 'Editing Reading List Item: %(issue)s',
+                 issue=data['issue'].full_name()) in content
+
+
+@both_languages
+def test_public_eye(client, data, lang):
+    """The eye of a public collection or reading list has its title in the
+    lists of both and on the subscriptions page."""
+    _set_have(data, public=True)
+    ReadingOrder.objects.filter(id=data['reading_order'].id).update(
+      public=True)
+    eye = 'title="%s"' % _text(lang, 'public collection')
+
+    assert eye in _open(client, lang, 'collections_list')
+    assert eye in _open(client, lang, 'reading_orders_list')
+    assert eye in _open(client, lang, 'subscriptions_collection',
+                        _have(data))
+
+
+@both_languages
+def test_non_public_eye_of_subscriptions(client, data, lang):
+    """The subscriptions page titles the eye of a non-public collection."""
+    assert 'title="%s"' % _text(lang, 'non-public collection') in \
+        _open(client, lang, 'subscriptions_collection', _have(data))
+
+
+@both_languages
+def test_shared_reading_list_for_a_visitor(data, lang):
+    """A visitor who is not logged in sees who shares a reading list."""
+    content = _open(Client(), lang, 'view_reading_order',
+                    {'reading_order_id': data['shared'].id})
+
+    assert _text(lang, 'provided by %(name)s',
+                 name=data['shared'].collector.user.indexer) in content
+
+
+@both_languages
+def test_every_help_text(client, data, lang):
+    """The help page shows each of its texts."""
+    content = _open(client, lang, 'mycomics_help')
+    addresses = {'search_url': reverse('advanced_search'),
+                 'url': reverse('subscriptions_collection',
+                                kwargs=_have(data))}
+
+    for text in HELP_TEXTS:
+        assert _text(lang, text, **addresses) in content
+    for name in MENU_BAR:
+        assert '>%s</a> </li>' % _text(lang, name) in content
+
+
+@both_languages
+def test_login_page_explains_my_comics(data, lang):
+    """The login page tells what My Comics is for."""
+    content = _open(Client(), lang, 'my_login')
+
+    for text in LOGIN_TEXTS:
+        assert _text(lang, text) in content
+
+
+@both_languages
+def test_series_box(client, data, lang):
+    """The series page has the legend, the buttons and the choices."""
+    content = _open(client, lang, 'show_series',
+                    {'series_id': data['series'].id})
+
+    legend = content[content.index('<table class="status">'):]
+    legend = legend[:legend.index('</table>')]
+    cells = [cell.split('>', 1)[1].split('</td>')[0].strip()
+             for cell in legend.split('<td')[1:]]
+    assert cells == [_text(lang, text) for text in STATUS_LEGEND]
+    for button in SERIES_BOX_BUTTONS:
+        assert 'value="%s"' % _text(lang, button) in content
+    for choice in SERIES_BOX_CHOICES:
+        assert '>%s</option>' % _text(lang, choice) in content
+
+
+@both_languages
+def test_issue_box_reading_list_button(client, data, lang):
+    """The box of the issue page adds the issue to a reading list."""
+    assert 'value="%s"' % _text(lang, 'Add This Issue To Reading List') in \
+        _open(client, lang, 'show_issue', {'issue_id': data['issue'].id})
+
+
+@both_languages
+def test_boxes_on_www_link_to_my_comics(client, data, lang):
+    """On www.comics.org the boxes link to the page on my.comics.org."""
+    with override_settings(MYCOMICS=False):
+        _reload_urls()
+        issue = _open(client, lang, 'show_issue',
+                      {'issue_id': data['issue'].id})
+        series = _open(client, lang, 'show_series',
+                       {'series_id': data['series'].id})
+
+    assert '>%s</a>' % _text(lang, 'Issue at my.comics.org') in issue
+    assert '>%s</a>' % _text(lang, 'Series at my.comics.org') in series
+
+
+@both_languages
+@pytest.mark.parametrize('route', OWNER_ERRORS)
+def test_adding_to_the_list_of_another_user(client, data, route, lang):
+    """The error page tells that only the owner adds issues."""
+    foreign = {'collection_id': data['foreign_subscription'].collection_id,
+               'reading_order_id': data['shared'].id}
+
+    response = client.post(
+      reverse(route, kwargs={'issue_id': data['issue'].id}) + '?lang=' +
+      lang, foreign)
+
+    assert response.status_code == 200
+    assert _text(lang, OWNER_ERRORS[route]) in response.content.decode()
+
+
+@both_languages
+def test_selected_issues_heading(client, data, lang):
+    """The issues selected on the page of a series come under their
+    heading, before they go into a collection."""
+    selection = client.get(reverse('my_series_issues', kwargs={
+      'series_id': data['series'].id}) + '?which_issues=base_issues')
+
+    response = client.post(
+      reverse('process_multiple_selects', kwargs={
+        'select_key': selection.context['select_key']}) + '?lang=' + lang,
+      {'object_choice': 'issue_%d' % data['issue'].id})
+    title = response.content.decode().split('<title>')[1].split('</title>')[0]
+
+    assert response.status_code == 200
+    assert title.split() == ['GCD', '::', *_text(lang, 'Issues').split()]
+
+
+def _story_arc(data):
+    """A story arc with one story, in the issue of the collector."""
+    arc = StoryArc.objects.create(name='Some Arc', sort_name='Some Arc',
+                                  language=data['series'].language)
+    story_type = StoryType.objects.get_or_create(
+      name='comic story', defaults={'sort_code': 942})[0]
+    Story.objects.create(issue=data['issue'], title='Some Story',
+                         type=story_type, sequence_number=1,
+                         page_count=1).story_arc.add(arc)
+    return arc
+
+
+def _message(client, data, case, lang):
+    """Does what gives the message; returns the response and the values
+    that the message names."""
+    issue, series = data['issue'], data['series']
+    reading_order = data['reading_order']
+    lang = '?lang=' + lang
+    in_list = {'reading_order_id': reading_order.id}
+    list_values = {'list_link': reading_order.get_absolute_url(),
+                   'list': reading_order.name}
+    my_series = reverse('my_series_issues', kwargs={'series_id': series.id})
+    if case == 'all issues added':
+        return client.post(my_series + lang, {
+          'confirm_selection': 'Add All Issues',
+          'collection_id': data['other'].id}), {
+            'link': data['other'].get_absolute_url(),
+            'collection': data['other'].name}
+    if case == 'no variants':
+        return client.get(my_series + lang +
+                          '&which_issues=variant_issues'), {}
+    if case == 'nothing to pull':
+        return client.get(reverse('subscribed_into_collection',
+                                  kwargs=_have(data)) + lang), {}
+    if case == 'reading list copied':
+        response = client.get(reverse('copy_reading_order', kwargs=in_list) +
+                              lang)
+        copy = ReadingOrder.objects.get(name='Copy of Some Reading List')
+        return response, {'link': reading_order.get_absolute_url(),
+                          'name': reading_order.name,
+                          'link_new': copy.get_absolute_url(),
+                          'name_new': copy.name}
+    if case == 'story arc added':
+        arc = _story_arc(data)
+        return client.post(
+          reverse('add_story_arc_to_reading_order',
+                  kwargs={'story_arc_id': arc.id}) + lang, in_list), {
+            'link': arc.get_absolute_url(), 'story_arc': str(arc),
+            **list_values}
+    response = client.post(reverse('add_to_reading_order', kwargs={
+      'issue_id': issue.id}) + lang, in_list)
+    added = reading_order.items.order_by('id').last()
+    return response, {'link': added.get_absolute_url(reading_order),
+                      'issue': str(issue), **list_values}
+
+
+@both_languages
+@pytest.mark.parametrize('case', MESSAGES)
+def test_message_on_the_next_page(client, data, case, lang):
+    """The page after the action tells what was done, or why nothing was."""
+    response, values = _message(client, data, case, lang)
+    assert response.status_code == 302
+
+    page = client.get(response.url + '?lang=' + lang)
+
+    assert page.status_code == 200
+    assert _text(lang, MESSAGES[case], **values) in page.content.decode()
 
 
 @pytest.fixture
