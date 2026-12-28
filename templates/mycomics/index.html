@@ -4,7 +4,11 @@
 
 
 {% block head_extras %}
-  <meta name="description" content = "Backed by the Grand Comics Database, the largest database about comics and their creators on the planet, my.comics.org allows you to track and manage your comic collection. " />
+  <meta name="description" content = "{% blocktrans trimmed %}
+    Backed by the Grand Comics Database, the largest database about comics
+    and their creators on the planet, my.comics.org allows you to track and
+    manage your comic collection.
+    {% endblocktrans %} " />
 {% endblock %}
 
 {% block other-stylesheets %}

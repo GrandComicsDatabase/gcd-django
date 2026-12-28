@@ -216,6 +216,10 @@ LOGIN_TEXTS = [
     'including how to store information such as condition, location, or was '
     'read.',
 ]
+LOGIN_DESCRIPTION = (
+    'Backed by the Grand Comics Database, the largest database about comics '
+    'and their creators on the planet, my.comics.org allows you to track and '
+    'manage your comic collection.')
 OWNER_ERRORS = {
     'my_issue': 'Only the owner of a collection can add issues to it.',
     'add_to_reading_order':
@@ -247,8 +251,8 @@ ALL_TEXTS = {
     *COLLECTION_LABELS, *OWN_OR_WANT, *FOR_SALE, *SETTINGS_ERRORS.values(),
     *RATINGS, *READING_LIST_LABELS, *FILTER_LABELS, *FILTER_CHOICES,
     *STATUS_LEGEND, *SERIES_BOX_BUTTONS, *SERIES_BOX_CHOICES, *MENU_BAR,
-    *HELP_TEXTS, *LOGIN_TEXTS, *OWNER_ERRORS.values(), *MESSAGES.values(),
-    *OTHER_TEXTS,
+    *HELP_TEXTS, *LOGIN_TEXTS, LOGIN_DESCRIPTION, *OWNER_ERRORS.values(),
+    *MESSAGES.values(), *OTHER_TEXTS,
 }
 
 
@@ -741,6 +745,15 @@ def test_login_page_explains_my_comics(data, lang):
 
     for text in LOGIN_TEXTS:
         assert _text(lang, text) in content
+
+
+@both_languages
+def test_login_page_description_for_search_engines(data, lang):
+    """The head of the login page describes My Comics in the language."""
+    content = _open(Client(), lang, 'my_login')
+
+    assert '<meta name="description" content = "%s " />' % _text(
+        lang, LOGIN_DESCRIPTION) in content
 
 
 @both_languages
