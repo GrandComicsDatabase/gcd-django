@@ -3352,6 +3352,13 @@ def _display_bulk_issue_form(request, series, form, credits_formset,
 def compare_issues_copy(request, issue_revision_id, issue_id):
     revision = get_object_or_404(IssueRevision, id=issue_revision_id)
     issue = get_object_or_404(Issue, id=issue_id)
+    if request.user != revision.changeset.indexer:
+        return render_error(
+          request,
+          'Only the reservation holder may access this page.')
+    if revision.changeset.state != states.OPEN:
+        return render_error(
+          request, 'This changeset is no longer open for editing.')
     compare_revision = issue.revisions.filter(
       changeset__state=5,
       next_revision=None) | issue.revisions.filter(
@@ -4148,7 +4155,8 @@ def compare_stories_copy(request, story_revision_id, story_id=None,
         indexer.can_reserve
 
     Notes:
-        - Only the changeset indexer can access this page
+        - Only the changeset indexer can access this page, and only while
+          the changeset is open
         - Handles copying of:
             - Single-value fields
             - Multi-value (m2m) fields
@@ -4165,6 +4173,9 @@ def compare_stories_copy(request, story_revision_id, story_id=None,
         return render_error(
           request,
           'Only the reservation holder may access this page.')
+    if revision.changeset.state != states.OPEN:
+        return render_error(
+          request, 'This changeset is no longer open for editing.')
     if story_id:
         story = get_object_or_404(Story, id=story_id)
         compare_revision = story.revisions.filter(
