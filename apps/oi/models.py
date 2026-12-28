@@ -4180,10 +4180,11 @@ def _read_as_name(remainder):
     of a sequence.
 
     Only square brackets that start with the word "as" hold a name, as in
-    "[as X] (description)". Without them all the text is the description.
+    "[as X] (description)"; the text around them is the description. Without
+    them, or with them inside a parenthesis, all the text is the description.
     """
-    match = re.match(r'(.*\))? *\[ *as +([^]]+)\] *(.*)', remainder)
-    if not match:
+    match = re.match(r'(.*?) *\[ *as +([^]]+)\] *(.*)', remainder)
+    if not match or match[1].count('(') > match[1].count(')'):
         return '', remainder
     before, name, after = match.groups()
     return name.strip(), ' '.join(filter(None, (before, after)))

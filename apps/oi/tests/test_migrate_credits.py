@@ -294,6 +294,7 @@ def _press_migrate(client, revision):
     ('(photograph of Some Actor as Some Role)', '',
      'photograph of Some Actor as Some Role'),
     ('(secretary [atlas maps])', '', 'secretary [atlas maps]'),
+    ('[atlas maps]', '', '[atlas maps]'),
     ('[as S. Else]', 'S. Else', ''),
     ('[as Lucas Else]', 'Lucas Else', ''),
     ('[as S. Else] (consulting)', 'S. Else', 'consulting'),
@@ -303,7 +304,9 @@ def _press_migrate(client, revision):
     ('as S. Else', '', 'as S. Else'),
     ('(as S. Else)', '', 'as S. Else'),
     ('as S. Else]', '', 'as S. Else]'),
-    ('painting [as S. Else]', '', 'painting [as S. Else]'),
+    ('painting [as S. Else]', 'S. Else', 'painting'),
+    ('(painting [as in the original])', '',
+     'painting [as in the original]'),
 ])
 @pytest.mark.parametrize('field,note', [
     ('issue editing', 'credited'),
