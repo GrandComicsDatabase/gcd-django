@@ -93,6 +93,8 @@ NOT_FOUND = ('For the following lines no corresponding issue was found, you '
              'names:')
 SEARCH_RESULTS = '%(name)s Search Results'
 SELECT = 'Select This %(kind)s'
+ISSUES_IN = ('%(count)d issue in %(dates)s',
+             '%(count)d issues in %(dates)s')
 TEXTS = (
     RANGE, NONE, QUERY, REFINE, SUMMARY, ENTER, QUERY_IN, DISPLAYING, BULK,
     SHORT, NOT_FOUND, SEARCH_RESULTS, SELECT, 'Show as a list',
@@ -103,7 +105,7 @@ TEXTS = (
     'PUBLISHER', 'Sort:', 'Relevance', 'Date', 'All', 'Story', 'Issue',
     'Publisher', 'Printer', 'Creator', 'Country', 'Language', 'Sequence',
     'Feature', 'Year', 'Search', 'Filters', 'No results.',
-    'Remember<br>Countries And Languages')
+    'Remember<br>Countries And Languages', 'Present')
 
 
 @pytest.fixture(autouse=True)
@@ -169,6 +171,7 @@ def catalogs(settings, tmp_path):
     """
     numbered = [(ITEMS, singular, plural) for singular, plural in NOUNS]
     numbered.append((None,) + RESULTS)
+    numbered.append((None,) + ISSUES_IN)
     for language, (rule, forms) in PLURALS.items():
         catalog = polib.POFile()
         catalog.metadata = {'Content-Type': 'text/plain; charset=UTF-8',
@@ -904,3 +907,67 @@ def test_kinds_of_the_search_index_are_in_the_message_files():
     assert kinds
     assert {kind for kind in kinds if (KIND, kind, None) not in marked} == (
         set())
+
+
+def _series_result(rf, series, language, **fields):
+    """
+    The text of the page of a search of everything that finds only the
+    series, with the values of its fields, in a language.
+    """
+    for name, value in fields.items():
+        setattr(series, name, value)
+    return _text(_everything(rf, _found(series, 1), language))
+
+
+@pytest.mark.parametrize(('language', 'count'), COUNTS)
+def test_issues_of_a_series_found_take_the_form_of_their_number(
+        rf, catalogs, series, language, count):
+    """
+    The series of a search of everything says how many issues it has in
+    which years in the language of the page, an ongoing one with its word.
+    """
+    if count == 1:
+        # one issue has no range of years, unless the series goes on
+        fields = {'issue_count': 1, 'is_current': True}
+    else:
+        fields = {'issue_count': count, 'is_current': count == 5,
+                  'year_ended': 1990}
+    text = _series_result(rf, series, language, **fields)
+
+    end = (_translated(language, 'Present') if fields['is_current']
+           else '1990')
+    assert '(%s) %s' % (NAME, _form(language, count, ISSUES_IN[0]) % {
+        'count': count, 'dates': '1965 - %s' % end}) in text
+
+
+@pytest.mark.parametrize('language', LANGUAGES)
+def test_ongoing_singleton_found_is_in_a_language(rf, catalogs, series,
+                                                  language):
+    """A singleton series that goes on has no number of issues."""
+    text = _series_result(rf, series, language, issue_count=1,
+                          is_singleton=True, is_current=True)
+
+    assert '(%s) 1965 - %s' % (NAME, _translated(language, 'Present')) in text
+
+
+@pytest.mark.parametrize(('fields', 'line'), (
+    ({'issue_count': 0}, '0 issues in 1965'),
+    ({'issue_count': 1}, '1 issue in 1965'),
+    ({'issue_count': 1, 'year_began_uncertain': True}, '1 issue in 1965 ?'),
+    ({'issue_count': 2, 'year_ended': 1990}, '2 issues in 1965 - 1990'),
+    ({'issue_count': 2, 'year_ended': 1990, 'year_ended_uncertain': True},
+     '2 issues in 1965 - 1990 ?'),
+    ({'issue_count': 2}, '2 issues in 1965 - ?'),
+    ({'issue_count': 2, 'is_current': True}, '2 issues in 1965 - Present'),
+    ({'issue_count': 1, 'is_singleton': True}, ' 1965'),
+    ({'issue_count': 1, 'is_singleton': True, 'is_current': True},
+     ' 1965 - Present'),
+))
+def test_series_found_keeps_its_english_name(series, fields, line):
+    """In English the name of a series found is the same as on beta."""
+    for name, value in fields.items():
+        setattr(series, name, value)
+
+    with translation.override('en'):
+        assert series.search_result_name() == '%s  (%s) %s' % (NAME, NAME,
+                                                               line)
