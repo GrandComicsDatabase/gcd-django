@@ -77,3 +77,24 @@ def test_compare_page_notes_unknown_currency_code(client, any_indexer,
     assert ('0.10 UDS (note: no known currency code in &quot;0.10 UDS&quot;)'
             in text)
     assert text.count('no known currency code') == 1
+
+
+@pytest.mark.django_db
+def test_compare_page_shows_a_changed_price_as_a_diff(client, any_indexer,
+                                                      any_added_issue):
+    # the price of the issue is 0.10 USD
+    changeset = Changeset.objects.create(
+      indexer=any_indexer, state=states.OPEN, change_type=CTYPES['issue'])
+    revision = IssueRevision.clone(data_object=any_added_issue,
+                                   changeset=changeset)
+    revision.price = '0.15 USD'
+    revision.save()
+    client.force_login(any_indexer)
+
+    response = client.get(reverse('compare', kwargs={'id': changeset.id}))
+
+    assert response.status_code == 200
+    page = response.content.decode()
+    # only the changed digit is marked, in the old and in the new column
+    assert "0.1<span class='deleted'>0</span> USD" in page
+    assert "0.1<span class='added'>5</span> USD" in page
