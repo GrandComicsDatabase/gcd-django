@@ -561,17 +561,22 @@ def _process_issue_data(request, issue_fields, series, changeset_url):
     return parsed_data, False
 
 
-def _keep_boxes_left_out(parsed_data, issue_data):
+def _keep_boxes_left_out(parsed_data):
     """
     Remove the boxes which a JSON or YAML file leaves out, they stay as they
     are in the change. The JSON download holds no "not printed", "uncertain"
-    or "no ..." box. A value in the file still clears its "no ..." box.
+    or "no ..." box. A box which the edit form refuses beside the value of
+    the file is still cleared: "no ..." with a value, "page count uncertain"
+    without a page count.
     """
+    refused = {'no_' + name for name, value in parsed_data.items() if value}
+    if any(parsed_data['brand_emblem']):
+        refused.add('no_brand')
+    if not parsed_data['page_count']:
+        refused.add('page_count_uncertain')
     for field in [name for name, value in parsed_data.items()
-                  if value is False]:
-        name = 'brand_emblem' if field == 'no_brand' else field[3:]
-        if not field.startswith('no_') or not issue_data.get(name):
-            del parsed_data[field]
+                  if value is False and name not in refused]:
+        del parsed_data[field]
 
 
 def _create_issue_add(parsed_data, request, series, series_url):
@@ -825,7 +830,7 @@ def import_issue_from_file(request, issue_id, changeset_id, use_csv=False):
             if failure:
                 return parsed_data
             if use_json or use_yaml:
-                _keep_boxes_left_out(parsed_data, issue_data)
+                _keep_boxes_left_out(parsed_data)
 
             for field, value in parsed_data.items():
                 if field in ['brand_emblem', 'indicia_printer']:
