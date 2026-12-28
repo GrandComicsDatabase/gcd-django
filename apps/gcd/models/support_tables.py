@@ -5,7 +5,7 @@ from django.utils.safestring import mark_safe
 
 import django_tables2 as tables
 
-from django_mysql.models.functions import RegexpSubstr
+from django_mysql.models.functions import RegexpReplace, RegexpSubstr
 
 TW_COLUMN_ALIGN_RIGHT = 'px-2 sm:text-right text-left'
 
@@ -19,6 +19,12 @@ ROMAN_LETTERS = (('M', 1000), ('D', 500), ('C', 100), ('L', 50), ('X', 10),
 ROMAN_PAIRS = (('CM', 100), ('CD', 100), ('XC', 10), ('XL', 10), ('IX', 1),
                ('IV', 1))
 
+# A mark before three digits is for thousands if one more mark follows, as
+# in "1,500.00 USD", or in a currency with prices of thousands. In all the
+# others the three digits are decimals: "0.125 USD" or "2,210 NLG".
+THOUSANDS_MARK = (r'[., ](?=[0-9]{3}([., ][0-9]| +'
+                  r'(ARA|ESP|HRD|ITL|JPN|JPY|LIR|LIT|TRY|VND|YUM)))')
+
 
 def first_match(field, pattern):
     """
@@ -26,6 +32,14 @@ def first_match(field, pattern):
     by a part of a text. Without a match MySQL gives NULL, MariaDB ''.
     """
     return NullIf(RegexpSubstr(field, pattern), Value(''))
+
+
+def without_thousands_marks(price):
+    """
+    The price without its marks for thousands, "9900 ITL" for "9.900 ITL",
+    to read its amount in the order of SeriesDetailsIssueTable.
+    """
+    return RegexpReplace(price, THOUSANDS_MARK, '')
 
 
 def roman_number(field):

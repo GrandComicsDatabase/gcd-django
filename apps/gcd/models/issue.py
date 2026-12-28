@@ -29,7 +29,7 @@ from .award import ReceivedAward
 from .datasource import ExternalLink
 from .support_tables import render_publisher, DailyChangesTable, \
                             TW_COLUMN_ALIGN_RIGHT, first_match, \
-                            volume_number
+                            volume_number, without_thousands_marks
 
 from apps.gcd.svg_icons import delete_icon_in_button, edit_icon_in_button
 
@@ -1277,8 +1277,9 @@ class SeriesDetailsIssueTable(PublisherIssueTable):
         "[none]", are last in both directions.
         """
         # the first price with its currency: "13.99 USD", "0-2-6 GBP",
-        # or "0.00 FREE"
-        price = first_match('price', r'[.]?[0-9][^ ;]* +([A-Z]{3}|FREE)\b')
+        # "12 000 ITL", or "0.00 FREE"
+        price = first_match(
+          'price', r'[.]?[0-9][^ ;]*( [0-9]{3})* +([A-Z]{3}|FREE)\b')
         # FREE is no currency: a free issue comes before those of every one
         currency = models.functions.Replace(
           models.functions.Upper(models.functions.Right(price, 3)),
@@ -1286,7 +1287,8 @@ class SeriesDetailsIssueTable(PublisherIssueTable):
         # "0-2-6 GBP" is 0 pounds, 2 shillings and 6 pence, "13.99 USD"
         # gets two more parts of 0
         parts = models.functions.Concat(
-          models.functions.Replace(price, Value(','), Value('.')),
+          models.functions.Replace(without_thousands_marks(price),
+                                   Value(','), Value('.')),
           Value('-0-0'))
         amount = 0
         for position, in_a_pound in ((1, 1), (2, 20), (3, 240)):
