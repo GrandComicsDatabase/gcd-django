@@ -20,8 +20,10 @@ from django.core.cache import cache
 from django.core.exceptions import ObjectDoesNotExist
 from django.shortcuts import get_object_or_404, render, redirect
 from django.db import transaction, IntegrityError
-from django.db.models import Min, Max, Count, F, Prefetch, Q
+from django.db.models import Min, Max, Count, F, Prefetch, Q, Exists, \
+                             OuterRef, Subquery
 from django.db.models.fields import Field
+from django.template.defaultfilters import pluralize
 from django.utils.html import (mark_safe, conditional_escape as esc,
                                format_html, format_html_join)
 from django.utils.translation import gettext as _, gettext_lazy
@@ -117,6 +119,7 @@ from apps.oi.forms import (get_brand_group_revision_form,  # noqa: F401
                            get_feature_relation_revision_form,
                            get_date_revision_form,
                            get_issue_revision_form_set_extra,
+                           MoveIssueForm,
                            OngoingReservationForm,
                            CreatorRevisionFormSet,
                            CreatorArtInfluenceRevisionForm,
@@ -5897,6 +5900,99 @@ def remove_reprint_revision(request, id):
 ##############################################################################
 
 
+def _ids_at_publisher(ids, publisher_values):
+    """
+    Return {value: id} for the brand emblems or indicia publishers with the
+    ids: what each becomes when its issues move to the publisher whose
+    values are the queryset publisher_values. It stays if it is in use there,
+    else it becomes the only one with its name there, else None.
+    """
+    namesakes = publisher_values.filter(name=OuterRef('name')).values('id')
+    values = publisher_values.model.objects.filter(id__in=ids).annotate(
+      stays=Exists(publisher_values.filter(id=OuterRef('id'))),
+      first_id=Subquery(namesakes.order_by('id')[:1]),
+      last_id=Subquery(namesakes.order_by('-id')[:1])).order_by('name', 'id')
+    new_ids = {}
+    for value in values:
+        if value.stays:
+            new_ids[value] = value.id
+        elif value.first_id == value.last_id:
+            new_ids[value] = value.first_id
+        else:
+            new_ids[value] = None
+    return new_ids
+
+
+def _replace_publisher_values(issue_revisions, publisher):
+    """
+    Give the issue revisions, moved to the publisher by move_series or
+    move_issue, its brand emblems and indicia publishers. The caller saves
+    the revisions.
+    """
+    new_brands = _ids_at_publisher(
+      {brand.id for issue_revision in issue_revisions
+       for brand in issue_revision.brand_emblem.all()},
+      publisher.active_brand_emblems())
+    new_indicia_publishers = _ids_at_publisher(
+      {issue_revision.indicia_publisher_id
+       for issue_revision in issue_revisions},
+      publisher.active_indicia_publishers())
+    for issue_revision in issue_revisions:
+        for brand in issue_revision.brand_emblem.all():
+            new_id = new_brands[brand]
+            if new_id == brand.id:
+                continue
+            if new_id:
+                issue_revision.brand_emblem.add(new_id)
+            issue_revision.brand_emblem.remove(brand)
+        if issue_revision.indicia_publisher:
+            new_id = new_indicia_publishers[issue_revision.indicia_publisher]
+            issue_revision.indicia_publisher_id = new_id
+            if not new_id:
+                issue_revision.no_indicia_publisher = False
+
+
+def _values_removed_by_move(issues, publisher):
+    """
+    Return the brand emblems and indicia publishers which
+    _replace_publisher_values removes from the issues, a queryset of issues
+    or issue revisions, as (label, name, number of issues). For the pages of
+    move_series and move_issue which confirm the move.
+    """
+    removed = []
+    for label, field, publisher_values in (
+      ('brand emblem', 'brand_emblem', publisher.active_brand_emblems()),
+      ('indicia publisher', 'indicia_publisher',
+       publisher.active_indicia_publishers())):
+        issue_counts = dict(
+          issues.filter(**{'%s__isnull' % field: False}).order_by()
+                .values_list(field).annotate(Count('id')))
+        new_ids = _ids_at_publisher(issue_counts, publisher_values)
+        removed += [(label, value.name, issue_counts[value.id])
+                    for value, new_id in new_ids.items() if not new_id]
+    return removed
+
+
+def _values_removed_from_issues(changeset):
+    """
+    Return the brand emblems and indicia publishers which the issues of the
+    changeset, a series move, had before and have no more under that name,
+    as (label, name, number of issues). For its compare page.
+    """
+    removed = []
+    for label, field, model in (
+      ('brand emblem', 'brand_emblem', Brand),
+      ('indicia publisher', 'indicia_publisher', IndiciaPublisher)):
+        old_name = 'previous_revision__%s__name' % field
+        kept = model.objects.filter(issue_revisions=OuterRef('id'),
+                                    name=OuterRef(old_name))
+        issue_counts = changeset.issuerevisions\
+            .filter(~Exists(kept), **{'%s__isnull' % old_name: False})\
+            .order_by(old_name).values_list(old_name).annotate(Count('id'))
+        removed += [(label, name, count) for name, count in issue_counts]
+    return removed
+
+
 @permission_required('indexer.can_reserve')
 def move_series(request, series_revision_id, publisher_id):
     series_revision = get_object_or_404(SeriesRevision, id=series_revision_id,
@@ -5912,6 +6008,15 @@ def move_series(request, series_revision_id, publisher_id):
     publisher = publisher[0]
 
     if request.method != 'POST':
+        details = []
+        # issues which are already in the change keep their values, see below
+        if not series_revision.changeset.issuerevisions.exists():
+            details = [
+              'The %s "%s" will be removed from %d issue%s, as %s does not '
+              'have exactly one with this name.'
+              % (label, name, count, pluralize(count), publisher)
+              for label, name, count in _values_removed_by_move(
+                series_revision.series.active_issues(), publisher)]
         header_text = 'Do you want to move %s to <a href="%s">%s</a> ?' % \
           (esc(series_revision.series.full_name()),
            publisher.get_absolute_url(),
@@ -5930,6 +6035,7 @@ def move_series(request, series_revision_id, publisher_id):
                               'url': url,
                               'cancel_button': cancel_button,
                               'confirm_button': confirm_button,
+                              'details': details,
                          })
     else:
         if 'cancel' in request.POST:
@@ -5950,26 +6056,12 @@ def move_series(request, series_revision_id, publisher_id):
                     return show_error_with_return(
                       request, 'Error while reserving issues.',
                       series_revision.changeset)
-                for issue_revision in series_revision.changeset.issuerevisions\
-                                                     .all():
-                    for brand in issue_revision.brand_emblem.all():
-                        new_brand = publisher.active_brand_emblems()\
-                                             .filter(name=brand.name)
-                        if brand in new_brand:
-                            continue
-                        if new_brand.count() == 1:
-                            issue_revision.brand_emblem.add(new_brand[0])
-                        issue_revision.brand_emblem.remove(brand)
-                    if issue_revision.indicia_publisher:
-                        new_indicia_publisher = publisher\
-                          .active_indicia_publishers()\
-                          .filter(name=issue_revision.indicia_publisher.name)
-                        if new_indicia_publisher.count() == 1:
-                            issue_revision.indicia_publisher = \
-                              new_indicia_publisher[0]
-                        else:
-                            issue_revision.indicia_publisher = None
-                            issue_revision.no_indicia_publisher = False
+                issue_revisions = list(
+                  series_revision.changeset.issuerevisions
+                                 .select_related('indicia_publisher')
+                                 .prefetch_related('brand_emblem'))
+                _replace_publisher_values(issue_revisions, publisher)
+                for issue_revision in issue_revisions:
                     issue_revision.save()
             series_revision.publisher = publisher
             series_revision.imprint = None
@@ -5980,14 +6072,25 @@ def move_series(request, series_revision_id, publisher_id):
 def _fields_hidden_by_series(issue_revision, old_series, new_series):
     """
     Fields of the issue with a value, which old_series shows, but which are
-    turned off for new_series.
+    turned off for new_series, as {label: value}.
     """
-    fields = (('barcode', 'has_barcode', 'barcode'),
+    fields = (('volume', 'has_volume', 'volume'),
+              ('title', 'has_issue_title', 'title'),
+              ('indicia_frequency', 'has_indicia_frequency',
+               'indicia frequency'),
+              ('indicia_printer', 'has_indicia_printer', 'indicia printer'),
+              ('barcode', 'has_barcode', 'barcode'),
               ('isbn', 'has_isbn', 'ISBN'),
               ('rating', 'has_rating', "publisher's age guidelines"))
-    return [label for field, flag, label in fields
-            if getattr(issue_revision, field) and getattr(old_series, flag)
-            and not getattr(new_series, flag)]
+    hidden_fields = {}
+    for field, flag, label in fields:
+        if getattr(old_series, flag) and not getattr(new_series, flag):
+            value = getattr(issue_revision, field)
+            if field == 'indicia_printer':
+                value = '; '.join(printer.name for printer in value.all())
+            if value:
+                hidden_fields[label] = value
+    return hidden_fields
 
 
 def _moved_issues(revision):
@@ -6048,7 +6151,15 @@ def move_issue(request, issue_revision_id, series_id):
         return render_error(request, 'Issues cannot be moved into a '
                             'singleton series.', redirect=False)
 
-    if request.method != 'POST':
+    form = None
+    # an issue which goes back to its own series keeps its place there
+    if not issue_revision.issue or issue_revision.issue.series != series:
+        form = MoveIssueForm(
+          request.POST if request.method == 'POST' else None,
+          series=series, variant_of=issue_revision.variant_of)
+
+    if request.method != 'POST' or ('cancel' not in request.POST and form
+                                    and not form.is_valid()):
         header_text = "Do you want to move %s to %s ?" % \
           (issue_revision.full_name(), series.full_name())
         url = urlresolvers.reverse(
@@ -6065,6 +6176,15 @@ def move_issue(request, issue_revision_id, series_id):
                       % (series, ', '.join(hidden_fields))
         else:
             warning = ''
+        details = ['The %s "%s" will be kept, but not shown.' % field
+                   for field in hidden_fields.items()]
+        if issue_revision.series.publisher != series.publisher:
+            details += [
+              'The %s "%s" will be removed, as %s does not have exactly one '
+              'with this name.' % (label, name, series.publisher)
+              for label, name, _count in _values_removed_by_move(
+                IssueRevision.objects.filter(id=issue_revision.id),
+                series.publisher)]
         return oi_render(request, 'oi/edit/confirm.html',
                                   {
                                     'type': 'Issue Move',
@@ -6073,29 +6193,15 @@ def move_issue(request, issue_revision_id, series_id):
                                     'url': url,
                                     'cancel_button': cancel_button,
                                     'confirm_button': confirm_button,
+                                    'details': details,
+                                    'form': form,
                                   })
     else:
         if 'cancel' not in request.POST:
             if issue_revision.series.publisher != series.publisher:
-                for brand in issue_revision.brand_emblem.all():
-                    new_brand = series.publisher.active_brand_emblems()\
-                                                .filter(name=brand.name)
-                    if brand in new_brand:
-                        continue
-                    if new_brand.count() == 1:
-                        issue_revision.brand_emblem.add(new_brand[0])
-                    issue_revision.brand_emblem.remove(brand)
-                if issue_revision.indicia_publisher:
-                    new_indicia_publisher = series.publisher\
-                                                  .active_indicia_publishers()\
-                        .filter(name=issue_revision.indicia_publisher.name)
-                    if new_indicia_publisher.count() == 1:
-                        issue_revision.indicia_publisher = \
-                            new_indicia_publisher[0]
-                    else:
-                        issue_revision.indicia_publisher = None
-                        issue_revision.no_indicia_publisher = False
+                _replace_publisher_values([issue_revision], series.publisher)
             issue_revision.series = series
+            issue_revision.after = form.cleaned_data['after'] if form else None
             issue_revision.save()
         return HttpResponseRedirect(urlresolvers.reverse(
           'edit', kwargs={'id': issue_revision.changeset.id}))
@@ -7237,10 +7343,13 @@ def compare(request, id):
     sourced_fields = None
     group_sourced_fields = None
     moved_issues = None
+    removed_values = None
     revisions_before = []
     revisions_after = []
     # eliminate fields that shouldn't appear in the compare
     if model_name == 'series':
+        if prev_rev and prev_rev.publisher != revision.publisher:
+            removed_values = _values_removed_from_issues(changeset)
         if not revision.imprint and \
           (prev_rev is None or prev_rev.imprint is None):
             field_list.remove('imprint')
@@ -7325,6 +7434,7 @@ def compare(request, id):
                           'sourced_fields': sourced_fields,
                           'group_sourced_fields': group_sourced_fields,
                           'moved_issues': moved_issues,
+                          'removed_values': removed_values,
                           'source_fields': ['source_description',
                                             'source_type'],
                           'query_string': query.urlencode(),

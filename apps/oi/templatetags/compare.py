@@ -380,6 +380,9 @@ def field_value(revision, field):
     elif field == 'after' and not hasattr(revision, 'changed'):
         # for previous revision (no attr changed) display empty string
         return ''
+    elif field == 'after' and value is None:
+        # as in the forms which ask for the place
+        return '[add as first issue]'
     elif field == 'cr_creator_names':
         creator_names = ", ".join(value.all().values_list('name', flat=True))
         return creator_names

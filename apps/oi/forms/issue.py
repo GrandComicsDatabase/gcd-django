@@ -5,6 +5,7 @@ from collections import OrderedDict
 from math import log10
 
 from django import forms
+from django.db.models import Q
 from django.forms.widgets import HiddenInput
 from django.forms.models import inlineformset_factory
 
@@ -423,6 +424,13 @@ def get_issue_revision_form(publisher, series=None, revision=None,
                         variant_of.active_variants() |
                         Issue.objects.filter(id=variant_of.id))
                     self.fields['after'].empty_label = None
+                    if revision is not None and \
+                       revision.series_id != variant_of.series_id:
+                        # moved without its base, see MoveIssueForm
+                        self.fields['after'].queryset = \
+                          revision.series.active_issues()
+                        self.fields['after'].empty_label = \
+                            '[add as first issue]'
 
         return RuntimeAddVariantIssueRevisionForm
 
@@ -1174,3 +1182,30 @@ class PerYearVolumeIssueRevisionForm(PerYearIssueRevisionForm):
                 cd['first_volume'] = 1
 
         return cd
+
+
+class MoveIssueForm(forms.Form):
+    """
+    The place of an issue in the series it is moved to, asked on the page of
+    move_issue which confirms the move and kept in 'after' of its revision.
+    """
+    after = forms.ModelChoiceField(queryset=Issue.objects.none(),
+                                   required=False,
+                                   empty_label='[add as first issue]',
+                                   label='Add this issue after')
+
+    def __init__(self, *args, series, variant_of, **kwargs):
+        """
+        Offer the issues of `series`. As in the forms which add an issue, the
+        last one is preselected, or the last variant of the base `variant_of`
+        (None for a base issue) if the base is in `series`.
+        """
+        super().__init__(*args, **kwargs)
+        issues = series.active_issues()
+        self.fields['after'].queryset = issues
+        last = issues.order_by('sort_code').last
+        if variant_of and variant_of.series_id == series.id:
+            last = issues.filter(Q(id=variant_of.id) |
+                                 Q(variant_of=variant_of))\
+                         .order_by('sort_code').last
+        self.fields['after'].initial = last
