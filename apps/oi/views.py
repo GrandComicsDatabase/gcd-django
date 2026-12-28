@@ -76,12 +76,11 @@ from apps.oi.models import (
     StoryRevision, BiblioEntryRevision, CharacterOrderRevision,
     OngoingReservation, RevisionLock,
     _get_revision_lock, _free_revision_lock, CTYPES,
-    get_issue_field_list, get_keywords, on_sale_date_fields,
-    set_series_first_last,
+    get_issue_field_list, set_series_first_last,
     AwardRevision, ReceivedAwardRevision, IssueCreditRevision,
     StoryCreditRevision, StoryCharacterRevision, StoryGroupRevision,
     StoryArcRevision, StoryArcRelationRevision, CreatorRevision,
-    CreatorMembershipRevision,
+    CreatorMembershipRevision, get_keywords, on_sale_date_fields,
     CreatorArtInfluenceRevision, CreatorNonComicWorkRevision,
     CreatorSchoolRevision, CreatorDegreeRevision, CreatorRelationRevision,
     FeatureRevision, FeatureLogoRevision, UniverseRevision,
@@ -2679,16 +2678,16 @@ def init_added_variant(form_class, initial, issue, revision=False):
         initial['indicia_printer'] = issue.indicia_printer.all()
     if issue.indicia_publisher:
         initial['indicia_publisher'] = issue.indicia_publisher.id
-    initial['variant_name'] = ''
-    if revision:
-        issue = issue.issue
-    else:
+    if not revision:
         # A revision holds the keywords as text and the date in its parts.
         initial['keywords'] = get_keywords(issue)
         on_sale_date = initial.pop('on_sale_date')
         if on_sale_date:
             (initial['year_on_sale'], initial['month_on_sale'],
              initial['day_on_sale']) = on_sale_date_fields(on_sale_date)
+    initial['variant_name'] = ''
+    if revision:
+        issue = issue.issue
     if issue.variant_set.filter(deleted=False).count():
         initial['after'] = issue.variant_set.filter(deleted=False)\
                                             .latest('sort_code').id
