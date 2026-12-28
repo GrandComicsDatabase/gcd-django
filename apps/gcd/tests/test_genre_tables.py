@@ -544,6 +544,17 @@ def test_empty_tables_are_not_kept():
 
 
 @pytest.mark.django_db
+def test_genres_without_names_are_not_kept():
+    """Names loaded after a reading of genres alone are found."""
+    genre_model, name_model = genre_models()
+    name_model.objects.all().delete()
+    with read_again():
+        assert not support.genre_lists().names
+        call_command('restore_development_reference_data', verbosity=0)
+        assert set(support.genre_lists().names) == set(OLD_GENRES)
+
+
+@pytest.mark.django_db
 def test_an_issue_reads_the_genres_once_whatever_its_sequences(client,
                                                                make_issue):
     """1 and 20 sequences take the same two queries for the genres."""
@@ -615,8 +626,11 @@ def test_the_admin_shows_a_genre_and_changes_nothing(client):
     page = client.get(reverse('admin:gcd_genre_changelist'))
     assert page.status_code == 200
     assert 'western-frontier' in page.content.decode()
-    page = client.get(change_url)
+    with CaptureQueriesContext(connection) as queries:
+        page = client.get(change_url)
     assert page.status_code == 200
+    # one read for all the names, not one for each
+    assert sum('stddata_language' in query['sql'] for query in queries) == 1
     html = page.content.decode()
     for text in ('fantasy-supernatural', 'fantastico', 'German',
                  'adventure', 'Works in which magic'):

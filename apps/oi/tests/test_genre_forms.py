@@ -116,6 +116,7 @@ def test_feature_form_offers_the_old_choices(any_editing_changeset, language):
     ([], ''),
     (['war', 'first thing', 'adventure', 'second thing'],
      'second thing; adventure; war'),
+    (['animal', 'humor', 'non-fiction'], 'humor; non-fiction; animal'),
 ])
 def test_saved_genres_keep_the_order_of_the_list(
         any_indexer, any_edit_story_rev, chosen, saved):
@@ -144,11 +145,10 @@ def test_saved_feature_genres_keep_the_order_of_the_list(
                                language=Language.objects.get(code='it'))
     form_class = get_feature_revision_form(revision=revision)
 
-    form = form_class({'genre': ['war', 'fantasy', 'adventure']},
-                      instance=revision)
+    form = form_class({'genre': ['animal', 'humor']}, instance=revision)
 
     form.is_valid()
-    assert form.cleaned_data['genre'] == 'adventure; fantasy; war'
+    assert form.cleaned_data['genre'] == 'humor; animal'
 
 
 @pytest.mark.django_db

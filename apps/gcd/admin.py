@@ -45,6 +45,10 @@ class GenreNameInline(ViewOnlyMixin, admin.TabularInline):
     """The names of a genre."""
     model = GenreName
 
+    def get_queryset(self, request):
+        """Read the names with their languages, for their genre's page."""
+        return super().get_queryset(request).select_related('language')
+
 
 class GenreAdmin(ViewOnlyMixin, admin.ModelAdmin):
     """The genres, each with its names per language."""

@@ -63,6 +63,10 @@ class GenreCheckboxSelectMultiple(forms.CheckboxSelectMultiple):
 
 
 def _genre_choices(language=None, additional_genres=None):
+    """
+    Return the genre checkboxes of the sequence and feature forms: each code
+    with its English name, then its name in the language.
+    """
     codes, names = genre_lists()
     english = names.get('en', {})
     choices = [[code, english.get(code, code)] for code in codes]
