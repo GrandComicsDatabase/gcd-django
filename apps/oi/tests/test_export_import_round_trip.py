@@ -552,6 +552,7 @@ def test_a_few_accented_letters_come_back(client, revision, notes,
   ('cp1252', 'the “first” issue’s cover'),
   ('utf-16', 'Serieförlaget'),
   ('utf-16-le', 'plain text'),
+  ('utf-16-le', '话 plain text'),
   ('iso2022_jp', '週刊少年ジャンプ創刊号。これは漫画です')))
 def test_a_file_in_another_encoding_is_read(client, revision, encoding, notes,
                                             file_format):
