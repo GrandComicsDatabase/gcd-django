@@ -4183,11 +4183,12 @@ def _read_as_name(remainder):
     "[as X] (description)"; the text around them is the description. Without
     them, or with them inside a parenthesis, all the text is the description.
     """
-    match = re.match(r'(.*?) *\[ *as +([^]]+)\] *(.*)', remainder)
-    if not match or match[1].count('(') > match[1].count(')'):
-        return '', remainder
-    before, name, after = match.groups()
-    return name.strip(), ' '.join(filter(None, (before, after)))
+    for match in re.finditer(r' *\[ *as +([^]]+)\] *', remainder):
+        before = remainder[:match.start()]
+        if before.count('(') <= before.count(')'):
+            after = remainder[match.end():]
+            return match[1].strip(), ' '.join(filter(None, (before, after)))
+    return '', remainder
 
 
 def _process_formset(self, formset, revision_type=None, generic=False):
@@ -7000,7 +7001,12 @@ class StoryRevision(Revision):
                             note = remainder_note
                         elif note in ['signed', 'signert', 'signiert']:
                             is_signed = True
-                            signed_as, note = _read_as_name(remainder_note)
+                            # a name in [as ...] before the note is the
+                            # signature, a second one stays in the text
+                            if '[' in credit:
+                                note = remainder_note
+                            else:
+                                signed_as, note = _read_as_name(remainder_note)
                         elif (note.startswith('signed as ')
                               and end_note != -1
                               and '(' not in note
