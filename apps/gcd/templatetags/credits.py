@@ -1,4 +1,5 @@
 # -*- coding: utf-8 -*-
+import re
 from copy import copy
 
 import icu
@@ -13,7 +14,7 @@ import django.urls as urlresolvers
 
 from apps.stddata.models import Country, Language
 from apps.gcd.models.story import AD_TYPES, Story
-from apps.gcd.models.support import GENRES
+from apps.gcd.models.support import genre_lists
 from apps.gcd.models import STORY_TYPES, CREDIT_TYPES
 from apps.gcd.markdown_extension import render_markdown
 
@@ -195,25 +196,23 @@ def show_credit(story, credit, tailwind=False, bare_value=False):
                 genres = genres.replace('humor', 'humour')
                 genres = genres.replace('sports', 'sport')
                 genres = genres.replace('math & science', 'maths & science')
-            if language == 'en' or story.issue.series.language.code \
-                           not in GENRES:
-                display_genre = genres.replace('fantasy',
-                                               'fantasy-supernatural')
+            names = genre_lists().names
+            english = names.get('en', {})
+            if language == 'en' or language not in names:
+                # each genre between semicolons, without the blanks around
+                display_genre = re.sub(
+                  r'[^\s;]([^;]*[^\s;])?',
+                  lambda match: english.get(match[0], match[0]), genres)
             else:
                 display_genre = ''
                 for genre in genres.split(';'):
                     genre = genre.strip()
-                    if genre in GENRES['en']:
-                        translation = GENRES[language][
-                                             GENRES['en'].index(genre)]
-                    else:
-                        translation = ''
+                    translation = names[language].get(genre)
                     if translation:
-                        display_genre += '%s (%s); ' % (translation, genre)
+                        display_genre += '%s (%s); ' % (
+                          translation, english.get(genre, genre))
                     else:
                         display_genre += genre + '; '
-                display_genre = display_genre.replace('(fantasy)',
-                                                      '(fantasy-supernatural)')
                 display_genre = display_genre[:-2]
         else:
             display_genre = genres

@@ -9,7 +9,7 @@ from apps.stddata.models import Country, Language
 from apps.indexer.models import Indexer
 from apps.gcd.models import StoryType, OLD_TYPES, SeriesPublicationType, \
                             Publisher, Series
-from apps.gcd.models.support import GENRES
+from apps.gcd.models.support import genre_lists
 
 ORDERINGS = [['', '--'],
              ['date', 'Date'],
@@ -38,6 +38,11 @@ DATE_FORMATS = ['%Y.%m.%d', '%Y-%m-%d',
 
 PAGE_RANGE_REGEXP = r'(?P<begin>(?:\d|\.)+)\s*-\s*(?P<end>(?:\d|\.)+)$'
 COUNT_RANGE_REGEXP = r'(?P<min>\d+)?\s*-\s*(?P<max>\d+)?$'
+
+
+def _genre_choices():
+    """Return the codes of the genres, read when a form is made."""
+    return [(code, code) for code in genre_lists().codes]
 
 
 class AdvancedSearch(forms.Form):
@@ -295,7 +300,7 @@ class AdvancedSearch(forms.Form):
       widget=forms.CheckboxSelectMultiple(attrs={
           'class': 'overflow-y-auto max-h-60 border border-gray-500 '
                    'px-1 inline-block'}),
-      choices=([c, c] for c in GENRES['en']))
+      choices=_genre_choices)
     characters = forms.CharField(required=False)
     synopsis = forms.CharField(required=False)
     reprint_notes = forms.CharField(label='Reprint Notes', required=False)

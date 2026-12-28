@@ -1,0 +1,259 @@
+- model: gcd.genre
+  pk: 1
+  fields:
+    code: adventure
+    sort_code: 10
+    parent: null
+    description: Works characterized by an emphasis on physical and often violent action, exotic locales and danger.
+- model: gcd.genre
+  pk: 2
+  fields:
+    code: drama
+    sort_code: 20
+    parent: null
+    description: Works containing events having vivid, emotional, conflicting, or striking interest or results on a human level.
+- model: gcd.genre
+  pk: 3
+  fields:
+    code: humor
+    sort_code: 30
+    parent: null
+    description: Works that are primarily comical or amusing.
+- model: gcd.genre
+  pk: 4
+  fields:
+    code: non-fiction
+    sort_code: 40
+    parent: null
+    description: Works purporting to present factual information.
+- model: gcd.genre
+  pk: 5
+  fields:
+    code: advocacy
+    sort_code: 50
+    parent: null
+    description: Works in which the reader is specifically asked to take some action to protect or support a cause, idea, event or person.
+- model: gcd.genre
+  pk: 6
+  fields:
+    code: animal
+    sort_code: 60
+    parent: 1
+    description: Works featuring animals essentially acting like real animals.
+- model: gcd.genre
+  pk: 7
+  fields:
+    code: anthropomorphic-funny animals
+    sort_code: 70
+    parent: 3
+    description: Works featuring characters acting like humans which are not human.
+- model: gcd.genre
+  pk: 8
+  fields:
+    code: aviation
+    sort_code: 80
+    parent: 1
+    description: Works centered on flying planes or other flying machines.
+- model: gcd.genre
+  pk: 9
+  fields:
+    code: biography
+    sort_code: 90
+    parent: 4
+    description: Non-fictional works depicting the actual events and experiences of a real person’s life or real persons’ lives.
+- model: gcd.genre
+  pk: 10
+  fields:
+    code: car
+    sort_code: 100
+    parent: 1
+    description: Works featuring automobiles, race cars, trucks, etc.
+- model: gcd.genre
+  pk: 11
+  fields:
+    code: children
+    sort_code: 110
+    parent: 3
+    description: Works featuring children (approximately age 12 or younger) as the primary protagonists, often having to act more reasonably and resourcefully than their age, in the absence of adult figures.
+- model: gcd.genre
+  pk: 12
+  fields:
+    code: crime
+    sort_code: 120
+    parent: 1
+    description: Works featuring realistic stories centering on the commission of a crime or crimes and those who commit the crime or crimes.
+- model: gcd.genre
+  pk: 13
+  fields:
+    code: detective-mystery
+    sort_code: 130
+    parent: 1
+    description: Works featuring realistic stories centering on the solving of a crime or mystery and those who solve the crime or mystery.
+- model: gcd.genre
+  pk: 14
+  fields:
+    code: domestic
+    sort_code: 140
+    parent: 3
+    description: Works centered on life in and around the home.
+- model: gcd.genre
+  pk: 15
+  fields:
+    code: erotica
+    sort_code: 150
+    parent: 2
+    description: Works with sexually explicit content whose primary purpose is to elicit sexual arousal.
+- model: gcd.genre
+  pk: 16
+  fields:
+    code: fantasy
+    sort_code: 160
+    parent: 1
+    description: Works in which magic, enchantment, or the occult encroach upon the material, scientific world and/or in which such elements form the backdrop of an alternate realm.
+- model: gcd.genre
+  pk: 17
+  fields:
+    code: fashion
+    sort_code: 170
+    parent: 2
+    description: Works centered on fashion and the fashion industry.
+- model: gcd.genre
+  pk: 18
+  fields:
+    code: historical
+    sort_code: 180
+    parent: null
+    description: Fictional works set in an historical period prior to the time of publishing which attempt to convey the spirit, manners, and social conditions of a past age with realistic detail.
+- model: gcd.genre
+  pk: 19
+  fields:
+    code: history
+    sort_code: 190
+    parent: 4
+    description: Works relating actual events from history.
+- model: gcd.genre
+  pk: 20
+  fields:
+    code: horror-suspense
+    sort_code: 200
+    parent: 1
+    description: Works intended to terrify, frighten, shock, mystify, or otherwise hold the reader in tension or dread.
+- model: gcd.genre
+  pk: 21
+  fields:
+    code: jungle
+    sort_code: 210
+    parent: 1
+    description: Works featuring stories primarily set in the world’s jungles, rainforests, or other equatorial wildernesses.
+- model: gcd.genre
+  pk: 22
+  fields:
+    code: martial arts
+    sort_code: 220
+    parent: 1
+    description: Works featuring stories centered on characters who use the fighting styles developed in East Asia and similar fighting styles.
+- model: gcd.genre
+  pk: 23
+  fields:
+    code: math & science
+    sort_code: 230
+    parent: 4
+    description: Works relating information about the mathematical disciplines or the hard sciences.
+- model: gcd.genre
+  pk: 24
+  fields:
+    code: medical
+    sort_code: 240
+    parent: 2
+    description: Works centered on medicine and the medical profession.
+- model: gcd.genre
+  pk: 25
+  fields:
+    code: military
+    sort_code: 250
+    parent: 3
+    description: Works featuring armed forces outside of combat, or related, situations.
+- model: gcd.genre
+  pk: 26
+  fields:
+    code: nature
+    sort_code: 260
+    parent: 4
+    description: Works relating information about the environment and the natural world.
+- model: gcd.genre
+  pk: 27
+  fields:
+    code: religious
+    sort_code: 270
+    parent: null
+    description: Works centered on a particular religious tradition or reflecting a particular religious point of view.
+- model: gcd.genre
+  pk: 28
+  fields:
+    code: romance
+    sort_code: 280
+    parent: 2
+    description: Works centered on love and related personal relationships.
+- model: gcd.genre
+  pk: 29
+  fields:
+    code: satire-parody
+    sort_code: 290
+    parent: 3
+    description: Works using irony, sarcasm, ridicule and the like to comment on, denounce, or deride social conventions, human relationships, or other literary works (including other comics).
+- model: gcd.genre
+  pk: 30
+  fields:
+    code: science fiction
+    sort_code: 300
+    parent: 1
+    description: Works featuring advanced scientific, futuristic, or extra-terrestrial elements.
+- model: gcd.genre
+  pk: 31
+  fields:
+    code: sports
+    sort_code: 310
+    parent: 1
+    description: Works featuring athletic activities.
+- model: gcd.genre
+  pk: 32
+  fields:
+    code: spy
+    sort_code: 320
+    parent: 1
+    description: Works featuring spies, secret agents, and secret service agencies.
+- model: gcd.genre
+  pk: 33
+  fields:
+    code: superhero
+    sort_code: 330
+    parent: 1
+    description: Works featuring the adventures of costumed crime fighters, who may also battle alien or supernatural menaces, similarly costumed and/or powered criminals, or other antagonists bent on conquest, often with the aid of specialized and/or superhuman abilities or unique weapons and gadgetry.
+- model: gcd.genre
+  pk: 34
+  fields:
+    code: sword and sorcery
+    sort_code: 340
+    parent: 1
+    description: Works featuring stories of epic or heroic fantasy, violent conflicts, often with elements of romance, and usually elements of the supernatural.
+- model: gcd.genre
+  pk: 35
+  fields:
+    code: teen
+    sort_code: 350
+    parent: 3
+    description: Works featuring teenagers (approximately 13-19 years of age) as the primary protagonists, particularly in stories that deal with their coming of age or maturing into the beginnings of adulthood.
+- model: gcd.genre
+  pk: 36
+  fields:
+    code: war
+    sort_code: 360
+    parent: 1
+    description: Works featuring armed forces in combat, or related, activities during wartime.
+- model: gcd.genre
+  pk: 37
+  fields:
+    code: western-frontier
+    sort_code: 370
+    parent: 1
+    description: Works primarily set in the American frontier during the 19th or early 20th century and often featuring cowboys, Indians, ranchers, etc., and other period stories in a similar style, set in other times and places.

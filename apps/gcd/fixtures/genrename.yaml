@@ -1,0 +1,1884 @@
+- model: gcd.genrename
+  pk: 1
+  fields:
+    genre: 1  # adventure
+    language: 25  # en
+    name: adventure
+- model: gcd.genrename
+  pk: 2
+  fields:
+    genre: 2  # drama
+    language: 25  # en
+    name: drama
+- model: gcd.genrename
+  pk: 3
+  fields:
+    genre: 3  # humor
+    language: 25  # en
+    name: humor
+- model: gcd.genrename
+  pk: 4
+  fields:
+    genre: 4  # non-fiction
+    language: 25  # en
+    name: non-fiction
+- model: gcd.genrename
+  pk: 5
+  fields:
+    genre: 5  # advocacy
+    language: 25  # en
+    name: advocacy
+- model: gcd.genrename
+  pk: 6
+  fields:
+    genre: 6  # animal
+    language: 25  # en
+    name: animal
+- model: gcd.genrename
+  pk: 7
+  fields:
+    genre: 7  # anthropomorphic-funny animals
+    language: 25  # en
+    name: anthropomorphic-funny animals
+- model: gcd.genrename
+  pk: 8
+  fields:
+    genre: 8  # aviation
+    language: 25  # en
+    name: aviation
+- model: gcd.genrename
+  pk: 9
+  fields:
+    genre: 9  # biography
+    language: 25  # en
+    name: biography
+- model: gcd.genrename
+  pk: 10
+  fields:
+    genre: 10  # car
+    language: 25  # en
+    name: car
+- model: gcd.genrename
+  pk: 11
+  fields:
+    genre: 11  # children
+    language: 25  # en
+    name: children
+- model: gcd.genrename
+  pk: 12
+  fields:
+    genre: 12  # crime
+    language: 25  # en
+    name: crime
+- model: gcd.genrename
+  pk: 13
+  fields:
+    genre: 13  # detective-mystery
+    language: 25  # en
+    name: detective-mystery
+- model: gcd.genrename
+  pk: 14
+  fields:
+    genre: 14  # domestic
+    language: 25  # en
+    name: domestic
+- model: gcd.genrename
+  pk: 15
+  fields:
+    genre: 15  # erotica
+    language: 25  # en
+    name: erotica
+- model: gcd.genrename
+  pk: 16
+  fields:
+    genre: 16  # fantasy
+    language: 25  # en
+    name: fantasy-supernatural
+- model: gcd.genrename
+  pk: 17
+  fields:
+    genre: 17  # fashion
+    language: 25  # en
+    name: fashion
+- model: gcd.genrename
+  pk: 18
+  fields:
+    genre: 18  # historical
+    language: 25  # en
+    name: historical
+- model: gcd.genrename
+  pk: 19
+  fields:
+    genre: 19  # history
+    language: 25  # en
+    name: history
+- model: gcd.genrename
+  pk: 20
+  fields:
+    genre: 20  # horror-suspense
+    language: 25  # en
+    name: horror-suspense
+- model: gcd.genrename
+  pk: 21
+  fields:
+    genre: 21  # jungle
+    language: 25  # en
+    name: jungle
+- model: gcd.genrename
+  pk: 22
+  fields:
+    genre: 22  # martial arts
+    language: 25  # en
+    name: martial arts
+- model: gcd.genrename
+  pk: 23
+  fields:
+    genre: 23  # math & science
+    language: 25  # en
+    name: math & science
+- model: gcd.genrename
+  pk: 24
+  fields:
+    genre: 24  # medical
+    language: 25  # en
+    name: medical
+- model: gcd.genrename
+  pk: 25
+  fields:
+    genre: 25  # military
+    language: 25  # en
+    name: military
+- model: gcd.genrename
+  pk: 26
+  fields:
+    genre: 26  # nature
+    language: 25  # en
+    name: nature
+- model: gcd.genrename
+  pk: 27
+  fields:
+    genre: 27  # religious
+    language: 25  # en
+    name: religious
+- model: gcd.genrename
+  pk: 28
+  fields:
+    genre: 28  # romance
+    language: 25  # en
+    name: romance
+- model: gcd.genrename
+  pk: 29
+  fields:
+    genre: 29  # satire-parody
+    language: 25  # en
+    name: satire-parody
+- model: gcd.genrename
+  pk: 30
+  fields:
+    genre: 30  # science fiction
+    language: 25  # en
+    name: science fiction
+- model: gcd.genrename
+  pk: 31
+  fields:
+    genre: 31  # sports
+    language: 25  # en
+    name: sports
+- model: gcd.genrename
+  pk: 32
+  fields:
+    genre: 32  # spy
+    language: 25  # en
+    name: spy
+- model: gcd.genrename
+  pk: 33
+  fields:
+    genre: 33  # superhero
+    language: 25  # en
+    name: superhero
+- model: gcd.genrename
+  pk: 34
+  fields:
+    genre: 34  # sword and sorcery
+    language: 25  # en
+    name: sword and sorcery
+- model: gcd.genrename
+  pk: 35
+  fields:
+    genre: 35  # teen
+    language: 25  # en
+    name: teen
+- model: gcd.genrename
+  pk: 36
+  fields:
+    genre: 36  # war
+    language: 25  # en
+    name: war
+- model: gcd.genrename
+  pk: 37
+  fields:
+    genre: 37  # western-frontier
+    language: 25  # en
+    name: western-frontier
+- model: gcd.genrename
+  pk: 38
+  fields:
+    genre: 1  # adventure
+    language: 22  # de
+    name: Abenteuer
+- model: gcd.genrename
+  pk: 39
+  fields:
+    genre: 2  # drama
+    language: 22  # de
+    name: Drama
+- model: gcd.genrename
+  pk: 40
+  fields:
+    genre: 3  # humor
+    language: 22  # de
+    name: Humor
+- model: gcd.genrename
+  pk: 41
+  fields:
+    genre: 4  # non-fiction
+    language: 22  # de
+    name: Sachgeschichten
+- model: gcd.genrename
+  pk: 42
+  fields:
+    genre: 5  # advocacy
+    language: 22  # de
+    name: Fürsprache
+- model: gcd.genrename
+  pk: 43
+  fields:
+    genre: 6  # animal
+    language: 22  # de
+    name: Tier
+- model: gcd.genrename
+  pk: 44
+  fields:
+    genre: 7  # anthropomorphic-funny animals
+    language: 22  # de
+    name: Anthropomorph
+- model: gcd.genrename
+  pk: 45
+  fields:
+    genre: 8  # aviation
+    language: 22  # de
+    name: Flieger
+- model: gcd.genrename
+  pk: 46
+  fields:
+    genre: 9  # biography
+    language: 22  # de
+    name: Biografie
+- model: gcd.genrename
+  pk: 47
+  fields:
+    genre: 10  # car
+    language: 22  # de
+    name: Auto
+- model: gcd.genrename
+  pk: 48
+  fields:
+    genre: 11  # children
+    language: 22  # de
+    name: Kinder
+- model: gcd.genrename
+  pk: 49
+  fields:
+    genre: 12  # crime
+    language: 22  # de
+    name: Verbrechen
+- model: gcd.genrename
+  pk: 50
+  fields:
+    genre: 13  # detective-mystery
+    language: 22  # de
+    name: Detektive
+- model: gcd.genrename
+  pk: 51
+  fields:
+    genre: 14  # domestic
+    language: 22  # de
+    name: Familienleben
+- model: gcd.genrename
+  pk: 52
+  fields:
+    genre: 15  # erotica
+    language: 22  # de
+    name: Erotik
+- model: gcd.genrename
+  pk: 53
+  fields:
+    genre: 16  # fantasy
+    language: 22  # de
+    name: Fantasy
+- model: gcd.genrename
+  pk: 54
+  fields:
+    genre: 17  # fashion
+    language: 22  # de
+    name: Mode
+- model: gcd.genrename
+  pk: 55
+  fields:
+    genre: 18  # historical
+    language: 22  # de
+    name: Historie
+- model: gcd.genrename
+  pk: 56
+  fields:
+    genre: 19  # history
+    language: 22  # de
+    name: Geschichte
+- model: gcd.genrename
+  pk: 57
+  fields:
+    genre: 20  # horror-suspense
+    language: 22  # de
+    name: Horror/Spannung
+- model: gcd.genrename
+  pk: 58
+  fields:
+    genre: 21  # jungle
+    language: 22  # de
+    name: Dschungel
+- model: gcd.genrename
+  pk: 59
+  fields:
+    genre: 22  # martial arts
+    language: 22  # de
+    name: Kampfkunst
+- model: gcd.genrename
+  pk: 60
+  fields:
+    genre: 23  # math & science
+    language: 22  # de
+    name: Mathematik und Naturwissenschaft
+- model: gcd.genrename
+  pk: 61
+  fields:
+    genre: 24  # medical
+    language: 22  # de
+    name: Arzt
+- model: gcd.genrename
+  pk: 62
+  fields:
+    genre: 25  # military
+    language: 22  # de
+    name: Militär
+- model: gcd.genrename
+  pk: 63
+  fields:
+    genre: 26  # nature
+    language: 22  # de
+    name: Natur
+- model: gcd.genrename
+  pk: 64
+  fields:
+    genre: 27  # religious
+    language: 22  # de
+    name: Religion
+- model: gcd.genrename
+  pk: 65
+  fields:
+    genre: 28  # romance
+    language: 22  # de
+    name: Liebe
+- model: gcd.genrename
+  pk: 66
+  fields:
+    genre: 29  # satire-parody
+    language: 22  # de
+    name: Satire/Parodie
+- model: gcd.genrename
+  pk: 67
+  fields:
+    genre: 30  # science fiction
+    language: 22  # de
+    name: Science-Fiction
+- model: gcd.genrename
+  pk: 68
+  fields:
+    genre: 31  # sports
+    language: 22  # de
+    name: Sport
+- model: gcd.genrename
+  pk: 69
+  fields:
+    genre: 32  # spy
+    language: 22  # de
+    name: Spionage
+- model: gcd.genrename
+  pk: 70
+  fields:
+    genre: 33  # superhero
+    language: 22  # de
+    name: Superhelden
+- model: gcd.genrename
+  pk: 71
+  fields:
+    genre: 34  # sword and sorcery
+    language: 22  # de
+    name: Heroische Fantasy
+- model: gcd.genrename
+  pk: 72
+  fields:
+    genre: 35  # teen
+    language: 22  # de
+    name: Jugendliche
+- model: gcd.genrename
+  pk: 73
+  fields:
+    genre: 36  # war
+    language: 22  # de
+    name: Krieg
+- model: gcd.genrename
+  pk: 74
+  fields:
+    genre: 37  # western-frontier
+    language: 22  # de
+    name: Western
+- model: gcd.genrename
+  pk: 75
+  fields:
+    genre: 1  # adventure
+    language: 24  # el
+    name: περιπέτεια
+- model: gcd.genrename
+  pk: 76
+  fields:
+    genre: 2  # drama
+    language: 24  # el
+    name: δραματικό
+- model: gcd.genrename
+  pk: 77
+  fields:
+    genre: 3  # humor
+    language: 24  # el
+    name: χιούμορ
+- model: gcd.genrename
+  pk: 78
+  fields:
+    genre: 4  # non-fiction
+    language: 24  # el
+    name: όχι μυθοπλασίας
+- model: gcd.genrename
+  pk: 79
+  fields:
+    genre: 6  # animal
+    language: 24  # el
+    name: ζώα
+- model: gcd.genrename
+  pk: 80
+  fields:
+    genre: 7  # anthropomorphic-funny animals
+    language: 24  # el
+    name: ανθρωπομορφικά ζώα
+- model: gcd.genrename
+  pk: 81
+  fields:
+    genre: 8  # aviation
+    language: 24  # el
+    name: αεροπορικό
+- model: gcd.genrename
+  pk: 82
+  fields:
+    genre: 9  # biography
+    language: 24  # el
+    name: ιογραφικό
+- model: gcd.genrename
+  pk: 83
+  fields:
+    genre: 10  # car
+    language: 24  # el
+    name: αυτοκίνητα
+- model: gcd.genrename
+  pk: 84
+  fields:
+    genre: 11  # children
+    language: 24  # el
+    name: παιδικό
+- model: gcd.genrename
+  pk: 85
+  fields:
+    genre: 12  # crime
+    language: 24  # el
+    name: αστυνομικό
+- model: gcd.genrename
+  pk: 86
+  fields:
+    genre: 13  # detective-mystery
+    language: 24  # el
+    name: μυστήριο-νουάρ
+- model: gcd.genrename
+  pk: 87
+  fields:
+    genre: 14  # domestic
+    language: 24  # el
+    name: οικιακό
+- model: gcd.genrename
+  pk: 88
+  fields:
+    genre: 15  # erotica
+    language: 24  # el
+    name: ερωτικό
+- model: gcd.genrename
+  pk: 89
+  fields:
+    genre: 16  # fantasy
+    language: 24  # el
+    name: φαντασία
+- model: gcd.genrename
+  pk: 90
+  fields:
+    genre: 17  # fashion
+    language: 24  # el
+    name: μόδα
+- model: gcd.genrename
+  pk: 91
+  fields:
+    genre: 18  # historical
+    language: 24  # el
+    name: ιστορική φαντασία
+- model: gcd.genrename
+  pk: 92
+  fields:
+    genre: 19  # history
+    language: 24  # el
+    name: ιστορικό
+- model: gcd.genrename
+  pk: 93
+  fields:
+    genre: 20  # horror-suspense
+    language: 24  # el
+    name: τρόμος-σασπένς
+- model: gcd.genrename
+  pk: 94
+  fields:
+    genre: 21  # jungle
+    language: 24  # el
+    name: ζούγκλα
+- model: gcd.genrename
+  pk: 95
+  fields:
+    genre: 22  # martial arts
+    language: 24  # el
+    name: πολεμικές τέχνες
+- model: gcd.genrename
+  pk: 96
+  fields:
+    genre: 23  # math & science
+    language: 24  # el
+    name: φυσική και μαθηματικά
+- model: gcd.genrename
+  pk: 97
+  fields:
+    genre: 24  # medical
+    language: 24  # el
+    name: ιατρικό
+- model: gcd.genrename
+  pk: 98
+  fields:
+    genre: 25  # military
+    language: 24  # el
+    name: στρατιωτικό
+- model: gcd.genrename
+  pk: 99
+  fields:
+    genre: 26  # nature
+    language: 24  # el
+    name: φύση
+- model: gcd.genrename
+  pk: 100
+  fields:
+    genre: 27  # religious
+    language: 24  # el
+    name: θρησκευτικό
+- model: gcd.genrename
+  pk: 101
+  fields:
+    genre: 28  # romance
+    language: 24  # el
+    name: αισθηματικό
+- model: gcd.genrename
+  pk: 102
+  fields:
+    genre: 29  # satire-parody
+    language: 24  # el
+    name: σάτιρα-παρωδία
+- model: gcd.genrename
+  pk: 103
+  fields:
+    genre: 30  # science fiction
+    language: 24  # el
+    name: επιστημονική φαντασία
+- model: gcd.genrename
+  pk: 104
+  fields:
+    genre: 31  # sports
+    language: 24  # el
+    name: αθλητικό
+- model: gcd.genrename
+  pk: 105
+  fields:
+    genre: 32  # spy
+    language: 24  # el
+    name: κατασκοπίας
+- model: gcd.genrename
+  pk: 106
+  fields:
+    genre: 33  # superhero
+    language: 24  # el
+    name: υπερηρωικό
+- model: gcd.genrename
+  pk: 107
+  fields:
+    genre: 34  # sword and sorcery
+    language: 24  # el
+    name: ηρωική φαντασία
+- model: gcd.genrename
+  pk: 108
+  fields:
+    genre: 35  # teen
+    language: 24  # el
+    name: νεανικό
+- model: gcd.genrename
+  pk: 109
+  fields:
+    genre: 36  # war
+    language: 24  # el
+    name: πολεμικό
+- model: gcd.genrename
+  pk: 110
+  fields:
+    genre: 37  # western-frontier
+    language: 24  # el
+    name: γουέστερν
+- model: gcd.genrename
+  pk: 111
+  fields:
+    genre: 1  # adventure
+    language: 27  # es
+    name: aventura
+- model: gcd.genrename
+  pk: 112
+  fields:
+    genre: 2  # drama
+    language: 27  # es
+    name: drama
+- model: gcd.genrename
+  pk: 113
+  fields:
+    genre: 3  # humor
+    language: 27  # es
+    name: humor
+- model: gcd.genrename
+  pk: 114
+  fields:
+    genre: 4  # non-fiction
+    language: 27  # es
+    name: hechos
+- model: gcd.genrename
+  pk: 115
+  fields:
+    genre: 5  # advocacy
+    language: 27  # es
+    name: propaganda
+- model: gcd.genrename
+  pk: 116
+  fields:
+    genre: 6  # animal
+    language: 27  # es
+    name: animales
+- model: gcd.genrename
+  pk: 117
+  fields:
+    genre: 7  # anthropomorphic-funny animals
+    language: 27  # es
+    name: antropomorfo
+- model: gcd.genrename
+  pk: 118
+  fields:
+    genre: 8  # aviation
+    language: 27  # es
+    name: aviación
+- model: gcd.genrename
+  pk: 119
+  fields:
+    genre: 9  # biography
+    language: 27  # es
+    name: biografía
+- model: gcd.genrename
+  pk: 120
+  fields:
+    genre: 10  # car
+    language: 27  # es
+    name: autos
+- model: gcd.genrename
+  pk: 121
+  fields:
+    genre: 11  # children
+    language: 27  # es
+    name: infantil
+- model: gcd.genrename
+  pk: 122
+  fields:
+    genre: 12  # crime
+    language: 27  # es
+    name: crimen
+- model: gcd.genrename
+  pk: 123
+  fields:
+    genre: 13  # detective-mystery
+    language: 27  # es
+    name: policíaco
+- model: gcd.genrename
+  pk: 124
+  fields:
+    genre: 14  # domestic
+    language: 27  # es
+    name: doméstico
+- model: gcd.genrename
+  pk: 125
+  fields:
+    genre: 15  # erotica
+    language: 27  # es
+    name: erótico
+- model: gcd.genrename
+  pk: 126
+  fields:
+    genre: 16  # fantasy
+    language: 27  # es
+    name: fantasía
+- model: gcd.genrename
+  pk: 127
+  fields:
+    genre: 17  # fashion
+    language: 27  # es
+    name: moda
+- model: gcd.genrename
+  pk: 128
+  fields:
+    genre: 18  # historical
+    language: 27  # es
+    name: histórico
+- model: gcd.genrename
+  pk: 129
+  fields:
+    genre: 19  # history
+    language: 27  # es
+    name: historia
+- model: gcd.genrename
+  pk: 130
+  fields:
+    genre: 20  # horror-suspense
+    language: 27  # es
+    name: terror-suspenso
+- model: gcd.genrename
+  pk: 131
+  fields:
+    genre: 21  # jungle
+    language: 27  # es
+    name: jungla
+- model: gcd.genrename
+  pk: 132
+  fields:
+    genre: 22  # martial arts
+    language: 27  # es
+    name: artes marciales
+- model: gcd.genrename
+  pk: 133
+  fields:
+    genre: 23  # math & science
+    language: 27  # es
+    name: científico
+- model: gcd.genrename
+  pk: 134
+  fields:
+    genre: 24  # medical
+    language: 27  # es
+    name: medicina
+- model: gcd.genrename
+  pk: 135
+  fields:
+    genre: 25  # military
+    language: 27  # es
+    name: militar
+- model: gcd.genrename
+  pk: 136
+  fields:
+    genre: 26  # nature
+    language: 27  # es
+    name: naturaleza
+- model: gcd.genrename
+  pk: 137
+  fields:
+    genre: 27  # religious
+    language: 27  # es
+    name: religión
+- model: gcd.genrename
+  pk: 138
+  fields:
+    genre: 28  # romance
+    language: 27  # es
+    name: amoroso
+- model: gcd.genrename
+  pk: 139
+  fields:
+    genre: 29  # satire-parody
+    language: 27  # es
+    name: sátira-parodia
+- model: gcd.genrename
+  pk: 140
+  fields:
+    genre: 30  # science fiction
+    language: 27  # es
+    name: ciencia ficción
+- model: gcd.genrename
+  pk: 141
+  fields:
+    genre: 31  # sports
+    language: 27  # es
+    name: deportes
+- model: gcd.genrename
+  pk: 142
+  fields:
+    genre: 32  # spy
+    language: 27  # es
+    name: espionaje
+- model: gcd.genrename
+  pk: 143
+  fields:
+    genre: 33  # superhero
+    language: 27  # es
+    name: super-héroes
+- model: gcd.genrename
+  pk: 144
+  fields:
+    genre: 34  # sword and sorcery
+    language: 27  # es
+    name: espada y brujería
+- model: gcd.genrename
+  pk: 145
+  fields:
+    genre: 35  # teen
+    language: 27  # es
+    name: juvenil
+- model: gcd.genrename
+  pk: 146
+  fields:
+    genre: 36  # war
+    language: 27  # es
+    name: guerra
+- model: gcd.genrename
+  pk: 147
+  fields:
+    genre: 37  # western-frontier
+    language: 27  # es
+    name: oeste
+- model: gcd.genrename
+  pk: 148
+  fields:
+    genre: 1  # adventure
+    language: 34  # fr
+    name: aventure
+- model: gcd.genrename
+  pk: 149
+  fields:
+    genre: 2  # drama
+    language: 34  # fr
+    name: drame
+- model: gcd.genrename
+  pk: 150
+  fields:
+    genre: 3  # humor
+    language: 34  # fr
+    name: humour
+- model: gcd.genrename
+  pk: 151
+  fields:
+    genre: 4  # non-fiction
+    language: 34  # fr
+    name: non fictif
+- model: gcd.genrename
+  pk: 152
+  fields:
+    genre: 5  # advocacy
+    language: 34  # fr
+    name: juridique
+- model: gcd.genrename
+  pk: 153
+  fields:
+    genre: 6  # animal
+    language: 34  # fr
+    name: animaux
+- model: gcd.genrename
+  pk: 154
+  fields:
+    genre: 7  # anthropomorphic-funny animals
+    language: 34  # fr
+    name: animaux anthropomorphes drôles
+- model: gcd.genrename
+  pk: 155
+  fields:
+    genre: 8  # aviation
+    language: 34  # fr
+    name: aviation
+- model: gcd.genrename
+  pk: 156
+  fields:
+    genre: 9  # biography
+    language: 34  # fr
+    name: biographique
+- model: gcd.genrename
+  pk: 157
+  fields:
+    genre: 10  # car
+    language: 34  # fr
+    name: automobile
+- model: gcd.genrename
+  pk: 158
+  fields:
+    genre: 11  # children
+    language: 34  # fr
+    name: enfants
+- model: gcd.genrename
+  pk: 159
+  fields:
+    genre: 12  # crime
+    language: 34  # fr
+    name: criminel
+- model: gcd.genrename
+  pk: 160
+  fields:
+    genre: 13  # detective-mystery
+    language: 34  # fr
+    name: polar; policier
+- model: gcd.genrename
+  pk: 161
+  fields:
+    genre: 14  # domestic
+    language: 34  # fr
+    name: domestique
+- model: gcd.genrename
+  pk: 162
+  fields:
+    genre: 15  # erotica
+    language: 34  # fr
+    name: érotique
+- model: gcd.genrename
+  pk: 163
+  fields:
+    genre: 16  # fantasy
+    language: 34  # fr
+    name: fantasy
+- model: gcd.genrename
+  pk: 164
+  fields:
+    genre: 17  # fashion
+    language: 34  # fr
+    name: mode
+- model: gcd.genrename
+  pk: 165
+  fields:
+    genre: 18  # historical
+    language: 34  # fr
+    name: historique
+- model: gcd.genrename
+  pk: 166
+  fields:
+    genre: 19  # history
+    language: 34  # fr
+    name: histoire
+- model: gcd.genrename
+  pk: 167
+  fields:
+    genre: 20  # horror-suspense
+    language: 34  # fr
+    name: horreur-suspense
+- model: gcd.genrename
+  pk: 168
+  fields:
+    genre: 21  # jungle
+    language: 34  # fr
+    name: jungle
+- model: gcd.genrename
+  pk: 169
+  fields:
+    genre: 22  # martial arts
+    language: 34  # fr
+    name: arts martiaux
+- model: gcd.genrename
+  pk: 170
+  fields:
+    genre: 23  # math & science
+    language: 34  # fr
+    name: mathématiques et sciences
+- model: gcd.genrename
+  pk: 171
+  fields:
+    genre: 24  # medical
+    language: 34  # fr
+    name: médical
+- model: gcd.genrename
+  pk: 172
+  fields:
+    genre: 25  # military
+    language: 34  # fr
+    name: militaire
+- model: gcd.genrename
+  pk: 173
+  fields:
+    genre: 26  # nature
+    language: 34  # fr
+    name: nature
+- model: gcd.genrename
+  pk: 174
+  fields:
+    genre: 27  # religious
+    language: 34  # fr
+    name: religieux
+- model: gcd.genrename
+  pk: 175
+  fields:
+    genre: 28  # romance
+    language: 34  # fr
+    name: roman d'amour
+- model: gcd.genrename
+  pk: 176
+  fields:
+    genre: 29  # satire-parody
+    language: 34  # fr
+    name: satire/parodie
+- model: gcd.genrename
+  pk: 177
+  fields:
+    genre: 30  # science fiction
+    language: 34  # fr
+    name: science-fiction
+- model: gcd.genrename
+  pk: 178
+  fields:
+    genre: 31  # sports
+    language: 34  # fr
+    name: sport
+- model: gcd.genrename
+  pk: 179
+  fields:
+    genre: 32  # spy
+    language: 34  # fr
+    name: espionnage
+- model: gcd.genrename
+  pk: 180
+  fields:
+    genre: 33  # superhero
+    language: 34  # fr
+    name: super-héros
+- model: gcd.genrename
+  pk: 181
+  fields:
+    genre: 34  # sword and sorcery
+    language: 34  # fr
+    name: heroic fantasy
+- model: gcd.genrename
+  pk: 182
+  fields:
+    genre: 35  # teen
+    language: 34  # fr
+    name: adolescents
+- model: gcd.genrename
+  pk: 183
+  fields:
+    genre: 36  # war
+    language: 34  # fr
+    name: guerre
+- model: gcd.genrename
+  pk: 184
+  fields:
+    genre: 37  # western-frontier
+    language: 34  # fr
+    name: western
+- model: gcd.genrename
+  pk: 185
+  fields:
+    genre: 1  # adventure
+    language: 51  # it
+    name: avventura
+- model: gcd.genrename
+  pk: 186
+  fields:
+    genre: 3  # humor
+    language: 51  # it
+    name: umoristico
+- model: gcd.genrename
+  pk: 187
+  fields:
+    genre: 4  # non-fiction
+    language: 51  # it
+    name: documentale
+- model: gcd.genrename
+  pk: 188
+  fields:
+    genre: 6  # animal
+    language: 51  # it
+    name: animali
+- model: gcd.genrename
+  pk: 189
+  fields:
+    genre: 9  # biography
+    language: 51  # it
+    name: biografico
+- model: gcd.genrename
+  pk: 190
+  fields:
+    genre: 12  # crime
+    language: 51  # it
+    name: nero
+- model: gcd.genrename
+  pk: 191
+  fields:
+    genre: 13  # detective-mystery
+    language: 51  # it
+    name: poliziesco
+- model: gcd.genrename
+  pk: 192
+  fields:
+    genre: 15  # erotica
+    language: 51  # it
+    name: erotico
+- model: gcd.genrename
+  pk: 193
+  fields:
+    genre: 16  # fantasy
+    language: 51  # it
+    name: fantastico
+- model: gcd.genrename
+  pk: 194
+  fields:
+    genre: 18  # historical
+    language: 51  # it
+    name: storico
+- model: gcd.genrename
+  pk: 195
+  fields:
+    genre: 20  # horror-suspense
+    language: 51  # it
+    name: orrore
+- model: gcd.genrename
+  pk: 196
+  fields:
+    genre: 21  # jungle
+    language: 51  # it
+    name: giungla
+- model: gcd.genrename
+  pk: 197
+  fields:
+    genre: 23  # math & science
+    language: 51  # it
+    name: scienza
+- model: gcd.genrename
+  pk: 198
+  fields:
+    genre: 27  # religious
+    language: 51  # it
+    name: religioso
+- model: gcd.genrename
+  pk: 199
+  fields:
+    genre: 28  # romance
+    language: 51  # it
+    name: romantico
+- model: gcd.genrename
+  pk: 200
+  fields:
+    genre: 29  # satire-parody
+    language: 51  # it
+    name: satira-parodia
+- model: gcd.genrename
+  pk: 201
+  fields:
+    genre: 30  # science fiction
+    language: 51  # it
+    name: fantascienza
+- model: gcd.genrename
+  pk: 202
+  fields:
+    genre: 31  # sports
+    language: 51  # it
+    name: sportive
+- model: gcd.genrename
+  pk: 203
+  fields:
+    genre: 32  # spy
+    language: 51  # it
+    name: spionaggio
+- model: gcd.genrename
+  pk: 204
+  fields:
+    genre: 33  # superhero
+    language: 51  # it
+    name: supereroe
+- model: gcd.genrename
+  pk: 205
+  fields:
+    genre: 36  # war
+    language: 51  # it
+    name: guerra
+- model: gcd.genrename
+  pk: 206
+  fields:
+    genre: 1  # adventure
+    language: 82  # nl
+    name: avontuur
+- model: gcd.genrename
+  pk: 207
+  fields:
+    genre: 2  # drama
+    language: 82  # nl
+    name: drama
+- model: gcd.genrename
+  pk: 208
+  fields:
+    genre: 3  # humor
+    language: 82  # nl
+    name: humor
+- model: gcd.genrename
+  pk: 209
+  fields:
+    genre: 4  # non-fiction
+    language: 82  # nl
+    name: feit
+- model: gcd.genrename
+  pk: 210
+  fields:
+    genre: 5  # advocacy
+    language: 82  # nl
+    name: voorspraak
+- model: gcd.genrename
+  pk: 211
+  fields:
+    genre: 6  # animal
+    language: 82  # nl
+    name: dieren
+- model: gcd.genrename
+  pk: 212
+  fields:
+    genre: 7  # anthropomorphic-funny animals
+    language: 82  # nl
+    name: antropomorfisch
+- model: gcd.genrename
+  pk: 213
+  fields:
+    genre: 8  # aviation
+    language: 82  # nl
+    name: vliegeniers
+- model: gcd.genrename
+  pk: 214
+  fields:
+    genre: 9  # biography
+    language: 82  # nl
+    name: biografisch
+- model: gcd.genrename
+  pk: 215
+  fields:
+    genre: 10  # car
+    language: 82  # nl
+    name: voertuigen
+- model: gcd.genrename
+  pk: 216
+  fields:
+    genre: 11  # children
+    language: 82  # nl
+    name: kinderen
+- model: gcd.genrename
+  pk: 217
+  fields:
+    genre: 12  # crime
+    language: 82  # nl
+    name: misdaad
+- model: gcd.genrename
+  pk: 218
+  fields:
+    genre: 13  # detective-mystery
+    language: 82  # nl
+    name: detective
+- model: gcd.genrename
+  pk: 219
+  fields:
+    genre: 14  # domestic
+    language: 82  # nl
+    name: gezinsleven
+- model: gcd.genrename
+  pk: 220
+  fields:
+    genre: 15  # erotica
+    language: 82  # nl
+    name: erotika
+- model: gcd.genrename
+  pk: 221
+  fields:
+    genre: 16  # fantasy
+    language: 82  # nl
+    name: fantasy
+- model: gcd.genrename
+  pk: 222
+  fields:
+    genre: 17  # fashion
+    language: 82  # nl
+    name: mode
+- model: gcd.genrename
+  pk: 223
+  fields:
+    genre: 18  # historical
+    language: 82  # nl
+    name: historisch
+- model: gcd.genrename
+  pk: 224
+  fields:
+    genre: 19  # history
+    language: 82  # nl
+    name: geschiedenis
+- model: gcd.genrename
+  pk: 225
+  fields:
+    genre: 20  # horror-suspense
+    language: 82  # nl
+    name: horror/spanning
+- model: gcd.genrename
+  pk: 226
+  fields:
+    genre: 21  # jungle
+    language: 82  # nl
+    name: jungle
+- model: gcd.genrename
+  pk: 227
+  fields:
+    genre: 22  # martial arts
+    language: 82  # nl
+    name: vechtkunst
+- model: gcd.genrename
+  pk: 228
+  fields:
+    genre: 23  # math & science
+    language: 82  # nl
+    name: wetenschap
+- model: gcd.genrename
+  pk: 229
+  fields:
+    genre: 24  # medical
+    language: 82  # nl
+    name: medisch
+- model: gcd.genrename
+  pk: 230
+  fields:
+    genre: 25  # military
+    language: 82  # nl
+    name: militair
+- model: gcd.genrename
+  pk: 231
+  fields:
+    genre: 26  # nature
+    language: 82  # nl
+    name: natuur
+- model: gcd.genrename
+  pk: 232
+  fields:
+    genre: 27  # religious
+    language: 82  # nl
+    name: religie
+- model: gcd.genrename
+  pk: 233
+  fields:
+    genre: 28  # romance
+    language: 82  # nl
+    name: romantiek
+- model: gcd.genrename
+  pk: 234
+  fields:
+    genre: 29  # satire-parody
+    language: 82  # nl
+    name: satire/parodie
+- model: gcd.genrename
+  pk: 235
+  fields:
+    genre: 30  # science fiction
+    language: 82  # nl
+    name: science-fiction
+- model: gcd.genrename
+  pk: 236
+  fields:
+    genre: 31  # sports
+    language: 82  # nl
+    name: sport
+- model: gcd.genrename
+  pk: 237
+  fields:
+    genre: 32  # spy
+    language: 82  # nl
+    name: spionage
+- model: gcd.genrename
+  pk: 238
+  fields:
+    genre: 33  # superhero
+    language: 82  # nl
+    name: superhelden
+- model: gcd.genrename
+  pk: 239
+  fields:
+    genre: 34  # sword and sorcery
+    language: 82  # nl
+    name: sword-and-sorcery
+- model: gcd.genrename
+  pk: 240
+  fields:
+    genre: 35  # teen
+    language: 82  # nl
+    name: tiener
+- model: gcd.genrename
+  pk: 241
+  fields:
+    genre: 36  # war
+    language: 82  # nl
+    name: oorlog
+- model: gcd.genrename
+  pk: 242
+  fields:
+    genre: 37  # western-frontier
+    language: 82  # nl
+    name: wilde westen
+- model: gcd.genrename
+  pk: 243
+  fields:
+    genre: 1  # adventure
+    language: 83  # no
+    name: eventyr
+- model: gcd.genrename
+  pk: 244
+  fields:
+    genre: 2  # drama
+    language: 83  # no
+    name: drama
+- model: gcd.genrename
+  pk: 245
+  fields:
+    genre: 3  # humor
+    language: 83  # no
+    name: humor
+- model: gcd.genrename
+  pk: 246
+  fields:
+    genre: 4  # non-fiction
+    language: 83  # no
+    name: fakta
+- model: gcd.genrename
+  pk: 247
+  fields:
+    genre: 6  # animal
+    language: 83  # no
+    name: dyr
+- model: gcd.genrename
+  pk: 248
+  fields:
+    genre: 7  # anthropomorphic-funny animals
+    language: 83  # no
+    name: antropomorfisme-funny animals
+- model: gcd.genrename
+  pk: 249
+  fields:
+    genre: 8  # aviation
+    language: 83  # no
+    name: fly
+- model: gcd.genrename
+  pk: 250
+  fields:
+    genre: 9  # biography
+    language: 83  # no
+    name: biografi
+- model: gcd.genrename
+  pk: 251
+  fields:
+    genre: 10  # car
+    language: 83  # no
+    name: automobil
+- model: gcd.genrename
+  pk: 252
+  fields:
+    genre: 11  # children
+    language: 83  # no
+    name: barn
+- model: gcd.genrename
+  pk: 253
+  fields:
+    genre: 12  # crime
+    language: 83  # no
+    name: krim
+- model: gcd.genrename
+  pk: 254
+  fields:
+    genre: 13  # detective-mystery
+    language: 83  # no
+    name: detektiv-mysterium
+- model: gcd.genrename
+  pk: 255
+  fields:
+    genre: 15  # erotica
+    language: 83  # no
+    name: erotikk
+- model: gcd.genrename
+  pk: 256
+  fields:
+    genre: 16  # fantasy
+    language: 83  # no
+    name: fantasy-overnaturlig
+- model: gcd.genrename
+  pk: 257
+  fields:
+    genre: 17  # fashion
+    language: 83  # no
+    name: mote
+- model: gcd.genrename
+  pk: 258
+  fields:
+    genre: 18  # historical
+    language: 83  # no
+    name: historisk
+- model: gcd.genrename
+  pk: 259
+  fields:
+    genre: 19  # history
+    language: 83  # no
+    name: historie
+- model: gcd.genrename
+  pk: 260
+  fields:
+    genre: 20  # horror-suspense
+    language: 83  # no
+    name: skrekk
+- model: gcd.genrename
+  pk: 261
+  fields:
+    genre: 21  # jungle
+    language: 83  # no
+    name: jungel
+- model: gcd.genrename
+  pk: 262
+  fields:
+    genre: 22  # martial arts
+    language: 83  # no
+    name: kampsport
+- model: gcd.genrename
+  pk: 263
+  fields:
+    genre: 23  # math & science
+    language: 83  # no
+    name: matematikk og vitenskap
+- model: gcd.genrename
+  pk: 264
+  fields:
+    genre: 24  # medical
+    language: 83  # no
+    name: legeroman
+- model: gcd.genrename
+  pk: 265
+  fields:
+    genre: 25  # military
+    language: 83  # no
+    name: militær
+- model: gcd.genrename
+  pk: 266
+  fields:
+    genre: 26  # nature
+    language: 83  # no
+    name: natur
+- model: gcd.genrename
+  pk: 267
+  fields:
+    genre: 27  # religious
+    language: 83  # no
+    name: religion
+- model: gcd.genrename
+  pk: 268
+  fields:
+    genre: 28  # romance
+    language: 83  # no
+    name: romantikk
+- model: gcd.genrename
+  pk: 269
+  fields:
+    genre: 29  # satire-parody
+    language: 83  # no
+    name: satire-parodi
+- model: gcd.genrename
+  pk: 270
+  fields:
+    genre: 30  # science fiction
+    language: 83  # no
+    name: science fiction
+- model: gcd.genrename
+  pk: 271
+  fields:
+    genre: 31  # sports
+    language: 83  # no
+    name: sport
+- model: gcd.genrename
+  pk: 272
+  fields:
+    genre: 32  # spy
+    language: 83  # no
+    name: spionasje
+- model: gcd.genrename
+  pk: 273
+  fields:
+    genre: 33  # superhero
+    language: 83  # no
+    name: superhelt
+- model: gcd.genrename
+  pk: 274
+  fields:
+    genre: 34  # sword and sorcery
+    language: 83  # no
+    name: sword and sorcery
+- model: gcd.genrename
+  pk: 275
+  fields:
+    genre: 35  # teen
+    language: 83  # no
+    name: ungdom
+- model: gcd.genrename
+  pk: 276
+  fields:
+    genre: 36  # war
+    language: 83  # no
+    name: krig
+- model: gcd.genrename
+  pk: 277
+  fields:
+    genre: 37  # western-frontier
+    language: 83  # no
+    name: western
+- model: gcd.genrename
+  pk: 278
+  fields:
+    genre: 1  # adventure
+    language: 90  # pt
+    name: aventura
+- model: gcd.genrename
+  pk: 279
+  fields:
+    genre: 2  # drama
+    language: 90  # pt
+    name: drama
+- model: gcd.genrename
+  pk: 280
+  fields:
+    genre: 3  # humor
+    language: 90  # pt
+    name: humor
+- model: gcd.genrename
+  pk: 281
+  fields:
+    genre: 4  # non-fiction
+    language: 90  # pt
+    name: não-ficção
+- model: gcd.genrename
+  pk: 282
+  fields:
+    genre: 5  # advocacy
+    language: 90  # pt
+    name: direito
+- model: gcd.genrename
+  pk: 283
+  fields:
+    genre: 6  # animal
+    language: 90  # pt
+    name: animal
+- model: gcd.genrename
+  pk: 284
+  fields:
+    genre: 7  # anthropomorphic-funny animals
+    language: 90  # pt
+    name: antropomorfismo
+- model: gcd.genrename
+  pk: 285
+  fields:
+    genre: 8  # aviation
+    language: 90  # pt
+    name: aviação
+- model: gcd.genrename
+  pk: 286
+  fields:
+    genre: 9  # biography
+    language: 90  # pt
+    name: biografia
+- model: gcd.genrename
+  pk: 287
+  fields:
+    genre: 10  # car
+    language: 90  # pt
+    name: automóvel
+- model: gcd.genrename
+  pk: 288
+  fields:
+    genre: 11  # children
+    language: 90  # pt
+    name: infantil
+- model: gcd.genrename
+  pk: 289
+  fields:
+    genre: 12  # crime
+    language: 90  # pt
+    name: crime
+- model: gcd.genrename
+  pk: 290
+  fields:
+    genre: 13  # detective-mystery
+    language: 90  # pt
+    name: detective-mistério
+- model: gcd.genrename
+  pk: 291
+  fields:
+    genre: 14  # domestic
+    language: 90  # pt
+    name: doméstico
+- model: gcd.genrename
+  pk: 292
+  fields:
+    genre: 15  # erotica
+    language: 90  # pt
+    name: erotismo
+- model: gcd.genrename
+  pk: 293
+  fields:
+    genre: 16  # fantasy
+    language: 90  # pt
+    name: fantasia
+- model: gcd.genrename
+  pk: 294
+  fields:
+    genre: 17  # fashion
+    language: 90  # pt
+    name: moda
+- model: gcd.genrename
+  pk: 295
+  fields:
+    genre: 18  # historical
+    language: 90  # pt
+    name: histórico
+- model: gcd.genrename
+  pk: 296
+  fields:
+    genre: 19  # history
+    language: 90  # pt
+    name: história
+- model: gcd.genrename
+  pk: 297
+  fields:
+    genre: 20  # horror-suspense
+    language: 90  # pt
+    name: terror-suspense
+- model: gcd.genrename
+  pk: 298
+  fields:
+    genre: 21  # jungle
+    language: 90  # pt
+    name: selva
+- model: gcd.genrename
+  pk: 299
+  fields:
+    genre: 22  # martial arts
+    language: 90  # pt
+    name: artes marciais
+- model: gcd.genrename
+  pk: 300
+  fields:
+    genre: 23  # math & science
+    language: 90  # pt
+    name: matemática e ciência
+- model: gcd.genrename
+  pk: 301
+  fields:
+    genre: 24  # medical
+    language: 90  # pt
+    name: medicina
+- model: gcd.genrename
+  pk: 302
+  fields:
+    genre: 25  # military
+    language: 90  # pt
+    name: militar
+- model: gcd.genrename
+  pk: 303
+  fields:
+    genre: 26  # nature
+    language: 90  # pt
+    name: natureza
+- model: gcd.genrename
+  pk: 304
+  fields:
+    genre: 27  # religious
+    language: 90  # pt
+    name: religião
+- model: gcd.genrename
+  pk: 305
+  fields:
+    genre: 28  # romance
+    language: 90  # pt
+    name: romance
+- model: gcd.genrename
+  pk: 306
+  fields:
+    genre: 29  # satire-parody
+    language: 90  # pt
+    name: sátira-paródia
+- model: gcd.genrename
+  pk: 307
+  fields:
+    genre: 30  # science fiction
+    language: 90  # pt
+    name: ficção científica
+- model: gcd.genrename
+  pk: 308
+  fields:
+    genre: 31  # sports
+    language: 90  # pt
+    name: desporto
+- model: gcd.genrename
+  pk: 309
+  fields:
+    genre: 32  # spy
+    language: 90  # pt
+    name: espionagem
+- model: gcd.genrename
+  pk: 310
+  fields:
+    genre: 33  # superhero
+    language: 90  # pt
+    name: super-heróis
+- model: gcd.genrename
+  pk: 311
+  fields:
+    genre: 34  # sword and sorcery
+    language: 90  # pt
+    name: espada e feitiçaria
+- model: gcd.genrename
+  pk: 312
+  fields:
+    genre: 35  # teen
+    language: 90  # pt
+    name: juvenil
+- model: gcd.genrename
+  pk: 313
+  fields:
+    genre: 36  # war
+    language: 90  # pt
+    name: guerra
+- model: gcd.genrename
+  pk: 314
+  fields:
+    genre: 37  # western-frontier
+    language: 90  # pt
+    name: velho oeste

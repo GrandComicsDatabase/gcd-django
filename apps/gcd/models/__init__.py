@@ -35,6 +35,7 @@ from .creator import CreatorArtInfluence, Creator, CreatorDegree, \
                     NonComicWorkYear, RelationType, School, MembershipType
 from .award import Award, ReceivedAward
 from .datasource import DataSource, SourceType, ExternalSite, ExternalLink
+from .support import Genre, GenreName
 
 
 def _display_uncertain(value, flag):
