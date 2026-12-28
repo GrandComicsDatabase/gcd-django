@@ -1,9 +1,11 @@
 """
-The preview of a change shows the keywords as the editor typed them.
+The preview of a change shows the keywords as the editor typed them, and
+a count links to its list only when the record is saved.
 
 "Preview changes" on the compare page opens the page of the record as the
 change would leave it. The change holds its keywords as one text, a saved
-record holds them as a list of tags.
+record holds them as a list of tags. A new record has no list of issues
+to open: no save has given it an id yet.
 """
 import re
 
@@ -26,6 +28,15 @@ ROW_TYPES = {
     'indicia_printer': ('any_added_indicia_printer',
                         'any_added_indicia_printer_rev'),
 }
+
+# the counts of a page that link to a list: the type, the label of the
+# count and the end of the address of the list
+COUNT_LINKS = [
+    ('publisher', 'Number of Ongoing Series', 'current_series/'),
+    ('publisher', 'Number of Issues', 'issues/'),
+    ('printer', 'Number of Issues', 'issues/'),
+    ('indicia_printer', 'Number of Issues', 'issues/'),
+]
 
 pytestmark = pytest.mark.django_db
 
@@ -89,6 +100,13 @@ def _keyword_rows(page):
     return re.findall(r'Keywords:</td>\s*<td>(.*?)</td>', page, re.DOTALL)
 
 
+def _count(page, label):
+    """Return the HTML of the count that stands behind this label."""
+    counts = re.findall(rf'{label}:</span>(.*?)</li>', page, re.DOTALL)
+    assert len(counts) == 1
+    return counts[0].strip()
+
+
 @pytest.mark.parametrize('model_name', ROW_TYPES)
 def test_preview_of_an_edit_shows_typed_keywords(client, editor, request,
                                                  model_name):
@@ -141,3 +159,37 @@ def test_other_previews_show_typed_keywords(client, editor, request,
 
     shown = re.sub(r'\s+', ' ', re.sub(r'<[^>]+>', ' ', page))
     assert 'Keywords: zeta; alpha ' in shown
+
+
+@pytest.mark.parametrize('model_name, label, list_url', COUNT_LINKS)
+def test_preview_of_a_new_record_shows_count_without_link(
+  client, editor, request, model_name, label, list_url):
+    """A record that no save has made yet has no list to open."""
+    revision = request.getfixturevalue(ROW_TYPES[model_name][1])
+    revision.changeset = Changeset.objects.create(
+      state=states.OPEN, indexer=editor, change_type=CTYPES[model_name])
+    revision.save()
+    assert revision.source is None
+
+    page = _preview(client, model_name, revision)
+
+    assert _count(page, label) == '0'
+
+
+@pytest.mark.parametrize('model_name, label, list_url', COUNT_LINKS)
+def test_count_of_a_saved_record_links_to_its_list(
+  client, editor, request, model_name, label, list_url):
+    """The public page and the preview of an edit open the same list."""
+    record = request.getfixturevalue(ROW_TYPES[model_name][0])
+    revision = _edit(client, model_name, record, 'zeta')
+    link = f'/{model_name}/{record.id}/{list_url}'
+
+    response = client.get(f'/{model_name}/{record.id}/')
+    assert response.status_code == 200
+    public_page = response.content.decode()
+    preview = _preview(client, model_name, revision)
+
+    for page in (public_page, preview):
+        assert re.fullmatch(rf"""<a href=["']{link}["']>\s*0</a>""",
+                            _count(page, label))
+    assert client.get(link).status_code == 200
