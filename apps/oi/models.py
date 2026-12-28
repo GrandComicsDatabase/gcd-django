@@ -385,11 +385,20 @@ class Changeset(models.Model):
                         self.publishercodenumberrevisions.all(),
                         self.externallinkrevisions.all(),
                         self.characterorderrevisions.all(),)
-            return (self.issuerevisions.all().select_related('issue',
-                                                             'series'),
-                    self.issuecreditrevisions.all(),
-                    self.publishercodenumberrevisions.all(),
-                    self.externallinkrevisions.all())
+            elif self.change_type == CTYPES['issue_add']:
+                return (self.issuerevisions.all().select_related('issue',
+                                                                 'series'),
+                        self.issuecreditrevisions.all(),
+                        self.publishercodenumberrevisions.all(),
+                        self.externallinkrevisions.all())
+            elif self.issuerevisions.all().count() == 1:
+                return (self.issuerevisions.all(),
+                        self.issuecreditrevisions.all(),
+                        self.publishercodenumberrevisions.all())
+            else:
+                return (self.issuerevisions.all().select_related('issue',
+                                                                 'series'),
+                        self.issuecreditrevisions.all(),)
         if self.change_type == CTYPES['cover']:
             return (self.coverrevisions.all(),
                     self.issuerevisions.all(),
@@ -576,9 +585,9 @@ class Changeset(models.Model):
 
     def added_issue_rows(self):
         """
-        The code numbers and external links that a bulk change or an add of
-        issues holds, as pairs of an issue revision and its rows. Compare
-        Changes shows them below the fields of the issues.
+        The code numbers and external links that an add of issues holds, as
+        pairs of an issue revision and its rows. Compare Changes shows them
+        below the fields of the issues.
         """
         rows = {}
         for code_number in self.publishercodenumberrevisions\
@@ -5499,57 +5508,24 @@ class PreviewIssue(Issue):
             active_stories.append(preview_story)
         return active_stories
 
-    @property
-    def _in_bulk_change(self):
-        """
-        True in a bulk change, which holds only the code numbers that were
-        added in it: the issues keep their stored ones.
-        """
-        return self.revision.changeset.change_type == CTYPES['issue_bulk']
-
     def active_code_numbers(self):
-        """
-        The code numbers of the change, in a bulk change the stored ones.
-        """
-        if self._in_bulk_change:
-            return super().active_code_numbers()
+        """The code numbers of the change, without the removed ones."""
         return self.revision.code_number_revisions().exclude(deleted=True)
-
-    @cached_property
-    def shown_code_numbers(self):
-        """
-        The code numbers that Issue Data in the Preview lists, in a bulk
-        change the stored ones and then those that the approval adds.
-        """
-        shown = super().shown_code_numbers
-        if self._in_bulk_change:
-            shown.extend(self.revision.code_number_revisions()
-                             .filter(publisher_code_number=None)
-                             .order_by('id').prefetch_related('number_type'))
-        return shown
 
     @cached_property
     def _name_codes_of_change(self):
         """
         The code numbers that the names of the stored issues of the change
         show after it, by issue id. An issue without code numbers in the
-        change is not in it. In a bulk change the stored ones come beside
-        those that the approval adds.
+        change is not in it.
         """
         name_codes = {}
-        code_numbers = self.revision.changeset.publishercodenumberrevisions\
-                           .select_related('issue_revision')
-        if self._in_bulk_change:
-            code_numbers = code_numbers.filter(publisher_code_number=None)
-        for code_number in code_numbers:
+        for code_number in self.revision.changeset\
+                .publishercodenumberrevisions.select_related('issue_revision'):
             codes = name_codes.setdefault(
               code_number.issue_revision.issue_id, [])
             if code_number.number_type_id == 1 and not code_number.deleted:
                 codes.append(code_number)
-        if name_codes and self._in_bulk_change:
-            for code_number in PublisherCodeNumber.objects.filter(
-              issue__in=name_codes, number_type=1, deleted=False):
-                name_codes[code_number.issue_id].append(code_number)
         return name_codes
 
     def name_as_after_change(self, issues):

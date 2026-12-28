@@ -62,7 +62,12 @@ Highlighted fields represent <span class="added p-1">added</span> data.
 {% with 1 as no_prev_link %}
 {% include 'oi/bits/compare.html' %}
 {% endwith %}
-{% include 'oi/bits/compare_added_issue_rows.html' %}
+{% for issue_revision, rows in changeset.added_issue_rows %}
+<h3>{{ issue_revision }}</h3>
+  {% for story_revision in rows %}
+    {% include 'oi/bits/compare_story.html' %}
+  {% endfor %}
+{% endfor %}
 
 <hr>
 {% objects_to_compare revision %}

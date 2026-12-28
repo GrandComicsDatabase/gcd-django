@@ -1,13 +1,12 @@
 """
 The publisher code numbers and the external links that an editor adds to an
-issue in a bulk change or while issues are added.
+issue while issues are added.
 
 The approval of the change writes each row to its own issue, a discard marks
 the row as discarded, and Compare Changes shows it under the name of its
 issue.
 """
 import re
-from urllib.parse import urlencode
 
 import pytest
 
@@ -24,8 +23,8 @@ from apps.gcd.models.story import CREDIT_TYPES
 from apps.indexer.models import Indexer
 from apps.mycomics.models import Collector, ConditionGradeScale
 from apps.oi import states
-from apps.oi.models import (CTYPES, Changeset, ExternalLinkRevision,
-                            IssueRevision, PublisherCodeNumberRevision)
+from apps.oi.models import (Changeset, ExternalLinkRevision,
+                            PublisherCodeNumberRevision)
 from apps.oi.views import _add_form_data, _add_formset_data
 
 CODE = 'K-901'
@@ -79,17 +78,6 @@ def approver(any_country):
     return client
 
 
-def _more_issues(issue, *numbers):
-    """Add issues with the numbers after the issue, in its change."""
-    for number in numbers:
-        revision = IssueRevision(
-          changeset=issue.revisions.first().changeset, number=number,
-          series=issue.series, after=issue)
-        revision.save()
-        revision.commit_to_display()
-        issue = revision.issue
-
-
 def _send(client, url, post_to=None, code=None, link=None, **values):
     """
     Post the form of the page at the address as a browser does, with the
@@ -128,52 +116,41 @@ def _edit(client, changeset, issue_number, **values):
     assert response.status_code == 302
 
 
-def _press(client, changeset, button, comments=''):
+def _press(client, changeset, button):
     """Press the button on the page of the change."""
     response = client.post(
       reverse('process', kwargs={'id': changeset.id}),
-      {button: '', 'comments': comments})
+      {button: '', 'comments': ''})
     changeset.refresh_from_db()
     return response
 
 
-def _open_bulk_change(client, issue):
+def _open_add(client, issue, count):
     """
-    Submit the bulk change form for all issues of the series without a
-    change or a comment. This is refused and leaves the change open.
+    Return the open change that adds as many issues, from #50 on. The
+    checks refuse the issues at first, for a page count that is uncertain
+    and empty, which leaves their change open.
     """
-    _send(client, '%s?%s' % (reverse('edit_issues_in_bulk'), urlencode({
-      'target': 'issue', 'method': 'icontains', 'logic': 'False',
-      'series': issue.series.name})))
-    return Changeset.objects.get(state=states.OPEN,
-                                 change_type=CTYPES['issue_bulk'])
+    _send(client, reverse('add_multiple_issues',
+                          kwargs={'series_id': issue.series.id,
+                                  'method': 'number'}),
+          number_of_issues=count, first_number=50, page_count_uncertain='on')
+    return Changeset.objects.get(state=states.OPEN)
 
 
 def _change(client, way, issue):
     """
     Submit a change with an added code number and link on one issue, and
-    return it: on the second issue of a bulk change, on the one issue that
-    is added, or on the second of two that are added together. The checks
-    refuse the two at first, for a page count that is uncertain and empty,
-    which leaves their change open.
+    return it: on the one issue that is added, or on the second of two that
+    are added together.
     """
-    if way == 'bulk':
-        _more_issues(issue, '43')
-        changeset = _open_bulk_change(client, issue)
-        _edit(client, changeset, '43', code=CODE, link=LINK)
-        _press(client, changeset, 'submit', 'Added rows')
-    elif way == 'one issue':
+    if way == 'one issue':
         _send(client, reverse('add_issue',
                               kwargs={'series_id': issue.series.id}),
               number='50', code=CODE, link=LINK)
         changeset = Changeset.objects.get(state=states.PENDING)
     else:
-        _send(client, reverse('add_multiple_issues',
-                              kwargs={'series_id': issue.series.id,
-                                      'method': 'number'}),
-              number_of_issues=2, first_number=50,
-              page_count_uncertain='on')
-        changeset = Changeset.objects.get(state=states.OPEN)
+        changeset = _open_add(client, issue, 2)
         _edit(client, changeset, '50', page_count=36)
         _edit(client, changeset, '51', page_count=36, code=CODE,
               link=LINK)
@@ -222,8 +199,7 @@ def _shown_rows(client, changeset):
     return shown
 
 
-WAYS = {'bulk': ('43', '42'), 'one issue': ('50', None),
-        'two issues': ('51', '50')}
+WAYS = {'one issue': ('50', None), 'two issues': ('51', '50')}
 
 
 @pytest.mark.parametrize('way', WAYS)
@@ -245,36 +221,6 @@ def test_approval_writes_the_added_rows(indexer, approver, issue, way):
     assert (rows[0].source.number, rows[1].source.link) == (CODE, LINK)
 
 
-def test_approval_of_a_bulk_change_of_one_issue_writes_the_rows(
-        indexer, approver, issue):
-    """A bulk change of one issue stores the added code number and link."""
-    changeset = _open_bulk_change(indexer, issue)
-    assert changeset.issuerevisions.count() == 1
-    _edit(indexer, changeset, '42', code=CODE, link=LINK)
-    _press(indexer, changeset, 'submit', 'Added rows')
-
-    _approve(approver, changeset)
-
-    assert _stored('42') == ([CODE], [LINK])
-
-
-def test_bulk_change_keeps_the_stored_rows(indexer, approver, issue):
-    """
-    The rows that a bulk change adds come beside the stored code number and
-    link of the issue, and a later bulk change without rows keeps them all.
-    """
-    _more_issues(issue, '43')
-    for code, link in (('K-100', 'https://example.com/first'),
-                       (CODE, LINK), (None, None)):
-        changeset = _open_bulk_change(indexer, issue)
-        _edit(indexer, changeset, '43', code=code, link=link)
-        _press(indexer, changeset, 'submit', 'Some comment')
-        _approve(approver, changeset)
-
-    assert _stored('43') == (['K-100', CODE],
-                             ['https://example.com/first', LINK])
-
-
 @pytest.mark.parametrize('way', WAYS)
 def test_discard_marks_the_added_rows(indexer, issue, way):
     """The rows of a discarded change are marked and not stored."""
@@ -288,20 +234,6 @@ def test_discard_marks_the_added_rows(indexer, issue, way):
     assert changeset.state == states.DISCARDED
     assert [(row.committed, row.source) for row in _rows(changeset)] == [
       (False, None), (False, None)]
-
-
-def test_added_row_is_a_change_of_a_bulk_change(indexer, issue):
-    """
-    A bulk change of two issues with only an added code number is accepted
-    without a comment.
-    """
-    _more_issues(issue, '43')
-    changeset = _open_bulk_change(indexer, issue)
-    _edit(indexer, changeset, '43', code=CODE)
-
-    _press(indexer, changeset, 'submit')
-
-    assert changeset.state == states.PENDING
 
 
 @pytest.mark.parametrize('way', WAYS)
@@ -320,16 +252,16 @@ def test_compare_changes_shows_the_added_rows(indexer, approver, issue, way):
 
 def test_compare_changes_reads_the_added_rows_together(indexer, issue):
     """
-    Compare Changes of a bulk change of three issues runs as many
-    statements with rows on all of them as with rows on one.
+    Compare Changes of an add of three issues runs as many statements with
+    rows on all of them as with rows on one.
     """
-    _more_issues(issue, '43', '44')
-    changeset = _open_bulk_change(indexer, issue)
+    changeset = _open_add(indexer, issue, 3)
     url = reverse('compare', kwargs={'id': changeset.id})
     counts = []
-    for numbers in (['42'], ['43', '44']):
+    for numbers in (['50'], ['51', '52']):
         for number in numbers:
-            _edit(indexer, changeset, number, code=CODE, link=LINK)
+            _edit(indexer, changeset, number, page_count=36, code=CODE,
+                  link=LINK)
         # what the first request of the process reads once
         assert indexer.get(url).status_code == 200
         with CaptureQueriesContext(connection) as queries:
@@ -337,5 +269,5 @@ def test_compare_changes_reads_the_added_rows_together(indexer, issue):
         counts.append(len(queries))
 
     assert _shown_rows(indexer, changeset) == {
-      number: [CODE, LINK] for number in ('42', '43', '44')}
+      number: [CODE, LINK] for number in ('50', '51', '52')}
     assert counts[0] == counts[1]

@@ -12,7 +12,7 @@ import re
 
 import pytest
 
-from django.contrib.auth.models import Permission, User
+from django.contrib.auth.models import Permission
 from django.db import connection
 from django.http import QueryDict
 from django.test.utils import CaptureQueriesContext
@@ -21,11 +21,9 @@ from django.urls import reverse
 from apps.gcd.models import (CodeNumberType, Cover, CreditType, Issue,
                              Series)
 from apps.gcd.models.story import CREDIT_TYPES
-from apps.indexer.models import Indexer
 from apps.oi import states
 from apps.oi.models import (CTYPES, Changeset,
-                            IssueRevision, PublisherCodeNumberRevision,
-                            RevisionLock)
+                            IssueRevision, PublisherCodeNumberRevision)
 from apps.oi.views import _add_form_data, _add_formset_data
 
 FORMSETS = ['credits_formset', 'code_number_formset',
@@ -451,173 +449,6 @@ def test_preview_of_a_new_variant_names_its_issue(
     page = _text(editor, _preview_url(variant))
 
     assert _codes_with(page, any_added_issue) == [code]
-
-
-def _bulk_change(indexer, *issues):
-    """
-    Return the revisions of the issues in an open bulk change, as the bulk
-    change form leaves them when it is saved and not submitted.
-    """
-    changeset = Changeset.objects.create(
-      indexer=indexer, state=states.OPEN, change_type=CTYPES['issue_bulk'])
-    for issue in issues:
-        RevisionLock.objects.create(locked_object=issue, changeset=changeset)
-    return [IssueRevision.clone(issue, changeset=changeset)
-            for issue in issues]
-
-
-def _approve(changeset, country):
-    """Submit the change and let another user approve it."""
-    approver = User.objects.create_user('approver')
-    Indexer.objects.create(user=approver, country=country)
-    changeset.submit()
-    changeset.assign(approver=approver)
-    changeset.approve()
-
-
-def test_preview_in_a_bulk_change_names_the_other_issue_as_stored(
-        editor, two_issues, any_indexer):
-    """
-    A bulk change holds no stored code numbers and removes none: the
-    Preview of an issue in it names the variant with its stored one.
-    """
-    base, variant = two_issues
-    revision, _ = _bulk_change(any_indexer, base, variant)
-
-    page = _text(editor, _preview_url(revision))
-
-    assert _codes_with(page, variant) == ['K-555'] * 2
-
-
-@pytest.mark.parametrize('row_type', ['name_type', 'other_type'])
-@pytest.mark.parametrize('changed', ['base', 'variant'])
-def test_preview_in_a_bulk_change_names_the_other_issue_as_approved(
-        editor, two_issues, any_indexer, any_country, request, changed,
-        row_type):
-    """
-    A bulk change that was saved but not submitted lets its indexer edit
-    one of its issues. The approval adds a code number typed there to the
-    stored ones, and a name shows the only one of the name type. The
-    Preview of the other issue names the edited one so: with its stored
-    code number, or with none when it gets a second one of that type.
-    """
-    base, variant = two_issues
-    issue, other, stored = {'base': (base, variant, 'K-111'),
-                            'variant': (variant, base, 'K-555')}[changed]
-    expected = '' if row_type == 'name_type' else stored
-    revision, other_revision = _bulk_change(any_indexer, issue, other)
-    _save(editor, revision,
-          added=[(request.getfixturevalue(row_type), 'K-999')])
-
-    page = _text(editor, _preview_url(other_revision))
-
-    assert _codes_with(page, issue) == [expected] * 2
-    _approve(revision.changeset, any_country)
-    page = _text(editor, other.get_absolute_url())
-    assert set(_codes_with(page, issue)) == {expected}
-
-
-def test_preview_in_a_bulk_change_lists_the_stored_code_numbers(
-        editor, two_issues, any_indexer):
-    """
-    The Preview of an issue in a bulk change without added rows lists its
-    stored code numbers, and its title ends with the one of the name type.
-    """
-    for issue, revision, number in zip(
-      two_issues, _bulk_change(any_indexer, *two_issues),
-      ('K-111', 'K-555')):
-        page = _text(editor, _preview_url(revision))
-
-        assert _listed(page) == [('Name Type', number),
-                                 ('Other Type', 'K-222')]
-        assert _name(page).endswith('(%s)' % number)
-
-
-@pytest.mark.parametrize('row_type, listed, in_name', [
-    ('name_type', ('Name Type', 'K-999'), False),
-    ('other_type', ('Other Type', 'K-999'), True)])
-def test_preview_in_a_bulk_change_adds_its_rows_to_the_stored_ones(
-        editor, two_issues, any_indexer, any_country, request, row_type,
-        listed, in_name):
-    """
-    The Preview of an issue in a bulk change lists its stored code numbers
-    and the added one, and its title shows the only one of the name type.
-    The page of the issue after the approval has the same list and title.
-    """
-    base, variant = two_issues
-    revision, _ = _bulk_change(any_indexer, base, variant)
-    _save(editor, revision,
-          added=[(request.getfixturevalue(row_type), 'K-999')])
-
-    page = _text(editor, _preview_url(revision))
-
-    assert _listed(page) == [('Name Type', 'K-111'), ('Other Type', 'K-222'),
-                             listed]
-    assert _name(page).endswith('(K-111)') is in_name
-    assert 'K-999' not in _name(page)
-    _approve(revision.changeset, any_country)
-    approved = _text(editor, base.get_absolute_url())
-    assert _listed(approved) == _listed(page)
-    assert _name(approved) == _name(page)
-
-
-def test_preview_of_a_bulk_change_stays_the_same_after_the_approval(
-        editor, two_issues, any_indexer, any_country, name_type):
-    """
-    An issue whose code number of the name type was deleted gets a new one
-    in a bulk change. Its Preview, which Compare Changes also links after
-    the approval, lists the new one once and shows it in the title, and the
-    Preview of the variant names the issue with it; before the approval and
-    after it.
-    """
-    base, variant = two_issues
-    base.code_number.get(number='K-111').delete()
-    revision, variant_revision = _bulk_change(any_indexer, base, variant)
-    _save(editor, revision, added=[(name_type, 'K-999')])
-
-    for state in (states.OPEN, states.APPROVED):
-        assert revision.changeset.state == state
-        page = _text(editor, _preview_url(revision))
-        assert _listed(page) == [('Other Type', 'K-222'),
-                                 ('Name Type', 'K-999')]
-        assert _name(page).endswith('(K-999)')
-        assert _codes_with(_text(editor, _preview_url(variant_revision)),
-                           base) == ['K-999'] * 2
-        if state == states.OPEN:
-            _approve(revision.changeset, any_country)
-
-
-def test_preview_in_a_bulk_change_reads_the_stored_ones_together(
-        editor, two_issues, any_indexer, name_type, other_type):
-    """
-    With rows on three issues of a bulk change, the Preview of one reads
-    the stored code numbers twice, for its list and for the names of all
-    three, and more rows add no statement.
-    """
-    base, variant = two_issues
-    third = IssueRevision(
-      changeset=base.revisions.get().changeset, number=base.number,
-      series=base.series, variant_of=base, variant_name='Other Variant')
-    third.save()
-    third.commit_to_display()
-    revisions = _bulk_change(any_indexer, base, variant, third.issue)
-    for revision in revisions:
-        _save(editor, revision, added=[(other_type, 'K-333')])
-    url = _preview_url(revisions[0])
-    changed_rows = _reads(editor, url, 'oi_issue_code_number_revision')
-    assert _reads(editor, url, 'gcd_issue_code_number')[1] == 2
-    for revision in revisions:
-        _save(editor, revision, added=[(name_type, 'K-444')])
-
-    page = _text(editor, url)
-
-    assert _listed(page)[2:] == [('Other Type', 'K-333'),
-                                 ('Name Type', 'K-444')]
-    assert _codes_with(page, variant) == [''] * 2
-    assert _codes_with(page, third.issue) == ['K-444']
-    assert _reads(editor, url, 'gcd_issue_code_number')[1] == 2
-    assert _reads(editor, url,
-                  'oi_issue_code_number_revision') == changed_rows
 
 
 def test_issue_page_reads_the_code_numbers_of_the_list_once(
