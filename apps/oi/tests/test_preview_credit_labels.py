@@ -12,52 +12,20 @@ The Editing label is plain only for an issue not in the database yet.
 
 import pytest
 
-from django.contrib.auth.models import Group
 from django.urls import reverse
 
-from apps.gcd.models import (Creator, CreatorNameDetail, CreditType,
-                             IssueCredit, StoryCredit, StoryType, VCS_Codes)
+from apps.gcd.models import (CreditType, IssueCredit, StoryCredit,
+                             StoryType, VCS_Codes)
 from apps.gcd.models.story import CREDIT_TYPES
 from apps.oi import states
 from apps.oi.models import (Changeset, CTYPES, IssueCreditRevision,
                             IssueRevision, ReprintRevision,
                             StoryCreditRevision, StoryRevision)
-from apps.stddata.models import Date, Script
 
 SIDES = ('added in the change', 'approved and reserved again')
 SOURCE = 'Some letter column'
 SOURCED = {'is_sourced': True, 'sourced_by': SOURCE}
 SOURCE_TEXT = '(sourced: %s)' % SOURCE
-
-
-@pytest.fixture
-def editor(any_indexer):
-    """An editor who can reserve, approve and look at every page."""
-    # promotions of the indexer on approval need the groups of the site
-    for name in ('member', 'indexer', 'editor'):
-        Group.objects.get_or_create(name=name)
-    any_indexer.is_superuser = True
-    any_indexer.save()
-    any_indexer.indexer.max_reservations = 10
-    any_indexer.indexer.save()
-    return any_indexer
-
-
-@pytest.fixture
-def artist():
-    """The official name of an artist, for the credits of a sequence."""
-    script, _ = Script.objects.get_or_create(
-      id=Script.LATIN_PK,
-      defaults={'code': 'Latn', 'number': Script.LATIN_PK, 'name': 'Latin'})
-    for name, id in CREDIT_TYPES.items():
-        CreditType.objects.get_or_create(
-          id=id, defaults={'name': name, 'sort_code': id})
-    creator = Creator.objects.create(
-      gcd_official_name='Some Artist', sort_name='Artist, Some',
-      birth_date=Date.objects.create(), death_date=Date.objects.create())
-    return CreatorNameDetail.objects.create(
-      name='Some Artist', sort_name='Artist, Some', creator=creator,
-      is_official_name=True, in_script=script)
 
 
 @pytest.fixture
@@ -76,15 +44,14 @@ def sourced_issue(any_added_issue_rev, artist):
     return any_added_issue_rev.issue
 
 
-def _reserve(client, editor, issue):
-    """The change of issue that the editor reserves on the site."""
+def _reserve(client, editor, record, model_name='issue'):
+    """The change of record that the editor reserves on the site."""
     client.force_login(editor)
     response = client.post(reverse('reserve_revision',
-                                   kwargs={'model_name': 'issue',
-                                           'id': issue.id}))
+                                   kwargs={'model_name': model_name,
+                                           'id': record.id}))
     assert response.status_code == 302
-    return Changeset.objects.get(issuerevisions__issue=issue,
-                                 state=states.OPEN)
+    return record.revisions.get(changeset__state=states.OPEN).changeset
 
 
 def _add_sequence(changeset, issue, artist, number=0, kind='comic story',
@@ -163,11 +130,11 @@ def _get(client, editor, url):
     return response.content.decode()
 
 
-def _preview(client, editor, issue_revision):
-    """The preview of issue_revision as the editor sees it."""
+def _preview(client, editor, revision, model_name='issue'):
+    """The preview of revision as the editor sees it."""
     return _get(client, editor, reverse(
       'preview_revision',
-      kwargs={'model_name': 'issue', 'id': issue_revision.id}))
+      kwargs={'model_name': model_name, 'id': revision.id}))
 
 
 @pytest.mark.django_db
