@@ -128,9 +128,10 @@ def _convert_upload_to_file(request, request_file):
     with open(tmpfile_name, 'rb') as binary_file:
         content = binary_file.read()
     encoding = chardet.detect(content)['encoding']
-    if not content.isascii():
+    if not content.isascii() and b'\0' not in content:
         # The site writes UTF-8, which chardet misses if few letters have an
-        # accent. ASCII bytes stay with it, they can be UTF-16 or ISO-2022.
+        # accent. ASCII bytes stay with it, they can be ISO-2022, and so do
+        # zero bytes, they are UTF-16 or UTF-32.
         try:
             content.decode('utf-8')
             encoding = 'utf-8-sig'
