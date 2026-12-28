@@ -136,6 +136,55 @@ def test_marks_in_the_amount(client, series, prices):
     assert _shown(client, series, 'price', '-price') == list(prices[::-1])
 
 
+@pytest.mark.parametrize('prices', (
+    # a point, a comma or a space can stand before the last three digits
+    ('4900 ITL', '5,000.00 ITL', '6000 ITL', '9.900 ITL', '10 000 ITL',
+     '[12000 ITL]', '17.000 ITL', '[20.000 ITL]'),
+    ('[10000 LIT]', '28.000 LIT', '30.000 LIT'),
+    ('800 LIR', '8.000 LIR', '15.000 LIR'),
+    ('975 ESP', '1250 ESP', '[1.295 ESP]', '1,495 ESP; 8,99 EUR',
+     '1650 ESP', '1.995 ESP; 11,99 EUR'),
+    ('379 JPY', '594 JPY', '1.265 JPY', '1,500 JPY'),
+    ('900 JPN', '1,900 JPN', '2,500 JPN'),
+    ('900 ARA', '9,500 ARA', '12,500 ARA'),
+    ('900 HRD', '10.000 HRD'),
+    ('900 VND', '16.000 VND', '50.000 VND'),
+    ('1500 YUM', '2200 YUM', '10000 YUM', '20 000 YUM', '35.000 YUM'),
+    # more marks than one
+    ('500.000 TRY', '750.000 TRY', '9.000.000 TRY'),
+    ('8,50 BRE', '3.550,00 BRE', '6000 BRE'),
+    ('12.5 USD', '1,500.00 USD (1.50 USD)', '150,000.00 USD (1.50 USD)'),
+))
+def test_marks_for_thousands(client, series, prices):
+    """
+    A mark before three digits is no decimal mark in the currencies with
+    prices of thousands, nor in any currency if one more mark follows.
+    """
+    _add(series, 'price', prices[1:] + prices[:1])
+
+    assert _shown(client, series, 'price', 'price') == list(prices)
+    assert _shown(client, series, 'price', '-price') == list(prices[::-1])
+
+
+@pytest.mark.parametrize('prices', (
+    ('0.125 USD', '1.00 USD', '12.5 USD'),
+    ('7.000 MXN', '9.00 MXN; 1.25 USD', '9.000 MXN; 1.25 USD', '31.00 MXN'),
+    ('9.990 BGN', '11.99 BGN'),
+    ('5,000 DEM; 5,50 CHF; 35 ATS', '5,50 DEM'),
+    ('19,750 DKK', '24,50 DKK'),
+    ('5,50 NLG', '5,595 NLG; 123 BEF', '5,95 NLG; 123 BEF'),
+    ('180,000 BRB', '1700 BRB'),
+    ('7.000 BRC', '50,00 BRC; 65,00 BRC'),
+    ('0.100 TRL', '0.350 TRL', '30 TRL'),
+))
+def test_three_decimals_are_no_thousands(client, series, prices):
+    """In the other currencies the three digits after a mark are decimals."""
+    _add(series, 'price', prices[1:] + prices[:1])
+
+    assert _shown(client, series, 'price', 'price') == list(prices)
+    assert _shown(client, series, 'price', '-price') == list(prices[::-1])
+
+
 @pytest.mark.parametrize('field, value', (
     ('title', 'Special'), ('page_count', 36),
     ('indicia_frequency', 'monthly'), ('isbn', '9780306406157'),
