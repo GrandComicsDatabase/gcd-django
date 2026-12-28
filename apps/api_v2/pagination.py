@@ -39,16 +39,21 @@ class CachedCountPaginator(DjangoPaginator):
 
     @cached_property
     def count(self):
+        """Return the row count, cached per SQL query when it is large."""
         if not isinstance(self.object_list, QuerySet):
             return super().count
         try:
             sql, params = self.object_list.query.get_compiler(
-                using=self.object_list.db).as_sql()
-        except EmptyResultSet:      # e.g. filter(id__in=[])
+                using=self.object_list.db
+            ).as_sql()
+        except EmptyResultSet:  # e.g. filter(id__in=[])
             return super().count
-        key = 'api-v2-count-' + hashlib.sha256(
-            repr((self.object_list.db, sql, params)).encode('utf-8')
-        ).hexdigest()
+        key = (
+            'api-v2-count-'
+            + hashlib.sha256(
+                repr((self.object_list.db, sql, params)).encode('utf-8')
+            ).hexdigest()
+        )
         count = cache.get(key)
         if count is None:
             count = super().count
@@ -70,7 +75,7 @@ class V2CursorPagination(CursorPagination):
     max_page_size = 200
 
     def get_paginated_response(self, data):
-        """The usual v2 envelope, without a count."""
+        """Return the usual v2 envelope, without a count."""
         return Response(
             {
                 'count': None,
@@ -106,28 +111,34 @@ class V2PageNumberPagination(PageNumberPagination):
         return super().paginate_queryset(queryset, request, view=view)
 
     def get_paginated_response(self, data):
+        """Return the cursor envelope after a cursor walk, else the usual."""
         if self._cursor_paginator is not None:
             return self._cursor_paginator.get_paginated_response(data)
         return super().get_paginated_response(data)
 
     def get_page_number(self, request, paginator):
+        """Return the requested page number, refused if it is too deep."""
         page_number = super().get_page_number(request, paginator)
         self._check_depth(page_number, paginator.per_page)
         return page_number
 
     def get_schema_operation_parameters(self, view):
+        """Add the cursor parameter to the page parameters of the schema."""
         parameters = super().get_schema_operation_parameters(view)
-        parameters.append({
-            'name': self.cursor_query_param,
-            'required': False,
-            'in': 'query',
-            'description': (
-                'Walk the whole list: pass an empty cursor for the first '
-                'page, then follow the next links. Results are ordered by '
-                'id and the count is null. Page numbers only reach %d '
-                'results.' % MAX_PAGE_OFFSET),
-            'schema': {'type': 'string'},
-        })
+        parameters.append(
+            {
+                'name': self.cursor_query_param,
+                'required': False,
+                'in': 'query',
+                'description': (
+                    'Walk the whole list: pass an empty cursor for the first '
+                    'page, then follow the next links. Results are ordered by '
+                    'id and the count is null. Page numbers only reach '
+                    f'{MAX_PAGE_OFFSET} results.'
+                ),
+                'schema': {'type': 'string'},
+            }
+        )
         return parameters
 
     _cursor_paginator = None
@@ -138,7 +149,8 @@ class V2PageNumberPagination(PageNumberPagination):
             return None
         self._cursor_paginator = V2CursorPagination()
         return self._cursor_paginator.paginate_queryset(
-            queryset, request, view=view)
+            queryset, request, view=view
+        )
 
     def _check_depth(self, page_number, page_size):
         """Refuse page numbers beyond ``MAX_PAGE_OFFSET`` rows."""
@@ -148,9 +160,10 @@ class V2PageNumberPagination(PageNumberPagination):
             return  # left to the usual 'Invalid page.' handling
         if offset >= MAX_PAGE_OFFSET:
             raise PageTooDeep(
-                'Page numbers only reach the first %d results. To walk the '
-                'whole list, use ?cursor= and follow the next links, or '
-                'narrow the request with filters.' % MAX_PAGE_OFFSET)
+                f'Page numbers only reach the first {MAX_PAGE_OFFSET} results.'
+                ' To walk the whole list, use ?cursor= and follow the next '
+                'links, or narrow the request with filters.'
+            )
 
 
 class V2DeltaPageNumberPagination(V2PageNumberPagination):
