@@ -1777,7 +1777,19 @@ class Revision(models.Model):
     # values and statistics.
 
     def _reset_values(self):
-        pass
+        """
+        Give a revision that deletes its record the values of the record.
+
+        Editors can edit a record before deleting it in the same change.
+        Those edits were never published, so the history does not keep them.
+        """
+        if 'keywords' in self._get_regular_fields():
+            self.keywords = get_keywords(self.source)
+        # by column, which loads no linked record
+        for field in self._get_single_value_fields().values():
+            setattr(self, field.attname, getattr(self.source, field.attname))
+        for field in self._get_multi_value_fields():
+            getattr(self, field).set(getattr(self.source, field).all())
 
     def _check_major_change(self, attrs):
         """
@@ -2163,6 +2175,8 @@ class Revision(models.Model):
         Revisions should handle their own dependencies on other revisions.
         """
         self._pre_commit_check()
+        if self.deleted:
+            self._reset_values()
         changes = self._get_major_changes()
 
         self._handle_prerequisites(changes)
@@ -2171,7 +2185,6 @@ class Revision(models.Model):
         if self.deleted:
             deleted_source = self.source
             self._pre_delete(changes)
-            self._reset_values()
         else:
             if self.added:
                 self.source = self.source_class()
@@ -6593,53 +6606,28 @@ class StoryRevision(Revision):
         self.issue = issue
 
     def _reset_values(self):
-        if self.deleted:
-            for related_name in ('story_credit_revisions',
-                                 'story_character_revisions',
-                                 'story_group_revisions'):
-                for revision in getattr(self, related_name).all():
-                    for field in revision._get_single_value_fields():
-                        setattr(revision, field,
-                                getattr(revision.source, field))
+        """
+        Also reset the BiblioEntry fields and the credits, characters and
+        groups of the sequence, which are deleted with it.
+        """
+        super()._reset_values()
+        self.save()
+        for related_name in ('story_credit_revisions',
+                             'story_character_revisions',
+                             'story_group_revisions'):
+            for revision in getattr(self, related_name).all():
+                # added ones have no record, _pre_delete removes them
+                if revision.previous_revision_id:
+                    revision._reset_values()
                     revision.deleted = True
                     revision.save()
-                    for field in revision._get_multi_value_fields():
-                        getattr(revision, field).set(
-                          getattr(revision.source, field).all())
-
-            # users can edit story revisions before deleting them.
-            # ensure that the final deleted revision matches the
-            # final state of the story.
-            self.title = self.story.title
-            self.title_inferred = self.story.title_inferred
-            self.first_line = self.first_line
-            self.feature = self.story.feature
-            self.page_count = self.story.page_count
-            self.page_count_uncertain = self.story.page_count_uncertain
-
-            self.script = self.story.script
-            self.pencils = self.story.pencils
-            self.inks = self.story.inks
-            self.colors = self.story.colors
-            self.letters = self.story.letters
-            self.editing = self.story.editing
-
-            self.no_script = self.story.no_script
-            self.no_pencils = self.story.no_pencils
-            self.no_inks = self.story.no_inks
-            self.no_colors = self.story.no_colors
-            self.no_letters = self.story.no_letters
-            self.no_editing = self.story.no_editing
-
-            self.notes = self.story.notes
-            self.synopsis = self.story.synopsis
-            self.characters = self.story.characters
-            self.reprint_notes = self.story.reprint_notes
-            self.genre = self.story.genre
-            self.type = self.story.type
-            self.job_number = self.story.job_number
-            self.sequence_number = self.story.sequence_number
-            self.save()
+        # fields of BiblioEntry need to be handled separately
+        if self.type.id == STORY_TYPES['about comics']:
+            biblio_revision = self.biblioentryrevision
+            for field in biblio_revision.field_list():
+                setattr(biblio_revision, field,
+                        getattr(self.story.biblioentry, field))
+            biblio_revision.save()
 
     def _post_m2m_add(self, fork=False, fork_source=None, exclude=frozenset()):
         # fields of BiblioEntry need to be handled separately
@@ -9233,6 +9221,14 @@ class ReprintRevision(Revision):
             'notes': '',
         }
 
+    def _reset_values(self):
+        """
+        Also drop the sequences of the change that the link was moved to.
+        """
+        super()._reset_values()
+        self.origin_revision = None
+        self.target_revision = None
+
     def _pre_delete(self, changes):
         for revision in self.source.revisions.all():
             setattr(revision, 'reprint_id', None)
@@ -10028,6 +10024,14 @@ class CreatorRevision(Revision):
         death_date.pk = None
         death_date.save()
         self.death_date = death_date
+
+    def _reset_values(self):
+        """
+        Keep the dates of the revision, which are records of its own.
+        """
+        dates = self.birth_date, self.death_date
+        super()._reset_values()
+        self.birth_date, self.death_date = dates
 
     def _do_create_dependent_revisions(self, delete=False):
         name_details = self.creator.active_names()
