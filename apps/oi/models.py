@@ -2141,6 +2141,21 @@ class Revision(models.Model):
             image_revision.content_type = content_type
             image_revision.save()
 
+    def copy_fields_from(self, revision, names):
+        """
+        Copy the named fields from another revision of the same type.
+
+        Both have the same fields, so the keywords and the parts of a date
+        need no code of their own.  The caller saves this revision.
+        """
+        for name in names:
+            value = getattr(revision, name)
+            if name in self._get_multi_value_fields():
+                getattr(self, name).clear()
+                getattr(self, name).add(*value.all())
+            else:
+                setattr(self, name, value)
+
     def _copy_fields_to(self, target):
         """
         Used to copy fields from a revision to a display object.
@@ -2157,21 +2172,6 @@ class Revision(models.Model):
             # value and only assign the field if that flag is True.
             if (name not in c or reduce(getattr, c[name], self)):
                 setattr(target, name, getattr(self, name))
-
-    def copy_fields_from(self, revision, names):
-        """
-        Copy the named fields from another revision of the same type.
-
-        Both have the same fields, so the keywords and the parts of a date
-        need no code of their own.  The caller saves this revision.
-        """
-        for name in names:
-            value = getattr(revision, name)
-            if name in self._get_multi_value_fields():
-                getattr(self, name).clear()
-                getattr(self, name).add(*value.all())
-            else:
-                setattr(self, name, value)
 
     def commit_to_display(self, clear_reservation=True):
         """
