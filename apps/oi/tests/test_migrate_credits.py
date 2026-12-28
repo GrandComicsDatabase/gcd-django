@@ -307,6 +307,10 @@ def _press_migrate(client, revision):
     ('painting [as S. Else]', 'S. Else', 'painting'),
     ('(painting [as in the original])', '',
      'painting [as in the original]'),
+    ('(painting [as in the original]) [as S. Else]', 'S. Else',
+     'painting [as in the original]'),
+    ('[as S. Else] (consulting)\nand layouts', 'S. Else',
+     '(consulting)\nand layouts'),
 ])
 @pytest.mark.parametrize('field,note', [
     ('issue editing', 'credited'),
@@ -385,3 +389,24 @@ def test_signature_after_credited_is_not_the_credited_name(
     assert credit.is_credited
     assert credit.credited_as == ''
     assert credit.credit_name == 'signed as S. Else'
+
+
+@pytest.mark.django_db
+def test_signature_in_brackets_keeps_a_second_bracket_text(
+  any_edit_story_rev, any_indexer, credit_types, client):
+    """
+    "[as X]" before "(signed)" is the signature; a second "[as Y]" stays
+    in the description, so that neither is lost.
+    """
+    _creator('Some Person', any_indexer)
+    any_edit_story_rev.pencils = \
+        'Some Person [as P. Alias] (signed) [as S. Else]'
+    any_edit_story_rev.save()
+
+    _press_migrate(client, any_edit_story_rev)
+
+    credit = any_edit_story_rev.story_credit_revisions.get()
+    assert credit.creator.name == 'Some Person'
+    assert credit.is_signed
+    assert credit.signed_as == 'P. Alias'
+    assert credit.credit_name == '[as S. Else]'
