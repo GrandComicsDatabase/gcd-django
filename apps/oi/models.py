@@ -2151,8 +2151,10 @@ class Revision(models.Model):
         for name in names:
             value = getattr(revision, name)
             if name in self._get_multi_value_fields():
+                # Read before the clear, as both can be the same row.
+                values = list(value.all())
                 getattr(self, name).clear()
-                getattr(self, name).add(*value.all())
+                getattr(self, name).add(*values)
             else:
                 setattr(self, name, value)
 
