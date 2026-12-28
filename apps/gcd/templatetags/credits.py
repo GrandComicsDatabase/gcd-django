@@ -1,4 +1,6 @@
 # -*- coding: utf-8 -*-
+from copy import copy
+
 import icu
 
 from django import template
@@ -380,7 +382,10 @@ def __credit_value(story, credit_type, url, show_sources=False, use_div=False):
     # - the name-value export script
     #
     # For results from elasticsearch we need to go to the object.
-    if '_object' in story.__dict__:
+    prefetched = getattr(story, '_matched_search_credits', None)
+    if prefetched is not None:
+        credits = prefetched
+    elif '_object' in story.__dict__:
         credits = story.objects.credits.all()
     else:
         credits = story.credits.all()
@@ -388,6 +393,10 @@ def __credit_value(story, credit_type, url, show_sources=False, use_div=False):
     for credit in credits:
         if credit.credit_type_id == CREDIT_TYPES[credit_type] and \
            not credit.deleted:
+            if prefetched is not None:
+                # House/joint name formatting mutates credit_name. A page
+                # can reuse the same prefetched IssueCredit across stories.
+                credit = copy(credit)
             displayed_credit = credit.creator.display_credit(
               credit, url=url, show_sources=show_sources)
             if use_div:
@@ -424,9 +433,10 @@ def show_bare_creator_credits(context, story, credit_type, show_sources=False,
         preview = context.get('preview')
         if request.user.is_authenticated and not preview and \
            request.user.indexer.cover_letterer_creator_only:
-            if (story.letters == 'typeset' or story.letters == '?') and not\
-              story.active_credits.filter(credit_type_id=CREDIT_TYPES[
-                                                         'letters']):
+            # credits.all(), so that credits loaded with the story serve it
+            if (story.letters == 'typeset' or story.letters == '?') and \
+               not any(credit.credit_type_id == CREDIT_TYPES['letters'] and
+                       not credit.deleted for credit in story.credits.all()):
                 return ''
     if list_grid == 'grid':
         return getattr(story, credit_type)
@@ -850,12 +860,19 @@ def follow_reprint_link(reprint, direction, level=0):
 @register.filter
 def show_reprints(story, bare_value=False):
     """ Filter for our reprint line on the story level."""
-    from_reprints = story.from_all_reprints \
-                         .select_related('origin_issue__series__publisher',
-                                         'origin')\
-                         .order_by('origin_issue__key_date',
-                                   'origin_issue__series',
-                                   'origin_issue__sort_code')
+    # Only direct rows cached on this instance bypass the legacy queries.
+    cache = getattr(story, '__dict__', {})
+    direct_rows = cache.get('_preview_reprint_rows')
+    if direct_rows is None:
+        direct_rows = cache.get('_public_reprint_rows')
+    from_reprints, to_reprints = direct_rows or (None, None)
+    if from_reprints is None:
+        from_reprints = story.from_all_reprints \
+                             .select_related('origin_issue__series__publisher',
+                                             'origin')\
+                             .order_by('origin_issue__key_date',
+                                       'origin_issue__series',
+                                       'origin_issue__sort_code')
     reprint = generate_reprint_notes(from_reprints=from_reprints)
 
     if story.type_id not in [STORY_TYPES['preview'],
@@ -863,12 +880,13 @@ def show_reprints(story, bare_value=False):
         no_promo = True
     else:
         no_promo = False
-    to_reprints = story.to_all_reprints\
-                       .select_related('target_issue__series__publisher',
-                                       'target')\
-                       .order_by('target_issue__key_date',
-                                 'target_issue__series',
-                                 'target_issue__sort_code')
+    if to_reprints is None:
+        to_reprints = story.to_all_reprints\
+                           .select_related('target_issue__series__publisher',
+                                           'target')\
+                           .order_by('target_issue__key_date',
+                                     'target_issue__series',
+                                     'target_issue__sort_code')
     reprint += generate_reprint_notes(to_reprints=to_reprints,
                                       no_promo=no_promo)
 

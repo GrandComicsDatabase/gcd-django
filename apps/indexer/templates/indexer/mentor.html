@@ -18,7 +18,8 @@
   {% endif %}
 {% else %}
   {% if indexer.is_new %}
-    <form class="py-1" action="{% url 'mentor' user_id=user.id %}" method="POST">
+    <form class="py-1"
+      action="{% url 'mentor' user_id=profile_user.id %}" method="POST">
       {% csrf_token %}
       <btn class="btn btn-blue"><input type="submit" value="Mentor this Indexer"></btn>
     </form>
@@ -28,9 +29,7 @@
     </p>
   {% endif %}
 {% endif %}
-{% with user as profile_user %}
-  {% include 'indexer/bits/profile_limits.html' %}<br>
-  {% include 'indexer/bits/profile_display.html' %}
-{% endwith %}
+{% include 'indexer/bits/profile_limits.html' %}<br>
+{% include 'indexer/bits/profile_display.html' %}
 
 {% endblock %}

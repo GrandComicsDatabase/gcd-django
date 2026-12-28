@@ -1,3 +1,30 @@
+document.addEventListener('dal-element-initialized', function(event) {
+    const field = event.detail.element;
+    if (field.name !== 'appearing_characters') {
+        return;
+    }
+
+    // Below the minimum length Select2 skips its AJAX adapter, including
+    // cancellation. Don't let an older search replace the prompt.
+    const picker = django.jQuery(field).data('select2');
+    if (!picker || !picker.dataAdapter) {
+        return;
+    }
+    function cancelSearch() {
+        const adapter = picker.dataAdapter;
+        clearTimeout(adapter._queryTimeout);
+        if (adapter._request && typeof adapter._request.abort === 'function') {
+            adapter._request.abort();
+        }
+    }
+    picker.on('results:message', function(params) {
+        if (params.message === 'inputTooShort') {
+            cancelSearch();
+        }
+    });
+    picker.on('close', cancelSearch);
+});
+
 $(function() {
     // Running character count for synopsis
     $('#id_synopsis')
@@ -95,16 +122,19 @@ $('input[type=checkbox]').change()
 $(document).ready(function() {
     const featureSelect = document.getElementById('id_feature_name');
     const genresContainer = document.getElementById('feature-genres');
+    if (!featureSelect || !genresContainer) {
+      return;
+    }
 
-    // Use jQuery to listen for select2 change event as the page already uses it
+    // Select2 triggers a jQuery change event on the underlying <select>.
     $(featureSelect).on('change', function(e) {
       // Clear previous results
       genresContainer.innerHTML = '';
-      const selectedOptions = $(this).select2('data');
+      const selectedOptions = Array.from(featureSelect.selectedOptions);
 
       selectedOptions.forEach(option => {
-        if (option.id) {
-          const featureId = option.id;
+        if (option.value) {
+          const featureId = option.value;
           const url = `/feature/${featureId}/genres/`;
 
           // Use htmx to make the request and update the genresContainer
@@ -123,9 +153,7 @@ $(document).ready(function() {
         }
       });
     });
-    // Trigger the change event on load to fetch genres for pre-selected features.
-    // We need to wait a bit for select2 to initialize.
-    setTimeout(function() {
-        $(featureSelect).trigger('change');
-    }, 100);
+    // Fetch genres for pre-selected features. The pre-selected values are
+    // rendered as selected <option>s.
+    $(featureSelect).trigger('change');
 });

@@ -1,0 +1,26 @@
+{% load static %}
+{% load i18n %}
+<script src="https://unpkg.com/hyperscript.org"></script>
+<link rel="stylesheet" type="text/css"
+      href="{% static "css/gcd/default/modal.css" %}"/>
+<div id="modal"
+     _="on closeModal add .closing then wait for animationend then remove me">
+  <div class="modal-underlay" _="on click trigger closeModal"></div>
+  <div class="modal-content">
+    <h2 class="bg-red-100 px-1">
+      {% with issue=item.issue.full_name name=collection.name %}
+        {% blocktrans trimmed %}
+          Do you want to remove the issue {{ issue }} from the collection
+          {{ name }}?
+        {% endblocktrans %}
+      {% endwith %}
+    </h2>
+    <form method="POST" action="{% url "delete_item" item.id collection.id %}">
+      {% csrf_token %}
+      <input class="btn-blue-editing inline w-24" type="submit"
+             value="{% trans "Delete" %}">
+      <button class="btn-blue-editing inline w-24" type="button"
+              _="on click trigger closeModal">{% trans "Cancel" %}</button>
+    </form>
+  </div>
+</div>

@@ -414,16 +414,17 @@ class CollectionItemFilter(django_filters.FilterSet):
             self.filters.pop('own')
         if not collection.digital_used:
             self.filters.pop('is_digital')
-        if publishers:
+        if publishers is not None:
             qs = Publisher.objects.filter(id__in=publishers)
             self.filters['publisher'].queryset = qs
-        if series:
+        if series is not None:
             qs = Series.objects.filter(id__in=series)
             self.filters['series'].queryset = qs
-        if locations and 'location' in self.filters:
+        if locations is not None and 'location' in self.filters:
             qs = Location.objects.filter(id__in=locations)
             self.filters['location'].queryset = qs
-        if purchase_locations and 'purchase_location' in self.filters:
+        if purchase_locations is not None and \
+           'purchase_location' in self.filters:
             qs = PurchaseLocation.objects.filter(id__in=purchase_locations)
             self.filters['purchase_location'].queryset = qs
 

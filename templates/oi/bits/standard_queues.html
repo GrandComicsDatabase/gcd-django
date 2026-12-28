@@ -4,7 +4,7 @@
 {% load humanize %}
 
 {% for section in data %}
-  {% with section.changesets.count as section_count %}
+  {% queue_section_count section as section_count %}
     {% if section_count %}
 <h2 class="py-1" id="{{ section.object_name }}">
   {{ section.object_name }}
@@ -91,7 +91,6 @@
       {% endfor %}
 </table>
     {% endif %}
-  {% endwith %}
 {% endfor %}
 {% if queue_empty %}
 <p>

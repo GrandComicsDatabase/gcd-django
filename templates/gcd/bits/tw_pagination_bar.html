@@ -79,10 +79,11 @@
         <form method="GET"{% if page_url %} action="{{ page_url }}"{% endif %}>
         <input type="text" class="border border-gray-400 rounded" name="page" size="3">
         <input type="submit" class="px-2 py-0 h-7 navigation-bar-box-link {% if mycomics_red %}hover:bg-red-300{% endif %} rounded" value="{% trans 'Go' %}">
-  {% for field, value in request.GET.items %}
+  {% for field, values in request.GET.lists %}
     {% if field != "page" and field != "submit" %}
+      {% for value in values %}
         <input type="hidden" name="{{ field }}" value="{{ value|default:'' }}">
-        </input>
+      {% endfor %}
     {% endif %}
   {% endfor %}
       </form>
