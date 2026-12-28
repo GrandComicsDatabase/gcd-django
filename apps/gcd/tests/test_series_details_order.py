@@ -151,7 +151,7 @@ def test_marks_in_the_amount(client, series, prices):
     ('900 VND', '16.000 VND', '50.000 VND'),
     ('1500 YUM', '2200 YUM', '10000 YUM', '20 000 YUM', '35.000 YUM'),
     # more marks than one
-    ('500.000 TRY', '750.000 TRY', '9.000.000 TRY'),
+    ('900 TRY', '500.000 TRY', '750.000 TRY', '9.000.000 TRY'),
     ('8,50 BRE', '3.550,00 BRE', '6000 BRE'),
     ('12.5 USD', '1,500.00 USD (1.50 USD)', '150,000.00 USD (1.50 USD)'),
 ))
