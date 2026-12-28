@@ -9,6 +9,7 @@ its variant names each of them so in the Preview of the other one. Both
 pages read the types of the code numbers together.
 """
 import re
+from urllib.parse import urlencode
 
 import pytest
 
@@ -102,6 +103,21 @@ def _reserve_two(client, variant):
       state=states.OPEN, change_type=CTYPES['two_issues']).issuerevisions
     return (revisions.get(issue=variant.variant_of),
             revisions.get(issue=variant))
+
+
+def _open_bulk_change(client, series):
+    """
+    Submit the bulk change form for all issues of the series without a
+    change or a comment, which leaves the change open, and return it.
+    """
+    url = '%s?%s' % (reverse('edit_issues_in_bulk'), urlencode({
+      'target': 'issue', 'method': 'icontains', 'logic': 'False',
+      'series': series.name}))
+    data = QueryDict(mutable=True)
+    _add_form_data(data, client.get(url).context['form'])
+    client.post(url, data)
+    return Changeset.objects.get(state=states.OPEN,
+                                 change_type=CTYPES['issue_bulk'])
 
 
 def _browser_post(client, url, removed=(), added=()):
@@ -431,6 +447,27 @@ def test_preview_names_an_issue_out_of_the_change_as_stored(
 
     assert _codes_with(page, other) == [stays] * 2
     assert number not in page
+
+
+@pytest.mark.parametrize('row_type', ['name_type', 'other_type'])
+@pytest.mark.parametrize('changed', ['base', 'variant'])
+def test_preview_in_a_bulk_change_names_the_other_issue_as_stored(
+        editor, two_issues, request, changed, row_type):
+    """
+    A bulk change does not change code numbers: when one is typed on an
+    issue of an open bulk change, the Preview of the other issue still
+    names the first one with the code number that is stored.
+    """
+    base, variant = two_issues
+    issue, other, stored = {'base': (base, variant, 'K-111'),
+                            'variant': (variant, base, 'K-555')}[changed]
+    revisions = _open_bulk_change(editor, base.series).issuerevisions
+    _save(editor, revisions.get(issue=issue),
+          added=[(request.getfixturevalue(row_type), 'K-999')])
+
+    page = _text(editor, _preview_url(revisions.get(issue=other)))
+
+    assert _codes_with(page, issue) == [stored] * 2
 
 
 @pytest.mark.parametrize('way, code', [('variant', 'K-111'), ('both', '')])
