@@ -166,7 +166,8 @@ class TranslatedMixin:
         Return two dicts for the objects with the ids: from an id to the
         ids of its translations in the language or, if there are none, of
         the objects in the language it is translated from; and from an id
-        to the ids of the objects it is translated from.
+        to the ids of the objects it is translated from. Deleted objects
+        are left out of both.
         """
         translations, sources_in_language, sources = {}, {}, {}
         for (source, target, source_language, target_language,
@@ -174,9 +175,9 @@ class TranslatedMixin:
             if source in ids and target_language == language.id and \
                not target_deleted:
                 translations.setdefault(source, set()).add(target)
-            if target in ids:
+            if target in ids and not source_deleted:
                 sources.setdefault(target, set()).add(source)
-                if source_language == language.id and not source_deleted:
+                if source_language == language.id:
                     sources_in_language.setdefault(target, set()).add(source)
         for id, linked in sources_in_language.items():
             translations.setdefault(id, linked)
