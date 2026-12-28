@@ -76,6 +76,18 @@ def test_the_list_has_the_series_of_another_country(client, catalog):
     assert '2 series' in page
 
 
+def test_each_country_of_a_row_has_its_flag_and_its_name(client, catalog):
+    """The country of the series and the country of the publisher, in this
+    order, each show the flag before the name."""
+    page = client.get(
+        reverse('series_with_other_country')).content.decode()
+    row = page[page.index('Series Abroad<'):]
+    row = row[:row.index('</tr>')]
+    assert re.findall(
+        r'<img src="[^"]*/flags/(\w+)\.png"[^>]*>\s*(Testland \w)',
+        row) == [('zv', 'Testland V'), ('zu', 'Testland U')]
+
+
 def test_the_list_is_filtered_by_language(client, catalog):
     """The language filter keeps the series of that language."""
     response = client.get(reverse('series_with_other_country'),
