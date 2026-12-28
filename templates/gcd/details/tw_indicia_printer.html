@@ -30,7 +30,11 @@
           <span class="font-bold">Country:</span> {{ indicia_printer.country.name }}
           <ul class="md:columns-2">
             <li><span class="font-bold">Number of Issues:</span>
+  {% if not preview or indicia_printer.id %}
               <a href='{% url "indicia_printer_issues" indicia_printer_id=indicia_printer.id %}'>{{ indicia_printer.issue_count }}</a>
+  {% else %}
+              {{ indicia_printer.issue_count }}
+  {% endif %}
             </li>
           </ul>
         </div>

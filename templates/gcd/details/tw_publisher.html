@@ -75,10 +75,22 @@
           {{ publisher.series_count }}</li>
           {% if not publisher.year_ended %}
             <li><span class="font-bold">Number of Ongoing Series:</span> 
-              <a href="{{ publisher.get_absolute_url }}current_series/">{{ current.count }}</a></li>
+  {% if not preview or publisher.id %}
+              <a href="{{ publisher.get_absolute_url }}current_series/">
+                {{ current.count }}</a>
+  {% else %}
+              {{ current.count }}
+  {% endif %}
+            </li>
           {% endif %}
             <li><span class="font-bold">Number of Issues:</span>
-              <a href="{{ publisher.get_absolute_url }}issues/">{{ publisher.issue_count }}</a></li>
+  {% if not preview or publisher.id %}
+              <a href="{{ publisher.get_absolute_url }}issues/">
+                {{ publisher.issue_count }}</a>
+  {% else %}
+              {{ publisher.issue_count }}
+  {% endif %}
+            </li>
           </ul>
           <ul class="md:columns-2">
             <li><div class="flex flex-col sm:flex-row">
