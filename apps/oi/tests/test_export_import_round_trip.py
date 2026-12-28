@@ -442,11 +442,12 @@ def test_the_json_file_leaves_the_boxes_as_they_are(
 def test_a_value_in_a_structured_file_clears_its_no_box(
   client, revision, file_format):
     """A value and its no_-field are never set together."""
+    revision.series.has_issue_title = True
+    revision.series.save()
     brand = revision.issue.brand_emblem.get().name
-    names = NO_FIELDS[:3] + NO_FIELDS[4:]
-    data = dict.fromkeys(names, 'Test')
+    data = dict.fromkeys(NO_FIELDS, 'Test')
     data.update(number='7', volume='3', brand_emblem=brand)
-    boxes = ['no_' + name for name in names + ('brand', 'volume')]
+    boxes = ['no_' + name for name in NO_FIELDS + ('brand', 'volume')]
     for name in boxes:
         setattr(revision, name, True)
     revision.save()
@@ -456,6 +457,46 @@ def test_a_value_in_a_structured_file_clears_its_no_box(
 
     assert not any(getattr(imported, name) for name in boxes)
     assert imported.brand_emblem.get().name == brand
+
+
+@pytest.mark.parametrize('file_format', ('json', 'yaml'))
+@pytest.mark.parametrize('data', (
+  {}, {'page_count': None}, {'page_count': ''}, {'page_count': '0'}))
+def test_a_structured_file_without_a_page_count_clears_uncertain(
+  client, revision, data, file_format):
+    """The edit form refuses "page count uncertain" without a page count."""
+    revision.page_count = 36
+    revision.page_count_uncertain = True
+    revision.save()
+
+    imported = _import(client, revision,
+                       json.dumps({'number': '7', **data}).encode(),
+                       file_format)
+
+    assert not imported.page_count
+    assert imported.page_count_uncertain is False
+
+
+@pytest.mark.parametrize('file_format', ('json', 'yaml'))
+def test_a_blank_in_a_structured_file_leaves_the_boxes(client, revision,
+                                                       file_format):
+    """A blank is no value, it clears no box and no on-sale date."""
+    revision.series.has_issue_title = True
+    revision.series.save()
+    data = dict.fromkeys(NO_FIELDS + ('brand_emblem', 'on_sale_date'), ' ')
+    boxes = ['no_' + name for name in NO_FIELDS + ('brand',)]
+    boxes.append('on_sale_date_uncertain')
+    for name in boxes:
+        setattr(revision, name, True)
+    revision.year_on_sale = 1946
+    revision.save()
+
+    imported = _import(client, revision,
+                       json.dumps({'number': '7', **data}).encode(),
+                       file_format)
+
+    assert all(getattr(imported, name) for name in boxes)
+    assert imported.year_on_sale == 1946
 
 
 @pytest.mark.parametrize('file_format', ('json', 'yaml'))
