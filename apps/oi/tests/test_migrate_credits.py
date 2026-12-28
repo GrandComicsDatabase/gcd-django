@@ -283,6 +283,7 @@ def _press_migrate(client, revision):
     assert 'action="%s"' % button in client.get(page).content.decode()
     assert client.post(button).status_code == 302
     revision.refresh_from_db()
+    assert getattr(revision, '%s_credit_revisions' % kind).exists()
 
 
 @pytest.mark.django_db
@@ -301,6 +302,8 @@ def _press_migrate(client, revision):
     ('[as S. Else', '', '[as S. Else'),
     ('as S. Else', '', 'as S. Else'),
     ('(as S. Else)', '', 'as S. Else'),
+    ('as S. Else]', '', 'as S. Else]'),
+    ('painting [as S. Else]', '', 'painting [as S. Else]'),
 ])
 @pytest.mark.parametrize('field,note', [
     ('issue editing', 'credited'),
