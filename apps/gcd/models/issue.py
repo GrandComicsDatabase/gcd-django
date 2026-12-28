@@ -28,7 +28,8 @@ from .creator import CreatorNameDetail
 from .award import ReceivedAward
 from .datasource import ExternalLink
 from .support_tables import render_publisher, DailyChangesTable, \
-                            TW_COLUMN_ALIGN_RIGHT
+                            TW_COLUMN_ALIGN_RIGHT, first_match, \
+                            volume_number
 
 from apps.gcd.svg_icons import delete_icon_in_button, edit_icon_in_button
 
@@ -1228,7 +1229,7 @@ class SeriesDetailsIssueTable(PublisherIssueTable):
     def __init__(self, *args, **kwargs):
         exclude_columns = kwargs.pop('exclude_columns')
         super().__init__(*args, **kwargs)
-        # Issues alike in the sorted column keep the order of the series,
+        # Issues alike in the sorted column follow the order of the series,
         # else the pages repeat some of them and never show others. The
         # columns with an order_ method do not use this.
         for column in self.columns.iterall():
@@ -1249,7 +1250,7 @@ class SeriesDetailsIssueTable(PublisherIssueTable):
         if is_descending:
             query_set = query_set.order_by(NullIf('key_date', Value(''))
                                            .desc(nulls_last=True),
-                                           'sort_code')
+                                           '-sort_code')
         else:
             query_set = query_set.order_by(NullIf('key_date', Value(''))
                                            .asc(nulls_last=True),
@@ -1258,17 +1259,16 @@ class SeriesDetailsIssueTable(PublisherIssueTable):
 
     def order_volume(self, query_set, is_descending):
         """
-        Sort by the first number in the volume, "Anno 11" as 11. A volume
-        without digits, such as "XVII", is last in both directions.
+        Sort by the first number in the volume, "Anno 11" as 11, or else
+        by its Roman numeral, "XVII" as 17. A volume with neither is last
+        in both directions.
         """
-        volume = models.functions.Cast(
-          models.Func('volume', Value('[0-9]+'), function='REGEXP_SUBSTR'),
-          models.IntegerField())
+        volume = volume_number('volume')
         if is_descending:
-            volume = volume.desc(nulls_last=True)
+            order = (volume.desc(nulls_last=True), '-sort_code')
         else:
-            volume = volume.asc(nulls_last=True)
-        return (query_set.order_by(volume, 'sort_code'), True)
+            order = (volume.asc(nulls_last=True), 'sort_code')
+        return (query_set.order_by(*order), True)
 
     def order_price(self, query_set, is_descending):
         """
@@ -1278,9 +1278,7 @@ class SeriesDetailsIssueTable(PublisherIssueTable):
         """
         # the first price with its currency: "13.99 USD", "0-2-6 GBP",
         # or "0.00 FREE"
-        price = models.Func(
-          'price', Value(r'[.]?[0-9][^ ;]* +([A-Z]{3}|FREE)\b'),
-          function='REGEXP_SUBSTR')
+        price = first_match('price', r'[.]?[0-9][^ ;]* +([A-Z]{3}|FREE)\b')
         # FREE is no currency: a free issue comes before those of every one
         currency = models.functions.Replace(
           models.functions.Upper(models.functions.Right(price, 3)),
@@ -1301,12 +1299,12 @@ class SeriesDetailsIssueTable(PublisherIssueTable):
             amount += models.functions.Cast(
               part, models.DecimalField(max_digits=12, decimal_places=3)
               ) / in_a_pound
-        order = [currency, amount, models.F('price')]
+        order = [currency, amount, models.F('price'), models.F('sort_code')]
         if is_descending:
             order = [key.desc(nulls_last=True) for key in order]
         else:
             order = [key.asc(nulls_last=True) for key in order]
-        return (query_set.order_by(*order, 'sort_code'), True)
+        return (query_set.order_by(*order), True)
 
     def render_isbn(self, value):
         from apps.gcd.templatetags.display import show_isbn

@@ -1,8 +1,57 @@
+from django.db.models import Case, IntegerField, Value, When
+from django.db.models.functions import Cast, Coalesce, Length, NullIf, Replace
+from django.db.models.lookups import Regex
 from django.utils.safestring import mark_safe
 
 import django_tables2 as tables
 
+from django_mysql.models.functions import RegexpSubstr
+
 TW_COLUMN_ALIGN_RIGHT = 'px-2 sm:text-right text-left'
+
+# (?-i): only capitals, also in a column that ignores the case
+ROMAN_WORD = r'(?-i)\b[MDCLXVI]+\b'
+ROMAN_VALID = (r'^M{0,3}(C[MD]|D?C{0,3})(X[CL]|L?X{0,3})'
+               r'(I[XV]|V?I{0,3})$')
+ROMAN_LETTERS = (('M', 1000), ('D', 500), ('C', 100), ('L', 50), ('X', 10),
+                 ('V', 5), ('I', 1))
+# in each pair the smaller letter was added instead of subtracted
+ROMAN_PAIRS = (('CM', 100), ('CD', 100), ('XC', 10), ('XL', 10), ('IX', 1),
+               ('IV', 1))
+
+
+def first_match(field, pattern):
+    """
+    The first match of the pattern in the field, or NULL, to sort a table
+    by a part of a text. Without a match MySQL gives NULL, MariaDB ''.
+    """
+    return NullIf(RegexpSubstr(field, pattern), Value(''))
+
+
+def roman_number(field):
+    """
+    The value of the first word in capitals MDCLXVI of the field, 14 for
+    "Vol. XIV", or NULL if it is no Roman numeral. For volume_number.
+    """
+    def letters_in(token):
+        return Length(word) - Length(Replace(word, Value(token), Value('')))
+
+    word = first_match(field, ROMAN_WORD)
+    value = sum(letters_in(letter) * number
+                for letter, number in ROMAN_LETTERS)
+    for pair, smaller in ROMAN_PAIRS:
+        # a pair has two letters, thus this subtracts the smaller one twice
+        value -= letters_in(pair) * smaller
+    return Case(When(Regex(word, Value(ROMAN_VALID)), then=value))
+
+
+def volume_number(field):
+    """
+    The first number in the field, else its first Roman numeral, else
+    NULL. For the order of the volumes in SeriesDetailsIssueTable.
+    """
+    return Coalesce(Cast(first_match(field, '[0-9]+'), IntegerField()),
+                    roman_number(field))
 
 
 def render_publisher(value, addon=''):
