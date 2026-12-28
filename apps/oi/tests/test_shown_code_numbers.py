@@ -22,6 +22,7 @@ from django.urls import reverse
 from apps.gcd.models import (CodeNumberType, Cover, CreditType, Issue,
                              Series)
 from apps.gcd.models.story import CREDIT_TYPES
+from apps.mycomics.models import Collector, ConditionGradeScale
 from apps.oi import states
 from apps.oi.models import (CTYPES, Changeset,
                             IssueRevision, PublisherCodeNumberRevision)
@@ -65,6 +66,14 @@ def name_type():
 def other_type():
     """A type whose code number is shown in Issue Data only."""
     return CodeNumberType.objects.create(name='Other Type')
+
+
+@pytest.fixture
+def collector(any_indexer, any_language):
+    """The collection account of the indexer, which the search reads."""
+    return Collector.objects.create_collector(
+      any_indexer, default_language=any_language,
+      grade_system=ConditionGradeScale.objects.create(name='Test scale'))
 
 
 def _store(issue, *code_numbers):
@@ -452,7 +461,7 @@ def test_preview_names_an_issue_out_of_the_change_as_stored(
 @pytest.mark.parametrize('row_type', ['name_type', 'other_type'])
 @pytest.mark.parametrize('changed', ['base', 'variant'])
 def test_preview_in_a_bulk_change_names_the_other_issue_as_stored(
-        editor, two_issues, request, changed, row_type):
+        editor, collector, two_issues, request, changed, row_type):
     """
     A bulk change does not change code numbers: when one is typed on an
     issue of an open bulk change, the Preview of the other issue still
