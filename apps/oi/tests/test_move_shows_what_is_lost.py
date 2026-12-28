@@ -1,0 +1,683 @@
+"""The moves of an issue and of a series say what they remove, and the move
+of an issue asks for its place in the new series."""
+
+import re
+
+import pytest
+
+from django.contrib.auth.models import User
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
+from django.urls import reverse
+from django.utils.html import escape
+
+from apps.gcd.models import (Brand, BrandUse, IndiciaPrinter, IndiciaPublisher,
+                             Issue, Printer, Publisher, Series)
+from apps.oi import states
+from apps.oi.models import Changeset, CTYPES, IssueRevision
+
+FLAGS = ('has_volume', 'has_issue_title', 'has_indicia_frequency',
+         'has_indicia_printer', 'has_barcode', 'has_isbn', 'has_rating')
+
+
+@pytest.fixture
+def editor(client, any_indexer):
+    """A logged in user who can move, submit and approve."""
+    any_indexer.is_superuser = True
+    any_indexer.save()
+    any_indexer.indexer.max_reservations = 20
+    any_indexer.indexer.save()
+    client.force_login(any_indexer)
+    return any_indexer
+
+
+@pytest.fixture
+def publisher(any_country):
+    """A second publisher, with no brand emblem or indicia publisher."""
+    return Publisher.objects.create(name='Target Publisher',
+                                    country=any_country, year_began=1940)
+
+
+def _series(like, publisher=None, **flags):
+    """Return a new series, by default at the publisher of `like`, which
+    shows all fields but those in flags."""
+    values = {**dict.fromkeys(FLAGS, True), **flags}
+    return Series.objects.create(
+      name='Target Series', sort_name='Target Series', year_began=1990,
+      country=like.country, language=like.language,
+      publication_type=like.publication_type,
+      publisher=publisher or like.publisher, **values)
+
+
+def _issues(series, *numbers):
+    """Add issues with these numbers to the end of the series."""
+    start = series.issue_set.count()
+    return [Issue.objects.create(series=series, number=number,
+                                 sort_code=start + place)
+            for place, number in enumerate(numbers)]
+
+
+def _add_history(user, *issues):
+    """Give the issues an approved revision: without it no issue can be
+    reserved, neither alone nor with its series."""
+    changeset = Changeset.objects.create(
+      indexer=user, state=states.APPROVED, change_type=CTYPES['issue_add'])
+    for issue in issues:
+        revision = IssueRevision.objects.create(
+          changeset=changeset, issue=issue, series=issue.series,
+          number=issue.number, committed=True)
+        revision.brand_emblem.set(issue.brand_emblem.all())
+
+
+def _reserve(client, issue):
+    """Reserve the issue on its page and return the revision."""
+    client.post(reverse('reserve_revision',
+                        kwargs={'model_name': 'issue', 'id': issue.id}))
+    return IssueRevision.objects.get(issue=issue,
+                                     changeset__state=states.OPEN)
+
+
+def _reserve_two(client, first, second):
+    """Reserve both issues in one change and return their revisions."""
+    client.post(reverse('reserve_two_issues',
+                        kwargs={'issue_one_id': first.id,
+                                'issue_two_id': second.id}))
+    changeset = Changeset.objects.get(change_type=CTYPES['two_issues'],
+                                      state=states.OPEN)
+    return [changeset.issuerevisions.get(issue=issue)
+            for issue in (first, second)]
+
+
+def _reserve_series(client, series):
+    """Reserve the series on its page and return the revision."""
+    client.post(reverse('reserve_revision',
+                        kwargs={'model_name': 'series', 'id': series.id}))
+    return Changeset.objects.get(seriesrevisions__series=series,
+                                 state=states.OPEN).seriesrevisions.get()
+
+
+def _move_url(revision, series):
+    """Return the address of the page which confirms the move."""
+    return reverse('move_issue', kwargs={'issue_revision_id': revision.id,
+                                         'series_id': series.id})
+
+
+def _series_move_url(revision, publisher):
+    """Return the address of the page which confirms the series move."""
+    return reverse('move_series', kwargs={'series_revision_id': revision.id,
+                                          'publisher_id': publisher.id})
+
+
+def _get(client, url):
+    """Return the text of the page."""
+    response = client.get(url)
+    assert response.status_code == 200
+    return response.content.decode()
+
+
+def _proposed_place(page):
+    """Return the id preselected in the place field, '' for the first."""
+    select = re.search(r'<select name="after".*?</select>', page, re.S)
+    assert select, 'the page does not ask for the place'
+    return re.search(r'<option value="(\d*)" selected', select[0])[1]
+
+
+def _move(client, revision, series, after):
+    """Confirm the move with the place chosen on the page."""
+    url = _move_url(revision, series)
+    _proposed_place(_get(client, url))
+    response = client.post(url, {'comments': '',
+                                 'after': after.id if after else ''})
+    assert response.status_code == 302
+    revision.refresh_from_db()
+    assert revision.series == series
+    assert revision.after == after
+
+
+def _approve(changeset, approver):
+    """Submit, assign and approve the change."""
+    approver = User.objects.get(id=approver.id)
+    for step in (lambda c: c.submit(notes=''),
+                 lambda c: c.assign(approver=approver, notes=''),
+                 lambda c: c.approve(notes='')):
+        step(Changeset.objects.get(id=changeset.id))
+    assert Changeset.objects.get(id=changeset.id).state == states.APPROVED
+
+
+def _order(series):
+    """Return the ids of the issues of the series in their order."""
+    return list(series.active_issues().order_by('sort_code')
+                      .values_list('id', flat=True))
+
+
+def _ids(*issues):
+    """Return the ids of the issues."""
+    return [issue.id for issue in issues]
+
+
+def _compare(client, changeset):
+    """Return the page on which the approver compares the change, with one
+    blank for each run of blanks and line ends, as a browser shows it."""
+    page = _get(client, reverse('compare', kwargs={'id': changeset.id}))
+    return ' '.join(page.split())
+
+
+# what the move removes ------------------------------------------------------
+
+@pytest.mark.django_db
+def test_issue_move_names_the_removed_values(client, editor, publisher,
+                                             any_added_issue):
+    """Each removed name is on the page before the move is confirmed."""
+    target = _series(any_added_issue.series, publisher)
+    brand = any_added_issue.brand_emblem.get()
+    revision = _reserve(client, any_added_issue)
+
+    page = _get(client, _move_url(revision, target))
+
+    for label, name in (('brand emblem', brand.name),
+                        ('indicia publisher',
+                         any_added_issue.indicia_publisher.name)):
+        assert escape('The %s "%s" will be removed, as Target Publisher does '
+                      'not have exactly one with this name.'
+                      % (label, name)) in page
+    _move(client, revision, target, None)
+    assert not revision.brand_emblem.exists()
+    assert revision.indicia_publisher is None
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('namesakes, removed', [(1, False), (2, True)])
+def test_issue_move_names_only_what_is_removed(
+        client, editor, publisher, any_added_issue, namesakes, removed):
+    """One namesake at the new publisher is taken, two are not."""
+    target = _series(any_added_issue.series, publisher)
+    for _number in range(namesakes):
+        BrandUse.objects.create(
+          publisher=publisher, emblem=Brand.objects.create(
+            name=any_added_issue.brand_emblem.get().name))
+        IndiciaPublisher.objects.create(
+          name=any_added_issue.indicia_publisher.name, parent=publisher,
+          country=publisher.country)
+    revision = _reserve(client, any_added_issue)
+
+    page = _get(client, _move_url(revision, target))
+    _move(client, revision, target, None)
+
+    assert ('will be removed' in page) is removed
+    assert revision.brand_emblem.exists() is not removed
+    assert (revision.indicia_publisher is None) is removed
+
+
+@pytest.mark.django_db
+def test_issue_move_at_the_same_publisher_removes_nothing(
+        client, editor, any_added_issue):
+    """The emblem is kept, although no use of it is recorded there."""
+    target = _series(any_added_issue.series)
+    brand = any_added_issue.brand_emblem.get()
+    revision = _reserve(client, any_added_issue)
+
+    assert 'will be removed' not in _get(client, _move_url(revision, target))
+    _move(client, revision, target, None)
+    assert revision.brand_emblem.get() == brand
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('field, flag, label', [
+    ('volume', 'has_volume', 'volume'),
+    ('title', 'has_issue_title', 'title'),
+    ('indicia_frequency', 'has_indicia_frequency', 'indicia frequency'),
+    ('indicia_printer', 'has_indicia_printer', 'indicia printer'),
+    ('barcode', 'has_barcode', 'barcode'),
+    ('isbn', 'has_isbn', 'ISBN'),
+    ('rating', 'has_rating', "publisher's age guidelines")])
+def test_values_the_new_series_hides_are_listed(
+        client, editor, any_country, any_added_issue, field, flag, label):
+    """The editor and the approver read the value, not only its field."""
+    issue = any_added_issue
+    old_series = issue.series
+    old_series.has_indicia_printer = True
+    old_series.save()
+    if field == 'indicia_printer':
+        value = 'Hidden Printer'
+        issue.indicia_printer.set([IndiciaPrinter.objects.create(
+          name=value, country=any_country, parent=Printer.objects.create(
+            name=value, country=any_country))])
+    else:
+        value = 'HiddenValue'
+        setattr(issue, field, value)
+        issue.save()
+    target = _series(old_series, **{flag: False})
+    revision = _reserve(client, issue)
+
+    page = _get(client, _move_url(revision, target))
+
+    assert escape('The series %s does not show the %s of this issue.'
+                  % (target, label)) in page
+    assert escape('The %s "%s" will be kept, but not shown.'
+                  % (label, value)) in page
+    assert page.count('will be kept, but not shown') == 1
+    _move(client, revision, target, None)
+    assert '<li>%s: %s</li>' % (escape(label), value) in \
+        _compare(client, revision.changeset)
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('volume, shown_before', [('', True), ('7', False)])
+def test_what_the_move_does_not_hide_is_not_listed(
+        client, editor, any_added_issue, volume, shown_before):
+    """No value, or one which the old series does not show either."""
+    old_series = any_added_issue.series
+    old_series.has_volume = shown_before
+    old_series.save()
+    any_added_issue.volume = volume
+    any_added_issue.save()
+    target = _series(old_series, has_volume=False)
+    revision = _reserve(client, any_added_issue)
+
+    page = _get(client, _move_url(revision, target))
+
+    assert 'Confirm move of issue' in page
+    assert 'will be kept, but not shown' not in page
+
+
+@pytest.fixture
+def series_with_brands(any_indexer, any_added_issue):
+    """A series of three issues: all have the emblem of the first one, two
+    also a second one."""
+    issue = any_added_issue
+    others = _issues(issue.series, '43', '44')
+    second = Brand.objects.create(name='Second <Emblem>')
+    for other in others:
+        other.brand_emblem.set([issue.brand_emblem.get(), second])
+    _add_history(any_indexer, *others)
+    return issue.series
+
+
+@pytest.mark.django_db
+def test_series_move_names_the_removed_values(
+        client, editor, publisher, any_added_issue, series_with_brands):
+    """Before the move and for the approver: each name with its issues."""
+    first = any_added_issue.brand_emblem.get().name
+    indicia_publisher = any_added_issue.indicia_publisher.name
+    revision = _reserve_series(client, series_with_brands)
+    url = _series_move_url(revision, publisher)
+
+    page = _get(client, url)
+    client.post(url, {'comments': ''})
+    compare = _compare(client, revision.changeset)
+
+    for label, name, issues in (
+      ('brand emblem', first, '3 issues'),
+      ('brand emblem', 'Second <Emblem>', '2 issues'),
+      ('indicia publisher', indicia_publisher, '1 issue')):
+        assert escape('The %s "%s" will be removed from %s, as Target '
+                      'Publisher does not have exactly one with this name.'
+                      % (label, name, issues)) in page
+        assert ('The %s "%s" is removed from %s.'
+                % (label, escape(name), issues)) in compare
+    assert not Brand.objects.filter(
+      issue_revisions__changeset=revision.changeset).exists()
+
+
+@pytest.mark.django_db
+def test_series_move_does_not_name_what_is_kept(
+        client, editor, publisher, any_added_issue, series_with_brands):
+    """An emblem in use there and a namesake are kept, the rest is named."""
+    BrandUse.objects.create(publisher=publisher,
+                            emblem=any_added_issue.brand_emblem.get())
+    namesake = IndiciaPublisher.objects.create(
+      name=any_added_issue.indicia_publisher.name, parent=publisher,
+      country=publisher.country)
+    revision = _reserve_series(client, series_with_brands)
+    url = _series_move_url(revision, publisher)
+
+    page = _get(client, url)
+    client.post(url, {'comments': ''})
+    compare = _compare(client, revision.changeset)
+
+    assert page.count('will be removed from') == 1
+    assert compare.count('is removed from') == 1
+    assert 'The brand emblem "Second &lt;Emblem&gt;" is removed' in compare
+    moved = revision.changeset.issuerevisions.get(issue=any_added_issue)
+    assert moved.indicia_publisher == namesake
+    assert moved.brand_emblem.get() == any_added_issue.brand_emblem.get()
+
+
+@pytest.mark.django_db
+def test_second_move_of_the_series_names_nothing(
+        client, editor, publisher, any_country, series_with_brands):
+    """The issues already in the change keep what the first move left."""
+    BrandUse.objects.create(publisher=publisher, emblem=Brand.objects.get(
+      name='Second <Emblem>'))
+    revision = _reserve_series(client, series_with_brands)
+    client.post(_series_move_url(revision, publisher), {'comments': ''})
+    third = Publisher.objects.create(name='Third Publisher', year_began=1950,
+                                     country=any_country)
+
+    page = _get(client, _series_move_url(revision, third))
+
+    assert 'Third Publisher' in page
+    assert 'will be removed' not in page
+
+
+@pytest.mark.django_db
+def test_queries_do_not_grow_with_the_issues(
+        client, editor, publisher, any_added_issue, series_with_brands):
+    """The page of a long series asks as much as that of a short one."""
+    revision = _reserve_series(client, series_with_brands)
+    url = _series_move_url(revision, publisher)
+    _get(client, url)
+    with CaptureQueriesContext(connection) as before:
+        _get(client, url)
+    for issue in _issues(series_with_brands, *map(str, range(50, 70))):
+        issue.brand_emblem.set([Brand.objects.create(name=issue.number)])
+
+    with CaptureQueriesContext(connection) as after:
+        page = _get(client, url)
+
+    assert 'The brand emblem &quot;69&quot; will be removed' in page
+    assert len(after) == len(before)
+
+
+# the place in the new series -------------------------------------------------
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('place', [0, 1, 2, None])
+def test_moved_issue_gets_the_chosen_place(client, editor, any_added_issue,
+                                           place):
+    """After any issue of the new series, or first."""
+    target = _series(any_added_issue.series)
+    issues = _issues(target, '1', '2', '3')
+    revision = _reserve(client, any_added_issue)
+
+    _move(client, revision, target,
+          None if place is None else issues[place])
+    _approve(revision.changeset, editor)
+
+    issues.insert(0 if place is None else place + 1, any_added_issue)
+    assert _order(target) == _ids(*issues)
+
+
+@pytest.mark.django_db
+def test_the_last_issue_is_proposed(client, editor, any_added_issue):
+    """As in the form which adds an issue; first in an empty series."""
+    target = _series(any_added_issue.series)
+    revision = _reserve(client, any_added_issue)
+    assert _proposed_place(_get(client, _move_url(revision, target))) == ''
+
+    issues = _issues(target, '1', '2')
+
+    page = _get(client, _move_url(revision, target))
+    assert _proposed_place(page) == str(issues[-1].id)
+    assert '[add as first issue]' in page
+
+
+@pytest.mark.django_db
+def test_a_variant_is_proposed_after_its_base(client, editor,
+                                              any_added_variant):
+    """After the last variant of the base, if the base is in the series."""
+    base = any_added_variant.variant_of
+    target = _series(base.series)
+    revision = _reserve(client, any_added_variant)
+    first, last = _issues(target, '1', '2')
+    page = _get(client, _move_url(revision, target))
+    assert _proposed_place(page) == str(last.id)
+
+    Issue.objects.filter(id=base.id).update(series=target, sort_code=9)
+    other = Issue.objects.create(series=target, number='42', sort_code=10,
+                                 variant_of=base, variant_name='other')
+    Issue.objects.create(series=target, number='99', sort_code=11)
+
+    page = _get(client, _move_url(revision, target))
+    assert _proposed_place(page) == str(other.id)
+
+
+@pytest.mark.django_db
+def test_a_place_of_another_series_is_refused(client, editor,
+                                              any_added_issue):
+    """The page comes back with the error and the issue is not moved."""
+    target = _series(any_added_issue.series)
+    _issues(target, '1')
+    revision = _reserve(client, any_added_issue)
+
+    response = client.post(_move_url(revision, target),
+                           {'after': any_added_issue.id})
+
+    assert response.status_code == 200
+    page = response.content.decode()
+    assert 'Select a valid choice.' in page
+    assert 'Confirm move of issue' in page
+    revision.refresh_from_db()
+    assert revision.series == any_added_issue.series
+    assert revision.after is None
+
+
+@pytest.mark.django_db
+def test_cancel_moves_nothing(client, editor, any_added_issue):
+    """Cancel leaves the page, whatever the field of the place holds."""
+    target = _series(any_added_issue.series)
+    revision = _reserve(client, any_added_issue)
+
+    response = client.post(_move_url(revision, target),
+                           {'cancel': 'Cancel', 'after': '0'})
+
+    assert response.status_code == 302
+    assert response.url == reverse('edit',
+                                   kwargs={'id': revision.changeset.id})
+    revision.refresh_from_db()
+    assert revision.series == any_added_issue.series
+
+
+@pytest.mark.django_db
+def test_an_issue_moved_back_keeps_its_place(client, editor,
+                                             any_added_issue):
+    """Back in its own series there is no place to ask or to keep."""
+    own = any_added_issue.series
+    _issues(own, '43', '44')
+    order = _order(own)
+    target = _series(own)
+    other, = _issues(target, '1')
+    revision = _reserve(client, any_added_issue)
+    _move(client, revision, target, other)
+
+    url = _move_url(revision, own)
+    assert 'name="after"' not in _get(client, url)
+    client.post(url, {'comments': ''})
+
+    revision.refresh_from_db()
+    assert revision.series == own
+    assert revision.after is None
+    _approve(revision.changeset, editor)
+    assert _order(own) == order
+
+
+@pytest.mark.django_db
+def test_two_issues_moved_after_the_same_issue(client, editor,
+                                               any_added_issue):
+    """Both are placed, in the order in which they were reserved."""
+    second, = _issues(any_added_issue.series, '43')
+    _add_history(editor, second)
+    target = _series(any_added_issue.series)
+    one, two = _issues(target, '1', '2')
+    revisions = _reserve_two(client, second, any_added_issue)
+    for revision in revisions:
+        _move(client, revision, target, one)
+
+    _approve(revisions[0].changeset, editor)
+
+    assert _order(target) == _ids(one, any_added_issue, second, two)
+
+
+@pytest.mark.django_db
+def test_two_issues_moved_to_different_places(client, editor,
+                                              any_added_issue):
+    """The place of the one does not disturb that of the other."""
+    second, = _issues(any_added_issue.series, '43')
+    _add_history(editor, second)
+    target = _series(any_added_issue.series)
+    one, two, three = _issues(target, '1', '2', '3')
+    first_revision, second_revision = _reserve_two(client, any_added_issue,
+                                                   second)
+    _move(client, first_revision, target, two)
+    _move(client, second_revision, target, None)
+
+    _approve(first_revision.changeset, editor)
+
+    assert _order(target) == _ids(second, one, two, any_added_issue, three)
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('moved_first', [True, False])
+def test_first_stays_first_next_to_an_issue_of_the_new_series(
+        client, editor, any_added_issue, moved_first):
+    """The other issue of the change, which is in the new series already,
+    does not place the moved one."""
+    target = _series(any_added_issue.series)
+    one, two = _issues(target, '1', '2')
+    _add_history(editor, two)
+    pair = [any_added_issue, two]
+    revisions = _reserve_two(client, *(pair if moved_first else pair[::-1]))
+    revision = revisions[0 if moved_first else 1]
+    _move(client, revision, target, None)
+
+    _approve(revision.changeset, editor)
+
+    assert _order(target) == _ids(any_added_issue, one, two)
+
+
+@pytest.fixture
+def new_variant(client, editor, any_added_issue):
+    """The revision of a variant added to the change of its base, whose
+    revision is made first."""
+    changeset = _reserve(client, any_added_issue).changeset
+    revision = IssueRevision.objects.create(
+      changeset=changeset, series=any_added_issue.series,
+      variant_of=any_added_issue, after=any_added_issue,
+      variant_name='Shiny', number=any_added_issue.number,
+      indicia_publisher=any_added_issue.indicia_publisher,
+      no_title=True, no_volume=True, no_isbn=True, no_rating=True,
+      no_barcode=True, no_brand=True, no_indicia_frequency=True,
+      publication_date='February 1947', key_date='1947-02-00', page_count=32)
+    changeset.change_type = CTYPES['variant_add']
+    changeset.save()
+    return revision
+
+
+@pytest.mark.django_db
+def test_base_and_new_variant_move_together(client, editor, new_variant,
+                                            any_added_issue):
+    """After the same issue: the base first, then its variant."""
+    target = _series(any_added_issue.series)
+    one, two = _issues(target, '1', '2')
+    base = new_variant.changeset.issuerevisions.get(issue=any_added_issue)
+    _move(client, base, target, one)
+    _move(client, new_variant, target, one)
+
+    _approve(base.changeset, editor)
+
+    new_variant.refresh_from_db()
+    assert _order(target) == _ids(one, any_added_issue, new_variant.issue,
+                                  two)
+
+
+@pytest.mark.django_db
+def test_edit_form_of_a_moved_variant_keeps_the_place(
+        client, new_variant, any_added_issue):
+    """The form offers the issues of the new series, the chosen one set."""
+    target = _series(any_added_issue.series)
+    one, two = _issues(target, '1', '2')
+    _move(client, new_variant, target, one)
+
+    page = _get(client, reverse('edit_revision',
+                                kwargs={'model_name': 'issue',
+                                        'id': new_variant.id}))
+
+    assert _proposed_place(page) == str(one.id)
+    assert '<option value="%d">' % two.id in page
+    assert '[add as first issue]' in page
+
+
+@pytest.mark.django_db
+def test_edit_form_of_a_variant_not_moved_offers_the_base(
+        client, new_variant, any_added_issue):
+    """Only the base and its variants, as before."""
+    other, = _issues(any_added_issue.series, '43')
+
+    page = _get(client, reverse('edit_revision',
+                                kwargs={'model_name': 'issue',
+                                        'id': new_variant.id}))
+
+    assert _proposed_place(page) == str(any_added_issue.id)
+    assert '<option value="%d">' % other.id not in page
+    assert '[add as first issue]' not in page
+
+
+# what the approver and the preview show --------------------------------------
+
+def _place_row(page):
+    """Return the row of the place in the table of the compare page."""
+    return re.search(r'<tr[^>]*>\s*<td[^>]*> Add Issue After </td>.*?</tr>',
+                     page, re.S)
+
+
+@pytest.mark.django_db
+def test_the_approver_sees_the_place(client, editor, any_added_issue):
+    """The chosen issue, or that the issue becomes the first one."""
+    target = _series(any_added_issue.series)
+    one, two = _issues(target, '1', '2')
+    revision = _reserve(client, any_added_issue)
+    assert not _place_row(_compare(client, revision.changeset))
+
+    _move(client, revision, target, one)
+    row = _place_row(_compare(client, revision.changeset))
+    assert row and str(one) in row[0]
+    assert 'None' not in row[0]
+
+    _move(client, revision, target, None)
+    row = _place_row(_compare(client, revision.changeset))
+    assert row and '[add as first issue]' in row[0]
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('place, neighbours', [
+    (0, (0, 1)), (1, (1, 2)), (2, (2, None)), (None, (None, 0))])
+def test_preview_shows_the_neighbours_at_the_new_place(
+        client, editor, any_added_issue, place, neighbours):
+    """Not the issues at its old number in the new series."""
+    target = _series(any_added_issue.series)
+    issues = _issues(target, '1', '2', '3')
+    revision = _reserve(client, any_added_issue)
+    _move(client, revision, target,
+          None if place is None else issues[place])
+
+    response = client.get(reverse(
+      'preview_revision', kwargs={'model_name': 'issue',
+                                  'id': revision.id}))
+
+    assert response.status_code == 200
+    assert [response.context['prev_issue'], response.context['next_issue']] \
+        == [None if n is None else issues[n] for n in neighbours]
+
+
+@pytest.mark.django_db
+def test_preview_of_a_moved_variant_skips_the_base(client, editor,
+                                                   any_added_variant):
+    """The neighbours are those of the base, and base issues themselves."""
+    base = any_added_variant.variant_of
+    target = _series(base.series)
+    before, = _issues(target, '41')
+    Issue.objects.filter(id=base.id).update(series=target, sort_code=1)
+    after = Issue.objects.create(series=target, number='43', sort_code=4)
+    for number, issue, sort_code in (('42', base, 2), ('43', after, 3)):
+        Issue.objects.create(series=target, number=number, variant_of=issue,
+                             variant_name='other', sort_code=sort_code)
+    revision = _reserve(client, any_added_variant)
+    _move(client, revision, target, base)
+
+    response = client.get(reverse(
+      'preview_revision', kwargs={'model_name': 'issue',
+                                  'id': revision.id}))
+
+    assert response.status_code == 200
+    assert response.context['prev_issue'] == before
+    assert response.context['next_issue'] == after
