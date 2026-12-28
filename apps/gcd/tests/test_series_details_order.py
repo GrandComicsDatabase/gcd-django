@@ -51,20 +51,37 @@ def _shown(client, series, field, sort):
 
 
 def test_volumes_sort_as_numbers(client, series):
-    """A volume sorts by its first number, one without a number is last."""
+    """A volume sorts by its first number, an empty one is last."""
     _add(series, 'volume', ('XVII', '10', '', '2', 'Anno 4', '1', '[3]'))
 
     assert _shown(client, series, 'volume', 'volume') == [
         '1', '2', '[3]', 'Anno 4', '10', 'XVII', '']
     assert _shown(client, series, 'volume', '-volume') == [
-        '10', 'Anno 4', '[3]', '2', '1', 'XVII', '']
+        'XVII', '10', 'Anno 4', '[3]', '2', '1', '']
+
+
+def test_roman_volumes_sort_by_their_value(client, series):
+    """
+    A volume without digits sorts by its Roman numeral in capitals. A
+    volume with neither is last in both directions.
+    """
+    volumes = ['I', 'II', 'C 3', 'Anno IV', 'V', 'VIII', 'A\xf1o IX',
+               '10', 'Vol. XIV', 'XV [15]', 'XVII', 'v. XIX', 'XL',
+               'XLIV', '45', 'LV [55]', 'XC', 'CD', 'CMXCIX',
+               'MCMLXXXIV', 'MMXXVI']
+    no_number = ['IIII', 'VX', 'One', 'mix', 'A', '?']
+    _add(series, 'volume', no_number + volumes[::-1])
+
+    assert _shown(client, series, 'volume', 'volume') == volumes + no_number
+    assert _shown(client, series, 'volume', '-volume') == (
+        volumes[::-1] + no_number[::-1])
 
 
 @pytest.mark.parametrize('sort, numbers', (
-    ('volume', ['b', 'c', 'a']), ('-volume', ['a', 'b', 'c'])))
+    ('volume', ['b', 'c', 'a']), ('-volume', ['a', 'c', 'b'])))
 def test_issues_of_a_volume_keep_the_series_order(client, series, sort,
                                                   numbers):
-    """The issues of one volume follow the sort code, not their creation."""
+    """The issues of one volume follow the sort code in both directions."""
     for number, sort_code, volume in (('c', 3, '9'), ('a', 1, '10'),
                                       ('b', 2, '9')):
         Issue.objects.create(number=number, series=series,
@@ -122,7 +139,9 @@ def test_marks_in_the_amount(client, series, prices):
 @pytest.mark.parametrize('field, value', (
     ('title', 'Special'), ('page_count', 36),
     ('indicia_frequency', 'monthly'), ('isbn', '9780306406157'),
-    ('barcode', '977112345600301'), ('rating', 'All Ages')))
+    ('barcode', '977112345600301'), ('rating', 'All Ages'),
+    ('volume', '9'), ('volume', '?'), ('price', '1.00 USD'),
+    ('price', '[none]'), ('key_date', '1990-05-00'), ('key_date', '')))
 def test_issues_alike_in_a_column_have_a_fixed_order(client, series, field,
                                                      value):
     """The issues with one value follow the sort code in both directions."""
