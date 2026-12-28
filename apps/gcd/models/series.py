@@ -5,10 +5,10 @@ from django.contrib.contenttypes.fields import GenericRelation
 import django.urls as urlresolvers
 from django.db.models import Count, Case, When, F, Q, OuterRef, Subquery
 from django.db.models.functions import Cast, Coalesce, Substr
-from django.template.defaultfilters import pluralize
 from django.utils.safestring import mark_safe
 from django.utils.html import conditional_escape as esc
 from django.utils.functional import cached_property
+from django.utils.translation import gettext as _, ngettext
 import django_tables2 as tables
 
 from taggit.managers import TaggableManager
@@ -486,6 +486,11 @@ class Series(GcdData):
             return date
 
     def search_result_name(self):
+        """
+        The series with its publisher, its number of issues and its years,
+        in the language of the page: the line of a series in the results of
+        a search of everything and in the menus that choose a series.
+        """
         if self.issue_count <= 1 and not self.is_current:
             date = '%s%s' % (str(self.year_began),
                              self._date_uncertain(self.year_began_uncertain))
@@ -494,7 +499,7 @@ class Series(GcdData):
                                 self._date_uncertain(
                                   self.year_began_uncertain))
             if self.is_current:
-                date += 'Present'
+                date += _('Present')
             elif self.year_ended:
                 date += '%s%s' % (str(self.year_ended),
                                   self._date_uncertain(
@@ -503,13 +508,16 @@ class Series(GcdData):
                 date += '?'
 
         if self.is_singleton:
-            issues = ''
+            # no number of issues, its place stays as a second space
+            published = ' %s' % date
         else:
-            issues = '%d issue%s in' % (self.issue_count,
-                                        pluralize(self.issue_count))
+            published = ngettext(
+              '%(count)d issue in %(dates)s',
+              '%(count)d issues in %(dates)s',
+              self.issue_count) % {'count': self.issue_count, 'dates': date}
 
-        return '%s %s (%s) %s %s' % (self.name, self.short_pub_type(),
-                                     self.publisher, issues, date)
+        return '%s %s (%s) %s' % (self.name, self.short_pub_type(),
+                                  self.publisher, published)
 
     def short_pub_type(self):
         if self.publication_type:
