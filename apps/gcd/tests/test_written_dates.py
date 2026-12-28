@@ -1,0 +1,587 @@
+# -*- coding: utf-8 -*-
+"""
+A year or date reads the same on every page: a guess with its question
+mark, a missing one never as 0, None or empty brackets.
+
+Sources:
+- wiki, Year Began: "A question mark will appear next the Year Began";
+- wiki: "the uncertain flag only relates to the actual entered data", so
+  the flag without a year shows no question mark in a list;
+- the pages of the records: the page of a series shows '1990 ?', the one
+  of a feature or character '1990?', and their lists show the same text.
+"""
+
+import csv
+import html
+import importlib
+import io
+import pkgutil
+import re
+from datetime import datetime, timezone
+
+import django_tables2 as tables
+import pytest
+from django.apps import apps as django_apps
+from django.conf import settings
+from django.contrib.auth.models import User
+from django.contrib.contenttypes.models import ContentType
+
+from apps.gcd import models as gcd_models
+from apps.gcd.models import (Brand, BrandGroup, BrandUse, Character, Cover,
+                             Feature, FeatureLogo, Group, IndiciaPrinter,
+                             IndiciaPublisher, Issue, Multiverse, Printer,
+                             Publisher, Reprint, Series, Story, StoryArc,
+                             Universe)
+from apps.gcd.models.award import Award, ReceivedAward
+from apps.gcd.models.creator import (Creator, CreatorDegree,
+                                     CreatorNameDetail, Degree, School)
+from apps.gcd.models.feature import FeatureNameDetail, FeatureType
+from apps.gcd.models.story import STORY_TYPES, CreditType
+from apps.oi import states
+from apps.oi.models import (CTYPES, BrandGroupRevision, BrandRevision,
+                            Changeset, IndiciaPublisherRevision,
+                            PublisherRevision)
+from apps.stddata.models import Country, Date, Language, Script
+
+pytestmark = pytest.mark.django_db
+
+DASH = '\N{EM DASH}'
+# the name of a record, its year and flag, and the text of its year
+STATES = (
+  ('Known Testmark', 1990, False, '1990'),
+  ('Guess Testmark', 1991, True, '1991 ?'),
+  ('Flag Testmark', None, True, DASH),
+  ('Empty Testmark', None, False, DASH),
+  ('Zero Testmark', 0, False, DASH),
+)
+DAY = '2020-05-04'
+NOON = datetime(2020, 5, 4, 12, 0, tzinfo=timezone.utc)
+
+
+def _years(year, flag):
+    """The begin and end of a record: the same year and flag in both."""
+    return {'year_began': year, 'year_began_uncertain': flag,
+            'year_ended': year, 'year_ended_uncertain': flag}
+
+
+def _get(client, url, **params):
+    """The HTML of the page at `url`, its spaces collapsed."""
+    response = client.get(url, params)
+    assert response.status_code == 200
+    return ' '.join(response.content.decode().split())
+
+
+def _text(fragment):
+    """The text that a reader sees of an HTML fragment."""
+    fragment = re.sub(r'<script.*?</script>', '', fragment)
+    text = html.unescape(re.sub(r'<[^>]*>', '', fragment))
+    return ' '.join(re.sub('[\u25b2\u25bc]', '', text).split())
+
+
+def _cells(page, name, *headers):
+    """The cells under the `headers` in the table row that shows `name`."""
+    for table in re.findall(r'<table.*?</table>', page):
+        columns = []
+        for attrs, header in re.findall(r'<th(?:\s([^>]*))?>(.*?)</th>',
+                                        table):
+            span = re.search(r'colspan="(\d+)"', attrs)
+            columns += [_text(header)] * (int(span.group(1)) if span else 1)
+        if not set(headers) <= set(columns):
+            continue
+        for row in re.findall(r'<tr.*?</tr>', table):
+            cells = [_text(cell) for cell
+                     in re.findall(r'<td.*?>(.*?)</td>', row)]
+            if any(name in cell for cell in cells):
+                return [cells[columns.index(header)] for header in headers]
+    pytest.fail('no row of %s with %s' % (name, ', '.join(headers)))
+
+
+@pytest.fixture
+def place(db):
+    """The country and language of the records."""
+    return {
+      'country': Country.objects.get_or_create(
+        code='qdt', defaults={'name': 'Testland Dates'})[0],
+      'language': Language.objects.get_or_create(
+        code='qdt', defaults={'name': 'Testish Dates'})[0]}
+
+
+@pytest.fixture
+def publisher(place):
+    """The publisher of the records."""
+    return Publisher.objects.create(name='Test Publisher', year_began=1950,
+                                    country=place['country'])
+
+
+@pytest.fixture
+def make_series(place, publisher):
+    """A function that makes a series of the publisher."""
+    def make(name, year, flag=False):
+        return Series.objects.create(
+          name=name, sort_name=name, year_began=year,
+          year_began_uncertain=flag, publisher=publisher,
+          is_comics_publication=True, has_gallery=True,
+          publication_dates='', **place)
+    return make
+
+
+@pytest.fixture
+def issues(make_series):
+    """
+    Three issues of a series of a guessed year: number 1 is on sale on a
+    known day, number 2 on a guessed one, number 3 has only the flag.
+    """
+    series = make_series('Guess Series', 1950, True)
+    return [Issue.objects.create(
+              series=series, number=str(number), sort_code=number,
+              key_date='1950-0%d-00' % number,
+              publication_date='Month %d 1950' % number,
+              on_sale_date=on_sale, on_sale_date_uncertain=flag)
+            for number, on_sale, flag in ((1, '1950-01-11', False),
+                                          (2, '1950-02-12', True),
+                                          (3, '', True))]
+
+
+@pytest.fixture
+def feature(place):
+    """A feature with its official name."""
+    feature = Feature.objects.create(
+      name='Test Feature', sort_name='Test Feature', genre='', notes='',
+      language=place['language'],
+      feature_type=FeatureType.objects.create(name='Test Feature Type'))
+    FeatureNameDetail.objects.create(
+      feature=feature, name='Test Feature', sort_name='Test Feature',
+      is_official_name=True)
+    return feature
+
+
+@pytest.fixture
+def creator(db):
+    """A creator with its official name."""
+    creator = Creator.objects.create(
+      gcd_official_name='Test Person', sort_name='Person, Test',
+      birth_date=Date.objects.create(year='19??', year_uncertain=True),
+      death_date=Date.objects.create(year='1980', year_uncertain=True))
+    CreatorNameDetail.objects.create(
+      name='Test Person', creator=creator, is_official_name=True,
+      in_script=Script.objects.get_or_create(
+        id=Script.LATIN_PK,
+        defaults={'code': 'Latn', 'number': Script.LATIN_PK,
+                  'name': 'Latin'})[0])
+    return creator
+
+
+@pytest.fixture
+def reader(db):
+    """A logged-in reader, who may download the lists."""
+    return User.objects.create_user('some.reader')
+
+
+@pytest.fixture
+def approve(reader):
+    """A function that puts a record in the changes of the day."""
+    User.objects.get_or_create(username=settings.ANON_USER_NAME)
+
+    def make(revision_class, kind, record, **values):
+        changeset = Changeset.objects.create(
+          state=states.APPROVED, indexer=reader, change_type=CTYPES[kind])
+        revision_class.objects.create(changeset=changeset, name=record.name,
+                                      **{kind: record}, **values)
+        Changeset.objects.filter(id=changeset.id).update(modified=NOON)
+    return make
+
+
+# Publishers, brands, printers
+
+
+@pytest.mark.parametrize('name, year, flag, shown', STATES)
+def test_publisher_lists(client, place, approve, name, year, flag, shown):
+    """The search, the advanced search and the changes of a day."""
+    record = Publisher.objects.create(name=name, country=place['country'],
+                                      **_years(year, flag))
+    approve(PublisherRevision, 'publisher', record,
+            country=place['country'])
+
+    for url, params in (
+      ('/publisher/name/Testmark/', {}),
+      ('/search/advanced/process/', {'target': 'publisher',
+                                     'pub_name': 'Testmark',
+                                     'method': 'icontains'}),
+      ('/daily_changes/%s/' % DAY, {})):
+        page = _get(client, url, **params)
+        assert _cells(page, name, 'Began', 'Ended') == [shown, shown], url
+
+
+@pytest.mark.parametrize('name, year, flag, shown', STATES)
+def test_indicia_publisher_lists(client, place, publisher, approve, name,
+                                 year, flag, shown):
+    """The search, the list of a publisher and the changes of a day."""
+    record = IndiciaPublisher.objects.create(
+      name=name, parent=publisher, country=place['country'],
+      **_years(year, flag))
+    approve(IndiciaPublisherRevision, 'indicia_publisher', record,
+            parent=publisher, country=place['country'])
+
+    for url in ('/indicia_publisher/name/Testmark/',
+                '/publisher/%d/indicia_publishers/' % publisher.id):
+        page = _get(client, url)
+        assert _cells(page, name, 'Began', 'Ended') == [shown, shown], url
+    page = _get(client, '/daily_changes/%s/' % DAY)
+    assert _cells(page, name, 'Year Began', 'Year Ended') == \
+        [shown.strip(DASH)] * 2
+
+
+@pytest.mark.parametrize('name, year, flag, shown', STATES)
+def test_brand_group_lists(client, publisher, approve, name, year, flag,
+                           shown):
+    """
+    The search, the list of a publisher, the groups of an emblem and the
+    changes of a day.
+    """
+    record = BrandGroup.objects.create(name=name, parent=publisher,
+                                       **_years(year, flag))
+    emblem = Brand.objects.create(name='Test Emblem')
+    emblem.group.add(record)
+    approve(BrandGroupRevision, 'brand_group', record, parent=publisher)
+
+    for url in ('/brand_group/name/Testmark/',
+                '/publisher/%d/brands/' % publisher.id,
+                '/brand_emblem/%d/' % emblem.id):
+        page = _get(client, url)
+        assert _cells(page, name, 'Began', 'Ended') == [shown, shown], url
+    page = _get(client, '/daily_changes/%s/' % DAY)
+    assert _cells(page, name, 'Year Began', 'Year Ended') == \
+        [shown.strip(DASH)] * 2
+
+
+@pytest.mark.parametrize('name, year, flag, shown', STATES)
+def test_brand_emblem_lists(client, publisher, approve, name, year, flag,
+                            shown):
+    """
+    The search, the emblems of a group, those in use at a publisher, the
+    uses on the page of the emblem and the changes of a day.
+    """
+    group = BrandGroup.objects.create(name='Test Group', parent=publisher)
+    record = Brand.objects.create(name=name, **_years(year, flag))
+    record.group.add(group)
+    BrandUse.objects.create(publisher=publisher, emblem=record,
+                            **_years(year, flag))
+    approve(BrandRevision, 'brand', record)
+
+    for url in ('/brand_emblem/name/Testmark/',
+                '/brand_group/%d/' % group.id,
+                '/publisher/%d/brand_uses/' % publisher.id):
+        page = _get(client, url)
+        assert _cells(page, name, 'Began', 'Ended') == [shown, shown], url
+    page = _get(client, '/brand_emblem/%d/' % record.id)
+    uses = page[page.index('emblem is in use at:'):]
+    assert _cells(uses, 'Test Publisher', 'Began', 'Ended') == \
+        [shown.strip(DASH)] * 2
+    page = _get(client, '/daily_changes/%s/' % DAY)
+    assert _cells(page, name, 'Year Began', 'Year Ended') == \
+        [shown.strip(DASH)] * 2
+
+
+@pytest.mark.parametrize('name, year, flag, shown', STATES)
+def test_printer_lists(client, place, name, year, flag, shown):
+    """The search and the indicia printers on the page of a printer."""
+    record = Printer.objects.create(name=name, country=place['country'],
+                                    **_years(year, flag))
+    IndiciaPrinter.objects.create(
+      name='Indicia ' + name, parent=record, country=place['country'],
+      **_years(year, flag))
+
+    page = _get(client, '/printer/name/Testmark/')
+    assert _cells(page, name, 'Began', 'Ended') == [shown, shown]
+    page = _get(client, '/printer/%d/' % record.id)
+    assert _cells(page, 'Indicia ' + name, 'Began', 'Ended') == \
+        [shown.strip(DASH)] * 2
+
+
+# Features, characters, universes
+
+
+@pytest.mark.parametrize('name, year, flag, shown', STATES)
+def test_logos_of_a_feature(client, feature, name, year, flag, shown):
+    """The logos on the page of a feature."""
+    logo = FeatureLogo.objects.create(name=name, sort_name=name,
+                                      **_years(year, flag))
+    logo.feature_name.add(FeatureNameDetail.objects.get(feature=feature))
+
+    page = _get(client, '/feature/%d/' % feature.id)
+    assert _cells(page, name, 'Year began', 'Year ended') == [shown, shown]
+
+
+@pytest.mark.parametrize('name, year, flag, shown', STATES[:4])
+def test_first_published_lists(client, place, feature, name, year, flag,
+                               shown):
+    """
+    Feature, character and group lists show the text of the page of the
+    record: '1991?'.
+    """
+    first = {'name': name, 'sort_name': name, 'language': place['language'],
+             'year_first_published': year,
+             'year_first_published_uncertain': flag}
+    Feature.objects.create(genre='', feature_type=feature.feature_type,
+                           **first)
+    Character.objects.create(**first)
+    Group.objects.create(**first)
+
+    for kind in ('feature', 'character', 'group'):
+        page = _get(client, '/%s/name/Testmark/' % kind)
+        assert _cells(page, name, 'First Published') == \
+            [shown.replace(' ', '')], kind
+
+
+@pytest.mark.parametrize('year, flag, shown, in_list', (
+  (1990, False, '1990', '1990'), (1991, True, '1991?', '1991?'),
+  (None, True, '?', ''), (None, False, '?', '')))
+def test_universe(client, year, flag, shown, in_list):
+    """The page of a universe and its row on that of the multiverse."""
+    universe = Universe.objects.create(
+      name='Test Universe', designation='Test-1', multiverse='Test',
+      year_first_published=year, year_first_published_uncertain=flag)
+    multiverse = Multiverse.objects.create(name='Test', mainstream=universe)
+    universe.verse = multiverse
+    universe.save()
+
+    page = _get(client, '/universe/%d/' % universe.id)
+    line = re.search(r'First Published In:</span>(.*?)</li>', page).group(1)
+    assert _text(line) == shown
+    page = _get(client, '/multiverse/%d/' % multiverse.id)
+    row = page[page.index('<tbody class="sortable_listing">'):]
+    row = row[:row.index('</tr>')]
+    assert 'Test-1' in row
+    assert _text(re.findall(r'<td>(.*?)</td>', row)[-1]) == in_list
+
+
+# Series, issues, sequences
+
+
+@pytest.mark.parametrize('name, year, flag, shown', STATES[:2] + STATES[4:])
+def test_series_lists(client, publisher, make_series, name, year, flag,
+                      shown):
+    """The search and the page of the publisher."""
+    make_series(name, year, flag)
+
+    for url in ('/series/name/Testmark/', '/publisher/%d/' % publisher.id):
+        page = _get(client, url)
+        assert _cells(page, name, 'Year') == [shown], url
+
+
+def test_issue_lists(client, issues, publisher):
+    """The issues of a series and of a publisher, as list and as covers."""
+    url = '/publisher/%d/issues/' % publisher.id
+    for page in (_get(client, '/series/%d/details/' % issues[0].series.id),
+                 _get(client, url)):
+        for issue, shown in zip(issues,
+                                ('1950-01-11', '1950-02-12 ?', DASH)):
+            assert _cells(page, 'Month %s 1950' % issue.number,
+                          'On-sale') == [shown]
+    page = _get(client, url, display='covers')
+    assert re.findall(r'>\s*(1950-\d\d-\d\d[^<]*?)\s*<', page) == \
+        ['1950-01-11', '1950-02-12 ?']
+
+
+def test_sequence_list(client, issues, feature):
+    """The sequences of a feature, whose issue links its series."""
+    for issue in issues:
+        story = Story.objects.create(
+          issue=issue, sequence_number=1, title='Story ' + issue.number,
+          type_id=STORY_TYPES['comic story'])
+        story.feature_name.add(
+          FeatureNameDetail.objects.get(feature=feature))
+
+    page = _get(client, '/feature/%d/sequences/' % feature.id)
+    for issue, shown in zip(issues, ('1950-01-11', '1950-02-12 ?', DASH)):
+        date, cell = _cells(page, 'Month %s 1950' % issue.number,
+                            'On-sale Date', 'Issue')
+        assert date == shown
+        assert '(1950 ? series)' in cell
+
+
+def test_cover_grids(client, issues, publisher):
+    """
+    The covers of a series, of a month, of a day and those to replace, with
+    the day on sale and the year of the series.
+    """
+    for issue in issues:
+        Cover.objects.create(issue=issue, marked=True, last_upload=NOON)
+
+    month = '/publisher/%d/monthly_covers_on_sale/year/1950/month/2/' % \
+        publisher.id
+    assert '1950-02-12 ?' in _text(_get(client, month))
+    for url in ('/series/%d/covers/' % issues[0].series.id,
+                '/daily_covers/%s/' % DAY, '/covers_to_replace/'):
+        page = _text(_get(client, url))
+        assert '1950-02-12 ?' in page, url
+        assert '1950-01-11' in page and '1950-01-11 ?' not in page, url
+        assert '(1950 series)' not in page, url
+
+
+# Creators, awards, schools, story arcs
+
+
+def test_birth_and_death(client, creator):
+    """
+    A year with question marks in its digits gets no other one, on the
+    page of the creator and in the search.
+    """
+    page = _text(_get(client, '/creator/%d/' % creator.id))
+    assert '19?? month?' in page
+    assert '1980? month?' in page
+    page = _get(client, '/creator/name/Person/')
+    assert _cells(page, 'Test Person', 'Date of Birth') == ['19??']
+
+
+@pytest.mark.parametrize('year, flag, on_creator, on_school', (
+  (1990, False, 'in 1990', '1990'), (1991, True, 'in 1991?', '1991 ?'),
+  (None, True, '', '-'), (None, False, '', '-')))
+def test_degree(client, creator, year, flag, on_creator, on_school):
+    """The year of a degree, on the pages of its creator and its school."""
+    school = School.objects.create(school_name='Test School')
+    CreatorDegree.objects.create(
+      creator=creator, school=school, notes='',
+      degree=Degree.objects.create(degree_name='Test Degree'),
+      degree_year=year, degree_year_uncertain=flag)
+
+    page = _get(client, '/creator/%d/' % creator.id)
+    line = re.search(r'Test Degree, Test School</a>(.*?)</p>', page).group(1)
+    assert _text(line) == on_creator
+    page = _get(client, '/school/%d/' % school.id)
+    assert _cells(page, 'Test Degree', 'Year Received') == [on_school]
+
+
+def test_award_years(client, creator, issues):
+    """
+    The years of the awards of a creator, of its issue and of its sequence,
+    and on the page of the award.
+    """
+    name = CreatorNameDetail.objects.get(creator=creator)
+    story = Story.objects.create(
+      issue=issues[0], sequence_number=1, title='Test Story',
+      type_id=STORY_TYPES['comic story'])
+    role = CreditType.objects.get_or_create(
+      name='test role', defaults={'sort_code': 9000})[0]
+    story.credits.create(creator=name, credit_type=role)
+    issues[0].credits.create(creator=name, credit_type=role)
+    award = Award.objects.create(name='Test Award', notes='')
+    received = [
+      ReceivedAward.objects.create(
+        award=award, award_name='Some Award', notes='',
+        content_type=ContentType.objects.get_for_model(recipient),
+        object_id=recipient.id, award_year=year,
+        award_year_uncertain=flag)
+      for recipient in (creator, issues[0], story)
+      for year, flag in ((1990, False), (1991, True), (None, True))]
+
+    page = _text(_get(client, '/creator/%d/' % creator.id))
+    assert page.count('1991?: Test Award') == 3
+    assert page.count('1990: Test Award') == 3
+    assert page.count('Test Award') == 9
+    for one, shown in zip(received, ('1990', '1991?', None)):
+        page = _text(_get(client, '/received_award/%d/' % one.id))
+        found = re.search(r'Award Year: (\S+)', page)
+        assert (found and found.group(1)) == shown
+
+
+def test_story_arc_without_publication_date(client, place, make_series):
+    """
+    A story and a reprint of an arc: the brackets hold the publication date
+    of the issue, and there are none without it.
+    """
+    arc = StoryArc.objects.create(name='Test Arc', sort_name='Test Arc',
+                                  language=place['language'])
+    series = make_series('Arc Series', 1950)
+    for number, date in enumerate(('May 1950', '', 'June 1950', ''), 1):
+        issue = Issue.objects.create(series=series, number=str(number),
+                                     sort_code=number, publication_date=date)
+        story = Story.objects.create(
+          issue=issue, sequence_number=1, title='Arc Story %d' % number,
+          type_id=STORY_TYPES['comic story'])
+        story.story_arc.add(arc)
+        if number > 2:
+            origin = Story.objects.create(
+              issue=Issue.objects.create(series=series, sort_code=number * 9,
+                                         number=str(number * 9)),
+              sequence_number=1, type_id=STORY_TYPES['comic story'])
+            Reprint.objects.create(origin=origin, target=story)
+
+    page = _text(_get(client, '/story_arc/%d/' % arc.id))
+    for number in range(1, 5):
+        assert 'Arc Story %d' % number in page
+    assert 'Reprints:' in page
+    assert '(May 1950)' in page and '(June 1950)' in page
+    assert '()' not in page
+
+
+# Downloads and new tables
+
+
+def test_downloads_keep_the_plain_value(client, reader, place, publisher,
+                                        make_series, issues):
+    """A download holds the year or date alone, as it always did."""
+    for name, year, flag, _ in STATES:
+        Publisher.objects.create(name=name, country=place['country'],
+                                 **_years(year, flag))
+        Character.objects.create(
+          name=name, sort_name=name, language=place['language'],
+          year_first_published=year, year_first_published_uncertain=flag)
+    make_series('Guess Testmark', 1991, True)
+    make_series('Zero Testmark', 0)
+    client.force_login(reader)
+
+    def rows(url):
+        response = client.get(url, {'_export': 'csv'})
+        assert response.status_code == 200
+        lines = csv.reader(io.StringIO(response.content.decode()))
+        return [[_text(cell) for cell in line] for line in lines][1:]
+
+    assert {row[0]: row[1:3] for row
+            in rows('/publisher/name/Testmark/')} == {
+      'Known Testmark': ['1990', '1990'], 'Guess Testmark': ['1991', '1991'],
+      'Flag Testmark': ['', ''], 'Empty Testmark': ['', ''],
+      'Zero Testmark': ['0', '0']}
+    assert {row[0]: row[1] for row
+            in rows('/character/name/Testmark/')} == {
+      'Known Testmark': '1990', 'Guess Testmark': '1991',
+      'Flag Testmark': '', 'Empty Testmark': '', 'Zero Testmark': '0'}
+    assert {row[0]: row[1] for row in rows('/series/name/Testmark/')} == {
+      'Guess Testmark': '1991', 'Zero Testmark': '0'}
+    assert [row[2] for row
+            in rows('/publisher/%d/issues/' % publisher.id)] == [
+      '1950-01-11', '1950-02-12', '']
+
+
+def _all_tables(base=tables.Table):
+    """Every table class of the models of apps.gcd."""
+    for table in base.__subclasses__():
+        if table.__module__.startswith('apps.gcd.models'):
+            yield table
+        yield from _all_tables(table)
+
+
+def test_every_table_writes_its_guesses():
+    """
+    A column of a field that has an _uncertain twin has its own render, so
+    a new table cannot forget the question mark.
+    """
+    for module in pkgutil.iter_modules(gcd_models.__path__):
+        importlib.import_module('apps.gcd.models.' + module.name)
+    fields = {field.name for model
+              in django_apps.get_app_config('gcd').get_models()
+              for field in model._meta.get_fields()}
+    checked, bare = set(), set()
+    for table in _all_tables():
+        for name, column in table.base_columns.items():
+            field = str(column.accessor or name).split('__')[-1]
+            if field + '_uncertain' not in fields:
+                continue
+            checked.add(field)
+            if not hasattr(table, 'render_' + name) and \
+               type(column).render is tables.Column.render:
+                bare.add('%s.%s' % (table.__name__, name))
+
+    assert {'year_began', 'year_ended', 'on_sale_date',
+            'year_first_published'} <= checked
+    assert not bare
