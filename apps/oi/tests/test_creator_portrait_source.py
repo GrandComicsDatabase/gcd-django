@@ -127,12 +127,20 @@ def _reserve(client, creator):
 
 
 def _save(client, revision, **fields):
-    """Save the form of the open change with only the fields given."""
+    """Save the form of the open change with only the fields given, those
+    of its sources: the change then has these sources and no other."""
     response = client.post(
       reverse('process_revision', kwargs={'model_name': 'creator',
                                           'id': revision.id}),
       _creator_data(names=revision.cr_creator_names, save='Save', **fields))
     assert response.status_code == 302
+    saved = {}
+    for source in DataSourceRevision.objects.filter(
+            changeset_id=revision.changeset_id, deleted=False):
+        saved[f'{source.field}_source_description'] = \
+            source.source_description
+        saved[f'{source.field}_source_type'] = source.source_type_id
+    assert saved == fields
 
 
 def _add_picture(creator, type_id, name):
