@@ -4173,6 +4173,22 @@ def _removed_related_objects(removed_objects, source_type):
                 removed_object.cleaned_data['id'].delete()
 
 
+def _read_as_name(remainder):
+    """
+    Return the name and the description that follow "(credited)" or
+    "(signed)" in a text credit, for the migrate_credits of an issue and
+    of a sequence.
+
+    Only square brackets that start with the word "as" hold a name, as in
+    "[as X] (description)". Without them all the text is the description.
+    """
+    match = re.match(r'(.*\))? *\[ *as +([^]]+)\] *(.*)', remainder)
+    if not match:
+        return '', remainder
+    before, name, after = match.groups()
+    return name.strip(), ' '.join(filter(None, (before, after)))
+
+
 def _process_formset(self, formset, revision_type=None, generic=False):
     for form in formset:
         if form.is_valid() and form.cleaned_data \
@@ -4835,14 +4851,7 @@ class IssueRevision(Revision):
                     credit = credit[:credit.find('(')-1]
                     if note in ['credited', 'kreditert']:
                         is_credited = True
-                        note = ''
-                        if remainder_note:
-                            if remainder_note.find('as ') > 1:
-                                credited_as = remainder_note[
-                                                remainder_note.find('as ')+3:
-                                                remainder_note.find(']')]
-                            else:
-                                note = remainder_note
+                        credited_as, note = _read_as_name(remainder_note)
                     elif (note.startswith('credited as ')
                           and end_note != -1
                           and '(' not in note):
@@ -6980,14 +6989,7 @@ class StoryRevision(Revision):
                             uncertain = True
                         if note in ['credited', 'kreditert']:
                             is_credited = True
-                            note = ''
-                            if remainder_note:
-                                if remainder_note.find('as ') > 1:
-                                    credited_as = remainder_note[
-                                                  remainder_note.find('as ')+3:
-                                                  remainder_note.find(']')]
-                                else:
-                                    note = remainder_note
+                            credited_as, note = _read_as_name(remainder_note)
                         elif (note.startswith('credited as ')
                               and end_note != -1
                               and '(' not in note):
@@ -6997,14 +6999,7 @@ class StoryRevision(Revision):
                             note = remainder_note
                         elif note in ['signed', 'signert', 'signiert']:
                             is_signed = True
-                            note = ''
-                            if remainder_note:
-                                if remainder_note.find('as ') > 1:
-                                    signed_as = remainder_note[
-                                                remainder_note.find('as ') + 3:
-                                                remainder_note.find(']')]
-                                else:
-                                    note = remainder_note
+                            signed_as, note = _read_as_name(remainder_note)
                         elif (note.startswith('signed as ')
                               and end_note != -1
                               and '(' not in note
