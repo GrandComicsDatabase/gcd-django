@@ -25,8 +25,14 @@ from haystack.views import search_view_factory
 
 from apps.gcd import search_indexes
 from apps.gcd.forms.search import AdvancedSearch
-from apps.gcd.models import (Character, Cover, Issue, Publisher, Series,
-                             Story, StoryType, Universe)
+from apps.gcd.models import (Award, Brand, BrandGroup, Character, Cover,
+                             Creator, CreatorArtInfluence, CreatorMembership,
+                             CreatorNonComicWork, Feature, FeatureType, Group,
+                             IndiciaPrinter, IndiciaPublisher, Issue,
+                             MembershipType, NonComicWorkRole,
+                             NonComicWorkType, Printer, Publisher,
+                             ReceivedAward, School, Series, Story, StoryArc,
+                             StoryType, Universe)
 from apps.gcd.views import details
 from apps.gcd.views.search import used_search
 from apps.gcd.views.search_haystack import (EverythingSearchView,
@@ -34,7 +40,7 @@ from apps.gcd.views.search_haystack import (EverythingSearchView,
 from apps.indexer.models import Indexer
 from apps.mycomics.models import Collector, ConditionGradeScale
 from apps.select.views import process_htmx_select_search
-from apps.stddata.models import Country, Language
+from apps.stddata.models import Country, Date, Language
 
 NAME = 'Search Translation Test'
 # The languages of the tests, each with the plural rule of its message
@@ -95,6 +101,51 @@ SEARCH_RESULTS = '%(name)s Search Results'
 SELECT = 'Select This %(kind)s'
 ISSUES_IN = ('%(count)d issue in %(dates)s',
              '%(count)d issues in %(dates)s')
+# The help below the results of a search of everything, in its order.
+HELP = (
+    ENTER, 'You can use four ways to further modify a search:',
+    '""-quotes search for phrases, e.g. "Batman and Superman" or "Asterix 1"',
+    "'-' in front of a word or phrase filters out matching results, e.g. "
+    'Spider-Man Ditko -Lee',
+    '* acts as a wild card, e.g. Spir* finds Spirit and Spirou',
+    'using OR in a search finds matches for the terms before the OR or the '
+    '<b>one</b> term/phrase directly after the OR, e.g. Grant Morrison OR '
+    '"Warren Ellis", which is different to Grant Morrison OR Warren Ellis.',
+    'Special characters, e.g. ,;/, are ignored.')
+TOO_MANY = ('Too many results? Try adding further terms to limit the matches, '
+            'e.g. publication year or publisher. Or put search terms in '
+            '""-quotes for exact matches, which also works for (exact) '
+            'series name and issue number.')
+NO_DATE = 'Objects with no date information are listed at the end.'
+PER_COUNTRY = ('Sort is per <a href="%(codes)s">country code</a>, within a '
+               'country by relevance.')
+CODES = ('https://docs.comics.org/wiki/'
+         'Country_and_Currency_and_Language_Codes')
+DID_YOU_MEAN = 'Did you mean <a href="?q=%(suggestion)s">%(suggestion)s</a> ?'
+FORGET = 'Forget<br>Countries And Languages'
+UNFILTERED = 'Search again without the filters'
+# The columns of the lists of the records of creators found by name.
+COLUMNS = {
+    'creator_art_influence': ('Creator', 'Influence Name'),
+    'creator_membership': (
+        'Creator', 'Organization Name', 'Membership Type',
+        'Membership Begin Year', 'Membership End Year'),
+    'creator_non_comic_work': (
+        'Creator', 'Publication Title', 'Work Type', 'Employer Name',
+        'Work Title', 'Work Role'),
+}
+# The kinds that the table of a search of everything names, each with the
+# name that the search index gives to it.
+LABELS = {
+    'award': 'AWARD', 'brand': 'BRAND EMBLEM', 'brandgroup': 'BRAND GROUP',
+    'creator': 'CREATOR', 'creatorartinfluence': 'CREATOR ART INFLUENCE',
+    'creatormembership': 'CREATOR MEMBERSHIP',
+    'creatornoncomicwork': 'CREATOR NONCOMICWORK', 'feature': 'FEATURE',
+    'group': 'GROUP', 'indiciaprinter': 'INDICIA PRINTER',
+    'indiciapublisher': 'INDICIA PUBLISHER', 'issue': 'ISSUE',
+    'printer': 'PRINTER', 'receivedaward': 'RECEIVED AWARD',
+    'school': 'SCHOOL', 'storyarc': 'STORY ARC', 'universe': 'UNIVERSE',
+}
 TEXTS = (
     RANGE, NONE, QUERY, REFINE, SUMMARY, ENTER, QUERY_IN, DISPLAYING, BULK,
     SHORT, NOT_FOUND, SEARCH_RESULTS, SELECT, 'Show as a list',
@@ -105,7 +156,11 @@ TEXTS = (
     'PUBLISHER', 'Sort:', 'Relevance', 'Date', 'All', 'Story', 'Issue',
     'Publisher', 'Printer', 'Creator', 'Country', 'Language', 'Sequence',
     'Feature', 'Year', 'Search', 'Filters', 'No results.',
-    'Remember<br>Countries And Languages', 'Present')
+    'Remember<br>Countries And Languages', 'Present', TOO_MANY, NO_DATE,
+    PER_COUNTRY, DID_YOU_MEAN, FORGET, UNFILTERED, 'Select', 'Selection',
+    'preview', 'Award') + HELP[1:] + tuple(LABELS.values()) + tuple(
+        column for column in dict.fromkeys(sum(COLUMNS.values(), ()))
+        if column not in ('Creator', 'Organization Name'))
 
 
 @pytest.fixture(autouse=True)
@@ -222,15 +277,16 @@ def series(db):
 class _SearchEngine:
     """
     Stands in for the search engine, which the tests do not have: every
-    search finds the given results.
+    search finds the given results, and suggests the given spelling.
     """
 
     query = SimpleNamespace(
         clean=str, backend=SimpleNamespace(include_spelling=False))
 
-    def __init__(self, results):
-        """Keeps the results that every search finds."""
+    def __init__(self, results, suggestion=''):
+        """Keeps what every search finds and the spelling it suggests."""
         self.results = results
+        self.suggestion = suggestion
 
     def __getattr__(self, name):
         """Any refinement of a search leaves the results as they are."""
@@ -246,8 +302,8 @@ class _SearchEngine:
         return {'fields': fields, 'dates': {'date': []}}
 
     def spelling_suggestion(self, query=None):
-        """The engine suggests no other spelling."""
-        return ''
+        """The other spelling that the engine suggests, if any."""
+        return self.suggestion
 
     def __len__(self):
         """The number of results."""
@@ -259,16 +315,18 @@ class _SearchEngine:
 
 
 def _everything(rf, results, language,
-                view_class=PaginatedFacetedSearchView):
+                view_class=PaginatedFacetedSearchView, suggestion='',
+                **data):
     """
     The page of a search of everything that finds the results, in a
-    language, with its character references resolved.
+    language, with its character references resolved. The data are the
+    values of the address beside the search word.
     """
     view = search_view_factory(
         view_class=view_class, form_class=FacetedSearchForm,
         template='search/tw_search.html',
-        searchqueryset=_SearchEngine(results))
-    request = rf.get('/searchNew/', {'q': 'test', 'sort': 'chrono'})
+        searchqueryset=_SearchEngine(results, suggestion))
+    request = rf.get('/searchNew/', {'q': 'test', 'sort': 'chrono', **data})
     request.user = AnonymousUser()
     with translation.override(language):
         response = view(request)
@@ -580,10 +638,11 @@ def test_kinds_of_results_are_in_a_language(rf, catalogs, series, language):
     assert '[%s]' % _translated(language, 'CHARACTER') in text
 
 
-def _selectable(rf, series, language):
+def _selectable(rf, series, language, **context):
     """
     The page of a search of everything that an editor makes to select a
-    series, in a language.
+    series, in a language. The context is what a collector adds to select
+    more than one.
     """
     view = PaginatedFacetedSearchView(
         form_class=FacetedSearchForm, template='search/tw_search.html',
@@ -592,7 +651,8 @@ def _selectable(rf, series, language):
     request.user = AnonymousUser()
     with translation.override(language):
         response = view(request, context={'select_key': 'test',
-                                          'allowed_selects': ['series']})
+                                          'allowed_selects': ['series'],
+                                          **context})
     assert response.status_code == 200
     return _text(html.unescape(response.content.decode()))
 
@@ -974,3 +1034,205 @@ def test_series_found_keeps_its_english_name(series, fields, line):
     with translation.override('en'):
         assert series.search_result_name() == '%s  (%s) %s' % (NAME, NAME,
                                                                line)
+
+
+@pytest.fixture
+def creator(db):
+    """A creator with an art influence, a membership and another work."""
+    creator = Creator.objects.create(
+        gcd_official_name='%s Creator' % NAME, birth_country=_country(),
+        birth_date=Date.objects.create(year='1930'))
+    CreatorArtInfluence.objects.create(
+        creator=creator, influence_name='%s Influence' % NAME)
+    CreatorMembership.objects.create(
+        creator=creator, organization_name='%s Society' % NAME,
+        membership_type=MembershipType.objects.create(type='Honorary T'))
+    CreatorNonComicWork.objects.create(
+        creator=creator, publication_title='%s Novel' % NAME,
+        employer_name='Testing House', work_title='A Novel',
+        work_type=NonComicWorkType.objects.create(type='Book T'),
+        work_role=NonComicWorkRole.objects.create(role_name='Author T'))
+    return creator
+
+
+@pytest.mark.parametrize('language', LANGUAGES)
+@pytest.mark.parametrize(('kind', 'record'), (
+    ('creator_art_influence', 'Influence'),
+    ('creator_membership', 'Society Honorary T'),
+    ('creator_non_comic_work',
+     'Novel Book T Testing House A Novel Author T')))
+def test_columns_of_the_records_of_creators_are_in_a_language(
+        client, catalogs, creator, language, kind, record):
+    """
+    The art influences, the memberships and the other works of creators
+    found by name have all their column names, above the record, in the
+    language of the page.
+    """
+    text = _text(_page(client, '/%s/name/%s/' % (kind, NAME), language))
+
+    columns = ' '.join(_translated(language, column)
+                       for column in COLUMNS[kind])
+    assert '%s %s %s %s' % (columns, creator, NAME, record) in text
+
+
+@pytest.mark.parametrize('language', LANGUAGES)
+def test_columns_of_awards_and_story_arcs_are_in_a_language(
+        client, catalogs, series, language):
+    """
+    The awards found by name and the list of the story arcs have their
+    column name, above the record, in the language of the page.
+    """
+    Award.objects.create(name='%s Award' % NAME)
+    StoryArc.objects.create(name='%s Arc' % NAME, sort_name='%s Arc' % NAME,
+                            language=series.language)
+
+    awards = _text(_page(client, '/award/name/%s/' % NAME, language))
+    arcs = _text(_page(client, '/story_arc/name/', language))
+
+    assert '%s %s Award' % (_translated(language, 'Award'), NAME) in awards
+    assert '%s %s Arc' % (_translated(language, 'Name'), NAME) in arcs
+
+
+@pytest.mark.parametrize('language', LANGUAGES)
+def test_help_of_a_search_of_everything_is_in_a_language(rf, catalogs, db,
+                                                         language):
+    """Every line of the help of a search of everything is in the language
+    of the page, in its order."""
+    text = _text(_everything(rf, [], language))
+
+    assert ' '.join(_text(_translated(language, line))
+                    for line in HELP) in text
+
+
+@pytest.mark.parametrize('language', LANGUAGES)
+def test_notes_on_the_results_are_in_a_language(rf, catalogs, series,
+                                                language):
+    """
+    The advice to limit more than 100 results, the notes on a sort by date
+    and by country, and the other spelling that the search suggests are in
+    the language of the page.
+    """
+    many = _everything(rf, _found(series, 101), language)
+    by_country = _everything(rf, _found(series, 1), language, sort='country')
+    suggested = _everything(rf, [], language, suggestion='text')
+
+    assert _translated(language, TOO_MANY) in many
+    assert _translated(language, NO_DATE) in many
+    assert _translated(language, PER_COUNTRY) % {'codes': CODES} in by_country
+    assert _translated(language, DID_YOU_MEAN) % {
+        'suggestion': 'text'} in suggested
+
+
+@pytest.mark.parametrize('language', LANGUAGES)
+def test_ways_out_of_the_filters_are_in_a_language(rf, catalogs, series,
+                                                   language):
+    """
+    The button that forgets the kept countries and languages, and the link
+    of a filtered search without results, are in the language of the page.
+    """
+    kept = _everything(rf, _found(series, 1), language, EverythingSearchView,
+                       keep='1', country='q3')
+    nothing = _text(_everything(rf, [], language, EverythingSearchView,
+                                country='q3'))
+
+    assert _translated(language, FORGET) in kept
+    assert '%s %s' % (_translated(language, 'No results.'),
+                      _translated(language, UNFILTERED)) in nothing
+
+
+@pytest.mark.parametrize('language', LANGUAGES)
+def test_selection_of_results_is_in_a_language(rf, catalogs, series,
+                                               language):
+    """
+    The column of what can be selected, and the two buttons that select
+    several results at once, are in the language of the page.
+    """
+    one = _selectable(rf, series, language)
+    several = _selectable(rf, series, language, multiple_selects=True)
+
+    columns = ' '.join(_translated(language, column)
+                       for column in ('Selection', 'Type', 'Name'))
+    select = _translated(language, 'Select')
+    assert columns in one
+    assert '%s %s' % (select, columns) in several
+    assert '%s %s' % (select, _translated(language, ENTER)) in several
+
+
+def _record_of_each_kind(series, creator):
+    """A record of each kind of LABELS, with the text that names it."""
+    named = {'name': NAME}
+    publisher, country = series.publisher, series.country
+    language = {'language': series.language}
+    award = Award.objects.create(name='%s Award' % NAME)
+    printer = Printer.objects.create(country=country, **named)
+    return {
+        'award': (award, '%s Award' % NAME),
+        'brand': (Brand.objects.create(**named), NAME),
+        'brandgroup': (BrandGroup.objects.create(
+            name='%s Group' % NAME, parent=publisher),
+            '%s : %s Group' % (NAME, NAME)),
+        'creator': (creator, '%s Creator' % NAME),
+        'creatorartinfluence': (creator.art_influences.get(),
+                                '%s Influence' % NAME),
+        'creatormembership': (creator.membership_set.get(),
+                              '%s Society' % NAME),
+        'creatornoncomicwork': (creator.non_comic_work_set.get(),
+                                '%s Novel' % NAME),
+        'feature': (Feature.objects.create(
+            feature_type=FeatureType.objects.get_or_create(
+                id=1, defaults={'name': 'standard'})[0],
+            **named, **language), NAME),
+        'group': (Group.objects.create(**named, **language), NAME),
+        'indiciaprinter': (IndiciaPrinter.objects.create(
+            parent=printer, country=country, **named), NAME),
+        'indiciapublisher': (IndiciaPublisher.objects.create(
+            name='%s Inc.' % NAME, parent=publisher, country=country),
+            '%s : %s Inc.' % (NAME, NAME)),
+        'issue': (Issue.objects.create(series=series, number='1',
+                                       sort_code=1), NAME),
+        'printer': (printer, NAME),
+        'receivedaward': (ReceivedAward.objects.create(
+            recipient=creator, award=award, award_name='Best Test'),
+            '%s Award - Best Test: %s Creator' % (NAME, NAME)),
+        'school': (School.objects.create(school_name='%s School' % NAME),
+                   '%s School' % NAME),
+        'storyarc': (StoryArc.objects.create(**named, **language), NAME),
+        'universe': (Universe.objects.create(**named), NAME),
+    }
+
+
+@pytest.mark.parametrize('language', LANGUAGES)
+def test_kind_of_each_record_found_is_in_a_language(
+        rf, catalogs, series, creator, language):
+    """
+    The table of a search of everything names the kind of each record, in
+    front of its name, in the language of the page.
+    """
+    records = _record_of_each_kind(series, creator)
+    assert set(records) == set(LABELS)
+
+    text = _text(_everything(rf, [
+        SimpleNamespace(model_name=kind, object=record)
+        for kind, (record, _name) in records.items()], language))
+
+    missing = {kind for kind, (_record, name) in records.items()
+               if '[%s] %s' % (_translated(language, LABELS[kind]), name)
+               not in text}
+    assert missing == set()
+
+
+@pytest.mark.parametrize('language', LANGUAGES)
+@pytest.mark.parametrize('kind', ('issue', 'story'))
+def test_preview_icon_is_named_in_a_language(rf, catalogs, series, language,
+                                             kind):
+    """The icon that previews an issue or a story found has its name in
+    the language of the page."""
+    story, _character = _story_and_character(series)
+    record = {'issue': story.issue, 'story': story}[kind]
+
+    page = _everything(rf, [SimpleNamespace(model_name=kind, object=record)],
+                       language)
+
+    name = _translated(language, 'preview')
+    assert 'title="%s"' % name in page
+    assert 'alt="%s"' % name in page
