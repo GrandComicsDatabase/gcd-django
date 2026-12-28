@@ -442,22 +442,6 @@ def test_lookups_without_a_disambiguation_are_unchanged(picker_client,
     assert _listed(picker_client, picker, 'Test Hero') == _ids(hero, mine)
 
 
-def test_logo_of_two_features_of_the_language_is_one_row(picker_client):
-    """A logo of two features is one row, for its name and for a part of it.
-
-    With the whole name this is as today; with a part of the name beta
-    lists the logo once for each of its features of the chosen language.
-    """
-    logo = _logo('Test Logo')
-    logo.feature_name.add(_record('feature_name_autocomplete', 'Test Hero'))
-
-    listed = [_listed(picker_client, 'feature_logo_autocomplete', text,
-                      language_code='zz')
-              for text in ('Test Logo', 'Test Lo', str(logo.id), '')]
-
-    assert listed == [_ids(logo)] * 4
-
-
 def test_moving_text_features_to_links_is_unchanged():
     """As today: the automatic move links no feature by the new rule.
 

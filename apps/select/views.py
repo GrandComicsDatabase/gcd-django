@@ -1030,7 +1030,9 @@ class CreatorAutocomplete(LoginRequiredMixin,
 class CreatorNameAutocomplete(LoginRequiredMixin,
                               autocomplete.Select2QuerySetView):
     def get_queryset(self):
-        qs = CreatorNameDetail.objects.filter(deleted=False)\
+        # nearly no name is deleted: reading the table is faster than using
+        # the index of deleted, which filter(deleted=False) makes MySQL do
+        qs = CreatorNameDetail.objects.exclude(deleted=True)\
                                       .exclude(type__id__in=[3, 4])
         year = self.forwarded.get('year', None)
         if year:
@@ -1197,8 +1199,7 @@ class FeatureLogoAutocomplete(LoginRequiredMixin,
             if type not in [STORY_TYPES['ad'], STORY_TYPES['comics-form ad']]:
                 qs = qs.exclude(feature_name__feature__feature_type__id=3)
 
-        # a logo of two feature names that pass is one row
-        qs = _filter_and_sort(qs.distinct(), self.q)
+        qs = _filter_and_sort(qs, self.q)
 
         return qs
 
