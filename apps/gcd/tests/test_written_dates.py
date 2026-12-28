@@ -546,7 +546,7 @@ def test_downloads_keep_the_plain_value(client, reader, place, publisher,
         response = client.get(url, {'_export': 'csv'})
         assert response.status_code == 200
         lines = csv.reader(io.StringIO(response.content.decode()))
-        return [[_text(cell) for cell in line] for line in lines][1:]
+        return [[_text(name), *cells] for name, *cells in lines][1:]
 
     assert {row[0]: row[1:3] for row
             in rows('/publisher/name/Testmark/')} == {
