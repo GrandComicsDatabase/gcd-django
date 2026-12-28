@@ -613,14 +613,20 @@ def test_translation_with_two_official_names_is_an_error(model, any_language,
     ([('Spinne', 'Item')], ['Spinne'], None),
     ([('Araignee', 'Item'), ('Arana', 'Item'), ('Araignee', 'Spinne'),
       ('Arana', 'Other')], [], None),
+    ([('Araignee', 'Item'), ('Araignee', 'Spinne')], ['Araignee'], None),
+    ([('Araignee', 'Item'), ('Arana', 'Item'), ('Araignee', 'Spinne')],
+     ['Arana'], 'Spinne'),
 ], ids=['deleted and live translation', 'deleted translation',
-        'deleted and live source', 'deleted source', 'two sources'])
+        'deleted and live source', 'deleted source', 'two sources',
+        'translation of a deleted source', 'deleted and live other source'])
 def test_deleted_links_and_two_sources(model, links, deleted, expected,
                                        any_language, german):
     """
     A deleted German object is no translation. An object translated from
     two objects, none of them in German, gets no translation, even when
-    each source has one in German.
+    each source has one in German. A deleted source does not count:
+    its translations are not found, and it does not hide those of the one
+    live source.
     """
     french = Language.objects.create(code='XZF', name='Test French')
     spanish = Language.objects.create(code='XZS', name='Test Spanish')
