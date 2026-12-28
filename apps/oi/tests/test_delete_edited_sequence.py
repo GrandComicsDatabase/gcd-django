@@ -85,9 +85,11 @@ def _links(sequence):
 
 def _press_delete_or_restore(client, revision):
     """Press the button of a sequence on the page of the change."""
+    before = StoryRevision.objects.get(id=revision.id).deleted
     response = client.post(reverse('toggle_delete_story_revision',
                                    kwargs={'id': revision.id}))
     assert response.status_code == 302
+    assert StoryRevision.objects.get(id=revision.id).deleted is not before
 
 
 @pytest.fixture
@@ -136,6 +138,7 @@ def test_restore_gives_the_edits_back(edited, editor):
     """A sequence deleted by mistake returns with what was typed."""
     revision = edited[0]
     links = _links(revision)
+    assert all(links[field] != edited[2][field] for field in LINKED)
     _press_delete_or_restore(editor, revision)
     _press_delete_or_restore(editor, revision)
 

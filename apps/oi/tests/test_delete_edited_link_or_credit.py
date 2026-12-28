@@ -86,7 +86,10 @@ def test_deleted_link_loses_the_edits(link, editor, move, flip):
     link.notes = 'New note'
     link.save()
     if flip:
+        moved = link.origin, link.origin_revision, link.origin_issue
         _press(editor, link, 'flip_direction')
+        link.refresh_from_db()
+        assert (link.target, link.target_revision, link.target_issue) == moved
     _press(editor, link, 'delete')
     _approve(link.changeset)
 
@@ -136,6 +139,7 @@ def test_deleted_sequence_credit_loses_the_edits(
 
     assert changeset.storycreditrevisions.get().credited_as == 'Old'
     assert not CreatorSignature.objects.exists()
+    assert not any_added_story.credits.filter(deleted=False).exists()
 
 
 def test_deleted_issue_credit_loses_the_edits(
@@ -148,6 +152,7 @@ def test_deleted_issue_credit_loses_the_edits(
     _approve(changeset)
 
     assert changeset.issuecreditrevisions.get().credited_as == 'Old'
+    assert not any_added_issue.credits.filter(deleted=False).exists()
 
 
 def test_credit_added_to_a_deleted_sequence_goes_with_it(

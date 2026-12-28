@@ -42,6 +42,7 @@ def test_deleted_creator_keeps_the_dates_of_its_change(creator, any_indexer):
     changeset = _do_reserve(any_indexer, creator, 'creator', delete=True)
     revision = changeset.creatorrevisions.get()
     own_dates = revision.birth_date_id, revision.death_date_id
+    assert not {creator.birth_date_id, creator.death_date_id} & set(own_dates)
     changeset.state = states.REVIEWING
     changeset.approver = any_indexer
     changeset.save()
