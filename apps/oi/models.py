@@ -5745,6 +5745,15 @@ class StoryCharacterRevision(Revision):
     def _pre_save_object(self, changes):
         self.story_character.story = self.story_revision.story
 
+    def _reset_values(self):
+        """
+        Keep the values that a deleted sequence, which is approved before
+        its characters, has already given back to them.
+        """
+        sequence = self.story_revision
+        if not (sequence.deleted and sequence.committed):
+            super()._reset_values()
+
     def _do_complete_added_revision(self, story_revision):
         self.story_revision = story_revision
 
