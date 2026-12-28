@@ -3,7 +3,9 @@
 
 Both pages load the indicia publishers and the brand emblems that their
 rows show with the issues, so their number of queries does not grow with
-the number of issues.
+the number of issues. The series page loads the bonds of its Tracking
+box in the same way, so its number of queries does not grow with the
+number of bonds.
 """
 
 import pytest
@@ -11,7 +13,8 @@ from django.db import connection, reset_queries
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
-from apps.gcd.models import Brand, IndiciaPublisher, Issue, Publisher, Series
+from apps.gcd.models import Brand, IndiciaPublisher, Issue, Publisher, \
+    Series, SeriesBond, SUBNUMBER_TRACKING
 from apps.stddata.models import Country, Language
 
 PAGES = ('series_details', 'series_timeline')
@@ -93,3 +96,53 @@ def test_queries_do_not_grow_with_the_issues(client, series, url_name,
     five_rows = _queries(client, url_name, series, 5, emblems)
 
     assert five_rows == one_row
+
+
+def _bond(series, number):
+    """Add bond `number` of the Tracking box of `series`.
+
+    The subnumbering continues from the last issue of `series` with the
+    first issue of a series of its own, so the issues of `series` stay
+    the same.
+    """
+    name = 'Target %d' % number
+    target = Series.objects.create(
+        name=name, sort_name=name, year_began=1966,
+        country=series.country, language=series.language,
+        publisher=series.publisher, is_comics_publication=True,
+        has_gallery=False, publication_dates='1966')
+    Issue.objects.create(number='1', series=target, sort_code=1)
+    target.set_first_last_issues()
+    SeriesBond.objects.create(
+        origin=series, origin_issue=series.last_issue,
+        target=target, target_issue=target.first_issue,
+        bond_type_id=SUBNUMBER_TRACKING)
+
+
+def _tracking_queries(client, series, bonds):
+    """Return the number of queries of the series page with its bonds."""
+    url = reverse('show_series', kwargs={'series_id': series.id})
+    reset_queries()
+    with CaptureQueriesContext(connection) as context:
+        response = client.get(url)
+    assert response.status_code == 200
+    page = response.content.decode()
+    for number in range(1, bonds + 1):
+        assert 'Target %d' % number in page
+    return len(context.captured_queries)
+
+
+def test_tracking_queries_do_not_grow_with_the_bonds(client, series):
+    """The series page with 5 bonds runs the queries of the page with 1."""
+    Issue.objects.create(number='1', series=series, sort_code=1)
+    series.set_first_last_issues()
+    _bond(series, 1)
+    # the first page also fills the caches of the site
+    _tracking_queries(client, series, 1)
+    one_bond = _tracking_queries(client, series, 1)
+    for number in range(2, 6):
+        _bond(series, number)
+
+    five_bonds = _tracking_queries(client, series, 5)
+
+    assert five_bonds == one_bond

@@ -21,7 +21,9 @@ from apps.oi.models import (FeatureRevision, FeatureLogoRevision, FeatureType,
 from .support import (CharacterBaseForm, FEATURE_HELP_LINKS,
                       HiddenInputWithHelp,
                       _get_comments_form_field, combine_reverse_relations,
-                      GENERIC_ERROR_MESSAGE, _create_embedded_image_revision,
+                      GENERIC_ERROR_MESSAGE, OFFICIAL_NAME_MESSAGE,
+                      OfficialNameFormSetMixin,
+                      _create_embedded_image_revision,
                       _save_runtime_embedded_image_revision)
 from .story import _genre_choices
 from .custom_layout_object import Formset, BaseField
@@ -81,7 +83,8 @@ class FeatureNameDetailRevisionForm(forms.ModelForm):
                 self.no_delete = True
 
 
-class FeatureInlineFormSet(forms.BaseInlineFormSet):
+class FeatureInlineFormSet(OfficialNameFormSetMixin,
+                           forms.BaseInlineFormSet):
     def _should_delete_form(self, form):
         # TODO check if still needed, we do not allow the removal, see above
         if form.instance.feature_name_detail:
@@ -104,8 +107,7 @@ class FeatureInlineFormSet(forms.BaseInlineFormSet):
                not cd['DELETE']:
                 gcd_official_count += 1
         if gcd_official_count != 1:
-            raise forms.ValidationError(
-              "Exactly one name needs to selected as the gcd_official_name.")
+            raise forms.ValidationError(OFFICIAL_NAME_MESSAGE)
 
 
 FeatureRevisionFormSet = inlineformset_factory(

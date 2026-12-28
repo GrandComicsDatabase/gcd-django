@@ -120,19 +120,3 @@ def get_image_tags_per_issue(issue, alt_text, zoom_level, as_list=False,
         return cover_tags
     else:
         return mark_safe(tag)
-
-
-def get_image_tags_per_page(page, series=None):
-    """
-    Produces a list of cover tags for the covers in a page.
-    Intended for use as a callback with paginate_response().
-    """
-
-    cover_tags = []
-    for cover in page.object_list.select_related('issue__series__publisher'):
-        issue = cover.issue
-        alt_string = 'Cover for %s' % issue.full_name()
-        cover_tags.append([cover, issue, get_image_tag(cover,
-                                                       alt_string,
-                                                       ZOOM_SMALL)])
-    return cover_tags
