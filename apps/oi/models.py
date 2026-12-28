@@ -6726,14 +6726,18 @@ class StoryRevision(Revision):
                     order += 1
         story_characters.order_map = order_map
 
+        # Transition validation also builds unbound forms from an empty POST.
+        editor_load = getattr(request, 'method', None) == 'GET'
         characters_formset = StoryCharacterRevisionFormSet(
           request.POST or None,
           instance=self,
+          editor_load=editor_load,
           queryset=story_characters)
 
         groups_formset = StoryGroupRevisionFormSet(
           request.POST or None,
           instance=self,
+          editor_load=editor_load,
           queryset=self.story_group_revisions.filter(deleted=False))
         return {'credits_formset': credits_formset,
                 'characters_formset': characters_formset,
@@ -6829,9 +6833,9 @@ class StoryRevision(Revision):
                       changeset=self.changeset, story_revision=self)
                     character_form.save_m2m()
                 # Change this, if we ever edit character appearances elsewhere
-                if character_revision.group_name.exists() and \
-                   character_revision.universe and not \
-                   character_revision.group_universe:
+                if (character_revision.universe_id and
+                        not character_revision.group_universe_id and
+                        character_revision.group_name.exists()):
                     character_revision.group_universe = \
                       character_revision.universe
                     character_revision.save()
@@ -6847,6 +6851,34 @@ class StoryRevision(Revision):
         if removed_groups:
             _removed_related_objects(removed_groups, 'story_group')
 
+    def _characters_needing_links(self, characters):
+        """Skip complete appearances; recheck missing links before writes."""
+        # A deleted civilian still prevents automatic re-addition, whereas
+        # a deleted group does not count as an existing appearance.
+        present = {(row.character.character_id, row.universe_id)
+                   for row in characters}
+        groups = set(self.story_group_revisions.filter(deleted=False)
+                     .values_list('group_name_id', 'universe_id'))
+        identities = {}
+        relations = CharacterRelation.objects.filter(
+            relation_type_id=2,
+            from_character_id__in={pk for pk, _ in present},
+        ).order_by().values_list('from_character_id', 'to_character_id')
+        for hero, civilian in relations:
+            # Exactly one relation, not one distinct target.
+            identities.setdefault(hero, []).append(civilian)
+
+        for row in characters:
+            if row.deleted:
+                continue
+            targets = identities.get(row.character.character_id, ())
+            if (len(targets) == 1 and
+                    (targets[0], row.universe_id) not in present):
+                yield row
+            elif any((name.pk, row.group_universe_id) not in groups
+                     for name in row.saved_group_names):
+                yield row
+
     def post_form_save(self):
         if self.feature_logo.count():
             # stories for variants in variant-add next to issue have issue
@@ -6860,11 +6892,12 @@ class StoryRevision(Revision):
                    feature__language=language) not in self.feature_name.all():
                     self.feature_name.add(feature_logo.feature_name.
                                           get(feature__language=language))
-        if self.story_character_revisions.count():
-            for story_character in self.story_character_revisions.all():
-                # no processing for deleted appearances
-                if story_character.deleted:
-                    continue
+        # Read the saved memberships, not the formsets' initial values.
+        characters = self.story_character_revisions.select_related(
+            'character').prefetch_related(
+                models.Prefetch('group_name', to_attr='saved_group_names'))
+        if characters:
+            for story_character in self._characters_needing_links(characters):
                 # make sure groups with the group universe exist for each
                 # character appearance that has a group
                 if story_character.group_name.count():
