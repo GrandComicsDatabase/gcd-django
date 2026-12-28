@@ -1,6 +1,7 @@
 import hashlib
 import sys
 from random import random
+from unicodedata import combining, normalize
 
 from haystack.forms import FacetedSearchForm
 
@@ -11,6 +12,7 @@ from django.contrib.contenttypes.models import ContentType
 from django.db.models import BooleanField, Exists, ExpressionWrapper, \
                              OuterRef, Q, Value, IntegerField, F
 from django.db.models.functions import Replace
+from django.db.models.expressions import Case, When
 import django.urls as urlresolvers
 from django.http import Http404, HttpResponse, HttpResponseBadRequest, \
                         HttpResponseRedirect, JsonResponse
@@ -186,6 +188,10 @@ TOO_MANY_VALUES = 'Too many results: write more.'
 # other dashes and apostrophes are in hundreds of names.
 NAME_SEPARATORS = ('-', '\u2013', '\u2014', '\u2015', ' ', '.', "'", '\u2018',
                    '\u2019', ':', ',', '/')
+# What stands before a word in nearly all names and disambiguations.
+SIGNS_BEFORE_A_WORD = (' ', '-', "'", '.', '[', '/', '(', '"')
+# Left out at both ends of a word typed in a lookup.
+SIGNS_AROUND_A_WORD = '[](){},;:"\'?!'
 # Series read to tell how many are left, before dropping the deleted ones.
 SERIES_READ = 20000
 
@@ -895,79 +901,119 @@ def _ended_by_id(qs):
                        'id')
 
 
+def _starts_a_word(field, word):
+    """Return the query of the values of a field where a word starts so.
+
+    The first part leaves most rows out before the others are looked at.
+    MySQL compares here without accents and capitals, not in its REGEXP.
+    """
+    starts = Q(**{f'{field}__istartswith': word})
+    for sign in SIGNS_BEFORE_A_WORD:
+        starts |= Q(**{f'{field}__icontains': sign + word})
+    return Q(**{f'{field}__icontains': word}) & starts
+
+
+def _different_words(text):
+    """Return the words of a text, each once, without the signs around them.
+
+    Accents and capitals make no other word. A text in quotes is one phrase.
+    """
+    text = text.strip()
+    if len(text) > 1 and text[0] == text[-1] == '"' and '"' not in text[1:-1]:
+        return [text[1:-1]]
+    words = {}
+    for word in text.replace('/', ' ').split():
+        word = word.strip(SIGNS_AROUND_A_WORD)
+        letters = normalize('NFD', word.casefold())
+        words.setdefault(''.join(letter for letter in letters
+                                 if not combining(letter)), word)
+    return [word for word in words.values() if word]
+
+
+def _found_by_disambiguation(text, name_field, disambiguation_field):
+    """Return two queries: the records to add for a text, and their order.
+
+    The first finds the records with each word of the text in the name or
+    in the disambiguation, and at least one word in the name: "Alex Nathan"
+    finds "Alex Arnold [Nathan Never]", but "Nathan Never" does not find all
+    the characters of that series. The second finds those with all the words
+    in the name, which come first. Return None for less than two words.
+    """
+    words = _different_words(text)
+    if len(words) < 2:
+        return None
+    by_name, one_in_name, found = Q(), Q(), Q()
+    for word in words:
+        in_name = _starts_a_word(name_field, word)
+        by_name &= in_name
+        one_in_name |= in_name
+        found &= in_name | _starts_a_word(disambiguation_field, word)
+    return found & one_in_name, by_name
+
+
 def _filter_and_sort(qs, query, field='name', creator_detail=False,
                      disambiguation=False, parent_disambiguation=None,
-                     interactive=True, chrono_sort=''):
-    if query:
-        if disambiguation or parent_disambiguation:
-            if query.find(' [') >= 0:
-                pos = query.find(' [')
-                disambiguation = query[pos+2:query.find(']') if
-                                       query.find(']') > 1 else None]
-                dis_query = query[:pos]
-                if parent_disambiguation:
-                    qs_contains = qs.filter(Q(**{
-                      '%s__icontains' % field: dis_query,
-                      '%s__disambiguation__istartswith'
-                      % parent_disambiguation:
-                      disambiguation}))
-                else:
-                    qs_contains = qs.filter(Q(**{'%s__icontains' % field:
-                                                 dis_query,
-                                                 'disambiguation__istartswith':
-                                                 disambiguation}))
-                qs_contains |= qs.filter(Q(**{'%s__icontains' % field: query}))
-            else:
-                qs_contains = qs.filter(Q(**{'%s__icontains' % field: query}))
+                     interactive=True):
+    """Return the rows of a lookup for the typed text, the best ones first.
+
+    First the row with the typed id, then the names equal to the text, the
+    names that contain it, and the rows of _found_by_disambiguation. A text
+    with " [" asks for the start of the disambiguation instead of these.
+    disambiguation says that the rows have that field themselves,
+    parent_disambiguation names the relation to the record that has it.
+    Without interactive, as in the migration of text features, nobody
+    chooses a row, so no id is read and no row is added.
+    The names that contain the text have a fixed order after an equal name
+    or a typed id only where the rows have a disambiguation.
+    """
+    if not query:
+        return _ended_by_id(qs)
+    if creator_detail:
+        qs = qs.select_related('creator')
+
+    contains = Q(**{f'{field}__icontains': query})
+    added = None
+    if disambiguation or parent_disambiguation:
+        disambiguation_field = f'{parent_disambiguation}__disambiguation' \
+            if parent_disambiguation else 'disambiguation'
+        pos = query.find(' [')
+        if pos >= 0:
+            start = query[pos+2:query.find(']') if
+                          query.find(']') > 1 else None]
+            contains |= Q(**{f'{field}__icontains': query[:pos],
+                             f'{disambiguation_field}__istartswith': start})
         else:
-            qs_contains = qs.filter(Q(**{'%s__icontains' % field: query}))
-        qs_return = None
-        if interactive and query.isdigit():
-            qs_match_id = qs.filter(Q(**{'id': query}))
-            if qs_match_id:
-                qs_return = qs_match_id.union(qs_contains)
-        if not qs_return:
-            if interactive:
-                qs_match = qs.filter(Q(**{'%s' % field: query}))
-            else:
-                qs_match = None
-            if qs_match:
-                if chrono_sort:
-                    qs_contains = qs_contains.exclude(Q(**{'%s' % field:
-                                                           query}))
-                    qs_match = qs_match.annotate(chrono=F(chrono_sort))\
-                                       .annotate(qs_order=Value(1,
-                                                 IntegerField()))
-                    # remove items from qs_match since due to annotate
-                    # duplicates are not filtered out by union
-                    qs_contains = qs_contains.annotate(chrono=F(chrono_sort))\
-                                             .annotate(qs_order=Value(2,
-                                                       IntegerField()))
-                    # right now special case for CharacterNameDetail
-                    if parent_disambiguation:
-                        qs_return = qs_match.union(qs_contains)\
-                                            .order_by('qs_order',
-                                                      'sort_name',
-                                                      'chrono',
-                                                      parent_disambiguation,
-                                                      'id')
-                    else:
-                        qs_return = qs_match.union(qs_contains)\
-                                            .order_by('qs_order',
-                                                      'sort_name',
-                                                      'chrono',
-                                                      'disambiguation',
-                                                      'id')
-                else:
-                    qs_return = qs_match.union(qs_contains)
-            else:
-                if creator_detail:
-                    qs_return = qs_contains.select_related('creator')
-                else:
-                    qs_return = qs_contains
-                qs_return = _ended_by_id(qs_return)
-        return qs_return
-    return _ended_by_id(qs)
+            added = _found_by_disambiguation(query, field,
+                                             disambiguation_field)
+    if not interactive:
+        return _ended_by_id(qs.filter(contains))
+
+    equal = Q(**{field: query})
+    if not (disambiguation or parent_disambiguation):
+        first = [Q(id=query), equal] if query.isdecimal() else [equal]
+        for best in first:
+            if qs.filter(best).exists():
+                # no order: MySQL stops as soon as it has the rows of a page
+                return qs.filter(best).union(qs.filter(contains))
+        return _ended_by_id(qs.filter(contains))
+
+    named = equal
+    ranks = [When(equal, then=1), When(contains, then=2)]
+    if query.isdecimal():
+        same_id = Q(id=query)
+        named |= same_id
+        ranks.insert(0, When(same_id, then=0))
+    rows = contains | named
+    if added:
+        found, by_name = added
+        rows |= found
+        ranks.append(When(by_name, then=3))
+    elif not qs.filter(named).exists():
+        # one rank only: without it an index gives the order of the rows
+        return _ended_by_id(qs.filter(contains))
+    rank = Case(*ranks, default=4, output_field=IntegerField())
+    qs = _ended_by_id(qs.filter(rows))
+    return qs.order_by(rank, *qs.query.order_by)
 
 
 class CreatorAutocomplete(LoginRequiredMixin,
@@ -975,7 +1021,8 @@ class CreatorAutocomplete(LoginRequiredMixin,
     def get_queryset(self):
         qs = Creator.objects.filter(deleted=False)
 
-        qs = _filter_and_sort(qs, self.q, field='gcd_official_name')
+        qs = _filter_and_sort(qs, self.q, field='gcd_official_name',
+                              disambiguation=True)
 
         return qs
 
@@ -1007,7 +1054,7 @@ class CreatorName4RelationAutocomplete(LoginRequiredMixin,
         if creator_id:
             qs = qs.filter(creator__creator_names__id=creator_id)
 
-        qs = _filter_and_sort(qs, self.q)
+        qs = _filter_and_sort(qs, self.q, parent_disambiguation='creator')
 
         return qs
 
@@ -1150,7 +1197,8 @@ class FeatureLogoAutocomplete(LoginRequiredMixin,
             if type not in [STORY_TYPES['ad'], STORY_TYPES['comics-form ad']]:
                 qs = qs.exclude(feature_name__feature__feature_type__id=3)
 
-        qs = _filter_and_sort(qs, self.q)
+        # a logo of two feature names that pass is one row
+        qs = _filter_and_sort(qs.distinct(), self.q)
 
         return qs
 
@@ -1194,7 +1242,7 @@ class CharacterAutocomplete(LoginRequiredMixin,
         if chosen_language:
             qs = qs.filter(language__code=chosen_language)
 
-        qs = _filter_and_sort(qs, self.q, chrono_sort='year_first_published')
+        qs = _filter_and_sort(qs, self.q, disambiguation=True)
 
         return qs
 
@@ -1242,8 +1290,7 @@ class CharacterNameAutocomplete(LoginRequiredMixin,
               character_names__id=current_character_id)
             qs = qs.filter(character__id=character.id)
 
-        qs = _filter_and_sort(qs, self.q, parent_disambiguation='character',
-                              chrono_sort='character__year_first_published')
+        qs = _filter_and_sort(qs, self.q, parent_disambiguation='character')
 
         return qs
 
@@ -1272,7 +1319,7 @@ class GroupAutocomplete(LoginRequiredMixin,
             qs = qs.filter(members__character__character_names=character_name)\
                    .distinct()
 
-        qs = _filter_and_sort(qs, self.q)
+        qs = _filter_and_sort(qs, self.q, disambiguation=True)
 
         return qs
 
@@ -1294,7 +1341,7 @@ class GroupNameAutocomplete(LoginRequiredMixin,
               group__members__character__character_names=character_name)\
                    .distinct()
 
-        qs = _filter_and_sort(qs, self.q)
+        qs = _filter_and_sort(qs, self.q, parent_disambiguation='group')
 
         return qs
 
