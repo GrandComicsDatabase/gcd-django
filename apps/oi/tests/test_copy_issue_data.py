@@ -236,6 +236,18 @@ def test_one_ticked_box_arrives_alone(sent, copied, copy_page, editor):
     assert kept and [_values(other) for other in others.all()] == kept
 
 
+def test_a_copy_of_itself_keeps_every_value(copy_page):
+    """The linked records stay when source and target are the same issue."""
+    target, _url = copy_page('new issue')
+    old = _values(target)
+
+    target.copy_fields_from(IssueRevision.objects.get(pk=target.pk),
+                            [*SOURCE, *LINKED])
+    target.save()
+
+    assert _values(target) == old
+
+
 # Add variant
 
 @pytest.fixture
