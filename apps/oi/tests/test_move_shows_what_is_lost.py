@@ -1,20 +1,25 @@
 """The moves of an issue and of a series say what they remove, and the move
 of an issue asks for its place in the new series."""
 
+import html
 import re
 
 import pytest
 
 from django.contrib.auth.models import User
 from django.db import connection
+from django.http import QueryDict
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.utils.html import escape
 
-from apps.gcd.models import (Brand, BrandUse, IndiciaPrinter, IndiciaPublisher,
-                             Issue, Printer, Publisher, Series)
+from apps.gcd.models import (Brand, BrandUse, CreditType, IndiciaPrinter,
+                             IndiciaPublisher, Issue, Printer, Publisher,
+                             Series)
+from apps.gcd.models.story import CREDIT_TYPES
 from apps.oi import states
 from apps.oi.models import Changeset, CTYPES, IssueRevision
+from apps.oi.views import _add_form_data, _add_formset_data
 
 FLAGS = ('has_volume', 'has_issue_title', 'has_indicia_frequency',
          'has_indicia_printer', 'has_barcode', 'has_isbn', 'has_rating')
@@ -134,11 +139,27 @@ def _move(client, revision, series, after):
     assert revision.after == after
 
 
+def _move_series(client, revision, publisher):
+    """Confirm the move of the series, which submits the change."""
+    client.post(_series_move_url(revision, publisher), {'comments': ''})
+    revision.refresh_from_db()
+    assert revision.publisher == publisher
+    assert revision.changeset.state == states.PENDING
+
+
+def _retract(client, changeset):
+    """Take the submitted change back to work on it again."""
+    client.post(reverse('retract', kwargs={'id': changeset.id}),
+                {'comments': ''})
+    assert Changeset.objects.get(id=changeset.id).state == states.OPEN
+
+
 def _approve(changeset, approver):
-    """Submit, assign and approve the change."""
+    """Submit the change, if it is still open, assign and approve it."""
     approver = User.objects.get(id=approver.id)
-    for step in (lambda c: c.submit(notes=''),
-                 lambda c: c.assign(approver=approver, notes=''),
+    if Changeset.objects.get(id=changeset.id).state == states.OPEN:
+        Changeset.objects.get(id=changeset.id).submit(notes='')
+    for step in (lambda c: c.assign(approver=approver, notes=''),
                  lambda c: c.approve(notes='')):
         step(Changeset.objects.get(id=changeset.id))
     assert Changeset.objects.get(id=changeset.id).state == states.APPROVED
@@ -346,21 +367,137 @@ def test_series_move_does_not_name_what_is_kept(
     assert moved.brand_emblem.get() == any_added_issue.brand_emblem.get()
 
 
+def _listed(page):
+    """Return the names which the page of a series move lists as removed, as
+    {(label, name): number of issues}."""
+    return {(label, name): int(count) for label, name, count in re.findall(
+      r'The (brand emblem|indicia publisher) "([^"]*)" (?:is|will be) '
+      r'removed from (\d+) issue', html.unescape(page))}
+
+
+def _publisher_values(issues):
+    """Return what the issues or issue revisions have of their publisher."""
+    return [(sorted(issue.brand_emblem.values_list('id', flat=True)),
+             issue.indicia_publisher_id, issue.indicia_pub_not_printed)
+            for issue in issues]
+
+
+def _revisions(changeset):
+    """Return the issue revisions of the change, in the order of the
+    issues."""
+    return changeset.issuerevisions.order_by('issue__sort_code')
+
+
 @pytest.mark.django_db
-def test_second_move_of_the_series_names_nothing(
-        client, editor, publisher, any_country, series_with_brands):
-    """The issues already in the change keep what the first move left."""
-    BrandUse.objects.create(publisher=publisher, emblem=Brand.objects.get(
-      name='Second <Emblem>'))
+def test_series_moved_back_gets_everything_back(
+        client, editor, publisher, any_added_issue, series_with_brands):
+    """A second move, to the own publisher of the series, removes nothing,
+    also not the second emblem, of which no use is recorded there. That no
+    indicia publisher is printed stays through both moves."""
+    any_added_issue.indicia_pub_not_printed = True
+    any_added_issue.save()
+    own = series_with_brands.publisher
+    issues = series_with_brands.active_issues().order_by('sort_code')
+    before = _publisher_values(issues)
     revision = _reserve_series(client, series_with_brands)
-    client.post(_series_move_url(revision, publisher), {'comments': ''})
+    _move_series(client, revision, publisher)
+    assert _publisher_values(_revisions(revision.changeset)) == [
+      ([], None, True), ([], None, False), ([], None, False)]
+    _retract(client, revision.changeset)
+
+    assert _listed(_get(client, _series_move_url(revision, own))) == {}
+    _move_series(client, revision, own)
+
+    assert _publisher_values(_revisions(revision.changeset)) == before
+    assert _listed(_compare(client, revision.changeset)) == {}
+    _approve(revision.changeset, editor)
+    assert _publisher_values(issues.all()) == before
+
+
+@pytest.mark.django_db
+def test_second_move_of_the_series_starts_from_its_issues(
+        client, editor, publisher, any_country, any_added_issue,
+        series_with_brands):
+    """The third publisher uses the first emblem, the second one did not:
+    the emblem is back, and only the rest is named and removed."""
+    first = any_added_issue.brand_emblem.get()
     third = Publisher.objects.create(name='Third Publisher', year_began=1950,
                                      country=any_country)
+    BrandUse.objects.create(publisher=third, emblem=first)
+    revision = _reserve_series(client, series_with_brands)
+    _move_series(client, revision, publisher)
+    _retract(client, revision.changeset)
 
     page = _get(client, _series_move_url(revision, third))
+    _move_series(client, revision, third)
 
-    assert 'Third Publisher' in page
-    assert 'will be removed' not in page
+    removed = {
+      ('brand emblem', 'Second <Emblem>'): 2,
+      ('indicia publisher', any_added_issue.indicia_publisher.name): 1}
+    assert _listed(page) == removed
+    assert _listed(_compare(client, revision.changeset)) == removed
+    _approve(revision.changeset, editor)
+    issues = series_with_brands.active_issues()
+    assert _publisher_values(issues) == [([first.id], None, False)] * 3
+
+
+@pytest.mark.django_db
+def test_the_approver_sees_a_loss_at_the_own_publisher(
+        client, editor, publisher, any_added_issue, series_with_brands):
+    """A change which was sent back to the own publisher of the series, but
+    whose issues did not get their values back, says so."""
+    own = series_with_brands.publisher
+    revision = _reserve_series(client, series_with_brands)
+    _move_series(client, revision, publisher)
+    revision.publisher = own
+    revision.save()
+
+    page = _compare(client, revision.changeset)
+
+    assert 'Series moved from' not in page
+    assert _listed(page) == {
+      ('brand emblem', any_added_issue.brand_emblem.get().name): 3,
+      ('brand emblem', 'Second <Emblem>'): 2,
+      ('indicia publisher', any_added_issue.indicia_publisher.name): 1}
+
+
+@pytest.mark.django_db
+def test_two_emblems_become_the_same_one(client, editor, publisher,
+                                         any_added_issue):
+    """The issue has the only namesake at the new publisher once."""
+    any_added_issue.brand_emblem.set(
+      [Brand.objects.create(name='Twin Emblem') for _number in range(2)])
+    namesake = Brand.objects.create(name='Twin Emblem')
+    BrandUse.objects.create(publisher=publisher, emblem=namesake)
+    revision = _reserve_series(client, any_added_issue.series)
+
+    _move_series(client, revision, publisher)
+
+    moved = revision.changeset.issuerevisions.get()
+    assert list(moved.brand_emblem.all()) == [namesake]
+
+
+@pytest.mark.django_db
+def test_a_deleted_issue_is_not_counted(
+        client, editor, publisher, any_added_issue, series_with_brands):
+    """It is not moved, so both pages count only the other issues."""
+    first = any_added_issue.brand_emblem.get()
+    deleted, = _issues(series_with_brands, '45')
+    deleted.brand_emblem.set([first])
+    deleted.indicia_publisher = any_added_issue.indicia_publisher
+    deleted.deleted = True
+    deleted.save()
+    revision = _reserve_series(client, series_with_brands)
+
+    page = _get(client, _series_move_url(revision, publisher))
+    _move_series(client, revision, publisher)
+
+    removed = {
+      ('brand emblem', first.name): 3,
+      ('brand emblem', 'Second <Emblem>'): 2,
+      ('indicia publisher', any_added_issue.indicia_publisher.name): 1}
+    assert _listed(page) == removed
+    assert _listed(_compare(client, revision.changeset)) == removed
 
 
 @pytest.mark.django_db
@@ -686,3 +823,149 @@ def test_preview_of_a_moved_variant_skips_the_base(client, editor,
     assert response.status_code == 200
     assert response.context['prev_issue'] == before
     assert response.context['next_issue'] == after
+
+
+# the chosen issue leaves the new series first -------------------------------
+
+def _leave(client, editor, issue):
+    """Move the issue to one more series by a change approved at once."""
+    _add_history(editor, issue)
+    revision = _reserve(client, issue)
+    _move(client, revision, _series(issue.series), None)
+    _approve(revision.changeset, editor)
+
+
+def _shown_place(client, revision):
+    """Return the row of the place on the compare page of the change."""
+    row = _place_row(_compare(client, revision.changeset))
+    assert row
+    return row[0]
+
+
+@pytest.mark.django_db
+def test_the_place_stays_when_its_issue_leaves(client, editor,
+                                               any_added_issue):
+    """The issue goes after the one which was before the chosen one."""
+    target = _series(any_added_issue.series)
+    one, two, three, four = _issues(target, '1', '2', '3', '4')
+    revision = _reserve(client, any_added_issue)
+    _move(client, revision, target, three)
+
+    _leave(client, editor, three)
+
+    shown = _shown_place(client, revision)
+    assert str(two) in shown and str(three) not in shown
+    preview = client.get(reverse(
+      'preview_revision', kwargs={'model_name': 'issue',
+                                  'id': revision.id})).context
+    assert [preview['prev_issue'], preview['next_issue']] == [two, four]
+    _approve(revision.changeset, editor)
+    assert _order(target) == _ids(one, two, any_added_issue, four)
+
+
+@pytest.mark.django_db
+def test_the_place_after_the_first_issue_becomes_the_first(
+        client, editor, any_added_issue):
+    """No issue is before the chosen one, and the approver sees it."""
+    target = _series(any_added_issue.series)
+    one, two = _issues(target, '1', '2')
+    revision = _reserve(client, any_added_issue)
+    _move(client, revision, target, one)
+
+    _leave(client, editor, one)
+
+    assert '[add as first issue]' in _shown_place(client, revision)
+    _approve(revision.changeset, editor)
+    assert _order(target) == _ids(any_added_issue, two)
+
+
+@pytest.mark.django_db
+def test_the_place_is_after_an_issue_which_is_not_deleted(
+        client, editor, any_added_issue):
+    """A deleted issue before the chosen one is passed over."""
+    target = _series(any_added_issue.series)
+    one, two, three, four = _issues(target, '1', '2', '3', '4')
+    two.deleted = True
+    two.save()
+    revision = _reserve(client, any_added_issue)
+    _move(client, revision, target, three)
+
+    _leave(client, editor, three)
+
+    assert str(one) in _shown_place(client, revision)
+    _approve(revision.changeset, editor)
+    assert _order(target) == _ids(one, any_added_issue, four)
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('own_goes_first', [True, False])
+def test_two_issues_trade_their_places(client, editor, any_added_issue,
+                                       own_goes_first):
+    """Each issue of the change is placed after the other one, so each
+    place leaves its series during the approval."""
+    own = any_added_issue.series
+    middle, last = _issues(own, '43', '44')
+    target = _series(own)
+    one, two, three = _issues(target, '1', '2', '3')
+    _add_history(editor, middle, two)
+    pair = [middle, two] if own_goes_first else [two, middle]
+    revisions = _reserve_two(client, *pair)
+    for revision, other in zip(revisions, pair[::-1]):
+        _move(client, revision, other.series, other)
+
+    _approve(revisions[0].changeset, editor)
+
+    assert _order(own) == _ids(any_added_issue, two, last)
+    assert _order(target) == _ids(one, middle, three)
+
+
+@pytest.mark.django_db
+def test_an_added_issue_keeps_its_place(client, editor, any_added_issue):
+    """The form which adds an issue asks for the same place."""
+    CreditType.objects.get_or_create(
+      id=CREDIT_TYPES['editing'],
+      defaults={'name': 'editing', 'sort_code': CREDIT_TYPES['editing']})
+    own = any_added_issue.series
+    middle, last = _issues(own, '43', '44')
+    url = reverse('add_issue', kwargs={'series_id': own.id})
+    page = client.get(url)
+    data = QueryDict(mutable=True)
+    _add_form_data(data, page.context['form'])
+    for name in ('credits_formset', 'code_number_formset',
+                 'external_link_formset'):
+        if page.context.get(name) is not None:
+            _add_formset_data(data, page.context[name])
+    data['number'] = '43a'
+    data['after'] = middle.id
+    client.post(url, data)
+    revision = IssueRevision.objects.get(number='43a')
+    assert revision.after == middle
+
+    _leave(client, editor, middle)
+
+    assert str(any_added_issue) in _shown_place(client, revision)
+    _approve(revision.changeset, editor)
+    revision.refresh_from_db()
+    assert _order(own) == _ids(any_added_issue, revision.issue, last)
+
+
+@pytest.mark.django_db
+def test_only_the_open_places_in_the_left_series_change(
+        client, editor, any_added_issue):
+    """A revision placed after the issue in another series, and one which is
+    committed or discarded, keep what they say."""
+    target = _series(any_added_issue.series)
+    _one, two = _issues(target, '1', '2')
+    changeset = Changeset.objects.create(
+      indexer=editor, state=states.OPEN, change_type=CTYPES['issue_add'])
+    kept = [IssueRevision.objects.create(
+              changeset=changeset, series=series, number='9', after=two,
+              committed=committed)
+            for series, committed in ((any_added_issue.series, None),
+                                      (target, True), (target, False))]
+
+    _leave(client, editor, two)
+
+    for revision in kept:
+        revision.refresh_from_db()
+        assert revision.after == two
