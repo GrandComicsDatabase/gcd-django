@@ -32,7 +32,8 @@ NAME_TYPES = {
 def _display_day(date, table=False):
     if date.year:
         display = '%s%s ' % (date.year,
-                             '?' if date.year_uncertain else '')
+                             '?' if date.year_uncertain and
+                             '?' not in date.year else '')
     else:
         if table:
             return mark_safe('&mdash;')

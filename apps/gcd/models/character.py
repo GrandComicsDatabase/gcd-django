@@ -749,6 +749,14 @@ class CharacterTable(tables.Table):
                                            'language__code')
         return (query_set, True)
 
+    def render_year_first_published(self, record):
+        """The year as the page of the record shows it."""
+        return record.display_year_first_published()
+
+    def value_year_first_published(self, value):
+        """The download holds the plain value."""
+        return value
+
     def order_name(self, query_set, is_descending):
         direction = '-' if is_descending else ''
         query_set = query_set.order_by(direction + 'sort_name',

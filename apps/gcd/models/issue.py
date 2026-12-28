@@ -28,7 +28,8 @@ from .creator import CreatorNameDetail
 from .award import ReceivedAward
 from .datasource import ExternalLink
 from .support_tables import render_publisher, DailyChangesTable, \
-                            TW_COLUMN_ALIGN_RIGHT
+                            TW_COLUMN_ALIGN_RIGHT, render_uncertain, \
+                            uncertain_text
 
 from apps.gcd.svg_icons import delete_icon_in_button, edit_icon_in_button
 
@@ -718,7 +719,9 @@ class Issue(GcdData):
         return mark_safe('<a href="%s">%s</a> (%s series) %s' %
                          (self.series.get_absolute_url(),
                           esc(self.series.name),
-                          esc(self.series.year_began),
+                          esc(uncertain_text(
+                            self.series.year_began,
+                            self.series.year_began_uncertain)),
                           issue_number))
 
     def short_name(self):
@@ -841,6 +844,14 @@ class IssueTable(tables.Table):
                                            'sort_code')
         return (query_set, True)
 
+    def render_on_sale_date(self, value, record, bound_column):
+        """The on-sale date with its question mark."""
+        return render_uncertain(value, record, bound_column)
+
+    def value_on_sale_date(self, value):
+        """The download holds the plain value."""
+        return value
+
 
 class IssueCoverTable(IssueTable):
     cover = tables.Column(accessor='active_covers',
@@ -876,7 +887,7 @@ class ReadingOrderItemCoverTable(IssueCoverTable):
     issue = tables.Column(orderable=False)
     cover = tables.Column(accessor='issue__active_covers', orderable=False)
     story = tables.Column(orderable=False)
-    publication_date = tables.Column(accessor='issue__key_date',
+    publication_date = tables.Column(accessor='issue__publication_date',
                                      verbose_name='Publication Date',
                                      orderable=False)
     on_sale_date = tables.Column(accessor='issue__on_sale_date',

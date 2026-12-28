@@ -14,7 +14,8 @@ import django_tables2 as tables
 from apps.stddata.models import Language
 from .gcddata import GcdData, GcdLink
 from .image import Image
-from .support_tables import TW_COLUMN_ALIGN_RIGHT, DailyChangesTable
+from .support_tables import TW_COLUMN_ALIGN_RIGHT, DailyChangesTable, \
+                            render_uncertain
 from .datasource import ExternalLink
 from apps.oi import states
 
@@ -308,6 +309,14 @@ class FeatureTable(tables.Table):
                                            'language__code')
         return (query_set, True)
 
+    def render_year_first_published(self, record):
+        """The year as the page of the record shows it."""
+        return record.display_year_first_published()
+
+    def value_year_first_published(self, value):
+        """The download holds the plain value."""
+        return value
+
     def render_name(self, record):
         name_link = '<a href="%s">%s</a>' % (record.get_absolute_url(),
                                              esc(record))
@@ -407,6 +416,22 @@ class FeatureLogoTable(tables.Table):
                     'feature_logo_id': record.id})
         return mark_safe('<a href="%s">%s</a>' % (url,
                                                   record.issue_count))
+
+    def render_year_began(self, value, record, bound_column):
+        """The begin year with its question mark."""
+        return render_uncertain(value, record, bound_column)
+
+    def value_year_began(self, value):
+        """The download holds the plain value."""
+        return value
+
+    def render_year_ended(self, value, record, bound_column):
+        """The end year with its question mark."""
+        return render_uncertain(value, record, bound_column)
+
+    def value_year_ended(self, value):
+        """The download holds the plain value."""
+        return value
 
     def render_logo(self, record):
         if not settings.FAKE_IMAGES and record.logo:

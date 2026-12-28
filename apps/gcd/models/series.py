@@ -22,7 +22,7 @@ from .cover import Cover
 from .seriesbond import SeriesRelativeBond
 from .award import ReceivedAward
 from .support_tables import render_publisher, TW_COLUMN_ALIGN_RIGHT, \
-                            DailyChangesTable
+                            DailyChangesTable, render_uncertain
 from .datasource import ExternalLink
 
 
@@ -637,6 +637,14 @@ class SeriesTable(tables.Table):
     def render_issue_count(self, record):
         return '%d issues (%d indexed)' % (record.issue_count,
                                            record.issue_indexed_count)
+
+    def render_year_began(self, value, record, bound_column):
+        """The begin year with its question mark."""
+        return render_uncertain(value, record, bound_column)
+
+    def value_year_began(self, value):
+        """The download holds the plain value."""
+        return value
 
     def render_name(self, record):
         name_link = '<a href="%s">%s</a> %s' % (record.get_absolute_url(),

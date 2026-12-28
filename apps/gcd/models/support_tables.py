@@ -13,6 +13,30 @@ def render_publisher(value, addon=''):
     return mark_safe(display_publisher) + absolute_url(value) + mark_safe(addon)
 
 
+def uncertain_text(value, uncertain):
+    """
+    Return a year or date with its question mark: '1990 ?'. A missing one
+    (none, empty or 0) is ''. A text that already holds a question mark
+    ('19??') gets no second one. Used by the tables, the names with a year
+    and the filter uncertain_year.
+    """
+    if not value:
+        return ''
+    if uncertain and '?' not in str(value):
+        return '%s ?' % value
+    return str(value)
+
+
+def render_uncertain(value, record, bound_column):
+    """
+    Return the cell of a date with the question mark of its field
+    <accessor>_uncertain, or the default of the table for a year 0. Used by
+    the render_ methods of the tables.
+    """
+    flag = tables.A('%s_uncertain' % bound_column.accessor)
+    return uncertain_text(value, flag.resolve(record)) or bound_column.default
+
+
 class DailyChangesTable(tables.Table):
     change_history = tables.Column(accessor='id', orderable=False,
                                    verbose_name='Change History')

@@ -20,7 +20,7 @@ from .character import CharacterNameDetail, CharacterRelation, Group, \
                        GroupNameDetail, Universe, Multiverse
 from .creator import CreatorNameDetail, CreatorSignature
 from .feature import Feature, FeatureLogo, FeatureNameDetail
-from .support_tables import render_publisher
+from .support_tables import render_publisher, render_uncertain
 
 # TODO rename STORY_TYPES to SEQUENCE_TYPES
 STORY_TYPES = {
@@ -1395,6 +1395,14 @@ class StoryTable(tables.Table):
                                            'issue__series__sort_name',
                                            'issue__sort_code')
         return (query_set, True)
+
+    def render_on_sale_date(self, value, record, bound_column):
+        """The on-sale date with its question mark."""
+        return render_uncertain(value, record, bound_column)
+
+    def value_on_sale_date(self, value):
+        """The download holds the plain value."""
+        return value
 
     def order_publisher(self, query_set, is_descending):
         direction = '-' if is_descending else ''
