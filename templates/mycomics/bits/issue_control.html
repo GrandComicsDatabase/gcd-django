@@ -42,7 +42,8 @@ Tracked in {{ issue.collectionitem_set.count }} collections.
 {% if request.user.is_authenticated %}
   {% with for_sale=issue|for_sale %}
     {% if for_sale %}
-      <br>Recorded as for sale by {{ for_sale }} user{{ for_sale|pluralize }}.
+      <br>
+      {{ for_sale }} cop{{ for_sale|pluralize:"y,ies" }} recorded as for sale.
     {% endif %}
   {% endwith %}
 {% endif %}

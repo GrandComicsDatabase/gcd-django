@@ -59,13 +59,17 @@ def _cover_url(issue):
     """Return the best available cover URL for an issue."""
     covers = getattr(issue, 'active_cover_list', None)
     if covers is None:
-        covers = list(issue.cover_set.filter(deleted=False).order_by('id'))
+        covers = list(
+            issue.cover_set.filter(deleted=False).order_by('position', 'id')
+        )
     if not covers and issue.variant_of_id and issue.variant_cover_status == 1:
         base_issue = getattr(issue, 'variant_of', None)
         base_covers = getattr(base_issue, 'active_cover_list', None)
         if base_covers is None and base_issue is not None:
             base_covers = list(
-                base_issue.cover_set.filter(deleted=False).order_by('id')
+                base_issue.cover_set.filter(deleted=False).order_by(
+                    'position', 'id'
+                )
             )
         covers = base_covers or []
     if not covers:

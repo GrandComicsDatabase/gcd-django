@@ -1,0 +1,15 @@
+{% load static %}
+{% load i18n %}
+<script src="https://unpkg.com/hyperscript.org"></script>
+<link rel="stylesheet" type="text/css"
+      href="{% static "css/gcd/default/modal.css" %}"/>
+<div id="modal" class="overflow-y-auto"
+     _="on closeModal add .closing then wait for animationend then remove me">
+  <div class="modal-underlay" _="on click trigger closeModal"></div>
+  <div class="modal-content">
+    <h2 class="bg-red-100 px-1">
+      {% trans "Editing item in collection" %} {{ collection.name }}
+    </h2>
+    {% include "mycomics/bits/tw_collection_item_form.html" with dialog=True %}
+  </div>
+</div>

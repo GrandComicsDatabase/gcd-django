@@ -84,6 +84,8 @@
       {% endif %}
     {% endif %}
   </tr>
+  {# an added name or source has an empty Previous cell in an edit #}
+  {% with table_prev_rev=prev_rev %}
 
     {% if revisions_before %}
       {% for revision_before in revisions_before %}
@@ -159,6 +161,7 @@
       {% endfor %}
     {% endif %}    
 
+  {% endwith %}
 </table>
 {% if revision.source_name == 'story' or revision.source_name == 'issue' %}
 </details>

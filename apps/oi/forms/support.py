@@ -4,7 +4,6 @@ import re
 from datetime import date
 
 from django import forms
-from django.conf import settings
 from django.contrib.contenttypes.models import ContentType
 from django.core.exceptions import ObjectDoesNotExist, MultipleObjectsReturned
 from django.core.files import File
@@ -51,9 +50,62 @@ NOTES_HELP = (
     'For stories and issues there is also a format to show the date, e.g. '
     '[gcd_link_story_with_date](754).')
 
+# titleCaseField is in static/js/oi/title_case.js, the media of the forms;
+# the button sits behind the field name, as To Official in the creator tab
+TITLE_CASE_LABEL = (
+    'Title: <br class="max-sm:hidden">'
+    '<button type="button" class="mx-0 btn-blue-editing inline" '
+    'title="Capitalizes the words by the English rules of the wiki page '
+    'Title Capitalization. Check the result." '
+    'onclick="titleCaseField(this.parentElement.control)">To Title Case'
+    '</button>')
+# shown under the field by the button after it changed a title in capitals
+TITLE_CASE_WARNING = (
+    '<p data-title-case="warning" class="hidden font-medium text-red-700">'
+    'The title was in capitals only: check the abbreviations and names such '
+    'as USA or iTunes, which lost their capitals.</p>')
+
 GENERIC_ERROR_MESSAGE = (
     'Please correct the field errors.  Scroll down to see the specific error '
     'message(s) next to each field.')
+
+# shown by the names formsets of characters, groups, creators and features
+OFFICIAL_NAME_MESSAGE = (
+    "Exactly one name needs to be marked with 'Is official name'.")
+
+
+class OfficialNameFormSetMixin:
+    """
+    Ticks 'Is official name' on the first name row of a new record.
+
+    Used by the names formsets of characters, groups, creators and
+    features, whose clean() asks for exactly one official name. A new
+    record has no name rows yet, so its first row is the official name
+    unless the user ticks another one. Rows that exist, and rows added
+    with 'Add Another', keep their own value.
+    """
+
+    def get_form_kwargs(self, index):
+        """
+        Return the keyword arguments of the form of row index.
+
+        The first row of a new record shows its box ticked. On the POST
+        the initial value of that box is the value sent, so the box alone
+        never makes the row changed: a first row with no name, ticked or
+        unticked, is left out, as an empty row is, and clean() counts the
+        official name among the other rows.
+        """
+        kwargs = super().get_form_kwargs(index)
+        if index == 0 and self.initial_form_count() == 0:
+            ticked = True
+            if self.is_bound:
+                box = self.form.base_fields['is_official_name'].widget
+                ticked = box.value_from_datadict(
+                  self.data, self.files,
+                  '%s-is_official_name' % self.add_prefix(index))
+            kwargs['initial'] = {'is_official_name': ticked}
+        return kwargs
+
 
 DOC_URL = 'https://docs.comics.org/wiki/'
 
@@ -683,6 +735,19 @@ def _set_help_labels(self, help_links):
                 (DOC_URL, help_links[field]))
 
 
+def _set_title_case_button(form, language):
+    """
+    Put the To Title Case button in the label of the title field, behind
+    the field name and its colon, and its warning in the help text, only
+    for a series in English: the button applies the English rules.
+    """
+    if language.code == 'en':
+        title = form.fields['title']
+        title.label = TITLE_CASE_LABEL
+        title.label_suffix = ''
+        title.help_text += TITLE_CASE_WARNING
+
+
 def _init_no_isbn(series, revision):
     """
     Set nice defaults for the no_isbn flag if we can figure out when this is.
@@ -942,22 +1007,6 @@ class KeywordsField(forms.CharField):
         keywords = [k for k in self._SPLIT_RE.split(value) if k]
         keywords.sort()
         return keywords
-
-
-class BrandEmblemSelect(forms.Select):
-    option_template_name = 'forms/widgets/select_brand.html'
-
-    def create_option(self, name, value, label, selected, index, subindex=None,
-                      attrs=None):
-        option_dict = super(BrandEmblemSelect, self)\
-                      .create_option(name, value, label, selected, index,
-                                     subindex=subindex, attrs=attrs)
-        if value:
-            brand = value.instance
-            if brand.emblem and not settings.FAKE_IMAGES:
-                option_dict['url'] = brand.emblem.icon_url
-                option_dict['image_width'] = brand.emblem.icon.width
-        return option_dict
 
 
 class ModifiedPagedownWidget(MarkdownxWidget):

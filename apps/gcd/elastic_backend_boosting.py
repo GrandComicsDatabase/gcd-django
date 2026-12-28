@@ -81,6 +81,31 @@ class Elasticsearch7BoostingSearchBackend(Elasticsearch7SearchBackend):
         return super(Elasticsearch7BoostingSearchBackend, self)\
                     .build_schema(fields)
 
+    # Elasticsearch serves no hit past index.max_result_window, which our
+    # index leaves at its default of 10000. Its count of the hits is capped
+    # by another setting, track_total_hits, also 10000 by default, which
+    # haystack does not send: so a search with more hits counts 10000.
+    MAX_RESULT_WINDOW = 10000
+
+    def search(self, query_string, **kwargs):
+        """
+        Searches as haystack does, asking for no hit past MAX_RESULT_WINDOW.
+
+        Elasticsearch refuses a request reaching past the window, and
+        haystack then returns no hit at all. The table of a story list
+        reads one row past its page to know whether a next page exists.
+        When the count is capped at 10000 by track_total_hits, the last
+        page asks for hits 9901 to 10001, past the window, and got no row
+        and raised EmptyPage (#1248). A request that starts before the
+        window ends now gets the hits left in it; one that starts at or
+        past it is refused as before, and no paginator of the site sends
+        one.
+        """
+        end_offset = kwargs.get('end_offset')
+        if end_offset is not None and end_offset > self.MAX_RESULT_WINDOW:
+            kwargs['end_offset'] = self.MAX_RESULT_WINDOW
+        return super().search(query_string, **kwargs)
+
 
 class Elasticsearch7BoostingSearchQuery(Elasticsearch7SearchQuery):
     def __init__(self, using=DEFAULT_ALIAS):
