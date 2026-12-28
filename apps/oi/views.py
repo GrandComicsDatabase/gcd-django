@@ -22,6 +22,7 @@ from django.shortcuts import get_object_or_404, render, redirect
 from django.db import transaction, IntegrityError
 from django.db.models import Min, Max, Count, F, Q
 from django.db.models.fields import Field
+from django.utils import timezone
 from django.utils.html import (mark_safe, conditional_escape as esc,
                                format_html, format_html_join)
 from django.utils.translation import gettext as _, gettext_lazy
@@ -1055,13 +1056,7 @@ def _save(request, form, revision, changeset=None, model_name=None):
             # BiblioEntry needs second form for specific fields
             if revision.source_class == Story \
               and revision.type.id == STORY_TYPES['about comics']:
-                if hasattr(revision, 'biblioentryrevision'):
-                    biblio_revision = revision.biblioentryrevision
-                else:
-                    biblio_revision = BiblioEntryRevision(
-                      storyrevision_ptr=revision)
-                    biblio_revision.__dict__.update(revision.__dict__)
-                    biblio_revision.save()
+                biblio_revision = revision.get_or_create_biblio_revision()
                 return HttpResponseRedirect(
                   urlresolvers.reverse('edit_revision',
                                        kwargs={'model_name': 'biblio_entry',
@@ -3982,41 +3977,27 @@ def _get_initial_add_story_data(request, issue_revision, seq):
 
 
 @permission_required('indexer.can_reserve')
-def copy_story_revision(request, issue_revision_id, changeset_id=None,
-                        story_revision_id=None):
-    if request.method != 'POST':
-        changeset = get_object_or_404(Changeset, id=changeset_id)
-        issue_revision = changeset.issuerevisions.get()
-        if issue_revision.id != int(issue_revision_id):
-            raise ViewTerminationError(render_error(
-                                       request,
-                                       'Error in accessing this routine.',
-                                       redirect=False))
-    else:
-        issue_revision = IssueRevision.objects.get(id=issue_revision_id)
-        changeset = issue_revision.changeset
+def copy_story_revision(request, issue_revision_id, story_revision_id):
+    """
+    Copy a sequence of the issue being edited, after asking what to copy.
+
+    GET shows the sequence and the choices, POST makes the copy and opens
+    its form. The sequence is taken by its id: one marked to delete can
+    have the same number as another, and is itself not found here.
+    """
+    issue_revision = get_object_or_404(IssueRevision, id=issue_revision_id)
+    changeset = issue_revision.changeset
     if request.user != changeset.indexer:
         raise ViewTerminationError(
           render_error(request,
                        'Only the reservation holder may add stories.',
                        redirect=False))
+    if request.method == 'POST' and 'cancel' in request.POST:
+        return HttpResponseRedirect(urlresolvers.reverse(
+          'edit', kwargs={'id': changeset.id}))
+    story_revision = get_object_or_404(issue_revision.active_stories(),
+                                       id=story_revision_id)
     if request.method != 'POST':
-        # pick sequence to copy
-        try:
-            sequence_number = int(request.GET['copied_sequence_number'])
-        except ValueError:
-            raise ViewTerminationError(render_error(
-                                    request,
-                                    "Sequence number must be a number.",
-                                    redirect=False))
-        try:
-            story_revision = changeset.storyrevisions.get(
-              sequence_number=sequence_number)
-        except StoryRevision.DoesNotExist:
-            raise ViewTerminationError(render_error(
-              request,
-              "Sequence with this number does not exist.",
-              redirect=False))
         story = PreviewStory.init(story_revision)
         return oi_render(request, 'oi/edit/confirm_copy_sequence.html',
                          {'issue_revision': issue_revision,
@@ -4024,10 +4005,6 @@ def copy_story_revision(request, issue_revision_id, changeset_id=None,
                           'story_revision': story_revision
                           })
     else:
-        if 'cancel' in request.POST:
-            return HttpResponseRedirect(urlresolvers.reverse(
-              'edit', kwargs={'id': changeset.id}))
-        story_revision = changeset.storyrevisions.get(id=story_revision_id)
         copy_credit_info = request.POST.get('copy_credit_info', False)
         copy_characters = request.POST.get('copy_characters', False)
         omit_details = request.POST.get('omit_story_details', False)
@@ -6618,8 +6595,13 @@ def reorder_stories(request, issue_id, changeset_id):
     # This is analogous to issues needing to exist before stories can be added.
     issue_revision = changeset.issuerevisions.get(issue=issue_id)
     if request.method != 'POST':
+        # the feature names that show_story_short prints for each
+        # sequence, read for all the sequences in one query
+        stories = issue_revision.active_stories().prefetch_related(
+          'feature_name')
         return oi_render(request, 'oi/edit/reorder_stories.html',
-                         {'issue': issue_revision, 'changeset': changeset})
+                         {'issue': issue_revision, 'stories': stories,
+                          'changeset': changeset})
 
     if 'cancel' in request.POST:
         return HttpResponseRedirect(urlresolvers.reverse(
@@ -6629,9 +6611,20 @@ def reorder_stories(request, issue_id, changeset_id):
         stories = _process_reorder_form(request, issue_revision,
                                         'sequence_number',
                                         'story', StoryRevision)
-        _reorder_children(request, issue_revision, stories,
-                          'sequence_number', issue_revision.active_stories(),
-                          commit=True, unique=False)
+        new_numbers = _reorder_children(request, issue_revision, stories,
+                                        'sequence_number',
+                                        issue_revision.active_stories(),
+                                        commit=False, unique=False)
+        # one query for all the sequences, not one save each; as in
+        # _save_sort_field, only the number and the time of the change
+        # are written
+        now = timezone.now()
+        for story, sequence_number in new_numbers:
+            story.sequence_number = sequence_number
+            story.modified = now
+        StoryRevision.objects.bulk_update(
+          [story for story, sequence_number in new_numbers],
+          ['sequence_number', 'modified'])
 
         return HttpResponseRedirect(urlresolvers.reverse(
           'edit', kwargs={'id': changeset_id}))

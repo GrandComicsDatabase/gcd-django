@@ -19,8 +19,8 @@ from apps.gcd.models import StoryType, CreditType
 from apps.oi import states
 from apps.oi.models import CTYPES, IssueRevision, StoryRevision
 from apps.oi.sequence_workbench import (
-    migrate_all_credits, save_sequences, sequence_snapshot, sequence_version,
-    workbench_context,
+    migrate_all_credits, plain_change, save_sequences, sequence_snapshot,
+    sequence_version, workbench_context,
 )
 
 
@@ -260,6 +260,16 @@ def test_retyped_cover_reordered_without_cover_starts_at_zero(
 
 
 def test_cover_zero_reprints_and_reorder(workbench):
+    """The list is saved in the order sent, numbered from 0, types kept.
+
+    The page sends a cover reprint, then the cover, then a story. The
+    number field of each row takes decimals and negative numbers as the
+    classic Reorder page does (1.5 goes between 1 and 2, -1 goes before
+    0); the classic Reorder page numbers the sequences from 0 in the
+    order given and keeps their types. So the cover reprint
+    stays 0 and keeps its type, the cover becomes 1 and stays a cover,
+    and the story 2.
+    """
     changeset, issue, story, user = workbench
     cover = StoryRevision.clone_revision(story, changeset, issue)
     cover.type_id = 6
@@ -274,8 +284,10 @@ def test_cover_zero_reprints_and_reorder(workbench):
     cover.refresh_from_db()
     second.refresh_from_db()
     story.refresh_from_db()
-    assert cover.sequence_number == 0
-    assert second.sequence_number == 1
+    assert second.sequence_number == 0
+    assert second.type_id == 7
+    assert cover.sequence_number == 1
+    assert cover.type_id == 6
     assert story.sequence_number == 2
 
 
@@ -699,6 +711,72 @@ def test_save_cost_does_not_grow_with_unchanged_rows(workbench):
     few = save_queries(changeset, user, 'Two rows')
     add_rows(story, changeset, issue, 5)
     assert save_queries(changeset, user, 'Seven rows') == few
+
+
+def move_last_to_first(changeset, user):
+    """Save the rows with the last one moved to the top, as the Up button
+    or the number field does; returns the queries and the response.
+
+    Every row gets a new number, so every row of the issue is written.
+    """
+    data = payload(changeset)
+    rows = data['issues'][0]['rows']
+    rows.insert(0, rows.pop())
+    with CaptureQueriesContext(connection) as queries:
+        response = post(changeset, user, data)
+    assert response.status_code == 200, response.content
+    return len(queries), [row['id'] for row in rows]
+
+
+def test_reorder_save_cost_does_not_grow_with_the_rows(workbench):
+    """A Save after a move costs the same queries with 2 or 7 rows.
+
+    Speed target: the queries of a request few and constant in the
+    sequences, never one per renumbered row.
+    """
+    changeset, issue, story, user = workbench
+    add_rows(story, changeset, issue, 1)
+    # Loads the user's permissions once.
+    save_queries(changeset, user, 'Warm up')
+    few, _ = move_last_to_first(changeset, user)
+    add_rows(story, changeset, issue, 5)
+    many, _ = move_last_to_first(changeset, user)
+    assert many == few
+
+
+def test_reorder_save_writes_numbers_and_a_new_version(workbench):
+    """After a move every row has its new number and a new modified time,
+    so a window that still holds the old order gets the reload message.
+    """
+    changeset, issue, story, user = workbench
+    add_rows(story, changeset, issue, 3)
+    before = {row.pk: row.modified
+              for row in changeset.storyrevisions.all()}
+    stale = payload(changeset)
+    _, order = move_last_to_first(changeset, user)
+    saved = changeset.storyrevisions.order_by('sequence_number', 'id')
+    assert [row.pk for row in saved] == order
+    assert [row.sequence_number for row in saved] == [0, 1, 2, 3]
+    assert all(row.modified > before[row.pk] for row in saved)
+    assert sequence_version(changeset) != stale['version']
+    stale['issues'][0]['rows'][0]['title'] = 'From the old window'
+    assert post(changeset, user, stale).status_code == 409
+
+
+def test_changed_unofficial_title_mark_is_not_a_plain_change(workbench):
+    """A row whose unofficial title mark changes is not a plain change:
+    the one-query write saves only number, title and modified. Values
+    without the mark keep the stored one.
+    """
+    changeset, issue, story, user = workbench
+    values = {'sequence_number': story.sequence_number + 1,
+              'title': 'Moved Story', 'type': story.type_id,
+              'pages': story.page_count, 'features': None}
+    assert plain_change(story, values)
+    values['title_inferred'] = story.title_inferred
+    assert plain_change(story, values)
+    values['title_inferred'] = not story.title_inferred
+    assert not plain_change(story, values)
 
 
 def test_retry_after_lost_response_succeeds_without_writing(workbench):
