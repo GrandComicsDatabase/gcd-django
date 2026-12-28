@@ -212,6 +212,29 @@ class CharacterGroupBase(GcdData):
 
 class Character(CharacterGroupBase):
     class Meta(CharacterGroupBase.Meta):
+        indexes = [
+            models.Index(
+                fields=[
+                    'deleted',
+                    'sort_name',
+                    'year_first_published',
+                    'disambiguation',
+                    'id',
+                ],
+                name='gcd_character_v2_browse_idx',
+            ),
+            models.Index(
+                fields=[
+                    'deleted',
+                    'language',
+                    'sort_name',
+                    'year_first_published',
+                    'disambiguation',
+                    'id',
+                ],
+                name='gcd_char_v2_lang_browse_idx',
+            ),
+        ]
         verbose_name_plural = 'Characters'
 
     external_link = models.ManyToManyField(ExternalLink)
@@ -296,11 +319,13 @@ class Character(CharacterGroupBase):
             return Character.objects.filter(
               language=language,
               from_related_character__from_character=self,
+              from_related_character__relation_type_id=1,
               deleted=False)
         if relations.filter(from_character__language=language).count():
             return Character.objects.filter(
               language=language,
               to_related_character__to_character=self,
+              to_related_character__relation_type_id=1,
               deleted=False)
         return Character.objects.none()
 
@@ -417,6 +442,18 @@ class GroupNameDetail(GcdData):
 
 class Group(CharacterGroupBase):
     class Meta(CharacterGroupBase.Meta):
+        indexes = [
+            models.Index(
+                fields=[
+                    'deleted',
+                    'sort_name',
+                    'year_first_published',
+                    'disambiguation',
+                    'id',
+                ],
+                name='gcd_group_v2_browse_idx',
+            ),
+        ]
         verbose_name_plural = 'Groups'
 
     def active_names(self):
@@ -486,11 +523,13 @@ class Group(CharacterGroupBase):
             return Group.objects.filter(
               language=language,
               from_related_group__from_group=self,
+              from_related_group__relation_type_id=1,
               deleted=False)
         if relations.filter(from_group__language=language).count():
             return Group.objects.filter(
               language=language,
               to_related_group__to_group=self,
+              to_related_group__relation_type_id=1,
               deleted=False)
         return Group.objects.none()
 
