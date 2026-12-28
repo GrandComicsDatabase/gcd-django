@@ -76,7 +76,8 @@ from apps.oi.models import (
     StoryRevision, BiblioEntryRevision, CharacterOrderRevision,
     OngoingReservation, RevisionLock,
     _get_revision_lock, _free_revision_lock, CTYPES,
-    get_issue_field_list, set_series_first_last,
+    get_issue_field_list, get_keywords, on_sale_date_fields,
+    set_series_first_last,
     AwardRevision, ReceivedAwardRevision, IssueCreditRevision,
     StoryCreditRevision, StoryCharacterRevision, StoryGroupRevision,
     StoryArcRevision, StoryArcRelationRevision, CreatorRevision,
@@ -2681,6 +2682,13 @@ def init_added_variant(form_class, initial, issue, revision=False):
     initial['variant_name'] = ''
     if revision:
         issue = issue.issue
+    else:
+        # A revision holds the keywords as text and the date in its parts.
+        initial['keywords'] = get_keywords(issue)
+        on_sale_date = initial.pop('on_sale_date')
+        if on_sale_date:
+            (initial['year_on_sale'], initial['month_on_sale'],
+             initial['day_on_sale']) = on_sale_date_fields(on_sale_date)
     if issue.variant_set.filter(deleted=False).count():
         initial['after'] = issue.variant_set.filter(deleted=False)\
                                             .latest('sort_code').id
@@ -3351,12 +3359,14 @@ def compare_issues_copy(request, issue_revision_id, issue_id):
       changeset__state=5,
       next_revision__changeset__state__lt=5)
     compare_revision = compare_revision.get()
+    if 'cancel' in request.POST:
+        return HttpResponseRedirect(urlresolvers.reverse(
+          'edit', kwargs={'id': revision.changeset_id}))
+
+    field_list = [field for field in revision.field_list()
+                  if field not in ('after', 'number')]
     if request.method != 'POST':
         revision.compare_changes(compare_revision=compare_revision)
-        field_list = revision.field_list()
-        if 'after' in field_list:
-            field_list.remove('after')
-        field_list.remove('number')
         return oi_render(
           request, 'oi/edit/compare_and_copy.html',
           {
@@ -3365,29 +3375,11 @@ def compare_issues_copy(request, issue_revision_id, issue_id):
            'field_list': field_list
           }
         )
-    if 'cancel' in request.POST:
-        return HttpResponseRedirect(urlresolvers.reverse(
-          'edit', kwargs={'id': revision.changeset_id}))
 
     selected_fields = request.POST.getlist('field_to_copy')
-    fields_to_copy = revision._get_single_value_fields().copy()
-    fields_to_copy.update(revision._get_meta_fields())
-    fields_to_set = revision._get_multi_value_fields()
-    for field in selected_fields:
-        # single value fields
-        if field in fields_to_copy:
-            setattr(revision, field, getattr(compare_revision, field))
-        # m2m fields
-        if field in fields_to_set:
-            getattr(revision, field).clear()
-            getattr(revision, field).add(*list(getattr(compare_revision,
-                                                       field).all()))
-    if 'year_on_sale' in selected_fields:
-        revision.year_on_sale = compare_revision.year_on_sale
-    if 'month_on_sale' in selected_fields:
-        revision.month_on_sale = compare_revision.month_on_sale
-    if 'day_on_sale' in selected_fields:
-        revision.day_on_sale = compare_revision.day_on_sale
+    revision.copy_fields_from(
+      compare_revision,
+      [field for field in field_list if field in selected_fields])
     revision.save()
 
     if 'editing' in selected_fields:
