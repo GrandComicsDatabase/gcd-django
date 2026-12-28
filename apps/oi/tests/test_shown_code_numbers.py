@@ -63,8 +63,11 @@ def name_type():
 
 
 @pytest.fixture
-def other_type():
-    """A type whose code number is shown in Issue Data only."""
+def other_type(name_type):
+    """
+    A type whose code number is shown in Issue Data only. It needs the
+    type of the name first: on a new test database it would get its id.
+    """
     return CodeNumberType.objects.create(name='Other Type')
 
 
