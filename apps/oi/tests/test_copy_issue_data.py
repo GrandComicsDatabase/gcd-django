@@ -213,14 +213,17 @@ def test_every_ticked_box_arrives(kind, copy_page, editor):
 
 @pytest.mark.parametrize('sent, copied', [
     ({'field_to_copy': ['keywords'], 'copy_select': '1'}, ['keywords']),
-    ({'field_to_copy': ['number', 'after', 'changeset', 'id'],
-      'copy_select': '1'}, []),
+    ({'field_to_copy': ['number'], 'copy_select': '1'}, []),
+    ({'field_to_copy': ['changeset'], 'copy_select': '1'}, []),
+    ({'field_to_copy': ['id'], 'copy_select': '1'}, []),
     ({'field_to_copy': ['title', 'keywords'], 'cancel': '1'}, [])],
-    ids=['only keywords', 'not on the page', 'cancel'])
+    ids=['only keywords', 'number', 'changeset', 'id', 'cancel'])
 def test_one_ticked_box_arrives_alone(sent, copied, copy_page, editor):
     """Only a ticked box that the page offers changes the issue."""
     target, url = copy_page('new issue')
     old = _values(target)
+    others = IssueRevision.objects.exclude(pk=target.pk).order_by('pk')
+    kept = [_values(other) for other in others]
 
     response = editor.post(url, sent)
 
@@ -229,6 +232,8 @@ def test_one_ticked_box_arrives_alone(sent, copied, copy_page, editor):
       **old, **{name: SOURCE[name] for name in copied}}
     assert IssueRevision.objects.get(pk=target.pk).changeset_id == \
         target.changeset_id
+    # With the id of the source the copy would be saved over the source.
+    assert kept and [_values(other) for other in others.all()] == kept
 
 
 # Add variant
