@@ -29,7 +29,11 @@
             <li><span class="font-bold">Number of Indicia Printers:</span>
               {{ printer.active_indicia_printers.count }}</li>
             <li><span class="font-bold">Number of Issues:</span>
+  {% if not preview or printer.id %}
               <a href='{% url "printer_issues" printer_id=printer.id %}'>{{ printer.issue_count }}</a>
+  {% else %}
+              {{ printer.issue_count }}
+  {% endif %}
             </li>
           </ul>
         </div>
