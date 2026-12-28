@@ -383,6 +383,17 @@ def test_issue_lists(client, issues, publisher):
         ['1950-01-11', '1950-02-12 ?']
 
 
+def test_on_sale_date_with_question_marks(client, make_series):
+    """A guessed date whose digits hold the question mark gets no other."""
+    issue = Issue.objects.create(
+      series=make_series('Partial Series', 1940), number='1', sort_code=1,
+      key_date='1940-01-00', publication_date='January 1940',
+      on_sale_date='194?', on_sale_date_uncertain=True)
+
+    page = _get(client, '/series/%d/details/' % issue.series.id)
+    assert _cells(page, 'January 1940', 'On-sale') == ['194?']
+
+
 def test_sequence_list(client, issues, feature):
     """The sequences of a feature, whose issue links its series."""
     for issue in issues:
