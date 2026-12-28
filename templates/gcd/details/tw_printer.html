@@ -29,7 +29,7 @@
             <li><span class="font-bold">Number of Indicia Printers:</span>
               {{ printer.active_indicia_printers.count }}</li>
             <li><span class="font-bold">Number of Issues:</span>
-  {% if not preview or printer.id %}
+  {% if printer.id %}
               <a href='{% url "printer_issues" printer_id=printer.id %}'>{{ printer.issue_count }}</a>
   {% else %}
               {{ printer.issue_count }}
@@ -94,7 +94,7 @@
   {% with object=printer object_class='printer' object_name='printer' %}
   {% include "gcd/bits/tw_status_banner.html" %}
   {% endwith %}
-  {% if request.user.is_authenticated %}
+  {% if request.user.is_authenticated and printer.id %}
   <btn class="btn btn-blue-editing"><a href="{% url 'add_indicia_printer' parent_id=printer.id %}">
     Add Indicia Printer</a></btn>
   {% endif %}

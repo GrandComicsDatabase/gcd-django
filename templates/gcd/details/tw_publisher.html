@@ -75,7 +75,7 @@
           {{ publisher.series_count }}</li>
           {% if not publisher.year_ended %}
             <li><span class="font-bold">Number of Ongoing Series:</span> 
-  {% if not preview or publisher.id %}
+  {% if publisher.id %}
               <a href="{{ publisher.get_absolute_url }}current_series/">
                 {{ current.count }}</a>
   {% else %}
@@ -84,7 +84,7 @@
             </li>
           {% endif %}
             <li><span class="font-bold">Number of Issues:</span>
-  {% if not preview or publisher.id %}
+  {% if publisher.id %}
               <a href="{{ publisher.get_absolute_url }}issues/">
                 {{ publisher.issue_count }}</a>
   {% else %}
@@ -92,6 +92,7 @@
   {% endif %}
             </li>
           </ul>
+  {% if publisher.id %}
           <ul class="md:columns-2">
             <li><div class="flex flex-col sm:flex-row">
               <div class="min-w-fit pe-1"><span class="font-bold">Covers by Month:</span></div>
@@ -110,6 +111,7 @@
             <a href='{% url "publisher_creators" publisher_id=publisher.id %}'>via linked story records</a>
             </div></div></li> 
           </ul>
+  {% endif %}
         </div>
       </div> 
       <table class="[&_:is(th,td):where(:nth-child(1),)]:font-bold">
@@ -154,7 +156,8 @@
   {% with object=publisher object_class='publisher' object_name='publisher' %}
   {% include "gcd/bits/tw_status_banner.html" %}
   {% endwith %}
-  {% if user.is_authenticated and not publisher.pending_deletion %}
+  {% if publisher.id %}
+    {% if user.is_authenticated and not publisher.pending_deletion %}
   <a class="hover:no-underline" href="{% url 'add_indicia_publisher' parent_id=publisher.id %}">
     <btn class="btn btn-blue-editing">Add Indicia / Colophon Publisher</btn>
   </a>
@@ -169,6 +172,7 @@
   </a>
 
     {% endif %} <!-- logged in -->
+  {% endif %}
 {% endblock editing %}
 
 {% block www_my_comics_cross_link %}

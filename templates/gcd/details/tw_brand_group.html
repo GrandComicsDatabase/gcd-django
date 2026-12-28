@@ -86,7 +86,7 @@
   {% with object=brand object_class='brand_group' object_name='brand_group' %}
   {% include "gcd/bits/tw_status_banner.html" %}
   {% endwith %}
-  {% if request.user.is_authenticated %}
+  {% if request.user.is_authenticated and brand.id %}
   <btn class="btn btn-blue-editing"><a href="{% url 'add_brand_via_group' brand_group_id=brand.id %}">
     Add Publisher's Brand Emblem
   </a></btn>

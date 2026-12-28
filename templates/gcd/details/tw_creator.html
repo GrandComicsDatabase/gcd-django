@@ -37,6 +37,7 @@
             </tr>
             {% endif %}
           </table> <!-- content table -->
+  {% if creator.id %}
           <ul class="object-page-link-list columns-2 lg:columns-3">
             <li><a href='{% url "creator_issues" creator_id=creator.id %}'>Issue List</a></li>
             <li><a href='{% url "creator_overview" creator_id=creator.id %}'>Issue Overview</a></li>
@@ -49,6 +50,7 @@
             <li><a href='{% url "creator_creators" creator_id=creator.id %}'>Co-Creator List</a></li>
 
           </ul>
+  {% endif %}
           via story credit search for "{{ creator.gcd_official_name }}"
           <ul class="object-page-link-list lg:columns-3">
             <li><a href='{% url "creator_migrate_checklist" creator=creator.gcd_official_name %}'>Issues to be Migrated</a></li>
@@ -87,7 +89,11 @@
   <h3>Name:</h3>
   <ul class="object-page-numbered-list list-disc">
     <li>
+  {% if preview %}
+      {{ gcd_name.name }}
+  {% else %}
       <a href="{% url 'creator_name_sequences' creator_id=gcd_name.id %}">{{ gcd_name.name }}</a>
+  {% endif %}
     </li>
   {% if gcd_name.given_name or gcd_name.given_name or gcd_name.family_name %}
     <li class="break-inside-avoid-column">
@@ -115,7 +121,11 @@
   <ol class="object-page-numbered-list">
 {% for creator_name in other_names %}
     <li class="break-inside-avoid-column">
+  {% if preview %}
+      {{ creator_name.name }}
+  {% else %}
       <a href="{% url 'creator_name_sequences' creator_id=creator_name.id %}">{{ creator_name.name }}</a>
+  {% endif %}
     {% if creator_name.type %}
       <strong>Type</strong>: {{ creator_name.type }}<br>
     {% endif %}

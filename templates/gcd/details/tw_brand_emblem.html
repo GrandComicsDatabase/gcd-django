@@ -154,13 +154,13 @@
       {% endif %}
     {% endif %}
   {% else %}
-    {% if user.is_authenticated and not brand.generic %}
+    {% if user.is_authenticated and brand.id and not brand.generic %}
   <a class="hover:no-underline" href="{% url 'upload_image' model_name='brand' id=brand.id image_type='BrandScan' %}">
     <btn class="btn btn-blue-editing">Add Publisher's Brand Image</btn>
   </a>
     {% endif %}
   {% endif %}
-  {% if user.is_authenticated %}
+  {% if user.is_authenticated and brand.id %}
   <a class="hover:no-underline" href="{% url 'add_brand_use' brand_id=brand.id %}">
     <btn class="btn btn-blue-editing">Add Publisher's Brand Use</btn>
   </a>

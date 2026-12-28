@@ -73,7 +73,11 @@
 <div class="flex">
   <div class="w-[100px] sm:w-[200px] mt-1 text-center">
     {% if issue.has_covers %}
-    <a href="cover/4/">{{ image_tag }}</a>
+      {% if issue.id %}
+    <a href="{{ issue.get_absolute_url }}cover/4/">{{ image_tag }}</a>
+      {% else %}
+    {{ image_tag }}
+      {% endif %}
       {% if not preview %}
     <a href="{% if MYCOMICS %}https://www.comics.org{% endif %}{% url 'edit_covers' issue_id=issue.id %}">Edit Cover{{ issue.active_covers.count|pluralize }}</a><br>
       {% endif %}
@@ -347,7 +351,7 @@ This issue is a variant of <a href="{{ issue.variant_of.get_absolute_url }}">{{ 
   {% with object=issue object_class='issue' object_name='issue' %}
   {% include "gcd/bits/tw_status_banner.html" %}
   {% endwith %}
-  {% if user.is_authenticated and not series.pending_deletion %}
+  {% if user.is_authenticated and issue.id and not series.pending_deletion %}
     {% if not issue.variant_of %}
   <a class="hover:no-underline" href="{% url 'add_variant_issue' issue_id=issue.id %}">
     <btn class="btn btn-blue-editing">Add Variant Issue</btn>
@@ -422,7 +426,9 @@ This issue is a variant of <a href="{{ issue.variant_of.get_absolute_url }}">{{ 
 {% endblock editing %}
 
 {% block change_history %}
-  {% include "mycomics/bits/tw_issue_control.html" %}
+  {% if issue.id %}
+    {% include "mycomics/bits/tw_issue_control.html" %}
+  {% endif %}
   {% with model_name='issue' object=issue %}
     {{ block.super }}
   {% endwith %}
