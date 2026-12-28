@@ -116,17 +116,26 @@ def _reserve_two(client, variant):
 
 def _open_bulk_change(client, series):
     """
-    Submit the bulk change form for all issues of the series without a
-    change or a comment, which leaves the change open, and return it.
+    Submit the bulk change form for all issues of the series with a
+    comment, retract the change, and return it, open again.
     """
     url = '%s?%s' % (reverse('edit_issues_in_bulk'), urlencode({
       'target': 'issue', 'method': 'icontains', 'logic': 'False',
       'series': series.name}))
+    page = client.get(url)
+    assert page.status_code == 200
     data = QueryDict(mutable=True)
-    _add_form_data(data, client.get(url).context['form'])
-    client.post(url, data)
-    return Changeset.objects.get(state=states.OPEN,
-                                 change_type=CTYPES['issue_bulk'])
+    _add_form_data(data, page.context['form'])
+    if page.context.get('credits_formset') is not None:
+        _add_formset_data(data, page.context['credits_formset'])
+    data['comments'] = 'A bulk change'
+    assert client.post(url, data).status_code == 302
+    changeset = Changeset.objects.get(change_type=CTYPES['issue_bulk'])
+    client.post(reverse('process', kwargs={'id': changeset.id}),
+                {'retract': '', 'comments': ''})
+    changeset.refresh_from_db()
+    assert changeset.state == states.OPEN
+    return changeset
 
 
 def _browser_post(client, url, removed=(), added=()):
