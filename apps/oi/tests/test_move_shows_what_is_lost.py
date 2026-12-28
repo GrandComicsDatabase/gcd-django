@@ -214,6 +214,7 @@ def test_issue_move_at_the_same_publisher_removes_nothing(
     """The emblem is kept, although no use of it is recorded there."""
     target = _series(any_added_issue.series)
     brand = any_added_issue.brand_emblem.get()
+    BrandUse.objects.filter(emblem=brand).delete()
     revision = _reserve(client, any_added_issue)
 
     assert 'will be removed' not in _get(client, _move_url(revision, target))
@@ -322,9 +323,11 @@ def test_series_move_names_the_removed_values(
 @pytest.mark.django_db
 def test_series_move_does_not_name_what_is_kept(
         client, editor, publisher, any_added_issue, series_with_brands):
-    """An emblem in use there and a namesake are kept, the rest is named."""
-    BrandUse.objects.create(publisher=publisher,
-                            emblem=any_added_issue.brand_emblem.get())
+    """An emblem in use there, although it has a namesake there, and the
+    only namesake of an indicia publisher are kept, the rest is named."""
+    for emblem in (any_added_issue.brand_emblem.get(), Brand.objects.create(
+                   name=any_added_issue.brand_emblem.get().name)):
+        BrandUse.objects.create(publisher=publisher, emblem=emblem)
     namesake = IndiciaPublisher.objects.create(
       name=any_added_issue.indicia_publisher.name, parent=publisher,
       country=publisher.country)
@@ -509,21 +512,23 @@ def test_two_issues_moved_after_the_same_issue(client, editor,
 
 
 @pytest.mark.django_db
-def test_two_issues_moved_to_different_places(client, editor,
-                                              any_added_issue):
+@pytest.mark.parametrize('first_goes_first', [True, False])
+def test_two_issues_moved_to_different_places(
+        client, editor, any_added_issue, first_goes_first):
     """The place of the one does not disturb that of the other."""
     second, = _issues(any_added_issue.series, '43')
     _add_history(editor, second)
     target = _series(any_added_issue.series)
     one, two, three = _issues(target, '1', '2', '3')
-    first_revision, second_revision = _reserve_two(client, any_added_issue,
-                                                   second)
-    _move(client, first_revision, target, two)
-    _move(client, second_revision, target, None)
+    pair = [any_added_issue, second]
+    revisions = _reserve_two(client, *pair)
+    first, last = (0, 1) if first_goes_first else (1, 0)
+    _move(client, revisions[last], target, two)
+    _move(client, revisions[first], target, None)
 
-    _approve(first_revision.changeset, editor)
+    _approve(revisions[0].changeset, editor)
 
-    assert _order(target) == _ids(second, one, two, any_added_issue, three)
+    assert _order(target) == _ids(pair[first], one, two, pair[last], three)
 
 
 @pytest.mark.django_db
