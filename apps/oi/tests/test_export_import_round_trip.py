@@ -1,4 +1,5 @@
 import csv
+import json
 
 import pytest
 from django.contrib.auth.models import Permission
@@ -389,3 +390,135 @@ def test_the_printer_column_of_a_file(client, revision, printers, number,
     content = _export(client, EXPORTS[file_format], issue.id)
 
     assert _rows(content, file_format)[0][15] == text
+
+
+# the boxes that only the CSV and TSV files hold
+BOXES = ('indicia_pub_not_printed', 'indicia_printer_not_printed',
+         'page_count_uncertain', 'on_sale_date_uncertain')
+# the fields which are empty if their no_-field is set
+NO_FIELDS = ('indicia_frequency', 'isbn', 'barcode', 'title', 'rating',
+             'editing')
+
+
+def _json(client, revision):
+    """Download the JSON file of the issue."""
+    response = client.get(
+      '/api/issue/%d/?format=json' % revision.issue_id)
+    assert response.status_code == 200
+    return response.content
+
+
+@pytest.mark.parametrize('file_format', ('json', 'yaml'))
+@pytest.mark.parametrize('ticked', (True, False))
+def test_the_json_file_leaves_the_boxes_as_they_are(
+  client, revision, printers, publisher, ticked, file_format):
+    """What the JSON file does not hold stays as it is in the change."""
+    issue = revision.issue
+    issue.series.has_issue_title = True
+    issue.series.save()
+    issue.brand_emblem.clear()
+    issue.indicia_printer.set(printers)
+    values = dict.fromkeys(NO_FIELDS, '')
+    values.update(page_count=36, on_sale_date='1946-11-23')
+    boxes = dict.fromkeys(
+      BOXES + tuple('no_' + name for name in NO_FIELDS + ('brand',)), ticked)
+    Issue.objects.filter(id=issue.id).update(indicia_publisher=publisher,
+                                             **values, **boxes)
+    revision.brand_emblem.clear()
+    for name, value in boxes.items():
+        setattr(revision, name, value)
+    revision.save()
+
+    # JSON is also YAML
+    imported = _import(client, revision, _json(client, revision),
+                       file_format)
+
+    assert {name: getattr(imported, name) for name in boxes} == boxes
+    assert imported.indicia_publisher == publisher
+    assert _names(imported) == sorted(p.name for p in printers)
+
+
+@pytest.mark.parametrize('file_format', ('json', 'yaml'))
+def test_a_value_in_a_structured_file_clears_its_no_box(
+  client, revision, file_format):
+    """A value and its no_-field are never set together."""
+    brand = revision.issue.brand_emblem.get().name
+    names = NO_FIELDS[:3] + NO_FIELDS[4:]
+    data = dict.fromkeys(names, 'Test')
+    data.update(number='7', volume='3', brand_emblem=brand)
+    boxes = ['no_' + name for name in names + ('brand', 'volume')]
+    for name in boxes:
+        setattr(revision, name, True)
+    revision.save()
+
+    imported = _import(client, revision, json.dumps(data).encode(),
+                       file_format)
+
+    assert not any(getattr(imported, name) for name in boxes)
+    assert imported.brand_emblem.get().name == brand
+
+
+@pytest.mark.parametrize('file_format', ('json', 'yaml'))
+def test_a_box_in_a_structured_file_is_read(client, revision, publisher,
+                                            file_format):
+    """None, the mark and a question mark set the boxes as in a CSV file."""
+    data = {'number': '7', 'isbn': 'None', 'brand_emblem': 'None',
+            'indicia_publisher': publisher.name + ' [not printed on item]',
+            'indicia_printer': 'None', 'page_count': '36?',
+            'on_sale_date': '1946-11-23?'}
+    boxes = BOXES + ('no_isbn', 'no_brand')
+    for name in boxes:
+        setattr(revision, name, False)
+    revision.save()
+
+    imported = _import(client, revision, json.dumps(data).encode(),
+                       file_format)
+
+    assert all(getattr(imported, name) for name in boxes)
+    assert imported.indicia_publisher == publisher
+
+
+def test_a_credit_in_the_json_file_is_plain(client, revision, any_added_story):
+    """Characters that a page has to escape are plain in the JSON file."""
+    credit = "Test O'Person & Co. <studio>"
+    Issue.objects.filter(id=revision.issue_id).update(
+      editing=credit, no_editing=False)
+    Story.objects.filter(id=any_added_story.id).update(script=credit,
+                                                       no_script=False)
+
+    imported = _import(client, revision, _json(client, revision), 'json')
+
+    assert imported.editing == credit
+    assert revision.changeset.storyrevisions.get().script == credit
+
+
+@pytest.mark.parametrize('file_format', ('tsv', 'csv', 'json'))
+@pytest.mark.parametrize('notes', (
+  'Published by Serieförlaget', 'é', 'Sidetall på side 34, ærlig'))
+def test_a_few_accented_letters_come_back(client, revision, notes,
+                                          file_format):
+    """The files of the site are read as UTF-8, not by a guess."""
+    Issue.objects.filter(id=revision.issue_id).update(notes=notes)
+    content = _json(client, revision) if file_format == 'json' else \
+        _export(client, EXPORTS[file_format], revision.issue_id)
+
+    assert _import(client, revision, content, file_format).notes == notes
+
+
+@BOTH
+@pytest.mark.parametrize('encoding, notes', (
+  ('utf-8-sig', 'Serieförlaget'),
+  ('cp1252', 'the “first” issue’s cover'),
+  ('utf-16', 'Serieförlaget'),
+  ('utf-16-le', 'plain text'),
+  ('iso2022_jp', '週刊少年ジャンプ創刊号。これは漫画です')))
+def test_a_file_in_another_encoding_is_read(client, revision, encoding, notes,
+                                            file_format):
+    """Files saved by a spreadsheet or another program are read as before."""
+    line = ['7'] + 10 * [''] + [notes]
+    content = ('\t' if file_format == 'tsv' else ',').join(line)
+
+    imported = _import(client, revision, content.encode(encoding), file_format)
+
+    assert imported.number == '7'
+    assert imported.notes == notes
