@@ -5539,8 +5539,11 @@ class PreviewIssue(Issue):
     def name_as_after_change(self, issues):
         """
         Let the issues that are also in the change show in their names the
-        code numbers that they have after it.
+        code numbers that they have after it. A bulk change does not change
+        code numbers: its issues keep the stored ones in their names.
         """
+        if self.revision.changeset.change_type == CTYPES['issue_bulk']:
+            return
         for issue in issues:
             if issue.id in self._name_codes_of_change:
                 issue._series_detail_publisher_codes = \
