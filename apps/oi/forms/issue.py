@@ -21,7 +21,9 @@ from .support import (GENERIC_ERROR_MESSAGE, ISSUE_HELP_LINKS,
                       _set_help_labels, _init_no_isbn, _init_no_barcode,
                       _get_comments_form_field, _clean_keywords,
                       _strip_list, _set_title_case_button,
-                      HiddenInputWithHelp, PageCountInput)
+                      HiddenInputWithHelp, PageCountInput,
+                      _init_revert_migration, _clean_revert_migration,
+                      CreditRevisionFormSet)
 
 from apps.oi.models import CTYPES, IssueRevision, IssueCreditRevision, \
                            PublisherCodeNumberRevision, get_issue_field_list
@@ -498,8 +500,9 @@ class IssueCreditRevisionForm(forms.ModelForm):
         }
         labels = {'credit_name': CREDIT_NAME_LABEL}
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, old_text_credits=None, **kwargs):
         super(IssueCreditRevisionForm, self).__init__(*args, **kwargs)
+        _init_revert_migration(self, old_text_credits)
         self.helper = FormHelper()
         self.helper.form_tag = True
         self.helper.layout = Layout(*(f for f in self.fields))
@@ -522,8 +525,12 @@ class IssueCreditRevisionForm(forms.ModelForm):
                 ' database.'
     )
 
+    revert_migration = forms.BooleanField(required=False,
+                                          label='Revert migration')
+
     def clean(self):
         cd = self.cleaned_data
+        _clean_revert_migration(self)
         if 'creator' not in cd and 'credit_name' not in cd:
             cd.pop('credit_type')
             cd['DELETE'] = True
@@ -576,7 +583,8 @@ class IssueCreditRevisionForm(forms.ModelForm):
 
 IssueRevisionFormSet = inlineformset_factory(
     IssueRevision, IssueCreditRevision, form=IssueCreditRevisionForm,
-    can_delete=True, extra=1)
+    can_delete=True, extra=1,
+    formset=CreditRevisionFormSet)
 
 
 # not sure why we need this, the docs say that extra would be on top
@@ -585,7 +593,8 @@ IssueRevisionFormSet = inlineformset_factory(
 def get_issue_revision_form_set_extra(extra=1):
     return inlineformset_factory(
         IssueRevision, IssueCreditRevision, form=IssueCreditRevisionForm,
-        can_delete=True, extra=extra)
+        can_delete=True, extra=extra,
+        formset=CreditRevisionFormSet)
 
 
 class PublisherCodeNumberRevisionForm(forms.ModelForm):
