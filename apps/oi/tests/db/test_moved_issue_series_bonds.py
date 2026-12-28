@@ -212,6 +212,29 @@ def test_pages_show_a_bond_inside_one_series_once(
     assert old_series.get_absolute_url() not in row
 
 
+@ENDS
+def test_bonds_to_edit_list_a_bond_inside_one_series_once(
+        reader, any_added_issue, any_added_series, any_editing_changeset,
+        other_series, end, other):
+    """A series has a bond to itself and a bond to another series: the
+    page to edit its bonds lists each of the two once."""
+    inside = _bond(any_added_issue, end, other, other_series)
+    _move(any_added_issue, other_series, any_editing_changeset)
+    outside = SeriesBond.objects.create(
+      origin=other_series, target=any_added_series,
+      bond_type=SeriesBondType.objects.get(id=1))
+
+    page = reader.get(reverse('edit_series_bonds',
+                              kwargs={'series_id': other_series.id}))
+
+    text = page.content.decode()
+    links = [reverse('reserve_revision', kwargs={
+      'model_name': 'series_bond', 'id': bond.id})
+             for bond in (inside, outside)]
+    assert [text.count('action="%s"' % link) for link in links] == [1, 1]
+    assert text.count('value="Edit"') == 2
+
+
 def test_queries_of_a_move_do_not_grow_with_the_bonds(
         any_added_issue, any_added_series, any_indexer, other_series):
     """The move of an issue with five bonds runs the queries of the move
