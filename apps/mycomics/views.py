@@ -10,8 +10,7 @@ from django.contrib.auth.decorators import login_required
 from django.contrib import messages
 from django.shortcuts import render, get_object_or_404, redirect
 import django.urls as urlresolvers
-from django.http import HttpResponseRedirect, Http404, HttpResponse, \
-                        QueryDict
+from django.http import HttpResponseRedirect, Http404, HttpResponse
 from django.core.exceptions import PermissionDenied
 from django.conf import settings
 from django.middleware import csrf
@@ -434,19 +433,17 @@ def remove_items_from_collection(items, collection):
     return deleted
 
 
-def sorted_collection_url(request, collection):
+def shown_collection_url(request, collection):
     """
-    The address, on this site, of the sorted page of the collection that
-    sent the request with htmx, with its sort, filters and page; empty when
-    another page or a page without a sort sent it.
+    The address, on this site, of the page of the collection that sent the
+    request with htmx, with its sort, filters and page; empty when another
+    page sent it.
     """
     shown = urlsplit(request.headers.get('HX-Current-URL', ''))
-    query = QueryDict(shown.query)
-    url = urlresolvers.reverse('view_collection',
-                               kwargs={'collection_id': collection.id})
-    if shown.path != url or not query.get('sort'):
+    if shown.path != urlresolvers.reverse(
+       'view_collection', kwargs={'collection_id': collection.id}):
         return ''
-    return url + '?' + query.urlencode()
+    return shown._replace(scheme='', netloc='', fragment='').geturl()
 
 
 @login_required
@@ -484,9 +481,9 @@ def delete_item(request, item_id, collection_id):
                   esc(item.issue.full_name()),
                   esc(collection))))
     deleted = remove_items_from_collection([item], collection)
-    sorted_url = sorted_collection_url(request, collection)
-    if sorted_url:
-        return HttpResponseRedirect(sorted_url)
+    shown_url = shown_collection_url(request, collection)
+    if shown_url:
+        return HttpResponseRedirect(shown_url)
     if not deleted:
         return HttpResponseRedirect(urlresolvers.reverse(
           'view_item',
