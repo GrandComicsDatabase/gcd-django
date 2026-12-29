@@ -128,9 +128,10 @@ ARTWORK_DIFFERENCE, ONLY_SCAN_DIFFERENCE, or NO_DIFFERENCE. A variant with
 status ARTWORK_DIFFERENCE can optionally be followed by its cover sequence.
   </p>
   <p>
-Files of the earlier format 1.0 are still read as before: CSV and TSV files
-without header row, JSON and YAML issues without <i>record</i>. Their credits,
-feature and characters are imported as text. In format 1.0 a variant line
+Files of the earlier format 1.0 are still read: CSV and TSV files without
+header row, JSON and YAML issues without <i>record</i>. Their credits, feature
+and characters are imported as text. As in format 2.0, the genres of a cover
+sequence must be in the official list of genres. In format 1.0 a variant line
 needs to have 21 fields (which can be empty), where the last two fields are
 the variant name and variant cover status, which must be either "artwork
 difference", "only scan difference", or "no difference".
