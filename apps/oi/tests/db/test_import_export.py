@@ -887,6 +887,31 @@ def test_names_used_in_the_series_are_preferred(importer, credited_story,
       'character', flat=True)
 
 
+@pytest.mark.django_db
+@pytest.mark.parametrize('deleted', [False, True])
+def test_an_id_in_a_file_names_one_of_two_alike(importer, credited_story,
+                                                duplicate_jane, deleted):
+    """
+    The id written after a name links that object, also when the series uses
+    another one of the name. With the id of a deleted object the name counts.
+    """
+    other_jane = CharacterNameDetail.objects.exclude(
+      id=duplicate_jane.id).get(name=duplicate_jane.name)
+    other_jane.deleted = deleted
+    other_jane.save()
+    content = 'record\ttype\tcharacters\r\n' \
+              'issue\t\t\r\n' \
+              'sequence\tcomic story\tDoe^; Jane {#%d}\r\n' % other_jane.id
+
+    response, issue_revision = _import_into_new_changeset(
+      importer, credited_story.issue, content.encode('utf-8'), 'tsv')
+
+    assert 'error' not in response['Location']
+    story_revision = issue_revision.changeset.storyrevisions.get()
+    assert story_revision.active_characters.get().character == (
+      duplicate_jane if deleted else other_jane)
+
+
 GROUP_FIELDS = ('group_name', 'universe', 'notes')
 APPEARANCE_FIELDS = ('character', 'universe', 'group_universe', 'role',
                      'is_flashback', 'is_origin', 'is_death', 'notes',
