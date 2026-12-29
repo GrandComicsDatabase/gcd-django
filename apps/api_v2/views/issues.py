@@ -80,12 +80,14 @@ ACTIVE_VARIANT_COVER_PREFETCH = Prefetch(
     queryset=Cover.objects.filter(deleted=False).order_by('position', 'id'),
     to_attr='active_cover_list',
 )
+# Only the columns that collect_credit_strings reads: an issue can have more
+# than 10,000 story credits.
 ACTIVE_STORY_CREDIT_PREFETCH = Prefetch(
     'credits',
-    queryset=StoryCredit.objects.filter(deleted=False).select_related(
-        'creator',
-        'credit_type',
-    ),
+    queryset=StoryCredit.objects.filter(deleted=False)
+    .select_related('creator')
+    .only('story', 'credit_type', 'deleted', 'creator__name')
+    .order_by('id'),
     to_attr='active_credit_list',
 )
 ACTIVE_STORY_PREFETCH = Prefetch(
@@ -93,7 +95,7 @@ ACTIVE_STORY_PREFETCH = Prefetch(
     queryset=Story.objects.filter(deleted=False)
     .select_related('type')
     .prefetch_related(
-        'keywords',
+        Prefetch('keywords', to_attr='active_keyword_list'),
         ACTIVE_STORY_CREDIT_PREFETCH,
     )
     .order_by('sequence_number', 'id'),
