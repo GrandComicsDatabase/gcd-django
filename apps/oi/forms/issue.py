@@ -744,15 +744,31 @@ class IssueRevisionForm(KeywordBaseForm):
         label='')
 
 
+# The languages that Django has under a code that is not ours.
+DJANGO_LANGUAGE_CODES = {'no': 'nb', 'zh': 'zh-hans'}
+
+# The languages whose month names in Django are not sure: Serbo-Croatian is
+# written in two scripts, the names of the others have wrong spellings.
+UNSURE_MONTH_NAMES = ('sh', 'be', 'cy', 'hi', 'km', 'lb', 'ne')
+
+
 def _month_names(language_code):
     """
     Return the twelve month names of Django's catalog in a language.
 
-    January comes first. A language that Django does not know gives the
-    English names.
+    January comes first. The list is empty when the names are not sure or
+    Django does not have them: it gives the English ones then.
     """
-    with translation.override(language_code):
-        return [str(MONTH_NAMES[month]) for month in range(1, 13)]
+    if language_code in UNSURE_MONTH_NAMES:
+        return []
+    names = {}
+    for code in ('en', DJANGO_LANGUAGE_CODES.get(language_code,
+                                                 language_code)):
+        with translation.override(code):
+            names[code] = [str(MONTH_NAMES[month]) for month in range(1, 13)]
+    if language_code != 'en' and names[code] == names['en']:
+        return []
+    return names[code]
 
 
 def get_bulk_issue_revision_form(series, method, user=None):
@@ -1111,12 +1127,15 @@ class BulkAddIssueRevisionForm(BulkIssueRevisionForm):
 
     def _clean_written_form(self, cd):
         """Check how the publication date is written: form and months."""
-        pattern_error = gcddates.pattern_error(cd['date_pattern'])
+        pattern = cd['date_pattern']
+        pattern_error = gcddates.pattern_error(pattern)
         if pattern_error:
             self.add_error('date_pattern', pattern_error)
         names = [name.strip() for name in cd['date_month_names'].split(',')]
         if len(names) == 12 and all(names):
             cd['date_month_names'] = names
+        elif '{month}' not in pattern:
+            cd['date_month_names'] = [''] * 12
         else:
             self.add_error('date_month_names', 'Enter the twelve month '
                            'names, separated by commas.')
@@ -1432,6 +1451,16 @@ class IssueDateRowForm(forms.Form):
                 dates.update(typed)
         return dates
 
+    def shown(self):
+        """
+        Return what a row of the list says besides the dates typed in it.
+
+        Two lists with the same rows save the same issues and dates.
+        """
+        return (self['day'].value(), bool(self['skip'].value()),
+                self['volume'].value() or '', self['number'].value() or '',
+                self.dates_by_rule())
+
     def date_fields(self):
         """Return the fields of the dates, one for each column."""
         return [self[name] for name in self.DATES]
@@ -1464,5 +1493,4 @@ class IssueDateRowForm(forms.Form):
         return cd
 
 
-IssueDateRowFormSet = forms.formset_factory(
-    IssueDateRowForm, extra=0, max_num=MAX_DATE_ROWS, validate_max=True)
+IssueDateRowFormSet = forms.formset_factory(IssueDateRowForm, extra=0)

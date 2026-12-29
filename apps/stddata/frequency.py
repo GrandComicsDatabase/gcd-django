@@ -42,10 +42,10 @@ def paired_occurrences(first, second, unit, interval=1, weekdays=()):
     Return a generator of pairs: a date of the rule, and that of second.
 
     The dates of the rule are those of occurrences. For MONTHS, the other
-    date follows the same rule from second on. For DAYS and WEEKS it keeps
-    the distance in days that second has from the first date given: the
-    weekdays are those of the first dates. It ends at the end of LAST_YEAR
-    for either date.
+    date follows the same rule from second on. For DAYS and WEEKS the
+    first pair has second as it is, and the next ones keep the distance in
+    days of that pair: the weekdays are those of the first dates. It ends
+    at the end of LAST_YEAR for either date.
     """
     days = occurrences(first, unit, interval, weekdays)
     if unit == MONTHS:

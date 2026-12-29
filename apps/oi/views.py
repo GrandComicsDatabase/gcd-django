@@ -5,7 +5,6 @@ import re
 from uuid import UUID, uuid4
 import sys
 import glob
-import hashlib
 from collections import namedtuple
 from copy import copy
 from datetime import date
@@ -3163,6 +3162,13 @@ def add_issues(request, series_id, method=None):
                        'first on-sale date to preview the dates.')
         return _display_bulk_issue_form(request, series, form,
                                         credits_formset, method)
+    if 'dates-TOTAL_FORMS' in request.POST and not dated:
+        # The list on the screen said that its dates are saved.
+        posted, days = _posted_list(request)
+        return _display_bulk_issue_form(
+          request, series, form, credits_formset, method,
+          dates={'dates_dropped': True, 'dates_open_at_list': True,
+                 'dates_left_out': _typed_rows(posted, days)})
 
     # Saved only once the issues are sure to be added.
     changeset = Changeset(indexer=request.user, state=states.OPEN,
@@ -3350,32 +3356,10 @@ def _build_issue(form, revision_sort_code, number,
       revision_sort_code=revision_sort_code)
 
 
-# The posted fields that decide the numbers and the dates of the list.
-DATES_BASIS_FIELDS = ['after', 'number_of_issues', 'first_number',
-                      'first_volume', 'issues_per_volume', 'first_year',
-                      'issues_per_year', 'issues_per_cycle', 'volume',
-                      'no_volume', 'display_volume_with_number',
-                      'first_date', 'first_on_sale_date', 'date_interval',
-                      'date_unit', 'date_weekdays', 'date_pattern',
-                      'date_month_names']
-
 # A row of the list of the dates: the day, whether it is ticked "No
 # issue", the dates of its issue by name, and those as the rule writes
 # them.
 DateRow = namedtuple('DateRow', 'day skip dates by_rule')
-
-
-def _dates_basis(form):
-    """
-    Return a fingerprint of the posted fields the list is made from.
-
-    It tells whether a posted list still belongs to the form above it.
-    It is a check, not a secret.
-    """
-    values = [(name, form.data.getlist(form.add_prefix(name)))
-              for name in DATES_BASIS_FIELDS]
-    return hashlib.sha1(repr(values).encode(),
-                        usedforsecurity=False).hexdigest()
 
 
 def _dates_by_rule(form):
@@ -3433,12 +3417,24 @@ def _issue_date_rows(form, count, skipped, typed):
     return rows
 
 
-def _posted_day(row):
-    """Return the day of a posted row."""
-    return date.fromisoformat(row['day'].value())
+def _posted_list(request):
+    """
+    Return the posted list of the dates and the day of each of its rows.
+
+    Without a list both are empty. So they are when a row has no day: the
+    page does not write such a list, and a new one is made.
+    """
+    if 'dates-TOTAL_FORMS' not in request.POST:
+        return [], []
+    posted = IssueDateRowFormSet(request.POST, prefix='dates')
+    try:
+        return posted, [date.fromisoformat(row['day'].value() or '')
+                        for row in posted]
+    except ValueError:
+        return [], []
 
 
-def _typed_words(row, skip):
+def _typed_words(row):
     """Return what was typed in a row of the list, for a line of text."""
     words = []
     for name, text in row.corrected().items():
@@ -3448,9 +3444,40 @@ def _typed_words(row, skip):
         elif name == 'on_sale_date':
             text = '%s %s' % (label, text)
         words.append(text)
-    if skip:
+    if row['skip'].value():
         words.append('No issue')
     return ', '.join(words)
+
+
+def _typed_rows(posted, days, listed=()):
+    """
+    Return the day and the words of the posted rows with something typed.
+
+    Those with a day in listed, the days of the new list, are left out.
+    """
+    return [(day, _typed_words(row)) for row, day in zip(posted, days)
+            if day not in listed and _typed_words(row)]
+
+
+def _dates_formset(rows, issues, typed):
+    """
+    Return the forms of a new list of the dates.
+
+    They are filled as if posted, so that a wrong date typed in a row is
+    shown with its error.
+    """
+    data = {'dates-TOTAL_FORMS': len(rows), 'dates-INITIAL_FORMS': len(rows)}
+    for index, (row, issue) in enumerate(zip(rows, issues)):
+        values = dict(row.dates, day=row.day.isoformat(),
+                      by_rule=IssueDateRowForm.joined(
+                        row.by_rule, typed.get(row.day, {})))
+        if issue:
+            values.update(volume=str(issue.volume), number=str(issue.number))
+        else:
+            values['skip'] = 'on'
+        data.update(('dates-%d-%s' % (index, name), value)
+                    for name, value in values.items())
+    return IssueDateRowFormSet(data, prefix='dates')
 
 
 def _issue_dates(request, series, form, credits_formset, method,
@@ -3459,26 +3486,22 @@ def _issue_dates(request, series, form, credits_formset, method,
     Return the dates of the new issues and None, or None and a page.
 
     The dates, a dict of texts for each issue, come only from a list that
-    was on the screen: one posted with Submit, and made from the form as
-    it is now, row by row, with the volume and number that each new issue
-    gets now. Otherwise the page with the list is returned, and nothing is
-    saved. The dates corrected by hand and the ticks of the posted list
-    stay on their days, also when the form changed; those on a day that
-    the new list lacks are named above it.
+    was on the screen: one posted with Submit that is, row by row, the
+    list made from the form as it is now. Otherwise the page with the new
+    list is returned, and nothing is saved. The dates corrected by hand
+    and the ticks of the posted list stay on their days, also when the
+    form changed; those on a day that the new list lacks are named above
+    it.
     """
-    basis = _dates_basis(form)
-    posted = []
-    if 'dates-TOTAL_FORMS' in request.POST:
-        posted = IssueDateRowFormSet(request.POST, prefix='dates')
-    marks = [(_posted_day(row), bool(row['skip'].value()))
-             for row in posted]
-    skipped = {day for day, skip in marks if skip}
-    typed = {day: row.corrected()
-             for row, (day, skip) in zip(posted, marks)}
+    posted, days = _posted_list(request)
+    skipped = {day for row, day in zip(posted, days) if row['skip'].value()}
+    typed = {day: row.corrected() for row, day in zip(posted, days)}
     rows = _issue_date_rows(form, len(new_issues), skipped, typed)
     if rows is None:
-        form.add_error('first_date' if form.cleaned_data['first_date'] else
-                       'first_on_sale_date',
+        # The dates of the later first date are the first to end.
+        firsts = [name for name in ('first_date', 'first_on_sale_date')
+                  if form.cleaned_data[name]]
+        form.add_error(max(firsts, key=form.cleaned_data.get),
                        'The dates do not fit: they go past the year 2099 or '
                        'too many dates are left out.')
         return None, _display_bulk_issue_form(request, series, form,
@@ -3486,32 +3509,19 @@ def _issue_dates(request, series, form, credits_formset, method,
 
     revisions = iter(new_issues)
     issues = [None if row.skip else next(revisions) for row in rows]
-    shown = [(row['volume'].value() or '', row['number'].value() or '')
-             for row in posted]
-    unchanged = (request.POST.get('dates_basis') == basis and
-                 marks == [(row.day, row.skip) for row in rows] and
-                 shown == [(str(issue.volume), str(issue.number))
-                           if issue else ('', '') for issue in issues])
-    if 'preview' not in request.POST and unchanged:
-        if posted.is_valid():
-            return [row.cleaned_data for row in posted
-                    if not row.cleaned_data['skip']], None
-        dates_formset = posted
-    else:
-        dates_formset = IssueDateRowFormSet(prefix='dates', initial=[
-          dict(row.dates, day=row.day.isoformat(), skip=row.skip,
-               by_rule=IssueDateRowForm.joined(row.by_rule,
-                                               typed.get(row.day, {})),
-               volume=issue and issue.volume, number=issue and issue.number)
-          for row, issue in zip(rows, issues)])
-    dates = _dates_context(form, basis, dates_formset, [
+    dates_formset = _dates_formset(rows, issues, typed)
+    unchanged = ([row.shown() for row in posted] ==
+                 [row.shown() for row in dates_formset])
+    if ('preview' not in request.POST and unchanged and
+            dates_formset.is_valid()):
+        return [row.cleaned_data for row in dates_formset
+                if not row.cleaned_data['skip']], None
+    dates = _dates_context(form, dates_formset, [
       (row_form, row.day, issue)
       for row_form, row, issue in zip(dates_formset, rows, issues)])
     dates['dates_open_at_list'] = True
-    listed = {row.day for row in rows}
-    dates['dates_left_out'] = [
-      (day, _typed_words(row, skip)) for row, (day, skip) in
-      zip(posted, marks) if day not in listed and (skip or typed[day])]
+    dates['dates_left_out'] = _typed_rows(posted, days,
+                                          {row.day for row in rows})
     return None, _display_bulk_issue_form(
       request, series, form, credits_formset, method, dates=dates)
 
@@ -3520,19 +3530,22 @@ def _posted_dates(request, form):
     """
     Return the context of the posted list of the dates, as it was typed.
 
-    For a page that shows an error of the form above the list. The list
-    keeps its own basis: when the corrected form is another than the one
-    it was made from, the next post makes a new list.
+    For a page that shows an error of the form above the list. None
+    without a list, or for one without an issue, which the page does not
+    write.
     """
-    posted = IssueDateRowFormSet(request.POST, prefix='dates')
-    return _dates_context(
-      form, request.POST['dates_basis'], posted,
-      [(row, _posted_day(row),
-        {'volume': row['volume'].value(), 'number': row['number'].value()}
-        if row['number'].value() else None) for row in posted])
+    posted, days = _posted_list(request)
+    rows = [(row, day,
+             {'volume': row['volume'].value(),
+              'number': row['number'].value()}
+             if row['number'].value() else None)
+            for row, day in zip(posted, days)]
+    if not any(issue for row, day, issue in rows):
+        return None
+    return _dates_context(form, posted, rows)
 
 
-def _dates_context(form, basis, dates_formset, dates_rows):
+def _dates_context(form, dates_formset, dates_rows):
     """
     Return the context of the list of the dates.
 
@@ -3544,13 +3557,13 @@ def _dates_context(form, basis, dates_formset, dates_rows):
     # the texts have no day, a list with one row in each month shows its
     # months only; in another list, the issues of a month get the same
     # texts, which the note points out.
-    no_day = dates_formset[0].dates_by_rule()['key_date'].endswith('-00')
+    by_rule = dates_formset[0].dates_by_rule()
+    no_day = by_rule.get('key_date', '').endswith('-00')
     months = {(day.year, day.month) for row, day, issue in dates_rows}
     months_only = no_day and len(months) == len(dates_rows)
     return {
       'dates_formset': dates_formset,
       'dates_rows': dates_rows,
-      'dates_basis': basis,
       'dates_summary': {'count': len(issue_days),
                         'first': issue_days[0], 'last': issue_days[-1],
                         'no_day': no_day and not months_only},
@@ -3566,7 +3579,7 @@ def _display_bulk_issue_form(request, series, form, credits_formset,
     dates is the context of the list of their dates, when there is one.
     Without it, a posted list is shown again as it was typed.
     """
-    if dates is None and 'dates-TOTAL_FORMS' in request.POST:
+    if dates is None:
         dates = _posted_dates(request, form)
     kwargs = {
         'series_id': series.id,

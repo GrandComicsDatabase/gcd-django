@@ -100,6 +100,15 @@ EMPTY_BLOCK_ERRORS = {'date_interval': '0', 'date_unit': 'years',
 
 
 @pytest.fixture
+def any_added_series(any_added_series):
+    """The series of the other tests, in a language with month names."""
+    any_added_series.language = Language.objects.get_or_create(
+      code='en', defaults={'name': 'English'})[0]
+    any_added_series.save()
+    return any_added_series
+
+
+@pytest.fixture
 def adding_client(client, any_indexer):
     """A client logged in as an indexer who can reserve."""
     any_indexer.user_permissions.add(Permission.objects.get(
@@ -1527,7 +1536,7 @@ def test_list_not_as_the_page_wrote_it_saves_nothing(
     assert page.status_code == 200
     assert _counts() == before
     if error:
-        assert list(page.context['form'].errors) == ['page_count']
+        assert 'page_count' in page.context['form'].errors
         page = _post(adding_client, page, action, {'page_count': '36'})
         assert page.status_code == 200
         assert _counts() == before

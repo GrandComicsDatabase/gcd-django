@@ -2,13 +2,20 @@
 The list of the dates of the new issues, the last row of the add form.
 Each row: the day, the issue on it (none when ticked No issue) and the
 dates as they will be saved. The page opens at the list only when the
-form above it has no error to show.
+form above it has no error to show. dates_dropped: the first dates were
+emptied under a list, which is not shown any more.
 {% endcomment %}
-{% if formset %}
+{% if formset or dates_dropped %}
 <tr{% if dates_open_at_list %} id="dates-preview"{% endif %}>
   <td colspan="2">
+    {% if dates_dropped %}
+    <p class="mt-2 mb-2">
+      There is no first date now: the issues get no dates. Nothing is saved
+      yet. To add them without dates, select Submit new Issues again. For
+      dates, enter a first date.
+    </p>
+    {% else %}
     {{ formset.management_form }}
-    <input type="hidden" name="dates_basis" value="{{ dates_basis }}">
     <p class="mt-2 mb-2">
       {{ dates_summary.count }} issue{{ dates_summary.count|pluralize }},
       from {{ dates_summary.first|date:dates_day_format }}
@@ -23,9 +30,14 @@ form above it has no error to show.
       year, get the same text and key date.
     </p>
     {% endif %}
+    {% endif %}
     {% if dates_left_out %}
     <p>
+      {% if dates_dropped %}
+      What you typed in the list:
+      {% else %}
       The new list does not have these dates. What you typed for them:
+      {% endif %}
     </p>
     <ul class="mb-2">
       {% for day, words in dates_left_out %}
@@ -33,7 +45,7 @@ form above it has no error to show.
       {% endfor %}
     </ul>
     {% endif %}
-    {{ formset.non_form_errors }}
+    {% if formset %}
     <table class="w-full">
       {# td, not th: the th rule of the form would right-align them. #}
       <tr class="bg-blue-100">
@@ -60,9 +72,13 @@ form above it has no error to show.
         <td class="px-1 align-top">
           {% if forloop.first %}{{ row.non_field_errors }}{% endif %}
           {{ field.errors }}
+          {% if issue %}
           <label class="sr-only" for="{{ field.id_for_label }}">
             {{ field.label }} of {{ day|date:dates_day_format }}</label>
           {{ field }}
+          {% else %}
+          {{ field.as_hidden }}{{ field.value|default_if_none:"" }}
+          {% endif %}
         </td>
         {% endfor %}
         <td class="px-1 align-top text-center">
@@ -73,6 +89,7 @@ form above it has no error to show.
       </tr>
       {% endfor %}
     </table>
+    {% endif %}
   </td>
 </tr>
 {% endif %}
