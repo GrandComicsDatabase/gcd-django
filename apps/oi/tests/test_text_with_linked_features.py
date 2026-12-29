@@ -315,7 +315,8 @@ def test_text_with_a_bracket_is_read_as_migrate_reads_it(
     assert (name in migrated.feature_name.all()) is refused
 
 
-@pytest.mark.parametrize('other', ['deleted', 'letters page', 'language'])
+@pytest.mark.parametrize('other', ['deleted', 'letters page', 'language',
+                                   'name'])
 def test_feature_that_migrate_does_not_offer_is_not_another_one(
   story_revision, any_indexer, add_feature, other):
     """A feature outside the choice of the sequence leaves no doubt."""
@@ -326,6 +327,8 @@ def test_feature_that_migrate_does_not_offer_is_not_another_one(
         add_feature('Some Feature', disambiguation='Second',
                     language=Language.objects.create(code='xx',
                                                      name='Another'))
+    elif other == 'name':
+        add_feature('Other Feature', disambiguation='Second')
     else:
         FeatureNameDetail.objects.filter(
           id=add_feature('Some Feature', disambiguation='Second').id
