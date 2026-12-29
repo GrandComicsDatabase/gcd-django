@@ -3778,7 +3778,9 @@ class SeriesRevision(Revision):
 
     def __str__(self):
         if self.series is None:
-            return '%s (%s series)' % (self.name, self.year_began)
+            return '%s (%s series)' % (
+              self.name,
+              _display_year(self.year_began, self.year_began_uncertain))
         return str(self.series)
 
     def _queue_name(self):

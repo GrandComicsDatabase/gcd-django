@@ -16,13 +16,12 @@ def render_publisher(value, addon=''):
 def uncertain_text(value, uncertain):
     """
     Return a year or date with its question mark: '1990 ?'. A missing one
-    (none, empty or 0) is ''. A text that already holds a question mark
-    ('19??') gets no second one. Used by the tables, the names with a year
-    and the filter uncertain_year.
+    (none, empty or 0) is ''. Used by the tables, the names with a year and
+    the filter uncertain_year.
     """
     if not value:
         return ''
-    if uncertain and '?' not in str(value):
+    if uncertain:
         return '%s ?' % value
     return str(value)
 

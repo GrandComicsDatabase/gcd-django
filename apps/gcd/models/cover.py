@@ -11,7 +11,6 @@ import django_tables2 as tables
 
 from .issue import Issue, IssueTable, IssuePublisherTable, IssueColumn, \
                    PublisherCodeNumber
-from .support_tables import uncertain_text
 
 # TODO: should not be importing oi app into gcd app, dependency should be
 # the other way around.  Probably.
@@ -191,8 +190,7 @@ class CoverIssuePublisherEditTable(IssuePublisherTable):
         return mark_safe('<a href="%s">%s (%s series)</a>' % (
           value.get_absolute_url(),
           value.short_name(),
-          uncertain_text(value.series.year_began,
-                         value.series.year_began_uncertain)))
+          value.series.display_year_began()))
 
     def order_issue(self, query_set, is_descending):
         direction = '-' if is_descending else ''

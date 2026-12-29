@@ -28,8 +28,7 @@ from .creator import CreatorNameDetail
 from .award import ReceivedAward
 from .datasource import ExternalLink
 from .support_tables import render_publisher, DailyChangesTable, \
-                            TW_COLUMN_ALIGN_RIGHT, render_uncertain, \
-                            uncertain_text
+                            TW_COLUMN_ALIGN_RIGHT, render_uncertain
 
 from apps.gcd.svg_icons import delete_icon_in_button, edit_icon_in_button
 
@@ -719,9 +718,7 @@ class Issue(GcdData):
         return mark_safe('<a href="%s">%s</a> (%s series) %s' %
                          (self.series.get_absolute_url(),
                           esc(self.series.name),
-                          esc(uncertain_text(
-                            self.series.year_began,
-                            self.series.year_began_uncertain)),
+                          esc(self.series.display_year_began()),
                           issue_number))
 
     def short_name(self):

@@ -20,7 +20,7 @@ Covers Pending for Approval
     <div class="text-center {{ cover.changeset.changeset_action }}">{{ cover|show_revision_type }}</div>
     <div>        {{ issue.series.name }} {{ issue.display_full_descriptor }}</div>
     <div>({{ issue.series.publisher }},
-      {{ issue.series|uncertain_year:"year_began" }})</div>
+      {{ issue.series.display_year_began }})</div>
     {% if issue.publication_date %}
     <div>{{ issue.publication_date }}</div>
     {% endif %}

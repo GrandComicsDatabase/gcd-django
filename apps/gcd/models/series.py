@@ -15,7 +15,7 @@ from taggit.managers import TaggableManager
 
 from apps.stddata.models import Country, Language
 from .gcddata import GcdData
-from .publisher import Publisher, Brand, IndiciaPublisher
+from .publisher import Publisher, Brand, IndiciaPublisher, _display_year
 from .story import Story, AD_TYPES
 from .issue import Issue, INDEXED
 from .cover import Cover
@@ -454,25 +454,28 @@ class Series(GcdData):
     def _date_uncertain(self, flag):
         return ' ?' if flag else ''
 
+    def display_year_began(self):
+        """
+        Return the begin year with its question mark, a missing one (0) as
+        '?'. Used by the names and the publication dates of the series, by
+        the links to its issues and by the heading of the issue pages.
+        """
+        return _display_year(self.year_began, self.year_began_uncertain)
+
     def display_publication_dates(self):
         if not self.issue_count:
-            return '%s%s' % (str(self.year_began),
-                             self._date_uncertain(self.year_began_uncertain))
+            return self.display_year_began()
         elif self.issue_count == 1:
             if self.first_issue.publication_date:
                 return self.first_issue.publication_date
             else:
-                return '%s%s' % (str(self.year_began),
-                                 self._date_uncertain(
-                                   self.year_began_uncertain))
+                return self.display_year_began()
         else:
             start, end = self._dated_ends()
             if start:
                 date = '%s - ' % start
             else:
-                date = '%s%s - ' % (self.year_began,
-                                    self._date_uncertain(
-                                      self.year_began_uncertain))
+                date = '%s - ' % self.display_year_began()
             if self.is_current:
                 date += 'present'
             elif end:
@@ -487,12 +490,9 @@ class Series(GcdData):
 
     def search_result_name(self):
         if self.issue_count <= 1 and not self.is_current:
-            date = '%s%s' % (str(self.year_began),
-                             self._date_uncertain(self.year_began_uncertain))
+            date = self.display_year_began()
         else:
-            date = '%s%s - ' % (self.year_began,
-                                self._date_uncertain(
-                                  self.year_began_uncertain))
+            date = '%s - ' % self.display_year_began()
             if self.is_current:
                 date += 'Present'
             elif self.year_ended:
@@ -518,19 +518,16 @@ class Series(GcdData):
             return ''
 
     def full_name(self):
-        return '%s (%s, %s%s series)' % (self.name, self.publisher,
-                                         self.year_began,
-                                         self._date_uncertain(
-                                           self.year_began_uncertain))
+        return '%s (%s, %s series)' % (self.name, self.publisher,
+                                       self.display_year_began())
 
     def full_name_with_link(self, publisher=False):
         if publisher:
             name_link = '<a href="%s">%s</a> (<a href="%s">%s</a>,' \
-                        ' %s%s series)' \
+                        ' %s series)' \
               % (self.get_absolute_url(), esc(self.name),
                  self.publisher.get_absolute_url(), self.publisher,
-                 self.year_began,
-                 self._date_uncertain(self.year_began_uncertain))
+                 self.display_year_began())
         else:
             name_link = '<a href="%s">%s</a>' % (self.get_absolute_url(),
                                                  esc(self.full_name()))
@@ -561,9 +558,7 @@ class Series(GcdData):
         return self.full_name()
 
     def __str__(self):
-        return '%s (%s%s series)' % (self.name, self.year_began,
-                                     self._date_uncertain(
-                                       self.year_began_uncertain))
+        return '%s (%s series)' % (self.name, self.display_year_began())
 
 
 class CoversColumn(tables.Column):
