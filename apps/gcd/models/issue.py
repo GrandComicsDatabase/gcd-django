@@ -104,7 +104,8 @@ class PublisherCodeNumber(GcdData):
         Return the prefetch of the active publisher codes (type 1) that
         Issue._publisher_code_suffix shows in the issue names. lookup is the
         path to the codes, as 'code_number' or 'issue__code_number'.
-        Used by the lists that show the names of many issues.
+        Used for the rows of search/tw_search.html (IssueIndex, StoryIndex)
+        and of the on-sale lists and the overviews (CoverIssueStoryTable).
         """
         return models.Prefetch(
           lookup, to_attr='_story_search_publisher_codes',

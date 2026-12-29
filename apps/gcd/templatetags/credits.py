@@ -602,9 +602,10 @@ def get_native_language_name(language_code):
 
 def native_language_names():
     """
-    Return a function that gives the native name for a language code. Its
-    first call reads all languages with one query, so make a new one for
-    each request. An unknown code is an error.
+    Return a function that gives the native name for a language code, for
+    the language filter of search/tw_search.html and of the sequence
+    searches. Its first call reads all languages with one query, so make a
+    new one for each request. An unknown code is an error.
     """
     names = {}
 

@@ -21,8 +21,9 @@ class ObjectIndex(object):
 
     def load_all_queryset(self):
         """
-        Used to load the hits of a results page: brings what their rows in
-        search/tw_search.html show, so that no row needs its own queries.
+        Used to load the hits of a page of search/tw_search.html, that is
+        /searchNew/, /mycomics_search/ and the search to select an object:
+        brings what their rows show, so that no row needs its own queries.
         """
         queryset = self.read_queryset()
         if self.shown_relations:
@@ -700,7 +701,6 @@ class ReceivedAwardIndex(ObjectIndex, indexes.SearchIndex, indexes.Indexable):
         """Also bring the recipients, deleted ones too, with their names."""
         return super().load_all_queryset().prefetch_related(GenericPrefetch(
           'recipient', [
-            Series.objects.all(),
             Issue.objects.select_related('series'),
             Story.objects.select_related('type')
                  .prefetch_related('feature_name'),
