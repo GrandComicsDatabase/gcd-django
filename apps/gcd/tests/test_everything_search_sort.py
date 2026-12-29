@@ -192,7 +192,7 @@ def shown(client, settings, monkeypatch):
     """
     settings.USE_ELASTICSEARCH = True
 
-    def rows(records, sort='', kind=None):
+    def rows(records, sort='', kind=None, **address):
         """The records of the rows of the results page."""
         connection = connections['default']
         backend = connection.get_backend()
@@ -207,7 +207,7 @@ def shown(client, settings, monkeypatch):
         monkeypatch.setattr(backend, 'conn',
                             SortingElasticsearch(documents))
         monkeypatch.setattr(backend, 'setup_complete', True)
-        address = {'q': 'anything', 'sort': sort}
+        address.update({'q': 'anything', 'sort': sort})
         if kind:
             address['selected_facets'] = 'facet_model_name_exact:' + kind
         response = client.get(reverse('haystack_search'), address)
@@ -309,16 +309,30 @@ def test_records_of_all_kinds_that_tie_have_a_fixed_order(make, shown,
     assert shown(records, sort) == shown(records[::-1], sort)
 
 
-@pytest.mark.parametrize('sort', ['chrono', '-chrono'])
-def test_two_kinds_with_the_same_id_have_a_fixed_order(db, shown, sort):
-    """Ids repeat between kinds, so the id alone does not fix the order."""
+@pytest.mark.parametrize(('sort', 'address'), [
+  ('chrono', {}), ('-chrono', {}),
+  ('alpha', {'selected_facets': 'country_exact:q9'}),
+  ('-alpha', {'selected_facets': 'country_exact:q9'}),
+  ('chrono', {'selected_facets': 'country_exact:q9'}),
+  ('-chrono', {'selected_facets': 'country_exact:q9'})],
+  ids=('oldest-first', 'newest-first', 'a-country-by-name',
+       'a-country-by-name-turned', 'a-country-oldest-first',
+       'a-country-newest-first'))
+def test_two_kinds_with_the_same_id_have_a_fixed_order(db, shown, sort,
+                                                       address):
+    """
+    Ids repeat between kinds, so the id alone does not fix the order of a
+    page of several kinds, as the search of all of them or of a country.
+    """
     country = Country.objects.get_or_create(
         id=911, defaults={'code': 'q9', 'name': 'Testland D'})[0]
-    records = [model.objects.create(id=990001, name='Same Name',
-                                    year_began=1960, country=country)
-               for model in (Publisher, Printer)]
+    same = {'id': 990001, 'name': 'Same Name', 'year_began': 1960,
+            'country': country}
+    records = [Publisher.objects.create(sort_name='Same Name', **same),
+               Printer.objects.create(**same)]
 
-    assert shown(records, sort) == shown(records[::-1], sort)
+    assert (shown(records, sort, **address)
+            == shown(records[::-1], sort, **address))
 
 
 def test_every_kind_of_the_index_has_a_name_to_sort_by():
