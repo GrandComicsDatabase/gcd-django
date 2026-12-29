@@ -1,8 +1,9 @@
 {% extends "gcd/tw_base_view.html" %}
 {% load static %}
+{% load i18n %}
 
 {% block title %}
-  GCD :: Page not found
+  GCD :: {% trans "Page not found" %}
 {% endblock %}
 
 {% block body %}
@@ -11,17 +12,22 @@
   {% endblock %}
 <h1 class="bg-blue-100 px-2">
 <div class="left">
-Page not found
+{% trans "Page not found" %}
 </div>
 </h1>
 <div class="px-2 py-2">
+{% url 'contact_form' as contact_url %}
+{% blocktrans trimmed %}
 Looks like you followed a bad link. If you think it's our fault, please
-<a href="{% url 'contact_form' %}">let us know.</a>
+<a href="{{ contact_url }}">let us know.</a>
+{% endblocktrans %}
 {% with gh="https://github.com/GrandComicsDatabase/gcd-django/issues/new" %}
+{% with uri=request.build_absolute_uri|urlencode %}
+{% blocktrans trimmed with issue_url=gh|add:"?body=Occurred+at+"|add:uri %}
 For a problem in the code of the site you can also
-<a href="{{ gh }}?body=Occurred+at+{{ request.build_absolute_uri|urlencode }}">
-open an issue on GitHub</a>.
+<a href="{{ issue_url }}">open an issue on GitHub</a>.
+{% endblocktrans %}
+{% endwith %}
 {% endwith %}
 </div>
 {% endblock %}
-

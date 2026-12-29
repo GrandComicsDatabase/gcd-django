@@ -1,11 +1,12 @@
 {% extends "oi/base_view.html" %}
 {% load static %}
+{% load i18n %}
 
-{% block title %} GCD :: Voting {% endblock %}
+{% block title %} GCD :: {% trans "Voting" %} {% endblock %}
 
 {% block view_body %}
 <div class="queues">
-  <h2>My Ballots</h2>
+  <h2>{% trans "My Ballots" %}</h2>
   {% comment %}
   TODO: We really should make it so that if you can't vote on a topic it does not
   show up as a link, and possibly appears in a separate table.  But that's a bit
@@ -15,21 +16,23 @@
 
   <table>
     <tr class="bg-blue-100 md:top-0">
-      <th> Topic </th>
-      <th> Electorate </th>
-      <th> Deadline </th>
-      <th> Status </th>
+      <th> {% trans "Topic" %} </th>
+      <th> {% trans "Electorate" %} </th>
+      <th> {% trans "Deadline" %} </th>
+      <th> {% trans "Status" %} </th>
     </tr>
   {% for topic in pending_topics %}
     <tr class="hover:bg-blue-50 mb-4 border border-gray-200">
       <td> <a href="{% url 'ballot' id=topic.id %}">{{ topic }}</a> </td>
       <td> {{ topic.agenda }} </td>
       <td> {{ topic.deadline|date:"Y-m-d H:i T" }} </td>
-      <td> awaiting your vote </td>
+      <td> {% trans "awaiting your vote" %} </td>
     </tr>
   {% empty %}
     <tr>
-      <td colspan="4"> There are no topics awaiting your vote. </td>
+      <td colspan="4">
+        {% trans "There are no topics awaiting your vote." %}
+      </td>
     </tr>
   {% endfor %}
   {% for topic in voted_topics %}
@@ -37,17 +40,17 @@
       <td> <a href="{% url 'ballot' id=topic.id %}">{{ topic }}</a> </td>
       <td> {{ topic.agenda }} </td>
       <td> {{ topic.deadline|date:"Y-m-d H:i T" }} </td>
-      <td> vote received </td>
+      <td> {% trans "vote received" %} </td>
     </tr>
   {% endfor %}
   </table>
 
-  <h2>Agendas</h2>
+  <h2>{% trans "Agendas" %}</h2>
   <ul>
   {% for agenda in agendas %}
     <li> <a href="{% url 'agenda' id=agenda.id %}">{{ agenda }}</a>
   {% empty %}
-    <li> There are no active agendas at this time.
+    <li> {% trans "There are no active agendas at this time." %}
   {% endfor %}
   </ul>
 

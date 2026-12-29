@@ -1,13 +1,14 @@
+{% load i18n %}
 <!-- Note- must be enclosed in a div with class="queues" for CSS -->
 <!-- TODO: refactor CSS -->
 <table>
   <tr class="bg-blue-100 md:top-0 [&_th]:px-2">
-    <th> Option </th>
-    <th> Votes </th>
+    <th> {% trans "Option" %} </th>
+    <th> {% trans "Votes" %} </th>
 {% if not agenda.secret_ballot %}
-    <th> Voters </th>
+    <th> {% trans "Voters" %} </th>
   {% if not topic.vote_type.max_votes %}
-    <th> Rank </th>
+    <th> {% trans "Rank" %} </th>
   {% endif %}
 {% endif %}
   </tr>
@@ -17,7 +18,7 @@
     <td class="align-top"> {{ option.num_votes}} </td>
   {% if not agenda.secret_ballot %}
     {% if topic.invalid and option.votes.all.count %}
-    <td> Voters hidden for invalid results. </td>
+    <td> {% trans "Voters hidden for invalid results." %} </td>
       {% if not topic.vote_type.max_votes %}
     <td></td>
       {% endif %}
@@ -42,7 +43,7 @@
 {% with topic.absent_voters as av %}
   {% if av.count and not topic.invalid %}
   <tr>
-    <td> Absent Voters </td>
+    <td> {% trans "Absent Voters" %} </td>
     <td> {{ av.count }} </td>
     {% if not agenda.secret_ballot %}
     <td>
