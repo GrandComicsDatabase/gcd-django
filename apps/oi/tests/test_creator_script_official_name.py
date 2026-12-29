@@ -208,6 +208,42 @@ def test_a_wrong_box_refuses_the_new_creator(
     assert not CreatorNameDetailRevision.objects.exists()
 
 
+def _row_errors(response):
+    """Return the errors of the rows of the names formset that have one."""
+    return [errors for errors in response.context[
+        'creator_names_formset'].errors if errors]
+
+
+@pytest.mark.parametrize('row, field', [
+    (0, 'in_script'), (1, 'in_script'), (1, 'name')])
+def test_a_row_without_its_script_or_name_shows_its_own_error_alone(
+        scripts, client, logged_in_indexer, row, field):
+    """
+    A creator sent with the official name (row 0) or a ticked Cyrillic
+    name (row 1) without its script, or that name without its text, is
+    shown again with "This field is required." on that row and nothing on
+    the boxes, though another Cyrillic name is ticked too; nothing is
+    saved.
+    """
+    data, prefix = _add_page(client, [(CYRILLIC, 'Cyrl', True),
+                                      (CYRILLIC_OTHER, 'Cyrl', True)])
+    if row == 0:
+        # one ticked name, so that the row alone is wrong
+        data.pop('%s-%d-%s' % (prefix, _row_of(data, prefix,
+                                               CYRILLIC_OTHER), BOX))
+        data['%s-0-%s' % (prefix, field)] = ''
+    else:
+        data['%s-%d-%s' % (prefix, _row_of(data, prefix, CYRILLIC),
+                           field)] = ''
+
+    response = client.post(reverse('add_creator'), data)
+
+    assert response.status_code == 200
+    assert _row_errors(response) == [{field: ['This field is required.']}]
+    assert _non_form_errors(response) == []
+    assert not CreatorRevision.objects.exists()
+
+
 def test_the_only_added_name_of_each_script_is_marked(scripts, client,
                                                       logged_in_indexer):
     """A new creator with one Cyrillic and one Japanese name, neither

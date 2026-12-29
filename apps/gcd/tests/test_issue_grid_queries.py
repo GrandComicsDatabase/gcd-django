@@ -18,6 +18,7 @@ from PIL import Image as pyImage
 from django.contrib.contenttypes.models import ContentType
 from django.core.files.base import ContentFile
 from django.db import connection
+from django.db.models import Prefetch
 from django.templatetags.static import static
 from django.test import override_settings
 from django.test.utils import CaptureQueriesContext
@@ -195,6 +196,40 @@ def test_the_grid_view_reads_credit_types_and_portraits_at_once(
         shown = Image.objects.get(pk=portrait.pk)
         assert 'src="%s"' % shown.cropped_face_url in content
     assert five_sequences == one_sequence
+
+
+def test_the_grid_view_reads_no_credits_of_hidden_sequences(client):
+    """The grid view does not read the credit types and the portraits of
+    a sequence it does not show, here an advertisement, which the page
+    hides from a visitor without a setting of its own."""
+    issue = _issue()
+    _story(issue, 1)
+    StoryCredit.objects.create(
+        creator=_creator('Hidden Example'),
+        story=_story(issue, 2, type_id=STORY_TYPES['ad']),
+        credit_type=_credit_type('pencils'))
+
+    content, read = _page(client, issue, 'grid',
+                          ('FROM `gcd_credit_type`',
+                           '`gcd_image`.`type_id` = %d' % PORTRAIT))
+
+    assert 'Hidden Example' not in content
+    assert read == 0
+
+
+def test_the_cards_of_one_credit_type_follow_the_order_of_entry():
+    """The cards of two pencils credits stand in the order in which the
+    credits were entered, whatever the order in which the page loaded
+    them: the database promises none."""
+    story = _story(_issue(), 1)
+    credits = [StoryCredit.objects.create(
+        creator=_creator('Example %d' % number), story=story,
+        credit_type=_credit_type('pencils')) for number in (1, 2)]
+    [loaded] = Story.objects.filter(pk=story.pk).prefetch_related(
+        Prefetch('credits', queryset=StoryCredit.objects.order_by('-id')))
+    assert list(loaded.credits.all()) == credits[::-1]
+
+    assert list(loaded.creator_credits.values()) == credits
 
 
 def _card_image(content, name):

@@ -14,9 +14,12 @@ request few and constant in the items, never proportional to them.
 """
 
 import re
+from html.parser import HTMLParser
+from pathlib import Path
 
 import pytest
 from django.contrib.auth.models import Group
+from django.contrib.staticfiles import finders
 from django.core.management import call_command
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
@@ -586,6 +589,99 @@ def test_the_preview_grid_shows_the_source_of_a_credit_as_text(
     assert 'sourced' not in second
 
 
+class _ElementsAround(HTMLParser):
+    """
+    The class names of the elements around the first place of a page that
+    shows text, from the outermost to the innermost, in found.
+    """
+
+    VOID = {'area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input',
+            'link', 'meta', 'source', 'track', 'wbr'}
+
+    def __init__(self, text):
+        """Look for text."""
+        super().__init__()
+        self.text = text
+        self.open = []
+        self.found = None
+
+    def handle_starttag(self, tag, attrs):
+        """Open an element, unless it has no content."""
+        if tag not in self.VOID:
+            self.open.append((tag, (dict(attrs).get('class') or '').split()))
+
+    def handle_endtag(self, tag):
+        """Close the last open element of tag; without one, do nothing,
+        as a browser does."""
+        for place in range(len(self.open) - 1, -1, -1):
+            if self.open[place][0] == tag:
+                del self.open[place:]
+                break
+
+    def handle_data(self, data):
+        """Keep the elements open at the first place of the text."""
+        if self.found is None and self.text in data:
+            self.found = [names for _, names in self.open]
+
+
+def _class_rules():
+    """
+    Return the declarations of output.css, the style sheet of the site,
+    for each class with a rule of its own for every width of the window.
+    """
+    css = Path(finders.find('css/output.css')).read_text(encoding='utf-8')
+    rules = {}
+    for selector, body in re.findall(
+            r'^\.((?:\\[0-9a-f]+ |\\.|[\w-])+) \{\n(.*?)^\}', css,
+            re.MULTILINE | re.DOTALL):
+        name = re.sub(r'\\([0-9a-f]+) ',
+                      lambda code: chr(int(code[1], 16)), selector)
+        name = re.sub(r'\\(.)', r'\1', name)
+        rules.setdefault(name, {}).update(
+          re.findall(r'^\s+([\w-]+): (.*);$', body, re.MULTILINE))
+    return rules
+
+
+@pytest.mark.django_db
+def test_a_long_source_stays_inside_its_card_in_the_preview_grid(
+      client, editor, any_added_issue):
+    """
+    The grid view of the preview of an issue change whose credit has as
+    source a web address of 255 characters without a space, the longest
+    the field takes, breaks the address inside the width of the page: in
+    the style sheet of the site the text around it may break inside a
+    word, the cards go on to a new row, and the column that holds them
+    may be narrower than its longest word. Without the first the address
+    runs out of its card, without the last the card grows wider than the
+    page.
+    """
+    changeset, _ = _add_credited(client, editor, any_added_issue, 1, 1)
+    address = 'https://example.com/'.ljust(255, 'a')
+    credit = StoryCreditRevision.objects.get(changeset=changeset)
+    credit.is_sourced = True
+    credit.sourced_by = address
+    credit.save()
+
+    content, _ = _page_reads(client, _preview_url(changeset), 'grid', ())
+
+    page = _ElementsAround(address)
+    page.feed(content)
+    rules = _class_rules()
+    # from the innermost element out: overflow-wrap is inherited, so the
+    # nearest element that sets it decides
+    around = [{key: value for name in names
+               for key, value in rules.get(name, {}).items()}
+              for names in reversed(page.found)]
+    wraps = [style['overflow-wrap'] for style in around
+             if 'overflow-wrap' in style]
+    rows, grid = [next(style for style in around
+                       if style.get('display') == display)
+                  for display in ('flex', 'grid')]
+    assert wraps[:1] == ['break-word']
+    assert rows.get('flex-wrap') == 'wrap'
+    assert grid.get('grid-template-columns', '').startswith('minmax(0,')
+
+
 def _base_sequences(issue, first, count):
     """
     Add to issue, published, count comic stories numbered first and on,
@@ -637,6 +733,28 @@ def test_the_variant_preview_reads_the_credits_of_more_base_sequences(
         reads.append(counts)
 
     assert reads[1] == reads[0]
+
+
+@pytest.mark.django_db
+def test_the_variant_preview_reads_the_base_sequences_with_their_type(
+      client, editor, any_added_variant_rev):
+    """
+    The preview of a variant-add change whose base issue is not in the
+    change reads the types of the published sequences of the base issue
+    with the sequences, never the type of one sequence on its own.
+    """
+    url = reverse('preview_revision',
+                  kwargs={'model_name': 'issue',
+                          'id': any_added_variant_rev.id})
+    client.force_login(editor)
+    _base_sequences(any_added_variant_rev.variant_of, 1, 3)
+
+    with CaptureQueriesContext(connection) as queries:
+        response = client.get(url)
+
+    assert 'Base 3' in response.content.decode()
+    assert [query['sql'] for query in queries.captured_queries
+            if 'FROM `gcd_story_type` WHERE' in query['sql']] == []
 
 
 @pytest.mark.django_db

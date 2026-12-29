@@ -983,6 +983,83 @@ def test_the_name_search_reads_the_credits_in_constant_queries(target):
     assert counts[0] == counts[1] == counts[2]
 
 
+def _from(queries, *tables):
+    """Return the statements of queries that read one of tables on its
+    own, not joined to another."""
+    return [query['sql'] for query in queries.captured_queries
+            if any('FROM `%s`' % table in query['sql'] for table in tables)]
+
+
+CREDIT_ROWS = ('gcd_creator', 'gcd_name_type', 'gcd_creator_signature')
+
+
+def test_the_name_search_loads_only_the_credits_it_shows():
+    """
+    A search by name of any credit or by editor loads with each row the
+    credits its Matched Search cell shows and no other: not the deleted
+    ones, not those of another credit type; those of one row in the order
+    in which they were entered. They come with their creators, name types
+    and signatures, in no statement of their own.
+    """
+    [story], _ = _matched_rows(1)
+    [pencils] = story.credits.all()
+    [editing] = story.issue.credits.all()
+    editing_too = _editing_credit(_creator(official='Editor Example'),
+                                  story.issue)
+    _credit(pencils.creator, story=story, deleted=True)
+    IssueCredit.objects.create(creator=editing.creator, issue=story.issue,
+                               credit_type=editing.credit_type,
+                               deleted=True)
+    other = CreditType.objects.get_or_create(
+        id=99, defaults={'name': 'other', 'sort_code': 99})[0]
+    StoryCredit.objects.create(creator=pencils.creator, story=story,
+                               credit_type=other)
+    IssueCredit.objects.create(creator=editing.creator, issue=story.issue,
+                               credit_type=other)
+    table = MatchedSearchStoryTable(
+        Story.objects.filter(pk=story.pk).select_related('issue__series',
+                                                         'type'),
+        target='any:' + SEARCHED)
+
+    with CaptureQueriesContext(connection) as queries:
+        [row] = table.rows
+        table.render_matched_search(row.record)
+
+    assert row.record._matched_search_credits == [pencils]
+    assert row.record.issue._matched_search_credits == [editing,
+                                                        editing_too]
+    assert _from(queries, *CREDIT_ROWS) == []
+
+
+def test_a_search_of_characters_reads_no_credits():
+    """The Matched Search column of a search by character shows no credit,
+    so its rows load none."""
+    [story], _ = _matched_rows(1)
+    table = MatchedSearchStoryTable(Story.objects.filter(pk=story.pk),
+                                    target='characters:' + SEARCHED)
+
+    with CaptureQueriesContext(connection) as queries:
+        [row] = table.rows
+
+    assert row.record == story
+    assert _from(queries, 'gcd_story_credit', 'gcd_issue_credit') == []
+
+
+def test_the_issue_page_reads_the_editors_with_their_creators(client):
+    """The issue-level credits of the issue page come with their creators
+    and name types, in no statement of their own."""
+    issue = _story().issue
+    [text] = _typed_editors(issue, 1, 1)
+    url = reverse('show_issue', args=[issue.pk])
+    client.get(url)
+
+    with CaptureQueriesContext(connection) as queries:
+        content = client.get(url).content.decode()
+
+    assert text in content
+    assert _from(queries, 'gcd_creator', 'gcd_name_type') == []
+
+
 @pytest.mark.parametrize('header, bracket', [('en', True), ('ja', False)])
 def test_the_matched_search_column_follows_the_browser_languages(
         client, header, bracket):

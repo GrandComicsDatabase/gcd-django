@@ -132,6 +132,16 @@ def test_several_names_of_a_script_none_marked_give_none(scripts):
     assert creator.script_official_name(CYRL) is None
 
 
+def test_two_marked_names_of_a_script_give_none(scripts):
+    """The forms refuse two marked names of one script; if a creator has
+    them all the same, neither is chosen."""
+    creator = _creator(OFFICIAL, 'Latn', [
+        (CYRILLIC, 'Cyrl', True, False),
+        (CYRILLIC_OTHER, 'Cyrl', True, False)])
+
+    assert creator.script_official_name(CYRL) is None
+
+
 def test_a_script_without_names_gives_none(scripts):
     """A creator with no Japanese name has no official name in Japanese."""
     creator = _creator(OFFICIAL, 'Latn', [(CYRILLIC, 'Cyrl', False, False)])
@@ -150,6 +160,60 @@ def test_deleted_names_never_count(scripts):
     assert creator.script_official_name(CYRL) == _name(creator,
                                                        CYRILLIC_OTHER)
     assert creator.script_official_name(JPAN) is None
+
+
+def _loaded_creator(creator):
+    """Return the creator of the only credit of a story, loaded with its
+    active names as the pages load it."""
+    story = _story()
+    _credit(creator.creator_names.first(), story)
+    [credit] = StoryCredit.objects.filter(story=story).prefetch_related(
+        CreatorNameDetail.active_names_prefetch('creator__creator'))
+    return credit.creator.creator
+
+
+@pytest.mark.parametrize('loaded', [True, False])
+def test_the_names_are_read_from_their_own_table_alone(scripts, loaded):
+    """The active names of a creator, loaded with the credits of a page
+    or read for one creator, are read with no other table: their order
+    means nothing here, and the default order of the names joins the
+    creators and their birth dates."""
+    creator = _latin_creator()
+
+    with CaptureQueriesContext(connection) as queries:
+        if loaded:
+            creator = _loaded_creator(creator)
+        assert creator.script_official_name(CYRL).name == CYRILLIC
+
+    [names] = [query['sql'] for query in queries.captured_queries
+               if 'FROM `gcd_creator_name_detail`' in query['sql'] and
+               '`deleted`' in query['sql'].split('WHERE')[1]]
+    assert 'JOIN' not in names
+
+
+def test_the_official_name_is_found_among_the_loaded_names(scripts):
+    """The official name of a creator loaded with its active names is the
+    one marked so, also when another name was entered before it."""
+    creator = _latin_creator()
+    creator.creator_names.update(is_official_name=False)
+    official = CreatorNameDetail.objects.create(
+        name=LATIN_OTHER, sort_name=LATIN_OTHER, creator=creator,
+        is_official_name=True, in_script=_script('Latn'))
+
+    assert _loaded_creator(creator).official_creator_detail == official
+
+
+def test_a_deleted_official_name_is_still_the_official_name(scripts):
+    """The official name of a deleted creator, whose names are deleted
+    with it, is found as on beta when the creator is loaded with its
+    active names, none here."""
+    creator = _latin_creator()
+    creator.creator_names.update(deleted=True)
+
+    loaded = _loaded_creator(creator)
+
+    assert loaded.prefetched_active_names == []
+    assert loaded.official_creator_detail == _name(creator, OFFICIAL)
 
 
 # The visitor's scripts
@@ -229,6 +293,18 @@ def test_the_scripts_are_marked_as_read_until_cleared(scripts):
     Script.deactivate_reader()
     assert not Script.reader_scripts_read()
     assert Script.reader_script_pks() == [LATN]
+
+
+def test_an_activation_starts_with_the_scripts_not_read(scripts):
+    """The scripts of a new visitor are not marked as read, also when the
+    thread still has the mark of an earlier visitor: only a page that
+    reads them depends on Accept-Language."""
+    Script.activate_reader('ru')
+    Script.reader_script_pks()
+
+    Script.activate_reader('en')
+
+    assert not Script.reader_scripts_read()
 
 
 # The issue page
@@ -334,6 +410,26 @@ def test_a_credited_cyrillic_name_reads_credited(scripts, client):
 
     assert '%s [%s]</a> (credited)' % (CYRILLIC, OFFICIAL) in content
     assert 'credited as' not in content
+
+
+@pytest.mark.parametrize('name, shown', [
+    (CYRILLIC, '%s [%s]</a> (credited, signed)' % (CYRILLIC, OFFICIAL)),
+    (LATIN_OTHER, '%s</a>) (signed)' % LATIN_OTHER),
+])
+def test_a_signed_credit_reads_credited_under_an_official_name_only(
+        scripts, client, name, shown):
+    """A credited and signed credit set to the official name of its script
+    reads "(credited, signed)", as one set to the official name does; set
+    to another name of the creator it does not, as on beta."""
+    creator = _creator(OFFICIAL, 'Latn', [
+        (CYRILLIC, 'Cyrl', False, False),
+        (LATIN_OTHER, 'Latn', False, False)])
+
+    content = _issue_page(client, creator, name, 'en', is_credited=True,
+                          is_signed=True)
+
+    assert shown in content
+    assert ('(credited, signed)' in content) == (name == CYRILLIC)
 
 
 def _japanese_creator(latin_names=((OFFICIAL, False),), cyrillic=False):
