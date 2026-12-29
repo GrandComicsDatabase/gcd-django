@@ -1358,21 +1358,21 @@ def test_last_issue_changed_after_the_list_shows_the_numbers_first(
 
 @pytest.mark.django_db
 @pytest.mark.parametrize('button', ['add', 'preview'])
-@pytest.mark.parametrize('typed, middle, back', [
-  ({'publication_date': '15 February 1990', 'key_date': '1990-02-15'},
-   {'date_pattern': '{day} {month} {year}'},
-   {'date_pattern': '{month} {year}'}),
-  ({'on_sale_date': '1990-02-20'},
-   {'first_on_sale_date': '1990-01-20'},
-   {'first_on_sale_date': '1990-01'})])
+@pytest.mark.parametrize('typed', [
+  {'publication_date': '15 February 1990', 'key_date': '1990-02-15'},
+  {'on_sale_date': '1990-02-20'},
+  {'publication_date': '15 February 1990', 'key_date': '1990-02-15',
+   'on_sale_date': '1990-02-20'}])
 def test_typed_date_equal_to_a_middle_rule_stays(
-      adding_client, any_added_series, add_values, typed, middle, back,
-      button):
+      adding_client, any_added_series, add_values, typed, button):
     """A date typed by hand stays on its day also when the form was, for
     one list, such that it writes the same date; the others go back."""
     action = _url(any_added_series)
     first = _list(adding_client, any_added_series, add_values,
                   first_on_sale_date='1990-01')
+    middle = {'date_pattern': '{day} {month} {year}',
+              'first_on_sale_date': '1990-01-20'}
+    back = {'date_pattern': '{month} {year}', 'first_on_sale_date': '1990-01'}
     boxes = {'dates-1-%s' % name: text for name, text in typed.items()}
     page = _post(adding_client, first, action, boxes, button='preview')
 
