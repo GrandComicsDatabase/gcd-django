@@ -1,4 +1,5 @@
 import hashlib
+import re
 import sys
 from random import random
 from unicodedata import combining, normalize
@@ -188,8 +189,11 @@ TOO_MANY_VALUES = 'Too many results: write more.'
 # other dashes and apostrophes are in hundreds of names.
 NAME_SEPARATORS = ('-', '\u2013', '\u2014', '\u2015', ' ', '.', "'", '\u2018',
                    '\u2019', ':', ',', '/')
-# What stands before a word in nearly all names and disambiguations.
-SIGNS_BEFORE_A_WORD = (' ', '-', "'", '.', '[', '/', '(', '"')
+# What stands before a word in names and disambiguations, besides a space:
+# as in "Re:Aincrad", "!mpact", and the Japanese comma and middle dot.
+SIGNS_BEFORE_A_WORD = tuple(
+  sign for sign in NAME_SEPARATORS if sign != ' ') + (
+  '[', '(', '"', '\u201c', '!', '\u3001', '\u30fb')
 # Left out at both ends of a word typed in a lookup.
 SIGNS_AROUND_A_WORD = '[](){},;:"\'?!'
 # Series read to tell how many are left, before dropping the deleted ones.
@@ -905,12 +909,18 @@ def _starts_a_word(field, word):
     """Return the query of the values of a field where a word starts so.
 
     The first part leaves most rows out before the others are looked at.
-    MySQL compares here without accents and capitals, not in its REGEXP.
+    One REGEXP then leaves out the rows without any sign, so that a longer
+    list of signs takes no more time. It does not look for the word: MySQL
+    compares without accents and capitals only outside REGEXP.
     """
-    starts = Q(**{f'{field}__istartswith': word})
+    after_a_sign = Q()
     for sign in SIGNS_BEFORE_A_WORD:
-        starts |= Q(**{f'{field}__icontains': sign + word})
-    return Q(**{f'{field}__icontains': word}) & starts
+        after_a_sign |= Q(**{f'{field}__icontains': sign + word})
+    any_sign = f"[{re.escape(''.join(SIGNS_BEFORE_A_WORD))}]"
+    return Q(**{f'{field}__icontains': word}) & (
+      Q(**{f'{field}__istartswith': word}) |
+      Q(**{f'{field}__icontains': ' ' + word}) |
+      Q(**{f'{field}__regex': any_sign}) & after_a_sign)
 
 
 def _different_words(text):
@@ -978,8 +988,9 @@ def _filter_and_sort(qs, query, field='name', creator_detail=False,
             if parent_disambiguation else 'disambiguation'
         pos = query.find(' [')
         if pos >= 0:
-            start = query[pos+2:query.find(']') if
-                          query.find(']') > 1 else None]
+            # a "]" before the " [" belongs to the name
+            end = query.find(']', pos)
+            start = query[pos+2:end if end > 0 else None]
             contains |= Q(**{f'{field}__icontains': query[:pos],
                              f'{disambiguation_field}__istartswith': start})
         else:
