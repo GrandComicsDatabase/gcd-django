@@ -1368,8 +1368,9 @@ def award(request, award_id):
 
 
 def show_award(request, award, preview=False):
+    # the id last, else the pages repeat some awards and never show others
     awards = award.active_awards().order_by(
-      'award_year', 'award_name')
+      'award_year', 'award_name', 'id')
 
     vars = {'award': award,
             'error_subject': '%s' % award,

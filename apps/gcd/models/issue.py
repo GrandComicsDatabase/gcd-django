@@ -1322,6 +1322,18 @@ class SeriesIndexStatusTable(tables.Table):
     value_issue = SeriesDetailsIssueTable.value_issue
     value_page_count = SeriesDetailsIssueTable.render_page_count
 
+    def __init__(self, *args, **kwargs):
+        """
+        End the order of each column with the order of the series, else the
+        pages repeat some issues and never show others.
+        """
+        super().__init__(*args, **kwargs)
+        for column in self.columns.iterall():
+            # the issue column has its own order, the sort code
+            if column.column.order_by is None:
+                column.column.order_by = tables.utils.OrderByTuple(
+                  (column.accessor, 'sort_code'))
+
     def render_page_count(self, record):
         return _aligned_page_count(record.page_count,
                                    record.page_count_uncertain)
