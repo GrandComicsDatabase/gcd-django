@@ -121,6 +121,109 @@ def test_first_appearance_is_the_first_issue_of_the_name(client, series):
       ('Some Hero', 2, 2, '2 [Test Variant]')]
 
 
+def test_first_appearance_shows_the_volume_with_the_number(
+        client, series, django_user_model):
+    """
+    An issue that displays its volume with its number has it in the first
+    appearance as on the other pages, in brackets when the volume is not
+    printed; the download of the shown rows gives the same.
+    """
+    first, second = _issues(series)
+    first.volume = '2'
+    first.display_volume_with_number = True
+    first.variant_name = 'Test Variant'
+    first.save()
+    second.volume = '3'
+    second.display_volume_with_number = True
+    second.volume_not_printed = True
+    second.save()
+    plain = Issue.objects.create(number='5', volume='4', series=series,
+                                 sort_code=2)
+    _sequence(first, 'First Hero')
+    _sequence(second, 'Second Hero')
+    _sequence(plain, 'Third Hero')
+
+    response = _page(client, series, '?sort=first_appearance')
+
+    assert [row[3] for row in _rows(response)] == [
+      'v2#1 [Test Variant]', '[v3]#2', '5']
+    row = response.context['table'].paginated_rows[0]
+    assert row.get_cell('first_appearance') == (
+      '<a href="%s">v2#1 [Test Variant]</a> (1950)'
+      % first.get_absolute_url())
+
+    client.force_login(django_user_model.objects.create_user('some-reader'))
+    response = _page(client, series, '?sort=first_appearance&_export=csv')
+    lines = list(csv.reader(io.StringIO(response.content.decode())))
+
+    assert [line[3] for line in lines[1:]] == [
+      'v2#1 [Test Variant] (1950)', '[v3]#2 (1950)', '5']
+
+
+def test_first_appearance_shows_the_title_of_the_issue(client, series):
+    """
+    In a series whose issues have titles the first appearance has the
+    title after the number, as on the other pages, before the variant.
+    """
+    series.has_issue_title = True
+    series.save()
+    first, second = _issues(series)
+    first.title = 'Some <Title>'
+    first.variant_name = 'Test Variant'
+    first.save()
+    _sequence(first, 'Some Hero')
+
+    response = _page(client, series)
+
+    assert _rows(response) == [
+      ('Some Hero', 1, 1, '1 - Some <Title> [Test Variant]')]
+    row = response.context['table'].paginated_rows[0]
+    assert '>1 - Some &lt;Title&gt; [Test Variant]</a>' in \
+        row.get_cell('first_appearance')
+
+
+def test_first_appearance_in_an_unnumbered_singleton_is_a_link(client,
+                                                               series):
+    """
+    The issue of a singleton without a number has no descriptor on the
+    other pages: its variant shows by its name alone, and the issue
+    itself keeps [nn], since the link to it needs a text.
+    """
+    series.is_singleton = True
+    series.save()
+    first, second = _issues(series)
+    Issue.objects.filter(series=series).update(number='[nn]')
+    second.refresh_from_db()
+    second.variant_name = 'Test Variant'
+    second.save()
+    _sequence(first, 'First Hero')
+    _sequence(second, 'Second Hero')
+
+    response = _page(client, series, '?sort=first_appearance')
+
+    assert [row.get_cell('first_appearance') for row
+            in response.context['table'].paginated_rows] == [
+      '<a href="%s">[nn]</a> (1950)' % first.get_absolute_url(),
+      '<a href="%s">[Test Variant]</a> (1950)' % second.get_absolute_url()]
+
+
+def test_the_queries_do_not_grow_with_the_issues(
+        client, series, django_assert_num_queries):
+    """The labels of the issues need no query of their own."""
+    for number in range(2, 12):
+        Issue.objects.create(number=str(number + 1), volume='2',
+                             display_volume_with_number=True,
+                             series=series, sort_code=number)
+    for issue in _issues(series):
+        _sequence(issue, 'Hero %s' % issue.number)
+
+    # the series and the texts
+    with django_assert_num_queries(2):
+        response = _page(client, series)
+
+    assert len(_rows(response)) == 12
+
+
 def test_sequences_outside_the_list_are_left_out(client, series):
     """
     Deleted sequences, sequences of deleted issues, other sequence types
@@ -193,6 +296,26 @@ def test_cached_until_the_series_changes(client, series):
     series.save()
 
     assert _rows(_page(client, series)) == [('New Name', 1, 1, '1')]
+
+
+def test_a_list_cached_before_the_volume_labels_is_not_shown(client,
+                                                            series):
+    """A list kept in the cache under the earlier key, whose labels lack
+    the volume, is not shown."""
+    first = _issues(series)[0]
+    first.volume = '2'
+    first.display_volume_with_number = True
+    first.save()
+    _sequence(first, 'Some Hero')
+    series.refresh_from_db()
+    old_row = {'key': 'some hero', 'name': 'Some Hero', 'issue_count': 1,
+               'sequence_count': 1, 'first_issue_id': first.id,
+               'first_number': '1', 'first_date': '1950', 'first_sort': 0}
+    cache.set('series_text_characters_%d_%s' % (
+                series.id, series.modified.strftime('%Y%m%d%H%M%S%f')),
+              ([old_row], 0, 0))
+
+    assert _rows(_page(client, series)) == [('Some Hero', 1, 1, 'v2#1')]
 
 
 def test_no_raw_database_export(client, series, django_user_model):
