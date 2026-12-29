@@ -19,6 +19,7 @@ import pytest
 from django.contrib.auth.models import User
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
+from django.urls import reverse
 
 from apps.gcd.models import (Character, CharacterNameDetail, CharacterOrder,
                              CharacterOrderType, CharacterRelation,
@@ -29,10 +30,11 @@ from apps.gcd.models import (Character, CharacterNameDetail, CharacterOrder,
 from apps.gcd.models.story import (CharacterThroughOrder,
                                    _build_character_identity_cache,
                                    show_characters)
+from apps.indexer.models import Indexer
 from apps.oi import states
-from apps.oi.models import (CTYPES, Changeset, PreviewStory,
-                            StoryCharacterRevision, StoryGroupRevision,
-                            StoryRevision)
+from apps.oi.models import (CTYPES, Changeset, IssueRevision,
+                            PreviewStory, StoryCharacterRevision,
+                            StoryGroupRevision, StoryRevision)
 from apps.oi.templatetags.compare import field_value
 from apps.stddata.models import Country, Language
 
@@ -936,6 +938,70 @@ def test_same_sort_names_of_a_revision_are_shown_in_revision_order(cast):
     by_name = _listed(REVISION_DISPLAYS['by name'](revision))[1]
     assert [entry[0] for entry in by_name][-2:] == ['Twin Beta',
                                                     'Twin Alpha']
+
+
+@pytest.fixture
+def unsorted_change(client, cast):
+    """
+    An open change of an issue with a sequence of two characters and two
+    teams, seen by its indexer. The first character and the first team of
+    each pair, by the id of the appearance, by the id of the name and by
+    the name itself, is the last one by its sort name.
+    """
+    revision = _revision(cast, 'plain')
+    changeset, issue = revision.changeset, revision.issue
+    IssueRevision.objects.create(
+      changeset=changeset, issue=issue, series=issue.series,
+      number=issue.number, key_date=issue.key_date)
+    Indexer.objects.create(user=changeset.indexer,
+                           country=issue.series.country,
+                           seen_privacy_policy=True)
+    revision.story_character_revisions.all().delete()
+    revision.story_group_revisions.all().delete()
+    for name, sort_name in (('Alice Young', 'Young, Alice'),
+                            ('Zelda Abbot', 'Abbot, Zelda')):
+        appearance = cast._name(name, '')
+        appearance.sort_name = sort_name
+        appearance.save()
+        StoryCharacterRevision(character=appearance).save_added_revision(
+          changeset=changeset, story_revision=revision)
+    for name, sort_name in (('A Yellow Team', 'Yellow Team'),
+                            ('The Azure Team', 'Azure Team')):
+        group = Group.objects.create(
+          name=name, sort_name=sort_name, disambiguation='',
+          language=cast.language, description='', notes='')
+        appearance = GroupNameDetail.objects.create(
+          name=name, sort_name=sort_name, group=group,
+          is_official_name=True)
+        StoryGroupRevision(group_name=appearance).save_added_revision(
+          changeset=changeset, story_revision=revision)
+    client.force_login(changeset.indexer)
+    return changeset
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('page', ['compare', 'preview'])
+def test_pages_of_a_change_list_appearances_by_sort_name(
+        client, unsorted_change, page):
+    """
+    The compare page and the preview of a change list the characters and
+    the teams of a sequence by their sort name, as beta does, and not in
+    the order in which the editor added them.
+    """
+    if page == 'compare':
+        url = reverse('compare', kwargs={'id': unsorted_change.id})
+    else:
+        url = reverse('preview_revision', kwargs={
+          'model_name': 'issue',
+          'id': unsorted_change.issuerevisions.get().id})
+    response = client.get(url)
+    assert response.status_code == 200
+    html = response.content.decode()
+
+    assert re.findall(r'<a href="/character/\d+/">([^<]+)</a>', html) == [
+      'Zelda Abbot', 'Alice Young']
+    assert re.findall(r'<a href="/group/\d+/"><b>([^<]+)</b></a>', html) == [
+      'The Azure Team', 'A Yellow Team']
 
 
 def _discarded_revision(cast, variant, issue=0, edit=None):
