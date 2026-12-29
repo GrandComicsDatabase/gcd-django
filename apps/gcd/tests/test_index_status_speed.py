@@ -196,3 +196,35 @@ def test_an_issue_deleted_while_the_page_is_read_breaks_nothing(client):
 
     assert chosen
     assert [issue.number for issue in _records(response)][:2] == ['1', '2']
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('deleted', [1, 2])
+def test_issues_deleted_while_a_long_list_is_read_leave_no_gap(client,
+                                                               deleted):
+    """
+    When issues of the first page of 503 are deleted right after the database
+    chose them, the page shows 500 issues of the series one after the other,
+    with the deleted ones or without them, and links to the next page.
+    """
+    series = _indexed_series(503)
+    ordered = list(series.active_issues().order_by('sort_code')
+                   .values_list('id', flat=True))
+    lost, left = ordered[2:2 + deleted], ordered[:2] + ordered[2 + deleted:]
+    chosen = []
+
+    def delete_after_the_choice(execute, sql, params, many, context):
+        """Run the query; after the first one of a page delete issues."""
+        result = execute(sql, params, many, context)
+        if 'LIMIT 501' in sql and not chosen:
+            chosen.append(sql)
+            Issue.objects.filter(id__in=lost).update(deleted=True)
+        return result
+
+    with connection.execute_wrapper(delete_after_the_choice):
+        response = _index_status(client, series)
+
+    assert chosen
+    assert [issue.id for issue in _records(response)] in (
+      ordered[:500], left[:500])
+    assert 'page=2">&#5171;' in response.content.decode()
