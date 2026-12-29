@@ -233,14 +233,19 @@ def test_universe_used_before_its_first_year(client, editor, any_language,
     assert ' '.join(response.content.decode().split()).count(note) == 2
 
 
-@pytest.mark.parametrize('model, year, on_page', (
-  ('publisher', None, ''), ('publisher', 1990, '1990'),
-  ('series', 0, ''), ('series', 1990, '1990')))
+@pytest.mark.parametrize('model, year, new_year, on_page', (
+  ('publisher', None, None, ['', '']), ('publisher', 1990, 1990, ['1990'] * 2),
+  ('publisher', None, 1990, ['', '1990']),
+  ('publisher', 1990, None, ['1990', '']),
+  ('series', 0, 0, ['', '']), ('series', 1990, 1990, ['1990'] * 2),
+  ('series', 0, 1990, ['', '1990'])))
 def test_missing_year_on_the_compare_page(client, editor, any_country,
-                                          any_language, model, year, on_page):
+                                          any_language, model, year, new_year,
+                                          on_page):
     """
     The compare page leaves the cell of a missing year empty, as it does
-    for the other missing texts: no None, and no 0 for a series.
+    for the other missing texts: no None, and no 0 for a series. The same
+    when the change adds the year or takes it away.
     """
     values = {'name': 'Some Name', 'country': any_country,
               'year_began': year, 'year_began_uncertain': True}
@@ -256,7 +261,9 @@ def test_missing_year_on_the_compare_page(client, editor, any_country,
                         for state in (states.APPROVED, states.REVIEWING)]
     first = kind.objects.create(changeset=added, **values)
     first.commit_to_display()
-    kind.clone(first.source, changeset)
+    revision = kind.clone(first.source, changeset)
+    revision.year_began = new_year
+    revision.save()
     client.force_login(editor)
 
     response = client.get('/changeset/%d/compare/' % changeset.id)
@@ -266,7 +273,7 @@ def test_missing_year_on_the_compare_page(client, editor, any_country,
         cells = [' '.join(html.unescape(re.sub(r'<[^>]*>', '', cell)).split())
                  for cell in re.findall(r'<t[dh].*?>(.*?)</t[dh]>', row, re.S)]
         rows[cells[0]] = cells[1:]
-    assert rows['Year Began'] == [on_page, on_page]
+    assert rows['Year Began'] == on_page
     assert rows['Year Began Uncertain'] == ['Yes', 'Yes']
     assert rows['Year Ended'] == ['', '']
 
