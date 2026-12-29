@@ -10,7 +10,7 @@ from django.db import connection
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
-from apps.gcd.models import CreditType
+from apps.gcd.models import CreditType, Issue
 from apps.gcd.models.creator import Creator, CreatorNameDetail
 from apps.gcd.models.story import CREDIT_TYPES
 from apps.oi import states
@@ -1274,6 +1274,141 @@ def test_typed_dates_that_the_new_list_lacks_are_named(
                                '1990-04-15: No issue']
     page = _post(adding_client, page, action, {}, button='preview')
     assert _left_out(page) == []
+
+
+# February ticked "No issue" in the list of the twelve monthlies, then
+# April: with February as well, or in its place.
+FEBRUARY_AND_APRIL = {'dates-3-skip': 'on'}
+APRIL_FOR_FEBRUARY = {'dates-1-skip': [], 'dates-3-skip': 'on'}
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('error_between', [False, True])
+@pytest.mark.parametrize('ticks, numbers', [
+  (FEBRUARY_AND_APRIL, ['1', '', '2', '', '3']),
+  (APRIL_FOR_FEBRUARY, ['1', '2', '3', '', '4'])])
+def test_ticks_changed_with_submit_show_the_numbers_first(
+      adding_client, any_added_series, add_values, ticks, numbers,
+      error_between):
+    """Ticks give the issues other dates: Submit shows the list with the
+    new numbers before it saves them, also after an error in the form."""
+    action = _url(any_added_series)
+    page = _list(adding_client, any_added_series, add_values)
+    page = _post(adding_client, page, action, {'dates-1-skip': 'on'})
+    assert [number for volume, number in _numbers(page)[:5]] == [
+      '1', '', '2', '3', '4']
+    before = _counts()
+
+    if error_between:
+        page = _post(adding_client, page, action,
+                     dict(ticks, page_count='abc'))
+        assert page.context['form'].errors['page_count'] == [
+          'Enter a number.']
+        ticks = {'page_count': '36'}
+    page = _post(adding_client, page, action, ticks)
+
+    assert page.status_code == 200
+    assert _counts() == before
+    assert [number for volume, number in _numbers(page)[:5]] == numbers
+    shown = [(number, text) for (volume, number), text in zip(
+      _numbers(page), _texts(_rows(page, action))) if number]
+    response = _post(adding_client, page, action, {})
+    assert response.status_code == 302
+    assert [(revision.number, (revision.publication_date, revision.key_date))
+            for revision in _new_revisions(any_added_series)
+            ][:len(shown)] == shown
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('method, old, new, numbers', [
+  ('number', ('', '10'), ('', '20'), [('', '21'), ('', '22')]),
+  ('volume', ('1', '4'), ('1', '6'), [('1', '7'), ('1', '8')]),
+  ('volume', ('1', '4'), ('2', '4'), [('2', '5'), ('2', '6')]),
+  ('year', ('', '4/1990'), ('', '6/1990'),
+   [('', '7/1990'), ('', '8/1990')]),
+  ('year_volume', ('1', '4/1990'), ('2', '4/1990'),
+   [('2', '5/1990'), ('2', '6/1990')])])
+def test_last_issue_changed_after_the_list_shows_the_numbers_first(
+      adding_client, any_added_series, add_values, method, old, new,
+      numbers):
+    """The numbers go on from the last issue of the series. When it gets
+    another number or volume after the list was made, Submit shows the new
+    numbers before it saves them."""
+    last_issue = Issue.objects.create(
+      series=any_added_series, volume=old[0], number=old[1], sort_code=1)
+    action = _url(any_added_series, method)
+    first_year = {'first_year': ''} if 'year' in method else {}
+    page = _list(adding_client, any_added_series, add_values, method,
+                 number_of_issues='2', **first_year)
+    assert _numbers(page) != numbers
+    before = _counts()
+    last_issue.volume, last_issue.number = new
+    last_issue.save()
+
+    page = _post(adding_client, page, action, {})
+
+    assert page.status_code == 200
+    assert _counts() == before
+    assert _numbers(page) == numbers
+    response = _post(adding_client, page, action, {})
+    assert response.status_code == 302
+    assert [(revision.volume, revision.number)
+            for revision in _new_revisions(any_added_series)] == numbers
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('button', ['add', 'preview'])
+@pytest.mark.parametrize('typed, middle, back', [
+  ({'publication_date': '15 February 1990', 'key_date': '1990-02-15'},
+   {'date_pattern': '{day} {month} {year}'},
+   {'date_pattern': '{month} {year}'}),
+  ({'on_sale_date': '1990-02-20'},
+   {'first_on_sale_date': '1990-01-20'},
+   {'first_on_sale_date': '1990-01'})])
+def test_typed_date_equal_to_a_middle_rule_stays(
+      adding_client, any_added_series, add_values, typed, middle, back,
+      button):
+    """A date typed by hand stays on its day also when the form was, for
+    one list, such that it writes the same date; the others go back."""
+    action = _url(any_added_series)
+    first = _list(adding_client, any_added_series, add_values,
+                  first_on_sale_date='1990-01')
+    boxes = {'dates-1-%s' % name: text for name, text in typed.items()}
+    page = _post(adding_client, first, action, boxes, button='preview')
+
+    page = _post(adding_client, page, action, middle, button=button)
+    # Shown again as it is, and with an error in the form.
+    page = _post(adding_client, page, action, {}, button='preview')
+    page = _post(adding_client, page, action, {'page_count': 'abc'})
+    page = _post(adding_client, page, action, dict(back, page_count='36'),
+                 button=button)
+
+    expected = _rendered(first, action)
+    expected.update((name, [text]) for name, text in boxes.items())
+    values = _rendered(page, action)
+    for row in range(12):
+        for name in IssueDateRowForm.DATES:
+            box = 'dates-%d-%s' % (row, name)
+            assert values[box] == expected[box], box
+
+
+@pytest.mark.django_db
+def test_typed_date_put_back_follows_the_rule_again(
+      adding_client, any_added_series, add_values):
+    """A box typed back to the date of the frequency is not a correction:
+    it follows the next change of the form."""
+    action = _url(any_added_series)
+    page = _list(adding_client, any_added_series, add_values)
+    page = _post(adding_client, page, action,
+                 {'dates-1-key_date': '1990-02-15'}, button='preview')
+    page = _post(adding_client, page, action,
+                 {'dates-1-key_date': '1990-02-00'}, button='preview')
+
+    page = _post(adding_client, page, action,
+                 {'date_pattern': '{day} {month} {year}'})
+
+    assert _texts(_rows(page, action))[1] == (
+      '15 February 1990', '1990-02-15')
 
 
 @pytest.mark.django_db
