@@ -596,6 +596,44 @@ def test_note_of_a_monthly_written_with_its_year_only(
     assert (NO_DAY_NOTE in _words(page)) == note
 
 
+@pytest.mark.django_db
+def test_note_counts_the_dates_with_an_issue_only(
+      adding_client, any_added_series, add_values):
+    """December 1990 has no issue, January and February 1991 written {year}
+    have the same key date: the note says it."""
+    action = _url(any_added_series)
+    page = _list(adding_client, any_added_series, add_values,
+                 number_of_issues='2', first_date='1990-12',
+                 date_pattern='{year}')
+    assert NO_DAY_NOTE not in _words(page)
+
+    page = _post(adding_client, page, action, {'dates-0-skip': 'on'},
+                 button='preview')
+
+    assert [row['key_date'] for row in _rows(page, action)] == [
+      '1990-00-00', '1991-00-00', '1991-00-00']
+    assert NO_DAY_NOTE in _words(page)
+
+
+@pytest.mark.django_db
+def test_equal_days_typed_by_hand_have_no_note(
+      adding_client, any_added_series, add_values):
+    """Two issues with the same on-sale day typed by hand have the same
+    key date, but a day: the note about dates without a day would be
+    wrong."""
+    action = _url(any_added_series)
+    page = _list(adding_client, any_added_series, add_values,
+                 number_of_issues='2', first_date='',
+                 first_on_sale_date='1990-01-20')
+
+    page = _post(adding_client, page, action,
+                 {'dates-1-on_sale_date': '1990-01-20'}, button='preview')
+
+    assert [row['key_date'] for row in _rows(page, action)] == [
+      '1990-01-20', '1990-01-20']
+    assert 'These dates have no day' not in _words(page)
+
+
 NEW_LIST = ('Nothing is saved yet. This list is new: check it, then select '
             'Submit new Issues again.')
 ROW_ERROR = 'Nothing is saved yet. The row of %s has an error: correct it.'
@@ -2328,9 +2366,13 @@ def test_uncertain_is_saved_with_an_on_sale_date_only(
 
 
 def _on_sale_heading(page):
-    """Return the heading of the on-sale dates in the list of a page."""
-    return re.search(r'<td class="px-1">(On-sale date[^<]*)</td>',
-                     page.content.decode()).group(1)
+    """Return the heading of the on-sale dates in the list of a page,
+    and check that those of the other two dates stay the same."""
+    headings = re.findall('<td class="px-1">([^<]*)</td>',
+                          page.content.decode())
+    start = headings.index('Publication date')
+    assert headings[start + 1] == 'Keydate'
+    return headings[start + 2]
 
 
 def _key_dates(response, action):
