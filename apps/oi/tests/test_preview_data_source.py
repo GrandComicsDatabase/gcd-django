@@ -127,3 +127,17 @@ def test_preview_data_source_excludes_deleted(
     preview.revision = revision_class(id=1234)
 
     assert list(preview.active_data_sources()) == [kept]
+
+
+@pytest.mark.django_db
+def test_preview_data_source_excludes_other_kinds_of_objects(any_changeset):
+    """A revision of another kind of object can have the same id."""
+    DataSourceRevision.objects.create(
+      changeset=any_changeset, revision_id=1234,
+      content_type=ContentType.objects.get_for_model(CreatorSchoolRevision),
+      source_type=SourceType.objects.create(type='Test Source Type'),
+      source_description='of a school', field='')
+    preview = PreviewCreatorDegree()
+    preview.revision = CreatorDegreeRevision(id=1234)
+
+    assert not preview.active_data_sources().exists()
