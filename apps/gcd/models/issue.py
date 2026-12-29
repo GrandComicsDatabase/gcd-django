@@ -8,7 +8,6 @@ from django.contrib.contenttypes.fields import GenericRelation
 from django.db import models
 from django.db.models import Sum, Value
 from django.db.models.functions import NullIf
-from django.utils.functional import cached_property
 from django.utils.safestring import mark_safe
 from django.utils.html import conditional_escape as esc
 from django.utils.html import escape, format_html
@@ -284,16 +283,9 @@ class Issue(GcdData):
         return self.indicia_printer.all()
 
     def active_code_numbers(self):
-        return self.code_number.filter(deleted=False)
-
-    @cached_property
-    def shown_code_numbers(self):
-        """
-        The code numbers that the Issue page and the Preview of a
-        change list in Issue Data, their types read together.
-        """
-        return list(self.active_code_numbers()
-                        .prefetch_related('number_type'))
+        """The code numbers, for Issue Data each read with its type."""
+        return self.code_number.filter(deleted=False)\
+                   .select_related('number_type').order_by('id')
 
     def get_cover_sequence(self):
         """

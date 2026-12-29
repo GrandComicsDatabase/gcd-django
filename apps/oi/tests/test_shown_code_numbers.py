@@ -332,32 +332,32 @@ def test_issue_page_reads_the_types_together(
         editor, any_added_issue, name_type, other_type):
     """
     With three code numbers of three types the Issue page reads the types
-    in one statement, as with one code number.
+    in the statement of the code numbers, as with one code number.
     """
     url = any_added_issue.get_absolute_url()
     table = 'gcd_issue_code_number'
     _store(any_added_issue, (name_type, 'K-111'))
     types, numbers = _reads(editor, url, table)
-    assert types == 1
+    assert types == 0
     third_type = CodeNumberType.objects.create(name='Third Type')
     _store(any_added_issue, (other_type, 'K-222'), (third_type, 'K-333'))
 
-    assert _reads(editor, url, table) == (1, numbers)
+    assert _reads(editor, url, table) == (0, numbers)
 
 
 def test_preview_of_a_change_reads_the_types_together(
         editor, any_added_issue, name_type, other_type):
     """
     With three code numbers of three types the Preview of a change reads
-    the types in one statement, as with one code number, and lists what
-    the change adds.
+    the types in the statement of the code numbers, as with one code
+    number, and lists what the change adds.
     """
     _store(any_added_issue, (name_type, 'K-111'))
     revision = _reserve(editor, any_added_issue)
     url = _preview_url(revision)
     table = 'oi_issue_code_number_revision'
     types, numbers = _reads(editor, url, table)
-    assert types == 1
+    assert types == 0
     third_type = CodeNumberType.objects.create(name='Third Type')
     _save(editor, revision,
           added=[(other_type, 'K-222'), (third_type, 'K-333')])
@@ -365,7 +365,7 @@ def test_preview_of_a_change_reads_the_types_together(
     assert _listed(_text(editor, url)) == [('Name Type', 'K-111'),
                                            ('Other Type', 'K-222'),
                                            ('Third Type', 'K-333')]
-    assert _reads(editor, url, table) == (1, numbers)
+    assert _reads(editor, url, table) == (0, numbers)
 
 
 @pytest.mark.parametrize('way', ['issue', 'variant'])
@@ -373,7 +373,7 @@ def test_preview_of_an_added_issue_reads_the_types_together(
         editor, any_added_issue, name_type, other_type, way):
     """
     The Preview of an added issue or variant lists its code numbers and
-    reads their types in one statement.
+    reads their types in the statement of the code numbers.
     """
     revision = _add(editor, way, any_added_issue,
                     [(name_type, 'K-111'), (other_type, 'K-222')])
@@ -382,7 +382,7 @@ def test_preview_of_an_added_issue_reads_the_types_together(
     assert _listed(_text(editor, url)) == [('Name Type', 'K-111'),
                                            ('Other Type', 'K-222')]
     types, _ = _reads(editor, url, 'oi_issue_code_number_revision')
-    assert types == 1
+    assert types == 0
 
 
 @pytest.mark.parametrize('from_base, from_variant, base_code, variant_code', [

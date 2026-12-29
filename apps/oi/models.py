@@ -583,27 +583,6 @@ class Changeset(models.Model):
         return reduce(operator.add,
                       [rs.count() for rs in self._revision_sets()])
 
-    def added_issue_rows(self):
-        """
-        The code numbers and external links that an add of issues holds, as
-        pairs of an issue revision and its rows. Compare Changes shows them
-        below the fields of the issues.
-        """
-        rows = {}
-        for code_number in self.publishercodenumberrevisions\
-                .select_related('number_type', 'next_revision')\
-                .order_by('id'):
-            rows.setdefault(code_number.issue_revision_id, [])\
-                .append(code_number)
-        for link in self.externallinkrevisions\
-                .select_related('site', 'next_revision').order_by('id'):
-            rows.setdefault(link.object_id, []).append(link)
-        if not rows:
-            return []
-        return [(issue_revision, rows[issue_revision.id])
-                for issue_revision in self.ordered_issue_revisions()
-                .filter(id__in=rows).select_related('series')]
-
     def inline(self):
         """
         If true, edit the revisions of the changeset inline in the changeset
@@ -5214,8 +5193,8 @@ class IssueRevision(Revision):
         return self.ordered_story_revisions().prefetch_related('feature_name')
 
     def code_number_revisions(self):
-        return self.changeset.publishercodenumberrevisions.filter(
-          issue_revision=self)
+        """The code numbers of the change, for Compare Changes."""
+        return self.publisher_code_number_revisions.all()
 
     def next_sequence_number(self):
         stories = self._story_revisions()
@@ -5529,7 +5508,8 @@ class PreviewIssue(Issue):
 
     def active_code_numbers(self):
         """The code numbers of the change, without the removed ones."""
-        return self.revision.code_number_revisions().exclude(deleted=True)
+        return self.revision.code_number_revisions().filter(deleted=False)\
+                   .select_related('number_type').order_by('id')
 
     @cached_property
     def _name_codes_of_change(self):

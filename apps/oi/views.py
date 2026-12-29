@@ -7237,6 +7237,7 @@ def compare(request, id):
     sourced_fields = None
     group_sourced_fields = None
     moved_issues = None
+    issue_revisions = None
     revisions_before = []
     revisions_after = []
     # eliminate fields that shouldn't appear in the compare
@@ -7254,6 +7255,13 @@ def compare(request, id):
         field_list.remove('parent')
     elif model_name == 'issue':
         moved_issues = _moved_issues(revision)
+        # read by the page of an add of issues only
+        issue_revisions = changeset.ordered_issue_revisions()\
+            .select_related('series', 'next_revision__changeset')\
+            .prefetch_related('publisher_code_number_revisions__number_type',
+                              'publisher_code_number_revisions__next_revision',
+                              'external_link_revisions__site',
+                              'external_link_revisions__next_revision')
         if changeset.change_type == CTYPES['issue_bulk'] or \
            changeset.change_type == CTYPES['issue_add'] and \
            changeset.issuerevisions.count() > 1:
@@ -7325,6 +7333,7 @@ def compare(request, id):
                           'sourced_fields': sourced_fields,
                           'group_sourced_fields': group_sourced_fields,
                           'moved_issues': moved_issues,
+                          'issue_revisions': issue_revisions,
                           'source_fields': ['source_description',
                                             'source_type'],
                           'query_string': query.urlencode(),
