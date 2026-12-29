@@ -2,7 +2,7 @@
 
 from django import forms
 from django.conf import settings
-from django.db.models import Q
+from django.db.models import Exists, OuterRef, Q
 from django.forms.models import inlineformset_factory
 
 from dal import autocomplete, forward
@@ -1236,18 +1236,29 @@ class StoryRevisionForm(KeywordBaseForm):
         The parts are read as StoryRevision.migrate_feature reads them. Any
         name of a linked feature counts, and the database compares them, so
         that case and accents do not matter, as when Migrate looks them up.
+        A part 'Name [note]' counts when the note begins the disambiguation
+        of the linked feature, or when no other feature has that name.
         """
-        names = set()
+        from apps.select.views import FeatureNameAutocomplete
+        # the names that Migrate chooses from for this sequence
+        choice = FeatureNameAutocomplete()
+        choice.forwarded = {'language_code': cd['language_code'],
+                            'type': cd['type'].id}
+        choice.q = ''
+        others = choice.get_queryset(interactive=False).filter(
+          name=OuterRef('name')).exclude(feature=OuterRef('feature'))
+        named = Q()
         for part in cd['feature'].split(';'):
             part = part.strip().replace('  ', ' ')
-            names.add(part)
+            named |= Q(name=part)
             if part.find('[') > 1:
-                names.add(part[:part.find('[')].strip())
-        names.discard('')
+                name, note = part.split('[', 1)
+                named |= Q(name=name.strip()) & (~Exists(others) | Q(
+                  feature__disambiguation__istartswith=note.split(']')[0]))
         linked = FeatureNameDetail.objects.filter(
           Q(feature__in=[name.feature_id for name in cd['feature_name']]) |
           Q(feature__feature_names__featurelogo__in=cd['feature_logo']),
-          name__in=names, deleted=False)
+          named, deleted=False)
         errors = []
         for name, feature in linked.order_by('name', 'feature__name')\
                                    .values_list('name', 'feature__name')\
