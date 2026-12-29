@@ -16,7 +16,7 @@ from html import unescape
 from types import SimpleNamespace
 
 import pytest
-from django.contrib.auth.models import User
+from django.contrib.auth.models import Permission, User
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
@@ -33,7 +33,8 @@ from apps.gcd.models.story import (CharacterThroughOrder,
 from apps.indexer.models import Indexer
 from apps.oi import states
 from apps.oi.models import (CTYPES, Changeset, IssueRevision,
-                            PreviewStory, StoryCharacterRevision,
+                            PreviewStory, RevisionLock,
+                            StoryCharacterRevision,
                             StoryGroupRevision, StoryRevision)
 from apps.oi.templatetags.compare import field_value
 from apps.stddata.models import Country, Language
@@ -1041,6 +1042,58 @@ def test_pages_of_a_change_list_appearances_by_sort_name(
     response = client.get(url)
     assert response.status_code == 200
     assert _linked_names(response.content.decode()) == BY_SORT_NAME
+
+
+@pytest.mark.django_db
+def test_remove_page_lists_appearances_by_sort_name(client, cast,
+                                                    unsorted_change):
+    """
+    The page that asks before a sequence is taken out of a change shows
+    the sequence with the template of the issue page: it lists the
+    characters and the teams of the sequence revision by their sort name.
+    """
+    unsorted_change.indexer.user_permissions.add(Permission.objects.get(
+      codename='can_reserve', content_type__app_label='indexer'))
+    revision = unsorted_change.storyrevisions.get()
+    response = client.get(reverse('remove_story_revision',
+                                  args=[revision.id]))
+    assert response.status_code == 200
+    assert _linked_names(response.content.decode()) == BY_SORT_NAME
+
+
+@pytest.mark.django_db
+def test_approved_sequence_lists_its_appearances_as_the_preview(
+        client, cast, unsorted_change):
+    """
+    The issue page lists the characters and the teams of an approved
+    sequence in the order that the preview of the change showed, two
+    characters with the same sort name too.
+    """
+    Story.objects.all().delete()
+    revision = unsorted_change.storyrevisions.get()
+    for name in (_twin(cast, 'Twin Beta'), _twin(cast, 'Twin Alpha')):
+        StoryCharacterRevision(character=name).save_added_revision(
+          changeset=unsorted_change, story_revision=revision)
+    issue = cast.issues[0]
+    preview = client.get(reverse('preview_revision', kwargs={
+      'model_name': 'issue',
+      'id': unsorted_change.issuerevisions.get().id}))
+    RevisionLock.objects.create(changeset=unsorted_change,
+                                locked_object=issue)
+    approver = User.objects.create_user('approver')
+    Indexer.objects.create(user=approver, country=issue.series.country,
+                           seen_privacy_policy=True)
+    unsorted_change.approver = approver
+    unsorted_change.state = states.REVIEWING
+    unsorted_change.save()
+    unsorted_change.approve()
+
+    page = client.get(issue.get_absolute_url())
+
+    shown = (['Zelda Abbot', 'Twin Beta', 'Twin Alpha', 'Alice Young'],
+             BY_SORT_NAME[1])
+    assert _linked_names(preview.content.decode()) == shown
+    assert _linked_names(page.content.decode()) == shown
 
 
 def _discarded_revision(cast, variant, issue=0, edit=None):
