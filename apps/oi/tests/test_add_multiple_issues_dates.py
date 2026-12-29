@@ -260,13 +260,20 @@ def _new_revisions(series):
 @pytest.mark.parametrize('method', METHODS)
 def test_add_forms_keep_the_fields_of_today(
       adding_client, any_added_series, method):
-    """V1: the fields of today stay, in the order of today."""
+    """V1: the fields of today stay, in the order of today, and so does the
+    credits row, right before the field "editing"."""
     response = adding_client.get(_url(any_added_series, method))
 
     fields = list(response.context['form'].fields)
     assert ([name for name in fields if name not in DATE_KEYS] ==
             FIELDS_OF_TODAY[method] + SHARED_FIELDS)
     assert fields == FIELDS_OF_TODAY[method] + DATE_KEYS + SHARED_FIELDS
+    names = re.findall(r' name="([^"]+)"', response.content.decode())
+    credits_row = names[names.index('page_count_uncertain') + 1:
+                        names.index('editing')]
+    assert 'issue_credit_revisions-0-creator' in credits_row
+    assert all(name.startswith('issue_credit_revisions-')
+               for name in credits_row)
 
 
 @pytest.mark.django_db
