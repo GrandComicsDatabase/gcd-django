@@ -20,7 +20,7 @@ from django.test import override_settings
 from django.test.utils import CaptureQueriesContext
 from django.urls import clear_url_caches, reverse
 
-from apps.gcd.models import Cover, Issue
+from apps.gcd.models import Cover, Issue, Series
 from apps.gcd.tests.test_also_known_as_pages import _path, _read
 from apps.mycomics import urls as mycomics_urls
 from apps.mycomics.models import Collection, CollectionItem, Collector, \
@@ -306,6 +306,77 @@ def test_series_cover_falls_back_to_the_issue_of_a_later_record(
     series.refresh_from_db()
 
     assert '/%d.jpg' % cover.id in str(show_series_cover_tag(series))
+
+
+def _series_cover(series):
+    """Return the picture tag of a series read anew, as the grid of a
+    collection does, and the number of its queries."""
+    series = Series.objects.get(id=series.id)
+    with CaptureQueriesContext(connection) as queries:
+        tag = str(show_series_cover_tag(series))
+    return tag, len(queries)
+
+
+@pytest.mark.django_db
+@override_settings(FAKE_IMAGES=False)
+def test_series_cover_of_a_first_record_searches_no_other_issue(
+        issues):  # noqa: F811
+    """A series that starts with a record costs one query more than one
+    that starts with an ordinary issue: the issue that the record names.
+    The other issues are not searched for a cover."""
+    covers = {name: Cover.objects.create(issue=issues[name])
+              for name in ('base', 'own')}
+    series = issues['second']
+    series.set_first_last_issues()
+    ordinary, ordinary_queries = _series_cover(series)
+    assert '/%d.jpg' % covers['own'].id in ordinary
+    Issue.objects.filter(id=issues['record'].id).update(sort_code=1)
+    series.refresh_from_db()
+    series.set_first_last_issues()
+
+    tag, queries = _series_cover(series)
+
+    assert '/%d.jpg' % covers['base'].id in tag
+    assert queries == ordinary_queries + 1
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('deleted_cover', (False, True))
+@override_settings(FAKE_IMAGES=False)
+def test_series_cover_passes_over_a_record_without_a_cover(
+        issues, deleted_cover):  # noqa: F811
+    """A record whose issue has no cover, or only a deleted one, is
+    passed over: the cover of a later issue shows."""
+    if deleted_cover:
+        Cover.objects.create(issue=issues['base'], deleted=True)
+    series = issues['second']
+    later = Issue.objects.create(series=series, number='35', sort_code=15)
+    cover = Cover.objects.create(issue=later)
+    series.set_first_last_issues()
+
+    assert '/%d.jpg' % cover.id in _series_cover(series)[0]
+
+
+@pytest.mark.django_db
+@override_settings(FAKE_IMAGES=False)
+def test_series_cover_of_a_later_record_costs_one_query_more(
+        issues):  # noqa: F811
+    """The search for the first cover reads a record together with the
+    issue it names: one query more than for a later ordinary issue, the
+    series of that issue, which the text of the picture names."""
+    series = issues['second']
+    series.set_first_last_issues()
+    cover = Cover.objects.create(issue=issues['base'])
+    tag, queries = _series_cover(series)
+    assert '/%d.jpg' % cover.id in tag
+    cover.delete()
+    later = Issue.objects.create(series=series, number='35', sort_code=15)
+    cover = Cover.objects.create(issue=later)
+
+    ordinary, ordinary_queries = _series_cover(series)
+
+    assert '/%d.jpg' % cover.id in ordinary
+    assert queries == ordinary_queries + 1
 
 
 # Reading orders

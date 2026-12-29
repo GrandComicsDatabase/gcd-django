@@ -20,7 +20,7 @@ from urllib.parse import urlsplit
 import pytest
 from django.urls import reverse
 
-from apps.gcd.models import Issue
+from apps.gcd.models import Issue, StoryType
 from apps.gcd.tests.test_also_known_as_pages import _read
 from apps.oi import states
 from apps.oi.models import Changeset, CTYPES, IssueRevision
@@ -334,6 +334,37 @@ def test_moved_cover_sequence_keeps_the_moved_heading(client, indexer,
     variant = changeset.issuerevisions.get(issue=None)
     assert [s.id for s in variant.ordered_story_revisions()] == [story.id]
     assert MOVED_HEADING in _text(_compare(client, changeset))
+
+
+@pytest.mark.django_db
+def test_new_cover_sequence_of_a_variant_has_no_moved_heading(
+        client, indexer, catalog):
+    """A variant added in the edit of its base, then Add Sequence on it:
+    its first sequence is new, the base keeps its own, so the compare
+    does not say that a sequence was moved."""
+    changeset = _page_reserve(client, catalog.base)
+    changeset = _add_variant(client, changeset, catalog.base)
+    variant = changeset.issuerevisions.get(issue=None)
+    url = reverse('add_story', kwargs={'issue_revision_id': variant.id,
+                                       'changeset_id': changeset.id})
+    add = _form_to(_edit_page(client, changeset), url)
+    assert add is not None, 'no Add Sequence'
+    button = next(s for s in add['submits'] if s[1] == 'Add Sequence')
+    form = _form_to(client.get(url, _data(add, submit=button)), url)
+    save = next(s for s in form['submits']
+                if not (s[0] or '').startswith('cancel'))
+
+    response = client.post(url, _data(
+        form, submit=save, type=StoryType.objects.get(name='cover').id,
+        title='New Cover', page_count='1', pencils='Penciller',
+        inks='Inker', no_script='on', no_colors='on', no_letters='on',
+        no_editing='on'))
+
+    assert response.status_code == 302
+    assert variant.ordered_story_revisions().get().added
+    text = _text(_compare(client, changeset))
+    assert 'new variant' in text
+    assert MOVED_HEADING not in text
 
 
 # A base with a variant keeps its variant name
