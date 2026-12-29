@@ -1,6 +1,5 @@
 from django.contrib.contenttypes.fields import GenericRelation
 from django.db import models
-from django.db.models import Q
 from django.db.models.functions import NullIf
 from django.db.models import Value
 import django.urls as urlresolvers
@@ -222,12 +221,9 @@ def _build_character_identity_cache(appearing_characters,
         appearance.character.character_id for appearance in appearances
     ]
     if relation_rows is None:
-        listed_ids = set(character_ids)
+        # both characters of a relation that shows appear in the list
         relation_rows = CharacterRelation.objects.filter(
-            relation_type_id=2,
-        ).filter(
-            Q(from_character_id__in=listed_ids)
-            | Q(to_character_id__in=listed_ids)
+            relation_type_id=2, from_character_id__in=set(character_ids),
         ).values_list('from_character_id', 'to_character_id')
     civilian_ids = {}
     alias_ids = {}
@@ -273,8 +269,7 @@ def _listed_appearances(story):
     names, read once for the sequence.
     """
     characters = list(story.active_characters)
-    models.prefetch_related_objects(characters, 'character__character',
-                                    'group_name')
+    models.prefetch_related_objects(characters, 'group_name')
     return characters, list(story.active_groups)
 
 
@@ -600,7 +595,7 @@ def show_characters(story, url=True, css_style=True, compare=False,
             key_date = story.issue.key_date
         else:
             key_date = None
-        if universes and key_date:
+        if key_date:
             for universe in universes:
                 if universe.year_first_published and \
                    int(key_date[:4]) < universe.year_first_published:

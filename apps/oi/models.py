@@ -2335,8 +2335,6 @@ class Revision(models.Model):
         discarded = [revision for revision in revisions
                      if revision.committed is False
                      and getattr(revision, source_id)]
-        if not discarded:
-            return
         latest = cls.objects.filter(
           committed=True, created__lte=models.OuterRef('created'),
           **{source_id: models.OuterRef(source_id)}
@@ -2346,7 +2344,7 @@ class Revision(models.Model):
           .order_by().values_list('id', models.Subquery(latest)))
         previous = cls.objects.select_related(*joined)\
                       .prefetch_related(*prefetched)\
-                      .in_bulk(set(previous_ids.values()) - {None})
+                      .in_bulk(set(previous_ids.values()))
         for revision in discarded:
             # without an approved revision previous() looks for it itself
             if previous_ids[revision.id] in previous:

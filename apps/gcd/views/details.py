@@ -6349,7 +6349,7 @@ def _public_reprint_query(source, story_ids):
         other, f'{other}__issue', f'{issue_field}__series__publisher',
         f'{issue_field}__series__country',
     ).order_by(
-        f'{source}_id', f'{issue_field}__key_date', f'{issue_field}__series',
+        f'{issue_field}__key_date', f'{issue_field}__series',
         f'{issue_field}__sort_code', 'id',
     )
 
@@ -6363,8 +6363,8 @@ def _load_public_story_reprints(stories):
     level before link to: the origins of the rows a Story is reprinted
     from, the targets of the rows it is reprinted in. follow_reprint_link
     (templatetags/credits.py) shows these further reprints down to level
-    10, so the loader stops there, or earlier when a level links to no
-    Story. A Story already read in one direction is not read again in
+    10, so the loader stops there; a level that links to no Story reads
+    nothing. A Story already read in one direction is not read again in
     it, which also ends reprint cycles. Each level reads at most two
     queries per 250 Stories, whatever the number of rows.
 
@@ -6402,8 +6402,6 @@ def _load_public_story_reprints(stories):
                         reached[side].append(story)
         linked += reached[0] + reached[1]
         wanted = [[story.pk for story in reached[side]] for side in (0, 1)]
-        if not any(wanted):
-            break
 
     for story in linked:
         story._public_reprint_rows = tuple(rows.get(story.pk)
@@ -6453,11 +6451,8 @@ def _attach_public_universes(appearances):
     The universes are read apart from the appearances, so that a page
     whose sequences have no appearances does not read them.
     """
-    ids = {appearance.universe_id for appearance in appearances
-           if appearance.universe_id is not None}
-    if not ids:
-        return
-    universes = Universe.objects.select_related('verse').in_bulk(ids)
+    universes = Universe.objects.select_related('verse').in_bulk(
+        {appearance.universe_id for appearance in appearances})
     for appearance in appearances:
         if appearance.universe_id is not None:
             appearance.universe = universes[appearance.universe_id]
@@ -6479,7 +6474,7 @@ def _load_public_story_characters(stories):
     # Bound the IN lists for issues with many sequences.
     for offset in range(0, len(stories), 250):
         batch = stories[offset:offset + 250]
-        story_ids = list(dict.fromkeys(story.pk for story in batch))
+        story_ids = [story.pk for story in batch]
         characters, verses = {}, {}
         appearances = list(
             StoryCharacter.objects.filter(story_id__in=story_ids)
@@ -6508,14 +6503,11 @@ def _load_public_story_characters(stories):
         character_ids = {appearance.character.character_id
                          for appearance in listed}
         relations = {}
-        if character_ids:
-            rows = CharacterRelation.objects.filter(relation_type_id=2)\
-                .filter(Q(from_character_id__in=character_ids) |
-                        Q(to_character_id__in=character_ids))\
-                .values_list('from_character_id', 'to_character_id')
-            for row in rows:
-                for character_id in row:
-                    relations.setdefault(character_id, set()).add(row)
+        # both characters of a relation that shows appear in one Story
+        for row in CharacterRelation.objects.filter(
+                relation_type_id=2, from_character_id__in=character_ids,
+        ).values_list('from_character_id', 'to_character_id'):
+            relations.setdefault(row[0], []).append(row)
 
         for story in batch:
             story._active_characters = characters.get(story.pk, [])
