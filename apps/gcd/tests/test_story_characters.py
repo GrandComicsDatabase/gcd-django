@@ -1455,3 +1455,84 @@ def test_civilian_identity_that_appears_twice_is_shown_twice():
     assert _identities((1, 10, 5), (7, 20, 5), (3, 20, 5),
                        relations=[(10, 20)]) == {
         1: ([7, 3], False), 7: ([], True), 3: ([], True)}
+
+
+@pytest.mark.django_db
+def test_a_member_who_appears_alone_too_is_listed_with_both(cast):
+    """
+    A character who appears in a team and once more without it: the
+    linked list and the text name both appearances after the team, as
+    beta does, and the lists of the issue page only the one without it.
+    """
+    story = Story.objects.create(issue=cast.issues[0], type=cast.comic,
+                                 sequence_number=1)
+    StoryGroup.objects.create(story=story, group_name=cast.team, notes='')
+    _appear(story, cast.first, None, groups=[cast.team], notes='in it')
+    _appear(story, cast.first, None, notes='alone')
+
+    assert story.show_characters_as_text() == (
+      'Some Team [First Member (in it)]; '
+      'First Member (in it); First Member (alone)')
+    assert _listed(story.process_appearing_characters()) == [
+      [['Some Team', None, [['First Member', [], None]]]],
+      [['First Member', [], None]]]
+
+
+@pytest.mark.django_db
+def test_a_hero_with_two_civilian_identities_shows_both(client, cast):
+    """
+    The issue page, which reads the relations of all its characters at
+    once, shows both civilian identities of a hero, as the text does.
+    """
+    cast._identity(cast.hero, cast.civilian)
+    story = Story.objects.create(issue=cast.issues[0], type=cast.comic,
+                                 sequence_number=1)
+    for name in (cast.hero, cast.person, cast.civilian):
+        _appear(story, name, None)
+
+    shown = _shown(client, story)
+
+    assert shown['text'] == 'Some Hero [Another Person; Some Person]'
+    assert shown['issue page'] == [
+      'Characters: Some Hero [ Another Person ; Some Person ]']
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('shown', ['sequence', 'revision'])
+def test_teams_of_another_multiverse_read_as_often_for_more_teams(cast,
+                                                                  shown):
+    """
+    Teams of a universe of another multiverse are shown with its name:
+    a sequence, and the preview of a change, make as many statements for
+    three such teams as for one, since the multiverse comes with them.
+    """
+    far = Universe.objects.create(name='Far Universe')
+    far.verse = Multiverse.objects.create(name='Far Multiverse',
+                                          mainstream=far)
+    far.save()
+    counts = []
+    for issue, teams in enumerate((
+      [cast.team], [cast.team, cast.empty, cast.further])):
+        story = Story.objects.create(issue=cast.issues[issue],
+                                     type=cast.comic, sequence_number=1)
+        story.universe.set([cast.universe])
+        for team in teams:
+            StoryGroup.objects.create(story=story, group_name=team,
+                                      universe=far, notes='')
+        if shown == 'revision':
+            changeset = Changeset.objects.create(
+              state=states.OPEN, change_type=CTYPES['issue'],
+              indexer=User.objects.get_or_create(username='tester')[0])
+            revision = StoryRevision.clone(story, changeset, fork=True)
+            for group in story.active_groups:
+                StoryGroupRevision.clone(group, changeset, fork=True,
+                                         story_revision=revision)
+            story = PreviewStory.init(revision)
+        else:
+            story = Story.objects.get(id=story.id)
+        with CaptureQueriesContext(connection) as queries:
+            groups = _listed(story.process_appearing_characters())[0]
+        assert [group[1] for group in groups] == [
+          'Far Multiverse : Far Universe'] * len(teams)
+        counts.append(len(queries.captured_queries))
+    assert counts[0] == counts[1]

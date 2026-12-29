@@ -546,3 +546,45 @@ def test_content_check_reads_the_feature_genres_elsewhere(catalog):
     sequence = catalog['story']('Feature only', full=False)
     sequence.feature_name.add(catalog['story']('Full').feature_name.get())
     assert Story.objects.get(pk=sequence.pk).has_content()
+
+
+def test_a_feature_without_a_genre_is_no_content(client, catalog):
+    """A sequence with only a feature without a genre has no content.
+
+    The page shows it as the reads per sequence did; the page and the
+    check outside it agree that it has nothing to show.
+    """
+    language = catalog['issue'].series.language
+    feature = Feature.objects.create(
+        name='Feature without genre', sort_name='Feature without genre',
+        genre='', language=language, notes='', description='',
+        feature_type=FeatureType.objects.get(name='Sequence detail type'))
+    sequence = catalog['story']('Feature without genre', full=False)
+    sequence.feature_name.add(FeatureNameDetail.objects.create(
+        feature=feature, name='Feature without genre',
+        sort_name='Feature without genre', is_official_name=True))
+
+    assert not Story.objects.get(pk=sequence.pk).has_content()
+    loaded = Story.objects.get(pk=sequence.pk)
+    details._load_public_story_details([loaded])
+    assert not loaded.has_content()
+    html, _ = _published(client, catalog['issue'])
+    assert html == _legacy(client, catalog['issue'])[0]
+
+
+@pytest.mark.parametrize('page', ['issue', 'modal'])
+def test_awards_of_one_year_show_in_the_order_they_were_added(
+        client, catalog, page):
+    """Awards of the same year come by their id, on both pages."""
+    sequence = catalog['story']('Sequence with tied awards', full=False)
+    awards = [catalog['received_award'](sequence, f'Tied award {number}')
+              for number in range(3)]
+
+    if page == 'issue':
+        html, _ = _published(client, catalog['issue'])
+    else:
+        html = _modal(client, sequence)
+
+    positions = [html.index(f'href="{entry.get_absolute_url()}"'.encode())
+                 for entry in awards]
+    assert positions == sorted(positions)

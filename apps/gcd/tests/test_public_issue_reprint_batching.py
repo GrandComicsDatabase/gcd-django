@@ -578,3 +578,111 @@ def test_issue_level_reprints_list_lower_sort_codes_first(client, catalog):
         first = html.index(f'Reprinted {kind} sort code 1'.encode())
         second = html.index(f'Reprinted {kind} sort code 2'.encode())
         assert first < second, kind
+
+
+@pytest.mark.parametrize('kind', ['from', 'in'])
+def test_reprints_of_one_date_are_ordered_by_series_and_sort_code(
+        client, catalog, kind):
+    """
+    The reprints of a sequence with Issues of one key date are listed by
+    the series, then by the sort code of the Issue, then by the id of the
+    link, as each sequence read them.
+
+    The links are created in the opposite order, and the Issue of the
+    last series has the lowest sort code.
+    """
+    make_issue, story = catalog
+    issue = make_issue('1950-01-00')
+    shown = story(issue, 'Sequence with tied reprints')
+
+    def link(name, sort_code, number=1):
+        """Link the shown sequence with sequences of one new Issue."""
+        series = Series.objects.get_or_create(
+            name=name, sort_name=name, publisher=issue.series.publisher,
+            country=issue.series.country, language=issue.series.language,
+            year_began=1940, is_comics_publication=True)[0]
+        other = Issue.objects.create(series=series, number=str(sort_code),
+                                     sort_code=sort_code,
+                                     key_date='1945-01-00')
+        for part in range(1, number + 1):
+            ends = [story(other, f'{name} {sort_code}.{part}'), shown]
+            origin, target = ends if kind == 'from' else ends[::-1]
+            Reprint.objects.create(
+                origin=origin, target=target,
+                notes=f'Tied {name} {sort_code}.{part}')
+
+    link('Zebra', 1)
+    link('Aardvark', 3)
+    link('Aardvark', 2, number=3)
+
+    html, queries = _published(client, issue)
+
+    assert html == _without_batching(client, issue)[0]
+    assert re.findall(rb'Tied (\w+ \d\.\d)', html) == [
+        b'Aardvark 2.1', b'Aardvark 2.2', b'Aardvark 2.3',
+        b'Aardvark 3.1', b'Zebra 1.1']
+    side = 'target' if kind == 'from' else 'origin'
+    table = Reprint._meta.db_table
+    orders = [order for where, order in _ordered_reprint_reads(queries)
+              if f'`{table}`.`{side}_id` IN (' in where]
+    assert orders
+    for order in orders:
+        assert order.endswith(f'`{table}`.`id` ASC'), order
+
+
+def test_long_reprint_chains_are_read_down_to_the_level_shown(
+        client, catalog):
+    """
+    Two sequences with reprint chains of 13 levels: the page shows the
+    first 11 links of each, as beta does, and reads one level of both
+    chains in one statement, no level that it does not show.
+    """
+    make_issue, story = catalog
+    plain_issue = make_issue('1950-01-00')
+    issue = make_issue('1950-02-00')
+    for index in (1, 2):
+        story(plain_issue, f'Plain {index}')
+        target = story(issue, f'Chained {index}')
+        for level in range(1, 14):
+            origin = story(make_issue(f'{1950 - level}-01-00'),
+                           f'Level {level} of {index}')
+            Reprint.objects.create(origin=origin, target=target,
+                                   notes=f'Chain {index}, link {level}.')
+            target = origin
+
+    html, queries = _published(client, issue)
+    _, plain_queries = _published(client, plain_issue)
+
+    assert html == _without_batching(client, issue)[0]
+    for index in (1, 2):
+        assert [int(level) for level in re.findall(
+            rb'Chain %d, link (\d+)\.' % index, html)] == list(range(1, 12))
+    # Level 0 is read for the plain sequences too.
+    assert _reprint_reads(queries) == _reprint_reads(plain_queries) + 10
+
+
+def test_an_issue_reprinted_twice_reads_its_code_once(client, catalog):
+    """
+    Two sequences reprinted from the same whole Issue both show its
+    publisher code, read in one statement; a code of another type does
+    not show in the reprint lines.
+    """
+    make_issue, story = catalog
+    issue = make_issue('1950-01-00')
+    source = make_issue('1940-01-00', publication_date='1940')
+    for pk, number in ((1, 'Shown-code'), (2, 'Other-code')):
+        PublisherCodeNumber.objects.create(
+            issue=source, number=number,
+            number_type=CodeNumberType.objects.get_or_create(
+                id=pk, defaults={'name': f'Reprint test code {pk}'})[0])
+    shown = [story(issue, f'Same source {index}') for index in (1, 2)]
+    _, bare_queries = _published(client, issue)
+    for sequence in shown:
+        Reprint.objects.create(origin_issue=source, target=sequence)
+
+    html, queries = _published(client, issue)
+
+    assert html == _without_batching(client, issue)[0]
+    assert html.count(b'(Shown-code)') == 2
+    assert b'Other-code' not in html
+    assert _code_reads(queries) == _code_reads(bare_queries) + 1

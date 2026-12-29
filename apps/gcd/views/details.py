@@ -6346,7 +6346,7 @@ def _public_reprint_query(source, story_ids):
     issue_field = f'{other}_issue'
     rows = Reprint.objects.filter(**{f'{source}_id__in': story_ids})
     return rows.select_related(
-        other, f'{other}__issue', f'{issue_field}__series__publisher',
+        f'{other}__issue', f'{issue_field}__series__publisher',
         f'{issue_field}__series__country',
     ).order_by(
         f'{issue_field}__key_date', f'{issue_field}__series',

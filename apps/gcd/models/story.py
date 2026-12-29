@@ -431,7 +431,7 @@ def show_characters(story, url=True, css_style=True, compare=False,
 
     all_appearing_characters, groups = _listed_appearances(story)
     civilian_identity_cache, has_alias = _build_character_identity_cache(
-        all_appearing_characters, _loaded_relations(story))
+        all_appearing_characters)
 
     reference_universe_id = _get_reference_universe(story)
     for group in groups:
