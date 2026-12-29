@@ -336,13 +336,16 @@ def test_every_kind_of_the_index_has_a_name_to_sort_by():
 class CountingElasticsearch(SortingElasticsearch):
     """
     Keeps the number of its requests, and has a suggestion for a search
-    for the misspelled word 'anythng'.
+    for the misspelled word 'anythng'. As Elasticsearch, it refuses a
+    request for hits past its window.
     """
     requests = 0
+    window = 10000
 
     def search(self, body=None, index=None, **kwargs):
         """Returns the answer with the words of the suggestion."""
         self.requests += 1
+        assert body.get('from', 0) + body.get('size', 10) <= self.window
         text = body['suggest']['suggest']['text']
         options = [{'text': 'anything'}] if text == 'anythng' else []
         answer = super().search(body, index, **kwargs)
@@ -359,8 +362,11 @@ def ask(make, client, settings, monkeypatch):
     """
     settings.USE_ELASTICSEARCH = True
 
-    def response_to(found, **address):
-        """The answer to the misspelled search in 'found' groups."""
+    def response_to(found, gone=0, **address):
+        """
+        The answer to the misspelled search in 'found' groups, of which
+        the first 'gone' are deleted after they were indexed.
+        """
         backend = connections['default'].get_backend()
         index = connections['default'].get_unified_index().get_index(Group)
         names = ['Group %03d' % number for number in range(found)]
@@ -368,6 +374,7 @@ def ask(make, client, settings, monkeypatch):
           {key: backend._from_python(value) for key, value in
            index.full_prepare(make['group'](name, 1960)).items()}
           for name in names])
+        Group.objects.filter(name__in=names[:gone]).delete()
         monkeypatch.setattr(backend, 'conn', server)
         monkeypatch.setattr(backend, 'setup_complete', True)
         response = client.get(reverse('haystack_search'), {
@@ -415,3 +422,28 @@ def test_a_page_past_the_last_one(ask, page, status):
     assert response.status_code == status
     if status == 200:
         assert _rows_of_groups(response) == names
+
+
+def test_a_page_past_the_window_of_the_search_server(ask, monkeypatch):
+    """
+    The search server gives no hits past its window, 10000 on the site:
+    the address of a page behind it shows the last page.
+    """
+    monkeypatch.setattr(connections['default'].get_backend().__class__,
+                        'MAX_RESULT_WINDOW', 200)
+    monkeypatch.setattr(CountingElasticsearch, 'window', 200)
+    server, response, names = ask(200, page=10)
+
+    assert _rows_of_groups(response) == names[100:]
+    assert server.requests == 1
+
+
+def test_a_record_that_is_gone_stays_in_the_number_of_results(ask):
+    """
+    A record deleted since the index was made has no row, but the number
+    of results counts it, so that it is the same on every page.
+    """
+    _server, response, names = ask(3, gone=1)
+
+    assert _rows_of_groups(response) == names[1:]
+    assert 'of 3 results matching' in response.content.decode()
