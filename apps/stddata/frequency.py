@@ -37,6 +37,34 @@ def occurrences(first, unit, interval=1, weekdays=()):
     raise ValueError('Unknown unit: %r' % (unit,))
 
 
+def paired_occurrences(first, second, unit, interval=1, weekdays=()):
+    """
+    Return a generator of pairs: a date of the rule, and that of second.
+
+    The dates of the rule are those of occurrences. For MONTHS, the other
+    date follows the same rule from second on. For DAYS and WEEKS it keeps
+    the distance in days that second has from the first date given: the
+    weekdays are those of the first dates. It ends at the end of LAST_YEAR
+    for either date.
+    """
+    days = occurrences(first, unit, interval, weekdays)
+    if unit == MONTHS:
+        return zip(days, occurrences(second, unit, interval))
+    return _at_distance(days, second)
+
+
+def _at_distance(days, second):
+    """Yield each day with the day as far from it as second from the first."""
+    distance = None
+    for day in days:
+        if distance is None:
+            distance = second.toordinal() - day.toordinal()
+        ordinal = day.toordinal() + distance
+        if ordinal > _LAST_ORDINAL:
+            return
+        yield day, date.fromordinal(ordinal)
+
+
 def _days(first, interval):
     """Yield first and then the day every interval days."""
     for ordinal in range(first.toordinal(), _LAST_ORDINAL + 1, interval):

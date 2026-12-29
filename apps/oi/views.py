@@ -37,7 +37,7 @@ from django_filters import ChoiceFilter, FilterSet, MultipleChoiceFilter
 
 from apps.oi.forms.issue import MAX_DATE_ROWS
 from apps.stddata import gcddates
-from apps.stddata.frequency import occurrences
+from apps.stddata.frequency import occurrences, paired_occurrences
 from apps.stddata.models import Country
 
 from apps.indexer.models import Indexer
@@ -96,6 +96,7 @@ from apps.oi.models import (
     PreviewReceivedAward, PreviewCreator, PreviewCreatorArtInfluence,
     PreviewCreatorDegree, PreviewCreatorMembership, PreviewCreatorNonComicWork,
     PreviewCreatorSchool, _get_creator_sourced_fields, on_sale_date_as_string,
+    on_sale_date_fields,
     FeatureRelationRevision, process_data_source, PrinterRevision,
     IndiciaPrinterRevision, CreatorSignatureRevision, ChangesetComment,
     validated_isbn)
@@ -112,6 +113,7 @@ from apps.oi.forms import (get_brand_group_revision_form,  # noqa: F401
                            get_revision_form,
                            get_series_revision_form,
                            IssueRevisionFormSet,
+                           IssueDateRowForm,
                            IssueDateRowFormSet,
                            ExternalLinkRevisionFormSet,
                            PublisherCodeNumberFormSet,
@@ -3154,10 +3156,11 @@ def add_issues(request, series_id, method=None):
         return _display_bulk_issue_form(request, series, form,
                                         credits_formset, method)
 
-    dated = bool(form.cleaned_data.get('first_date'))
+    dated = bool(form.cleaned_data.get('first_date') or
+                 form.cleaned_data.get('first_on_sale_date'))
     if 'preview' in request.POST and not dated:
-        form.add_error('first_date',
-                       'Enter the first date to preview the dates.')
+        form.add_error('first_date', 'Enter a first publication date or a '
+                       'first on-sale date to preview the dates.')
         return _display_bulk_issue_form(request, series, form,
                                         credits_formset, method)
 
@@ -3182,7 +3185,13 @@ def add_issues(request, series_id, method=None):
         if page is not None:
             return page
         for revision, issue_dates in zip(new_issues, dates):
-            revision.publication_date, revision.key_date = issue_dates
+            on_sale_date = issue_dates['on_sale_date']
+            revision.publication_date = issue_dates['publication_date']
+            revision.key_date = issue_dates['key_date']
+            (revision.year_on_sale, revision.month_on_sale,
+             revision.day_on_sale) = on_sale_date_fields(on_sale_date)
+            revision.on_sale_date_uncertain = bool(
+              on_sale_date and form.cleaned_data['on_sale_date_uncertain'])
     changeset.save()
 
     # "after" for the rest of the issues gets set when they are all
@@ -3346,13 +3355,14 @@ DATES_BASIS_FIELDS = ['after', 'number_of_issues', 'first_number',
                       'first_volume', 'issues_per_volume', 'first_year',
                       'issues_per_year', 'issues_per_cycle', 'volume',
                       'no_volume', 'display_volume_with_number',
-                      'first_date', 'date_interval', 'date_unit',
-                      'date_weekdays', 'date_pattern', 'date_month_names']
+                      'first_date', 'first_on_sale_date', 'date_interval',
+                      'date_unit', 'date_weekdays', 'date_pattern',
+                      'date_month_names']
 
 # A row of the list of the dates: the day, whether it is ticked "No
-# issue", the two dates of its issue, and the two as the rule writes them.
-DateRow = namedtuple('DateRow', 'day skip publication_date key_date '
-                                'rule_publication_date rule_key_date')
+# issue", the dates of its issue by name, and those as the rule writes
+# them.
+DateRow = namedtuple('DateRow', 'day skip dates by_rule')
 
 
 def _dates_basis(form):
@@ -3368,31 +3378,54 @@ def _dates_basis(form):
                         usedforsecurity=False).hexdigest()
 
 
-def _issue_date_rows(cd, count, skipped, typed):
+def _dates_by_rule(form):
+    """
+    Return a generator of the days of the rule of form, each with the
+    dates that the rule writes for it, by name.
+
+    The days are those of the publication dates, or of the on-sale dates
+    when there is no first publication date; the key date is written from
+    the same day.
+    """
+    cd = form.cleaned_data
+    first, on_sale = cd['first_date'], cd['first_on_sale_date']
+    rule = cd['date_unit'], cd['date_interval'], cd['date_weekdays']
+    if first and on_sale:
+        days = paired_occurrences(first, on_sale, *rule)
+    else:
+        days = ((day, on_sale and day)
+                for day in occurrences(first or on_sale, *rule))
+    on_sale_precision = on_sale and form.first_precision('first_on_sale_date')
+    precision = (gcddates.pattern_precision(cd['date_pattern']) if first
+                 else on_sale_precision)
+    for day, on_sale_day in days:
+        yield day, {
+          'publication_date': gcddates.publication_date(
+            day, cd['date_pattern'], cd['date_month_names']) if first else '',
+          'key_date': gcddates.key_date(day, precision),
+          'on_sale_date': gcddates.partial_date(
+            on_sale_day, on_sale_precision) if on_sale else ''}
+
+
+def _issue_date_rows(form, count, skipped, typed):
     """
     Return the rows of the list of the dates, or None if they do not fit.
 
-    Every day of the rule in cd is a row: ticked "No issue" when it is in
-    skipped, else the day of the next of the count issues, until each
-    issue has a day. The dates of a row are those in typed for its day,
-    else they are written from the day. None when the days end (2099) or
-    the rows would be more than MAX_DATE_ROWS.
+    Every day of the rule of form is a row: ticked "No issue" when it is
+    in skipped, else the day of the next of the count issues, until each
+    issue has a day. The dates of a row are written from the day, but for
+    those in typed for it. None when the days end (2099) or the rows would
+    be more than MAX_DATE_ROWS.
     """
-    pattern = cd['date_pattern']
-    precision = gcddates.pattern_precision(pattern)
     rows = []
     issues = 0
-    for day in occurrences(cd['first_date'], cd['date_unit'],
-                           cd['date_interval'], cd['date_weekdays']):
+    for day, by_rule in _dates_by_rule(form):
         if issues == count:
             break
         if len(rows) == MAX_DATE_ROWS:
             return None
-        by_rule = (
-          gcddates.publication_date(day, pattern, cd['date_month_names']),
-          gcddates.key_date(day, precision))
         rows.append(DateRow(day, day in skipped,
-                            *typed.get(day, by_rule), *by_rule))
+                            dict(by_rule, **typed.get(day, {})), by_rule))
         if day not in skipped:
             issues += 1
     if issues < count:
@@ -3405,20 +3438,34 @@ def _posted_day(row):
     return date.fromisoformat(row['day'].value())
 
 
+def _typed_words(row, skip):
+    """Return what was typed in a row of the list, for a line of text."""
+    words = []
+    for name, text in row.corrected().items():
+        label = row[name].label
+        if not text:
+            text = 'No %s' % (label[0].lower() + label[1:])
+        elif name == 'on_sale_date':
+            text = '%s %s' % (label, text)
+        words.append(text)
+    if skip:
+        words.append('No issue')
+    return ', '.join(words)
+
+
 def _issue_dates(request, series, form, credits_formset, method,
                  new_issues):
     """
     Return the dates of the new issues and None, or None and a page.
 
-    The dates, a publication date and a key date for each issue, come
-    only from a list that was on the screen: one posted with Submit, and
-    made from the form as it is now, row by row. Otherwise the page with
+    The dates, a dict of texts for each issue, come only from a list that
+    was on the screen: one posted with Submit, and made from the form as
+    it is now, row by row. Otherwise the page with
     the list is returned, and nothing is saved. The dates corrected by
     hand and the ticks of the posted list stay on their days, also when
     the form changed; those on a day that the new list lacks are named
     above it.
     """
-    cd = form.cleaned_data
     basis = _dates_basis(form)
     posted = []
     if 'dates-TOTAL_FORMS' in request.POST:
@@ -3426,13 +3473,14 @@ def _issue_dates(request, series, form, credits_formset, method,
     marks = [(_posted_day(row), bool(row['skip'].value()))
              for row in posted]
     skipped = {day for day, skip in marks if skip}
-    typed = {day: (row['publication_date'].value(), row['key_date'].value())
-             for row, (day, skip) in zip(posted, marks)
-             if row.is_corrected()}
-    rows = _issue_date_rows(cd, len(new_issues), skipped, typed)
+    typed = {day: row.corrected()
+             for row, (day, skip) in zip(posted, marks)}
+    rows = _issue_date_rows(form, len(new_issues), skipped, typed)
     if rows is None:
-        form.add_error('first_date', 'The dates do not fit: they go past '
-                       'the year 2099 or too many dates are left out.')
+        form.add_error('first_date' if form.cleaned_data['first_date'] else
+                       'first_on_sale_date',
+                       'The dates do not fit: they go past the year 2099 or '
+                       'too many dates are left out.')
         return None, _display_bulk_issue_form(request, series, form,
                                               credits_formset, method)
 
@@ -3442,13 +3490,13 @@ def _issue_dates(request, series, form, credits_formset, method,
                  marks == [(row.day, row.skip) for row in rows])
     if 'preview' not in request.POST and unchanged:
         if posted.is_valid():
-            return [(row.cleaned_data['publication_date'],
-                     row.cleaned_data['key_date'])
-                    for row in posted if not row.cleaned_data['skip']], None
+            return [row.cleaned_data for row in posted
+                    if not row.cleaned_data['skip']], None
         dates_formset = posted
     else:
         dates_formset = IssueDateRowFormSet(prefix='dates', initial=[
-          dict(row._asdict(), day=row.day.isoformat(),
+          dict(row.dates, day=row.day.isoformat(), skip=row.skip,
+               by_rule=IssueDateRowForm.joined(row.by_rule),
                volume=issue and issue.volume, number=issue and issue.number)
           for row, issue in zip(rows, issues)])
     dates = _dates_context(form, basis, dates_formset, [
@@ -3457,8 +3505,8 @@ def _issue_dates(request, series, form, credits_formset, method,
     dates['dates_open_at_list'] = True
     listed = {row.day for row in rows}
     dates['dates_left_out'] = [
-      (day, typed.get(day), skip) for day, skip in marks
-      if day not in listed and (skip or day in typed)]
+      (day, _typed_words(row, skip)) for row, (day, skip) in
+      zip(posted, marks) if day not in listed and (skip or typed[day])]
     return None, _display_bulk_issue_form(
       request, series, form, credits_formset, method, dates=dates)
 
@@ -3491,7 +3539,7 @@ def _dates_context(form, basis, dates_formset, dates_rows):
     # the texts have no day, a list with one row in each month shows its
     # months only; in another list, the issues of a month get the same
     # texts, which the note points out.
-    no_day = dates_formset[0]['rule_key_date'].value().endswith('-00')
+    no_day = dates_formset[0].dates_by_rule()['key_date'].endswith('-00')
     months = {(day.year, day.month) for row, day, issue in dates_rows}
     months_only = no_day and len(months) == len(dates_rows)
     return {

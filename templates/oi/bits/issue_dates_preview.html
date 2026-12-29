@@ -1,7 +1,7 @@
 {% comment %}
 The list of the dates of the new issues, the last row of the add form.
 Each row: the day, the issue on it (none when ticked No issue) and the
-two dates as they will be saved. The page opens at the list only when the
+dates as they will be saved. The page opens at the list only when the
 form above it has no error to show.
 {% endcomment %}
 {% if formset %}
@@ -28,10 +28,8 @@ form above it has no error to show.
       The new list does not have these dates. What you typed for them:
     </p>
     <ul class="mb-2">
-      {% for day, texts, skip in dates_left_out %}
-      <li>{{ day|date:"Y-m-d" }}:
-        {% if texts %}{{ texts|join:", " }}{% endif %}
-        {% if skip %}No issue{% endif %}</li>
+      {% for day, words in dates_left_out %}
+      <li>{{ day|date:"Y-m-d" }}: {{ words }}</li>
       {% endfor %}
     </ul>
     {% endif %}
@@ -42,14 +40,14 @@ form above it has no error to show.
         <td class="px-1">Date</td>
         <td class="px-1">Volume</td>
         <td class="px-1">Number</td>
-        <td class="px-1">Publication date</td>
-        <td class="px-1">Keydate</td>
+        {% for field in formset.0.date_fields %}
+        <td class="px-1">{{ field.label }}</td>
+        {% endfor %}
         <td class="px-1 text-center">No issue</td>
       </tr>
       {% for row, day, issue in dates_rows %}
       <tr>
-        <td class="px-1 align-top">{{ row.day }}{{ row.rule_publication_date }}
-          {{ row.rule_key_date }}
+        <td class="px-1 align-top">{{ row.day }}{{ row.by_rule }}
           {% if dates_day_format != "Y-m" %}{{ day|date:"D" }}{% endif %}
           {{ day|date:dates_day_format }}</td>
         <td class="px-1 align-top">
@@ -58,18 +56,15 @@ form above it has no error to show.
         <td class="px-1 align-top">
           {% if issue %}{{ row.number }}{{ issue.number }}{% endif %}
         </td>
+        {% for field in row.date_fields %}
         <td class="px-1 align-top">
-          {{ row.non_field_errors }}{{ row.publication_date.errors }}
-          <label class="sr-only" for="{{ row.publication_date.id_for_label }}">
-            Publication date of {{ day|date:dates_day_format }}</label>
-          {{ row.publication_date }}
+          {% if forloop.first %}{{ row.non_field_errors }}{% endif %}
+          {{ field.errors }}
+          <label class="sr-only" for="{{ field.id_for_label }}">
+            {{ field.label }} of {{ day|date:dates_day_format }}</label>
+          {{ field }}
         </td>
-        <td class="px-1 align-top">
-          {{ row.key_date.errors }}
-          <label class="sr-only" for="{{ row.key_date.id_for_label }}">
-            Keydate of {{ day|date:dates_day_format }}</label>
-          {{ row.key_date }}
-        </td>
+        {% endfor %}
         <td class="px-1 align-top text-center">
           <label class="sr-only" for="{{ row.skip.id_for_label }}">
             No issue on {{ day|date:dates_day_format }}</label>

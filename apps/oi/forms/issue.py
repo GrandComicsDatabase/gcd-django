@@ -40,7 +40,34 @@ from apps.stddata import frequency, gcddates
 MAX_DATED_ISSUES = 400
 MAX_DATE_ROWS = 800
 
+# What a first date can be, for the publication and the on-sale dates.
+FIRST_DATE_FORMATS = ['%Y-%m-%d', '%Y-%m']
+
+# The first year an on-sale date can have.
+FIRST_ON_SALE_YEAR = 1800
+
 WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
+
+
+def _clean_key_date(cd):
+    """Return the key date with dashes, also when it was typed with dots."""
+    key_date = cd['key_date']
+    if key_date is not None:
+        key_date = key_date.replace('.', '-')
+    return key_date
+
+
+def _check_on_sale_year(day):
+    """Refuse an on-sale date that is not in the years of comics."""
+    if not FIRST_ON_SALE_YEAR <= day.year <= gcddates.LAST_YEAR:
+        raise forms.ValidationError('Unreasonable year entered.')
+
+
+def _check_key_date_present(cd, on_sale):
+    """Refuse a publication or an on-sale date without a key date."""
+    if cd.get('key_date') == '' and (on_sale or cd.get('publication_date')):
+        raise forms.ValidationError(
+          'Dates are present, but the key date is empty.')
 
 
 def _common_clean(cd, data):
@@ -292,10 +319,7 @@ def get_issue_revision_form(publisher, series=None, revision=None,
             return day_on_sale
 
         def clean_key_date(self):
-            key_date = self.cleaned_data['key_date']
-            if key_date is not None:
-                key_date = key_date.replace('.', '-')
-            return key_date
+            return _clean_key_date(self.cleaned_data)
 
         def clean_keywords(self):
             return _clean_keywords(self.cleaned_data)
@@ -360,17 +384,12 @@ def get_issue_revision_form(publisher, series=None, revision=None,
                     'options.')
             elif cd['on_sale_date']:
                 # only full dates can be entered this way
-                if cd['on_sale_date'].year < 1800 or \
-                   cd['on_sale_date'].year >= 2100:
-                    raise forms.ValidationError('Unreasonable year entered.')
+                _check_on_sale_year(cd['on_sale_date'])
                 cd['year_on_sale'] = cd['on_sale_date'].year
                 cd['month_on_sale'] = cd['on_sale_date'].month
                 cd['day_on_sale'] = cd['on_sale_date'].day
 
-            if cd['key_date'] == '' and (cd['year_on_sale'] or
-                                         cd['publication_date']):
-                raise forms.ValidationError(
-                  'Dates are present, but the key date is empty.')
+            _check_key_date_present(cd, cd['year_on_sale'])
 
             if cd['page_count_uncertain'] and not cd['page_count']:
                 raise forms.ValidationError(
@@ -907,6 +926,29 @@ class BulkIssueRevisionForm(forms.ModelForm):
                 'rating', 'no_rating', 'comments',
                 'publisher_id', 'year_began'] + year_ended
 
+    def _init_creator_editors(self, templates={}, last=()):
+        """
+        Lay the form out: its fields, the credits before "editing".
+
+        templates has the template of a field that does not use the usual
+        one, None for a field without a row; last is shown at the end.
+        """
+        self.helper = FormHelper()
+        self.helper.form_tag = True
+        self.helper.form_class = 'form-horizontal'
+        self.helper.label_class = 'col-md-3 create-label'
+        self.helper.field_class = 'col-md-9'
+        self.helper.form_tag = False
+        rows = []
+        for name in self.fields:
+            if name == 'editing':
+                rows.append(Formset('credits_formset'))
+            template = templates.get(name, 'oi/bits/uni_field.html')
+            if template:
+                rows.append(BaseField(Field(name, template=template)))
+        self.helper.layout = Layout(*rows, *last)
+        self.helper.doc_links = ISSUE_HELP_LINKS
+
     def clean(self):
         cd = self.cleaned_data
 
@@ -937,24 +979,7 @@ class BulkEditIssueRevisionForm(BulkIssueRevisionForm):
         new_fields = OrderedDict([(f, self.fields[f]) for f in ordering])
         self.fields = new_fields
 
-        self.helper = FormHelper()
-        self.helper.form_tag = True
-        self.helper.form_class = 'form-horizontal'
-        self.helper.label_class = 'col-md-3 create-label'
-        self.helper.field_class = 'col-md-9'
-        self.helper.form_tag = False
-        fields = list(self.fields)
-
-        credit_start = fields.index('editing')
-        field_list = [BaseField(Field(field,
-                                      template='oi/bits/uni_field.html'))
-                      for field in fields[:credit_start]]
-        field_list.append(Formset('credits_formset'))
-        field_list.extend([BaseField(Field(field,
-                                           template='oi/bits/uni_field.html'))
-                           for field in fields[credit_start:]])
-        self.helper.layout = Layout(*(f for f in field_list))
-        self.helper.doc_links = ISSUE_HELP_LINKS
+        self._init_creator_editors()
 
 
 class BulkAddIssueRevisionForm(BulkIssueRevisionForm):
@@ -967,16 +992,24 @@ class BulkAddIssueRevisionForm(BulkIssueRevisionForm):
 
     dates_help = forms.CharField(
         widget=HiddenInputWithHelp, required=False, label='Dates',
-        help_text='Optional. To give each new issue a publication date and '
-                  'a key date, enter the date of the first issue and how '
-                  'often the series comes out. Leave the first date empty '
-                  'to add the issues without dates.')
+        help_text='Optional. To give each new issue its dates, enter the '
+                  'first publication date, the first on-sale date or both, '
+                  'and how often the series comes out. Leave both empty to '
+                  'add the issues without dates.')
     first_date = forms.DateField(
-        required=False, input_formats=['%Y-%m-%d', '%Y-%m'],
-        label='First date',
+        required=False, input_formats=FIRST_DATE_FORMATS,
+        label='First publication date',
         help_text='The date of the first new issue, as YYYY-MM-DD. For '
                   'months, YYYY-MM is enough: the day is used only when '
                   'the date is written with {day}.')
+    first_on_sale_date = forms.DateField(
+        required=False, input_formats=FIRST_DATE_FORMATS,
+        label='First on-sale date',
+        help_text='The day the first new issue went on sale, as YYYY-MM-DD, '
+                  'or YYYY-MM for months. For months a day is repeated in '
+                  'every month: enter YYYY-MM when it changes, and add the '
+                  'days you know in the list. Without a publication date, '
+                  'the key date is made from this date.')
     date_interval = forms.IntegerField(
         required=False, min_value=1, initial=1, label='Repeat every')
     date_unit = forms.ChoiceField(
@@ -988,7 +1021,8 @@ class BulkAddIssueRevisionForm(BulkIssueRevisionForm):
         choices=list(enumerate(WEEKDAYS)),
         widget=forms.CheckboxSelectMultiple,
         help_text='Only for weeks. With none ticked, the weekday of the '
-                  'first date is used.')
+                  'first date is used. The on-sale dates keep their distance '
+                  'from these days.')
     date_pattern = forms.CharField(
         required=False, max_length=100, initial='{month} {year}',
         label='Written as',
@@ -1004,7 +1038,8 @@ class BulkAddIssueRevisionForm(BulkIssueRevisionForm):
                   'separated by commas.')
 
     # The fields of the block of the dates, in their order.
-    date_keys = ['dates_help', 'first_date', 'date_interval', 'date_unit',
+    date_keys = ['dates_help', 'first_date', 'first_on_sale_date',
+                 'on_sale_date_uncertain', 'date_interval', 'date_unit',
                  'date_weekdays', 'date_pattern', 'date_month_names']
 
     def _shared_key_order(self):
@@ -1013,29 +1048,12 @@ class BulkAddIssueRevisionForm(BulkIssueRevisionForm):
 
     def _init_creator_editors(self):
         """Lay the form out, with the list of the dates at the end."""
-        self.helper = FormHelper()
-        self.helper.form_tag = True
-        self.helper.form_class = 'form-horizontal'
-        self.helper.label_class = 'col-md-3 create-label'
-        self.helper.field_class = 'col-md-9'
-        self.helper.form_tag = False
-        fields = list(self.fields)
-
-        credit_start = fields.index('editing')
         # The unit of "Repeat every" is shown in the row of its number.
-        templates = {'date_interval': 'oi/bits/date_interval_field.html'}
-        field_list = [BaseField(Field(field, template=templates.get(
-                                  field, 'oi/bits/uni_field.html')))
-                      for field in fields[:credit_start]
-                      if field != 'date_unit']
-        field_list.append(Formset('credits_formset'))
-        field_list.extend([BaseField(Field(field,
-                                           template='oi/bits/uni_field.html'))
-                           for field in fields[credit_start:]])
-        field_list.append(Formset('dates_formset',
-                                  template='oi/bits/issue_dates_preview.html'))
-        self.helper.layout = Layout(*(f for f in field_list))
-        self.helper.doc_links = ISSUE_HELP_LINKS
+        super()._init_creator_editors(
+          templates={'date_interval': 'oi/bits/date_interval_field.html',
+                     'date_unit': None},
+          last=[Formset('dates_formset',
+                        template='oi/bits/issue_dates_preview.html')])
 
     def clean(self):
         """Check the block of the dates after the other fields."""
@@ -1045,15 +1063,20 @@ class BulkAddIssueRevisionForm(BulkIssueRevisionForm):
 
     def _ignore_empty_dates(self):
         """
-        Leave the block of the dates out when its first date is empty.
+        Leave out what the first dates of the block do not use.
 
-        Nothing else of the block is looked at then: the errors of its
-        other fields are dropped and those fields keep their defaults.
+        Without any first date this is the whole block; without a first
+        publication date, how it is written. Nothing of it is looked at
+        then: its errors are dropped and its fields keep their defaults.
         """
-        if self.cleaned_data.get('first_date') or \
-           'first_date' in self._errors:
-            return
-        for name in self.date_keys:
+        published, on_sale = [
+          self.cleaned_data.get(name) or name in self._errors
+          for name in ('first_date', 'first_on_sale_date')]
+        unused = []
+        if not published:
+            unused = (['date_pattern', 'date_month_names'] if on_sale
+                      else self.date_keys)
+        for name in unused:
             if self._errors.pop(name, None):
                 self.cleaned_data[name] = self.fields[name].initial
 
@@ -1064,38 +1087,56 @@ class BulkAddIssueRevisionForm(BulkIssueRevisionForm):
         Each error goes to its field. The month names and the weekdays go
         back in cd as lists: the twelve names, the weekday numbers.
         """
-        first_date = cd.get('first_date')
-        if not first_date:
+        if not (cd.get('first_date') or cd.get('first_on_sale_date')):
             return cd
-        if not gcddates.FIRST_YEAR <= first_date.year <= gcddates.LAST_YEAR:
-            self.add_error('first_date',
-                           'The first date must be in the years %d to %d.'
-                           % (gcddates.FIRST_YEAR, gcddates.LAST_YEAR))
         for name in ('date_interval', 'date_unit'):
             if not cd.get(name):
                 self.add_error(
                   name, forms.Field.default_error_messages['required'])
-        pattern = cd['date_pattern']
-        pattern_error = gcddates.pattern_error(pattern)
-        if pattern_error:
-            self.add_error('date_pattern', pattern_error)
-        day_used = (cd.get('date_unit') != frequency.MONTHS or
-                    gcddates.pattern_precision(pattern) == gcddates.DAY)
-        if day_used and self['first_date'].value().count('-') == 1:
-            self.add_error('first_date', 'Enter the day too, as YYYY-MM-DD: '
-                           'the dates need it.')
-        names = [name.strip() for name in cd['date_month_names'].split(',')]
-        if len(names) == 12 and all(names):
-            cd['date_month_names'] = names
-        else:
-            self.add_error('date_month_names', 'Enter the twelve month '
-                           'names, separated by commas.')
+        by_days = cd.get('date_unit') != frequency.MONTHS
+        if cd.get('first_date'):
+            pattern = cd['date_pattern']
+            self._check_first_date(
+              'first_date', gcddates.FIRST_YEAR,
+              by_days or
+              gcddates.pattern_precision(pattern) == gcddates.DAY)
+            self._clean_written_form(cd)
+        if cd.get('first_on_sale_date'):
+            self._check_first_date(
+              'first_on_sale_date', FIRST_ON_SALE_YEAR, by_days)
         if cd['number_of_issues'] > MAX_DATED_ISSUES:
             self.add_error('number_of_issues', 'With dates, at most %d '
                            'issues can be added at a time.'
                            % MAX_DATED_ISSUES)
         cd['date_weekdays'] = [int(day) for day in cd['date_weekdays']]
         return cd
+
+    def _clean_written_form(self, cd):
+        """Check how the publication date is written: form and months."""
+        pattern_error = gcddates.pattern_error(cd['date_pattern'])
+        if pattern_error:
+            self.add_error('date_pattern', pattern_error)
+        names = [name.strip() for name in cd['date_month_names'].split(',')]
+        if len(names) == 12 and all(names):
+            cd['date_month_names'] = names
+        else:
+            self.add_error('date_month_names', 'Enter the twelve month '
+                           'names, separated by commas.')
+
+    def first_precision(self, name):
+        """Return how much of a first date was typed: a month or a day."""
+        return gcddates.typed_precision(self[name].value())
+
+    def _check_first_date(self, name, first_year, day_used):
+        """Check the years of a first date, and its day when it is used."""
+        year = self.cleaned_data[name].year
+        if day_used and self.first_precision(name) != gcddates.DAY:
+            self.add_error(name, 'Enter the day too, as YYYY-MM-DD: '
+                           'the dates need it.')
+        if not first_year <= year <= gcddates.LAST_YEAR:
+            self.add_error(name, 'The %s must be in the years %d to %d.'
+                           % (self.fields[name].label.lower(), first_year,
+                              gcddates.LAST_YEAR))
 
 
 class WholeNumberIssueRevisionForm(BulkAddIssueRevisionForm):
@@ -1329,32 +1370,60 @@ class IssueDateRowForm(forms.Form):
     """
     A row of the list of the dates of new issues.
 
-    The day comes from the rule of the add form; the two dates of its
-    issue can be corrected; "No issue" leaves the day out.
+    The day comes from the rule of the add form; the dates of its issue
+    can be corrected; "No issue" leaves the day out.
 
     The other hidden fields let a posted list be shown again without the
-    rule: the volume and number of the issue of the row, and the two
-    dates as the rule wrote them, which tell a date corrected by hand.
+    rule: the volume and number of the issue of the row, and the dates as
+    the rule wrote them, which tell a date corrected by hand. Those are one
+    field, as a long list is near the number of fields a post can have.
     """
+
+    # The dates of an issue, in the order of the list. The key date goes
+    # with the publication date: a correction of one keeps both.
+    DATES = ('publication_date', 'key_date', 'on_sale_date')
+    CORRECTED_TOGETHER = (DATES[:2], DATES[2:])
 
     day = forms.CharField(widget=forms.HiddenInput)
     volume = forms.CharField(required=False, widget=forms.HiddenInput)
     number = forms.CharField(required=False, widget=forms.HiddenInput)
-    rule_publication_date = forms.CharField(
-        required=False, widget=forms.HiddenInput)
-    rule_key_date = forms.CharField(required=False, widget=forms.HiddenInput)
+    by_rule = forms.CharField(required=False, widget=forms.HiddenInput)
     publication_date = forms.CharField(
         max_length=255, required=False,
         widget=forms.TextInput(attrs={'class': 'w-full'}))
     key_date = forms.CharField(
-        required=False,
+        required=False, label='Keydate',
         validators=IssueRevision._meta.get_field('key_date').validators)
+    on_sale_date = forms.DateField(
+        required=False, input_formats=FIRST_DATE_FORMATS + ['%Y'],
+        label='On-sale date')
     skip = forms.BooleanField(required=False, label='No issue')
 
-    def is_corrected(self):
-        """Return whether a date of the row is not as the rule wrote it."""
-        return any(self[name].value() != self['rule_' + name].value()
-                   for name in ('publication_date', 'key_date'))
+    @classmethod
+    def joined(cls, dates):
+        """Return the texts of a dict of the dates as one text."""
+        return '|'.join(dates[name] for name in cls.DATES)
+
+    def dates_by_rule(self):
+        """Return the dates as the rule wrote them, as a dict."""
+        # Only the publication date, the first one, can have the sign.
+        texts = (self['by_rule'].value() or '').rsplit(
+          '|', len(self.DATES) - 1)
+        return dict(zip(self.DATES, texts))
+
+    def corrected(self):
+        """Return a dict of the dates that are not as the rule wrote them."""
+        by_rule = self.dates_by_rule()
+        dates = {}
+        for names in self.CORRECTED_TOGETHER:
+            typed = {name: self[name].value() for name in names}
+            if any(typed[name] != by_rule.get(name) for name in names):
+                dates.update(typed)
+        return dates
+
+    def date_fields(self):
+        """Return the fields of the dates, one for each column."""
+        return [self[name] for name in self.DATES]
 
     def clean_day(self):
         """Return the day of the row, sent as YYYY-MM-DD."""
@@ -1362,21 +1431,29 @@ class IssueDateRowForm(forms.Form):
 
     def clean_key_date(self):
         """Turn dots into dashes, as the form of an issue does."""
-        return self.cleaned_data['key_date'].replace('.', '-')
+        return _clean_key_date(self.cleaned_data)
+
+    def clean_on_sale_date(self):
+        """Return the on-sale date as typed: a day, a month or a year."""
+        day = self.cleaned_data['on_sale_date']
+        if day is None:
+            return ''
+        _check_on_sale_year(day)
+        return gcddates.partial_date(
+          day, gcddates.typed_precision(self['on_sale_date'].value()))
 
     def clean(self):
         """
-        Refuse a publication date without a key date, as the form of an
-        issue does. The texts of a row ticked "No issue" are not saved,
-        so they are not checked.
+        Refuse dates without a key date, as the form of an issue does.
+        The texts of a row ticked "No issue" are not saved, so they are
+        not checked.
         """
         cd = super().clean()
         if cd.get('skip'):
-            self._errors.pop('publication_date', None)
-            self._errors.pop('key_date', None)
-        elif cd.get('publication_date') and cd.get('key_date') == '':
-            raise forms.ValidationError(
-              'Dates are present, but the key date is empty.')
+            for name in self.DATES:
+                self._errors.pop(name, None)
+        else:
+            _check_key_date_present(cd, cd.get('on_sale_date'))
         return cd
 
 

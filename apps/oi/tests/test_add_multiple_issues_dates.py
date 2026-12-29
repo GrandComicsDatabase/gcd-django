@@ -1684,6 +1684,23 @@ def test_corrected_publication_date_takes_a_later_on_sale_date(
 
 
 @pytest.mark.django_db
+def test_first_on_sale_date_typed_after_the_list_shows_a_new_list(
+      adding_client, any_added_series, add_values):
+    """Submit with a first on-sale date that the list was not made from
+    shows the list with its on-sale dates and saves nothing."""
+    action = _url(any_added_series)
+    page = _list(adding_client, any_added_series, add_values)
+    before = _counts()
+
+    page = _post(adding_client, page, action,
+                 {'first_on_sale_date': '1989-11'})
+
+    assert page.status_code == 200
+    assert _on_sale(page, action)[:3] == ['1989-11', '1989-12', '1990-01']
+    assert _counts() == before
+
+
+@pytest.mark.django_db
 def test_corrected_on_sale_date_keeps_no_other_date(
       adding_client, any_added_series, add_values):
     """A corrected on-sale date stays on its day; the publication date and

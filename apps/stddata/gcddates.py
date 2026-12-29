@@ -78,3 +78,13 @@ def key_date(day, precision=DAY):
     if precision == YEAR:
         return '%04d-00-00' % day.year
     raise ValueError('Unknown precision: %r' % (precision,))
+
+
+def typed_precision(text):
+    """Return DAY for YYYY-MM-DD, MONTH for YYYY-MM, YEAR for YYYY."""
+    return (YEAR, MONTH, DAY)[text.count('-')]
+
+
+def partial_date(day, precision):
+    """Return a day as YYYY-MM-DD, YYYY-MM or YYYY, as the precision says."""
+    return key_date(day, precision).replace('-00', '')
