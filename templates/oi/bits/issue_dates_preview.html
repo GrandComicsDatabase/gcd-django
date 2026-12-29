@@ -67,7 +67,11 @@ emptied under a list, which is not shown any more.
         <td class="px-1">Volume</td>
         <td class="px-1">Number</td>
         {% for field in formset.0.date_fields %}
-        <td class="px-1">{{ field.label }}{% if field.name == "on_sale_date" and formset.data.dates_uncertain %} (uncertain){% endif %}</td>
+        {% if formset.data.dates_uncertain and field.name == "on_sale_date" %}
+        <td class="px-1">{{ field.label }} (uncertain)</td>
+        {% else %}
+        <td class="px-1">{{ field.label }}</td>
+        {% endif %}
         {% endfor %}
         <td class="px-1 text-center">No issue</td>
       </tr>

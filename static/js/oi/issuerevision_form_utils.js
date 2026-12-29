@@ -98,7 +98,8 @@ function formatKeyDate(year, month, day) {
 }
 
 // Build a keydate from the publication and on-sale dates
-// The list of new issues does the same: key_date_with_on_sale, apps/stddata/gcddates.py
+// The list of new issues does the same: key_date_with_on_sale() in
+// apps/stddata/gcddates.py
 function keyDate(pubDate, onSaleDate) {
     var year = 0, month = 0, day = 0, usedPubDate = false, usedOnSaleDate = false, unsure = false;
 
