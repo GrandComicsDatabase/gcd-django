@@ -3391,15 +3391,17 @@ def _dates_by_rule(form):
             on_sale_day, on_sale_precision) if on_sale else ''}
 
 
-def _issue_date_rows(form, count, skipped, typed):
+def _issue_date_rows(form, count, skipped, typed, typed_on_sale):
     """
     Return the rows of the list of the dates, or None if they do not fit.
 
     Every day of the rule of form is a row: ticked "No issue" when it is
     in skipped, else the day of the next of the count issues, until each
     issue has a day. The dates of a row are written from the day, but for
-    those in typed for it. None when the days end (2099) or the rows would
-    be more than MAX_DATE_ROWS.
+    those in typed for it. The key date takes the month or day it lacks
+    from the on-sale date of the row: that in typed_on_sale, as read from
+    the text typed there, else that of the rule. None when the days end
+    (2099) or the rows would be more than MAX_DATE_ROWS.
     """
     rows = []
     issues = 0
@@ -3408,6 +3410,11 @@ def _issue_date_rows(form, count, skipped, typed):
             break
         if len(rows) == MAX_DATE_ROWS:
             return None
+        on_sale = typed_on_sale.get(day, by_rule['on_sale_date'])
+        if on_sale:
+            by_rule['key_date'] = gcddates.key_date_with_on_sale(
+              by_rule['key_date'] if by_rule['publication_date'] else '',
+              on_sale)
         rows.append(DateRow(day, day in skipped,
                             dict(by_rule, **typed.get(day, {})), by_rule))
         if day not in skipped:
@@ -3457,14 +3464,16 @@ def _typed_rows(posted, days, listed=()):
             if day not in listed and _typed_words(row)]
 
 
-def _dates_formset(rows, issues, typed):
+def _dates_formset(rows, issues, typed, uncertain):
     """
     Return the forms of a new list of the dates.
 
+    uncertain says if the on-sale dates of the list are uncertain.
     They are filled as if posted, so that a wrong date typed in a row is
     shown with its error.
     """
-    data = {'dates-TOTAL_FORMS': len(rows), 'dates-INITIAL_FORMS': len(rows)}
+    data = {'dates-TOTAL_FORMS': len(rows), 'dates-INITIAL_FORMS': len(rows),
+            'dates_uncertain': 'on' if uncertain else ''}
     for index, (row, issue) in enumerate(zip(rows, issues)):
         values = dict(row.dates, day=row.day.isoformat(),
                       by_rule=IssueDateRowForm.joined(
@@ -3494,7 +3503,14 @@ def _issue_dates(request, series, form, credits_formset, method,
     posted, days = _posted_list(request)
     skipped = {day for row, day in zip(posted, days) if row['skip'].value()}
     typed = {day: row.corrected() for row, day in zip(posted, days)}
-    rows = _issue_date_rows(form, len(new_issues), skipped, typed)
+    typed_on_sale = {}
+    for row, day in zip(posted, days):
+        if 'on_sale_date' in typed[day]:
+            # A wrong date has its error in the row and counts as none.
+            row.full_clean()
+            typed_on_sale[day] = row.cleaned_data.get('on_sale_date', '')
+    rows = _issue_date_rows(form, len(new_issues), skipped, typed,
+                            typed_on_sale)
     if rows is None:
         # The dates of the later first date are the first to end.
         firsts = [name for name in ('first_date', 'first_on_sale_date')
@@ -3507,9 +3523,12 @@ def _issue_dates(request, series, form, credits_formset, method,
 
     revisions = iter(new_issues)
     issues = [None if row.skip else next(revisions) for row in rows]
-    dates_formset = _dates_formset(rows, issues, typed)
+    dates_formset = _dates_formset(
+      rows, issues, typed, form.cleaned_data['on_sale_date_uncertain'])
     unchanged = ([row.shown() for row in posted] ==
-                 [row.shown() for row in dates_formset])
+                 [row.shown() for row in dates_formset] and
+                 request.POST.get('dates_uncertain') ==
+                 dates_formset.data['dates_uncertain'])
     if ('preview' not in request.POST and unchanged and
             dates_formset.is_valid()):
         return [row.cleaned_data for row in dates_formset
@@ -3518,6 +3537,7 @@ def _issue_dates(request, series, form, credits_formset, method,
       (row_form, row.day, issue)
       for row_form, row, issue in zip(dates_formset, rows, issues)])
     dates['dates_open_at_list'] = True
+    dates['dates_submitted'] = 'preview' not in request.POST
     dates['dates_left_out'] = _typed_rows(posted, days,
                                           {row.day for row in rows})
     return None, _display_bulk_issue_form(
@@ -3553,10 +3573,16 @@ def _dates_context(form, dates_formset, dates_rows):
     issue_days = [day for row, day, issue in dates_rows if issue]
     # Read from the list, as the form above it can be another by now. When
     # the texts have no day, a list with one row in each month shows its
-    # months only; in another list, the issues of a month get the same
-    # texts, which the note points out.
-    by_rule = dates_formset[0].dates_by_rule()
-    no_day = by_rule.get('key_date', '').endswith('-00')
+    # months only. The note points out issues with the same key date.
+    by_rule = [row.dates_by_rule() for row, day, issue in dates_rows]
+    # The day of a key date can also be that of the on-sale date.
+    no_day = any(
+      dates.get('key_date' if dates.get('publication_date')
+                else 'on_sale_date') != day.isoformat()
+      for dates, (row, day, issue) in zip(by_rule, dates_rows))
+    key_dates = {dates.get('key_date')
+                 for dates, (row, day, issue) in zip(by_rule, dates_rows)
+                 if issue}
     months = {(day.year, day.month) for row, day, issue in dates_rows}
     months_only = no_day and len(months) == len(dates_rows)
     return {
@@ -3564,7 +3590,10 @@ def _dates_context(form, dates_formset, dates_rows):
       'dates_rows': dates_rows,
       'dates_summary': {'count': len(issue_days),
                         'first': issue_days[0], 'last': issue_days[-1],
-                        'no_day': no_day and not months_only},
+                        'no_day': (no_day and
+                                   len(key_dates) < len(issue_days)),
+                        'wrong': next((day for row, day, issue in dates_rows
+                                       if row.errors), None)},
       'dates_day_format': 'Y-m' if months_only else 'Y-m-d',
     }
 

@@ -998,6 +998,7 @@ class BulkAddIssueRevisionForm(BulkIssueRevisionForm):
     date_unit = forms.ChoiceField(
         required=False, initial=frequency.MONTHS, label='',
         choices=[(unit, unit) for unit in frequency.UNITS],
+        widget=forms.Select(attrs={'aria-label': 'Unit of the interval'}),
         help_text='For weeks, tick the weekdays below.')
     date_weekdays = forms.MultipleChoiceField(
         required=False, label='On weekdays',
@@ -1013,7 +1014,8 @@ class BulkAddIssueRevisionForm(BulkIssueRevisionForm):
         help_text='How the publication date is printed. {day}, {month} and '
                   '{year} are replaced, the rest is kept: {month} {year}, '
                   '{day} {month} {year}, {month} {day}, {year}. Without '
-                  '{day} the key date ends in 00.')
+                  '{day} the key date ends in 00, unless an on-sale date '
+                  'of the same month or year has the day.')
     date_month_names = forms.CharField(
         required=False, max_length=400, label='Month names',
         widget=forms.TextInput(attrs={'class': 'w-full lg:w-4/5'}),
@@ -1073,8 +1075,8 @@ class BulkAddIssueRevisionForm(BulkIssueRevisionForm):
         Leave out what the first dates of the block do not use.
 
         Without any first date this is the whole block; without a first
-        publication date, how it is written. Nothing of it is looked at
-        then: its errors are dropped and its fields keep their defaults.
+        publication date, how it is written. Its errors are dropped, and
+        a field with an error goes back to its default.
         """
         published, on_sale = [
           self.cleaned_data.get(name) or name in self._errors
@@ -1100,22 +1102,26 @@ class BulkAddIssueRevisionForm(BulkIssueRevisionForm):
             if not cd.get(name):
                 self.add_error(
                   name, forms.Field.default_error_messages['required'])
+        cd['date_weekdays'] = [int(day) for day in cd['date_weekdays']]
         by_days = cd.get('date_unit') != frequency.MONTHS
+        ticked = (cd['date_weekdays']
+                  if cd.get('date_unit') == frequency.WEEKS else [])
         if cd.get('first_date'):
             pattern = cd['date_pattern']
             self._check_first_date(
               'first_date', gcddates.FIRST_YEAR,
               by_days or
-              gcddates.pattern_precision(pattern) == gcddates.DAY)
+              gcddates.pattern_precision(pattern) == gcddates.DAY, ticked)
             self._clean_written_form(cd)
+            # The weekdays are those of the publication dates.
+            ticked = []
         if cd.get('first_on_sale_date'):
             self._check_first_date(
-              'first_on_sale_date', FIRST_ON_SALE_YEAR, by_days)
+              'first_on_sale_date', FIRST_ON_SALE_YEAR, by_days, ticked)
         if cd['number_of_issues'] > MAX_DATED_ISSUES:
             self.add_error('number_of_issues', 'With dates, at most %d '
                            'issues can be added at a time.'
                            % MAX_DATED_ISSUES)
-        cd['date_weekdays'] = [int(day) for day in cd['date_weekdays']]
         return cd
 
     def _clean_written_form(self, cd):
@@ -1137,13 +1143,21 @@ class BulkAddIssueRevisionForm(BulkIssueRevisionForm):
         """Return how much of a first date was typed: a month or a day."""
         return gcddates.typed_precision(self[name].value())
 
-    def _check_first_date(self, name, first_year, day_used):
-        """Check the years of a first date, and its day when it is used."""
-        year = self.cleaned_data[name].year
+    def _check_first_date(self, name, first_year, day_used, ticked):
+        """
+        Check the years of a first date, and its day when it is used.
+
+        With weekdays ticked, the day must be one of them.
+        """
+        day = self.cleaned_data[name]
         if day_used and self.first_precision(name) != gcddates.DAY:
             self.add_error(name, 'Enter the day too, as YYYY-MM-DD: '
                            'the dates need it.')
-        if not first_year <= year <= gcddates.LAST_YEAR:
+        elif ticked and day.weekday() not in ticked:
+            self.add_error(name, 'The weekday of this date (%s) is not '
+                           'ticked in On weekdays.'
+                           % WEEKDAYS[day.weekday()])
+        if not first_year <= day.year <= gcddates.LAST_YEAR:
             self.add_error(name, 'The %s must be in the years %d to %d.'
                            % (self.fields[name].label.lower(), first_year,
                               gcddates.LAST_YEAR))
@@ -1450,10 +1464,14 @@ class IssueDateRowForm(forms.Form):
 
         Two lists with the same rows save the same issues and dates. The
         tick is not in it: a new list takes the ticks of the posted one, and
-        a changed tick changes the numbers.
+        a changed tick changes the numbers. The key date of the rule
+        follows a typed on-sale date: it counts only when it is shown.
         """
+        by_rule = self.dates_by_rule()
+        if len(self.corrected()) == len(self.DATES):
+            by_rule.pop('key_date', None)
         return (self['day'].value(), self['volume'].value(),
-                self['number'].value(), self.dates_by_rule())
+                self['number'].value(), by_rule)
 
     def date_fields(self):
         """Return the fields of the dates, one for each column."""

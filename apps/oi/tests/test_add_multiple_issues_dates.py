@@ -668,7 +668,7 @@ def test_first_date_on_a_weekday_not_ticked_is_refused(
                  **dates)
 
     assert page.context['form'].errors == {wrong: [
-      'This is a Wednesday, which is not ticked in On weekdays.']}
+      'The weekday of this date (Wed) is not ticked in On weekdays.']}
     assert 'dates-TOTAL_FORMS' not in _rendered(page, action)
     assert _counts() == before
     page = _post(adding_client, page, action, {'date_unit': 'months'},
@@ -1603,7 +1603,7 @@ def test_first_dates_emptied_after_the_list_say_so_before_saving(
                  first_on_sale_date='1990-01-20')
     before = _counts()
     emptied = {'first_date': '', 'first_on_sale_date': '',
-               'dates-1-key_date': '1990-02-20', 'dates-3-skip': 'on'}
+               'dates-1-key_date': '1990-02-19', 'dates-3-skip': 'on'}
     if step_between:
         page = _post(adding_client, page, action,
                      dict(emptied, **step_between.get('changes', {})),
@@ -1624,7 +1624,7 @@ def test_first_dates_emptied_after_the_list_say_so_before_saving(
             'Issues again.') in words
     assert re.findall('<li>(.*?)</li>', words.split(
       'What you typed in the list:')[1].split('</ul>')[0]) == [
-        '1990-02-15: February 1990, 1990-02-20', '1990-04-15: No issue']
+        '1990-02-15: February 1990, 1990-02-19', '1990-04-15: No issue']
     assert 'dates-TOTAL_FORMS' not in _rendered(page, action)
     response = _post(adding_client, page, action, {})
     assert response.status_code == 302
@@ -1759,6 +1759,9 @@ def test_typed_date_equal_to_a_middle_rule_stays(
 
     expected = _rendered(first, action)
     expected.update((name, [text]) for name, text in boxes.items())
+    if typed == {'on_sale_date': '1990-02-20'}:
+        # The key date follows the on-sale date of its row.
+        expected['dates-1-key_date'] = ['1990-02-20']
     values = _rendered(page, action)
     for row in range(12):
         for name in IssueDateRowForm.DATES:
@@ -2381,7 +2384,8 @@ def test_key_date_follows_the_on_sale_date_typed_in_the_row(
     counts = _counts()
 
     for typed, key_date in [('1990-2-18', '1990-02-18'),
-                            ('abc', no_on_sale), ('', no_on_sale),
+                            ('abc', no_on_sale),
+                            ('1990-02-18', '1990-02-18'), ('', no_on_sale),
                             ('1990-02-18', '1990-02-18')]:
         page = _post(adding_client, page, action,
                      {'dates-1-on_sale_date': typed})
