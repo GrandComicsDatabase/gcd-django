@@ -6,7 +6,11 @@ mark, a missing one never as 0, None or empty brackets.
 Sources:
 - wiki, Year Began: "A question mark will appear next the Year Began";
 - wiki: "the uncertain flag only relates to the actual entered data", so
-  the flag without a year shows no question mark in a list;
+  the flag without a year shows no question mark in a list, and the flag
+  of a date with an unknown digit ('194?') adds its own mark: '194? ?';
+- wiki, Unknown Series Began date: "This field will be allowed to be left
+  empty if the 'Year Began Uncertain' checkbox is checked." A series keeps
+  the unknown year as 0, and the pages show it as '?';
 - the pages of the records: the page of a series shows '1990 ?', the one
   of a feature or character '1990?', and their lists show the same text.
 """
@@ -94,6 +98,18 @@ def _cells(page, name, *headers):
             if any(name in cell for cell in cells):
                 return [cells[columns.index(header)] for header in headers]
     pytest.fail('no row of %s with %s' % (name, ', '.join(headers)))
+
+
+def _add_issues(series, count):
+    """Give the series `count` issues without a date, and return them."""
+    issues = [Issue.objects.create(series=series, number=str(number),
+                                   sort_code=number)
+              for number in range(1, count + 1)]
+    series.issue_count = count
+    if issues:
+        series.first_issue, series.last_issue = issues[0], issues[-1]
+    series.save()
+    return issues
 
 
 @pytest.fixture
@@ -358,15 +374,67 @@ def test_universe(client, year, flag, shown, in_list):
 # Series, issues, sequences
 
 
-@pytest.mark.parametrize('name, year, flag, shown', STATES[:2] + STATES[4:])
-def test_series_lists(client, publisher, make_series, name, year, flag,
-                      shown):
-    """The search and the page of the publisher."""
-    make_series(name, year, flag)
+@pytest.mark.parametrize('year, flag, shown, published', (
+  (1990, False, '1990', '1990'), (1991, True, '1991 ?', '1991 ?'),
+  (0, False, DASH, '?'), (0, True, DASH, '?')))
+@pytest.mark.parametrize('issue_count', (0, 1, 2))
+def test_series_lists(client, publisher, make_series, issue_count, year,
+                      flag, shown, published):
+    """
+    The search and the page of the publisher: the begin year, and the dates
+    of a series whose issues have no publication date.
+    """
+    _add_issues(make_series('Some Testmark', year, flag), issue_count)
+    if issue_count == 2:
+        published += ' - ?'
 
     for url in ('/series/name/Testmark/', '/publisher/%d/' % publisher.id):
         page = _get(client, url)
-        assert _cells(page, name, 'Year') == [shown], url
+        assert _cells(page, 'Some Testmark', 'Year', 'Published') == \
+            [shown, published], url
+
+
+@pytest.mark.parametrize('year, flag, shown', (
+  (1950, False, '1950'), (1950, True, '1950 ?'), (0, False, '?'),
+  (0, True, '?')))
+def test_year_in_the_name_of_a_series(client, publisher, make_series, year,
+                                      flag, shown):
+    """
+    The page of a series, its indexing state, the page of an issue and the
+    search for its issues name the series with its begin year.
+    """
+    series = make_series('Some Series', year, flag)
+    issue = _add_issues(series, 2)[0]
+
+    page = _text(_get(client, '/series/%d/' % series.id))
+    assert 'Some Series (%s series)' % shown in page
+    assert 'Publication Dates: %s - ?' % shown in page
+    page = _text(_get(client, '/series/%d/details/index_status/' % series.id))
+    assert 'Some Series (Test Publisher, %s series)' % shown in page
+    page = _get(client, '/issue/%d/' % issue.id)
+    assert 'Some Series (Test Publisher, %s series) #1' % shown in page
+    assert 'Test Publisher, %s Series' % shown in _text(page)
+    page = _get(client, '/search/advanced/process/', target='issue',
+                series='Some Series', method='icontains')
+    assert _cells(page, 'Some Series', 'Issue') == \
+        ['Some Series (%s series) #1' % shown]
+
+
+@pytest.mark.parametrize('current, issue_count, year, flag, shown', (
+  (False, 1, 0, False, 'issue in ?'),
+  (False, 1, 1950, True, 'issue in 1950 ?'),
+  (False, 2, 0, True, 'issues in ? - ?'),
+  (False, 2, 1950, False, 'issues in 1950 - ?'),
+  (True, 2, 0, False, 'issues in ? - Present')))
+def test_series_in_a_chooser(make_series, current, issue_count, year, flag,
+                             shown):
+    """The choice of a series in the forms that select a record."""
+    series = make_series('Some Series', year, flag)
+    series.is_current = current
+    _add_issues(series, issue_count)
+
+    assert series.search_result_name() == \
+        'Some Series  (Test Publisher) %d %s' % (issue_count, shown)
 
 
 def test_issue_lists(client, issues, publisher):
@@ -383,15 +451,23 @@ def test_issue_lists(client, issues, publisher):
         ['1950-01-11', '1950-02-12 ?']
 
 
-def test_on_sale_date_with_question_marks(client, make_series):
-    """A guessed date whose digits hold the question mark gets no other."""
+@pytest.mark.parametrize('flag, shown', ((True, '194? ?'),
+                                         (False, '194?')))
+def test_on_sale_date_with_question_marks(client, make_series, flag, shown):
+    """
+    A year with an unknown digit has its own question mark, and a guess
+    another one: the list and the page of the issue show the same text.
+    """
     issue = Issue.objects.create(
       series=make_series('Partial Series', 1940), number='1', sort_code=1,
       key_date='1940-01-00', publication_date='January 1940',
-      on_sale_date='194?', on_sale_date_uncertain=True)
+      on_sale_date='194?', on_sale_date_uncertain=flag)
 
     page = _get(client, '/series/%d/details/' % issue.series.id)
-    assert _cells(page, 'January 1940', 'On-sale') == ['194?']
+    assert _cells(page, 'January 1940', 'On-sale') == [shown]
+    page = _get(client, '/issue/%d/' % issue.id)
+    line = re.search(r'On-sale Date:</span>(.*?)</div>', page).group(1)
+    assert _text(line) == shown
 
 
 def test_sequence_list(client, issues, feature):
@@ -409,6 +485,16 @@ def test_sequence_list(client, issues, feature):
                             'On-sale Date', 'Issue')
         assert date == shown
         assert '(1950 ? series)' in cell
+
+
+def test_covers_to_replace_of_a_series_without_year(client, make_series):
+    """The missing year of the series is a question mark, not a gap."""
+    issue = _add_issues(make_series('Some Series', 0), 1)[0]
+    Cover.objects.create(issue=issue, marked=True, last_upload=NOON)
+
+    page = _text(_get(client, '/covers_to_replace/'))
+
+    assert 'Some Series #1 (? series)' in page
 
 
 def test_cover_grids(client, issues, publisher):

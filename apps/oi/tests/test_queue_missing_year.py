@@ -19,7 +19,8 @@ from apps.gcd.models import (Brand, BrandGroup, Issue, Printer, Publisher,
 from apps.gcd.models.feature import FeatureType
 from apps.oi import models as oi_models
 from apps.oi import states
-from apps.oi.models import CTYPES, Changeset, CoverRevision
+from apps.oi.models import (CTYPES, Changeset, CoverRevision,
+                            SeriesRevision)
 
 pytestmark = pytest.mark.django_db
 
@@ -119,12 +120,14 @@ def test_names_in_the_queues(client, editor, changes, queue, year, flag,
     assert [name for name in names if name not in page] == []
 
 
-@pytest.mark.parametrize('flag, shown', ((False, '1950'), (True, '1950 ?')))
+@pytest.mark.parametrize('year, flag, shown', (
+  (1950, False, '1950'), (1950, True, '1950 ?'), (0, False, '?'),
+  (0, True, '?')))
 def test_series_year_in_the_covers_queue(client, editor, any_country,
-                                         any_language, flag, shown):
+                                         any_language, year, flag, shown):
     """The covers queue shows the year of the series after its publisher."""
     series = Series.objects.create(
-      name='Some Series', sort_name='Some Series', year_began=1950,
+      name='Some Series', sort_name='Some Series', year_began=year,
       year_began_uncertain=flag, country=any_country, language=any_language,
       publisher=Publisher.objects.create(name='Test Publisher',
                                          country=any_country),
@@ -136,3 +139,24 @@ def test_series_year_in_the_covers_queue(client, editor, any_country,
     client.force_login(editor)
 
     assert '(Test Publisher, %s)' % shown in _page(client, 'pending_covers')
+
+
+@pytest.mark.parametrize('year, flag, shown', (
+  (1950, False, '1950'), (1950, True, '1950 ?'), (0, False, '?'),
+  (0, True, '?')))
+@pytest.mark.parametrize('queue', QUEUES)
+def test_new_series_in_the_queues(client, editor, any_country, any_language,
+                                  queue, year, flag, shown):
+    """A series that is being added is named as it will be on its page."""
+    SeriesRevision.objects.create(
+      changeset=Changeset.objects.create(
+        state=states.REVIEWING, indexer=editor, approver=editor,
+        change_type=CTYPES['series']),
+      name='Some Series', year_began=year, year_began_uncertain=flag,
+      country=any_country, language=any_language,
+      publisher=Publisher.objects.create(name='Test Publisher',
+                                         country=any_country),
+      is_comics_publication=True)
+    client.force_login(editor)
+
+    assert 'Some Series (%s series)' % shown in _page(client, queue)
