@@ -1307,9 +1307,11 @@ class IndexStatusPageData(tables.data.TableQuerysetData):
             return super().__getitem__(key)
         issue_ids = list(self.data.values_list('pk', flat=True)[key])
         issues = self.data.order_by().in_bulk(issue_ids)
-        # an issue deleted between the two queries is left out
-        return [issues[issue_id] for issue_id in issue_ids
-                if issue_id in issues]
+        if len(issues) < len(issue_ids):
+            # an issue was deleted between the two queries: one query for
+            # the whole page leaves no gap
+            return super().__getitem__(key)
+        return [issues[issue_id] for issue_id in issue_ids]
 
 
 class SeriesIndexStatusTable(tables.Table):
