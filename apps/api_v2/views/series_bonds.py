@@ -43,13 +43,49 @@ series_bond_etag = make_etag(
 class SeriesBondViewSet(GCDBaseViewSet):
     """Read-only Series Bond endpoints for the public v2 API."""
 
-    queryset = SeriesBond.objects.select_related(
-        'origin',
-        'origin_issue',
-        'target',
-        'target_issue',
-        'bond_type',
-    ).order_by('id')
+    # The series of the issues are for their descriptors. Only the columns
+    # that the answer reads: with all of them the last pages are slow.
+    queryset = (
+        SeriesBond.objects.select_related(
+            'origin',
+            'origin_issue__series',
+            'target',
+            'target_issue__series',
+            'bond_type',
+        )
+        .only(
+            'id',
+            'created',
+            'modified',
+            'notes',
+            'origin__id',
+            'origin__name',
+            'origin__year_began',
+            'origin_issue__id',
+            'origin_issue__number',
+            'origin_issue__title',
+            'origin_issue__volume',
+            'origin_issue__volume_not_printed',
+            'origin_issue__display_volume_with_number',
+            'origin_issue__series__is_singleton',
+            'origin_issue__series__has_issue_title',
+            'target__id',
+            'target__name',
+            'target__year_began',
+            'target_issue__id',
+            'target_issue__number',
+            'target_issue__title',
+            'target_issue__volume',
+            'target_issue__volume_not_printed',
+            'target_issue__display_volume_with_number',
+            'target_issue__series__is_singleton',
+            'target_issue__series__has_issue_title',
+            'bond_type__id',
+            'bond_type__name',
+            'bond_type__description',
+        )
+        .order_by('id')
+    )
     filter_backends = (DjangoFilterBackend,)
     filterset_class = SeriesBondFilterSet
 
