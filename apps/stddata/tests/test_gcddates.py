@@ -131,3 +131,11 @@ def test_key_date_of_an_unknown_precision():
     """C8: a precision other than YEAR, MONTH and DAY raises ValueError."""
     with pytest.raises(ValueError):
         gcddates.key_date(date(1990, 1, 3), 'week')
+
+
+@pytest.mark.parametrize('text', ['1990-01-31', '1990-01', '1990'])
+def test_partial_date_is_written_as_it_was_typed(text):
+    """The precision read from a typed date writes the same text."""
+    precision = gcddates.typed_precision(text)
+
+    assert gcddates.partial_date(date(1990, 1, 31), precision) == text

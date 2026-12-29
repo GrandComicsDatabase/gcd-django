@@ -150,3 +150,47 @@ def test_a_wrong_rule_is_refused(unit, interval):
     """E10: an interval below 1 or an unknown unit raises ValueError."""
     with pytest.raises(ValueError):
         frequency.occurrences(date(1990, 1, 1), unit, interval)
+
+
+@pytest.mark.parametrize('unit, second, pairs', [
+  (frequency.MONTHS, date(1989, 11, 30),
+   [date(1989, 11, 30), date(1989, 12, 30), date(1990, 1, 30),
+    date(1990, 2, 28)]),
+  (frequency.WEEKS, date(1990, 1, 24),
+   [date(1990, 1, 24), date(1990, 1, 31), date(1990, 2, 7),
+    date(1990, 2, 14)]),
+  (frequency.DAYS, date(1990, 1, 30),
+   [date(1990, 1, 30), date(1990, 1, 31), date(1990, 2, 1),
+    date(1990, 2, 2)])])
+def test_second_date_follows_the_first(unit, second, pairs):
+    """Months give the second date its own day of the month; days and weeks
+    keep its distance from the first date, before or after it."""
+    first = date(1990, 1, 31)
+
+    dates = _first(4, frequency.paired_occurrences(first, second, unit))
+
+    assert [day for day, other in dates] == _first(
+      4, frequency.occurrences(first, unit))
+    assert [other for day, other in dates] == pairs
+
+
+def test_second_date_keeps_its_distance_from_the_first_date_given():
+    """From a Monday with Tuesday ticked, the first date given is the
+    Tuesday: the distance is counted from it."""
+    dates = _first(2, frequency.paired_occurrences(
+      date(1996, 10, 21), date(1996, 10, 21), frequency.WEEKS, 2, [1]))
+
+    assert dates == [(date(1996, 10, 22), date(1996, 10, 21)),
+                     (date(1996, 11, 5), date(1996, 11, 4))]
+
+
+@pytest.mark.parametrize('unit, count', [(frequency.DAYS, 12),
+                                         (frequency.WEEKS, 2),
+                                         (frequency.MONTHS, 1)])
+def test_second_date_ends_with_the_last_year(unit, count):
+    """No pair has a date past the end of the last year."""
+    dates = list(frequency.paired_occurrences(
+      date(2099, 12, 10), date(2099, 12, 20), unit))
+
+    assert len(dates) == count
+    assert dates[-1][1] <= date(2099, 12, 31)
