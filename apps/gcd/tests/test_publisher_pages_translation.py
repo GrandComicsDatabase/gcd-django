@@ -278,6 +278,63 @@ def test_page(client, catalogs, editor, language, name, kwarg, title,
                     _all(language, texts)) == []
 
 
+# The pages with a table that their template writes by hand, and its
+# columns, except "Issues" of the printer (see the module docstring).
+HEADER_CELLS = [
+  ('show_award', 'award_id', ('Name', 'Recipient', 'Year Awarded')),
+  ('show_brand', 'brand_id',
+   ('Publisher', 'Began', 'Ended', 'Notes', 'Issues', 'Action')),
+  ('show_printer', 'printer_id', ('Indicia Printer', 'Began', 'Ended')),
+]
+
+
+@pytest.mark.parametrize('name, kwarg, columns', HEADER_CELLS)
+@in_each_language
+@pytest.mark.django_db
+def test_header_cells(client, catalogs, editor, language, name, kwarg,
+                      columns):
+    """
+    Each header cell of the table is in the language of the page. The
+    whole cell is compared, because the title, the labels and the other
+    tables of the page have the same words. Only the header row of a
+    table written by hand has a background color.
+    """
+    page = _page(client, reverse(name, kwargs={kwarg: 9601}), language)
+    rows = re.findall(r'<tr class="bg-blue-100 [^"]*">(.*?)</tr>', page,
+                      re.DOTALL)
+
+    assert len(rows) == 1
+    cells = [cell.strip()
+             for cell in re.findall(r'<th>([^<]*)</th>', rows[0])]
+    assert _missing(cells, _all(language, columns)) == []
+
+
+@pytest.mark.parametrize('kind', ['covers', 'issues'])
+@in_each_language
+@pytest.mark.django_db
+def test_month_links(client, catalogs, data, language, kind):
+    """
+    The two links to the covers by month and the two to the issues by
+    month, and the "or" between them, are in the language of the page.
+    Each link is found by its address, because both pairs have the same
+    words.
+    """
+    on_sale, pub_date = [
+      reverse('publisher_monthly_%s_%s' % (kind, date),
+              kwargs={'publisher_id': 9601})
+      for date in ('on_sale', 'pub_date')]
+
+    page = _page(client, reverse('show_publisher',
+                                 kwargs={'publisher_id': 9601}), language)
+    links = re.findall(
+      r"<a\s+href='%s'\s*>([^<]*)</a>([^<]*)<br>\s*"
+      r"<a\s+href='%s'\s*>([^<]*)</a>" % (on_sale, pub_date), page)
+
+    assert [[text.strip() for text in link] for link in links] == [
+      _all(language, ('using on-sale date', 'or',
+                      'using publication date'))]
+
+
 @in_each_language
 @pytest.mark.django_db
 def test_publisher_without_series(client, catalogs, data, language):
@@ -311,6 +368,19 @@ def test_generic_emblem(client, catalogs, data, language):
     """A generic brand emblem is called so in the language of the page."""
     page = _page(client, reverse('show_brand', kwargs={'brand_id': 9602}),
                  language)
+
+    assert _in(language, 'generic') in page
+
+
+@in_each_language
+@pytest.mark.django_db
+def test_generic_brand_use(client, catalogs, data, language):
+    """
+    The page of the use of a generic brand emblem, which has no image,
+    calls the emblem generic in the language of the page.
+    """
+    page = _page(client, reverse('show_brand_use',
+                                 kwargs={'brand_use_id': 9602}), language)
 
     assert _in(language, 'generic') in page
 
