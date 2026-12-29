@@ -181,6 +181,8 @@ def test_the_box_follows_the_script_select_on_the_add_page(
                       % (prefix, BOX), content, re.S)
     assert label and LABEL in label.group(1)
     assert HELP_TEXT in html.unescape(content)
+    # the types that names_creator_itself leaves out
+    assert all(name_type in HELP_TEXT for name_type in NAME_TYPES)
     assert '%s-0-%s' % (prefix, BOX) not in rendered_form(response)
 
 

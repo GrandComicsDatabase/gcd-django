@@ -348,10 +348,8 @@ def test_a_house_name_shown_as_entered_gets_no_bracket():
                                ('屋号', _japanese(), HOUSE_NAME, False)])
     house_name = _name(official, '屋号')
 
-    text = _text(house_name)
-
-    assert text.startswith('屋号')
-    assert LATIN not in text
+    assert _shown(house_name).startswith('屋号')
+    assert LATIN not in _shown(house_name)
 
 
 def test_a_latin_official_name_is_unchanged():
@@ -360,12 +358,15 @@ def test_a_latin_official_name_is_unchanged():
                         names=[('Other Example', _latin(),
                                 COMMON_ALTERNATIVE, False)])
 
-    assert _text(official) == 'Some Writer'
+    assert _shown(official) == 'Some Writer'
 
 
-def test_a_native_name_of_a_latin_official_creator_gets_no_bracket():
-    """A credit under a non-Latin name of a creator whose official name is
-    in Latin shows that official name alone: it is the Latin one."""
+def test_a_native_name_of_a_latin_official_creator_on_a_page_and_as_text():
+    """A credited credit set to the only Japanese name of a creator whose
+    official name is in Latin shows that name on a page, with the
+    official name in brackets (the maintainer on PR #1293: "You would see
+    <Cyrillic name> [Stan Lee]"); without links, as in the search index,
+    it reads as stored."""
     official = _creator(official='Some Writer', official_script=_latin(),
                         names=[('別名', _japanese(), PEN_NAME, False)])
     pen_name = _name(official, '別名')
@@ -374,6 +375,19 @@ def test_a_native_name_of_a_latin_official_creator_gets_no_bracket():
     text = str(pen_name.display_credit(credit, url=False))
 
     assert text == 'Some Writer (credited as 別名)'
+    assert _shown(pen_name, is_credited=True) == \
+        '別名 [Some Writer] (credited)'
+
+
+def test_the_printed_name_stays_beside_a_bracket_of_the_same_text():
+    """A credit set to the native official name and printed under the Latin
+    name keeps both texts: the bracket is the name to read, "credited as"
+    says what the comic prints (wiki page Credits, "credited as")."""
+    official = _creator(names=[(LATIN, _latin(), None, False)])
+
+    text = _shown(official, is_credited=True, credited_as=LATIN)
+
+    assert text == '%s [%s] (credited as %s)' % (NATIVE, LATIN, LATIN)
 
 
 def test_a_latin_ghost_name_does_not_hide_the_latin_name():

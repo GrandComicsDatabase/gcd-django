@@ -258,8 +258,12 @@ def test_the_script_pks_are_those_of_the_site(scripts):
     ('zh-HK', [HANT, HANS, HANI]),
     ('zh-MO', [HANT, HANS, HANI]),
     ('yue', [HANT, HANS, HANI]),
-    ('zh-Hant', [HANT, HANI]),
-    ('zh-Hans', [HANS, HANI]),
+    ('zh-Hant', [HANT, HANS, HANI]),
+    ('zh-Hant-TW', [HANT, HANS, HANI]),
+    ('zh-Hans', [HANS, HANT, HANI]),
+    ('ja-Latn', [LATN]),
+    ('ko-Kore-KR', [HANG, HANI]),
+    ('ru-Xxxx', [CYRL]),
     ('el', [GREK]),
     ('ar', [ARAB]), ('fa', [ARAB]), ('ps', [ARAB]), ('ur', [ARAB]),
     ('he', [HEBR]), ('iw', [HEBR]), ('yi', [HEBR]),
@@ -274,9 +278,11 @@ def test_the_script_pks_are_those_of_the_site(scripts):
 def test_the_scripts_of_the_browser_languages(scripts, header, expected):
     """
     The visitor's scripts from the Accept-Language header, in q order,
-    without repeats: the table of the languages, an explicit script
-    subtag first (a subtag not in Script.PKS counts as Latin), '*' and
-    q=0 left out, any other language Latin, nothing left: Latin.
+    without repeats: the table of the languages, any other language
+    Latin; an explicit script subtag alone, or before the other scripts
+    of a language that uses Han, so that 'zh-Hant-TW' reads as 'zh-TW';
+    a subtag not in Script.PKS changes nothing; '*' and q=0 left out,
+    nothing left: Latin.
     """
     Script.activate_reader(header)
 

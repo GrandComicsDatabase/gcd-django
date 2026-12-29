@@ -192,22 +192,22 @@ class Script(models.Model):
     def _language_script_codes(cls, language):
         """
         Return the codes of the scripts a reader of the language tag (in
-        lower case) reads. A script subtag after the language ('sr-latn',
-        'zh-hant') gives that script, with Han when the language uses it;
-        a script subtag the site does not know counts as Latin. Without a
-        subtag the table gives the scripts, by language and region
-        ('zh-tw') or by language alone ('zh-cn' as 'zh').
+        lower case) reads. The table gives them, by language and region
+        ('zh-tw') or by language alone ('zh-cn' as 'zh'). A script subtag
+        after the language gives that script alone ('sr-latn'), or before
+        the others of the language when this uses Han ('zh-hant-tw' as
+        'zh-tw'); a script subtag the site does not know changes nothing.
         """
         codes = {code.lower(): code for code in cls.PKS}
         parts = language.split('-')
         table = cls.LANGUAGE_SCRIPTS.get(
           '-'.join(parts[:2]), cls.LANGUAGE_SCRIPTS.get(parts[0], ('Latn',)))
-        if len(parts) > 1 and len(parts[1]) == 4:
-            script = codes.get(parts[1], 'Latn')
-            if 'Hani' in table:
-                return (script, 'Hani')
-            return (script,)
-        return table
+        script = codes.get(parts[1]) if len(parts) > 1 else None
+        if script is None:
+            return table
+        if script in table and 'Hani' in table:
+            return (script, *(code for code in table if code != script))
+        return (script,)
 
     @classmethod
     def activate_reader(cls, accept_language):

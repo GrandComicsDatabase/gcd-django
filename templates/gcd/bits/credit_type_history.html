@@ -29,7 +29,7 @@
 	    <td><a href="{% url "compare" changeset.id %}">{{ changeset.modified }}</a></td>
     {% endlocalize %}
 	    <td>{{ changeset.indexer.indexer|absolute_url }}</td>
-        <td>{{ first|field_value:credit_type }}</td>
+        <td>{{ first|recorded_credits:credit_type }}</td>
         <td></td>
 	  </tr>
   {% endwith %}

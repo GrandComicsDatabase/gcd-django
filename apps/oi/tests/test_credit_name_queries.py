@@ -26,8 +26,8 @@ from django.db import connection
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
-from apps.gcd.models import (Creator, CreatorNameDetail, CreditType, Story,
-                             StoryCredit, StoryType)
+from apps.gcd.models import (Creator, CreatorNameDetail, CreditType,
+                             IssueCredit, Story, StoryCredit, StoryType)
 from apps.gcd.models.story import CREDIT_TYPES
 from apps.oi import states
 from apps.oi.models import (Changeset, CTYPES, IssueRevision, PreviewIssue,
@@ -378,6 +378,31 @@ def test_the_credit_history_starts_with_the_first_revision(
     assert '%s 0 (credited as %s 0)' % (OFFICIAL, CYRILLIC) in re.sub(
         r'<[^>]+>', '', first_row)
     assert '%s 1' % CYRILLIC not in first_row
+
+
+@pytest.mark.django_db
+def test_the_editing_history_starts_with_what_the_first_change_held(
+      client, editor, any_added_issue):
+    """
+    The history of the editing credits of an issue whose first approved
+    change is a bulk change without credits starts with the editing text
+    of that change alone, not with a credit added to the issue later.
+    """
+    issue = any_added_issue
+    first = issue.revisions.get()
+    first.editing = 'Text Editor'
+    first.save()
+    Changeset.objects.filter(id=first.changeset_id).update(
+      change_type=CTYPES['issue_bulk'], state=states.APPROVED)
+    IssueCredit.objects.create(
+      issue=issue, creator=_cyrillic_name(1), is_credited=True,
+      credit_type=CreditType.objects.get(id=CREDIT_TYPES['editing']))
+
+    content = client.get(reverse('issue_credit_type_history', kwargs={
+        'issue_id': issue.id, 'credit_type': 'editing'})).content.decode()
+
+    first_row = content.split('</th>')[-1].split('</tr>')[1]
+    assert '<td>Text Editor</td>' in first_row
 
 
 def _own_cover_reads(client, variant_rev, base_type):
