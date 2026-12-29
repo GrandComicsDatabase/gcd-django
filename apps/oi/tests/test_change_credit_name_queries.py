@@ -29,7 +29,8 @@ from apps.oi.models import (Changeset, CTYPES, IssueCreditRevision,
                             IssueRevision, StoryCreditRevision,
                             StoryRevision)
 from apps.oi.tests.test_sequence_credit_queries import (
-  _Rows, _another_issue, _credit_cells, _page, _reserve, _reserve_again)
+  _Rows, _another_issue, _credit_cells, _page, _reserve, _reserve_again,
+  _statements)
 from apps.stddata.models import Date, Script
 
 
@@ -460,6 +461,58 @@ def test_edit_page_reads_no_names(client, editor, shared, any_added_issue,
 
     assert {table: reads[table] for table in NAME_TABLES[3:]} == {
       table: 0 for table in NAME_TABLES[3:]}
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('change', ['add', 'edit'])
+def test_edit_page_reads_only_the_credits(client, editor, shared,
+                                          any_added_issue, change):
+    """
+    The edit page of the change reads the credits of all its sequences
+    with one statement, which joins no other table: no creator, name,
+    signature or credit type. It does not read the credits as they were
+    before the change, which it does not show.
+    """
+    changeset = _add(client, editor, any_added_issue, shared, KINDS, 2, 2)
+    if change == 'edit':
+        changeset = _edit(client, editor, changeset)
+
+    with CaptureQueriesContext(connection) as queries:
+        _page(client, editor, changeset, 'edit page')
+
+    credits = _statements(queries, 'oi_story_credit_revision')
+    assert len(credits) == 1
+    assert ' JOIN ' not in credits[0]
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('credit, letters', [
+  ('linked', ['[S]', '[P]', '[I]', '[C]', '[L]', '[E]']),
+  ('deleted', ['[]'] * 6),
+  ('text', ['[S]', '[P]', '[I]', '[C]', '[L]', '[E]'])])
+def test_edit_page_shows_a_letter_for_each_type(
+      client, editor, shared, any_added_issue, credit, letters):
+    """
+    For six sequences with one credit each, of another type each, the edit
+    page shows the letter of the type for a credit that is linked to a
+    creator and for one entered as text, and none for a deleted credit.
+    """
+    changeset = _reserve(client, editor, any_added_issue)
+    comic = StoryType.objects.get(name='comic story')
+    for number, (field, credit_type) in enumerate(CREDIT_TYPES.items()):
+        revision = StoryRevision.objects.create(
+          changeset=changeset, issue=any_added_issue, type=comic,
+          sequence_number=number, page_count=1,
+          **({field: 'Some Artist'} if credit == 'text' else {}))
+        if credit != 'text':
+            StoryCreditRevision.objects.create(
+              changeset=changeset, story_revision=revision,
+              creator=_name(shared, 'official', field)[0],
+              credit_type_id=credit_type, deleted=credit == 'deleted')
+
+    response = _page(client, editor, changeset, 'edit page')
+
+    assert _credit_cells(response) == letters
 
 
 def _compare_and_copy_reads(client, editor, changeset):
