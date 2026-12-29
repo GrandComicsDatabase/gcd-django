@@ -39,8 +39,8 @@ from apps.gcd.models import (CreditType, Issue, IssueCredit, Publisher,
                              Series, Story, StoryCredit, StoryType)
 from apps.gcd.models.cover import CoverIssueStoryTable
 from apps.gcd.models.creator import (Creator, CreatorNameDetail,
-                                     CreatorRelation, NameType,
-                                     RelationType)
+                                     CreatorRelation, CreatorSignature,
+                                     NameType, RelationType)
 from apps.gcd.search_indexes import StoryIndex
 from apps.gcd.templatetags.credits import search_creator_credit
 from apps.gcd.models.story import (CREDIT_TYPES, STORY_TYPES,
@@ -1003,6 +1003,10 @@ def test_the_name_search_loads_only_the_credits_it_shows():
     """
     [story], _ = _matched_rows(1)
     [pencils] = story.credits.all()
+    pencils.is_signed = True
+    pencils.signature = CreatorSignature.objects.create(
+        name='Signature Example', creator=pencils.creator.creator)
+    pencils.save()
     [editing] = story.issue.credits.all()
     editing_too = _editing_credit(_creator(official='Editor Example'),
                                   story.issue)
@@ -1023,8 +1027,9 @@ def test_the_name_search_loads_only_the_credits_it_shows():
 
     with CaptureQueriesContext(connection) as queries:
         [row] = table.rows
-        table.render_matched_search(row.record)
+        cell = table.render_matched_search(row.record)
 
+    assert 'Signature Example' in cell
     assert row.record._matched_search_credits == [pencils]
     assert row.record.issue._matched_search_credits == [editing,
                                                         editing_too]
@@ -1033,7 +1038,8 @@ def test_the_name_search_loads_only_the_credits_it_shows():
 
 def test_a_search_of_characters_reads_no_credits():
     """The Matched Search column of a search by character shows no credit,
-    so its rows load none."""
+    so its rows load none, and are not marked as rows whose credits are
+    loaded (the credit tags would show those alone)."""
     [story], _ = _matched_rows(1)
     table = MatchedSearchStoryTable(Story.objects.filter(pk=story.pk),
                                     target='characters:' + SEARCHED)
@@ -1042,6 +1048,7 @@ def test_a_search_of_characters_reads_no_credits():
         [row] = table.rows
 
     assert row.record == story
+    assert not hasattr(row.record, '_matched_search_credits')
     assert _from(queries, 'gcd_story_credit', 'gcd_issue_credit') == []
 
 
