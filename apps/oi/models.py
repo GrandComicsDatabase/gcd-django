@@ -53,7 +53,7 @@ from apps.gcd.models import (
 
 from apps.gcd.models.gcddata import GcdData, GcdLink
 
-from apps.gcd.models.issue import index_by_pages, issue_descriptor
+from apps.gcd.models.issue import issue_descriptor
 from apps.gcd.models.reprint import validate_reprint_issue_ids
 from apps.gcd.models.story import show_feature, show_feature_as_text, \
                                   show_characters, show_title, \
@@ -5196,7 +5196,7 @@ class IssueRevision(Revision):
     def index_after_approval(self):
         """
         The index status of the issue with this change, as far as it depends
-        on the pages, see index_by_pages. A variant has that of its base.
+        on the pages, see Issue.index_by_pages. A variant has that of its base.
         """
         base_revision = self
         if self.variant_of:
@@ -5205,7 +5205,8 @@ class IssueRevision(Revision):
         # the approval sets it when it saves the sequences
         if not base_revision or not self.changeset.storyrevisions.exists():
             return self.issue.is_indexed
-        return index_by_pages(base_revision, base_revision.active_stories())
+        return Issue.index_by_pages(base_revision,
+                                    base_revision.active_stories())
 
     @property
     def story_set(self):

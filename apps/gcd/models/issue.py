@@ -72,33 +72,6 @@ def issue_descriptor(issue):
     return issue.number + title
 
 
-def index_by_pages(issue, stories):
-    """
-    The index status of an issue, or issue revision, by the pages of its
-    stories, or story revisions: 'full', 'ten_percent', 'partial' for full
-    but uncertain page counts, else 'skeleton'.
-    """
-    if Decimal(issue.page_count or 0) <= 0:
-        return INDEXED['skeleton']
-    # ads and blank
-    FILTER_TYPES = AD_TYPES + [24]
-    total_count = stories.exclude(type__id__in=FILTER_TYPES)\
-                         .aggregate(Sum('page_count'))['page_count__sum']
-    if not total_count or total_count < 0:
-        return INDEXED['skeleton']
-    ad_count = stories.filter(type__id__in=FILTER_TYPES)\
-                      .aggregate(Sum('page_count'))['page_count__sum'] or 0
-    if (total_count >= Decimal('0.4') * issue.page_count or
-            total_count >= Decimal('0.5') * (issue.page_count - ad_count)):
-        if issue.page_count_uncertain or \
-           stories.filter(page_count_uncertain=True).exists():
-            return INDEXED['partial']
-        return INDEXED['full']
-    if total_count >= Decimal('0.1') * (issue.page_count - ad_count):
-        return INDEXED['ten_percent']
-    return INDEXED['skeleton']
-
-
 class CodeNumberType(models.Model):
     class Meta:
         app_label = 'gcd'
@@ -529,6 +502,34 @@ class Issue(GcdData):
         else:
             return False
 
+    @staticmethod
+    def index_by_pages(issue, stories):
+        """
+        The index status of an issue, or issue revision, by the pages of its
+        stories, or story revisions: 'full', 'ten_percent', 'partial' for full
+        but uncertain page counts, else 'skeleton'.
+        """
+        if Decimal(issue.page_count or 0) <= 0:
+            return INDEXED['skeleton']
+        # ads and blank
+        FILTER_TYPES = AD_TYPES + [24]
+        total_count = stories.exclude(type__id__in=FILTER_TYPES)\
+                             .aggregate(Sum('page_count'))['page_count__sum']
+        if (total_count or 0) <= 0:
+            return INDEXED['skeleton']
+        ad_count = stories.filter(type__id__in=FILTER_TYPES)\
+                          .aggregate(Sum('page_count'))['page_count__sum'] or 0
+        without_ads = issue.page_count - ad_count
+        if (total_count >= Decimal('0.4') * issue.page_count or
+                total_count >= Decimal('0.5') * without_ads):
+            if issue.page_count_uncertain or \
+               stories.filter(page_count_uncertain=True).exists():
+                return INDEXED['partial']
+            return INDEXED['full']
+        if total_count >= Decimal('0.1') * without_ads:
+            return INDEXED['ten_percent']
+        return INDEXED['skeleton']
+
     def set_indexed_status(self):
         """
         Sets the index status and returns the resulting stat change value.
@@ -540,7 +541,7 @@ class Issue(GcdData):
         was_indexed = self.is_indexed
 
         if not self.variant_of:
-            is_indexed = index_by_pages(self, self.active_stories())
+            is_indexed = self.index_by_pages(self, self.active_stories())
             if is_indexed == INDEXED['skeleton']:
                 if self.active_stories()\
                        .filter(type=StoryType.objects.get(name='comic story'))\
