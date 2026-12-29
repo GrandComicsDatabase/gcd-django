@@ -6,6 +6,8 @@ import io
 
 import pytest
 from django.core.cache import cache
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
 from apps.gcd.models import Issue, Publisher, Series, Story, StoryType
@@ -182,8 +184,8 @@ def test_first_appearance_shows_the_title_of_the_issue(client, series):
         row.get_cell('first_appearance')
 
 
-def test_first_appearance_in_an_unnumbered_singleton_is_a_link(client,
-                                                               series):
+def test_first_appearance_in_an_unnumbered_singleton_is_a_link(
+        client, series):
     """
     The issue of a singleton without a number has no descriptor on the
     other pages: its variant shows by its name alone, and the issue
@@ -207,21 +209,27 @@ def test_first_appearance_in_an_unnumbered_singleton_is_a_link(client,
       '<a href="%s">[Test Variant]</a> (1950)' % second.get_absolute_url()]
 
 
-def test_the_queries_do_not_grow_with_the_issues(
-        client, series, django_assert_num_queries):
-    """The labels of the issues need no query of their own."""
-    for number in range(2, 12):
-        Issue.objects.create(number=str(number + 1), volume='2',
-                             display_volume_with_number=True,
-                             series=series, sort_code=number)
+def test_the_queries_do_not_grow_with_the_issues(client, series):
+    """The labels of the issues need no query of their own: a list of
+    twelve issues takes as many queries as a list of two."""
     for issue in _issues(series):
         _sequence(issue, 'Hero %s' % issue.number)
+    # what the first request of a process reads once
+    _page(client, series)
+    cache.clear()
+    with CaptureQueriesContext(connection) as two_issues:
+        assert len(_rows(_page(client, series))) == 2
 
-    # the series and the texts
-    with django_assert_num_queries(2):
-        response = _page(client, series)
+    for number in range(2, 12):
+        issue = Issue.objects.create(number=str(number + 1), volume='2',
+                                     display_volume_with_number=True,
+                                     series=series, sort_code=number)
+        _sequence(issue, 'Hero %s' % issue.number)
+    cache.clear()
+    with CaptureQueriesContext(connection) as twelve_issues:
+        assert len(_rows(_page(client, series))) == 12
 
-    assert len(_rows(response)) == 12
+    assert len(twelve_issues) == len(two_issues)
 
 
 def test_sequences_outside_the_list_are_left_out(client, series):
@@ -298,8 +306,8 @@ def test_cached_until_the_series_changes(client, series):
     assert _rows(_page(client, series)) == [('New Name', 1, 1, '1')]
 
 
-def test_a_list_cached_before_the_volume_labels_is_not_shown(client,
-                                                            series):
+def test_a_list_cached_before_the_volume_labels_is_not_shown(
+        client, series):
     """A list kept in the cache under the earlier key, whose labels lack
     the volume, is not shown."""
     first = _issues(series)[0]
