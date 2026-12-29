@@ -13,9 +13,10 @@ from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.utils.html import escape
 
-from apps.gcd.models import (Brand, BrandUse, CreditType, IndiciaPrinter,
-                             IndiciaPublisher, Issue, Printer, Publisher,
-                             Series, STORY_TYPES)
+from apps.gcd.models import (Brand, BrandUse, Cover, CreditType,
+                             IndiciaPrinter, IndiciaPublisher, Issue, Printer,
+                             Publisher, Series, STORY_TYPES)
+from apps.gcd.models.issue import INDEXED, VCS_Codes
 from apps.gcd.models.story import CREDIT_TYPES
 from apps.oi import states
 from apps.oi.models import (BiblioEntryRevision, Changeset, CTYPES,
@@ -684,6 +685,305 @@ def test_an_issue_moved_back_is_not_listed_as_moved(client, editor,
     assert revision.series == own
 
     assert 'moved from' not in _compare(client, revision.changeset)
+
+
+@pytest.mark.django_db
+def test_only_the_sequences_of_the_moved_issue_are_listed(client, editor,
+                                                          any_added_issue):
+    """Not those of the other issue in the change."""
+    _set_flags(any_added_issue.series, has_about_comics=True)
+    second, = _issues(any_added_issue.series, '43')
+    _add_history(editor, second)
+    for issue, title in ((any_added_issue, 'Own'), (second, 'Other')):
+        _add_about_comics(editor, issue, {'title': title, 'page_began': 5})
+    revision, _other = _reserve_two(client, any_added_issue, second)
+    target = _series(any_added_issue.series, has_about_comics=False)
+
+    page = _get(client, _move_url(revision, target))
+
+    assert escape('The %s "Own" will be kept, but not shown.'
+                  % SEQUENCES) in page
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('stored, edited', [(True, False), (False, True)])
+def test_the_edited_flag_of_the_issue_hides_its_value(
+        client, editor, any_added_issue, stored, edited):
+    """The "no volume" of this change counts, not the one from before."""
+    issue = any_added_issue
+    _set_flags(issue.series, has_volume=False)
+    _set_stored_values(issue, volume='7', no_volume=stored)
+    revision = _reserve(client, issue)
+    revision.no_volume = edited
+    revision.save()
+
+    page = _get(client, _move_url(revision, _series(issue.series)))
+
+    assert ('will become visible' in page) is not edited
+
+
+def _add_sequences(user, issue, *sequences):
+    """Give the issue approved sequences, each a dict."""
+    changeset = Changeset.objects.create(
+      indexer=user, state=states.APPROVED, change_type=CTYPES['issue'])
+    for number, values in enumerate(sequences):
+        StoryRevision.objects.create(
+          changeset=changeset, issue=issue, sequence_number=number,
+          no_editing=True, **{'type_id': STORY_TYPES['comic story'],
+                              **values}).commit_to_display()
+    issue.refresh_from_db()
+
+
+def _comics_and_other(issue, comics_first, **flags):
+    """Return the series of the issue and the one it moves to: one is a
+    comics publication, the other is not."""
+    _set_flags(issue.series, is_comics_publication=comics_first, **flags)
+    return issue.series, _series(
+      issue.series, is_comics_publication=not comics_first, **flags)
+
+
+def _list_of_move(client, editor, revision, target):
+    """Move the issue, approve the change and return the messages of the
+    confirmation and the items of the compare page before and after."""
+    page = _get(client, _move_url(revision, target))
+    _move(client, revision, target, None)
+    compare = _compare(client, revision.changeset)
+    _approve(revision.changeset, editor)
+    messages = re.findall(r'The [^<]*? (?:will be kept, but not shown|'
+                          r'will become visible)\.', html.unescape(page))
+    before, after = [
+      re.findall(r'<li>(cover[^<]*: [^<]*)</li>', html.unescape(text))
+      for text in (compare, _compare(client, revision.changeset))]
+    return messages, before, after
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('comics_first, message', [
+    (True, 'will be kept, but not shown.'), (False, 'will become visible.')])
+@pytest.mark.parametrize('covers, value', [(1, '1 image'), (2, '2 images')])
+def test_the_cover_is_listed(client, editor, any_added_issue, comics_first,
+                             message, covers, value):
+    """Only a comics publication shows it for an issue with few comics."""
+    issue = any_added_issue
+    _own, target = _comics_and_other(issue, comics_first)
+    for deleted in [False] * covers + [True]:
+        Cover.objects.create(issue=issue, deleted=deleted)
+    assert issue.has_covers() is comics_first
+
+    lists = _list_of_move(client, editor, _reserve(client, issue), target)
+
+    assert lists == (['The cover "%s" %s' % (value, message)],
+                     ['cover: ' + value], ['cover: ' + value])
+    issue = Issue.objects.get(id=issue.id)
+    assert issue.has_covers() is not comics_first
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('both_comics, deleted', [
+    (True, False), (False, False), (None, True)])
+def test_a_cover_which_stays_as_it_is_is_not_listed(
+        client, editor, any_added_issue, both_comics, deleted):
+    """Two series of the same kind, or a deleted cover."""
+    issue = any_added_issue
+    _own, target = _comics_and_other(issue, both_comics is not False)
+    if both_comics is not None:
+        _set_flags(target, is_comics_publication=both_comics)
+    Cover.objects.create(issue=issue, deleted=deleted)
+
+    lists = _list_of_move(client, editor, _reserve(client, issue), target)
+
+    assert lists == ([], [], [])
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('comics_first', [True, False])
+@pytest.mark.parametrize('stored, edited, uncertain, listed', [
+    (4, 4, False, False), (3, 3, False, True), (3, 4, False, False),
+    (4, 3, False, True), (30, 30, False, False), (30, 30, True, True),
+    (None, None, False, True)])
+def test_the_index_of_this_change_decides_on_the_cover(
+        client, editor, any_added_issue, comics_first, stored, edited,
+        uncertain, listed):
+    """An issue of 40 pages shows its cover in each series from 4 pages of
+    comics on, unless all is indexed and a page count is uncertain."""
+    issue = any_added_issue
+    _set_stored_values(issue, page_count=40, page_count_uncertain=False)
+    _add_sequences(editor, issue, {'page_count': stored})
+    _own, target = _comics_and_other(issue, comics_first)
+    Cover.objects.create(issue=issue)
+    revision = _reserve(client, issue)
+    revision.changeset.storyrevisions.update(page_count=edited)
+    revision.page_count_uncertain = uncertain
+    revision.save()
+
+    messages, before, after = _list_of_move(client, editor, revision, target)
+
+    assert bool(messages) is bool(before) is bool(after) is listed
+    if comics_first:
+        assert Issue.objects.get(id=issue.id).has_covers() is not listed
+
+
+@pytest.mark.django_db
+def test_the_pages_of_the_sequences_in_the_change_are_added(
+        client, editor, any_added_issue):
+    """All that are not deleted, but no advertisements."""
+    issue = any_added_issue
+    _set_stored_values(issue, page_count=40, page_count_uncertain=False)
+    advertisement = STORY_TYPES['ad']
+    _add_sequences(editor, issue, {'page_count': 2}, {'page_count': 2},
+                   {'page_count': 9, 'title': 'Deleted'},
+                   {'page_count': 9, 'type_id': advertisement})
+    _own, target = _comics_and_other(issue, True)
+    Cover.objects.create(issue=issue)
+    revision = _reserve(client, issue)
+    stories = revision.changeset.storyrevisions
+    stories.filter(title='Deleted').update(deleted=True)
+
+    assert 'will be kept' not in _get(client, _move_url(revision, target))
+    stories.exclude(title='Deleted').filter(sequence_number=0).update(
+      page_count=1)
+    # 3 of the 31 pages without the advertisement
+    assert 'The cover "1 image" will be kept' in html.unescape(
+      _get(client, _move_url(revision, target)))
+
+
+@pytest.mark.django_db
+def test_the_cover_of_an_issue_without_sequences_in_the_change(
+        client, editor, any_added_issue):
+    """A change which does not hold sequences keeps the stored index."""
+    issue = any_added_issue
+    _own, target = _comics_and_other(issue, True)
+    Cover.objects.create(issue=issue)
+    revision = _reserve(client, issue)
+    Issue.objects.filter(id=issue.id).update(is_indexed=INDEXED['full'])
+
+    lists = _list_of_move(client, editor, revision, target)
+
+    assert lists == ([], [], [])
+    assert Issue.objects.get(id=issue.id).has_covers()
+
+
+@pytest.fixture
+def variant(editor, any_added_issue):
+    """A variant with other artwork of an issue of 40 pages."""
+    _set_stored_values(any_added_issue, page_count=40,
+                       page_count_uncertain=False)
+    variant, = _issues(any_added_issue.series, any_added_issue.number)
+    variant.variant_of = any_added_issue
+    variant.variant_name = 'Shiny'
+    variant.variant_cover_status = VCS_Codes.ARTWORK_DIFFERENCE
+    variant.save()
+    _add_history(editor, variant)
+    variant.revisions.update(variant_of=any_added_issue)
+    return variant
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('comics_first', [True, False])
+@pytest.mark.parametrize('stored, edited, listed', [
+    (4, None, False), (3, None, True), (3, 4, False), (4, 3, True)])
+def test_the_index_of_the_base_decides_on_the_cover_of_a_variant(
+        client, editor, any_added_issue, variant, comics_first, stored,
+        edited, listed):
+    """Also when the change holds the base too and edits it."""
+    _add_sequences(editor, any_added_issue, {'page_count': stored})
+    _own, target = _comics_and_other(any_added_issue, comics_first)
+    variant = Issue.objects.get(id=variant.id)
+    Cover.objects.create(issue=variant)
+    if edited:
+        revision, _base = _reserve_two(client, variant, any_added_issue)
+        revision.changeset.storyrevisions.update(page_count=edited)
+    else:
+        revision = _reserve(client, variant)
+
+    messages, before, after = _list_of_move(client, editor, revision, target)
+
+    assert bool(messages) is bool(before) is bool(after) is listed
+    if comics_first:
+        assert Issue.objects.get(id=variant.id).has_covers() is not listed
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('base_covers', [0, 1])
+def test_a_variant_with_the_cover_of_its_base(
+        client, editor, any_added_issue, variant, base_covers):
+    """It shows the image of the base, which the new series hides too."""
+    _own, target = _comics_and_other(any_added_issue, True)
+    Issue.objects.filter(id=variant.id).update(
+      variant_cover_status=VCS_Codes.NO_DIFFERENCE)
+    for _number in range(base_covers):
+        Cover.objects.create(issue=any_added_issue)
+    revision = _reserve(client, variant)
+
+    lists = _list_of_move(client, editor, revision, target)
+
+    listed = ['cover: 1 image'] * base_covers
+    assert lists[1:] == (listed, listed)
+    assert len(lists[0]) == base_covers
+    assert not Issue.objects.get(id=variant.id).has_covers()
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('comics_first', [True, False])
+@pytest.mark.parametrize('pages, about_comics, listed', [
+    (3, False, True), (30, False, True), (3, True, True), (30, True, False)])
+def test_the_cover_sequence_of_a_variant_is_listed(
+        client, editor, any_added_issue, variant, comics_first, pages,
+        about_comics, listed):
+    """Shown by a comics publication, and by a series with "about comics"
+    data for an issue with full index."""
+    _add_sequences(editor, any_added_issue, {'page_count': pages})
+    cover = {'type_id': STORY_TYPES['cover'], 'title': 'Shiny Cover'}
+    _add_sequences(editor, variant, cover)
+    _own, target = _comics_and_other(any_added_issue, comics_first,
+                                     has_about_comics=about_comics)
+    variant = Issue.objects.get(id=variant.id)
+    shown_before = bool(variant.shown_stories()[0])
+
+    lists = _list_of_move(client, editor, _reserve(client, variant), target)
+
+    items = ['cover sequence: Shiny Cover'] * listed
+    assert lists[1:] == (items, items)
+    assert lists[0] == ['The cover sequence "Shiny Cover" will %s.' % (
+      'be kept, but not shown' if comics_first else 'become visible')
+      ] * listed
+    shown = bool(Issue.objects.get(id=variant.id).shown_stories()[0])
+    assert (shown != shown_before) is listed
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('status, comics_first, is_new', [
+    (VCS_Codes.ONLY_SCAN_DIFFERENCE, True, False),
+    (VCS_Codes.ARTWORK_DIFFERENCE, False, True)])
+def test_a_cover_sequence_which_was_not_shown_or_hidden_is_not_listed(
+        client, editor, variant, status, comics_first, is_new):
+    """The variant shows the one of its base, or the change adds it."""
+    _own, target = _comics_and_other(variant, comics_first)
+    Issue.objects.filter(id=variant.id).update(variant_cover_status=status)
+    cover = {'type_id': STORY_TYPES['cover'], 'title': 'Shiny Cover'}
+    if not is_new:
+        _add_sequences(editor, variant, cover)
+    revision = _reserve(client, variant)
+    if is_new:
+        StoryRevision.objects.create(changeset=revision.changeset,
+                                     issue=variant, sequence_number=0,
+                                     no_editing=True, **cover)
+
+    assert _list_of_move(client, editor, revision, target) == ([], [], [])
+
+
+@pytest.mark.django_db
+def test_the_cover_sequence_of_a_base_issue_is_not_listed(
+        client, editor, any_added_issue):
+    """Each series shows it, only at another place of the page."""
+    _own, target = _comics_and_other(any_added_issue, True)
+    _add_sequences(editor, any_added_issue,
+                   {'type_id': STORY_TYPES['cover'], 'title': 'Base Cover'})
+
+    lists = _list_of_move(client, editor, _reserve(client, any_added_issue),
+                          target)
+
+    assert lists == ([], [], [])
 
 
 @pytest.fixture
