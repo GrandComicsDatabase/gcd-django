@@ -15,10 +15,11 @@ from django.utils.html import escape
 
 from apps.gcd.models import (Brand, BrandUse, CreditType, IndiciaPrinter,
                              IndiciaPublisher, Issue, Printer, Publisher,
-                             Series)
+                             Series, STORY_TYPES)
 from apps.gcd.models.story import CREDIT_TYPES
 from apps.oi import states
-from apps.oi.models import Changeset, CTYPES, IssueRevision
+from apps.oi.models import (BiblioEntryRevision, Changeset, CTYPES,
+                            IssueRevision, StoryRevision)
 from apps.oi.views import _add_form_data, _add_formset_data
 
 FLAGS = ('has_volume', 'has_issue_title', 'has_indicia_frequency',
@@ -319,6 +320,271 @@ def test_what_the_move_does_not_hide_is_not_listed(
     assert 'will be kept, but not shown' not in page
 
 
+def _set_value(issue, field, value):
+    """Give the issue or its revision this value alone in the field."""
+    if field == 'indicia_printer':
+        country = issue.series.country
+        issue.indicia_printer.set([IndiciaPrinter.objects.create(
+          name=value, country=country, parent=Printer.objects.create(
+            name=value, country=country))])
+    else:
+        setattr(issue, field, value)
+        issue.save()
+
+
+def _stored_value(issue, field):
+    """Return the value of the field in the database."""
+    issue.refresh_from_db()
+    if field == 'indicia_printer':
+        return issue.indicia_printer.get().name
+    return getattr(issue, field)
+
+
+def _set_flags(series, **flags):
+    """Change the flags of the series."""
+    Series.objects.filter(id=series.id).update(**flags)
+    series.refresh_from_db()
+
+
+def _add_about_comics(user, issue, *entries):
+    """Give the issue approved "about comics" sequences, each a dict."""
+    changeset = Changeset.objects.create(
+      indexer=user, state=states.APPROVED, change_type=CTYPES['issue'])
+    for number, entry in enumerate(entries):
+        revision = BiblioEntryRevision.objects.create(
+          changeset=changeset, issue=issue, sequence_number=number,
+          type_id=STORY_TYPES['about comics'], no_editing=True, **entry)
+        StoryRevision.objects.get(id=revision.id).commit_to_display()
+
+
+FIELDS = [
+    ('volume', 'has_volume', 'volume'),
+    ('title', 'has_issue_title', 'title'),
+    ('indicia_frequency', 'has_indicia_frequency', 'indicia frequency'),
+    ('indicia_printer', 'has_indicia_printer', 'indicia printer'),
+    ('barcode', 'has_barcode', 'barcode'),
+    ('isbn', 'has_isbn', 'ISBN'),
+    ('rating', 'has_rating', "publisher's age guidelines")]
+SEQUENCES = 'pages, DOI and abstract of the sequences'
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('shown_before, message, compare_text', [
+    (True, 'will be kept, but not shown.', 'The new series does not show'),
+    (False, 'will become visible.',
+     'Unlike the old series, the new series shows')])
+def test_the_data_of_about_comics_sequences_is_listed(
+        client, editor, any_added_issue, shown_before, message,
+        compare_text):
+    """By the titles of the sequences which have pages, DOI or abstract."""
+    issue = any_added_issue
+    _set_flags(issue.series, has_about_comics=shown_before)
+    _add_about_comics(editor, issue, {'title': 'Has Pages', 'page_began': 5},
+                      {'title': 'Has Nothing'}, {'doi': '10.1000/1'},
+                      {'title': 'Has <Abstract>', 'abstract': 'Text'})
+    target = _series(issue.series, has_about_comics=not shown_before)
+    revision = _reserve(client, issue)
+    titles = 'Has Pages; [no title indexed]; Has <Abstract>'
+
+    page = _get(client, _move_url(revision, target))
+    _move(client, revision, target, None)
+    compare = _compare(client, revision.changeset)
+    _approve(revision.changeset, editor)
+
+    assert escape('The %s "%s" %s' % (SEQUENCES, titles, message)) in page
+    for text in (compare, _compare(client, revision.changeset)):
+        assert '%s the <span class="comparison_highlight">%s</span>' % (
+          compare_text, SEQUENCES) in text
+        assert '<li>%s: %s</li>' % (SEQUENCES, escape(titles)) in text
+
+
+@pytest.mark.django_db
+def test_only_sequences_from_before_the_change_become_visible(
+        client, editor, any_added_issue):
+    """A sequence which the change adds or deletes was not hidden there."""
+    issue = any_added_issue
+    _add_about_comics(editor, issue, {'title': 'Old', 'page_began': 5},
+                      {'title': 'Deleted', 'page_began': 6})
+    target = _series(issue.series, has_about_comics=True)
+    revision = _reserve(client, issue)
+    revision.changeset.storyrevisions.filter(title='Deleted').update(
+      deleted=True)
+    BiblioEntryRevision.objects.create(
+      changeset=revision.changeset, issue=issue, sequence_number=9,
+      type_id=STORY_TYPES['about comics'], title='Added', page_began=7)
+
+    page = _get(client, _move_url(revision, target))
+
+    assert escape('The %s "Old" will become visible.' % SEQUENCES) in page
+
+
+@pytest.mark.django_db
+def test_queries_do_not_grow_with_the_sequences(client, editor,
+                                                any_added_issue):
+    """Many "about comics" sequences are read as fast as one."""
+    target = _series(any_added_issue.series, has_about_comics=True)
+    _add_about_comics(editor, any_added_issue, {'page_began': 1})
+    revision = _reserve(client, any_added_issue)
+    url = _move_url(revision, target)
+    _get(client, url)
+    with CaptureQueriesContext(connection) as before:
+        _get(client, url)
+    client.post(reverse('discard', kwargs={'id': revision.changeset.id}),
+                {'comments': ''})
+    _add_about_comics(editor, any_added_issue, *(
+      {'title': 'Number %d' % number, 'page_began': 1}
+      for number in range(20)))
+    url = _move_url(_reserve(client, any_added_issue), target)
+
+    with CaptureQueriesContext(connection) as after:
+        page = _get(client, url)
+
+    assert 'Number 19' in page
+    assert len(after) == len(before)
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('field, flag, label', FIELDS)
+def test_values_which_the_new_series_shows_are_listed(
+        client, editor, any_added_issue, field, flag, label):
+    """What the old series hides appears with the move: the editor and the
+    approver read the value."""
+    issue = any_added_issue
+    _set_flags(issue.series, **{flag: False})
+    if hasattr(issue, 'no_%s' % field):
+        setattr(issue, 'no_%s' % field, False)
+    _set_value(issue, field, 'ShownValue')
+    target = _series(issue.series)
+    revision = _reserve(client, issue)
+
+    page = _get(client, _move_url(revision, target))
+    _move(client, revision, target, None)
+    compare = _compare(client, revision.changeset)
+    _approve(revision.changeset, editor)
+
+    assert escape('The %s "ShownValue" will become visible.' % label) in page
+    assert page.count('will become visible') == 1
+    assert 'does not show the' not in page
+    for text in (compare, _compare(client, revision.changeset)):
+        assert ('Unlike the old series, the new series shows the <span '
+                'class="comparison_highlight">%s</span> of this issue.'
+                % escape(label)) in text
+        assert '<li>%s: ShownValue</li>' % escape(label) in text
+    assert _stored_value(issue, field) == 'ShownValue'
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('values', [
+    {'volume': ''}, {'volume': '7', 'no_volume': True},
+    {'volume': '7', 'display_volume_with_number': True}])
+def test_a_value_which_does_not_appear_is_not_listed(
+        client, editor, any_added_issue, values):
+    """None, one which the issue itself hides, and one which its number
+    shows in every series."""
+    _set_flags(any_added_issue.series, has_volume=False)
+    Issue.objects.filter(id=any_added_issue.id).update(
+      **{'no_volume': False, **values})
+    target = _series(any_added_issue.series)
+    revision = _reserve(client, any_added_issue)
+
+    page = _get(client, _move_url(revision, target))
+    _move(client, revision, target, None)
+
+    assert 'Confirm move of issue' in page
+    assert 'will become visible' not in page
+    assert 'Unlike the old series' not in _compare(client,
+                                                   revision.changeset)
+
+
+@pytest.mark.django_db
+def test_a_volume_which_the_number_shows_is_not_hidden(client, editor,
+                                                       any_added_issue):
+    """The number of the issue has it in every series."""
+    Issue.objects.filter(id=any_added_issue.id).update(
+      volume='7', no_volume=False, display_volume_with_number=True)
+    target = _series(any_added_issue.series, has_volume=False)
+    revision = _reserve(client, any_added_issue)
+
+    page = _get(client, _move_url(revision, target))
+
+    assert 'v7#42' in page
+    assert 'will be kept, but not shown' not in page
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('stored', ['OldValue', ''])
+@pytest.mark.parametrize('field, flag, label', FIELDS)
+def test_the_pages_say_what_an_edit_before_the_move_leaves(
+        client, editor, any_added_issue, field, flag, label, stored):
+    """A field which the new series does not have keeps its value of before
+    the change. Only the printers are saved in every series."""
+    issue = any_added_issue
+    _set_flags(issue.series, has_indicia_printer=True)
+    if stored:
+        _set_value(issue, field, stored)
+    elif field == 'indicia_printer':
+        issue.indicia_printer.clear()
+    else:
+        _set_value(issue, field, '')
+    target = _series(issue.series, **{flag: False})
+    revision = _reserve(client, issue)
+    _set_value(revision, field, 'NewValue')
+    is_saved = field == 'indicia_printer'
+    kept = 'NewValue' if is_saved else stored
+
+    page = _get(client, _move_url(revision, target))
+    _move(client, revision, target, None)
+    compare = _compare(client, revision.changeset)
+    _approve(revision.changeset, editor)
+
+    assert _stored_value(issue, field) == kept
+    assert escape('The series %s does not show the %s of this issue.'
+                  % (target, label)) in page
+    assert (escape('The %s "%s" will be kept, but not shown.'
+                   % (label, kept)) in page) is bool(kept)
+    assert (escape('The %s "NewValue" will not be saved.' % label)
+            in page) is not is_saved
+    for text in (compare, _compare(client, revision.changeset)):
+        assert ('<li>%s: %s</li>' % (escape(label), kept)
+                in text) is bool(kept)
+        assert ('The change does not save the <span class="comparison_'
+                'highlight">%s</span> of this issue.' % escape(label)
+                in text) is not is_saved
+        assert '<li>%s: NewValue</li>' % escape(label) in text
+
+
+@pytest.mark.django_db
+def test_the_second_move_of_an_issue_starts_from_its_own_series(
+        client, editor, any_added_issue):
+    """The change moves the issue once, from where it is now: what the
+    series between hides or shows does not count."""
+    issue = any_added_issue
+    _set_flags(issue.series, has_volume=False)
+    Issue.objects.filter(id=issue.id).update(volume='1', no_volume=False,
+                                             title='Name')
+    between = _series(issue.series, has_volume=True, has_issue_title=False)
+    last = _series(issue.series)
+    revision = _reserve(client, issue)
+    _move(client, revision, between, None)
+    revision.volume = '2'
+    revision.save()
+
+    page = _get(client, _move_url(revision, last))
+    back = _get(client, _move_url(revision, issue.series))
+    _move(client, revision, last, None)
+    compare = _compare(client, revision.changeset)
+    _approve(revision.changeset, editor)
+
+    assert escape('The volume "2" will become visible.') in page
+    assert page.count('will become visible') == 1
+    assert '<li>volume: 2</li>' in compare
+    assert 'title: Name' not in compare
+    assert _stored_value(issue, 'volume') == '2'
+    assert escape('The volume "2" will not be saved.') in back
+    assert 'will become visible' not in back
+    assert 'will be kept' not in back
+
+
 @pytest.fixture
 def series_with_brands(any_indexer, any_added_issue):
     """A series of three issues: all have the emblem of the first one, two
@@ -492,6 +758,23 @@ def test_two_emblems_become_the_same_one(client, editor, publisher,
 
     moved = revision.changeset.issuerevisions.get()
     assert list(moved.brand_emblem.all()) == [namesake]
+
+
+@pytest.mark.django_db
+def test_an_issue_with_two_emblems_of_one_name_counts_once(
+        client, editor, publisher, any_added_issue):
+    """Both are removed, and the name is listed once with one issue."""
+    any_added_issue.brand_emblem.set(
+      [Brand.objects.create(name='Twin Emblem') for _number in range(2)])
+    revision = _reserve_series(client, any_added_issue.series)
+
+    page = _get(client, _series_move_url(revision, publisher))
+    _move_series(client, revision, publisher)
+    compare = _compare(client, revision.changeset)
+
+    for text in (page, compare):
+        assert _listed(text)['brand emblem', 'Twin Emblem'] == 1
+        assert html.unescape(text).count('"Twin Emblem"') == 1
 
 
 @pytest.mark.django_db
@@ -718,6 +1001,25 @@ def test_two_issues_moved_to_different_places(
     _approve(revisions[0].changeset, editor)
 
     assert _order(target) == _ids(pair[first], one, two, pair[last], three)
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('moved_first', [True, False])
+def test_an_issue_goes_after_the_other_one_of_the_change(
+        client, editor, any_added_issue, moved_first):
+    """The other issue is in the new series already and is not moved: the
+    approval places the moved one after it."""
+    target = _series(any_added_issue.series)
+    one, two, three = _issues(target, '1', '2', '3')
+    _add_history(editor, two)
+    pair = [any_added_issue, two]
+    revisions = _reserve_two(client, *(pair if moved_first else pair[::-1]))
+    revision = revisions[0 if moved_first else 1]
+    _move(client, revision, target, two)
+
+    _approve(revision.changeset, editor)
+
+    assert _order(target) == _ids(one, two, any_added_issue, three)
 
 
 @pytest.mark.django_db
