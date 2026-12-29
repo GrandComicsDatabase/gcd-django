@@ -1021,3 +1021,253 @@ def test_filled_credit_is_checked_when_the_issues_are_submitted(
     assert response.context['credits_formset'][0].errors[field] == [error]
     assert error in response.content.decode()
     assert _counts() == before
+
+
+# What an editor types in the list of the twelve monthlies: February with
+# another text, March with another key date, "No issue" on April.
+TYPED = {'dates-1-publication_date': 'February-March 1990',
+         'dates-2-key_date': '1990-03-15', 'dates-3-skip': 'on'}
+FEBRUARY = ('February-March 1990', '1990-02-00')
+MARCH = ('March 1990', '1990-03-15')
+# The list as typed, and the dates of its twelve issues.
+TYPED_LIST = MONTHLY[:1] + [FEBRUARY, MARCH] + MONTHLY[3:]
+TYPED_DATES = (MONTHLY[:1] + [FEBRUARY, MARCH] + MONTHLY[4:] +
+               [('January 1991', '1991-01-00')])
+NOT_IN_LIST = ('The new list does not have these dates. What you typed '
+               'for them:')
+
+
+def _ticked(rows):
+    """Return the days of the rows ticked No issue."""
+    return [row['day'] for row in rows if row['skip']]
+
+
+def _numbers(response):
+    """Return the volume and number cells of the list, row by row."""
+    listed = response.content.decode().split('Keydate</td>')[1]
+    return [tuple(' '.join(re.sub('<[^>]*>', '', cell).split())
+                  for cell in re.findall('<td.*?</td>', row, re.S)[1:3])
+            for row in re.findall('<tr>.*?</tr>', listed, re.S)][:12]
+
+
+def _left_out(response):
+    """Return the lines about typed dates that the new list lacks."""
+    words = _words(response)
+    if NOT_IN_LIST not in words:
+        return []
+    lines = words.split(NOT_IN_LIST)[1].split('</ul>')[0]
+    return [line.strip() for line in re.findall('<li>(.*?)</li>', lines)]
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('method', METHODS)
+def test_error_of_the_form_keeps_the_list_as_typed(
+      adding_client, any_added_series, add_values, method):
+    """An error in the form above the list shows the error and the list
+    as typed, with the numbers of its issues; once it is corrected, the
+    issues are saved with the typed dates."""
+    action = _url(any_added_series, method)
+    page = _list(adding_client, any_added_series, add_values, method)
+    numbers = _numbers(page)
+    assert all(number for volume, number in numbers)
+    before = _counts()
+
+    page = _post(adding_client, page, action,
+                 dict(TYPED, number_of_issues=''))
+
+    assert page.context['form'].errors['number_of_issues'] == [
+      'This field is required.']
+    assert 'dates-TOTAL_FORMS' in _rendered(page, action)
+    assert _texts(_rows(page, action)) == TYPED_LIST
+    assert _ticked(_rows(page, action)) == ['1990-04-15']
+    assert _numbers(page) == numbers
+    assert '12 issues, from 1990-01-15 to 1990-12-15.' in _words(page)
+    page = _post(adding_client, page, action, {'number_of_issues': '12'})
+    assert _ticked(_rows(page, action)) == ['1990-04-15']
+    assert _counts() == before
+    response = _post(adding_client, page, action, {})
+    assert response.status_code == 302
+    assert _saved_dates(any_added_series) == TYPED_DATES
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('button', ['add', 'preview'])
+@pytest.mark.parametrize('change, field, error', [
+  ({'page_count': 'abc'}, 'page_count', 'Enter a number.'),
+  ({'date_interval': '0'}, 'date_interval',
+   'Ensure this value is greater than or equal to 1.'),
+  ({'date_pattern': '{month}'}, 'date_pattern', 'Include {year}.'),
+  ({'first_date': 'abc'}, 'first_date', 'Enter a valid date.'),
+  ({'first_date': '2099-06-01'}, 'first_date', DATES_DO_NOT_FIT)])
+def test_each_error_of_the_form_keeps_the_list(
+      adding_client, any_added_series, add_values, button, change, field,
+      error):
+    """An error of any part of the form, the block of the dates included,
+    is shown with the list as typed, for both buttons."""
+    action = _url(any_added_series)
+    page = _list(adding_client, any_added_series, add_values)
+    before = _counts()
+
+    page = _post(adding_client, page, action, dict(TYPED, **change),
+                 button=button)
+
+    assert page.context['form'].errors[field] == [error]
+    assert error in page.content.decode()
+    assert 'dates-TOTAL_FORMS' in _rendered(page, action)
+    assert _texts(_rows(page, action)) == TYPED_LIST
+    assert _ticked(_rows(page, action)) == ['1990-04-15']
+    assert _counts() == before
+
+
+@pytest.mark.django_db
+def test_preview_with_the_first_date_deleted_keeps_the_list(
+      adding_client, any_added_series, add_values):
+    """Preview Dates asks for the first date under the list as typed."""
+    action = _url(any_added_series)
+    page = _list(adding_client, any_added_series, add_values)
+
+    page = _post(adding_client, page, action, dict(TYPED, first_date=''),
+                 button='preview')
+
+    assert page.context['form'].errors['first_date'] == [
+      'Enter the first date to preview the dates.']
+    assert 'dates-TOTAL_FORMS' in _rendered(page, action)
+    assert _texts(_rows(page, action)) == TYPED_LIST
+
+
+@pytest.mark.django_db
+def test_error_of_a_credit_keeps_the_list(
+      adding_client, any_added_series, add_values, editing_credit_type):
+    """A credit with an error is shown with the list as typed."""
+    action = _url(any_added_series)
+    page = _list(adding_client, any_added_series, add_values)
+
+    page = _post(adding_client, page, action, dict(TYPED, **{
+      CREDIT_ROW + 'creator': str(_creator_name('Some Editor').id)}))
+
+    assert page.context['credits_formset'][0].errors['credit_name'] == [
+      'This field is required.']
+    assert 'dates-TOTAL_FORMS' in _rendered(page, action)
+    assert _texts(_rows(page, action)) == TYPED_LIST
+
+
+@pytest.mark.django_db
+def test_errors_of_the_form_and_of_a_date_show_together(
+      adding_client, any_added_series, add_values):
+    """A wrong date in the list shows its error beside that of the form."""
+    action = _url(any_added_series)
+    page = _list(adding_client, any_added_series, add_values)
+
+    page = _post(adding_client, page, action,
+                 {'page_count': 'abc', 'dates-0-key_date': 'xyz'})
+
+    assert page.context['form'].errors['page_count'] == ['Enter a number.']
+    assert 'dates-0-key_date' in _rendered(page, action)
+    assert _rows(page, action)[0]['key_date'] == 'xyz'
+    assert 'Enter a valid value.' in \
+        _row_of(page.content.decode(), 'dates-0-key_date')
+
+
+@pytest.mark.django_db
+def test_page_with_an_error_of_the_form_opens_at_its_top(
+      adding_client, any_added_series, add_values):
+    """A post from the list opens the next page at the list. When the
+    form above the list has an error, the page opens at its top, where
+    the error is; an error in the list still opens the list."""
+    action = _url(any_added_series)
+    page = _list(adding_client, any_added_series, add_values)
+
+    form_error = _post(adding_client, page, action, {'page_count': 'abc'})
+    row_error = _post(adding_client, page, action,
+                      {'dates-0-key_date': 'abc'})
+
+    assert 'dates-TOTAL_FORMS' in _rendered(form_error, action)
+    assert 'id="dates-preview"' not in form_error.content.decode()
+    assert 'id="dates-preview"' in row_error.content.decode()
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('button', ['add', 'preview'])
+@pytest.mark.parametrize('change, texts', [
+  ({'number_of_issues': '10'}, TYPED_DATES[:3] + MONTHLY[3:11]),
+  ({'date_pattern': '{day} {month} {year}'},
+   [('15 January 1990', '1990-01-15'), FEBRUARY, MARCH] +
+   [('15 %s 1990' % name, '1990-%02d-15' % month)
+    for month, name in enumerate(ENGLISH[3:], 4)] +
+   [('15 January 1991', '1991-01-15')])])
+def test_changed_form_keeps_the_typed_dates(
+      adding_client, any_added_series, add_values, button, change, texts):
+    """A form changed after its list makes a new list: the dates typed by
+    hand and the ticks stay on their days, the others are written anew."""
+    action = _url(any_added_series)
+    page = _list(adding_client, any_added_series, add_values)
+    # Typed, then seen in a second list: still known as typed by hand.
+    page = _post(adding_client, page, action, TYPED, button='preview')
+    before = _counts()
+
+    page = _post(adding_client, page, action, change, button=button)
+
+    assert _texts(_rows(page, action)) == texts
+    assert _ticked(_rows(page, action)) == ['1990-04-15']
+    assert _left_out(page) == []
+    assert _counts() == before
+
+
+@pytest.mark.django_db
+def test_typed_dates_that_the_new_list_lacks_are_named(
+      adding_client, any_added_series, add_values):
+    """Typed dates and ticks on days that the new list does not have are
+    written above it, so that nothing typed goes away unseen."""
+    action = _url(any_added_series)
+    page = _list(adding_client, any_added_series, add_values)
+
+    page = _post(adding_client, page, action,
+                 dict(TYPED, first_date='1990-03-15'))
+
+    assert _texts(_rows(page, action))[:3] == [MARCH] + MONTHLY[3:5]
+    assert _ticked(_rows(page, action)) == ['1990-04-15']
+    assert _left_out(page) == [
+      '1990-02-15: February-March 1990, 1990-02-00']
+    page = _post(adding_client, page, action, {'first_date': '1990-06-15'})
+    assert _left_out(page) == ['1990-03-15: March 1990, 1990-03-15',
+                               '1990-04-15: No issue']
+    page = _post(adding_client, page, action, {}, button='preview')
+    assert _left_out(page) == []
+
+
+@pytest.mark.django_db
+def test_error_page_keeps_the_basis_of_its_list(
+      adding_client, any_added_series, add_values):
+    """A form changed together with an error does not save the list of
+    before the change: once the error is corrected, a new list is shown."""
+    action = _url(any_added_series)
+    page = _list(adding_client, any_added_series, add_values)
+    before = _counts()
+
+    page = _post(adding_client, page, action, {
+      'page_count': 'abc', 'date_pattern': '{day} {month} {year}'})
+    assert 'dates-TOTAL_FORMS' in _rendered(page, action)
+    assert _texts(_rows(page, action)) == MONTHLY
+    page = _post(adding_client, page, action, {'page_count': '36'})
+
+    assert page.status_code == 200
+    assert _texts(_rows(page, action))[0] == ('15 January 1990', '1990-01-15')
+    assert _counts() == before
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('change, noted', [
+  ({'page_count': 'abc'}, True), ({'date_pattern': '{month}'}, False)])
+def test_note_of_dates_without_a_day_stays_with_an_error(
+      adding_client, any_added_series, add_values, change, noted):
+    """The note about dates without a day stays above the list of a page
+    with an error, but when the written form itself is wrong."""
+    action = _url(any_added_series)
+    page = _list(adding_client, any_added_series, add_values,
+                 date_unit='weeks')
+
+    page = _post(adding_client, page, action, change)
+
+    assert 'dates-TOTAL_FORMS' in _rendered(page, action)
+    assert len(_rows(page, action)) == 12
+    assert (NO_DAY_NOTE in _words(page)) == noted
