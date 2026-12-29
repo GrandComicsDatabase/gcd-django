@@ -2,7 +2,7 @@
 import importlib
 from html.parser import HTMLParser
 from types import SimpleNamespace
-from urllib.parse import parse_qs, urlencode, urljoin
+from urllib.parse import parse_qs, urlencode, urljoin, urlsplit
 
 import pytest
 from django.conf import settings
@@ -119,13 +119,17 @@ def _issue(site, name, number=1, series=None):
 
 def _add(client, issue, collection):
     """Adds the issue to the collection as the page of the issue does, and
-    returns the new item."""
+    returns the one new item, which is of the issue and only there."""
+    before = list(CollectionItem.objects.values_list('id', flat=True))
     response = client.post(
       reverse('my_issue', kwargs={'issue_id': issue.id}),
       {'confirm_selection': 'Add This Issue To Collection',
        'collection_id': collection.id})
     assert response.status_code == 302
-    return CollectionItem.objects.latest('id')
+    added = list(CollectionItem.objects.exclude(id__in=before))
+    assert [item.issue for item in added] == [issue]
+    assert list(added[0].collections.all()) == [collection]
+    return added[0]
 
 
 def _item_url(name, item, collection):
@@ -270,6 +274,15 @@ def _sorted(client, collection, column='Added', clicks=1):
     return response
 
 
+def _next(client, response):
+    """The page that the link to the next page leads to, None on the last
+    page."""
+    found = {href for text, href in _Page(response).links if text == NEXT}
+    assert len(found) < 2
+    return _get(client, urljoin(_address(response), found.pop())) \
+        if found else None
+
+
 def _query(response):
     """The values of the address of the page, those left empty too."""
     return parse_qs(response.request.get('QUERY_STRING', ''),
@@ -357,6 +370,39 @@ def _send_to(client, item, source, target, button):
     dialog = _press(client, response, 'To other collection')
     _submit(client, dialog, 'collection', button, collection=target.id)
     assert item in target.items.all()
+
+
+def _remove(client, response, item, collection, current=None):
+    """
+    The address that the Remove button on the card of the item loads. As
+    htmx does, the request names the address of the shown page, or the
+    given one.
+    """
+    url = _item_url('delete_item', item, collection)
+    assert [text for text, attrs in _Page(response).buttons
+            if attrs.get('hx-post') == url] == ['Remove']
+    answer = client.post(
+      url, HTTP_HX_REQUEST='true',
+      HTTP_HX_CURRENT_URL=current or 'http://testserver' +
+      _address(response))
+    assert answer.status_code == 200
+    assert item not in collection.items.all()
+    return answer['HX-Redirect']
+
+
+def _remove_and_load(client, response, item, collection, current=None):
+    """The page after the Remove button on the card of the item, which is
+    a page of the same collection on this site."""
+    target = urlsplit(_remove(client, response, item, collection, current))
+    assert (target.scheme, target.netloc) == ('', '')
+    assert target.path == reverse('view_collection', kwargs={
+                                    'collection_id': collection.id})
+    return _get(client, target.geturl())
+
+
+def _values(response):
+    """The values of the address of the page that are not empty."""
+    return parse_qs(response.request.get('QUERY_STRING', ''))
 
 
 def _confirm(client, response, collection):
@@ -515,16 +561,10 @@ def test_pages_show_each_item_once_in_one_order(client, site, column,
     of the first page, each item once."""
     _per_page(site.owner, 2)
     response = _sorted(client, site.have, column, clicks)
-    pages = [_shown(response)]
-    while len(pages) < 10:
-        following = {href for text, href in _Page(response).links
-                     if text == NEXT}
-        if not following:
-            break
-        assert len(following) == 1
-        response = _get(client, urljoin(_address(response),
-                                        following.pop()))
+    pages = []
+    while response and len(pages) < 10:
         pages.append(_shown(response))
+        response = _next(client, response)
     assert pages == [expected[:2], expected[2:4], expected[4:]]
 
 
@@ -565,20 +605,117 @@ def test_default_page_has_the_letter_bar(client, site):
     assert _shown(response) == ['Charlie', 'Delta']
 
 
-@pytest.mark.parametrize('column, expected', [
-  ('Added', NEWEST_FIRST), ('Issue', BY_NAME)])
-def test_sorted_page_has_no_letter_bar(client, site, column, expected):
-    """The letters go with the default order alone: a sorted page does not
-    have them, also when the sort is clicked on the page of a letter; that
-    click leads to the first page of the sorted order."""
+def test_letters_of_the_order_by_issue_keep_the_sort(client, site):
+    """The order by Issue is the default one, so its page has the same
+    letters; they keep the sort and lead to their items."""
     _per_page(site.owner, 2)
-    assert _letter_links(_sorted(client, site.have, column)) == []
+    default = _view(client, site.have)
+    response = _click(client, default, 'Issue')
+    letters = dict.fromkeys(_letter_links(response))
+    assert [parse_qs(href.split('?')[-1])['page'] for href in letters] == \
+        [parse_qs(href.split('?')[-1])['page']
+         for href in dict.fromkeys(_letter_links(default))]
+    pages = [_get(client, urljoin(_address(response), href))
+             for href in letters]
+    assert [_values(page)['sort'] for page in pages] == [['issue']] * 3
+    assert [_shown(page) for page in pages] == [
+      BY_NAME[:2], BY_NAME[2:4], BY_NAME[4:]]
+
+
+@pytest.mark.parametrize('column, clicks, expected', [
+  ('Added', 1, NEWEST_FIRST), ('Added', 2, OLDEST_FIRST),
+  ('Issue', 2, BY_NAME[::-1])])
+def test_sorted_page_has_no_letter_bar(client, site, column, clicks,
+                                       expected):
+    """The letters go with the order of the names alone: a page in another
+    order does not have them, also when the sort is clicked on the page of
+    a letter; that click leads to the first page of the sorted order."""
+    _per_page(site.owner, 2)
+    assert _letter_links(_sorted(client, site.have, column, clicks)) == []
     response = _get(client, _address(_view(client, site.have)) +
                     '?page=a_2')
     assert _letter_links(response)
-    response = _click(client, response, column)
+    for _ in range(clicks):
+        response = _click(client, response, column)
     assert _letter_links(response) == []
     assert _shown(response) == expected[:2]
+
+
+def test_remove_keeps_the_sort_the_filter_and_the_page(client, site):
+    """Remove on the second page of filtered and sorted items comes back to
+    that page, where the next item has moved up."""
+    _per_page(site.owner, 1)
+    response = _submit(client, _sorted(client, site.have), 'publisher',
+                       publisher=site.other_publisher.id)
+    response = _next(client, response)
+    assert _shown(response) == ['Alpha']
+    before = _values(response)
+    assert before == {'sort': ['-added'], 'page': ['2'],
+                      'publisher': [str(site.other_publisher.id)]}
+    response = _remove_and_load(client, response, site.items['Alpha'],
+                                site.have)
+    assert _values(response) == before
+    assert _shown(response) == ['Echo']
+    assert not CollectionItem.objects.filter(
+      id=site.items['Alpha'].id).exists()
+
+
+def test_remove_of_the_last_page_shows_the_new_last_page(client, site):
+    """Remove of the only item of the last sorted page leads to the page
+    before it, which is the last one now."""
+    _per_page(site.owner, 2)
+    response = _next(client, _next(client, _sorted(client, site.have)))
+    assert _shown(response) == ['Charlie']
+    response = _remove_and_load(client, response, site.items['Charlie'],
+                                site.have)
+    assert _values(response)['sort'] == ['-added']
+    assert _shown(response) == ['Alpha', 'Echo']
+    assert _next(client, response) is None
+
+
+def test_remove_of_an_item_of_two_collections_keeps_the_page(client, site):
+    """An item that stays in another collection is removed from the sorted
+    page in the same way: the page of the item is not opened."""
+    _per_page(site.owner, 2)
+    _send_to(client, site.items['Alpha'], site.have, site.want, 'copy')
+    response = _next(client, _sorted(client, site.have))
+    assert _shown(response) == ['Alpha', 'Echo']
+    before = _values(response)
+    response = _remove_and_load(client, response, site.items['Alpha'],
+                                site.have)
+    assert _values(response) == before
+    assert _shown(response) == ['Echo', 'Charlie']
+    assert site.items['Alpha'] in site.want.items.all()
+
+
+def test_remove_never_leads_to_another_site(client, site):
+    """Of an address on another host only the path and the sort are used,
+    on this site."""
+    response = _sorted(client, site.have)
+    response = _remove_and_load(
+      client, response, site.items['Alpha'], site.have,
+      current='https://example.com' + _address(response))
+    assert _values(response) == {'sort': ['-added']}
+    assert _shown(response) == ['Bravo', 'Delta', 'Echo', 'Charlie']
+
+
+@pytest.mark.parametrize('place', ['default', 'filtered', 'item', 'want'])
+def test_remove_elsewhere_leads_to_the_page_by_name(client, site, place):
+    """Without a sort, or with the address of another page than that of the
+    collection, Remove leads to the page of the default order where the
+    item was, as before the sort existed."""
+    _per_page(site.owner, 2)
+    collection = _address(_view(client, site.have))
+    item = site.items['Delta']
+    current = {
+      'default': collection + '?page=2',
+      'filtered': '%s?publisher=%d' % (collection, site.publisher.id),
+      'item': _item_url('view_item', item, site.have) + '?sort=-added',
+      'want': _address(_view(client, site.want)) + '?sort=-added'}[place]
+    response = _get(client, collection + '?page=2')
+    assert _shown(response) == ['Charlie', 'Delta']
+    assert _remove(client, response, item, site.have,
+                   'http://testserver' + current) == collection + '?page=2'
 
 
 @pytest.mark.parametrize('reader', ['reader', None])
@@ -612,14 +749,15 @@ def test_default_page_sends_the_queries_of_beta(client, site):
     assert _count_queries(client, _address(default)) == BETA_QUERIES
 
 
-@pytest.mark.parametrize('clicks, first_page', [
-  (1, ['Golf 5', 'Golf 4']), (2, OLDEST_FIRST[:2])])
-def test_queries_do_not_grow_with_the_collection(client, site, clicks,
-                                                 first_page):
-    """The page sorted by Added, in both directions, sends as many queries
-    for eleven items as for five, when it shows two of them."""
+@pytest.mark.parametrize('column, clicks, first_page', [
+  ('Added', 1, ['Golf 5', 'Golf 4']), ('Added', 2, OLDEST_FIRST[:2]),
+  ('Issue', 1, BY_NAME[:2])])
+def test_queries_do_not_grow_with_the_collection(client, site, column,
+                                                 clicks, first_page):
+    """The page sorted by Added, in both directions, or by Issue sends as
+    many queries for eleven items as for five, when it shows two."""
     _per_page(site.owner, 2)
-    response = _sorted(client, site.have, clicks=clicks)
+    response = _sorted(client, site.have, column, clicks)
     assert len(_shown(response)) == 2
     url = _address(response)
     before = _count_queries(client, url)
