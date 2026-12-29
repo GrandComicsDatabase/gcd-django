@@ -105,6 +105,20 @@ def test_translation_is_found_among_longer_names(any_added_story_rev):
     assert story.feature == ''
 
 
+def test_two_translations_in_the_series_language_are_not_linked(
+        any_added_story_rev):
+    """ A whole name of another language with two translations in the
+    language of the series links neither. """
+    story = any_added_story_rev
+    language = story.issue.series.language
+    superman = _feature('Superman', _other_language())
+    _translate(superman, _feature('Supermann', language))
+    _translate(superman, _feature('Staalmannen', language))
+
+    assert _migrate(story, 'Superman') == []
+    assert story.feature == 'Superman'
+
+
 def test_disambiguation_is_found_through_a_translation(any_added_story_rev):
     """ 'Name [disambiguation]' of another language links its
     translation. """
@@ -126,6 +140,18 @@ def test_disambiguation_picks_the_whole_name(any_added_story_rev):
     _feature('Captain Marvel Jr.', language, 'Fawcett')
 
     assert _migrate(story, 'Captain Marvel [Fawcett]') == [fawcett]
+    assert story.feature == ''
+
+
+def test_bracket_inside_the_name_is_part_of_the_whole_name(
+        any_added_story_rev):
+    """ A name that has a bracket of its own is linked by the whole
+    text, without a disambiguation. """
+    story = any_added_story_rev
+    cabbie = _feature('Space Cabbie [Space Cabby]',
+                      story.issue.series.language)
+
+    assert _migrate(story, 'Space Cabbie [Space Cabby]') == [cabbie]
     assert story.feature == ''
 
 
