@@ -6171,7 +6171,10 @@ def add_also_known_as(request, issue_revision_id, series_id):
     """
     issue_revision = get_object_or_404(IssueRevision, id=issue_revision_id,
                                        deleted=False)
-    changeset = issue_revision.changeset
+    # lock before the check: a second click on the save button waits here
+    # and then finds the record of the first
+    changeset = Changeset.objects.select_for_update().get(
+      id=issue_revision.changeset_id)
     if request.user != changeset.indexer:
         return render_error(
           request, 'Only the reservation holder may add issue names.')
