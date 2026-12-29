@@ -7,6 +7,8 @@ series. The key date is YYYY-MM-DD, with 00 for the month or the day when
 the publication date does not give it.
 """
 
+import icu
+
 # The years a key date can have (the validator of IssueRevision.key_date).
 FIRST_YEAR, LAST_YEAR = 1700, 2099
 
@@ -44,6 +46,25 @@ def pattern_precision(pattern):
     if '{month}' in pattern:
         return MONTH
     return YEAR
+
+
+def month_names(language_code, with_day):
+    """
+    Return the twelve month names of a language, January first.
+
+    They are those of ICU: with_day the names as written after a day,
+    which are others in some languages, else the names alone. The list is
+    empty for a language that ICU does not know: ICU gives the names of
+    the language of the server then.
+    """
+    locale = icu.Locale.createCanonical(language_code)
+    symbols = icu.DateFormatSymbols(locale)
+    found = symbols.getLocale(icu.ULocDataLocaleType.VALID_LOCALE)
+    if not (locale.getLanguage() and
+            found.getLanguage() == locale.getLanguage()):
+        return []
+    return list(symbols.getMonths(
+      symbols.FORMAT if with_day else symbols.STANDALONE, symbols.WIDE))
 
 
 def publication_date(day, pattern, month_names):

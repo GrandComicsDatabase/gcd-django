@@ -28,9 +28,6 @@ from apps.oi.models import CTYPES, IssueRevision, IssueCreditRevision, \
 from apps.gcd.models import Issue, Brand, IndiciaPublisher, CreditType, \
                             CreatorNameDetail, IndiciaPrinter
 
-from django.utils import translation
-from django.utils.dates import MONTHS as MONTH_NAMES
-
 from apps.stddata import frequency, gcddates
 
 # With dates, at most this many issues are added at a time; the list of
@@ -744,33 +741,6 @@ class IssueRevisionForm(KeywordBaseForm):
         label='')
 
 
-# The languages that Django has under a code that is not ours.
-DJANGO_LANGUAGE_CODES = {'no': 'nb', 'zh': 'zh-hans'}
-
-# The languages whose month names in Django are not sure: Serbo-Croatian is
-# written in two scripts, the names of the others have wrong spellings.
-UNSURE_MONTH_NAMES = ('sh', 'be', 'cy', 'hi', 'km', 'lb', 'ne')
-
-
-def _month_names(language_code):
-    """
-    Return the twelve month names of Django's catalog in a language.
-
-    January comes first. The list is empty when the names are not sure or
-    Django does not have them: it gives the English ones then.
-    """
-    if language_code in UNSURE_MONTH_NAMES:
-        return []
-    names = {}
-    for code in ('en', DJANGO_LANGUAGE_CODES.get(language_code,
-                                                 language_code)):
-        with translation.override(code):
-            names[code] = [str(MONTH_NAMES[month]) for month in range(1, 13)]
-    if language_code != 'en' and names[code] == names['en']:
-        return []
-    return names[code]
-
-
 def get_bulk_issue_revision_form(series, method, user=None):
     if method == 'number':
         base = WholeNumberIssueRevisionForm
@@ -808,8 +778,7 @@ def get_bulk_issue_revision_form(series, method, user=None):
             self.fields['no_isbn'].initial = _init_no_isbn(series, None)
             self.fields['no_barcode'].initial = _init_no_barcode(series, None)
             if 'date_month_names' in self.fields:
-                self.fields['date_month_names'].initial = ', '.join(
-                  _month_names(series.language.code))
+                self._propose_month_names(series.language.code)
 
         if method != 'bulk_edit':
             if not series.has_indicia_frequency:
@@ -1050,11 +1019,35 @@ class BulkAddIssueRevisionForm(BulkIssueRevisionForm):
         widget=forms.TextInput(attrs={'class': 'w-full lg:w-4/5'}),
         help_text='The twelve month names as printed, January first, '
                   'separated by commas.')
+    # The names that the page proposed, to know if the editor changed them.
+    date_names_proposed = forms.CharField(
+        required=False, widget=forms.HiddenInput)
 
     # The fields of the block of the dates, in their order.
     date_keys = ['dates_help', 'first_date', 'first_on_sale_date',
                  'on_sale_date_uncertain', 'date_interval', 'date_unit',
-                 'date_weekdays', 'date_pattern', 'date_month_names']
+                 'date_weekdays', 'date_pattern', 'date_month_names',
+                 'date_names_proposed']
+
+    def _propose_month_names(self, language_code):
+        """
+        Propose the month names of a language, as the written form needs.
+
+        Some languages have another name after a day. Posted names that
+        the editor did not change follow the written form.
+        """
+        names = ('date_month_names', 'date_names_proposed')
+        pattern = self['date_pattern'].value() or ''
+        proposed = ', '.join(gcddates.month_names(
+          language_code, gcddates.pattern_precision(pattern) == gcddates.DAY))
+        unchanged = (self.is_bound and
+                     self[names[0]].value() == self[names[1]].value())
+        if unchanged:
+            self.data = self.data.copy()
+        for name in names:
+            self.fields[name].initial = proposed
+            if unchanged:
+                self.data[name] = proposed
 
     def _shared_key_order(self):
         """Put the block of the dates before the shared fields."""

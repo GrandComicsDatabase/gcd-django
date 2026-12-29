@@ -3577,8 +3577,7 @@ def _display_bulk_issue_form(request, series, form, credits_formset,
     dates is the context of the list of their dates, when there is one.
     Without it, a posted list is shown again as it was typed.
     """
-    if dates is None:
-        dates = _posted_dates(request, form)
+    dates = dates or _posted_dates(request, form)
     kwargs = {
         'series_id': series.id,
     }
