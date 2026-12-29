@@ -322,14 +322,16 @@ def test_bracket_closed_before_the_disambiguation(picker_client, picker):
 
     With the "]" of the name as the end, nothing was asked and each
     "Foo] Bar" was listed.  Nothing after the "<space>[" lists them all.
+    Without a "]" the whole rest is asked: "Baz" does not find "Bat".
     """
+    bat = _record(picker, 'Foo] Bar', 'Bat')
     baz = _record(picker, 'Foo] Bar', 'Baz Zone')
     zagor = _record(picker, 'Foo] Bar', 'Zagor')
     expected = {'Foo] Bar [Baz': _ids(baz),
                 'Foo] Bar [Baz]': _ids(baz),
                 'Foo] Bar [Baz] [Zagor]': _ids(baz),
-                'Foo] Bar [': _ids(baz, zagor),
-                'Foo] Bar []': _ids(baz, zagor)}
+                'Foo] Bar [': _ids(bat, baz, zagor),
+                'Foo] Bar []': _ids(bat, baz, zagor)}
 
     listed = {text: _listed(picker_client, picker, text)
               for text in expected}
