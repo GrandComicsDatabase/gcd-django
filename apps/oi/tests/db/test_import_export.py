@@ -3645,15 +3645,23 @@ def test_the_signature_of_the_credited_creator_is_taken(
 
 
 @pytest.mark.django_db
-def test_a_signature_of_an_unknown_creator_gives_one_error(
-      importer, credited_story, signatures):
-    """A creator who does not exist is the only error of the credit."""
+@pytest.mark.parametrize('credit, unknown', [
+    ('Nobody (script) (signed) (signature: J. Art)', '"Nobody"'),
+    ('J. Artist (script) (signed) (signature: No Name)',
+     'signature "No Name"')])
+def test_a_credit_with_an_unknown_name_gives_one_error(
+      importer, credited_story, signatures, credit, unknown):
+    """
+    A creator or a signature which does not exist is the only error of the
+    credit, whose signature then has no owner to compare.
+    """
     response, issue_revision = _import_into_new_changeset(
-      importer, credited_story.issue, _file_with_credits(
-        'json', 'Nobody (script) (signed) (signature: J. Art)'), 'json')
+      importer, credited_story.issue, _file_with_credits('json', credit),
+      'json')
 
     text = _page_text(response)
-    assert '"Nobody" does not exist' in text
+    assert text.lower().count(' does not exist') == 1
+    assert unknown.lower() + ' does not exist' in text.lower()
     assert 'belongs to' not in text
 
 
