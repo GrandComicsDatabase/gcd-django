@@ -28,7 +28,7 @@ from apps.gcd.models import (
     GroupNameDetail, Issue, Publisher, ReceivedAward, Series, Story,
     StoryCharacter, StoryGroup, StoryType,
 )
-from apps.gcd.models.story import STORY_TYPES
+from apps.gcd.models.story import CharacterThroughOrder, STORY_TYPES
 from apps.gcd.views import details
 from apps.indexer.models import Indexer
 from apps.oi import states
@@ -42,7 +42,8 @@ pytestmark = pytest.mark.django_db
 DETAIL_TABLES = (
     'taggit_taggeditem', 'taggit_tag', 'gcd_received_award', 'gcd_award',
     'gcd_feature', 'gcd_character_order', 'gcd_character_order_type',
-    'gcd_story_character', 'gcd_group_character',
+    'gcd_character_through_order', 'gcd_story_character',
+    'gcd_group_character',
 )
 
 
@@ -111,17 +112,19 @@ def catalog():
             received_award(sequence, f'Active award of {title}')
             received_award(sequence, f'Deleted award of {title}',
                            deleted=True)
-            CharacterOrder.objects.create(story=sequence,
-                                          type=appearance_order)
-            CharacterOrder.objects.create(story=sequence,
-                                          type=importance_order)
             sequence.feature_name.add(feature_name)
-            appearance(sequence)
+            shown = appearance(sequence)
+            for order_type in (appearance_order, importance_order):
+                order = CharacterOrder.objects.create(story=sequence,
+                                                      type=order_type)
+                CharacterThroughOrder.objects.create(
+                    order=order, story_character=shown)
         return sequence
 
     helpers = {'issue': issue, 'story': story, 'appearance': appearance,
                'received_award': received_award, 'zebra': zebra,
-               'aardvark': aardvark, 'importance_order': importance_order}
+               'aardvark': aardvark, 'importance_order': importance_order,
+               'appearance_order': appearance_order}
     return helpers
 
 
@@ -234,14 +237,50 @@ def test_details_of_many_sequences_are_read_for_250_at_a_time(client,
         assert f'Detail group of sequence {sequence.pk}'.encode() in panel
         assert f'Active award of {sequence.title}'.encode() in html
     assert html.count(b'Zebra detail keyword') == 2
-    for table in ('taggit_taggeditem', 'gcd_received_award',
-                  'gcd_character_order', 'gcd_story_character',
-                  'gcd_group_character'):
+    for table, ids in (('taggit_taggeditem', [250, 1]),
+                       ('gcd_received_award', [250, 1]),
+                       ('gcd_character_order', [250, 1]),
+                       # by the ids of the two orders of each full sequence
+                       ('gcd_character_through_order', [2, 2]),
+                       ('gcd_story_character', [250, 1]),
+                       ('gcd_group_character', [250, 1])):
         reads = [query['sql'] for query in queries
                  if f'FROM `{table}`' in query['sql']
                  and max(_lengths_of_id_lists(query['sql']), default=0)]
         lengths = [max(_lengths_of_id_lists(sql)) for sql in reads]
-        assert lengths == [250, 1], (table, lengths)
+        assert lengths == ids, (table, lengths)
+
+
+def test_each_order_lists_the_characters_of_its_own_sequence(client,
+                                                             catalog):
+    """
+    The orders read together keep their own rows: in each of two
+    sequences the order by appearance is the reverse of the order by
+    name, and the order by importance puts the second name first.
+    """
+    story, appearance = catalog['story'], catalog['appearance']
+    expected = {}
+    for title in ('First ordered sequence', 'Second ordered sequence'):
+        sequence = story(title, full=False)
+        shown = [appearance(sequence) for _ in range(3)]
+        for order_type, order in ((catalog['appearance_order'], (2, 1, 0)),
+                                  (catalog['importance_order'], (1, 0, 2))):
+            character_order = CharacterOrder.objects.create(
+                story=sequence, type=order_type)
+            for code, position in enumerate(order):
+                CharacterThroughOrder.objects.create(
+                    order=character_order, order_code=code,
+                    story_character=shown[position])
+        names = [name.character.name for name in shown]
+        expected[sequence] = [
+            names[position] for order in ((0, 1, 2), (2, 1, 0), (1, 0, 2))
+            for position in order]
+
+    html, _ = _published(client, catalog['issue'])
+
+    for sequence, names in expected.items():
+        assert re.findall(r'<a href="/character/\d+/">([^<]+)</a>',
+                          _section(html, sequence).decode()) == names
 
 
 def test_page_reads_do_not_grow_without_appearances(client, catalog):
@@ -570,6 +609,8 @@ def test_a_feature_without_a_genre_is_no_content(client, catalog):
     assert not loaded.has_content()
     html, _ = _published(client, catalog['issue'])
     assert html == _legacy(client, catalog['issue'])[0]
+    assert b'Feature without genre' in html
+    assert b'<hr></hr>' not in html
 
 
 @pytest.mark.parametrize('page', ['issue', 'modal'])

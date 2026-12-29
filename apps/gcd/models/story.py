@@ -342,25 +342,17 @@ def process_ordered_appearing_characters(character_order):
     Return a properly formatted list of characters appearing in the story.
     The order ist defined by the given CharacterOrder, followed by any other
     appearing characters not included in the order, ordered by sort name.
+    The issue page reads the order codes for all its sequences at once
+    (_load_public_story_details); else they are read here.
     """
     story = character_order.story
     all_appearing_characters, groups = _listed_appearances(story)
     if hasattr(character_order, 'character_revisions'):
-        field = 'character_revisions'
+        through_rows = character_order.characterthroughorderrevision_set
     else:
-        field = 'characters'
-    through_model = character_order._meta.get_field(field).remote_field.through
-    through_rows = through_model.objects.filter(order=character_order)
-    if field == 'character_revisions':
-        through_rows = through_rows.values(
-            'story_character_id', 'order_code')
-        order_codes = {
-            row['story_character_id']: row['order_code']
-            for row in through_rows
-        }
-    else:
-        order_codes = dict(through_rows.values_list(
-            'story_character_id', 'order_code'))
+        through_rows = character_order.characterthroughorder_set
+    order_codes = {row.story_character_id: row.order_code
+                   for row in through_rows.all()}
     in_character_order_ids = set(order_codes)
 
     reference_universe_id = _get_reference_universe(story)

@@ -4,8 +4,9 @@ page reads their appearances, names, universes, roles and civilian
 identities once for all its sequences, and shows them as when each sequence
 read them on its own.
 
-Each sequence has a text of characters, so that the content check needs no
-count of the appearances (that count is the part of another change).
+Each sequence has a text of characters too, which the page shows after the
+linked ones. The check whether a sequence has characters at all is tested in
+test_public_issue_sequence_details.py.
 """
 
 import re
@@ -24,7 +25,8 @@ from apps.gcd.models import (Character, CharacterNameDetail,
                              Multiverse, Publisher, Series, Story,
                              StoryCharacter, StoryGroup, StoryType,
                              Universe)
-from apps.gcd.models.story import STORY_TYPES, show_characters
+from apps.gcd.models.story import (CharacterThroughOrder, STORY_TYPES,
+                                   show_characters)
 from apps.gcd.views import details
 from apps.indexer.models import Indexer
 from apps.oi import states
@@ -38,7 +40,8 @@ CHARACTER_TABLES = {
     model._meta.db_table for model in (
         StoryCharacter, StoryGroup, CharacterRelation, CharacterNameDetail,
         Character, GroupNameDetail, Group, CharacterRole, Universe,
-        Multiverse, StoryCharacter.group_name.through)
+        Multiverse, StoryCharacter.group_name.through,
+        CharacterThroughOrder)
 }
 TABLE = re.compile(r'\b(?:FROM|JOIN) `(\w+)`')
 TOKEN = re.compile(

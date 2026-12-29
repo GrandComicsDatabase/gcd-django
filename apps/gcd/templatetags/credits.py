@@ -887,7 +887,8 @@ def follow_reprint_link(reprint, direction, level=0):
 @register.filter
 def show_reprints(story, bare_value=False):
     """ Filter for our reprint line on the story level."""
-    # Only direct rows cached on this instance bypass the legacy queries.
+    # Rows loaded with the page, for these and the further reprints
+    # (follow_reprint_link), replace the queries below.
     cache = getattr(story, '__dict__', {})
     direct_rows = cache.get('_preview_reprint_rows')
     if direct_rows is None:

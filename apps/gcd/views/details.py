@@ -6301,9 +6301,10 @@ def _mark_empty_public_character_panels(stories):
     and tw_single_story.html call it), and process_appearing_characters
     skips the read of the rows when _public_empty_character_panel is set
     (Name text, but no linked character or group). Deleted rows do not
-    count. stories are the displayed Stories of the shown types; a Story
-    whose type the indexer hides gets its marks too, as tw_issue.html
-    does not render it and the marks read no row.
+    count: a sequence that has no text and only deleted rows shows no
+    Characters label. stories are the displayed Stories of the shown
+    types; a Story whose type the indexer hides gets its marks too, as
+    tw_issue.html does not render it and the marks read no row.
     It reads no row: it uses the lists of appearances without the deleted
     ones that _load_public_story_characters set on the same Stories, so
     show_issue calls it after that loader.
@@ -6534,7 +6535,8 @@ def _load_public_story_details(stories):
       _public_has_feature_genre for Story.has_content;
     - the character orders with their types, for the character tabs of
       tw_single_story.html and Story.has_characters_order_appearance and
-      has_characters_order_importance.
+      has_characters_order_importance, and with the order codes of their
+      characters, for process_ordered_appearing_characters.
     """
     story_type = ContentType.objects.get_for_model(Story)
     awards = Prefetch(
@@ -6544,7 +6546,7 @@ def _load_public_story_details(stories):
     orders = Prefetch(
         'character_orders',
         queryset=CharacterOrder.objects.select_related('type')
-        .order_by('id'))
+        .prefetch_related('characterthroughorder_set').order_by('id'))
     for offset in range(0, len(stories), 250):
         batch = stories[offset:offset + 250]
         prefetch_related_objects(batch, awards, orders,
