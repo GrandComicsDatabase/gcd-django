@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 
+from datetime import date
 
 from django.contrib import admin
 from django.contrib.admin.utils import NestedObjects
@@ -7,7 +8,7 @@ from django.contrib.auth import get_permission_codename
 from django.contrib.auth.admin import UserAdmin
 from django.contrib.auth.models import User
 from django.contrib.contenttypes.models import ContentType
-from django.db.models import Exists, OuterRef, prefetch_related_objects
+from django.db.models import Exists, F, OuterRef, prefetch_related_objects
 from django.urls import reverse
 from django.utils.html import format_html
 from django.utils.text import capfirst
@@ -28,6 +29,22 @@ OWN_ROWS = {
     'indexer.Indexer_no_show_sequences.indexer',
     'mycomics.Collector.user',
 }
+
+
+def _history_rows():
+    """
+    Return each foreign key to a user or an indexer that is not in OWN_ROWS,
+    with the Exists that tells whether a row points by it to the user of the
+    outer query. Used by the delete and by the filter of the user list.
+    """
+    return [
+      (relation, Exists(relation.related_model._base_manager.filter(
+        **{relation.field.name + path: OuterRef('pk')})))
+      for model, path in ((User, ''), (Indexer, '__user'))
+      for relation in model._meta.get_fields(include_hidden=True)
+      if relation.auto_created and not relation.concrete
+      and (relation.one_to_one or relation.one_to_many)
+      and str(relation.field) not in OWN_ROWS]
 
 
 class IndexerAdmin(admin.ModelAdmin):
@@ -84,6 +101,39 @@ class ImpGrantAdmin(admin.ModelAdmin):
     raw_id_fields = ('indexer',)
 
 
+class ConfirmationFilter(admin.SimpleListFilter):
+    """
+    The filter "By confirmation" of the user list, to find the accounts that
+    were registered and never confirmed (#190). It only lists them.
+
+    A registration sets the date registration_expires and the confirmation
+    clears it, so an account that was closed later has no date. An
+    administrator can type a date again: an account that logged in or has
+    history is left out in any case.
+    """
+    title = 'confirmation'
+    parameter_name = 'confirmation'
+
+    def lookups(self, request, model_admin):
+        """Offer one choice beside "All"."""
+        return [('never', 'Never confirmed')]
+
+    def queryset(self, request, queryset):
+        """
+        Keep the accounts whose key is out of date, as confirm_account tells
+        it. A banned one is left out: its row refuses a new registration.
+        """
+        if self.value() != 'never':
+            return queryset
+        # A new user has no last login or, before Django 1.8, the time of
+        # its creation.
+        queryset = queryset.filter(
+          is_active=False, indexer__is_banned=False,
+          indexer__registration_expires__lt=date.today()).exclude(
+          last_login__gt=F('date_joined'))
+        return queryset.filter(*(~exists for _, exists in _history_rows()))
+
+
 class AccountUserAdmin(UserAdmin):
     """
     Django's own user admin at /admin/auth/user/, which deletes only the
@@ -93,6 +143,7 @@ class AccountUserAdmin(UserAdmin):
     for example a change, a comment or a vote. It is closed with the Active
     box instead, so that its history stays tied to it.
     """
+    list_filter = (*UserAdmin.list_filter, ConfirmationFilter)
 
     def _history(self, user_ids):
         """
@@ -102,18 +153,10 @@ class AccountUserAdmin(UserAdmin):
         One query asks for each foreign key to a user or an indexer whether
         a row exists. The rows are not loaded, however many there are.
         """
-        relations = [
-          (relation, relation.field.name + path)
-          for model, path in ((User, ''), (Indexer, '__user'))
-          for relation in model._meta.get_fields(include_hidden=True)
-          if relation.auto_created and not relation.concrete
-          and (relation.one_to_one or relation.one_to_many)
-          and str(relation.field) not in OWN_ROWS]
+        relations = _history_rows()
         users = User.objects.filter(pk__in=user_ids).order_by('pk')
         rows = users.values_list('username', *(
-          Exists(relation.related_model._base_manager.filter(
-            **{lookup: OuterRef('pk')}))
-          for relation, lookup in relations))
+          exists for _, exists in relations))
         kinds = []
         for relation, _ in relations:
             field, table = relation.field, relation.related_model
