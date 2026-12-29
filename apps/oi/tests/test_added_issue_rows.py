@@ -138,6 +138,13 @@ def _open_add(client, issue, count):
     return Changeset.objects.get(state=states.OPEN)
 
 
+def _reserve(client, issue):
+    """Press "Edit" on the page of the issue and return its revision."""
+    client.post(reverse('reserve_revision', kwargs={'model_name': 'issue',
+                                                    'id': issue.id}))
+    return issue.revisions.get(changeset__state=states.OPEN)
+
+
 def _change(client, way, issue):
     """
     Submit a change with an added code number and link on one issue, and
@@ -271,3 +278,59 @@ def test_compare_changes_reads_the_added_rows_together(indexer, issue):
     assert _shown_rows(indexer, changeset) == {
       number: [CODE, LINK] for number in ('50', '51', '52')}
     assert counts[0] == counts[1]
+
+
+def test_compare_changes_of_an_edited_issue_shows_the_added_rows(
+        indexer, issue):
+    """
+    Compare Changes of a stored issue shows the code number and the link
+    that its change adds, once each, as Compare Changes of an add does.
+    """
+    changeset = _reserve(indexer, issue).changeset
+    _edit(indexer, changeset, issue.number, code=CODE, link=LINK)
+
+    page = indexer.get(reverse('compare', kwargs={'id': changeset.id}))
+
+    assert re.findall(r'K-[0-9]+|https://example.com/[a-z]+',
+                      page.content.decode()) == [CODE, LINK]
+
+
+def _statements(client, changeset):
+    """Return how many statements Compare Changes of the change runs."""
+    url = reverse('compare', kwargs={'id': changeset.id})
+    # what the first request of the process reads once
+    assert client.get(url).status_code == 200
+    with CaptureQueriesContext(connection) as queries:
+        assert client.get(url).status_code == 200
+    return len(queries)
+
+
+def test_compare_changes_of_2_and_12_issues_runs_the_same_statements(
+        indexer, approver, issue, any_indexer):
+    """
+    Compare Changes of an add of 12 issues, each with a code number and a
+    link, runs as many statements as that of an add of 2: before the
+    approval, after it, and when a later change edits each issue again.
+    """
+    changes = []
+    for count in (2, 12):
+        changeset = _open_add(indexer, issue, count)
+        for number in range(50, 50 + count):
+            _edit(indexer, changeset, str(number), page_count=36, code=CODE,
+                  link=LINK)
+        _press(indexer, changeset, 'submit')
+        assert changeset.state == states.PENDING
+        changes.append(changeset)
+    few, many = changes
+    assert _statements(indexer, few) == _statements(indexer, many)
+
+    for changeset in changes:
+        _approve(approver, changeset)
+    assert _statements(indexer, few) == _statements(indexer, many)
+
+    any_indexer.indexer.max_reservations = 20
+    any_indexer.indexer.save()
+    for changeset in changes:
+        for added in changeset.issuerevisions.all():
+            assert _reserve(indexer, added.issue).previous_revision == added
+    assert _statements(indexer, few) == _statements(indexer, many)

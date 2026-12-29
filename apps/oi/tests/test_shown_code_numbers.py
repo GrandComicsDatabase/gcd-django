@@ -24,8 +24,8 @@ from apps.gcd.models import (CodeNumberType, Cover, CreditType, Issue,
 from apps.gcd.models.story import CREDIT_TYPES
 from apps.mycomics.models import Collector, ConditionGradeScale
 from apps.oi import states
-from apps.oi.models import (CTYPES, Changeset,
-                            IssueRevision, PublisherCodeNumberRevision)
+from apps.oi.models import (CTYPES, Changeset, IssueRevision,
+                            PreviewIssue, PublisherCodeNumberRevision)
 from apps.oi.views import _add_form_data, _add_formset_data
 
 FORMSETS = ['credits_formset', 'code_number_formset',
@@ -522,3 +522,25 @@ def test_issue_page_reads_the_code_numbers_of_the_list_once(
 
     assert _listed(_text(editor, url)) == [('Other Type', 'K-222')]
     assert _reads(editor, url, table)[1] == without
+
+
+@pytest.mark.parametrize('count', [2, 12])
+def test_active_code_numbers_hold_their_types(
+        editor, any_added_issue, count):
+    """
+    One statement reads the code numbers of an issue in the order in which
+    they were added, each with its type; and one those of its Preview.
+    """
+    rows = [('Type %d' % row, 'K-%d' % row) for row in range(count)]
+    # the types in the other order: the order is not the one of the types
+    types = {name: CodeNumberType.objects.create(name=name)
+             for name, _ in reversed(rows)}
+    _store(any_added_issue, *[(types[name], number)
+                              for name, number in rows])
+    preview = PreviewIssue.init(_reserve(editor, any_added_issue))
+    for issue in (Issue.objects.get(id=any_added_issue.id), preview):
+        with CaptureQueriesContext(connection) as queries:
+            shown = [(code_number.number_type.name, code_number.number)
+                     for code_number in issue.active_code_numbers()]
+        assert shown == rows
+        assert len(queries) == 1
