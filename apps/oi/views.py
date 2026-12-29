@@ -6004,6 +6004,8 @@ def _values_removed_from_issues(changeset):
     Return the brand emblems and indicia publishers which the issues of the
     changeset, a series move, had before and have no more under that name,
     as (label, name, number of issues). For its compare page.
+    A discarded change removed nothing: it has no previous revisions, so no
+    values.
     """
     removed = []
     for label, field, model in (
@@ -6152,13 +6154,14 @@ def _values_changed_by_series(issue_revision, new_series):
     last three are {label: value}: values which stay in the database, but
     are not shown any more; values of this change which are not saved, as
     new_series does not have their field; and values which appear, as only
-    the old series hides them.
+    the old series hides them. A closed change has only the first one, and
+    only its labels are certain.
     """
     # the issue as it is without this change
-    if issue_revision.committed:
-        before = issue_revision.previous()
-    else:
+    if issue_revision.open:
         before = issue_revision.issue
+    else:
+        before = issue_revision.previous()
     old_series = before.series if before else issue_revision.series
     hidden, unsaved, shown = {}, {}, {}
     # with the field which hides the value of an issue, if there is one
@@ -6187,14 +6190,17 @@ def _values_changed_by_series(issue_revision, new_series):
         # _copy_fields_to skips the field, but the printers are links
         if field == 'indicia_printer':
             old_value = new_value
-        elif old_value != new_value:
-            # an earlier change was not saved, or this one: the issue has
-            # the value which was kept
-            old_value = _series_field_value(issue_revision.issue, field)
+        elif not issue_revision.open:
+            # only its label is shown, see _moved_issues
+            old_value = new_value or old_value
         if was_on and old_value and not in_number:
             hidden[label] = old_value
         if new_value and new_value != old_value:
             unsaved[label] = new_value
+
+    if not issue_revision.open:
+        # the values can have changed since then, see _moved_issues
+        return old_series, hidden, {}, {}
 
     if old_series.has_about_comics != new_series.has_about_comics:
         sequences = BiblioEntryRevision.objects.filter(
@@ -6220,7 +6226,8 @@ def _moved_issues(revision):
     The issue revisions on the compare page of the changeset of revision
     which move their issue to a series that shows other fields of it, as
     (issue revision, old series, new series, lists). Each list is the start
-    of its sentence and its {label: value}.
+    of its sentence and its {label: value}. The page of a closed change
+    shows the labels, not the values, which can have changed since then.
     """
     revisions = [revision]
     if revision.changeset.change_type == CTYPES['two_issues']:
