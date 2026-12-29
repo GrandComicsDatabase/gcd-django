@@ -3424,8 +3424,6 @@ def _posted_list(request):
     Without a list both are empty. So they are when a row has no day: the
     page does not write such a list, and a new one is made.
     """
-    if 'dates-TOTAL_FORMS' not in request.POST:
-        return [], []
     posted = IssueDateRowFormSet(request.POST, prefix='dates')
     try:
         return posted, [date.fromisoformat(row['day'].value() or '')

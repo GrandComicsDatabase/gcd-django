@@ -1455,11 +1455,12 @@ class IssueDateRowForm(forms.Form):
         """
         Return what a row of the list says besides the dates typed in it.
 
-        Two lists with the same rows save the same issues and dates.
+        Two lists with the same rows save the same issues and dates. The
+        tick is not in it: a new list takes the ticks of the posted one, and
+        a changed tick changes the numbers.
         """
-        return (self['day'].value(), bool(self['skip'].value()),
-                self['volume'].value() or '', self['number'].value() or '',
-                self.dates_by_rule())
+        return (self['day'].value(), self['volume'].value(),
+                self['number'].value(), self.dates_by_rule())
 
     def date_fields(self):
         """Return the fields of the dates, one for each column."""
