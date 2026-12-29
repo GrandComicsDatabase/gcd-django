@@ -12,7 +12,8 @@ import chardet
 import pytest
 import yaml
 
-from django.contrib.auth.models import Permission
+from django.conf import settings
+from django.contrib.auth.models import Permission, User
 from django.contrib.messages.storage.fallback import FallbackStorage
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import connection
@@ -3770,3 +3771,389 @@ def test_a_cell_too_long_for_a_csv_file_is_refused(
     assert response.status_code == 302
     assert 'Invalid CSV format: field larger than field limit' in \
         _page_text(response)
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('view_name', UPLOADS)
+def test_an_upload_needs_the_permission_to_reserve(
+      any_indexer, credited_story, client, view_name):
+    """
+    Each upload form is only for a user who may reserve: another one is
+    asked to log in, and nothing is added.
+    """
+    issue = credited_story.issue
+    content = _file_with_credits('json', '')
+    revisions = IssueRevision.objects.count(), StoryRevision.objects.count()
+
+    response = _post_upload(client, any_indexer, view_name, issue, content,
+                            'json')
+
+    assert response.status_code == 302
+    assert response['Location'].startswith(settings.LOGIN_URL)
+    # the issue of the change made for Import Issue and Import Sequences
+    own = 0 if view_name == 'import_issues_to_series' else 1
+    assert (IssueRevision.objects.count() - own,
+            StoryRevision.objects.count()) == revisions
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('view_name', ['export_issue_csv',
+                                       'export_issue_record_csv'])
+def test_a_download_needs_the_permission_to_reserve(
+      any_indexer, any_added_issue, client, view_name):
+    """The files of both formats are only for a user who may reserve."""
+    client.force_login(any_indexer)
+
+    response = client.get(reverse(view_name, args=[any_added_issue.id]))
+
+    assert response.status_code == 302
+    assert response['Location'].startswith(settings.LOGIN_URL)
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('view, message', [
+    (import_export.import_issue_from_file,
+     'Only the reservation holder may import issue data.'),
+    (import_export.import_sequences_from_file,
+     'Only the reservation holder may import stories.')])
+def test_only_the_reservation_holder_may_upload(importer, credited_story,
+                                                view, message):
+    """
+    A file uploaded into the change of another indexer is refused, the
+    change stays as it is.
+    """
+    issue = credited_story.issue
+    changeset = Changeset.objects.create(indexer=importer, state=states.OPEN,
+                                         change_type=CTYPES['issue'])
+    issue_revision = IssueRevision.clone(issue, changeset)
+    other = User.objects.create_user('other')
+    other.user_permissions.add(Permission.objects.get(codename='can_reserve'))
+    content = json.dumps({
+      'record': 'issue', 'number': '1', 'notes': 'changed by the import',
+      'story_set': [{'type': 'comic story'}]}).encode()
+
+    response = view(
+      _request(other, 'post', {
+        'flatfile': SimpleUploadedFile('issue.json', content), 'json': '1'}),
+      issue.id, changeset.id)
+
+    assert message in _page_text(response)
+    issue_revision.refresh_from_db()
+    assert issue_revision.notes != 'changed by the import'
+    assert not changeset.storyrevisions.exists()
+
+
+@pytest.mark.django_db
+def test_import_issue_is_refused_with_sequences_present(importer,
+                                                        credited_story):
+    """
+    A second Import Issue into a change, which then has the sequences of
+    the first one, is refused and adds none.
+    """
+    issue = credited_story.issue
+    content = _export(importer, issue.id, 'json')
+    response, issue_revision = _import_into_new_changeset(
+      importer, issue, content, 'json')
+    assert 'error' not in response['Location'], _error_text(response)
+    changeset = issue_revision.changeset
+    assert changeset.storyrevisions.count() == 1
+
+    response = import_export.import_issue_from_file(
+      _request(importer, 'post', {
+        'flatfile': SimpleUploadedFile('issue.json', content), 'json': '1'}),
+      issue.id, changeset.id)
+
+    assert 'There are already sequences present for' in _page_text(response)
+    assert changeset.storyrevisions.count() == 1
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('view_name', UPLOADS)
+def test_a_button_without_a_file_goes_back(importer, any_added_issue, client,
+                                           view_name):
+    """
+    A button of an upload form pressed without a file chosen goes back, to
+    the series or to the change, and adds nothing.
+    """
+    issue = any_added_issue
+    changeset = Changeset.objects.create(indexer=importer, state=states.OPEN,
+                                         change_type=CTYPES['issue'])
+    IssueRevision.clone(issue, changeset)
+    if view_name == 'import_issues_to_series':
+        args = [issue.series_id]
+        back = reverse('show_series', args=args)
+    else:
+        args, back = [issue.id, changeset.id], reverse('edit',
+                                                       args=[changeset.id])
+    changes = Changeset.objects.count()
+    client.force_login(importer)
+    client.raise_request_exception = False
+
+    response = client.post(reverse(view_name, args=args), {'csv': '1'})
+
+    assert (response.status_code, response.get('Location')) == (302, back)
+    assert Changeset.objects.count() == changes
+    assert not changeset.storyrevisions.exists()
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('file_format', FORMATS)
+def test_import_issue_takes_one_issue(importer, credited_story, file_format):
+    """Import Issue refuses a file with two issues, the issue is unchanged."""
+    issues = [{'record': 'issue', 'number': number,
+               'notes': 'changed by the import'} for number in ('1', '2')]
+    if file_format in ('json', 'yaml'):
+        content = json.dumps({'issue_set': issues})
+    else:
+        content = ''.join(
+          (',' if file_format == 'csv' else '\t').join(row) + '\r\n'
+          for row in [issues[0].keys()] + [row.values() for row in issues])
+
+    response, issue_revision = _import_into_new_changeset(
+      importer, credited_story.issue, content.encode(), file_format)
+
+    assert 'The file must contain exactly one issue.' in _page_text(response)
+    issue_revision.refresh_from_db()
+    assert issue_revision.notes != 'changed by the import'
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('file_format', FORMATS)
+@pytest.mark.parametrize('encoding, notes', [
+    # UTF-8 with a BOM, as a spreadsheet program saves it
+    ('utf-8-sig', 'caf\u00e9'),
+    ('utf-16', 'caf\u00e9'),
+    ('windows-1252', 'caf\u00e9'),
+    ('windows-1251', '\u043f\u0440\u0438\u043a\u043b\u044e\u0447'
+                     '\u0435\u043d\u0438\u044f \u0433\u0435\u0440'
+                     '\u043e\u044f \u0432 \u0433\u043e\u0440\u043e'
+                     '\u0434\u0435')])
+def test_a_text_file_of_another_encoding_is_read(
+      importer, credited_story, file_format, encoding, notes):
+    """
+    A text file which is not plain UTF-8 is read in its own encoding, its
+    accents and letters are kept.
+    """
+    text = {
+      'csv': 'record,number,notes\r\nissue,5,%s\r\n',
+      'tsv': 'record\tnumber\tnotes\r\nissue\t5\t%s\r\n',
+      'json': '{"record": "issue", "number": "5", "notes": "%s"}',
+      'yaml': 'record: issue\nnumber: 5\nnotes: %s\n'}[file_format] % notes
+
+    response, issue_revision = _import_into_new_changeset(
+      importer, credited_story.issue, text.encode(encoding), file_format)
+
+    assert 'error' not in response['Location'], _error_text(response)
+    issue_revision.refresh_from_db()
+    assert (issue_revision.number, issue_revision.notes) == ('5', notes)
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('file_format', FORMATS)
+def test_an_upload_keeps_every_linked_object_of_a_sequence(
+      importer, any_added_issue, any_language, file_format):
+    """
+    The features, feature names, feature logos and story arcs of a sequence
+    come back from its file, each one when there are two.
+    """
+    from apps.gcd.models import FeatureLogo, StoryArc
+    issue = Issue.objects.get(id=any_added_issue.id)
+    _add_sequence(issue, None, 1, any_language,
+                  Language.objects.get_or_create(
+                    code='XZY', name='Other Language')[0])
+    story = Story.objects.get(issue=issue)
+    story.story_arc.add(StoryArc.objects.create(
+      name='Another Arc', sort_name='Another Arc', language=any_language,
+      description='', notes=''))
+    logo = FeatureLogo.objects.create(name='Another Logo',
+                                      sort_name='Another Logo', notes='')
+    logo.feature.set(story.feature_object.all())
+    story.feature_logo.add(logo)
+
+    response, issue_revision = _import_into_new_changeset(
+      importer, issue, _export(importer, issue.id, file_format), file_format)
+
+    assert 'error' not in response['Location'], _error_text(response)
+    imported = issue_revision.changeset.storyrevisions.get()
+    for name, count in (('feature_object', 1), ('feature_name', 1),
+                        ('feature_logo', 2), ('story_arc', 2)):
+        expected = set(getattr(story, name).all())
+        assert len(expected) == count
+        assert set(getattr(imported, name).all()) == expected, name
+
+
+@pytest.mark.django_db
+def test_a_wrong_name_in_a_list_is_quoted_with_its_place(importer,
+                                                         credited_story):
+    """The place of a name which does not exist is the one in its list."""
+    from apps.gcd.models import StoryArc
+    StoryArc.objects.create(
+      name='First Arc', sort_name='First Arc', description='', notes='',
+      language=credited_story.issue.series.language)
+    content = _flat_with(importer, credited_story, 'notes', '')
+    rows = _load(content, 'tsv')
+    rows[0].append('story_arc')
+    rows[1].append('')
+    rows[2].append('First Arc; No Arc')
+
+    response, issue_revision = _import_into_new_changeset(
+      importer, credited_story.issue,
+      '\r\n'.join('\t'.join(row) for row in rows[:3]).encode(), 'tsv')
+
+    assert 'at line 3, column story_arc, position 12: story arc "No Arc" ' \
+        'does not exist.' in _page_text(response)
+
+
+@pytest.mark.django_db
+def test_a_certain_page_count_of_format_1_0_stays_certain(importer,
+                                                          credited_story):
+    """A page count of format 1.0 is uncertain only with a question mark."""
+    row = list(LEGACY_ISSUE)
+    row[LEGACY_PAGE_COUNT] = '36'
+
+    response, issue_revision = _import_into_new_changeset(
+      importer, credited_story.issue, '\t'.join(row).encode(), 'tsv')
+
+    assert 'error' not in response['Location'], _error_text(response)
+    issue_revision.refresh_from_db()
+    assert (issue_revision.page_count,
+            issue_revision.page_count_uncertain) == (Decimal(36), False)
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('file_format, separator', [('csv', ','),
+                                                    ('tsv', '\t')])
+def test_a_repeated_column_is_refused(importer, credited_story, file_format,
+                                      separator):
+    """A column given twice is refused, it would hide the first value."""
+    content = '\r\n'.join(separator.join(row) for row in [
+      ('record', 'number', 'number'), ('issue', '5', '6')])
+
+    response, issue_revision = _import_into_new_changeset(
+      importer, credited_story.issue, content.encode(), file_format)
+
+    assert 'at line 1: unknown or repeated column' in _page_text(response)
+    before = issue_revision.number
+    issue_revision.refresh_from_db()
+    assert issue_revision.number == before
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('name', ['Night Star', 'NIGHT STAR'])
+def test_format_1_0_prefers_the_name_as_written(importer, any_added_issue,
+                                                name):
+    """
+    Of two brands apart only in case, format 1.0, which finds a name in any
+    case, takes the one written as in the file.
+    """
+    brands = {}
+    for brand_name in ('Night Star', 'NIGHT STAR'):
+        brands[brand_name] = Brand.objects.create(name=brand_name)
+        BrandUse.objects.create(publisher=any_added_issue.series.publisher,
+                                emblem=brands[brand_name])
+
+    response, issue_revision = _import_into_new_changeset(
+      importer, any_added_issue, _legacy_file_with_brand('tsv', name), 'tsv')
+
+    assert 'error' not in response['Location'], _error_text(response)
+    assert list(issue_revision.brand_emblem.all()) == [brands[name]]
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('names', [('Marvel', 'DC'), ('DC', 'Marvel')])
+def test_appearances_are_ordered_by_universe(any_added_story, any_language,
+                                             names):
+    """
+    Two appearances of a character apart only in the universe of its group
+    are written in the order of the universes, whichever was added first.
+    """
+    from apps.gcd.models import Universe
+    character = CharacterNameDetail.objects.create(
+      name='Twice', sort_name='Twice', is_official_name=True,
+      character=Character.objects.create(
+        name='Twice', sort_name='Twice', disambiguation='',
+        language=any_language, description='', notes=''))
+    for name in names:
+        StoryCharacter.objects.create(
+          story=any_added_story, character=character, notes='',
+          group_universe=Universe.objects.create(
+            multiverse=name, name='', designation='mainstream',
+            description='', notes=''))
+
+    issue = Issue.objects.get(id=any_added_story.issue_id)
+    story, = [story for story in issue_record(issue)[
+               'story_set'] if 'characters' in story]
+    text = story['characters']
+
+    assert text.count('Twice') == 2
+    assert text.index('DC') < text.index('Marvel')
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('file_format', FORMATS)
+@pytest.mark.parametrize('credit_name', ['signed', 'Credited, signed',
+                                         'inks', 'as: me'])
+def test_a_credit_name_which_reads_as_a_keyword_comes_back(
+      importer, credited_story, all_credit_types, file_format, credit_name):
+    """
+    A credit name which is also a flag, a credit type or a keyed value of a
+    credit is escaped in the file and comes back as the credit name.
+    """
+    StoryCredit.objects.filter(
+      story=credited_story, credit_type__name='script').delete()
+    StoryCredit.objects.filter(story=credited_story).update(
+      is_credited=False, credited_as='', is_signed=False, signature=None,
+      signed_as='', credit_name=credit_name)
+
+    response, issue_revision = _import_into_new_changeset(
+      importer, credited_story.issue,
+      _export(importer, credited_story.issue.id, file_format), file_format)
+
+    assert 'error' not in response['Location'], _error_text(response)
+    credit = issue_revision.changeset.storyrevisions.get() \
+        .story_credit_revisions.get()
+    assert (credit.credit_name, credit.credit_type.name, credit.is_credited,
+            credit.is_signed, credit.credited_as) == (
+      credit_name, 'pencils', False, False, '')
+
+
+@pytest.mark.django_db
+def test_a_cover_row_follows_only_a_variant_in_a_series(importer,
+                                                        any_added_issue):
+    """
+    In a series import of format 1.0 a row with 'cover' in its second cell
+    after an issue which is no variant is an issue, 'cover' its volume, as
+    GCD read it before.
+    """
+    row = ['8', 'cover'] + LEGACY_ISSUE[2:]
+
+    response = _import_rows_to_series(importer, any_added_issue.series,
+                                      [LEGACY_ISSUE, row])
+
+    assert 'error' not in response['Location'], _error_text(response)
+    added = [changeset.issuerevisions.get() for changeset in
+             Changeset.objects.filter(
+               change_type=CTYPES['issue_add'], indexer=importer)
+             .order_by('id')]
+    assert [revision.number for revision in added] == ['7', '8']
+    assert added[1].volume == 'cover'
+
+
+@pytest.mark.django_db
+def test_a_deleted_issue_is_not_the_base_of_a_variant(importer,
+                                                      any_added_issue):
+    """
+    A variant is added to the issue of its number, though the series also
+    has a deleted issue of that number.
+    """
+    issue = Issue.objects.get(id=any_added_issue.id)
+    Issue.objects.create(series=issue.series, number=issue.number,
+                         sort_code=issue.sort_code + 1, deleted=True)
+
+    response = _import_rows_to_series(importer, issue.series,
+                                      [_variant_row(issue)])
+
+    assert 'error' not in response['Location'], _error_text(response)
+    added = Changeset.objects.get(
+      change_type=CTYPES['issue_add'], indexer=importer).issuerevisions.get()
+    assert added.variant_of == issue
