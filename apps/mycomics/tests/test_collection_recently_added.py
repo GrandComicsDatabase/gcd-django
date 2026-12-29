@@ -689,7 +689,7 @@ def test_remove_of_an_item_of_two_collections_keeps_the_page(client, site):
 
 
 def test_remove_never_leads_to_another_site(client, site):
-    """Of an address on another host only the path and the sort are used,
+    """Of an address on another host only the path and the query are used,
     on this site."""
     response = _sorted(client, site.have)
     response = _remove_and_load(
@@ -699,19 +699,65 @@ def test_remove_never_leads_to_another_site(client, site):
     assert _shown(response) == ['Bravo', 'Delta', 'Echo', 'Charlie']
 
 
-@pytest.mark.parametrize('place', ['default', 'filtered', 'item', 'want'])
+@pytest.mark.parametrize('query, name, expected', [
+  ('', 'Alpha', ['Bravo', 'Charlie']),
+  ('?page=2', 'Charlie', ['Delta', 'Echo']),
+  ('?page=a_2', 'Charlie', ['Delta', 'Echo'])])
+def test_remove_without_a_sort_keeps_the_page(client, site, query, name,
+                                              expected):
+    """Remove on a page in the default order comes back to the address of
+    that page: the first one, a page by number and one by letter."""
+    _per_page(site.owner, 2)
+    address = _address(_view(client, site.have)) + query
+    response = _get(client, address)
+    assert name in _shown(response)
+    target = _remove(client, response, site.items[name], site.have)
+    assert target == address
+    assert _shown(_get(client, target)) == expected
+
+
+def test_remove_without_a_sort_keeps_the_filter(client, site):
+    """Remove on the second page of filtered items in the default order
+    comes back to that page, where the next item has moved up."""
+    _per_page(site.owner, 1)
+    response = _submit(client, _view(client, site.have), 'publisher',
+                       publisher=site.other_publisher.id)
+    response = _next(client, response)
+    assert _shown(response) == ['Bravo']
+    before = _values(response)
+    assert before == {'page': ['2'],
+                      'publisher': [str(site.other_publisher.id)]}
+    response = _remove_and_load(client, response, site.items['Bravo'],
+                                site.have)
+    assert _values(response) == before
+    assert _shown(response) == ['Echo']
+
+
+def test_remove_without_a_sort_stays_on_the_collection(client, site):
+    """An item that stays in another collection is removed from a page in
+    the default order in the same way: its own page is not opened."""
+    _per_page(site.owner, 2)
+    _send_to(client, site.items['Charlie'], site.have, site.want, 'copy')
+    response = _next(client, _view(client, site.have))
+    assert _shown(response) == ['Charlie', 'Delta']
+    before = _values(response)
+    response = _remove_and_load(client, response, site.items['Charlie'],
+                                site.have)
+    assert _values(response) == before == {'page': ['2']}
+    assert _shown(response) == ['Delta', 'Echo']
+    assert site.items['Charlie'] in site.want.items.all()
+
+
+@pytest.mark.parametrize('place', ['item', 'want'])
 def test_remove_elsewhere_leads_to_the_page_by_name(client, site, place):
-    """Without a sort, or with the address of another page than that of the
-    collection, Remove leads to the page of the default order where the
-    item was, as before the sort existed."""
+    """With the address of another page than that of the collection, Remove
+    leads to the page of the default order where the item was."""
     _per_page(site.owner, 2)
     collection = _address(_view(client, site.have))
     item = site.items['Delta']
     current = {
-      'default': collection + '?page=2',
-      'filtered': '%s?publisher=%d' % (collection, site.publisher.id),
-      'item': _item_url('view_item', item, site.have) + '?sort=-added',
-      'want': _address(_view(client, site.want)) + '?sort=-added'}[place]
+      'item': _item_url('view_item', item, site.have),
+      'want': _address(_view(client, site.want))}[place] + '?sort=-added'
     response = _get(client, collection + '?page=2')
     assert _shown(response) == ['Charlie', 'Delta']
     assert _remove(client, response, item, site.have,
