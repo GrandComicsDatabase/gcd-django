@@ -233,6 +233,17 @@ def test_universe_used_before_its_first_year(client, editor, any_language,
     assert ' '.join(response.content.decode().split()).count(note) == 2
 
 
+def _compare_rows(client, changeset):
+    """The cells of each row of the compare page, by the name of the field."""
+    response = client.get('/changeset/%d/compare/' % changeset.id)
+    rows = {}
+    for row in re.findall(r'<tr.*?</tr>', response.content.decode(), re.S):
+        cells = [' '.join(html.unescape(re.sub(r'<[^>]*>', '', cell)).split())
+                 for cell in re.findall(r'<t[dh].*?>(.*?)</t[dh]>', row, re.S)]
+        rows[cells[0]] = cells[1:]
+    return rows
+
+
 @pytest.mark.parametrize('model, year, new_year, on_page', (
   ('publisher', None, None, ['', '']), ('publisher', 1990, 1990, ['1990'] * 2),
   ('publisher', None, 1990, ['', '1990']),
@@ -266,16 +277,41 @@ def test_missing_year_on_the_compare_page(client, editor, any_country,
     revision.save()
     client.force_login(editor)
 
-    response = client.get('/changeset/%d/compare/' % changeset.id)
+    rows = _compare_rows(client, changeset)
 
-    rows = {}
-    for row in re.findall(r'<tr.*?</tr>', response.content.decode(), re.S):
-        cells = [' '.join(html.unescape(re.sub(r'<[^>]*>', '', cell)).split())
-                 for cell in re.findall(r'<t[dh].*?>(.*?)</t[dh]>', row, re.S)]
-        rows[cells[0]] = cells[1:]
     assert rows['Year Began'] == on_page
     assert rows['Year Began Uncertain'] == ['Yes', 'Yes']
     assert rows['Year Ended'] == ['', '']
+
+
+@pytest.mark.parametrize('before, after, on_page', (
+  ((None, None, None), (1972, 2, None),
+   (['', '1972'], ['', '2'], ['', ''])),
+  ((1972, 2, 5), (1972, None, None),
+   (['1972', '1972'], ['2', ''], ['5', ''])),
+  ((1972, 2, 5), (1972, 2, 5),
+   (['1972', '1972'], ['2', '2'], ['5', '5']))))
+def test_missing_on_sale_month_on_the_compare_page(client, editor,
+                                                   any_added_issue, before,
+                                                   after, on_page):
+    """
+    The month or the day of an on-sale date that is missing leaves its
+    cell of the compare page empty, like a missing year: no None.
+    """
+    changeset = Changeset.objects.create(
+      state=states.REVIEWING, indexer=editor, approver=editor,
+      change_type=CTYPES['issue'])
+    revision = oi_models.IssueRevision.clone(any_added_issue, changeset)
+    for shown, parts in ((revision.previous(), before), (revision, after)):
+        (shown.year_on_sale, shown.month_on_sale,
+         shown.day_on_sale) = parts
+        shown.save()
+    client.force_login(editor)
+
+    rows = _compare_rows(client, changeset)
+
+    assert (rows['Year On Sale'], rows['Month On Sale'],
+            rows['Day On Sale']) == on_page
 
 
 def test_flag_of_a_missing_year_keeps_its_cell():
