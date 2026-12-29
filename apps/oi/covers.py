@@ -273,7 +273,7 @@ def edit_covers(request, issue_id):
            'table_width': UPLOAD_WIDTH
            })
     else:
-        return upload_cover(request, issue_id=issue.id)
+        return upload_cover(request, issue_id=issue_id)
 
 
 def _show_cover_first(request, issue):

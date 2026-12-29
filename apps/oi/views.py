@@ -6187,9 +6187,14 @@ def add_also_known_as(request, issue_revision_id, series_id):
               request, 'This issue is already also known as %s %s.'
                        % (record.series, record.display_number),
               redirect=False)
-        return render_error(
-          request, 'This issue can get no other series name and number in '
-                   'this change.', redirect=False)
+        # after a second click on the save button the record is saved
+        if changeset.adds_an_also_known_as():
+            text = 'This change already holds the other series name and ' \
+                   'number of this issue.'
+        else:
+            text = 'This issue can get no other series name and number in ' \
+                   'this change.'
+        return show_error_with_return(request, text, changeset)
     series, error = _series_with_id(
       request, series_id,
       'Issues cannot be added to a singleton series.')
