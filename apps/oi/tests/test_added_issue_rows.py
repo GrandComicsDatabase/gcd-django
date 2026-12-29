@@ -257,6 +257,21 @@ def test_compare_changes_shows_the_added_rows(indexer, approver, issue, way):
     assert _shown_rows(approver, changeset) == expected
 
 
+def test_compare_changes_names_only_the_issues_with_rows(indexer, issue):
+    """
+    Compare Changes of an add of three issues shows the code number of the
+    one, the link of another, and no heading for the issue without rows.
+    """
+    changeset = _open_add(indexer, issue, 3)
+    _edit(indexer, changeset, '50', page_count=36, code=CODE)
+    _edit(indexer, changeset, '51', page_count=36, link=LINK)
+
+    assert _shown_rows(indexer, changeset) == {'50': [CODE], '51': [LINK]}
+    page = indexer.get(reverse('compare', kwargs={'id': changeset.id}))
+    assert re.findall(r'<h3>[^<]*#([0-9]+)</h3>',
+                      page.content.decode()) == ['50', '51']
+
+
 def test_compare_changes_reads_the_added_rows_together(indexer, issue):
     """
     Compare Changes of an add of three issues runs as many statements with
