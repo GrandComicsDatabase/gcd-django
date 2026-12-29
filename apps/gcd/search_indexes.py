@@ -1,6 +1,5 @@
 from datetime import date
 from django.contrib.contenttypes.prefetch import GenericPrefetch
-from django.db.models import Prefetch
 from haystack import indexes
 from haystack.fields import MultiValueField
 from apps.gcd.models import Issue, Story, Publisher, IndiciaPublisher, Brand, \
@@ -10,18 +9,6 @@ from apps.gcd.models import Issue, Story, Publisher, IndiciaPublisher, Brand, \
 from apps.gcd.models.issue import PublisherCodeNumber
 
 from apps.oi.models import on_sale_date_fields
-
-
-def publisher_codes(lookup):
-    """
-    Return the prefetch of the active publisher codes of the issues at
-    lookup. IssueIndex and StoryIndex use it for the issue names of a
-    results page, which show the code (Issue._publisher_code_suffix).
-    """
-    return Prefetch(
-      lookup, queryset=PublisherCodeNumber.objects.filter(
-        number_type_id=1, deleted=False).only('issue_id', 'number'),
-      to_attr='_story_search_publisher_codes')
 
 
 class ObjectIndex(object):
@@ -90,7 +77,7 @@ class IssueIndex(ObjectIndex, indexes.SearchIndex, indexes.Indexable):
     def load_all_queryset(self):
         """Also bring the publisher codes, which the issue name shows."""
         return super().load_all_queryset().prefetch_related(
-          publisher_codes('code_number'))
+          PublisherCodeNumber.name_prefetch('code_number'))
 
     def get_model(self):
         return Issue
@@ -220,7 +207,8 @@ class StoryIndex(ObjectIndex, indexes.SearchIndex, indexes.Indexable):
     def load_all_queryset(self):
         """Also bring the features and the codes in the issue name."""
         return super().load_all_queryset().prefetch_related(
-          'feature_name', publisher_codes('issue__code_number'))
+          'feature_name',
+          PublisherCodeNumber.name_prefetch('issue__code_number'))
 
     def get_model(self):
         return Story

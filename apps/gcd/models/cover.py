@@ -297,11 +297,7 @@ class CoverIssueStoryTable(IssueTable):
           .select_related('type').prefetch_related(self._credits())
         # the issue name reads its publisher code number from this list,
         # as on the story search pages
-        lookups = [Prefetch('code_number',
-                            queryset=PublisherCodeNumber.objects.filter(
-                              number_type_id=1, deleted=False)
-                            .only('issue_id', 'number'),
-                            to_attr='_story_search_publisher_codes')]
+        lookups = [PublisherCodeNumber.name_prefetch('code_number')]
         # a variant can show the cover and cover sequence of its base
         for issue in ['', 'variant_of__']:
             lookups += [
