@@ -50,7 +50,8 @@ FIELDS_OF_TODAY = {
 
 DATE_KEYS = ['dates_help', 'first_date', 'first_on_sale_date',
              'on_sale_date_uncertain', 'date_interval', 'date_unit',
-             'date_weekdays', 'date_pattern', 'date_month_names']
+             'date_weekdays', 'date_pattern', 'date_month_names',
+             'date_names_proposed']
 
 # The plain values of a revision compared field by field.
 REVISION_FIELDS = [
@@ -882,28 +883,112 @@ def _proposed_month_names(client, series, code):
   ('en', 'January', 'December'), ('it', 'gennaio', 'dicembre'),
   ('no', 'januar', 'desember'), ('zh', '一月', '十二月'),
   ('in', 'Januari', 'Desember'), ('iw', 'ינואר', 'דצמבר'),
-  ('sr', 'јануар', 'децембар')])
+  ('sr', 'јануар', 'децембар'), ('sh', 'januar', 'decembar'),
+  ('hr', 'siječanj', 'prosinac')])
 def test_month_names_follow_the_language_of_the_series(
       adding_client, any_added_series, code, first, last):
-    """V16: the month names are proposed in the language of the series,
-    also when Django has that language under another code."""
+    """V16: the month names are proposed in the language of the series."""
     names = _proposed_month_names(
       adding_client, any_added_series, code).split(', ')
 
     assert len(names) == 12
-    assert (names[0].lower(), names[-1].lower()) == (
-      first.lower(), last.lower())
+    assert (names[0], names[-1]) == (first, last)
 
 
 @pytest.mark.django_db
-@pytest.mark.parametrize('code', [
-  'XZZ', 'zxx', 'tl', 'fy', 'my', 'sh', 'be', 'cy', 'hi', 'km', 'lb', 'ne'])
-def test_month_names_that_are_not_sure_are_left_to_the_editor(
+@pytest.mark.parametrize('code', ['XZZ', 'zxx', 'la'])
+def test_month_names_without_a_known_language_are_left_to_the_editor(
       adding_client, any_added_series, code):
     """Without month names of the language the box is empty: never the
-    English ones, one script of two, or names with a wrong spelling."""
+    English ones."""
     assert _proposed_month_names(
       adding_client, any_added_series, code) == ''
+
+
+def _croatian(series):
+    """Give a series Croatian, whose month names change after a day."""
+    series.language = Language.objects.get_or_create(
+      code='hr', defaults={'name': 'Croatian'})[0]
+    series.save()
+
+
+WITH_DAY = {'date_pattern': '{day}. {month} {year}.',
+            'first_date': '1990-01-15'}
+
+
+@pytest.mark.django_db
+def test_month_names_follow_the_written_form(
+      adding_client, any_added_series, add_values):
+    """Croatian writes "siječanj 1990" but "15. siječnja 1990": names that
+    the editor did not change follow the day in the written form, both
+    ways, and the box shows them."""
+    _croatian(any_added_series)
+    action = _url(any_added_series)
+
+    page = _list(adding_client, any_added_series, add_values, **WITH_DAY)
+    assert _texts(_rows(page, action))[0] == (
+      '15. siječnja 1990.', '1990-01-15')
+    assert _rendered(page, action)['date_month_names'][0].startswith(
+      'siječnja, veljače, ')
+
+    page = _post(adding_client, page, action,
+                 {'date_pattern': '{month} {year}'})
+    assert _texts(_rows(page, action))[0] == ('siječanj 1990', '1990-01-00')
+    assert _rendered(page, action)['date_month_names'][0].startswith(
+      'siječanj, veljača, ')
+
+    page = _post(adding_client, page, action, WITH_DAY)
+    response = _post(adding_client, page, action, {})
+    assert response.status_code == 302
+    assert _saved_dates(any_added_series)[0] == (
+      '15. siječnja 1990.', '1990-01-15')
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('typed', [
+  ', '.join(name.upper() for name in ENGLISH),
+  # The names of the form without a day, typed under a form with it.
+  'siječanj, veljača, ožujak, travanj, svibanj, lipanj, srpanj, kolovoz, '
+  'rujan, listopad, studeni, prosinac'])
+def test_month_names_typed_by_the_editor_stay(
+      adding_client, any_added_series, add_values, typed):
+    """Names that the editor changed stay when the written form changes,
+    also after several lists."""
+    _croatian(any_added_series)
+    action = _url(any_added_series)
+    page = _list(adding_client, any_added_series, add_values, **WITH_DAY)
+
+    for changes in ({'date_month_names': typed}, {'price': '2.00 USD'},
+                    {'date_pattern': '{day} {month} {year}'}):
+        page = _post(adding_client, page, action, changes, button='preview')
+        assert page.context['form'].errors == {}
+        assert _rendered(page, action)['date_month_names'] == [typed]
+
+    assert _texts(_rows(page, action))[0] == (
+      '15 %s 1990' % typed.split(', ')[0], '1990-01-15')
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('field, value', [
+  ('date_pattern', '{month} {year}' + ' ' * 5 + 'x' * 100),
+  ('number_of_issues', ''), ('number_of_issues', '0'),
+  ('number_of_issues', 'abc')])
+@pytest.mark.parametrize('button', ['add', 'preview'])
+def test_wrong_field_under_a_list_has_its_error(
+      adding_client, any_added_series, add_values, field, value, button):
+    """A field that fails its own check has its error; the list stays and
+    nothing is saved."""
+    action = _url(any_added_series)
+    page = _list(adding_client, any_added_series, add_values)
+    shown = _texts(_rows(page, action))
+    before = _counts()
+
+    page = _post(adding_client, page, action, {field: value}, button=button)
+
+    assert page.status_code == 200
+    assert field in page.context['form'].errors
+    assert _counts() == before
+    assert _texts(_rows(page, action)) == shown
 
 
 @pytest.mark.django_db

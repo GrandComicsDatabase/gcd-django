@@ -2,6 +2,7 @@
 
 from datetime import date
 
+import icu
 import pytest
 
 from apps.oi.models import IssueRevision
@@ -139,3 +140,37 @@ def test_partial_date_is_written_as_it_was_typed(text):
     precision = gcddates.typed_precision(text)
 
     assert gcddates.partial_date(date(1990, 1, 31), precision) == text
+
+
+@pytest.mark.parametrize('code, january, with_day', [
+  ('en', 'January', 'January'), ('hr', 'siječanj', 'siječnja'),
+  ('ru', 'январь', 'января'), ('pl', 'styczeń', 'stycznia'),
+  ('cs', 'leden', 'ledna'), ('ca', 'gener', 'de gener'),
+  ('fi', 'tammikuu', 'tammikuuta'), ('no', 'januar', 'januar'),
+  ('zh', '一月', '一月'),
+  # Two codes that ICU has under another one, two that it has only under
+  # their present code.
+  ('sh', 'januar', 'januar'), ('tl', 'Enero', 'Enero'),
+  ('ji', 'יאַנואַר', 'יאַנואַר'), ('jw', 'Januari', 'Januari')])
+def test_month_names(code, january, with_day):
+    """The names of a language, alone and after a day."""
+    alone = gcddates.month_names(code, with_day=False)
+    after_a_day = gcddates.month_names(code, with_day=True)
+
+    assert (len(alone), len(after_a_day)) == (12, 12)
+    assert (alone[0], after_a_day[0]) == (january, with_day)
+
+
+@pytest.mark.parametrize('default', ['en_US', 'fr_FR'])
+@pytest.mark.parametrize('code', ['zxx', 'la', 'und', 'mul', 'XZZ', ''])
+def test_no_month_names_for_an_unknown_language(code, default):
+    """ICU answers an unknown language with the names of the language of
+    the server: they are never given as those of the series."""
+    before = icu.Locale.getDefault()
+    icu.Locale.setDefault(icu.Locale(default))
+    try:
+        assert gcddates.month_names(code, with_day=False) == []
+        assert gcddates.month_names(code, with_day=True) == []
+        assert len(gcddates.month_names('fr', with_day=False)) == 12
+    finally:
+        icu.Locale.setDefault(before)
