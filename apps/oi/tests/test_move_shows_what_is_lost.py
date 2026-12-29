@@ -586,6 +586,23 @@ def test_the_second_move_of_an_issue_starts_from_its_own_series(
     assert 'will be kept' not in back
 
 
+@pytest.mark.django_db
+def test_an_issue_moved_back_is_not_listed_as_moved(client, editor,
+                                                    any_added_issue):
+    """Also with an edit which only the series between could save."""
+    own = any_added_issue.series
+    _set_flags(own, has_volume=False)
+    revision = _reserve(client, any_added_issue)
+    _move(client, revision, _series(own), None)
+    assert 'moved from' in _compare(client, revision.changeset)
+    _set_value(revision, 'volume', '2')
+    client.post(_move_url(revision, own), {'comments': ''})
+    revision.refresh_from_db()
+    assert revision.series == own
+
+    assert 'moved from' not in _compare(client, revision.changeset)
+
+
 @pytest.fixture
 def series_with_brands(any_indexer, any_added_issue):
     """A series of three issues: all have the emblem of the first one, two
