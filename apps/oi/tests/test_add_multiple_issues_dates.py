@@ -792,6 +792,23 @@ def test_date_block_errors_are_on_their_fields(any_added_series):
     assert form_class(dict(data, first_date='')).is_valid()
 
 
+@pytest.mark.django_db
+@pytest.mark.parametrize('name', ['', '  '])
+def test_an_empty_month_name_among_twelve_is_refused(any_added_series, name):
+    """V14: twelve names are not enough when one of them is empty."""
+    data = {'number_of_issues': '12',
+            'publisher_id': any_added_series.publisher.id,
+            'first_date': '1990-01-01', 'date_interval': '1',
+            'date_unit': 'months', 'date_pattern': '{month} {year}',
+            'date_month_names': ','.join(ENGLISH[:4] + [name] + ENGLISH[5:])}
+
+    form = get_bulk_issue_revision_form(any_added_series, 'number')(data)
+
+    assert not form.is_valid()
+    assert form.errors['date_month_names'] == [
+      'Enter the twelve month names, separated by commas.']
+
+
 def _row_of(html, name):
     """Return the table row of a page that holds the field name."""
     field = html.index('name="%s"' % name)
