@@ -4,6 +4,7 @@ and series pages, are marked for translation: with a translation in the
 message file, a page asked with ?lang=de shows them in German.
 """
 import importlib
+import re
 from datetime import datetime
 
 import polib
@@ -780,18 +781,33 @@ def test_issue_box_reading_list_button(client, data, lang):
         _open(client, lang, 'show_issue', {'issue_id': data['issue'].id})
 
 
+def _link_addresses(content, label):
+    """The addresses of the links of the page that have the label."""
+    return re.findall(r'<a\s[^>]*href="([^"]*)"[^>]*>%s</a>' %
+                      re.escape(label), content)
+
+
 @both_languages
 def test_boxes_on_www_link_to_my_comics(client, data, lang):
-    """On www.comics.org the boxes link to the page on my.comics.org."""
+    """On www.comics.org the box of an issue links to the page of that issue
+    on my.comics.org, and the box of a series to the page of that series."""
+    series = data['series']
+    # the ids differ, so that a link with the id of the other record shows
+    issue = Issue.objects.create(id=max(series.id, data['issue'].id) + 1,
+                                 number='2', series=series, sort_code=2)
+    my_comics = settings.SITE_URL.replace('www.', 'my.').rstrip('/')
     with override_settings(MYCOMICS=False):
         _reload_urls()
-        issue = _open(client, lang, 'show_issue',
-                      {'issue_id': data['issue'].id})
-        series = _open(client, lang, 'show_series',
-                       {'series_id': data['series'].id})
+        issue_page = _open(client, lang, 'show_issue', {'issue_id': issue.id})
+        series_page = _open(client, lang, 'show_series',
+                            {'series_id': series.id})
 
-    assert '>%s</a>' % _text(lang, 'Issue at my.comics.org') in issue
-    assert '>%s</a>' % _text(lang, 'Series at my.comics.org') in series
+    assert _link_addresses(
+      issue_page, _text(lang, 'Issue at my.comics.org')) == [
+        my_comics + issue.get_absolute_url()]
+    assert _link_addresses(
+      series_page, _text(lang, 'Series at my.comics.org')) == [
+        my_comics + series.get_absolute_url()]
 
 
 @both_languages
