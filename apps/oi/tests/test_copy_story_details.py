@@ -13,8 +13,9 @@ from django.urls import reverse
 from django.utils.html import strip_tags
 
 from apps.gcd.models import (
-    CREDIT_TYPES, Character, CreditType, FeatureLogo, Group, Issue, Series,
-    Story, StoryArc, StoryCharacter, StoryGroup, StoryType, Universe)
+    CREDIT_TYPES, Character, CreatorSignature, CreditType, FeatureLogo, Group,
+    Issue, Series, Story, StoryArc, StoryCharacter, StoryGroup, StoryType,
+    Universe)
 from apps.oi.models import (
     CTYPES, IssueRevision, StoryCreditRevision, StoryGroupRevision,
     StoryRevision)
@@ -401,19 +402,24 @@ def second_story(story_with_details):
       title='Second Story', sequence_number=1, first_line='Good morning.')
 
 
-@pytest.fixture
-def german_revision(issue_revision):
-    """Return the revision of an issue of a series in German."""
-    series = Series.objects.get(id=issue_revision.series_id)
+def _german_issue(issue):
+    """Return a new issue like the given one, of a series in German."""
+    series = Series.objects.get(id=issue.series_id)
     series.pk = None
     series.language = Language.objects.create(code='XZG', name='Test German')
     series.save()
-    issue = Issue.objects.get(id=issue_revision.issue_id)
-    issue.pk = None
-    issue.series = series
-    issue.save()
-    issue_revision.series = series
-    issue_revision.issue = issue
+    german = Issue.objects.get(id=issue.id)
+    german.pk = None
+    german.series = series
+    german.save()
+    return german
+
+
+@pytest.fixture
+def german_revision(issue_revision):
+    """Return the revision of an issue of a series in German."""
+    issue_revision.issue = _german_issue(issue_revision.issue)
+    issue_revision.series = issue_revision.issue.series
     issue_revision.save()
     return issue_revision
 
@@ -482,6 +488,13 @@ def test_sequence_without_other_data_has_only_the_fixed_line(
     assert 'copy_shown' not in html
 
 
+def _credit_type(name):
+    """Return the type of a credit, with the id the code knows it by."""
+    return CreditType.objects.get_or_create(
+      id=CREDIT_TYPES[name],
+      defaults={'name': name, 'sort_code': CREDIT_TYPES[name]})[0]
+
+
 def _add_credit_text(story):
     """Give the sequence a credit that has no qualifier."""
     add_credit(story)
@@ -547,6 +560,31 @@ def test_box_of_credits_and_characters_needs_something_to_copy(
                                     bare_story))
 
     assert ticks == dict.fromkeys(names, False)
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('qualifier', [
+  {'is_credited': True}, {'credited_as': 'T. C.'}, {'is_signed': True},
+  {'signed_as': 'T. C.'}, {'signature': 'T. C.'}, {'credit_name': 'plot'}])
+@pytest.mark.parametrize('credit_type', ['script', 'letters'])
+def test_each_qualifier_alone_has_the_box_and_is_copied(
+  indexer_client, bare_story, issue_revision, qualifier, credit_type):
+    """One value on one credit is enough, letters too in one language."""
+    creator = add_credit(bare_story).creator
+    qualifier = dict(qualifier, credit_type=_credit_type(credit_type))
+    if 'signature' in qualifier:
+        qualifier['signature'] = CreatorSignature.objects.create(
+          name=qualifier['signature'], creator=creator, notes='')
+    bare_story.credits.update(**qualifier)
+
+    page = _single_page(indexer_client, issue_revision, bare_story)
+    assert _ticks(page) == {'copy_credit_info': False}
+
+    indexer_client.post(_confirm_copy_url(issue_revision, bare_story),
+                        _all_ticked())
+    revision = _new_revision(issue_revision.changeset)
+    credit = revision.story_credit_revisions.get()
+    assert {name: getattr(credit, name) for name in qualifier} == qualifier
 
 
 @pytest.mark.django_db
@@ -732,11 +770,7 @@ def test_copy_to_another_language_does_what_its_page_says(
 def test_qualifier_of_letters_has_no_box_in_another_language(
   indexer_client, foreign_story, german_revision):
     """The credit is not copied there, so its qualifier is not either."""
-    credit = foreign_story.credits.get()
-    credit.credit_type = CreditType.objects.get_or_create(
-      id=CREDIT_TYPES['letters'],
-      defaults={'name': 'letters', 'sort_code': 5})[0]
-    credit.save()
+    foreign_story.credits.update(credit_type=_credit_type('letters'))
 
     response = _single_page(indexer_client, german_revision, foreign_story)
     assert 'copy_credit_info' not in _ticks(response)
@@ -1018,6 +1052,21 @@ def test_matching_page_opens_with_the_characters_ticked(matching):
     assert _shown(page) == NAMES
     assert _ticks(page) == dict(FIRST_TICKS, copy_characters=True)
     assert revision is None
+
+
+@pytest.mark.django_db
+def test_matching_page_for_another_language_says_what_is_not_copied(
+  matching, story_with_details):
+    """The language of the issue that gets the sequence is what counts."""
+    story_with_details.issue = _german_issue(story_with_details.issue)
+    story_with_details.save()
+
+    page, _ = matching('confirm')
+
+    assert ('%s %s Also copy' % (ALWAYS_IN_ANOTHER_LANGUAGE, ANOTHER_LANGUAGE)
+            in _text(page.content.decode()))
+    assert _shown(page) == ['job_number', 'keywords', 'synopsis',
+                            'reprint_notes', 'notes']
 
 
 @pytest.mark.django_db
