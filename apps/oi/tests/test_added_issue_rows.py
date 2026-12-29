@@ -261,6 +261,7 @@ def test_compare_changes_names_only_the_issues_with_rows(indexer, issue):
     """
     Compare Changes of an add of three issues shows the code number of the
     one, the link of another, and no heading for the issue without rows.
+    The table above them has the preview link of all three.
     """
     changeset = _open_add(indexer, issue, 3)
     _edit(indexer, changeset, '50', page_count=36, code=CODE)
@@ -270,6 +271,9 @@ def test_compare_changes_names_only_the_issues_with_rows(indexer, issue):
     page = indexer.get(reverse('compare', kwargs={'id': changeset.id}))
     assert re.findall(r'<h3>[^<]*#([0-9]+)</h3>',
                       page.content.decode()) == ['50', '51']
+    assert re.findall(r'/issue/revision/([0-9]+)/preview/',
+                      page.content.decode()) == [
+      str(revision.id) for revision in changeset.ordered_issue_revisions()]
 
 
 def test_compare_changes_reads_the_added_rows_together(indexer, issue):
