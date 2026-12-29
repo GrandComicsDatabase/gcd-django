@@ -426,6 +426,18 @@ def test_a_search_without_words_asks_nothing(ask, words, sort):
     assert server.requests == 0
 
 
+def test_an_empty_box_with_a_filter_gives_no_suggestion(ask):
+    """
+    With no word there is nothing to correct: the page offered the
+    filter itself as a search, "Did you mean country us ?".
+    """
+    server, response, _names = ask(3, q='', country='us')
+
+    assert response.status_code == 200
+    assert 'Did you mean' not in response.content.decode()
+    assert server.requests == 0
+
+
 def test_a_page_with_a_deleted_record_is_full(ask):
     """
     A record deleted since the index was made has no row: a second request
