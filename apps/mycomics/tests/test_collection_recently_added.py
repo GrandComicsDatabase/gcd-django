@@ -823,8 +823,9 @@ def test_remove_of_the_only_filtered_item_keeps_the_filter(client, site,
         response = _click(client, response, 'Added')
         assert _values(response)['sort'] == ['-added']
     elif page == 'letter':
-        response = _get(client, urljoin(_address(response),
-                                        _letter_links(response)[0]))
+        # The address stays when the other items of the letter are removed;
+        # a filter with one page shows no letters to click.
+        response = _get(client, _address(response) + '&page=a_1')
         assert _values(response)['page'] == ['a_1']
     assert _shown(response) == ['Golf']
     before = _values(response)
