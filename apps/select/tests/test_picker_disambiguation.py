@@ -236,16 +236,21 @@ def test_how_a_text_is_read(picker_client, picker, text, found, missed):
 
 
 @own_and_parent
-@pytest.mark.parametrize('sign', [' ', '-', "'", '.', '[', '/', '(', '"'])
+@pytest.mark.parametrize('sign', [
+  ' ', '-', "'", '.', '[', '/', '(', '"', ':', ',', '!', '\u2013', '\u2014',
+  '\u2015', '\u2018', '\u2019', '\u201c', '\u3001', '\u30fb'])
 def test_a_word_starts_after_each_sign(picker_client, picker, sign):
-    """New: a word starts after each of the eight signs, in both fields.
+    """New: a word starts after each of the signs, in both fields.
 
-    A word that holds the text further inside does not count.
+    The codes are the dashes, the curved quotes and the Japanese comma
+    and dot: "Greg O\u2019Driscoll", "Re:Aincrad" and "!mpact" are real.
+    A word that holds the text further inside does not count, also in a
+    name that has the sign.
     """
     in_name = _record(picker, f'Old{sign}Hero', 'Version One', 'A')
     in_disambiguation = _record(picker, 'Hero', f'Earth{sign}Version', 'B')
-    _record(picker, 'Superhero', 'Version One', 'C')
-    _record(picker, 'Hero', 'Conversion', 'D')
+    _record(picker, f'Old{sign}Superhero', 'Version One', 'C')
+    _record(picker, 'Hero', f'Earth{sign}Conversion', 'D')
 
     assert _listed(picker_client, picker, 'hero version') == _ids(
       in_name, in_disambiguation)
@@ -304,6 +309,27 @@ def test_bracket_asks_for_the_start_of_the_disambiguation(picker_client,
     expected = {'Alex [The Walking Dead]': _ids(alex, old),
                 'Alex [The': _ids(alex, old),
                 ' [The Walk': _ids(alex, branko, old)}
+
+    listed = {text: _listed(picker_client, picker, text)
+              for text in expected}
+
+    assert listed == expected
+
+
+@every_lookup
+def test_bracket_closed_before_the_disambiguation(picker_client, picker):
+    """New: only a "]" after the "<space>[" ends the asked disambiguation.
+
+    With the "]" of the name as the end, nothing was asked and each
+    "Foo] Bar" was listed.  Nothing after the "<space>[" lists them all.
+    """
+    baz = _record(picker, 'Foo] Bar', 'Baz Zone')
+    zagor = _record(picker, 'Foo] Bar', 'Zagor')
+    expected = {'Foo] Bar [Baz': _ids(baz),
+                'Foo] Bar [Baz]': _ids(baz),
+                'Foo] Bar [Baz] [Zagor]': _ids(baz),
+                'Foo] Bar [': _ids(baz, zagor),
+                'Foo] Bar []': _ids(baz, zagor)}
 
     listed = {text: _listed(picker_client, picker, text)
               for text in expected}
