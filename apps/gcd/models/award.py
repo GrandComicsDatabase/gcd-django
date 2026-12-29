@@ -80,11 +80,18 @@ class ReceivedAward(GcdData):
                                  self.display_year())
 
     def full_name_with_link(self):
-        name_link = '<a href="%s">%s</a> ' % (self.award.get_absolute_url(),
-                                              esc(self.award))
-        name_link += '- <a href="%s">%s (%s)</a>' % (self.get_absolute_url(),
-                                                     esc(self.display_name()),
-                                                     esc(self.display_year()))
+        """
+        Return the award with its links, for the award lists of series,
+        issues and sequences. The first link is left out when the record
+        names no organisation, which the form for a change allows.
+        """
+        name_link = ''
+        if self.award:
+            name_link = '<a href="%s">%s</a> - ' % (
+              self.award.get_absolute_url(), esc(self.award))
+        name_link += '<a href="%s">%s (%s)</a>' % (self.get_absolute_url(),
+                                                   esc(self.display_name()),
+                                                   esc(self.display_year()))
         return mark_safe(name_link)
 
     def get_absolute_url(self):
