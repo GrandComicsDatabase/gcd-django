@@ -1374,7 +1374,9 @@ class IssueDateRowForm(forms.Form):
     The other hidden fields let a posted list be shown again without the
     rule: the volume and number of the issue of the row, and the dates as
     the rule wrote them, which tell a date corrected by hand. Those are one
-    field, as a long list is near the number of fields a post can have.
+    field, as a long list is near the number of fields a post can have. It
+    ends with the corrections that the rule now writes the same: they are
+    still corrections when the rule changes again.
     """
 
     # The dates of an issue, in the order of the list. The key date goes
@@ -1398,24 +1400,35 @@ class IssueDateRowForm(forms.Form):
     skip = forms.BooleanField(required=False, label='No issue')
 
     @classmethod
-    def joined(cls, dates):
-        """Return the texts of a dict of the dates as one text."""
-        return '|'.join(dates[name] for name in cls.DATES)
+    def joined(cls, by_rule, corrected):
+        """
+        Return the dates as the rule writes them as one text.
+
+        After them stands the first name of each group of dates in
+        corrected that is the same as in by_rule.
+        """
+        same = [names[0] for names in cls.CORRECTED_TOGETHER
+                if names[0] in corrected and
+                all(corrected[name] == by_rule[name] for name in names)]
+        return '|'.join([by_rule[name] for name in cls.DATES] +
+                        [' '.join(same)])
 
     def dates_by_rule(self):
         """Return the dates as the rule wrote them, as a dict."""
         # Only the publication date, the first one, can have the sign.
         texts = (self['by_rule'].value() or '').rsplit(
-          '|', len(self.DATES) - 1)
+          '|', len(self.DATES))
         return dict(zip(self.DATES, texts))
 
     def corrected(self):
-        """Return a dict of the dates that are not as the rule wrote them."""
+        """Return a dict of the dates that were corrected by hand."""
         by_rule = self.dates_by_rule()
+        same = (self['by_rule'].value() or '').split('|')[-1].split()
         dates = {}
         for names in self.CORRECTED_TOGETHER:
             typed = {name: self[name].value() for name in names}
-            if any(typed[name] != by_rule.get(name) for name in names):
+            if names[0] in same or any(
+              typed[name] != by_rule.get(name) for name in names):
                 dates.update(typed)
         return dates
 

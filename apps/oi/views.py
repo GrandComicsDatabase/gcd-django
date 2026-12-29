@@ -3460,11 +3460,11 @@ def _issue_dates(request, series, form, credits_formset, method,
 
     The dates, a dict of texts for each issue, come only from a list that
     was on the screen: one posted with Submit, and made from the form as
-    it is now, row by row. Otherwise the page with
-    the list is returned, and nothing is saved. The dates corrected by
-    hand and the ticks of the posted list stay on their days, also when
-    the form changed; those on a day that the new list lacks are named
-    above it.
+    it is now, row by row, with the volume and number that each new issue
+    gets now. Otherwise the page with the list is returned, and nothing is
+    saved. The dates corrected by hand and the ticks of the posted list
+    stay on their days, also when the form changed; those on a day that
+    the new list lacks are named above it.
     """
     basis = _dates_basis(form)
     posted = []
@@ -3486,8 +3486,12 @@ def _issue_dates(request, series, form, credits_formset, method,
 
     revisions = iter(new_issues)
     issues = [None if row.skip else next(revisions) for row in rows]
+    shown = [(row['volume'].value() or '', row['number'].value() or '')
+             for row in posted]
     unchanged = (request.POST.get('dates_basis') == basis and
-                 marks == [(row.day, row.skip) for row in rows])
+                 marks == [(row.day, row.skip) for row in rows] and
+                 shown == [(str(issue.volume), str(issue.number))
+                           if issue else ('', '') for issue in issues])
     if 'preview' not in request.POST and unchanged:
         if posted.is_valid():
             return [row.cleaned_data for row in posted
@@ -3496,7 +3500,8 @@ def _issue_dates(request, series, form, credits_formset, method,
     else:
         dates_formset = IssueDateRowFormSet(prefix='dates', initial=[
           dict(row.dates, day=row.day.isoformat(), skip=row.skip,
-               by_rule=IssueDateRowForm.joined(row.by_rule),
+               by_rule=IssueDateRowForm.joined(row.by_rule,
+                                               typed.get(row.day, {})),
                volume=issue and issue.volume, number=issue and issue.number)
           for row, issue in zip(rows, issues)])
     dates = _dates_context(form, basis, dates_formset, [
