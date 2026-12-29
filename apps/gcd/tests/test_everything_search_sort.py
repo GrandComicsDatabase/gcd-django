@@ -309,6 +309,18 @@ def test_records_of_all_kinds_that_tie_have_a_fixed_order(make, shown,
     assert shown(records, sort) == shown(records[::-1], sort)
 
 
+@pytest.mark.parametrize('sort', ['chrono', '-chrono'])
+def test_two_kinds_with_the_same_id_have_a_fixed_order(db, shown, sort):
+    """Ids repeat between kinds, so the id alone does not fix the order."""
+    country = Country.objects.get_or_create(
+        id=911, defaults={'code': 'q9', 'name': 'Testland D'})[0]
+    records = [model.objects.create(id=990001, name='Same Name',
+                                    year_began=1960, country=country)
+               for model in (Publisher, Printer)]
+
+    assert shown(records, sort) == shown(records[::-1], sort)
+
+
 def test_every_kind_of_the_index_has_a_name_to_sort_by():
     """
     The Name link is offered for every kind, so each index class must hold
