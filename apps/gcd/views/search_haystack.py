@@ -173,6 +173,15 @@ class GcdSearchQuerySet(SearchQuerySet):
             return False
         return super()._fill_cache(start, end, **kwargs)
 
+    def spelling_suggestion(self, preferred_query=None):
+        """
+        Give the suggestion of the request that was sent. Haystack would
+        send one for the suggestion alone, which reads the whole index.
+        """
+        if not self.query.has_run():
+            return None
+        return super().spelling_suggestion(preferred_query)
+
 
 class PaginatedFacetedSearchView(FacetedSearchView):
     # Only the "Everything" search keeps filters, not the searches of My
@@ -319,8 +328,14 @@ class PaginatedFacetedSearchView(FacetedSearchView):
         filters and the suggestion with one request to the search server.
 
         A page that the results do not reach gets the last page, which needs
-        a second request, or is refused by build_page.
+        a second request, or is refused by build_page. A search without
+        words asks for nothing.
         """
+        self.found = 0
+        if not self.query:
+            # Nothing to search for: no request is sent.
+            self.results = self.results.none()
+            return
         try:
             page = int(request.GET.get('page', 1))
         except ValueError:
@@ -331,9 +346,7 @@ class PaginatedFacetedSearchView(FacetedSearchView):
         start = (min(max(page, 1), last_page) - 1) * ROWS_PER_PAGE
         self.results = self.results.set_spelling_query(self.get_query())
         self.results[start:start + ROWS_PER_PAGE]
-        # No request was sent if there is nothing to search for.
-        query = self.results.query
-        self.found = query.get_count() if query.has_run() else 0
+        self.found = self.results.query.get_count()
         # The form gives the suggestion of its query set.
         self.form.searchqueryset = self.results
 
