@@ -167,6 +167,16 @@ def _approve(changeset, approver):
     assert Changeset.objects.get(id=changeset.id).state == states.APPROVED
 
 
+def _close(client, changeset, approver, end):
+    """Approve or discard the change; end is 'approved' or 'discarded'."""
+    if end == 'approved':
+        _approve(changeset, approver)
+        return
+    client.post(reverse('confirm_discard', kwargs={
+      'id': changeset.id, 'has_comment': 0}), {'discard': '', 'comments': ''})
+    assert Changeset.objects.get(id=changeset.id).state == states.DISCARDED
+
+
 def _order(series):
     """Return the ids of the issues of the series in their order."""
     return list(series.active_issues().order_by('sort_code')
@@ -408,7 +418,8 @@ SEQUENCES = 'pages, DOI and abstract of the sequences'
 def test_the_data_of_about_comics_sequences_is_listed(
         client, editor, any_added_issue, shown_before, message,
         compare_text):
-    """By the titles of the sequences which have pages, DOI or abstract."""
+    """By the titles of the sequences which have pages, DOI or abstract,
+    while the change is open."""
     issue = any_added_issue
     _set_flags(issue.series, has_about_comics=shown_before)
     _add_about_comics(editor, issue, {'title': 'Has Pages', 'page_began': 5},
@@ -424,10 +435,12 @@ def test_the_data_of_about_comics_sequences_is_listed(
     _approve(revision.changeset, editor)
 
     assert escape('The %s "%s" %s' % (SEQUENCES, titles, message)) in page
-    for text in (compare, _compare(client, revision.changeset)):
-        assert '%s the <span class="comparison_highlight">%s</span>' % (
-          compare_text, SEQUENCES) in text
-        assert '<li>%s: %s</li>' % (SEQUENCES, escape(titles)) in text
+    sentence = '%s the <span class="comparison_highlight">%s</span>' % (
+      compare_text, SEQUENCES)
+    item = '<li>%s: %s</li>' % (SEQUENCES, escape(titles))
+    assert sentence in compare and item in compare
+    closed = _compare(client, revision.changeset)
+    assert sentence not in closed and item not in closed
 
 
 @pytest.mark.django_db
@@ -480,7 +493,7 @@ def test_queries_do_not_grow_with_the_sequences(client, editor,
 def test_values_which_the_new_series_shows_are_listed(
         client, editor, any_added_issue, field, flag, label):
     """What the old series hides appears with the move: the editor and the
-    approver read the value."""
+    approver read the value while the change is open."""
     issue = any_added_issue
     _set_flags(issue.series, **{flag: False})
     if hasattr(issue, 'no_%s' % field):
@@ -497,11 +510,13 @@ def test_values_which_the_new_series_shows_are_listed(
     assert escape('The %s "ShownValue" will become visible.' % label) in page
     assert page.count('will become visible') == 1
     assert 'does not show the' not in page
-    for text in (compare, _compare(client, revision.changeset)):
-        assert ('Unlike the old series, the new series shows the <span '
-                'class="comparison_highlight">%s</span> of this issue.'
-                % escape(label)) in text
-        assert '<li>%s: ShownValue</li>' % escape(label) in text
+    assert ('Unlike the old series, the new series shows the <span '
+            'class="comparison_highlight">%s</span> of this issue.'
+            % escape(label)) in compare
+    item = '<li>%s: ShownValue</li>' % escape(label)
+    assert item in compare
+    closed = _compare(client, revision.changeset)
+    assert 'Unlike the old series' not in closed and item not in closed
     assert _stored_value(issue, field) == 'ShownValue'
 
 
@@ -552,10 +567,12 @@ def test_an_edit_after_the_move_does_not_appear(
 
 
 @pytest.mark.django_db
+@pytest.mark.parametrize('end', ['approved', 'discarded'])
 def test_a_value_removed_before_the_move_is_kept(client, editor,
-                                                 any_added_issue):
+                                                 any_added_issue, end):
     """The new series does not have the field, so the removal is not
-    saved: the page names the value which stays, not an empty one."""
+    saved: the page names the value which stays, not an empty one, and the
+    page of the closed change names its field."""
     _set_stored_values(any_added_issue, volume='7', no_volume=False)
     target = _series(any_added_issue.series, has_volume=False)
     revision = _reserve(client, any_added_issue)
@@ -563,35 +580,140 @@ def test_a_value_removed_before_the_move_is_kept(client, editor,
 
     page = _get(client, _move_url(revision, target))
     _move(client, revision, target, None)
-    _approve(revision.changeset, editor)
+    _close(client, revision.changeset, editor, end)
+    closed = _compare(client, revision.changeset)
 
     assert escape('The volume "7" will be kept, but not shown.') in page
     assert 'will not be saved' not in page
     assert _stored_value(any_added_issue, 'volume') == '7'
+    assert ('The new series does not show the <span class="comparison_'
+            'highlight">volume</span> of this issue.') in closed
+    assert '<li>volume' not in closed
 
 
 @pytest.mark.django_db
-def test_an_approved_move_keeps_its_list(client, editor, any_added_issue):
-    """A later change of the issue does not change the page of the move."""
-    _set_stored_values(any_added_issue, volume='7', no_volume=False)
-    target = _series(any_added_issue.series, has_volume=False)
-    revision = _reserve(client, any_added_issue)
-    _move(client, revision, target, None)
+def test_printers_removed_before_the_move_are_not_named(client, editor,
+                                                        any_added_issue):
+    """They are saved in every series, so the issue has none any more."""
+    issue = any_added_issue
+    _set_flags(issue.series)
+    _set_stored_values(issue, indicia_printer='Old Printer')
+    revision = _reserve(client, issue)
+    assert revision.indicia_printer.get().name == 'Old Printer'
+    _set_value(revision, 'indicia_printer', '')
+    _move(client, revision,
+          _series(issue.series, has_indicia_printer=False), None)
+
     _approve(revision.changeset, editor)
-    any_added_issue.refresh_from_db()
-    _set_value(any_added_issue, 'volume', '9')
 
-    compare = _compare(client, revision.changeset)
+    assert not issue.indicia_printer.exists()
+    assert 'of this issue.' not in _compare(client, revision.changeset)
 
-    assert '<li>volume: 7</li>' in compare
-    assert 'volume: 9' not in compare
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('end', ['approved', 'discarded'])
+def test_a_closed_move_names_only_the_hidden_fields(
+        client, editor, any_added_issue, end):
+    """Not the values, which later changes of the issue can change, nor
+    what the change did not save or what the new series shows."""
+    issue = any_added_issue
+    own = issue.series
+    _set_flags(own, has_issue_title=False)
+    _set_stored_values(issue, volume='7', no_volume=False, title='Name')
+    revision = _reserve(client, issue)
+    _set_value(revision, 'volume', '8')
+    _move(client, revision, _series(own, has_volume=False), None)
+    page = _compare(client, revision.changeset)
+    for text in ('<li>volume: 7</li>', '<li>volume: 8</li>',
+                 '<li>title: Name</li>', 'The change does not save the',
+                 'Unlike the old series'):
+        assert text in page
+
+    _close(client, revision.changeset, editor, end)
+    pages = [_compare(client, revision.changeset)]
+    later = _reserve(client, issue)
+    _set_value(later, 'volume', '9')
+    if end == 'approved':
+        _move(client, later, own, None)
+    _approve(later.changeset, editor)
+    assert _stored_value(issue, 'volume') == '9'
+    pages.append(_compare(client, revision.changeset))
+
+    for page in pages:
+        assert ' moved from ' in page
+        assert ('The new series does not show the <span class="comparison_'
+                'highlight">volume</span> of this issue.') in page
+        assert '<li>volume' not in page and '<li>title' not in page
+        assert 'does not save' not in page
+        assert 'Unlike the old series' not in page
+
+
+def _move_without_saving(client, editor, issue, kept, edited):
+    """Approve a move of the issue which has the volume `kept` to a series
+    without volume, with the volume `edited`, which is not saved."""
+    _set_flags(issue.series)
+    _set_stored_values(issue, volume=kept, no_volume=False)
+    revision = _reserve(client, issue)
+    _set_value(revision, 'volume', edited)
+    _move(client, revision, _series(issue.series, has_volume=False), None)
+    _approve(revision.changeset, editor)
+    assert _stored_value(issue, 'volume') == kept
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('end', ['approved', 'discarded'])
+def test_a_closed_move_lists_no_unsaved_value(client, editor,
+                                              any_added_issue, end):
+    """The approved revision of an earlier move has a value which the issue
+    never got. The next move, which edits nothing, does not name it."""
+    _move_without_saving(client, editor, any_added_issue, '7', '8')
+    revision = _reserve(client, any_added_issue)
+    _move(client, revision,
+          _series(any_added_issue.series, has_volume=False), None)
+
+    _close(client, revision.changeset, editor, end)
+
+    assert 'of this issue.' not in _compare(client, revision.changeset)
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('end', ['approved', 'discarded'])
+def test_a_closed_move_lists_nothing_as_shown(client, editor,
+                                              any_added_issue, end):
+    """The issue had no volume which the old series could hide."""
+    own = any_added_issue.series
+    _move_without_saving(client, editor, any_added_issue, '', '8')
+    revision = _reserve(client, any_added_issue)
+    _set_value(revision, 'volume', '9')
+    _move(client, revision, own, None)
+
+    _close(client, revision.changeset, editor, end)
+
+    assert 'of this issue.' not in _compare(client, revision.changeset)
+
+
+@pytest.mark.django_db
+def test_a_closed_move_does_not_name_a_volume_which_the_number_shows(
+        client, editor, any_added_issue):
+    """The number of the issue has it in every series."""
+    _set_stored_values(any_added_issue, volume='7', no_volume=False,
+                       display_volume_with_number=True, title='Name')
+    revision = _reserve(client, any_added_issue)
+    _move(client, revision, _series(any_added_issue.series, has_volume=False,
+                                    has_issue_title=False), None)
+
+    _approve(revision.changeset, editor)
+
+    assert ('The new series does not show the <span class="comparison_'
+            'highlight">title</span> of this issue.') in _compare(
+              client, revision.changeset)
 
 
 @pytest.mark.django_db
 def test_an_edit_which_was_not_saved_is_not_listed_as_kept(
         client, editor, any_added_issue):
     """The approved revision of an earlier move has a value which the issue
-    never got: the next move, once approved, names the one of the issue."""
+    never got: the next move names the one of the issue."""
     _set_stored_values(any_added_issue, volume='7', no_volume=False)
     between = _series(any_added_issue.series, has_volume=False)
     first = _reserve(client, any_added_issue)
@@ -601,13 +723,34 @@ def test_an_edit_which_was_not_saved_is_not_listed_as_kept(
     _set_flags(between)
     second = _reserve(client, any_added_issue)
     _move(client, second, _series(between, has_volume=False), None)
-    _approve(second.changeset, editor)
 
     compare = _compare(client, second.changeset)
 
     assert _stored_value(any_added_issue, 'volume') == '7'
     assert '<li>volume: 7</li>' in compare
     assert 'The change does not save' not in compare
+
+
+@pytest.mark.django_db
+def test_a_volume_which_was_never_saved_does_not_become_visible(
+        client, editor, any_added_issue):
+    """The approved revision of an earlier move has one, the issue has not:
+    what the next change adds was not hidden before."""
+    issue = any_added_issue
+    _set_stored_values(issue, volume='', no_volume=False)
+    own = issue.series
+    first = _reserve(client, issue)
+    _set_value(first, 'volume', '8')
+    _move(client, first, _series(own, has_volume=False), None)
+    _approve(first.changeset, editor)
+    second = _reserve(client, issue)
+    _set_value(second, 'volume', '9')
+    _move(client, second, own, None)
+
+    page = _compare(client, second.changeset)
+
+    assert ' moved from ' in page
+    assert '<li>volume: ' not in page
 
 
 @pytest.mark.django_db
@@ -653,13 +796,17 @@ def test_the_pages_say_what_an_edit_before_the_move_leaves(
                    % (label, kept)) in page) is bool(kept)
     assert (escape('The %s "NewValue" will not be saved.' % label)
             in page) is not is_saved
-    for text in (compare, _compare(client, revision.changeset)):
-        assert ('<li>%s: %s</li>' % (escape(label), kept)
-                in text) is bool(kept)
-        assert ('The change does not save the <span class="comparison_'
-                'highlight">%s</span> of this issue.' % escape(label)
-                in text) is not is_saved
-        assert '<li>%s: NewValue</li>' % escape(label) in text
+    assert ('<li>%s: %s</li>' % (escape(label), kept)
+            in compare) is bool(kept)
+    assert ('The change does not save the <span class="comparison_'
+            'highlight">%s</span> of this issue.' % escape(label)
+            in compare) is not is_saved
+    assert '<li>%s: NewValue</li>' % escape(label) in compare
+    closed = _compare(client, revision.changeset)
+    assert ('The new series does not show the <span class="comparison_'
+            'highlight">%s</span> of this issue.' % escape(label)) in closed
+    assert 'The change does not save' not in closed
+    assert '<li>%s: ' % escape(label) not in closed
 
 
 @pytest.mark.django_db
@@ -767,17 +914,22 @@ def _comics_and_other(issue, comics_first, **flags):
 
 def _list_of_move(client, editor, revision, target):
     """Move the issue, approve the change and return the messages of the
-    confirmation and the items of the compare page before and after."""
+    confirmation and the items of the compare page, which are gone after the
+    approval."""
     page = _get(client, _move_url(revision, target))
     _move(client, revision, target, None)
-    compare = _compare(client, revision.changeset)
+    items = _cover_items(client, revision)
     _approve(revision.changeset, editor)
+    assert _cover_items(client, revision) == []
     messages = re.findall(r'The [^<]*? (?:will be kept, but not shown|'
                           r'will become visible)\.', html.unescape(page))
-    before, after = [
-      re.findall(r'<li>(cover[^<]*: [^<]*)</li>', html.unescape(text))
-      for text in (compare, _compare(client, revision.changeset))]
-    return messages, before, after
+    return messages, items
+
+
+def _cover_items(client, revision):
+    """Return the cover items of the compare page."""
+    return re.findall(r'<li>(cover[^<]*: [^<]*)</li>', html.unescape(
+      _compare(client, revision.changeset)))
 
 
 @pytest.mark.django_db
@@ -796,9 +948,28 @@ def test_the_cover_is_listed(client, editor, any_added_issue, comics_first,
     lists = _list_of_move(client, editor, _reserve(client, issue), target)
 
     assert lists == (['The cover "%s" %s' % (value, message)],
-                     ['cover: ' + value], ['cover: ' + value])
+                     ['cover: ' + value])
     issue = Issue.objects.get(id=issue.id)
     assert issue.has_covers() is not comics_first
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('comics_first', [True, False])
+@pytest.mark.parametrize('end', ['approved', 'discarded'])
+def test_a_closed_move_does_not_list_the_cover(
+        client, editor, any_added_issue, comics_first, end):
+    """The images of the issue can change after it."""
+    _own, target = _comics_and_other(any_added_issue, comics_first)
+    Cover.objects.create(issue=any_added_issue)
+    revision = _reserve(client, any_added_issue)
+    _move(client, revision, target, None)
+    assert _cover_items(client, revision) == ['cover: 1 image']
+
+    _close(client, revision.changeset, editor, end)
+
+    assert _cover_items(client, revision) == []
+    Cover.objects.create(issue=any_added_issue)
+    assert _cover_items(client, revision) == []
 
 
 @pytest.mark.django_db
@@ -815,7 +986,7 @@ def test_a_cover_which_stays_as_it_is_is_not_listed(
 
     lists = _list_of_move(client, editor, _reserve(client, issue), target)
 
-    assert lists == ([], [], [])
+    assert lists == ([], [])
 
 
 @pytest.mark.django_db
@@ -839,9 +1010,9 @@ def test_the_index_of_this_change_decides_on_the_cover(
     revision.page_count_uncertain = uncertain
     revision.save()
 
-    messages, before, after = _list_of_move(client, editor, revision, target)
+    messages, items = _list_of_move(client, editor, revision, target)
 
-    assert bool(messages) is bool(before) is bool(after) is listed
+    assert bool(messages) is bool(items) is listed
     if comics_first:
         assert Issue.objects.get(id=issue.id).has_covers() is not listed
 
@@ -882,7 +1053,7 @@ def test_the_cover_of_an_issue_without_sequences_in_the_change(
 
     lists = _list_of_move(client, editor, revision, target)
 
-    assert lists == ([], [], [])
+    assert lists == ([], [])
     assert Issue.objects.get(id=issue.id).has_covers()
 
 
@@ -919,9 +1090,9 @@ def test_the_index_of_the_base_decides_on_the_cover_of_a_variant(
     else:
         revision = _reserve(client, variant)
 
-    messages, before, after = _list_of_move(client, editor, revision, target)
+    messages, items = _list_of_move(client, editor, revision, target)
 
-    assert bool(messages) is bool(before) is bool(after) is listed
+    assert bool(messages) is bool(items) is listed
     if comics_first:
         assert Issue.objects.get(id=variant.id).has_covers() is not listed
 
@@ -941,7 +1112,7 @@ def test_a_variant_with_the_cover_of_its_base(
     lists = _list_of_move(client, editor, revision, target)
 
     listed = ['cover: 1 image'] * base_covers
-    assert lists[1:] == (listed, listed)
+    assert lists[1] == listed
     assert len(lists[0]) == base_covers
     assert not Issue.objects.get(id=variant.id).has_covers()
 
@@ -966,7 +1137,7 @@ def test_the_cover_sequence_of_a_variant_is_listed(
     lists = _list_of_move(client, editor, _reserve(client, variant), target)
 
     items = ['cover sequence: Shiny Cover'] * listed
-    assert lists[1:] == (items, items)
+    assert lists[1] == items
     assert lists[0] == ['The cover sequence "Shiny Cover" will %s.' % (
       'be kept, but not shown' if comics_first else 'become visible')
       ] * listed
@@ -992,7 +1163,7 @@ def test_a_cover_sequence_which_was_not_shown_or_hidden_is_not_listed(
                                      issue=variant, sequence_number=0,
                                      no_editing=True, **cover)
 
-    assert _list_of_move(client, editor, revision, target) == ([], [], [])
+    assert _list_of_move(client, editor, revision, target) == ([], [])
 
 
 @pytest.mark.django_db
@@ -1009,9 +1180,9 @@ def test_the_cover_sequence_of_a_variant_which_gets_its_own_is_listed(
       changeset=revision.changeset, issue=variant, sequence_number=0,
       no_editing=True, type_id=STORY_TYPES['cover'], title='Shiny Cover')
 
-    _messages, before, after = _list_of_move(client, editor, revision, target)
+    _messages, items = _list_of_move(client, editor, revision, target)
 
-    assert before == after == ['cover sequence: Shiny Cover']
+    assert items == ['cover sequence: Shiny Cover']
 
 
 @pytest.mark.django_db
@@ -1035,7 +1206,7 @@ def test_a_move_between_two_series_which_are_not_comics(
     lists = _list_of_move(client, editor, revision, target)
 
     items = ['cover sequence: Shiny Cover'] * listed
-    assert lists[1:] == (items, items)
+    assert lists[1] == items
 
     Issue.objects.filter(id=variant.id).update(
       series=own, variant_cover_status=VCS_Codes.NO_DIFFERENCE)
@@ -1054,7 +1225,7 @@ def test_the_cover_sequence_of_a_base_issue_is_not_listed(
     lists = _list_of_move(client, editor, _reserve(client, any_added_issue),
                           target)
 
-    assert lists == ([], [], [])
+    assert lists == ([], [])
 
 
 @pytest.fixture
@@ -1141,6 +1312,35 @@ def _revisions(changeset):
     """Return the issue revisions of the change, in the order of the
     issues."""
     return changeset.issuerevisions.order_by('issue__sort_code')
+
+
+@pytest.mark.django_db
+def test_an_approved_series_move_keeps_its_list(
+        client, editor, publisher, any_added_issue, series_with_brands):
+    """The page of the move still names what it removed."""
+    revision = _reserve_series(client, series_with_brands)
+    _move_series(client, revision, publisher)
+    removed = _listed(_compare(client, revision.changeset))
+    assert removed['brand emblem', 'Second <Emblem>'] == 2
+
+    _approve(revision.changeset, editor)
+
+    assert _listed(_compare(client, revision.changeset)) == removed
+
+
+@pytest.mark.django_db
+def test_a_discarded_series_move_has_no_list(
+        client, editor, publisher, any_added_issue, series_with_brands):
+    """It removed nothing."""
+    revision = _reserve_series(client, series_with_brands)
+    _move_series(client, revision, publisher)
+    assert _listed(_compare(client, revision.changeset))
+
+    _close(client, revision.changeset, editor, 'discarded')
+    page = _compare(client, revision.changeset)
+
+    assert 'Series moved from' in page
+    assert _listed(page) == {}
 
 
 @pytest.mark.django_db
