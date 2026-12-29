@@ -326,10 +326,10 @@ def test_bulk_edit_shows_credit_rows_for_the_same_credits_only(
     page = client.get(reverse('edit_issues_in_bulk'),
                       dict(SEARCH, series='Series for Issues'))
 
-    assert (page.context['credits_formset'] is not None) is shown
     names = re.findall(r' name="([^"]+)"', page.content.decode())
     credit_rows = names[names.index('page_count_uncertain') + 1:
                         names.index('editing')]
     assert ('issue_credit_revisions-0-creator' in credit_rows) is shown
     assert all(name.startswith('issue_credit_revisions-')
                for name in credit_rows)
+    assert (page.context['credits_formset'] is not None) is shown
