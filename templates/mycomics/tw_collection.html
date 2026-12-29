@@ -51,6 +51,9 @@
     <h3>{% trans "Filters" %}:</h3>
     <form method="get"
           class="[&_label]:block [&_input]:w-full [&_select]:w-full">
+    {% if request.GET.sort %}
+      <input type="hidden" name="sort" value="{{ request.GET.sort }}">
+    {% endif %}
       {{ filter.form }}
       <input class="btn-blue-editing mx-0 w-full" type="submit"
              value="{% trans 'Submit' %}">

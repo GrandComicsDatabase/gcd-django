@@ -6,7 +6,7 @@ from decimal import Decimal
 from django.contrib.contenttypes.models import ContentType
 from django.contrib.contenttypes.fields import GenericRelation
 from django.db import models
-from django.db.models import Sum, Value
+from django.db.models import OuterRef, Subquery, Sum, Value
 from django.db.models.functions import NullIf
 from django.utils.safestring import mark_safe
 from django.utils.html import conditional_escape as esc
@@ -956,10 +956,13 @@ class CollectionItemCoverTable(IssueCoverTable):
     The items of a collection as a grid of covers. The cover and the name
     of an issue lead to the page of the item in the collection. The owner
     of the collection also gets a box that selects the item and a button
-    that removes the item from it.
+    that removes the item from it. The items can be sorted by issue and by
+    when they were added to the collection.
     """
     cover = tables.Column(accessor='issue__active_covers', orderable=False)
-    issue = tables.Column(orderable=False)
+    issue = tables.Column()
+    added = tables.Column(accessor='id', verbose_name='Added',
+                          initial_sort_descending=True)
     remove_item = tables.Column(accessor='id',
                                 attrs={"div": {"class": "mt-auto"}},
                                 orderable=False)
@@ -980,6 +983,27 @@ class CollectionItemCoverTable(IssueCoverTable):
         exclude = ('publication_date', 'on_sale_date')
         row_attrs = {'class': 'w-[154px] md:w-[204px] shadow-md p-[2px] '
                               'flex flex-col'}
+
+    def order_issue(self, query_set, is_descending):
+        """
+        Sorts by the order that the items have without a sort: series and
+        number of their issue.
+        """
+        if is_descending:
+            query_set = query_set.reverse()
+        return (query_set, True)
+
+    def order_added(self, query_set, is_descending):
+        """
+        Sorts by the row that links the item to the shown collection. Each
+        add, move, copy and import makes a new row, so its id grows with
+        the time; the id of the item stays the same in a move or a copy.
+        """
+        links = query_set.model.collections.through.objects.filter(
+          collection_id=self.collection.id, collectionitem_id=OuterRef('pk'))
+        link_id = Subquery(links.values('id')[:1])
+        return (query_set.order_by(link_id.desc() if is_descending
+                                   else link_id.asc()), True)
 
     def item_url(self, record):
         """Returns the address of the page of the item in the collection."""
@@ -1010,6 +1034,13 @@ class CollectionItemCoverTable(IssueCoverTable):
         """Shows the name of the issue, linked to the item page."""
         return format_html('<a href="{}">{}</a>', self.item_url(record),
                            record.issue.full_name())
+
+    def render_added(self):
+        """
+        Shows nothing: the column only offers the sort, since no date is
+        stored for the row that it sorts by.
+        """
+        return ''
 
     def render_remove_item(self, record):
         """

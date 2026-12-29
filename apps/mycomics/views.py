@@ -194,9 +194,10 @@ def view_collection(request, collection_id):
                              series=series, locations=locations,
                              purchase_locations=purchase_locations)
     vars['filter'] = f
+    # The letters of the alphabetical bar follow the order without a sort.
     paginator = ResponsePaginator(f.qs, vars=vars,
                                   per_page=get_default_per_page(request),
-                                  alpha=True)
+                                  alpha=not request.GET.get('sort'))
     page = paginator.paginate(request)
     get_copy = request.GET.copy()
     get_copy.pop('page', None)
