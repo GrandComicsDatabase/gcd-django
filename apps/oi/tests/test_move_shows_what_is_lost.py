@@ -547,6 +547,46 @@ def test_a_value_removed_before_the_move_is_kept(client, editor,
 
 
 @pytest.mark.django_db
+def test_an_approved_move_keeps_its_list(client, editor, any_added_issue):
+    """A later change of the issue does not change the page of the move."""
+    _set_stored_values(any_added_issue, volume='7', no_volume=False)
+    target = _series(any_added_issue.series, has_volume=False)
+    revision = _reserve(client, any_added_issue)
+    _move(client, revision, target, None)
+    _approve(revision.changeset, editor)
+    any_added_issue.refresh_from_db()
+    _set_value(any_added_issue, 'volume', '9')
+
+    compare = _compare(client, revision.changeset)
+
+    assert '<li>volume: 7</li>' in compare
+    assert 'volume: 9' not in compare
+
+
+@pytest.mark.django_db
+def test_an_edit_which_was_not_saved_is_not_listed_as_kept(
+        client, editor, any_added_issue):
+    """The approved revision of an earlier move has a value which the issue
+    never got: the next move, once approved, names the one of the issue."""
+    _set_stored_values(any_added_issue, volume='7', no_volume=False)
+    between = _series(any_added_issue.series, has_volume=False)
+    first = _reserve(client, any_added_issue)
+    _set_value(first, 'volume', '8')
+    _move(client, first, between, None)
+    _approve(first.changeset, editor)
+    _set_flags(between)
+    second = _reserve(client, any_added_issue)
+    _move(client, second, _series(between, has_volume=False), None)
+    _approve(second.changeset, editor)
+
+    compare = _compare(client, second.changeset)
+
+    assert _stored_value(any_added_issue, 'volume') == '7'
+    assert '<li>volume: 7</li>' in compare
+    assert 'The change does not save' not in compare
+
+
+@pytest.mark.django_db
 def test_a_volume_which_the_number_shows_is_not_hidden(client, editor,
                                                        any_added_issue):
     """The number of the issue has it in every series."""
