@@ -13,16 +13,16 @@ from django.contrib.auth.models import User
 from django.urls import reverse
 
 from apps.gcd.models import (
-    Award, Creator, Degree, Feature, FeatureNameDetail, FeatureType,
-    MembershipType, NonComicWorkRole, NonComicWorkType, School, SourceType,
-    StoryArc, Universe)
+    Award, Character, CharacterNameDetail, Creator, Degree, Feature,
+    FeatureNameDetail, FeatureType, MembershipType, NonComicWorkRole,
+    NonComicWorkType, School, SourceType, Story, StoryArc, Universe)
 from apps.oi import states
 from apps.oi.import_export import BRAND
 from apps.oi.models import (
     Changeset, DataSourceRevision, IssueRevision, CTYPES,
     CreatorArtInfluenceRevision, CreatorDegreeRevision,
     CreatorMembershipRevision, CreatorNonComicWorkRevision,
-    CreatorSchoolRevision, ReceivedAwardRevision)
+    CreatorSchoolRevision, ReceivedAwardRevision, StoryCharacterRevision)
 from apps.stddata.models import Date
 
 
@@ -159,6 +159,14 @@ def _universe(name):
                                    notes='')
 
 
+def _character_name(name, language):
+    character = Character.objects.create(name=name, sort_name=name,
+                                         language=language, description='',
+                                         notes='')
+    return CharacterNameDetail.objects.create(
+      character=character, name=name, sort_name=name, is_official_name=True)
+
+
 def _brand_cell(content):
     """The cell of the brand emblems in the issue data."""
     return re.search(r"Publisher's Brand:</span>(.*?)</li>", content,
@@ -199,6 +207,63 @@ def test_issue_page_and_preview_show_their_own_values(
     assert second_brand_same_group.name not in _brand_cell(page)
     assert second_brand_same_group.name in _brand_cell(preview)
     assert any_added_brand.get_absolute_url() not in _brand_cell(preview)
+
+
+@pytest.mark.django_db
+def test_character_list_compares_with_the_universe_of_the_revision(
+        client, logged_in_indexer, any_added_story, any_language):
+    """The list names the universe of a character of another universe."""
+    changeset = _reserve(client, 'issue', any_added_story.issue)
+    story_revision = changeset.storyrevisions.get()
+    story_revision.universe.set([_universe('Changed Universe')])
+    for name in ['Changed Universe', 'Other Universe']:
+        StoryCharacterRevision.objects.create(
+          changeset=changeset, story_revision=story_revision,
+          character=_character_name('Hero of ' + name, any_language),
+          universe=Universe.objects.get_or_create(name=name)[0], notes='')
+
+    preview = _preview(client, 'issue', changeset.issuerevisions.get())
+    compare = _content(client, reverse('compare',
+                                       kwargs={'id': changeset.id}))
+
+    for shown in [preview, compare]:
+        assert 'Hero of Changed Universe' in shown
+        assert '(Other Universe)' in shown
+        assert '(Changed Universe)' not in shown
+
+
+@pytest.mark.django_db
+def test_issue_preview_shows_a_genre_that_only_the_feature_has(
+        client, logged_in_indexer, any_added_story, any_language):
+    """The sequence has no other detail that opens its details."""
+    Story.objects.filter(id=any_added_story.id).update(
+      job_number='', genre='', characters='', first_line='', synopsis='',
+      reprint_notes='')
+    any_added_story.keywords.clear()
+    changeset = _reserve(client, 'issue', any_added_story.issue)
+    changeset.storyrevisions.get().feature_name.set([
+      _feature_name('Changed Feature Name', 'western', any_language)])
+
+    preview = _preview(client, 'issue', changeset.issuerevisions.get())
+    page = _content(client, any_added_story.issue.get_absolute_url())
+
+    assert 'western' in preview
+    assert 'western' not in page
+
+
+@pytest.mark.django_db
+def test_issue_preview_shows_a_question_mark_for_a_removed_brand_emblem(
+        client, logged_in_indexer, any_added_issue, any_added_brand):
+    revision = _reserve(client, 'issue',
+                        any_added_issue).issuerevisions.get()
+    revision.brand_emblem.clear()
+
+    preview = _preview(client, 'issue', revision)
+    page = _content(client, any_added_issue.get_absolute_url())
+
+    assert _brand_cell(preview).strip() == '?'
+    assert any_added_brand.get_absolute_url() in _brand_cell(page)
+    assert '?' not in _brand_cell(page)
 
 
 @pytest.mark.django_db
