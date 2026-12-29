@@ -58,14 +58,22 @@ STATES = (
   ('Empty Testmark', None, False, DASH),
   ('Zero Testmark', 0, False, DASH),
 )
+# the text of the end year, five years later, by the text of the begin year
+ENDED = {'1990': '1995', '1991 ?': '1996 ?', DASH: DASH}
 DAY = '2020-05-04'
 NOON = datetime(2020, 5, 4, 12, 0, tzinfo=timezone.utc)
 
 
 def _years(year, flag):
-    """The begin and end of a record: the same year and flag in both."""
+    """The begin and end of a record: the end is five years later."""
     return {'year_began': year, 'year_began_uncertain': flag,
-            'year_ended': year, 'year_ended_uncertain': flag}
+            'year_ended': year and year + 5, 'year_ended_uncertain': flag}
+
+
+def _shown_years(shown, missing=DASH):
+    """The begin and end cells, `missing` where the record has no year."""
+    return [missing if text == DASH else text
+            for text in (shown, ENDED[shown])]
 
 
 def _get(client, url, **params):
@@ -225,7 +233,7 @@ def test_publisher_lists(client, place, approve, name, year, flag, shown):
                                      'method': 'icontains'}),
       ('/daily_changes/%s/' % DAY, {})):
         page = _get(client, url, **params)
-        assert _cells(page, name, 'Began', 'Ended') == [shown, shown], url
+        assert _cells(page, name, 'Began', 'Ended') == _shown_years(shown), url
 
 
 @pytest.mark.parametrize('name, year, flag, shown', STATES)
@@ -241,10 +249,10 @@ def test_indicia_publisher_lists(client, place, publisher, approve, name,
     for url in ('/indicia_publisher/name/Testmark/',
                 '/publisher/%d/indicia_publishers/' % publisher.id):
         page = _get(client, url)
-        assert _cells(page, name, 'Began', 'Ended') == [shown, shown], url
+        assert _cells(page, name, 'Began', 'Ended') == _shown_years(shown), url
     page = _get(client, '/daily_changes/%s/' % DAY)
     assert _cells(page, name, 'Year Began', 'Year Ended') == \
-        [shown.strip(DASH)] * 2
+        _shown_years(shown, missing='')
 
 
 @pytest.mark.parametrize('name, year, flag, shown', STATES)
@@ -264,10 +272,10 @@ def test_brand_group_lists(client, publisher, approve, name, year, flag,
                 '/publisher/%d/brands/' % publisher.id,
                 '/brand_emblem/%d/' % emblem.id):
         page = _get(client, url)
-        assert _cells(page, name, 'Began', 'Ended') == [shown, shown], url
+        assert _cells(page, name, 'Began', 'Ended') == _shown_years(shown), url
     page = _get(client, '/daily_changes/%s/' % DAY)
     assert _cells(page, name, 'Year Began', 'Year Ended') == \
-        [shown.strip(DASH)] * 2
+        _shown_years(shown, missing='')
 
 
 @pytest.mark.parametrize('name, year, flag, shown', STATES)
@@ -288,14 +296,14 @@ def test_brand_emblem_lists(client, publisher, approve, name, year, flag,
                 '/brand_group/%d/' % group.id,
                 '/publisher/%d/brand_uses/' % publisher.id):
         page = _get(client, url)
-        assert _cells(page, name, 'Began', 'Ended') == [shown, shown], url
+        assert _cells(page, name, 'Began', 'Ended') == _shown_years(shown), url
     page = _get(client, '/brand_emblem/%d/' % record.id)
     uses = page[page.index('emblem is in use at:'):]
     assert _cells(uses, 'Test Publisher', 'Began', 'Ended') == \
-        [shown.strip(DASH)] * 2
+        _shown_years(shown, missing='')
     page = _get(client, '/daily_changes/%s/' % DAY)
     assert _cells(page, name, 'Year Began', 'Year Ended') == \
-        [shown.strip(DASH)] * 2
+        _shown_years(shown, missing='')
 
 
 @pytest.mark.parametrize('name, year, flag, shown', STATES)
@@ -308,10 +316,10 @@ def test_printer_lists(client, place, name, year, flag, shown):
       **_years(year, flag))
 
     page = _get(client, '/printer/name/Testmark/')
-    assert _cells(page, name, 'Began', 'Ended') == [shown, shown]
+    assert _cells(page, name, 'Began', 'Ended') == _shown_years(shown)
     page = _get(client, '/printer/%d/' % record.id)
     assert _cells(page, 'Indicia ' + name, 'Began', 'Ended') == \
-        [shown.strip(DASH)] * 2
+        _shown_years(shown, missing='')
 
 
 # Features, characters, universes
@@ -325,7 +333,8 @@ def test_logos_of_a_feature(client, feature, name, year, flag, shown):
     logo.feature_name.add(FeatureNameDetail.objects.get(feature=feature))
 
     page = _get(client, '/feature/%d/' % feature.id)
-    assert _cells(page, name, 'Year began', 'Year ended') == [shown, shown]
+    assert _cells(page, name, 'Year began', 'Year ended') == \
+        _shown_years(shown)
 
 
 @pytest.mark.parametrize('name, year, flag, shown', STATES[:4])
@@ -616,38 +625,60 @@ def test_story_arc_without_publication_date(client, place, make_series):
 
 
 def test_downloads_keep_the_plain_value(client, reader, place, publisher,
-                                        make_series, issues):
+                                        make_series, feature, issues):
     """A download holds the year or date alone, as it always did."""
+    feature_name = FeatureNameDetail.objects.get(feature=feature)
     for name, year, flag, _ in STATES:
         Publisher.objects.create(name=name, country=place['country'],
                                  **_years(year, flag))
-        Character.objects.create(
-          name=name, sort_name=name, language=place['language'],
-          year_first_published=year, year_first_published_uncertain=flag)
+        first = {'name': name, 'sort_name': name,
+                 'language': place['language'], 'year_first_published': year,
+                 'year_first_published_uncertain': flag}
+        Character.objects.create(**first)
+        Feature.objects.create(genre='', feature_type=feature.feature_type,
+                               **first)
+        FeatureLogo.objects.create(
+          name=name, sort_name=name,
+          **_years(year, flag)).feature_name.add(feature_name)
+    for issue in issues:
+        Story.objects.create(
+          issue=issue, sequence_number=1, title='Story ' + issue.number,
+          type_id=STORY_TYPES['comic story']).feature_name.add(feature_name)
     make_series('Guess Testmark', 1991, True)
     make_series('Zero Testmark', 0)
     client.force_login(reader)
 
-    def rows(url):
+    def rows(url, *headers):
+        """The text of the cells under the `headers`, row by row."""
         response = client.get(url, {'_export': 'csv'})
         assert response.status_code == 200
-        lines = csv.reader(io.StringIO(response.content.decode()))
-        return [[_text(name), *cells] for name, *cells in lines][1:]
+        head, *lines = csv.reader(io.StringIO(response.content.decode()))
+        return [[_text(line[head.index(header)]) for header in headers]
+                for line in lines]
 
-    assert {row[0]: row[1:3] for row
-            in rows('/publisher/name/Testmark/')} == {
-      'Known Testmark': ['1990', '1990'], 'Guess Testmark': ['1991', '1991'],
+    def by_name(url, *headers):
+        """The cells of each row after the first one, by the first one."""
+        return {name: cells for name, *cells in rows(url, *headers)}
+
+    years = {
+      'Known Testmark': ['1990', '1995'], 'Guess Testmark': ['1991', '1996'],
       'Flag Testmark': ['', ''], 'Empty Testmark': ['', ''],
       'Zero Testmark': ['0', '0']}
-    assert {row[0]: row[1] for row
-            in rows('/character/name/Testmark/')} == {
-      'Known Testmark': '1990', 'Guess Testmark': '1991',
-      'Flag Testmark': '', 'Empty Testmark': '', 'Zero Testmark': '0'}
-    assert {row[0]: row[1] for row in rows('/series/name/Testmark/')} == {
-      'Guess Testmark': '1991', 'Zero Testmark': '0'}
-    assert [row[2] for row
-            in rows('/publisher/%d/issues/' % publisher.id)] == [
-      '1950-01-11', '1950-02-12', '']
+    assert by_name('/publisher/name/Testmark/',
+                   'Publisher', 'Began', 'Ended') == years
+    assert by_name('/feature/%d/' % feature.id,
+                   'Name', 'Year began', 'Year ended') == years
+    for kind in ('character', 'feature'):
+        url = '/%s/name/Testmark/' % kind
+        assert by_name(url, kind.title(), 'First Published') == {
+          name: cells[:1] for name, cells in years.items()}, kind
+    assert by_name('/series/name/Testmark/', 'Series', 'Year') == {
+      'Guess Testmark': ['1991'], 'Zero Testmark': ['0']}
+    for url, header in (
+      ('/publisher/%d/issues/' % publisher.id, 'On-sale'),
+      ('/feature/%d/sequences/' % feature.id, 'On-sale Date')):
+        assert rows(url, header) == [
+          ['1950-01-11'], ['1950-02-12'], ['']], url
 
 
 def _all_tables(base=tables.Table):
