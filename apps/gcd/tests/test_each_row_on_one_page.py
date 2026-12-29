@@ -84,14 +84,15 @@ def _numbers(response):
 def test_issues_that_tie_follow_the_order_of_the_series(client, column):
     """
     Issues with the same value in the sorted column come in the order of the
-    series, turned round in a descending sort.
+    series, turned round in a descending sort: not in the order of the
+    text of the number nor in that in which they were added.
     """
-    series = _series([('c', 3), ('a', 1), ('b', 2)])
+    series = _series([('11', 3), ('9', 1), ('10', 2)])
 
     shown = [_numbers(_index_status(client, series, sort=sort))
              for sort in (column, '-' + column)]
 
-    assert shown == [['a', 'b', 'c'], ['c', 'b', 'a']]
+    assert shown == [['9', '10', '11'], ['11', '10', '9']]
 
 
 @pytest.mark.django_db
