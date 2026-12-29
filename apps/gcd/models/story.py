@@ -1021,48 +1021,21 @@ class Story(GcdData):
     def to_issue_reprints(self):
         return self.to_reprints.filter(target=None)
 
-    def prefetched_credits(self):
-        """
-        Return the list of all credits of the story, the deleted ones
-        too, when they were loaded with the story (prefetch_related of
-        credits, as Issue.shown_stories does), else None. Read by
-        creator_credits and by details._load_grid_credits, for the grid
-        view of the issue page and of its preview; PreviewStory returns
-        the credits loaded with its sequence revision.
-        """
-        if 'credits' in getattr(self, '_prefetched_objects_cache', {}):
-            return list(self.credits.all())
-        return None
-
     @property
     def creator_credits(self):
         """
         Return the active credits of the story by creator, for the grid
-        view of the issue page and of its preview (tw_single_story.html),
-        with their creators and names: display_credit reads them, no
-        query per credit.
+        view of the issue page and of its preview (tw_single_story.html).
 
-        It reads the credits that were loaded with the story, with their
-        creators and names (prefetched_credits), and works on copies of
-        them, since it writes credit_name and credit_type_name and the
-        rest of the page reads the same credits. A story loaded alone
-        reads its credits in one query and their names in another.
+        It reads the credits that shown_stories loaded with the story,
+        with their creators and names, and works on copies of them, since
+        it writes credit_name and credit_type_name and the rest of the
+        page reads the same credits.
         """
-        prefetched = self.prefetched_credits()
-        if prefetched is not None:
-            credits = sorted((copy(credit) for credit in prefetched
-                              if not credit.deleted),
-                             key=lambda credit: (credit.credit_type.sort_code,
-                                                 credit.id))
-        else:
-            credits = self.credits.exclude(deleted=True)\
-                                  .select_related('creator__creator',
-                                                  'creator__type')\
-                                  .prefetch_related(
-                                    CreatorNameDetail.active_names_prefetch(
-                                      'creator__creator'))\
-                                  .order_by('credit_type__sort_code',
-                                            'id')
+        credits = sorted((copy(credit) for credit in self.credits.all()
+                          if not credit.deleted),
+                         key=lambda credit: (credit.credit_type.sort_code,
+                                             credit.id))
         creator_credits = {}
         creator_doubled = {}
         if credits:
@@ -1468,8 +1441,7 @@ def matched_credits_prefetches(target):
     else:
         return []
 
-    creator_fields = ('creator__creator', 'creator__type',
-                      'creator__in_script')
+    creator_fields = ('creator__creator', 'creator__type')
     active_names = CreatorNameDetail.active_names_prefetch(
         'creator__creator')
     story_credits = StoryCredit.objects.filter(
@@ -1511,9 +1483,8 @@ class MatchedSearchStoryTable(StoryTable):
         the page of rows loads them at once (matched_credits_prefetches).
         """
         self.target = kwargs.pop('target')
-        prefetches = matched_credits_prefetches(self.target)
-        if prefetches:
-            data = data.prefetch_related(*prefetches)
+        data = data.prefetch_related(
+          *matched_credits_prefetches(self.target))
         super(MatchedSearchStoryTable, self).__init__(data, *args, **kwargs)
 
     def render_matched_search(self, record):
@@ -1644,10 +1615,8 @@ class HaystackMatchedStoryTable(HaystackStoryTable):
         Matched Search column shows (matched_credits_prefetches).
         """
         queryset = super()._story_queryset_for_page(queryset)
-        prefetches = matched_credits_prefetches(self.target)
-        if prefetches:
-            queryset = queryset.prefetch_related(*prefetches)
-        return queryset
+        return queryset.prefetch_related(
+          *matched_credits_prefetches(self.target))
 
     def value_matched_search(self, record):
         # TODO refactor render_method to use for both, maybe with

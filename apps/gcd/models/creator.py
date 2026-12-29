@@ -667,13 +667,12 @@ class Creator(GcdData):
             if name.is_official_name and name.in_script_id == script_id:
                 return name
         in_script = [name for name in names
-                     if name.in_script_id == script_id and
-                     not name.is_official_name]
+                     if name.in_script_id == script_id]
         marked = [name for name in in_script
                   if name.is_script_official_name]
         if len(marked) == 1:
             return marked[0]
-        if not marked and len(in_script) == 1:
+        if len(in_script) == 1:
             return in_script[0]
         return None
 

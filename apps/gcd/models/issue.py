@@ -302,7 +302,6 @@ class Issue(GcdData):
             cover = issue.active_stories()\
                          .filter(type=STORY_TYPES['cover'])\
                          .prefetch_related(
-                           'credits__creator__creator',
                            CreatorNameDetail.active_names_prefetch(
                              'credits__creator__creator'))
         if cover:
@@ -320,8 +319,7 @@ class Issue(GcdData):
         for the issue page and by PreviewIssue.shown_stories for the
         sequences of a base issue that is not in the change.
         """
-        return ('credits__creator__creator',
-                'credits__creator__type',
+        return ('credits__creator__type',
                 CreatorNameDetail.active_names_prefetch(
                   'credits__creator__creator'))
 

@@ -202,9 +202,9 @@ class Script(models.Model):
         parts = language.split('-')
         table = cls.LANGUAGE_SCRIPTS.get(
           '-'.join(parts[:2]), cls.LANGUAGE_SCRIPTS.get(parts[0], ('Latn',)))
-        if len(parts) > 1 and len(parts[1]) == 4 and parts[1].isalpha():
+        if len(parts) > 1 and len(parts[1]) == 4:
             script = codes.get(parts[1], 'Latn')
-            if 'Hani' in table and script != 'Hani':
+            if 'Hani' in table:
                 return (script, 'Hani')
             return (script,)
         return table
@@ -236,7 +236,7 @@ class Script(models.Model):
         depends on Accept-Language. Latin alone when none was set.
         """
         _reader.read = True
-        return list(getattr(_reader, 'script_pks', [cls.LATIN_PK]))
+        return getattr(_reader, 'script_pks', [cls.LATIN_PK])
 
     @classmethod
     def reader_scripts_read(cls):

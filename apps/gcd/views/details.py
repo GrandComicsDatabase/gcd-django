@@ -6427,12 +6427,10 @@ def _load_grid_credits(stories):
     Load the credit types and the portraits of the creators of the
     credits that the stories loaded, for the cards of the grid view of
     the issue page and of its preview (tw_single_story.html), in two
-    queries for all the sequences. Only the credits loaded with the
-    stories count (Story.prefetched_credits): Story.creator_credits
-    reads those.
+    queries for all the sequences. Story.creator_credits reads them.
     """
     credits = [credit for story in stories
-               for credit in story.prefetched_credits() or ()]
+               for credit in story.credits.all()]
     prefetch_related_objects(credits, 'credit_type',
                              Creator.portraits_prefetch('creator__creator'))
 
@@ -6704,7 +6702,7 @@ def credit_type_history(request, story_id, credit_type):
     # the first revision is shown with its credits, read with their
     # creators and names together
     first = storyrevisions.prefetch_related(
-      *StoryRevision.credit_prefetches(previous=False, names=True)).first()
+      *StoryRevision.credit_prefetches(names=True)).first()
     return render(request, 'gcd/bits/credit_type_history.html',
                   {'changes': change_data,
                    'first': PreviewStory.init(first),

@@ -229,9 +229,7 @@ class CustomInlineFormSet(OfficialNameFormSetMixin, forms.BaseInlineFormSet):
             if script == official_script or len(forms_of_script) != 1:
                 continue
             [form] = forms_of_script
-            if form.instance.creator_name_detail_id is None and \
-               not form.cleaned_data.get('is_script_official_name'):
-                form.cleaned_data['is_script_official_name'] = True
+            if form.instance.creator_name_detail_id is None:
                 form.instance.is_script_official_name = True
 
 

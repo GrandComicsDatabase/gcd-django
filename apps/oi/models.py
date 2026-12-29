@@ -6319,13 +6319,12 @@ class StoryRevision(Revision):
         self.story = value
 
     @staticmethod
-    def credit_prefetches(previous=True, names=False):
+    def credit_prefetches(names=False):
         """
-        The prefetches of the credits of sequence revisions and, with
-        previous, of their previous revisions, with the rows that comparing
-        and showing a credit read, as Issue.shown_stories does for the
-        sequences of an issue. The readers walk story_credit_revisions.all()
-        to use them.
+        The prefetches of the credits of sequence revisions and of their
+        previous revisions, with the rows that comparing and showing a
+        credit read, as Issue.shown_stories does for the sequences of an
+        issue. The readers walk story_credit_revisions.all() to use them.
 
         With names the credits also come with the active names of their
         creators, which display_credit reads to show a credit in the
@@ -6338,9 +6337,6 @@ class StoryRevision(Revision):
         if names:
             shown = shown.prefetch_related(
               CreatorNameDetail.active_names_prefetch('creator__creator'))
-        if not previous:
-            return (models.Prefetch('story_credit_revisions',
-                                    queryset=shown),)
         compared = shown.select_related('previous_revision__creator',
                                         'previous_revision__credit_type',
                                         'previous_revision__signature')
@@ -7776,19 +7772,6 @@ class PreviewStory(Story):
         prefetched with the sequences.
         """
         return self.revision.story_credit_revisions
-
-    def prefetched_credits(self):
-        """
-        Return the list of all credits of the sequence revision, the
-        deleted ones too, when they came with the list of the page
-        (IssueRevision.story_set, with the names that
-        PreviewIssue.shown_stories adds), else None: Story.creator_credits
-        and details._load_grid_credits read them for the grid view of the
-        preview of an issue change.
-        """
-        if _prefetched(self.revision, 'story_credit_revisions'):
-            return list(self.revision.story_credit_revisions.all())
-        return None
 
     @property
     def active_credits(self):
