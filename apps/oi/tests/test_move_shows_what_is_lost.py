@@ -8,7 +8,7 @@ import pytest
 
 from django.contrib.auth.models import User
 from django.db import connection
-from django.http import QueryDict
+from django.http import HttpResponse, QueryDict
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.utils.html import escape
@@ -241,6 +241,23 @@ def test_issue_move_at_the_same_publisher_removes_nothing(
     assert 'will be removed' not in _get(client, _move_url(revision, target))
     _move(client, revision, target, None)
     assert revision.brand_emblem.get() == brand
+
+
+@pytest.mark.django_db
+def test_issue_move_starts_from_what_the_editor_set(
+        client, editor, any_added_issue):
+    """The emblem which the editor chose before the move is not lost."""
+    chosen = Brand.objects.create(name='Chosen Emblem')
+    target = _series(any_added_issue.series)
+    revision = _reserve(client, any_added_issue)
+    revision.brand_emblem.set([chosen])
+    revision.indicia_publisher = None
+    revision.save()
+
+    _move(client, revision, target, None)
+
+    assert revision.brand_emblem.get() == chosen
+    assert revision.indicia_publisher is None
 
 
 @pytest.mark.django_db
@@ -517,6 +534,36 @@ def test_queries_do_not_grow_with_the_issues(
 
     assert 'The brand emblem &quot;69&quot; will be removed' in page
     assert len(after) == len(before)
+
+
+@pytest.mark.django_db
+def test_the_move_asks_as_much_for_many_issues(
+        client, editor, publisher, any_added_issue, series_with_brands,
+        monkeypatch):
+    """To give the values to the issues, once these are in the change. The
+    submit, which goes over the issues one by one, is left out."""
+    for issue in _issues(series_with_brands, *map(str, range(50, 70))):
+        issue.brand_emblem.set([Brand.objects.create(name=issue.number)])
+        _add_history(editor, issue)
+    revision = _reserve_series(client, series_with_brands)
+    _move_series(client, revision, publisher)
+    _retract(client, revision.changeset)
+    monkeypatch.setattr('apps.oi.views.submit',
+                        lambda request, id: HttpResponse())
+    url = _series_move_url(revision, series_with_brands.publisher)
+
+    queries = []
+    for count in (23, 3):
+        for left_out in _revisions(revision.changeset)[count:]:
+            left_out.delete()
+        with CaptureQueriesContext(connection) as asked:
+            client.post(url, {'comments': ''})
+        revisions = _revisions(revision.changeset)
+        assert len(revisions) == count
+        assert all(one.brand_emblem.exists() for one in revisions)
+        queries.append(len(asked))
+
+    assert queries[0] == queries[1]
 
 
 # the place in the new series -------------------------------------------------

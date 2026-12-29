@@ -4544,12 +4544,28 @@ class IssueRevision(Revision):
             later_issue.sort_code += num_issues
             later_issue.save(update_fields=['sort_code', 'modified'])
 
+    def _keep_places_in_old_series(self):
+        """
+        Place the open revisions, which are to go after this issue in the
+        series it leaves, after the issue before it, or first if there is
+        none. Used by _handle_prerequisites, while the issue is still there.
+        """
+        old_series = self.previous_revision.series
+        place = old_series.active_issues()\
+                          .filter(sort_code__lt=self.issue.sort_code)\
+                          .order_by('-sort_code').first()
+        IssueRevision.objects.filter(after=self.issue, series=old_series,
+                                     committed=None).update(after=place)
+
     def _handle_prerequisites(self, changes):
         if self.edited and not self.series_changed:
             # order of revision commit doesn't matter, as we do issue
             # sort_code reorderings separately from the main editing
             # workflow, at least for now.
             return
+
+        if self.series_changed:
+            self._keep_places_in_old_series()
 
         if not self.deleted:
             self._ensure_sort_code_space()

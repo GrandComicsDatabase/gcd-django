@@ -80,16 +80,16 @@ The above sequence was moved from the following issue.
 
 The <span class="comparison_highlight">{{ revision.series.issue_count|sub_int:revision.series.brand_info_counts.unknown }} set</span> brands and <span class="comparison_highlight">{{ revision.series.issue_count|sub_int:revision.series.indicia_publisher_info_counts.unknown }} set</span> indicia publishers of the {{ revision.series.issue_count }} issues of this series will be <span class="comparison_highlight">reset</span> unless they exist under the identical name at the new publisher.
     </div>
-      {% if removed_values %}
+    {% endif %}
+    {% if removed_values %}
     <ul class="list-disc list-outside ps-4">
-        {% for label, name, count in removed_values %}
+      {% for label, name, count in removed_values %}
       <li>
         The {{ label }} "{{ name }}" is removed from
         {{ count }} issue{{ count|pluralize }}.
       </li>
-        {% endfor %}
+      {% endfor %}
     </ul>
-      {% endif %}
     {% endif %}
   {% endif %}
 </p>
