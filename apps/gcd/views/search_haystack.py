@@ -280,14 +280,16 @@ class PaginatedFacetedSearchView(FacetedSearchView):
                       *undated, direction + 'key_date', 'sort_name',
                       'sort_code', 'sequence_number', 'django_id')
             else:
-                # every other kind of record
+                # every other kind of record, or several kinds with
+                # another filter as country_exact
                 if 'alpha' in self.sort:
                     self.results = self.results.order_by(
-                      direction + 'sort_name', 'year', 'django_id')
+                      direction + 'sort_name', 'year', 'django_ct',
+                      'django_id')
                 if 'chrono' in self.sort:
                     self.results = self.results.order_by(
                       *undated, direction + 'year', 'sort_name',
-                      'django_id')
+                      'django_ct', 'django_id')
         self.read_page(request)
         self.filter_form = form_filter_facets(self.results, filter_fields,
                                               {'language':
