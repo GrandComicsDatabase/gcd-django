@@ -28,8 +28,6 @@ from apps.oi.models import CTYPES, IssueRevision, IssueCreditRevision, \
 from apps.gcd.models import Issue, Brand, IndiciaPublisher, CreditType, \
                             CreatorNameDetail, IndiciaPrinter
 
-from datetime import date
-
 from django.utils import translation
 from django.utils.dates import MONTHS as MONTH_NAMES
 
@@ -1424,10 +1422,6 @@ class IssueDateRowForm(forms.Form):
     def date_fields(self):
         """Return the fields of the dates, one for each column."""
         return [self[name] for name in self.DATES]
-
-    def clean_day(self):
-        """Return the day of the row, sent as YYYY-MM-DD."""
-        return date.fromisoformat(self.cleaned_data['day'])
 
     def clean_key_date(self):
         """Turn dots into dashes, as the form of an issue does."""

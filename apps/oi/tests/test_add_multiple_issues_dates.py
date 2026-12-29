@@ -618,7 +618,8 @@ def test_corrected_date_is_saved_as_typed(adding_client, any_added_series,
 @pytest.mark.django_db
 def test_date_ticked_no_issue_moves_the_issues_on(
       adding_client, any_added_series, add_values):
-    """V10: a date ticked No issue moves the next issues to later dates."""
+    """V10: a date ticked No issue moves the next issues to later dates.
+    It is not counted as an issue on a page with an error either."""
     action = _url(any_added_series)
     page = _list(adding_client, any_added_series, add_values)
     before = _counts()
@@ -638,7 +639,12 @@ def test_date_ticked_no_issue_moves_the_issues_on(
     assert _texts(rows)[-1] == ('January 1991', '1991-01-00')
     assert '12 issues, from 1990-01 to 1991-01.' in _words(page)
 
-    response = _post(adding_client, page, action, {})
+    page = _post(adding_client, page, action, {'page_count': 'abc'})
+
+    assert page.context['form'].errors['page_count'] == ['Enter a number.']
+    assert '12 issues, from 1990-01 to 1991-01.' in _words(page)
+
+    response = _post(adding_client, page, action, {'page_count': ''})
 
     assert response.status_code == 302
     assert _saved_dates(any_added_series) == \
@@ -671,16 +677,19 @@ def test_tick_sent_as_zero_reads_the_same_everywhere(
 
 
 @pytest.mark.django_db
-@pytest.mark.parametrize('change, texts', [
-  ({'number_of_issues': '10'}, MONTHLY[:10]),
-  ({'date_pattern': '{day} {month} {year}'},
+@pytest.mark.parametrize('written, change, texts', [
+  ('{month} {year}', {'number_of_issues': '10'}, MONTHLY[:10]),
+  ('{month} {year}', {'date_pattern': '{day} {month} {year}'},
    [('15 %s 1990' % name, '1990-%02d-15' % month)
-    for month, name in enumerate(ENGLISH, 1)])])
+    for month, name in enumerate(ENGLISH, 1)]),
+  # The sign between the texts of the rule, in a text itself.
+  ('{month} | {year}', {'date_pattern': '{month} {year}'}, MONTHLY)])
 def test_changed_form_shows_the_list_again(
-      adding_client, any_added_series, add_values, change, texts):
+      adding_client, any_added_series, add_values, written, change, texts):
     """V11: a form changed after its list shows a new list, saves nothing."""
     action = _url(any_added_series)
-    page = _list(adding_client, any_added_series, add_values)
+    page = _list(adding_client, any_added_series, add_values,
+                 date_pattern=written)
     before = _counts()
 
     response = _post(adding_client, page, action, change)
