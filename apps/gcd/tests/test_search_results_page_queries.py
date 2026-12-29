@@ -30,7 +30,6 @@ from apps.mycomics import urls as mycomics_urls
 from apps.stddata.models import Country, Date, Language
 
 SEARCH = '/searchNew/?q=x'
-RECIPIENTS = ('series', 'issue', 'story', 'creator')
 
 
 class Records:
@@ -168,26 +167,32 @@ class Records:
           creator=self.creator(), publication_title='Novel',
           work_type=NonComicWorkType.objects.create(type='book'))
 
-    def receivedaward(self, recipient=None):
-        self.made += 1
-        if not recipient:
-            kind = RECIPIENTS[self.made % len(RECIPIENTS)]
-            recipient = self.variant() if kind == 'issue' else \
-                getattr(self, kind)()
+    def receivedaward(self, recipient):
         return ReceivedAward.objects.create(
           award=self.award(), award_name='Best',
           content_type=ContentType.objects.get_for_model(recipient),
           object_id=recipient.pk)
 
+    def award_of_series(self):
+        return self.receivedaward(self.series())
+
+    def award_of_issue(self):
+        return self.receivedaward(self.variant())
+
+    def award_of_story(self):
+        return self.receivedaward(self.story())
+
     def award_of_creator(self):
         return self.receivedaward(self.creator())
 
 
-# The kinds of results whose row shows something of another record.
+# The kinds of results whose row shows something of another record. The row
+# of a received award shows its recipient, which is of one of four kinds.
 SHOWS_OTHERS = ('series', 'issue', 'story', 'storyarc', 'feature', 'universe',
                 'character', 'group', 'publisher', 'indiciapublisher',
                 'brandgroup', 'printer', 'indiciaprinter', 'creator',
-                'creatorartinfluence', 'receivedaward')
+                'creatorartinfluence', 'award_of_series', 'award_of_issue',
+                'award_of_story', 'award_of_creator')
 KINDS = SHOWS_OTHERS + ('brand', 'school', 'award', 'creatormembership',
                         'creatornoncomicwork')
 
@@ -271,13 +276,12 @@ def test_queries_do_not_grow_with_hits_of_all_kinds(client, records, found):
     assert queries_of_page(client, SEARCH, found, objects) == few
 
 
-@pytest.mark.parametrize('kind', ['variant', 'magazine',
-                                  'award_of_creator'])
+@pytest.mark.parametrize('kind', ['variant', 'magazine'])
 def test_queries_do_not_grow_with_names_that_need_more(
         client, records, found, kind):
     """
-    The name of an unnamed variant asks for its base issue, that of a series
-    for its publication type and that of a creator for the birth year.
+    The name of an unnamed variant asks for its base issue and that of a
+    series for its publication type.
     """
     objects = [getattr(records, kind)() for _ in range(12)]
 
