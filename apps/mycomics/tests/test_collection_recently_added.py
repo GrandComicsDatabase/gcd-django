@@ -1,0 +1,640 @@
+"""The items of a My Comics collection sorted by when they were added."""
+import importlib
+from html.parser import HTMLParser
+from types import SimpleNamespace
+from urllib.parse import parse_qs, urlencode, urljoin
+
+import pytest
+from django.conf import settings
+from django.contrib.auth.models import User
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.db import connection
+from django.test import override_settings
+from django.test.utils import CaptureQueriesContext
+from django.urls import clear_url_caches, reverse
+
+from apps.gcd.models import Issue, Publisher, Series
+from apps.indexer.models import Indexer
+from apps.mycomics import urls as mycomics_urls
+from apps.mycomics.models import CollectionItem, Collector, \
+                                 ConditionGradeScale
+from apps.stddata.models import Country, Language
+
+# The series of the issues, in the order in which the issues are created, in
+# which their items are created in the want collection, and in which all but
+# Foxtrot move on to the have collection. No order follows from another, nor
+# from the names.
+ISSUES = ['Delta', 'Alpha', 'Echo', 'Foxtrot', 'Bravo', 'Charlie']
+ITEMS = ['Foxtrot', 'Echo', 'Bravo', 'Delta', 'Alpha', 'Charlie']
+OLDEST_FIRST = ['Charlie', 'Echo', 'Alpha', 'Delta', 'Bravo']
+NEWEST_FIRST = ['Bravo', 'Delta', 'Alpha', 'Echo', 'Charlie']
+BY_NAME = ['Alpha', 'Bravo', 'Charlie', 'Delta', 'Echo']
+# The series of the other publisher.
+OTHERS = ['Alpha', 'Bravo', 'Echo']
+
+# The signs of the grid after the name of the sorted column, and of the link
+# to the next page.
+ARROWS = ' \u25bc\u25b2'
+NEXT = chr(5171)
+
+# The queries of the default page of the have collection for its owner, with
+# two of the five items on the page, measured on beta before the sort.
+BETA_QUERIES = 30
+
+
+def _reload_urls():
+    """Builds the url patterns again from the current settings."""
+    importlib.reload(mycomics_urls)
+    importlib.reload(importlib.import_module(settings.ROOT_URLCONF))
+    clear_url_caches()
+
+
+@pytest.fixture
+def mycomics_site():
+    """All the pages of My Comics exist only with MYCOMICS = True."""
+    with override_settings(MYCOMICS=True):
+        _reload_urls()
+        yield
+    _reload_urls()
+
+
+def _collector(name, country, language):
+    """A user with an indexer account and the two default collections."""
+    user = User.objects.create_user(name.lower().replace(' ', '.'),
+                                    first_name=name.split()[0],
+                                    last_name=name.split()[1])
+    Indexer.objects.create(user=user, country=country, items_per_page=50)
+    Collector.objects.create_collector(
+      user, grade_system=ConditionGradeScale.objects.create(name='A Scale'),
+      default_language=language)
+    return user
+
+
+@pytest.fixture
+def site(db, client, mycomics_site):
+    """
+    The logged-in owner of a have collection of five items, which moved
+    there one by one from the want collection, where one item stays; and
+    another collector.
+    """
+    country = Country.objects.get_or_create(
+      id=967, defaults={'code': 'r7', 'name': 'Testland R'})[0]
+    language = Language.objects.get_or_create(
+      id=967, defaults={'code': 'r7', 'name': 'Testish R'})[0]
+    site = SimpleNamespace(country=country, language=language)
+    site.publisher, site.other_publisher = [
+      Publisher.objects.create(name=name, country=country, year_began=1990)
+      for name in ('Test Publisher', 'Other Publisher')]
+    site.owner = _collector('Some Owner', country, language)
+    site.reader = _collector('Some Reader', country, language)
+    site.have = site.owner.collector.default_have_collection
+    site.want = site.owner.collector.default_want_collection
+    client.force_login(site.owner)
+    issues = {name: _issue(site, name) for name in ISSUES}
+    site.items = {name: _add(client, issues[name], site.want)
+                  for name in ITEMS}
+    for name in OLDEST_FIRST:
+        response = client.post(
+          _item_url('move_item', site.items[name], site.want),
+          {'collection': site.have.id, 'move': 'Move'})
+        assert response.status_code == 302
+    assert site.have.items.count() == 5
+    assert list(site.want.items.all()) == [site.items['Foxtrot']]
+    return site
+
+
+def _issue(site, name, number=1, series=None):
+    """A new issue, of a new series of the name unless one is given."""
+    if series is None:
+        publisher = site.other_publisher if name in OTHERS else \
+            site.publisher
+        series = Series.objects.create(
+          name=name, sort_name=name, year_began=1990, country=site.country,
+          language=site.language, publisher=publisher,
+          is_comics_publication=True, publication_dates='1990')
+    return Issue.objects.create(
+      number=str(number), series=series, sort_code=number,
+      publication_date='1990', key_date='1990-01-00')
+
+
+def _add(client, issue, collection):
+    """Adds the issue to the collection as the page of the issue does, and
+    returns the new item."""
+    response = client.post(
+      reverse('my_issue', kwargs={'issue_id': issue.id}),
+      {'confirm_selection': 'Add This Issue To Collection',
+       'collection_id': collection.id})
+    assert response.status_code == 302
+    return CollectionItem.objects.latest('id')
+
+
+def _item_url(name, item, collection):
+    """The address of the named page of the item in the collection."""
+    return reverse(name, kwargs={'item_id': item.id,
+                                 'collection_id': collection.id})
+
+
+class _Page(HTMLParser):
+    """
+    Reads what a reader can use of a page: the links with their text, those
+    of the head of the grid and of the cards apart; the buttons that ask
+    something with htmx; the forms with the values that they send; the text
+    of the cards.
+    """
+    def __init__(self, response):
+        """Reads the page of the response."""
+        super().__init__()
+        self.links = []
+        self.head_links = []
+        self.card_links = []
+        self.buttons = []
+        self.forms = []
+        self.cards = []
+        self.in_head = False
+        self.form = None
+        self.options = None
+        self.element = None
+        self.card_depth = 0
+        self.feed(response.content.decode())
+        self.close()
+
+    def handle_starttag(self, tag, attrs):
+        """Opens a link, a button, a form, a list of options or a card, or
+        keeps the value of a field."""
+        attrs = dict(attrs)
+        if tag == 'thead':
+            self.in_head = True
+        elif tag in ('a', 'button'):
+            self.element = [tag, attrs, '']
+        elif tag == 'form':
+            self.form = SimpleNamespace(attrs=attrs, fields=[])
+            self.forms.append(self.form)
+        elif tag == 'div' and (self.card_depth or 'shadow-md' in
+                               attrs.get('class', '').split()):
+            if not self.card_depth:
+                self.cards.append('')
+            self.card_depth += 1
+        elif self.form:
+            self._field(tag, attrs)
+
+    def _field(self, tag, attrs):
+        """Keeps the value that a field of the open form sends as it is."""
+        if tag == 'select':
+            self.options = [attrs.get('name'), []]
+        elif tag == 'option' and self.options:
+            self.options[1].append((attrs.get('value', ''),
+                                    'selected' in attrs))
+        elif tag == 'input' and attrs.get('name'):
+            kind = attrs.get('type', 'text')
+            if kind in ('checkbox', 'radio'):
+                if 'checked' in attrs:
+                    self.form.fields.append((attrs['name'],
+                                             attrs.get('value', 'on')))
+            elif kind not in ('submit', 'button', 'file', 'image'):
+                self.form.fields.append((attrs['name'],
+                                         attrs.get('value') or ''))
+
+    def handle_data(self, data):
+        """Adds the text to the open link, button and card."""
+        if self.element:
+            self.element[2] += data
+        if self.card_depth:
+            self.cards[-1] += data
+
+    def handle_endtag(self, tag):
+        """Closes what the tag opened."""
+        if tag == 'thead':
+            self.in_head = False
+        elif self.element and tag == self.element[0]:
+            _, attrs, text = self.element
+            text = ' '.join(text.split())
+            if tag == 'button':
+                self.buttons.append((text, attrs))
+            else:
+                self.links.append((text, attrs.get('href', '')))
+                if self.in_head:
+                    self.head_links.append(self.links[-1])
+                if self.card_depth:
+                    self.card_links.append(self.links[-1])
+            self.element = None
+        elif tag == 'form':
+            self.form = None
+        elif tag == 'select' and self.options:
+            name, options = self.options
+            if options:
+                # Without a selected option the first one is sent.
+                chosen = [value for value, selected in options if selected]
+                self.form.fields.append((name, (chosen or
+                                                [options[0][0]])[0]))
+            self.options = None
+        elif tag == 'div' and self.card_depth:
+            self.card_depth -= 1
+            if not self.card_depth:
+                self.cards[-1] = ' '.join(self.cards[-1].split())
+
+
+def _address(response):
+    """The address of the page, with its query."""
+    request = response.request
+    query = request.get('QUERY_STRING', '')
+    return request['PATH_INFO'] + ('?' + query if query else '')
+
+
+def _get(client, url, **headers):
+    """The page of the address."""
+    response = client.get(url, **headers)
+    assert response.status_code == 200
+    return response
+
+
+def _view(client, collection):
+    """The page of the collection as the links to it open it."""
+    return _get(client, reverse('view_collection',
+                                kwargs={'collection_id': collection.id}))
+
+
+def _click(client, response, column):
+    """The page that the name of the column above the covers leads to."""
+    found = [href for text, href in _Page(response).head_links
+             if text.strip(ARROWS) == column]
+    assert len(found) == 1, 'links "%s" above the covers: %s' % (column,
+                                                                 found)
+    return _get(client, urljoin(_address(response), found[0]))
+
+
+def _sorted(client, collection, column='Added', clicks=1):
+    """The page of the collection after the clicks on the column."""
+    response = _view(client, collection)
+    for _ in range(clicks):
+        response = _click(client, response, column)
+    return response
+
+
+def _query(response):
+    """The values of the address of the page, those left empty too."""
+    return parse_qs(response.request.get('QUERY_STRING', ''),
+                    keep_blank_values=True)
+
+
+def _press(client, response, text, **values):
+    """The dialog that the button of the page asks with htmx."""
+    found = [attrs for name, attrs in _Page(response).buttons
+             if name == text]
+    assert len(found) == 1, 'buttons "%s": %s' % (text, found)
+    url = urljoin(_address(response), found[0]['hx-get'])
+    if values:
+        url += ('&' if '?' in url else '?') + urlencode(values, doseq=True)
+    return _get(client, url, HTTP_HX_REQUEST='true')
+
+
+def _submit(client, response, field, button=None, **values):
+    """
+    The page after the submit of the form that has the field. The form is
+    sent as it is rendered, but for the given values; the name of the
+    pressed button goes with it.
+    """
+    found = [form for form in _Page(response).forms
+             if field in [name for name, _ in form.fields]]
+    assert len(found) == 1, 'forms with "%s": %d' % (field, len(found))
+    form = found[0]
+    data = {}
+    for name, value in form.fields:
+        data.setdefault(name, []).append(value)
+    data.update({name: [value] for name, value in values.items()})
+    if button:
+        data[button] = ['pressed']
+    url = urljoin(_address(response), form.attrs.get('action') or '')
+    if form.attrs.get('method', 'get').lower() == 'get':
+        return _get(client, '%s?%s' % (url.split('?')[0],
+                                       urlencode(data, doseq=True)))
+    response = client.post(url, data, follow=True)
+    assert response.status_code == 200
+    return response
+
+
+def _shown_ids(response):
+    """The ids of the items of the page, in the order of their covers. The
+    links in the messages above the covers are not items of the page."""
+    ids = []
+    for _, href in _Page(response).card_links:
+        parts = href.split('?')[0].strip('/').split('/')
+        if parts[0] == 'item' and parts[-1] == 'view' and \
+           int(parts[1]) not in ids:
+            ids.append(int(parts[1]))
+    return ids
+
+
+def _names(ids):
+    """The names of the series of the items."""
+    names = dict(CollectionItem.objects.values_list(
+      'id', 'issue__series__name'))
+    return [names[item_id] for item_id in ids]
+
+
+def _shown(response):
+    """The names of the series of the items of the page, in order."""
+    return _names(_shown_ids(response))
+
+
+def _letter_links(response):
+    """The addresses of the letter bar of the page. The links of the head
+    of the grid keep the page of the address and are not letters."""
+    page = _Page(response)
+    return [link[1] for link in page.links if link not in page.head_links
+            and parse_qs(link[1].split('?')[-1]).get(
+              'page', [''])[0].startswith('a_')]
+
+
+def _per_page(user, number):
+    """Sets the number of items that the user sees on a page."""
+    user.indexer.items_per_page = number
+    user.indexer.save()
+
+
+def _send_to(client, item, source, target, button):
+    """Copies or moves the item to the target with the dialog of its page."""
+    response = _get(client, _item_url('view_item', item, source))
+    dialog = _press(client, response, 'To other collection')
+    _submit(client, dialog, 'collection', button, collection=target.id)
+    assert item in target.items.all()
+
+
+def _confirm(client, response, collection):
+    """Sends on the issues checked in the list, then adds them to the
+    collection."""
+    response = _submit(client, response, 'object_choice', 'search_select')
+    return _submit(client, response, 'collection_id', 'confirm_selection',
+                   collection_id=collection.id)
+
+
+def test_default_order_is_by_name(client, site):
+    """The page opens in the order of the names, as it always did."""
+    assert _shown(_view(client, site.have)) == BY_NAME
+
+
+def test_added_shows_the_newest_first_then_the_oldest(client, site):
+    """The first click on Added shows the item added last first, the
+    second click the item added first."""
+    response = _click(client, _view(client, site.have), 'Added')
+    assert _query(response) == {'sort': ['-added']}
+    assert _shown(response) == NEWEST_FIRST
+    response = _click(client, response, 'Added')
+    assert _query(response) == {'sort': ['added']}
+    assert _shown(response) == OLDEST_FIRST
+
+
+def test_issue_goes_back_to_the_names_and_reverses_them(client, site):
+    """From the items sorted by Added, a click on Issue shows them by
+    name, a second click in the reverse order."""
+    response = _click(client, _sorted(client, site.have), 'Issue')
+    assert _query(response) == {'sort': ['issue']}
+    assert _shown(response) == BY_NAME
+    response = _click(client, response, 'Issue')
+    assert _query(response) == {'sort': ['-issue']}
+    assert _shown(response) == BY_NAME[::-1]
+
+
+def test_issue_has_the_default_order_for_equal_names(client, site):
+    """Two series of one name and year, each with two copies of its issue,
+    come by Issue in the order of the default page, or its reverse."""
+    twins = [_issue(site, 'Baker') for _ in range(2)]
+    for issue in twins * 2:
+        _add(client, issue, site.have)
+    response = _view(client, site.have)
+    default = _shown_ids(response)
+    assert _names(default) == ['Alpha'] + ['Baker'] * 4 + BY_NAME[1:]
+    response = _click(client, response, 'Issue')
+    assert _shown_ids(response) == default
+    response = _click(client, response, 'Issue')
+    assert _shown_ids(response) == default[::-1]
+
+
+def test_item_moved_in_from_its_page_comes_first(client, site):
+    """The oldest item of all, moved into the collection last, is the
+    newest there."""
+    _send_to(client, site.items['Foxtrot'], site.want, site.have, 'move')
+    assert not site.want.items.exists()
+    assert _shown(_sorted(client, site.have)) == ['Foxtrot'] + NEWEST_FIRST
+    assert _shown(_sorted(client, site.have, clicks=2)) == \
+        OLDEST_FIRST + ['Foxtrot']
+
+
+def test_items_of_move_selected_come_first(client, site):
+    """Items moved in together with Move Selected come before the others,
+    also one that was in the collection before and left it."""
+    _send_to(client, site.items['Echo'], site.have, site.want, 'move')
+    moved = [site.items[name] for name in ('Echo', 'Foxtrot')]
+    dialog = _press(client, _view(client, site.want), 'Move Selected',
+                    action='move', items=[item.id for item in moved])
+    _submit(client, dialog, 'items', collection=site.have.id)
+    assert not site.want.items.exists()
+    names = _shown(_sorted(client, site.have))
+    assert set(names[:2]) == {'Echo', 'Foxtrot'}
+    assert names[2:] == ['Bravo', 'Delta', 'Alpha', 'Charlie']
+
+
+def test_move_selected_keeps_the_place_where_the_item_is(client, site):
+    """An item moved with Move Selected to a collection that already holds
+    it leaves the first collection and keeps its place in the second."""
+    for name in ('Alpha', 'Delta'):
+        _send_to(client, site.items[name], site.have, site.want, 'copy')
+    dialog = _press(client, _view(client, site.have), 'Move Selected',
+                    action='move', items=[site.items['Alpha'].id])
+    _submit(client, dialog, 'items', collection=site.want.id)
+    assert _shown(_sorted(client, site.have)) == ['Bravo', 'Delta', 'Echo',
+                                                  'Charlie']
+    assert _shown(_sorted(client, site.want)) == ['Delta', 'Alpha',
+                                                  'Foxtrot']
+
+
+def test_copied_item_comes_first_only_where_it_is_copied(client, site):
+    """An item copied to another collection is the newest there and keeps
+    its place in the first one."""
+    for name in ('Alpha', 'Delta'):
+        _send_to(client, site.items[name], site.have, site.want, 'copy')
+    assert _shown(_sorted(client, site.want)) == ['Delta', 'Alpha',
+                                                  'Foxtrot']
+    assert _shown(_sorted(client, site.have)) == NEWEST_FIRST
+    assert _shown(_sorted(client, site.have, clicks=2)) == OLDEST_FIRST
+
+
+def test_place_comes_from_the_shown_collection(client, site):
+    """Two items that came into two collections in opposite orders are
+    shown in each collection in the order of that one."""
+    for name in ('Bravo', 'Echo'):
+        _send_to(client, site.items[name], site.have, site.want, 'copy')
+    pair = ('Bravo', 'Echo')
+    for clicks, have, want in ((1, ['Bravo', 'Echo'], ['Echo', 'Bravo']),
+                               (2, ['Echo', 'Bravo'], ['Bravo', 'Echo'])):
+        for collection, expected in ((site.have, have), (site.want, want)):
+            names = _shown(_sorted(client, collection, clicks=clicks))
+            assert [name for name in names if name in pair] == expected
+
+
+def test_issues_added_one_at_a_time_come_first(client, site):
+    """Each issue added from its page comes before those added earlier."""
+    for name in ('Dog', 'Able', 'Baker'):
+        _add(client, _issue(site, name), site.have)
+    assert _shown(_sorted(client, site.have)) == ['Baker', 'Able', 'Dog'] + \
+        NEWEST_FIRST
+
+
+def test_issues_added_by_selection_come_first(client, site):
+    """The issues selected from the list of a series come first."""
+    first = _issue(site, 'Dog')
+    _issue(site, 'Dog', 2, first.series)
+    response = _get(client, reverse(
+      'my_series_issues', kwargs={'series_id': first.series.id}) +
+      '?which_issues=base_issues')
+    _confirm(client, response, site.have)
+    assert _shown(_sorted(client, site.have)) == ['Dog', 'Dog'] + \
+        NEWEST_FIRST
+
+
+def test_imported_issues_come_first(client, site):
+    """The issues of an imported file come first. The first line of the
+    file has the names of its columns."""
+    for name in ('Dog', 'Able', 'Baker'):
+        _issue(site, name)
+    response = client.post(reverse('import_items'), {
+      'import_my_issues': SimpleUploadedFile(
+        'issues.csv', b'Series,Number\nDog,1\nBaker,1\nAble,1\n')})
+    assert response.status_code == 200
+    _confirm(client, response, site.have)
+    names = _shown(_sorted(client, site.have))
+    assert set(names[:3]) == {'Dog', 'Able', 'Baker'}
+    assert names[3:] == NEWEST_FIRST
+
+
+@pytest.mark.parametrize('column, clicks, expected', [
+  ('Added', 1, NEWEST_FIRST), ('Added', 2, OLDEST_FIRST),
+  ('Issue', 1, BY_NAME), ('Issue', 2, BY_NAME[::-1])])
+def test_pages_show_each_item_once_in_one_order(client, site, column,
+                                                clicks, expected):
+    """The links to the next page lead through all the items in the order
+    of the first page, each item once."""
+    _per_page(site.owner, 2)
+    response = _sorted(client, site.have, column, clicks)
+    pages = [_shown(response)]
+    while len(pages) < 10:
+        following = {href for text, href in _Page(response).links
+                     if text == NEXT}
+        if not following:
+            break
+        assert len(following) == 1
+        response = _get(client, urljoin(_address(response),
+                                        following.pop()))
+        pages.append(_shown(response))
+    assert pages == [expected[:2], expected[2:4], expected[4:]]
+
+
+def test_filter_keeps_the_sort(client, site):
+    """The filters sent from a sorted page show their items in the same
+    order; a click on Added then keeps the filters."""
+    response = _submit(client, _sorted(client, site.have), 'publisher')
+    assert _query(response).get('sort') == ['-added']
+    assert _shown(response) == NEWEST_FIRST
+    response = _submit(client, response, 'publisher',
+                       publisher=site.other_publisher.id)
+    assert _query(response).get('sort') == ['-added']
+    assert _shown(response) == ['Bravo', 'Alpha', 'Echo']
+    response = _click(client, response, 'Added')
+    assert _shown(response) == ['Echo', 'Alpha', 'Bravo']
+    response = _submit(client, response, 'publisher')
+    assert _query(response).get('sort') == ['added']
+    assert _shown(response) == ['Echo', 'Alpha', 'Bravo']
+
+
+def test_filter_without_a_sort_sends_none(client, site):
+    """The filters sent from the default page name no sort, not even an
+    empty one, and the items stay in the order of the names."""
+    response = _submit(client, _view(client, site.have), 'publisher',
+                       publisher=site.other_publisher.id)
+    assert 'sort' not in _query(response)
+    assert _shown(response) == ['Alpha', 'Bravo', 'Echo']
+
+
+def test_default_page_has_the_letter_bar(client, site):
+    """The letters of the default page lead to their items."""
+    _per_page(site.owner, 2)
+    response = _view(client, site.have)
+    links = [href for href in _letter_links(response)
+             if parse_qs(href.split('?')[-1])['page'] == ['a_2']]
+    assert links
+    response = _get(client, urljoin(_address(response), links[0]))
+    assert _shown(response) == ['Charlie', 'Delta']
+
+
+@pytest.mark.parametrize('column, expected', [
+  ('Added', NEWEST_FIRST), ('Issue', BY_NAME)])
+def test_sorted_page_has_no_letter_bar(client, site, column, expected):
+    """The letters go with the default order alone: a sorted page does not
+    have them, also when the sort is clicked on the page of a letter; that
+    click leads to the first page of the sorted order."""
+    _per_page(site.owner, 2)
+    assert _letter_links(_sorted(client, site.have, column)) == []
+    response = _get(client, _address(_view(client, site.have)) +
+                    '?page=a_2')
+    assert _letter_links(response)
+    response = _click(client, response, column)
+    assert _letter_links(response) == []
+    assert _shown(response) == expected[:2]
+
+
+@pytest.mark.parametrize('reader', ['reader', None])
+def test_readers_of_a_public_collection_can_sort_it(client, site, reader):
+    """Another collector, and a reader who is not logged in, get the same
+    order as the owner on a public collection."""
+    site.have.public = True
+    site.have.save()
+    client.logout()
+    if reader:
+        client.force_login(getattr(site, reader))
+    response = _sorted(client, site.have)
+    assert _shown(response) == NEWEST_FIRST
+    assert _shown(_click(client, response, 'Added')) == OLDEST_FIRST
+
+
+def _count_queries(client, url):
+    """The number of queries of the page, once the caches are filled."""
+    _get(client, url)
+    with CaptureQueriesContext(connection) as queries:
+        _get(client, url)
+    return len(queries)
+
+
+def test_default_page_sends_the_queries_of_beta(client, site):
+    """The page without a sort sends as many queries as before the sort
+    existed."""
+    _per_page(site.owner, 2)
+    default = _view(client, site.have)
+    assert _shown(default) == BY_NAME[:2]
+    assert _count_queries(client, _address(default)) == BETA_QUERIES
+
+
+@pytest.mark.parametrize('clicks, first_page', [
+  (1, ['Golf 5', 'Golf 4']), (2, OLDEST_FIRST[:2])])
+def test_queries_do_not_grow_with_the_collection(client, site, clicks,
+                                                 first_page):
+    """The page sorted by Added, in both directions, sends as many queries
+    for eleven items as for five, when it shows two of them."""
+    _per_page(site.owner, 2)
+    response = _sorted(client, site.have, clicks=clicks)
+    assert len(_shown(response)) == 2
+    url = _address(response)
+    before = _count_queries(client, url)
+    for number in range(6):
+        _add(client, _issue(site, 'Golf %d' % number), site.have)
+    assert _shown(_get(client, url)) == first_page
+    assert _count_queries(client, url) == before
+
+
+def test_cards_show_no_text_for_the_sort(client, site):
+    """The card of an item has the name of its issue and the Remove button
+    of its owner, and nothing else: no date is stored, so none is shown."""
+    expected = ['%s (%s Publisher, 1990 series) #1 Remove' % (
+                  name, 'Other' if name in OTHERS else 'Test')
+                for name in BY_NAME]
+    default = _view(client, site.have)
+    assert _Page(default).cards == expected
+    assert sorted(_Page(_click(client, default, 'Added')).cards) == expected
