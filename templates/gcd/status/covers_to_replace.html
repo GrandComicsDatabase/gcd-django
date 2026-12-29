@@ -1,101 +1,15 @@
-{% extends "gcd/base_view.html" %}
+{% extends "gcd/search/tw_list_sortable.html" %}
 
-{% load i18n %}
-{% load static %}
-{% load credits %}
-
-{% block title %} GCD :: Covers To Replace {% endblock %}
-
-{% block css %}
-<link rel="stylesheet" type="text/css"
-      href="{% static "css/gcd/default.css" %}"/>
+{% block title %}
+  GCD :: Covers To Replace
 {% endblock %}
 
-{% block view_body %}
+{% block nav_bar %}
+  {{ block.super }}
+  {% include "gcd/bits/tw_covers_to_replace_letters.html" %}
+{% endblock %}
 
-<h1 class="item_id search_id">
-<div class="left">
-  {% trans "Covers marked for replacement" %}
-  {% if starts_with %}
-  for series starting with {{ starts_with }}
-  {% endif %}
-</div>
-</h1>
-
-<div class="item_id">
-  <div class="left">
-  Displaying {{ page.start_index }} to {{ page.end_index }} of {{ page.paginator.count }} covers needing replacement.
-  </div>
-  {% if page %}
-  {% include "gcd/bits/pagination_bar.html" %}
-  {% endif %}
-</div>
-<div class="item_id">
-  <div class="left pagination">
-  {% if starts_with %}
-  <a href="../../">all marked covers</a>
-  {% endif %}
-  {% for letter in "ABCDEFGHIJKLMNOPQRSTUVWXYZ"|make_list %}
-  |
-  {% if letter == starts_with %}
-  {{ letter }}
-  {% else %}
-    {% if starts_with %}
-  <a href="../{{ letter }}">{{ letter }}</a>
-    {% else %}
-  <a href="with/{{ letter }}">{{ letter }}</a>  
-    {% endif %}
-  {% endif %}
-  {% endfor %}
-  </div>
-</div>
-<div id="info_links">
-  A click on the cover leads to the large cover view, a click on the issue name to the issue data, or one can replace the cover directly.
-</div>
-
-<table id="covers">
-  <tr>
-  {% for cover, issue, tag in tags %}
-    <td class="cover_grid">
-      <a href="{{ issue.get_absolute_url }}cover/4/">{{ tag }}</a>
-      <br/>
-      <div class="cover_caption">
-        <a href="{{ cover.get_status_url }}">upload replacement cover</a><br>
-        <a href="{{ issue.get_absolute_url }}">{{ issue.series.name }} #{{ issue.display_number }}</a><br>
-        ({{ issue.series.publisher }}, {{ issue.series.year_began }})
-      </div>
-    </td>
-    {% if forloop.counter|divisibleby:table_width %}
-  </tr>
-  <tr>
-    {% endif %}
-  {% endfor %}
-  </tr>
-</table>
-
-<div id="item_id_footer_replace_top" class="item_id">
-  {% if page %}
-  {% include "gcd/bits/pagination_bar.html" %}
-  {% endif %}
-</div>
-<div id="item_id_footer_replace_bottom" class="item_id">
-  <div class="left pagination">
-  {% if starts_with %}
-  <a href="../../">all marked covers</a>
-  {% endif %}
-  {% for letter in "ABCDEFGHIJKLMNOPQRSTUVWXYZ"|make_list %}
-  |
-  {% if letter == starts_with %}
-    {{ letter }}
-  {% else %}
-    {% if starts_with %}
-  <a href="../{{ letter }}">{{ letter }}</a>
-    {% else %}
-  <a href="with/{{ letter }}">{{ letter }}</a>  
-    {% endif %}
-  {% endif %}
-  {% endfor %}
-  </div>
-</div>
-
+{% block bottom_nav_bar %}
+  {{ block.super }}
+  {% include "gcd/bits/tw_covers_to_replace_letters.html" %}
 {% endblock %}

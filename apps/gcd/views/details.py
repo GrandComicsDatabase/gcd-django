@@ -10,7 +10,9 @@ from operator import attrgetter
 from random import randint, choice
 
 from django.db.models import F, Q, Min, Count, Sum, Case, When, Value, \
-                             OuterRef, Subquery
+                             Exists, OuterRef, Subquery, Prefetch, \
+                             ExpressionWrapper, BooleanField, \
+                             prefetch_related_objects
 from django.db.models.functions import Coalesce
 from django.conf import settings
 import django.urls as urlresolvers
@@ -18,12 +20,16 @@ from django.shortcuts import get_object_or_404, \
                              render
 from django.http import HttpResponseRedirect, Http404, JsonResponse, \
                         HttpResponse
+from django.contrib.auth.decorators import login_required
 from django.contrib.auth.models import User
 from django.contrib.contenttypes.models import ContentType
+from django.contrib.contenttypes.prefetch import GenericPrefetch
 from django.template.defaultfilters import pluralize
+from django.template.loader import render_to_string
 from django.views.decorators.clickjacking import xframe_options_sameorigin
 from django.utils.html import format_html
 from django.utils.safestring import mark_safe
+from django.utils.translation.trans_real import parse_accept_lang_header
 
 from django_tables2 import RequestConfig
 from django_tables2.paginators import LazyPaginator
@@ -31,6 +37,7 @@ from django_tables2.export.export import TableExport
 import django_tables2 as tables
 
 from djqscsv import render_to_csv_response
+from django_mysql.models import GroupConcat
 
 from taggit.models import Tag, TaggedItem
 
@@ -43,7 +50,7 @@ from apps.mycomics.models import Collection, CollectionItem
 
 from apps.gcd.models import Publisher, Series, Issue, StoryType, Image, \
                             IndiciaPublisher, Brand, BrandGroup, BrandUse, \
-                            Cover, \
+                            Cover, Reprint, \
                             SeriesBond, Award, Creator, CreatorMembership, \
                             ReceivedAward, CreatorDegree, \
                             CreatorArtInfluence, CreatorRelation, \
@@ -55,7 +62,8 @@ from apps.gcd.models import Publisher, Series, Issue, StoryType, Image, \
                             Character, CharacterNameDetail, Group, \
                             GroupNameDetail, Universe, Multiverse, \
                             IssueCredit, \
-                            StoryCredit, StoryArc, StoryArcRelation, \
+                            StoryCharacter, StoryGroup, StoryCredit, \
+                            StoryArc, StoryArcRelation, \
                             CharacterRelation, GroupRelation, GroupMembership
 from apps.gcd.models.creator import GenericCreatorTable, \
                                     GenericCreatorNameTable, \
@@ -82,10 +90,11 @@ from apps.gcd.models.issue import IssueTable, BrandGroupIssueTable, \
                                   IndiciaPublisherIssueCoverTable, \
                                   IssuePublisherTable, PublisherIssueTable, \
                                   SeriesDetailsIssueTable, \
+                                  SeriesIndexStatusTable, VCS_Codes, \
                                   IssueCoverTable, \
                                   IssueCoverPublisherTable, \
                                   PublisherIssueCoverTable, \
-                                  DailyChangesIssueTable
+                                  DailyChangesIssueTable, PublisherCodeNumber
 from apps.gcd.models.publisher import BrandEmblemPublisherTable, \
                                       BrandGroupPublisherTable, \
                                       IndiciaPublisherPublisherTable, \
@@ -94,20 +103,20 @@ from apps.gcd.models.publisher import BrandEmblemPublisherTable, \
                                       DailyChangesPublisherTable
 from apps.gcd.models.series import SeriesTable, CreatorSeriesTable, \
                                    CharacterSeriesTable, GroupSeriesTable, \
-                                   DailyChangesSeriesTable
+                                   DailyChangesSeriesTable, \
+                                   TypedSeriesPublisherTable
 from apps.gcd.models.story import CREDIT_TYPES, CORE_TYPES, AD_TYPES, \
-                                  StoryTable
+                                  STORY_TYPES, StoryTable
 from apps.gcd.views import paginate_response, ORDER_CHRONO, \
                            ResponsePaginator
 from apps.gcd.views.covers import get_image_tag, get_generic_image_tag, \
-                                  get_image_tags_per_issue, \
-                                  get_image_tags_per_page
+                                  get_image_tags_per_issue
 from apps.gcd.models.cover import CoverIssuePublisherTable, \
                                   CoverIssueStoryTable, \
                                   CoverIssueStoryPublisherTable, \
                                   CoverIssuePublisherEditTable, \
                                   OnSaleCoverIssueTable, \
-                                  CoverSeriesTable, \
+                                  CoverSeriesTable, CoverToReplaceTable, \
                                   ZOOM_SMALL, ZOOM_MEDIUM, ZOOM_LARGE
 from apps.gcd.forms import get_generic_select_form
 from apps.gcd.templatetags.display import sum_page_counts
@@ -117,7 +126,7 @@ from apps.oi.models import IssueRevision, SeriesRevision, PublisherRevision, \
                            IndiciaPublisherRevision, ImageRevision, \
                            Changeset, SeriesBondRevision, CreatorRevision, \
                            FeatureRevision, CharacterRevision, GroupRevision, \
-                           CTYPES
+                           RevisionLock, CTYPES
 from apps.select.views import KeywordUsedFilter, filter_series, \
                               filter_issues, filter_covers, filter_sequences, \
                               FilterForLanguage, \
@@ -130,7 +139,6 @@ KEY_DATE_REGEXP = \
 # TODO: Pull this from the DB somehow, but not on every page load.
 MIN_GCD_YEAR = 1800
 
-COVER_TABLE_WIDTH = 5
 COVERS_PER_GALLERY_PAGE = 50
 
 IS_EMPTY = '[IS_EMPTY]'
@@ -383,7 +391,9 @@ def creator(request, creator_id):
 
 def show_creator(request, creator, preview=False):
     gcd_name = creator.active_names().get(is_official_name=True)
-    other_names = creator.active_names().filter(is_official_name=False)
+    # the page shows the type of each other name
+    other_names = creator.active_names().filter(is_official_name=False)\
+                         .select_related('type')
     vars = {'creator': creator,
             'gcd_name': gcd_name,
             'other_names': other_names,
@@ -1074,8 +1084,16 @@ def cover_checklist_by_id(request, creator_id, series_id=None,
     return generic_sortable_list(request, issues, table, template, context)
 
 
+@login_required
 def checklist_by_name(request, creator, country=None, language=None,
                       to_be_migrated=False):
+    """
+    Lists the issues with `creator` in the text of their story credits.
+
+    The checklist also adds the linked credits of a creator of that name.
+    The text search runs over the credits of all sequences, so only
+    signed-in users get it.
+    """
     creator = creator.replace('+', ' ').title()
     context = {
         'item_name': 'issue',
@@ -1099,7 +1117,9 @@ def checklist_by_name(request, creator, country=None, language=None,
     if creator and not to_be_migrated:
         q_objs_credits = Q(**{
           '%scredits__creator__creator__in' % (prefix): creator,
-          '%stype__id__in' % (prefix): CORE_TYPES})
+          '%stype__id__in' % (prefix): CORE_TYPES,
+          '%scredits__credit_type__id__lt' % (prefix): 6,
+          '%scredits__deleted' % (prefix): False})
         items2 = Issue.objects.filter(q_objs_credits).distinct()
     if country:
         country = get_object_or_404(Country, code=country)
@@ -1832,8 +1852,8 @@ def indicia_publisher(request, indicia_publisher_id):
 
 def show_indicia_publisher(request, indicia_publisher, preview=False):
     indicia_publisher_issues = indicia_publisher.active_issues()\
-                                                .prefetch_related('series',
-                                                                  'brand_emblem',)
+                                                .prefetch_related(
+                                                  'series', 'brand_emblem',)
     image_tag, selected_issue = _get_random_cover_image(request,
                                                         indicia_publisher,
                                                         'indicia_publisher',
@@ -2242,6 +2262,37 @@ def series(request, series_id):
     return show_series(request, series)
 
 
+def _load_series_index_reservations(issues):
+    """Load reservation states for the issues rendered in Index Status."""
+    if not issues:
+        return
+
+    active_revisions = IssueRevision.objects.active_set().filter(
+        issue_id=OuterRef('object_id'),
+    )
+    locks = RevisionLock.objects.filter(
+        content_type=ContentType.objects.get_for_model(Issue),
+        object_id__in=[issue.pk for issue in issues],
+    ).annotate(
+        owns_revision=Exists(active_revisions.filter(
+            changeset_id=OuterRef('changeset_id'),
+        )),
+        has_extra_revision=Exists(active_revisions[1:]),
+    ).values_list(
+        'object_id', 'changeset__state', 'owns_revision', 'has_extra_revision',
+    )
+    lock_states = {
+        issue_id: state if owns_revision and not has_extra else None
+        for issue_id, state, owns_revision, has_extra in locks
+    }
+
+    for issue in issues:
+        state = lock_states.get(issue.pk)
+        # Leave the legacy lookup in place for inconsistent locks.
+        if state is not None or issue.pk not in lock_states:
+            issue._series_detail_active_revision_state = state
+
+
 def show_series(request, series, preview=False):
     """
     Helper function to handle the main work of displaying a series.
@@ -2266,11 +2317,41 @@ def show_series(request, series, preview=False):
                              filter=Q(image_resources__deleted=False)))\
                    .order_by('sort_code')
 
+    index_status_issues = series.active_base_issues()
+    if not preview:
+        index_status_issues = list(index_status_issues)
+        _load_series_index_reservations(index_status_issues)
+        scan_issues = []
+        variants = []
+        for entry in scans:
+            is_cover = isinstance(entry, Cover)
+            scan_issue = entry.issue if is_cover else entry
+            scan_issues.append(scan_issue)
+            # Coverless rows check their parent for inherited scans. Covered
+            # rows only read it when rendering the unnamed variant label.
+            if (scan_issue.variant_of_id is not None
+                    and (not is_cover or not scan_issue.variant_name)):
+                variants.append(scan_issue)
+        prefetch_related_objects(variants, 'variant_of')
+
+        # Keep every model instance: the same Issue can appear as a
+        # separate instance in each of the three status tables.
+        issue_rows = index_status_issues + list(images) + scan_issues
+        publisher_codes = PublisherCodeNumber.objects.filter(
+            number_type_id=1, deleted=False,
+        ).only('issue_id', 'number')
+        prefetch_related_objects(
+            issue_rows,
+            Prefetch('code_number', queryset=publisher_codes,
+                     to_attr='_series_detail_publisher_codes'),
+        )
+
     return render(
       request, 'gcd/details/tw_series.html',
       {
         'series': series,
         'scans': scans,
+        'index_status_issues': index_status_issues,
         'image_resources': images,
         'image_tag': image_tag,
         'image_issue': issue,
@@ -2746,6 +2827,9 @@ class KeywordTable(tables.Table):
 def keyword(request, keyword, model_name=''):
     """
     Display the objects associated to a keyword.
+
+    Each table gets its rows together with the records that it shows of
+    them, so the queries of a page do not grow with its rows.
     """
     if 'content_type' in request.GET:
         table_types = ContentType.objects.get_for_models(
@@ -2760,34 +2844,57 @@ def keyword(request, keyword, model_name=''):
           keywords__name=keyword, deleted=False)
         filter = None
 
+    # the name of an issue shows its publisher code number
+    publisher_codes = PublisherCodeNumber.objects.filter(
+      number_type_id=1, deleted=False).only('issue_id', 'number')
     plural_suffix = 's'
     if model_name == 'story':
+        # the issues are read after the page: joined to the query of the
+        # page, their columns make its sorting of all the rows slower
+        objs = objs.select_related('type').prefetch_related(
+          'feature_name', 'issue__series__publisher__country',
+          'issue__variant_of', Prefetch(
+            'issue__code_number', queryset=publisher_codes,
+            to_attr='_story_search_publisher_codes'))
         table = StoryTable(objs,
                            template_name=TW_SORT_TABLE_TEMPLATE,
                            order_by=('issue'))
         object_type = 'sequence'
     elif model_name == 'issue':
+        # read after the page, as for the sequences
+        objs = objs.prefetch_related(
+          'series__publisher__country', 'variant_of', Prefetch(
+            'code_number', queryset=publisher_codes,
+            to_attr='_story_search_publisher_codes'))
         table = IssuePublisherTable(objs,
                                     template_name=TW_SORT_TABLE_TEMPLATE,
                                     order_by=('issue'))
         object_type = 'issue'
     elif model_name == 'series':
-        table = SeriesTable(objs,
-                            template_name=TW_SORT_TABLE_TEMPLATE,
-                            order_by=('name'))
+        objs = objs.select_related('publication_type').prefetch_related(
+          'first_issue', 'last_issue')
+        # this table counts the covers and indexed issues of all the rows
+        # of the page at once; the page has no publisher column
+        table = TypedSeriesPublisherTable(objs,
+                                          template_name=TW_SORT_TABLE_TEMPLATE,
+                                          order_by=('name'),
+                                          exclude=('publisher',))
         object_type = 'series'
         plural_suffix = ''
     elif model_name == 'character':
+        objs = objs.select_related('language')
         table = CharacterTable(objs,
                                template_name=TW_SORT_TABLE_TEMPLATE,
                                order_by=('name'))
         object_type = 'character'
     elif model_name == 'group':
+        objs = objs.select_related('language')
         table = CharacterTable(objs,
                                template_name=TW_SORT_TABLE_TEMPLATE,
                                order_by=('name'), group=True)
         object_type = 'group'
     elif model_name == 'feature':
+        objs = objs.select_related('language', 'feature_type')
         table = FeatureTable(objs,
                              template_name=TW_SORT_TABLE_TEMPLATE,
                              order_by=('name'))
@@ -2799,7 +2906,15 @@ def keyword(request, keyword, model_name=''):
         filter = KeywordUsedFilter(request.GET,
                                    queryset=objs,
                                    content_type=content_types)
-        objs = filter.qs
+        # one query for each kind of object, with what its name shows
+        objs = filter.qs.prefetch_related(GenericPrefetch(
+          'content_object', [
+            Issue.objects.select_related('series'),
+            Story.objects.select_related('type')
+                         .prefetch_related('feature_name'),
+            Character.objects.select_related('language', 'universe'),
+            Group.objects.select_related('language', 'universe'),
+            Feature.objects.select_related('language', 'feature_type')]))
         table = KeywordTable(objs,
                              attrs={'class': 'sortable_listing'},
                              template_name=TW_SORT_TABLE_TEMPLATE,
@@ -2937,6 +3052,83 @@ def status(request, series_id):
                            kwargs={'series_id': series_id}) + '#index_status')
 
 
+def series_index_status(request, series_id):
+    """
+    Display a table with the indexing state of each issue of a series.
+    """
+    series = get_gcd_object(Series, series_id)
+    stories = Q(story__deleted=False)
+
+    def pages(*types):
+        story_types = Q(story__type__in=types) if types else Q()
+        return Sum('story__page_count', filter=stories & story_types,
+                   default=0)
+
+    scans = Image.objects.filter(
+      object_id=OuterRef('pk'), deleted=False,
+      content_type__app_label='gcd', content_type__model='issue')\
+        .values('object_id')\
+        .annotate(types=GroupConcat('type__description', separator=', ',
+                                    ordering='asc'))
+    uncertain_credits = Coalesce(Subquery(StoryCredit.objects.filter(
+      story__issue=OuterRef('pk'), story__deleted=False, deleted=False,
+      uncertain=True).values('story__issue').annotate(count=Count('pk'))
+      .values('count')), 0)
+
+    # A variant shares the sequences of its base issue and has at most its
+    # own cover sequence and cover scan, as its variant cover status allows;
+    # a value that does not apply to a variant is left empty.
+    base = Q(variant_of=None)
+    own_cover = base | Q(variant_cover_status=VCS_Codes.ARTWORK_DIFFERENCE)
+    own_scan = base | ~Q(variant_cover_status=VCS_Codes.NO_DIFFERENCE)
+
+    def only(condition, value):
+        return Case(When(condition, then=value), default=None)
+
+    show_variants = request.GET.get('variants') == '1'
+    issues = series.active_issues()
+    if not show_variants:
+        issues = issues.filter(base)
+    issues = issues.order_by('sort_code').annotate(
+      indexed_pages=only(base, pages()),
+      comic_pages=only(base, pages(STORY_TYPES['comic story'])),
+      ad_pages=only(base, pages(*AD_TYPES)),
+      unknown_credits=only(own_cover, sum((Count('story', filter=stories & Q(
+        **{'story__%s__startswith' % credit: '?'}))
+        for credit in CREDIT_TYPES), uncertain_credits)),
+      cover_sequence=only(own_cover, Count('story', filter=stories & Q(
+        story__type=STORY_TYPES['cover']))),
+      cover_scan=only(own_scan, Exists(Cover.objects.filter(
+        issue=OuterRef('pk'), deleted=False))),
+      other_scans=Subquery(scans.values('types')))
+
+    switch = request.GET.copy()
+    switch.pop('page', None)
+    if show_variants:
+        switch.pop('variants')
+    else:
+        switch['variants'] = '1'
+    context = {
+        'item_name': 'issue',
+        'plural_suffix': 's',
+        'heading': mark_safe('with their indexing state for %s' %
+                             series.full_name_with_link(publisher=True)),
+        'result_disclaimer': format_html(
+          'Indexed pages add up the page counts of all sequences; "?" '
+          'credits count the credit fields that start with "?" and the '
+          'uncertain credits.<div class="mt-1"><a href="?{}"><button '
+          'class="btn btn-blue">{}</button></a></div>', switch.urlencode(),
+          'Show Without Variants' if show_variants
+          else 'Show With Variants'),
+    }
+    template = 'gcd/search/tw_list_sortable.html'
+    table = SeriesIndexStatusTable(issues,
+                                   template_name=TW_SORT_TABLE_TEMPLATE,
+                                   order_by=('issue'))
+    return generic_sortable_list(request, issues, table, template, context,
+                                 500)
+
+
 def _get_scan_table(series, show_cover=True):
     # freshly added series have no scans on preview page
     if series is None:
@@ -2982,30 +3174,38 @@ def scans(request, series_id):
 def covers_to_replace(request, starts_with=None):
     """
     Display the covers that are marked for replacement.
+
+    The covers can be filtered by the country, language and publisher of
+    their series, as on the page of the covers uploaded on a day.
     """
 
     covers = Cover.objects.filter(marked=True)
+    heading = 'marked for replacement'
     if starts_with:
         covers = covers.filter(issue__series__name__startswith=starts_with)
+        heading += ' for series starting with %s' % starts_with
     covers = covers.order_by("issue__series__name",
                              "issue__series__year_began",
                              "issue__key_date")
+    covers = covers.select_related('issue__series__publisher__country')
 
-    # TODO: Figure out optimal table width and/or make it user controllable.
-    table_width = COVER_TABLE_WIDTH
+    filter, covers = filter_covers(request, covers)
 
-    return paginate_response(
-      request,
-      covers,
-      'gcd/status/covers_to_replace.html',
-      {
-        'table_width': table_width,
+    context = {
+        'item_name': 'cover',
+        'plural_suffix': 's',
+        'heading': heading,
         'starts_with': starts_with,
+        'filter_form': filter.form,
+        'result_disclaimer': 'A click on the cover leads to the large cover '
+                             'view, a click on the issue name to the issue '
+                             'data, or one can replace the cover directly.',
         'RANDOM_IMAGE': 2,
-      },
-      per_page=COVERS_PER_GALLERY_PAGE,
-      callback_key='tags',
-      callback=get_image_tags_per_page)
+    }
+    table = CoverToReplaceTable(covers, template_name=TW_SORT_GRID_TEMPLATE)
+    return generic_sortable_list(request, covers, table,
+                                 'gcd/status/covers_to_replace.html',
+                                 context, COVERS_PER_GALLERY_PAGE)
 
 
 def daily_covers(request, show_date=None, user=False):
@@ -3043,8 +3243,7 @@ def daily_covers(request, show_date=None, user=False):
                              "issue__series__year_began",
                              "issue__sort_code")
 
-    filter = filter_covers(request, covers)
-    covers = filter.qs
+    filter, covers = filter_covers(request, covers)
 
     if request.user.is_authenticated and request.user.indexer.imps > 0:
         link_name = 'all uploaded covers' if user else 'my uploaded covers'
@@ -3642,6 +3841,290 @@ def int_stats(request, object_type, choices):
       })
 
 
+##############################################################################
+# Find original stories, and their issues, with or without a reprint in a
+# language.
+
+# For example the stories of a series that never appeared in German:
+
+#     stories = original_stories()
+#     stories = in_scope(stories, series_id=12345)
+#     stories = annotate_reprinted(stories, language='de')
+#     stories_by_reprint(stories, reprinted=False)
+
+# Only reprints recorded in the GCD count. Where reprint links are missing, a
+# story counts as not reprinted although it was.
+##############################################################################
+
+def original_stories(country=None):
+    """
+    Comic stories, optionally only those published in series of the given
+    country.
+
+    Stories that are themselves a reprint are left out, so that a story and
+    its reprints are listed once. A reprint that is only linked to its source
+    issue stays in, as the link does not say which sequence it reprints.
+    For example the sequences of a collection of issues that are not indexed.
+    """
+    is_a_reprint = Reprint.objects.filter(target=OuterRef('pk')).filter(
+      origin__isnull=False)
+
+    stories = Story.objects.filter(
+        deleted=False,
+        type_id=STORY_TYPES['comic story'],
+        issue__deleted=False,
+        issue__series__deleted=False,
+    ).exclude(Exists(is_a_reprint))
+    if country:
+        stories = stories.filter(issue__series__country__code=country)
+    return stories
+
+
+def in_scope(stories, publisher_id=None, series_id=None, feature_id=None):
+    """Restrict the stories to a publisher, a series and/or a feature."""
+    if publisher_id:
+        stories = stories.filter(issue__series__publisher_id=publisher_id)
+    if series_id:
+        stories = stories.filter(issue__series_id=series_id)
+    if feature_id:
+        feature_links = Story.feature_name.through.objects.filter(
+            story_id=OuterRef('pk'),
+            featurenamedetail__feature_id=feature_id)
+        stories = stories.filter(Exists(feature_links))
+    return stories
+
+
+def reprinted_in(language, hops=1):
+    """
+    Condition for stories with a reprint in a series of the language.
+
+    Only reprint links from the story itself count. With hops=1, a reprint
+    of a reprint counts as well, for example a US story reprinted in a
+    US collection, with the German edition linked to the collection.
+    """
+    in_language = {'target_issue__deleted': False,
+                   'target_issue__series__language__code': language}
+
+    condition = Q()
+    for hop in range(hops + 1):
+        path = 'target__to_all_reprints__' * hop
+        reprints = Reprint.objects.filter(
+            origin=OuterRef('pk'),
+            **{path + lookup: value for lookup, value in in_language.items()})
+        condition |= Q(Exists(reprints))
+    return condition
+
+
+def annotate_reprinted(stories, language, hops=1):
+    """Add ``reprinted``: whether the story has a reprint in the language."""
+    return stories.annotate(reprinted=ExpressionWrapper(
+        reprinted_in(language, hops), output_field=BooleanField()))
+
+
+def stories_by_reprint(stories, reprinted=False):
+    """
+    The stories with, or without, a reprint, in publication order.
+
+    ``stories`` needs the ``reprinted`` annotation.
+    """
+    return stories.filter(reprinted=reprinted).select_related(
+        'issue__series__publisher').order_by(
+        'issue__series__sort_name', 'issue__series__year_began',
+        'issue__series_id', 'issue__sort_code', 'sequence_number')
+
+
+def issue_counts(stories, reprinted=False, partial=False):
+    """
+    The issues all of whose stories have, or have not, a reprint, in
+    publication order.
+
+    With ``partial``, also the issues where only some of the stories do.
+    Each row has the number of ``stories`` of the issue in question and
+    how many of them ``match``.
+
+    ``stories`` needs the ``reprinted`` annotation.
+    """
+    issues = stories.values(
+        'issue_id', 'issue__series__publisher__name', 'issue__series__name',
+        'issue__series__year_began', 'issue__number',
+    ).annotate(
+        stories=Count('id'),
+        match=Count('id', filter=Q(reprinted=reprinted)),
+    ).filter(match__gt=0)
+    if not partial:
+        issues = issues.filter(match=F('stories'))
+    return issues.order_by(
+        'issue__series__sort_name', 'issue__series__year_began',
+        'issue__series_id', 'issue__sort_code')
+
+
+def issues_by_reprint(stories, reprinted=False, partial=False):
+    """
+    Like ``issue_counts``, but as an ``Issue`` queryset, without the
+    counts, for the issue tables.
+    """
+    def stories_of_issue(reprinted):
+        return stories.filter(reprinted=reprinted, issue_id=OuterRef('pk'))
+
+    issues = Issue.objects.filter(
+        id__in=stories.values('issue_id'),
+    ).filter(Exists(stories_of_issue(reprinted)))
+    if not partial:
+        issues = issues.exclude(Exists(stories_of_issue(not reprinted)))
+    return issues
+
+
+REPRINT_LISTS = {
+    'sequences': 'sequences',
+    'issues': 'issues with all sequences',
+    'partial': 'issues with some sequences',
+}
+
+REPRINT_STATES = {
+    'not_reprinted': 'not reprinted',
+    'reprinted': 'reprinted',
+}
+
+
+def browser_languages(request):
+    """The GCD languages from the browser's Accept-Language header,
+    preferred first."""
+    codes = []
+    header = request.META.get('HTTP_ACCEPT_LANGUAGE', '')
+    for tag, quality in parse_accept_lang_header(header):  # sorted by quality
+        code = tag.split('-')[0]                            # 'de-at' -> 'de'
+        if code != '*' and code not in codes:
+            codes.append(code)
+    languages = {language.code: language
+                 for language in Language.objects.filter(code__in=codes)}
+    return [languages[code] for code in codes if code in languages]
+
+
+def _default_reprint_language(request, origin_language):
+    """Use a user (if unique) or browser language (quality ranked) that is
+    not the language of the series or feature."""
+    if request.user.is_authenticated and hasattr(request.user, 'indexer'):
+        user_languages = request.user.indexer.languages.exclude(
+          code=origin_language.code)
+        if user_languages.count() == 1:
+            return user_languages.first()
+    # Browsers send preferred languages in the Accept-Language header.
+    languages = browser_languages(request)
+    for language in languages:
+        if language != origin_language:
+            return language
+    if len(languages) == 1:
+        return languages[0]
+    raise Http404
+
+
+def _reprints_in_language_list(request, stories, scope, origin_language,
+                               publisher, issues_selectable=False):
+    """
+    The original comic stories, or their issues, with or without a reprint
+    in the language given by the ``language`` parameter.
+    """
+    if 'target_language' in request.GET:
+        language = get_object_or_404(Language,
+                                     code=request.GET['target_language'])
+    else:
+        language = _default_reprint_language(request, origin_language)
+
+    list_type = request.GET.get('list', 'sequences')
+    if list_type not in REPRINT_LISTS:
+        list_type = 'sequences'
+    if not issues_selectable and list_type != 'sequences':
+        list_type = 'sequences'
+    state = request.GET.get('status', 'not_reprinted')
+    if state not in REPRINT_STATES:
+        state = 'not_reprinted'
+    reprinted = (state == 'reprinted')
+    context = {
+        'plural_suffix': 's',
+    }
+    if list_type == 'sequences':
+        qualifier = ''
+        context['item_name'] = 'sequence'
+    else:
+        qualifier = REPRINT_LISTS[list_type][len('issues '):] + ' '
+        context['item_name'] = 'issue'
+    selection_lists = REPRINT_LISTS.items()
+    if not issues_selectable:
+        selection_lists = list(REPRINT_LISTS.items())[:1]
+
+    own_parameters = ('target_language', 'list', 'status', 'page')
+    other_parameters = [(key, value) for key, values in request.GET.lists()
+                        for value in values if key not in own_parameters]
+    context['hidden_parameters'] = [('target_language', language.code),
+                                    ('list', list_type),
+                                    ('status', state)]
+    context['result_disclaimer'] = render_to_string(
+      'gcd/bits/reprints_in_language_options.html',
+      {'target_language': language,
+       'languages': Language.objects.order_by('name'),
+       'list_type': list_type,
+       'lists': selection_lists,
+       'state': state,
+       'states': REPRINT_STATES.items(),
+       'other_parameters': other_parameters})
+
+    if language:
+        stories = annotate_reprinted(stories, language.code)
+        context['heading'] = '%s %s%s in %s' % (scope, qualifier,
+                                                REPRINT_STATES[state],
+                                                language.name)
+
+        if list_type == 'sequences':
+            items = stories.filter(reprinted=reprinted)\
+                           .select_related('issue__series__publisher')
+            if publisher:
+                filter, items = filter_sequences(request, items,
+                                                 language_filter=False)
+                # only comic stories are considered
+                filter.form.fields.pop('story_type', None)
+                context['filter_form'] = filter.form
+            table = StoryTable(items, template_name=TW_SORT_TABLE_TEMPLATE,
+                               order_by=('issue'))
+        else:
+            items = issues_by_reprint(stories, reprinted=reprinted,
+                                      partial=(list_type == 'partial'))\
+                                     .select_related('series__publisher')
+            if publisher:
+                filter, items = filter_issues(request, items,
+                                              language_filter=False)
+                context['filter_form'] = filter.form
+            table = _table_issues_list_or_grid(request, items, context,
+                                               publisher=publisher)
+
+    else:
+        context['heading'] = '%s %s%s: Select a target language' % (
+          scope, qualifier, REPRINT_STATES[state])
+
+        items = Issue.objects.none()
+        table = _table_issues_list_or_grid(request, items, context,
+                                           publisher=publisher)
+
+    return generic_sortable_list(request, items, table,
+                                 'gcd/search/tw_list_sortable.html', context)
+
+
+def series_reprints_in_language(request, series_id):
+    series = get_gcd_object(Series, series_id)
+    stories = in_scope(original_stories(), series_id=series.id)
+    return _reprints_in_language_list(request, stories,
+                                      'of series %s' % series,
+                                      series.language, publisher=False,
+                                      issues_selectable=True)
+
+
+def feature_reprints_in_language(request, feature_id):
+    feature = get_gcd_object(Feature, feature_id)
+    stories = in_scope(original_stories(), feature_id=feature.id)
+    return _reprints_in_language_list(request, stories,
+                                      'of feature %s' % feature,
+                                      feature.language, publisher=True)
+
+
 def story_arc(request, story_arc_id):
     """
     Display the details page for a Story Arc.
@@ -3651,7 +4134,9 @@ def story_arc(request, story_arc_id):
 
 
 def show_story_arc(request, story_arc, preview=False):
-
+    """
+    Display the page of a story arc, with its stories and its reprints.
+    """
     query = {'story__story_arc': story_arc,
              'story__deleted': False,
              'cover__isnull': False,
@@ -3668,7 +4153,11 @@ def show_story_arc(request, story_arc, preview=False):
         image_tag = ''
         selected_issue = None
 
-    stories, reprinted_stories = story_arc.stories()
+    # the name of a story shows its type and its feature names: read them
+    # with the two lists, not story by story
+    stories, reprinted_stories = [
+      arc_stories.select_related('type').prefetch_related('feature_name')
+      for arc_stories in story_arc.stories()]
 
     context = {'story_arc': story_arc,
                'error_subject': '%s' % story_arc,
@@ -5803,6 +6292,43 @@ def issue_form(request):
         raise Http404
 
 
+def _mark_empty_public_character_panels(request, cover_story, stories,
+                                        not_shown_types):
+    """Mark published Name panels with text but no structured links."""
+    candidates = [story for story in stories if story.characters]
+    if cover_story and cover_story.characters:
+        candidates.append(cover_story)
+    # Two bulk queries aren't worthwhile for a handful of candidates.
+    min_candidates = 16
+    if len(candidates) < min_candidates:
+        return
+
+    hidden_types = set(not_shown_types)
+    if hidden_types:
+        indexer = getattr(request.user, 'indexer', None)
+        hidden_interior_types = set(indexer.no_show_sequences.values_list(
+            'id', flat=True)) if indexer is not None else set()
+        candidates = [story for story in candidates
+                      if story.type_id not in hidden_types and
+                      (story is cover_story or
+                       story.type_id not in hidden_interior_types)]
+    story_ids = list(dict.fromkeys(story.pk for story in candidates))
+    if len(story_ids) < min_candidates:
+        return
+
+    linked_story_ids = set()
+    for offset in range(0, len(story_ids), 250):
+        batch = story_ids[offset:offset + 250]
+        for model in (StoryCharacter, StoryGroup):
+            linked_story_ids.update(
+                model.objects.filter(story_id__in=batch, deleted=False)
+                .order_by().values_list('story_id', flat=True).distinct()
+            )
+    for story in candidates:
+        if story.pk not in linked_story_ids:
+            story._public_empty_character_panel = True
+
+
 def issue(request, issue_id):
     """
     Display the issue details page, including story details.
@@ -5817,6 +6343,74 @@ def issue(request, issue_id):
                                kwargs={'model_name': 'issue', 'id': issue_id}))
 
     return show_issue(request, issue)
+
+
+def _ordered_public_reprints(rows, issue_field):
+    """Use the old lookup when the database sort could contain a tie."""
+    keys = set()
+    for reprint in rows:
+        issue = getattr(reprint, issue_field)
+        # Ignore text keys here: Python can't reproduce MySQL's collation
+        # for the issue date and series name.
+        key = (issue.series.year_began, issue.sort_code)
+        if key in keys:
+            return None
+        keys.add(key)
+    return rows
+
+
+def _load_public_story_reprints(stories):
+    """Load the direct reprints of the Stories displayed on a public Issue."""
+    story_ids = list(dict.fromkeys(story.pk for story in stories))
+    incoming, outgoing = {}, {}
+    # Bound the IN lists for issues with many sequences.
+    for offset in range(0, len(story_ids), 250):
+        batch = story_ids[offset:offset + 250]
+        for source, other, grouped in (
+            ('target', 'origin', incoming),
+            ('origin', 'target', outgoing),
+        ):
+            issue_field = f'{other}_issue'
+            rows = Reprint.objects.filter(**{f'{source}_id__in': batch})
+            rows = rows.select_related(
+                other, f'{issue_field}__series__publisher',
+                f'{issue_field}__series__country',
+            ).order_by(
+                f'{source}_id', f'{issue_field}__key_date',
+                f'{issue_field}__series', f'{issue_field}__sort_code',
+            )
+            for reprint in rows:
+                pk = getattr(reprint, f'{source}_id')
+                grouped.setdefault(pk, []).append(reprint)
+
+    for story in stories:
+        from_rows = incoming.get(story.pk, ())
+        to_rows = outgoing.get(story.pk, ())
+        ignore = () if story.type_id in (
+            STORY_TYPES['preview'], STORY_TYPES['comics-form ad'],
+        ) else AD_TYPES
+        story._public_reprint_count = len(from_rows) + len({
+            row.target_issue_id for row in to_rows
+            if row.target is None or row.target.type_id not in ignore
+        })
+        story._public_reprint_rows = (
+            _ordered_public_reprints(from_rows, 'origin_issue'),
+            _ordered_public_reprints(to_rows, 'target_issue'),
+        )
+
+
+def _load_public_story_arcs(stories):
+    """Share the ordered arcs between the content check and display."""
+    for offset in range(0, len(stories), 250):
+        prefetch_related_objects(stories[offset:offset + 250], 'story_arc')
+
+
+def _load_public_story_universes(stories):
+    """Share Story universes and the multiverses used in their labels."""
+    universes = Prefetch('universe',
+                         queryset=Universe.objects.select_related('verse'))
+    for offset in range(0, len(stories), 250):
+        prefetch_related_objects(stories[offset:offset + 250], universes)
 
 
 def show_issue(request, issue, preview=False):
@@ -5883,8 +6477,17 @@ def show_issue(request, issue, preview=False):
     # to send the cover and interior stories to the UI separately, as the
     # UI should not be concerned with the designation of story 0 as the cover.
     cover_story, stories = issue.shown_stories()
-    indexed_pages = sum_page_counts([cover_story] + stories if cover_story
-                                    else stories)
+    displayed_stories = [cover_story] + stories if cover_story else stories
+    indexed_pages = sum_page_counts(displayed_stories)
+    if not preview:
+        hidden_types = set(not_shown_types)
+        public_stories = [
+            story for story in displayed_stories
+            if story.type_id not in hidden_types
+        ]
+        _load_public_story_reprints(public_stories)
+        _load_public_story_arcs(public_stories)
+        _load_public_story_universes(public_stories)
 
     # get reservations which got approved and make unique for indexers
     oi_indexers = []
@@ -5915,6 +6518,10 @@ def show_issue(request, issue, preview=False):
         list_or_face = request.GET['display']
     else:
         list_or_face = 'list'
+
+    if not preview:
+        _mark_empty_public_character_panels(request, cover_story, stories,
+                                            not_shown_types)
 
     return render(
       request, 'gcd/details/tw_issue.html',
