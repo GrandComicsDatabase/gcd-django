@@ -326,10 +326,17 @@ def _set_value(issue, field, value):
         country = issue.series.country
         issue.indicia_printer.set([IndiciaPrinter.objects.create(
           name=value, country=country, parent=Printer.objects.create(
-            name=value, country=country))])
+            name=value, country=country))] if value else [])
     else:
         setattr(issue, field, value)
         issue.save()
+
+
+def _set_stored_values(issue, **values):
+    """Give the issue and its approved revision these values."""
+    for one in (issue, issue.revisions.get()):
+        for field, value in values.items():
+            _set_value(one, field, value)
 
 
 def _stored_value(issue, field):
@@ -341,8 +348,9 @@ def _stored_value(issue, field):
 
 
 def _set_flags(series, **flags):
-    """Change the flags of the series."""
-    Series.objects.filter(id=series.id).update(**flags)
+    """Let the series show all fields but those in flags."""
+    Series.objects.filter(id=series.id).update(
+      **{**dict.fromkeys(FLAGS, True), **flags})
     series.refresh_from_db()
 
 
@@ -403,6 +411,7 @@ def test_only_sequences_from_before_the_change_become_visible(
         client, editor, any_added_issue):
     """A sequence which the change adds or deletes was not hidden there."""
     issue = any_added_issue
+    _set_flags(issue.series)
     _add_about_comics(editor, issue, {'title': 'Old', 'page_began': 5},
                       {'title': 'Deleted', 'page_began': 6})
     target = _series(issue.series, has_about_comics=True)
@@ -429,8 +438,7 @@ def test_queries_do_not_grow_with_the_sequences(client, editor,
     _get(client, url)
     with CaptureQueriesContext(connection) as before:
         _get(client, url)
-    client.post(reverse('discard', kwargs={'id': revision.changeset.id}),
-                {'comments': ''})
+    Changeset.objects.get(id=revision.changeset.id).discard(discarder=editor)
     _add_about_comics(editor, any_added_issue, *(
       {'title': 'Number %d' % number, 'page_began': 1}
       for number in range(20)))
@@ -452,8 +460,8 @@ def test_values_which_the_new_series_shows_are_listed(
     issue = any_added_issue
     _set_flags(issue.series, **{flag: False})
     if hasattr(issue, 'no_%s' % field):
-        setattr(issue, 'no_%s' % field, False)
-    _set_value(issue, field, 'ShownValue')
+        _set_stored_values(issue, **{'no_%s' % field: False})
+    _set_stored_values(issue, **{field: 'ShownValue'})
     target = _series(issue.series)
     revision = _reserve(client, issue)
 
@@ -482,8 +490,7 @@ def test_a_value_which_does_not_appear_is_not_listed(
     """None, one which the issue itself hides, and one which its number
     shows in every series."""
     _set_flags(any_added_issue.series, has_volume=False)
-    Issue.objects.filter(id=any_added_issue.id).update(
-      **{'no_volume': False, **values})
+    _set_stored_values(any_added_issue, **{'no_volume': False, **values})
     target = _series(any_added_issue.series)
     revision = _reserve(client, any_added_issue)
 
@@ -500,8 +507,8 @@ def test_a_value_which_does_not_appear_is_not_listed(
 def test_a_volume_which_the_number_shows_is_not_hidden(client, editor,
                                                        any_added_issue):
     """The number of the issue has it in every series."""
-    Issue.objects.filter(id=any_added_issue.id).update(
-      volume='7', no_volume=False, display_volume_with_number=True)
+    _set_stored_values(any_added_issue, volume='7', no_volume=False,
+                       display_volume_with_number=True)
     target = _series(any_added_issue.series, has_volume=False)
     revision = _reserve(client, any_added_issue)
 
@@ -519,13 +526,8 @@ def test_the_pages_say_what_an_edit_before_the_move_leaves(
     """A field which the new series does not have keeps its value of before
     the change. Only the printers are saved in every series."""
     issue = any_added_issue
-    _set_flags(issue.series, has_indicia_printer=True)
-    if stored:
-        _set_value(issue, field, stored)
-    elif field == 'indicia_printer':
-        issue.indicia_printer.clear()
-    else:
-        _set_value(issue, field, '')
+    _set_flags(issue.series)
+    _set_stored_values(issue, **{field: stored})
     target = _series(issue.series, **{flag: False})
     revision = _reserve(client, issue)
     _set_value(revision, field, 'NewValue')
@@ -560,8 +562,7 @@ def test_the_second_move_of_an_issue_starts_from_its_own_series(
     series between hides or shows does not count."""
     issue = any_added_issue
     _set_flags(issue.series, has_volume=False)
-    Issue.objects.filter(id=issue.id).update(volume='1', no_volume=False,
-                                             title='Name')
+    _set_stored_values(issue, volume='1', no_volume=False, title='Name')
     between = _series(issue.series, has_volume=True, has_issue_title=False)
     last = _series(issue.series)
     revision = _reserve(client, issue)
@@ -764,8 +765,9 @@ def test_two_emblems_become_the_same_one(client, editor, publisher,
 def test_an_issue_with_two_emblems_of_one_name_counts_once(
         client, editor, publisher, any_added_issue):
     """Both are removed, and the name is listed once with one issue."""
-    any_added_issue.brand_emblem.set(
-      [Brand.objects.create(name='Twin Emblem') for _number in range(2)])
+    twins = [Brand.objects.create(name='Twin Emblem') for _number in range(2)]
+    any_added_issue.brand_emblem.set(twins)
+    any_added_issue.revisions.get().brand_emblem.set(twins)
     revision = _reserve_series(client, any_added_issue.series)
 
     page = _get(client, _series_move_url(revision, publisher))
