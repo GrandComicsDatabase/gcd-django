@@ -31,18 +31,7 @@
       <input type="hidden" name="copy_batch" value="{{ copy_batch }}">
       <input type="hidden" name="confirm_bulk_copy" value="1">
       <input type="hidden" name="per_sequence_options" value="1">
-      {% if stories|length > 1 %}
-        <fieldset class="my-3">
-          <legend>Options for All Sequences</legend>
-          <p><label><input type="checkbox" id="copy-all-credit-info"> Copy credits with credited/signed qualifiers for all sequences</label></p>
-          <p><label><input type="checkbox" id="copy-all-characters"> Copy characters for all sequences</label></p>
-          <p><label>
-            <input type="checkbox" id="copy-all-story-details">
-            Copy first line, job number, story arcs, keywords, synopsis,
-            notes and reprint notes for all sequences
-          </label></p>
-        </fieldset>
-      {% endif %}
+      {% include "oi/bits/copy_options.html" with options=copy_options %}
       {% if needs_main_cover %}
         {% if copy_plan_changed %}<p role="alert">The destination has changed. Nothing has been copied.</p>{% endif %}
         <fieldset>
@@ -57,15 +46,7 @@
         <fieldset class="my-3">
           <legend id="toc_{{ row.story.id }}">{{ row.story|show_story_short }} in {{ row.story.issue }}</legend>
           {% if not needs_main_cover %}<p>Position {{ row.position }} — Copy as {{ row.copy_type }}</p>{% endif %}
-          <p><label><input type="checkbox" name="copy_credit_info_ids" value="{{ row.story.id }}" {% if row.copy_credit_info %}checked{% endif %}> Copy credits with credited/signed qualifiers</label></p>
-          <p><label><input type="checkbox" name="copy_characters_ids" value="{{ row.story.id }}" {% if row.copy_characters %}checked{% endif %}> Copy characters</label></p>
-          <p><label>
-            <input type="checkbox" name="copy_story_details_ids"
-                   value="{{ row.story.id }}"
-                   {% if not row.omit_story_details %}checked{% endif %}>
-            Copy first line, job number, story arcs, keywords, synopsis,
-            notes and reprint notes
-          </label></p>
+          {% include "oi/bits/copy_options.html" with options=row.copy_options %}
           {% with story=row.story preview=1 %}
             {% include "gcd/details/tw_single_story.html" %}
           {% endwith %}
@@ -79,13 +60,11 @@
     <script>
       const copyForm = document.getElementById('confirm-bulk-copy');
       const copySubmit = document.getElementById('copy-batch-submit');
-      const optionGroups = [
-        ['copy-all-credit-info', 'copy_credit_info_ids'],
-        ['copy-all-characters', 'copy_characters_ids'],
-        ['copy-all-story-details', 'copy_story_details_ids'],
-      ].filter(([id]) => document.getElementById(id)).map(([id, name]) => {
-        const all = document.getElementById(id);
-        const items = Array.from(copyForm.querySelectorAll(`input[name="${name}"]`));
+      const optionGroups = Array.from(
+        copyForm.querySelectorAll('[data-copy-all]')
+      ).map(all => {
+        const items = Array.from(copyForm.querySelectorAll(
+          `input[name="${all.dataset.copyAll}"]`));
         const sync = () => {
           const checked = items.filter(item => item.checked).length;
           all.checked = items.length > 0 && checked === items.length;
@@ -121,31 +100,7 @@
       {% endif %}
         {% csrf_token %}
         {% if cover_mode %}<input type="hidden" name="cover_plan" value="{{ cover_plan }}">{% endif %}
-        <table class="[&_th]:text-right [&_th]:font-normal">
-          <tr>
-            <th><label>
-              Copy credits with credited/signed/etc. qualifiers:
-            </label></th>
-            <td><input type="checkbox" name="copy_credit_info" value=True {% if copy_credit_info %}checked{% endif %}></td>
-          </tr>
-          <tr>
-            <th><label>
-              Copy characters:
-            </label></th>
-            <td><input type="checkbox" name="copy_characters" value=True {% if copy_characters %}checked{% endif %}></td>
-          </tr>
-          <tr>
-            <th><label for="copy_story_details">
-              Copy first line, job number, story arcs, keywords, synopsis,
-              notes and reprint notes:
-            </label></th>
-            <td>
-              <input type="checkbox" name="copy_story_details" value=True
-                     id="copy_story_details"
-                     {% if not omit_story_details %}checked{% endif %}>
-            </td>
-          </tr>
-        </table>
+        {% include "oi/bits/copy_options.html" with options=copy_options %}
         {% with 1 as preview %}
           <div id="story_data">
             {% include "gcd/details/tw_single_story.html" %}

@@ -15,7 +15,9 @@ from django.utils.html import strip_tags
 from apps.gcd.models import (
     CREDIT_TYPES, Character, CreditType, FeatureLogo, Group, Issue, Series,
     Story, StoryArc, StoryCharacter, StoryGroup, StoryType, Universe)
-from apps.oi.models import CTYPES, IssueRevision, StoryRevision
+from apps.oi.models import (
+    CTYPES, IssueRevision, StoryCreditRevision, StoryGroupRevision,
+    StoryRevision)
 from apps.oi.tests.db.test_copy_to_added_variant import (
     add_character, add_credit, add_feature, translate_feature)
 from apps.oi.tests.db.test_matching_sequence_variant import (
@@ -401,12 +403,17 @@ def second_story(story_with_details):
 
 @pytest.fixture
 def german_revision(issue_revision):
-    """Return the revision of an issue whose series is in German."""
+    """Return the revision of an issue of a series in German."""
     series = Series.objects.get(id=issue_revision.series_id)
     series.pk = None
     series.language = Language.objects.create(code='XZG', name='Test German')
     series.save()
+    issue = Issue.objects.get(id=issue_revision.issue_id)
+    issue.pk = None
+    issue.series = series
+    issue.save()
     issue_revision.series = series
+    issue_revision.issue = issue
     issue_revision.save()
     return issue_revision
 
@@ -431,6 +438,9 @@ def test_page_of_the_same_change_has_the_same_boxes(
   indexer_client, story_with_details, any_edit_story_rev):
     """A copy within a change offers what the sequence has in the change."""
     StoryRevision.objects.filter(id=any_edit_story_rev.id).update(notes='')
+    StoryCreditRevision.clone(
+      story_with_details.credits.get(), any_edit_story_rev.changeset,
+      fork=True, story_revision=any_edit_story_rev)
 
     response = _same_change_page(indexer_client, any_edit_story_rev)
 
@@ -440,6 +450,23 @@ def test_page_of_the_same_change_has_the_same_boxes(
                                 for name, ticked in FIRST_TICKS.items()
                                 if name != 'copy_notes'}
     assert ALWAYS in _text(response.content.decode())
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('deleted', [False, True])
+def test_box_of_the_same_change_follows_the_groups_of_the_change(
+  indexer_client, any_edit_story_rev, any_language, deleted):
+    """A group added in the change can be copied, a removed one cannot."""
+    StoryRevision.objects.filter(id=any_edit_story_rev.id).update(
+      characters='')
+    StoryGroupRevision.objects.create(
+      changeset=any_edit_story_rev.changeset, deleted=deleted, notes='',
+      story_revision=any_edit_story_rev,
+      group_name=new(Group, 'Some Group', any_language).official_name())
+
+    response = _same_change_page(indexer_client, any_edit_story_rev)
+
+    assert ('copy_characters' in _ticks(response)) is not deleted
 
 
 @pytest.mark.django_db
@@ -831,12 +858,8 @@ def test_rows_of_another_language_say_so_themselves(
   indexer_client, story_with_details, second_story, german_revision,
   same_language):
     """The line at the top holds for the rows, the paragraph for its row."""
-    german_issue = Issue.objects.get(id=second_story.issue_id)
-    german_issue.pk = None
-    german_issue.series = german_revision.series
-    german_issue.save()
     if same_language:
-        second_story.issue = german_issue
+        second_story.issue = german_revision.issue
         second_story.save()
     stories = [story_with_details, second_story]
     url = _selection_page(indexer_client, german_revision, stories)

@@ -1,0 +1,55 @@
+{% comment %}
+What a copy of a sequence takes, for the pages that confirm a copy: the
+line of what is always copied, and a checkbox for each of the other fields
+that the sequence has. The options come from _copy_boxes in
+apps/oi/views.py, those above several sequences from _copy_boxes_for_all.
+{% endcomment %}
+{% if options.always %}
+  <p>
+    <b>Always copied:</b> type, feature,
+    {% if options.feature_logo %}feature logo,{% endif %}
+    genre, universe, page count and creators.
+  </p>
+{% endif %}
+{% if options.translated %}
+  <p>
+    This issue is in another language. The title, first line, story arcs,
+    feature logo and letters credits are not copied. Features, characters and
+    groups get their name in that language when the database has exactly one;
+    without it a character is copied as text, a linked feature or a group is
+    not copied.
+  </p>
+{% endif %}
+{% if options.about_comics %}
+  <p>The pages, DOI and abstract are always copied too.</p>
+{% endif %}
+{% if options.boxes %}
+  <div class="[&_legend]:font-bold [&_legend]:px-1 [&_fieldset]:border
+              [&_fieldset]:border-gray-600 [&_fieldset]:rounded
+              [&_fieldset]:mb-2">
+    <fieldset>
+      {% if options.for_all %}
+        <legend>Options for All Sequences</legend>
+        <p>Also copy, for all sequences:</p>
+      {% else %}
+        <legend>Also copy</legend>
+        <input type="hidden" name="{{ options.shown_name }}"
+               value="{{ options.shown }}">
+      {% endif %}
+      <div class="flex flex-wrap gap-x-4">
+        {% for box in options.boxes %}
+          <label>
+            <input type="checkbox"
+                   {% if box.for_all %}
+                     data-copy-all="{{ box.for_all }}"
+                   {% else %}
+                     name="{{ box.name }}" value="{{ box.value }}"
+                     {% if box.checked %}checked{% endif %}
+                   {% endif %}>
+            {{ box.label }}
+          </label>
+        {% endfor %}
+      </div>
+    </fieldset>
+  </div>
+{% endif %}
