@@ -6108,6 +6108,44 @@ def _series_field_value(issue, field):
     return getattr(issue, field)
 
 
+def _cover_changed_by_series(issue_revision, old_series, new_series):
+    """
+    What the move of the issue between the series changes for its cover and,
+    for a variant, for its own cover sequence, as (hidden, shown). For
+    _values_changed_by_series.
+    """
+    hidden, shown = {}, {}
+    if not issue_revision.issue or (
+      (old_series.is_comics_publication, old_series.has_about_comics) ==
+      (new_series.is_comics_publication, new_series.has_about_comics)):
+        return hidden, shown
+    # the issue as each series shows it with the values of this change
+    in_old, in_new = copy(issue_revision.issue), copy(issue_revision.issue)
+    index = issue_revision.index_after_approval()
+    for issue, series in ((in_old, old_series), (in_new, new_series)):
+        issue.series = series
+        issue.is_indexed = index
+        issue.variant_of = issue_revision.variant_of
+        issue.variant_cover_status = issue_revision.variant_cover_status
+    for values, shows, hides in ((hidden, in_old, in_new),
+                                 (shown, in_new, in_old)):
+        if shows.can_have_cover() and not hides.can_have_cover():
+            count = shows.active_covers().count()
+            if count:
+                values['cover'] = '%d image%s' % (count, pluralize(count))
+        if shows.variant_of and \
+           shows.variant_cover_status == VCS_Codes.ARTWORK_DIFFERENCE and \
+           shows.shows_cover_sequence() and not hides.shows_cover_sequence():
+            sequences = issue_revision.active_stories()
+            if values is shown:
+                # an added sequence was not hidden before
+                sequences = sequences.exclude(previous_revision=None)
+            sequence = sequences.first()
+            if sequence:
+                values['cover sequence'] = sequence.show_title()
+    return hidden, shown
+
+
 def _values_changed_by_series(issue_revision, new_series):
     """
     What the move of the issue to new_series changes for the values which
@@ -6171,6 +6209,10 @@ def _values_changed_by_series(issue_revision, new_series):
         if titles:
             values = shown if new_series.has_about_comics else hidden
             values['pages, DOI and abstract of the sequences'] = titles
+    cover_hidden, cover_shown = _cover_changed_by_series(
+      issue_revision, old_series, new_series)
+    hidden.update(cover_hidden)
+    shown.update(cover_shown)
     return old_series, hidden, unsaved, shown
 
 

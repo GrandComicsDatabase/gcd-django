@@ -72,6 +72,33 @@ def issue_descriptor(issue):
     return issue.number + title
 
 
+def index_by_pages(issue, stories):
+    """
+    The index status of an issue, or issue revision, by the pages of its
+    stories, or story revisions: 'full', 'ten_percent', 'partial' for full
+    but uncertain page counts, else 'skeleton'.
+    """
+    if Decimal(issue.page_count or 0) <= 0:
+        return INDEXED['skeleton']
+    # ads and blank
+    FILTER_TYPES = AD_TYPES + [24]
+    total_count = stories.exclude(type__id__in=FILTER_TYPES)\
+                         .aggregate(Sum('page_count'))['page_count__sum']
+    if not total_count or total_count < 0:
+        return INDEXED['skeleton']
+    ad_count = stories.filter(type__id__in=FILTER_TYPES)\
+                      .aggregate(Sum('page_count'))['page_count__sum'] or 0
+    if (total_count >= Decimal('0.4') * issue.page_count or
+            total_count >= Decimal('0.5') * (issue.page_count - ad_count)):
+        if issue.page_count_uncertain or \
+           stories.filter(page_count_uncertain=True).exists():
+            return INDEXED['partial']
+        return INDEXED['full']
+    if total_count >= Decimal('0.1') * (issue.page_count - ad_count):
+        return INDEXED['ten_percent']
+    return INDEXED['skeleton']
+
+
 class CodeNumberType(models.Model):
     class Meta:
         app_label = 'gcd'
@@ -322,9 +349,7 @@ class Issue(GcdData):
                                      'credits__creator__creator',
                                      'credits__creator__type'))
         cover_story = None
-        if self.series.is_comics_publication or (
-          self.series.has_about_comics is True and
-          self.is_indexed == INDEXED['full']):
+        if self.shows_cover_sequence():
             if (len(stories) > 0) and stories[0].type_id == 6:
                 cover_story = stories.pop(0)
             if self.variant_of:
@@ -334,6 +359,15 @@ class Issue(GcdData):
                     else:
                         cover_story = None
         return cover_story, stories
+
+    def shows_cover_sequence(self):
+        """
+        Whether the cover sequence has its place next to the cover. Without
+        it, the page does not show the cover sequence of a variant.
+        """
+        return self.series.is_comics_publication or (
+          self.series.has_about_comics is True and
+          self.is_indexed == INDEXED['full'])
 
     def _active_covers(self):
         """
@@ -506,34 +540,8 @@ class Issue(GcdData):
         was_indexed = self.is_indexed
 
         if not self.variant_of:
-            is_indexed = INDEXED['skeleton']
-            if Decimal(self.page_count or 0) > 0:
-                # ads and blank
-                FILTER_TYPES = AD_TYPES + [24]
-                total_count = self.active_stories()\
-                                  .exclude(type__id__in=FILTER_TYPES)\
-                                  .aggregate(Sum('page_count'))[
-                                    'page_count__sum']
-                if total_count is None:
-                    total_count = 0
-                ad_count = self.active_stories()\
-                               .filter(type__id__in=FILTER_TYPES)\
-                               .aggregate(Sum('page_count'))['page_count__sum']
-                if ad_count is None:
-                    ad_count = 0
-                if (total_count > 0 and
-                        total_count >= Decimal('0.4') * self.page_count):
-                    is_indexed = INDEXED['full']
-                elif (total_count > 0 and
-                      total_count >= Decimal('0.5') * (self.page_count
-                                                       - ad_count)):
-                    is_indexed = INDEXED['full']
-                elif (total_count > 0 and
-                        total_count >= Decimal('0.1') * (self.page_count
-                                                         - ad_count)):
-                    is_indexed = INDEXED['ten_percent']
-
-            if is_indexed not in [INDEXED['full'], INDEXED['ten_percent']]:
+            is_indexed = index_by_pages(self, self.active_stories())
+            if is_indexed == INDEXED['skeleton']:
                 if self.active_stories()\
                        .filter(type=StoryType.objects.get(name='comic story'))\
                        .exists():
@@ -543,10 +551,6 @@ class Issue(GcdData):
                     is_indexed = INDEXED['some_data']
                 elif self.has_reprints():
                     is_indexed = INDEXED['some_data']
-            if is_indexed == INDEXED['full']:
-                if self.page_count_uncertain or self.active_stories()\
-                       .filter(page_count_uncertain=True).exists():
-                    is_indexed = INDEXED['partial']
 
             if self.is_indexed != is_indexed:
                 self.is_indexed = is_indexed
