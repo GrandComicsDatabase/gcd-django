@@ -387,6 +387,23 @@ def _cover_order_error(issue_revision):
             'there can be a second cover sequence".')
 
 
+# The fields that the move of a series to another publisher sets by itself in
+# the issues of the series.
+SET_BY_SERIES_MOVE = frozenset(('brand_emblem', 'indicia_publisher'))
+
+
+def _changed_by_series_move_only(revision):
+    """
+    Whether an issue of a series change differs only in what a move sets.
+
+    The other data of the issue, which the forms may refuse today, is then as
+    it was before the change: the editor of the series did not touch it (#738).
+    """
+    changed = {field for field, value in revision.changed.items() if value}
+    return revision.changeset.change_type == CTYPES['series'] and \
+        set() < changed <= SET_BY_SERIES_MOVE
+
+
 def validate_changeset_revisions(changeset, request):
     """Return invalid changed issue/story revisions and their errors."""
     invalid = []
@@ -411,7 +428,7 @@ def validate_changeset_revisions(changeset, request):
         # edit. Recompute comparison state so legacy data in those untouched
         # sequences does not become part of the indexer's required work.
         revision.compare_changes()
-        if not revision.is_changed:
+        if not revision.is_changed or _changed_by_series_move_only(revision):
             continue
         elif type(revision) in [StoryRevision, IssueRevision]:
             if revision.changed['page_count'] or revision.changed['page_count_uncertain']:
