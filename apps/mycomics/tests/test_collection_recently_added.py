@@ -37,6 +37,9 @@ OTHERS = ['Alpha', 'Bravo', 'Echo']
 ARROWS = ' \u25bc\u25b2'
 NEXT = chr(5171)
 
+# The start of the message of a filter for a value that is not offered.
+INVALID = 'Select a valid choice'
+
 # The queries of the default page of the have collection for its owner, with
 # two of the five items on the page, measured on beta before the sort.
 BETA_QUERIES = 30
@@ -142,8 +145,8 @@ class _Page(HTMLParser):
     """
     Reads what a reader can use of a page: the links with their text, those
     of the head of the grid and of the cards apart; the buttons that ask
-    something with htmx; the forms with the values that they send; the text
-    of the cards.
+    something with htmx; the forms with the values that they send; the
+    values that each list offers; the text of the cards.
     """
     def __init__(self, response):
         """Reads the page of the response."""
@@ -153,6 +156,7 @@ class _Page(HTMLParser):
         self.card_links = []
         self.buttons = []
         self.forms = []
+        self.choices = {}
         self.cards = []
         self.in_head = False
         self.form = None
@@ -225,6 +229,7 @@ class _Page(HTMLParser):
             self.form = None
         elif tag == 'select' and self.options:
             name, options = self.options
+            self.choices[name] = [value for value, _ in options]
             if options:
                 # Without a selected option the first one is sent.
                 chosen = [value for value, selected in options if selected]
@@ -403,6 +408,47 @@ def _remove_and_load(client, response, item, collection, current=None):
 def _values(response):
     """The values of the address of the page that are not empty."""
     return parse_qs(response.request.get('QUERY_STRING', ''))
+
+
+def _single(site):
+    """An issue of a new series, the only one of a new publisher."""
+    publisher = Publisher.objects.create(
+      name='Third Publisher', country=site.country, year_began=1990)
+    series = Series.objects.create(
+      name='Golf', sort_name='Golf', year_began=1990, country=site.country,
+      language=site.language, publisher=publisher,
+      is_comics_publication=True, publication_dates='1990')
+    return _issue(site, 'Golf', series=series)
+
+
+def _id_of(kind, issue):
+    """The id of the series or of the publisher of the issue."""
+    return {'series': issue.series_id,
+            'publisher': issue.series.publisher_id}[kind]
+
+
+def _filter(client, collection, kind, value):
+    """The page of the collection after the choice in the filter form."""
+    return _submit(client, _view(client, collection), 'publisher',
+                   **{kind: value})
+
+
+def _chosen(response, kind):
+    """The value that the filter form of the page has selected."""
+    form, = [dict(form.fields) for form in _Page(response).forms
+             if 'publisher' in dict(form.fields)]
+    return form[kind]
+
+
+def _assert_emptied(response, site, kind, value):
+    """The page shows no card and no error, its filter is still selected,
+    and the collection has its five other items."""
+    assert _shown(response) == []
+    assert _Page(response).cards == []
+    assert INVALID not in response.content.decode()
+    assert _chosen(response, kind) == str(value)
+    assert set(site.have.items.all()) == {site.items[name]
+                                          for name in BY_NAME}
 
 
 def _confirm(client, response, collection):
@@ -764,6 +810,84 @@ def test_remove_elsewhere_leads_to_the_page_by_name(client, site, place):
                    'http://testserver' + current) == collection + '?page=2'
 
 
+@pytest.mark.parametrize('kind', ['series', 'publisher'])
+@pytest.mark.parametrize('page', ['default', 'sorted', 'letter'])
+def test_remove_of_the_only_filtered_item_keeps_the_filter(client, site,
+                                                           page, kind):
+    """Remove of the only item of a series or publisher comes back to the
+    page with that filter, which is empty now."""
+    item = _add(client, _single(site), site.have)
+    value = _id_of(kind, item.issue)
+    response = _filter(client, site.have, kind, value)
+    if page == 'sorted':
+        response = _click(client, response, 'Added')
+        assert _values(response)['sort'] == ['-added']
+    elif page == 'letter':
+        response = _get(client, urljoin(_address(response),
+                                        _letter_links(response)[0]))
+        assert _values(response)['page'] == ['a_1']
+    assert _shown(response) == ['Golf']
+    before = _values(response)
+    assert before[kind] == [str(value)]
+    response = _remove_and_load(client, response, item, site.have)
+    assert _values(response) == before
+    _assert_emptied(response, site, kind, value)
+
+
+@pytest.mark.parametrize('kind', ['series', 'publisher'])
+def test_remove_selected_of_the_only_filtered_item(client, site, kind):
+    """Remove Selected of the only item of a series or publisher comes
+    back to the page with that filter too."""
+    item = _add(client, _single(site), site.have)
+    value = _id_of(kind, item.issue)
+    response = _filter(client, site.have, kind, value)
+    assert _shown(response) == ['Golf']
+    before = _values(response)
+    dialog = _press(client, response, 'Remove Selected', action='delete',
+                    items=[item.id])
+    response = _submit(client, dialog, 'items')
+    assert _values(response) == before
+    _assert_emptied(response, site, kind, value)
+
+
+@pytest.mark.parametrize('kind', ['series', 'publisher'])
+def test_filter_for_what_was_never_there_finds_nothing(client, site, kind):
+    """A filter for a series or publisher that never had an item in the
+    collection is right, but finds nothing: the page is empty."""
+    value = _id_of(kind, _single(site))
+    response = _get(client, '%s?%s=%d' % (
+      _address(_view(client, site.have)), kind, value))
+    _assert_emptied(response, site, kind, value)
+
+
+@pytest.mark.parametrize('kind', ['series', 'publisher'])
+@pytest.mark.parametrize('value', ['no record', 'abc'])
+def test_filter_for_no_record_is_an_error(client, site, value, kind):
+    """A filter for an id that does not exist, or for a text, shows an
+    error and the whole collection."""
+    if value == 'no record':
+        model = {'series': Series, 'publisher': Publisher}[kind]
+        value = model.objects.order_by('-id')[0].id + 1
+        assert not model.objects.filter(id=value).exists()
+    address = _address(_view(client, site.have))
+    assert INVALID not in _get(client, address).content.decode()
+    response = _get(client, '%s?%s=%s' % (address, kind, value))
+    assert INVALID in response.content.decode()
+    assert _shown(response) == BY_NAME
+
+
+@pytest.mark.parametrize('kind', ['series', 'publisher'])
+def test_filter_offers_only_what_the_collection_has(client, site, kind):
+    """The page without a filter offers the series and publishers of the
+    items of the collection, not those of an item of another one."""
+    other = _add(client, _single(site), site.want)
+    offered = _Page(_view(client, site.have)).choices[kind]
+    assert str(_id_of(kind, other.issue)) not in offered
+    assert offered[0] == ''
+    assert sorted(offered[1:]) == sorted({
+      str(_id_of(kind, site.items[name].issue)) for name in BY_NAME})
+
+
 @pytest.mark.parametrize('reader', ['reader', None])
 def test_readers_of_a_public_collection_can_sort_it(client, site, reader):
     """Another collector, and a reader who is not logged in, get the same
@@ -810,6 +934,24 @@ def test_queries_do_not_grow_with_the_collection(client, site, column,
     for number in range(6):
         _add(client, _issue(site, 'Golf %d' % number), site.have)
     assert _shown(_get(client, url)) == first_page
+    assert _count_queries(client, url) == before
+
+
+@pytest.mark.parametrize('kind', ['series', 'publisher'])
+def test_queries_of_a_filtered_page_are_constant(client, site, kind):
+    """The page of a series or publisher sends as many queries for six
+    items of it as for one, when it shows one of them."""
+    _per_page(site.owner, 1)
+    issue = _single(site)
+    _add(client, issue, site.have)
+    url = _address(_filter(client, site.have, kind, _id_of(kind, issue)))
+    assert _shown(_get(client, url)) == ['Golf']
+    before = _count_queries(client, url)
+    for number in range(2, 7):
+        _add(client, _issue(site, 'Golf', number, issue.series), site.have)
+    response = _get(client, url)
+    assert _shown(response) == ['Golf']
+    assert _next(client, response) is not None
     assert _count_queries(client, url) == before
 
 
