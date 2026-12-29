@@ -32,7 +32,8 @@ from apps.gcd.models.story import (CharacterThroughOrder,
                                    show_characters)
 from apps.indexer.models import Indexer
 from apps.oi import states
-from apps.oi.models import (CTYPES, Changeset, IssueRevision,
+from apps.oi.models import (CTYPES, Changeset, CharacterOrderRevision,
+                            CharacterThroughOrderRevision, IssueRevision,
                             PreviewStory, RevisionLock,
                             StoryCharacterRevision,
                             StoryGroupRevision, StoryRevision)
@@ -1044,28 +1045,58 @@ def test_pages_of_a_change_list_appearances_by_sort_name(
     assert _linked_names(response.content.decode()) == BY_SORT_NAME
 
 
+def _preview_html(client, change):
+    """The preview of the issue of change."""
+    response = client.get(reverse('preview_revision', kwargs={
+      'model_name': 'issue', 'id': change.issuerevisions.get().id}))
+    assert response.status_code == 200
+    return response.content.decode()
+
+
 @pytest.mark.django_db
-@pytest.mark.parametrize('deleted', [False, True])
-def test_preview_shows_the_groups_of_a_sequence_without_characters(
-        client, unsorted_change, deleted):
+@pytest.mark.parametrize('kept', ['characters', 'groups', 'none'])
+def test_preview_shows_the_characters_block_of_what_a_change_keeps(
+        client, unsorted_change, kept):
     """
-    The preview shows the Characters block of a sequence that has groups
-    but no characters, as the issue page does once it is approved; not
-    when the change deletes all its groups.
+    Without a text of characters, the preview shows the Characters block
+    of a sequence that has only characters, and of one that has only
+    groups, as the issue page does once it is approved; not when the
+    change deletes all of them.
     """
     revision = unsorted_change.storyrevisions.get()
     revision.characters = ''
     revision.save()
-    revision.story_character_revisions.all().delete()
-    revision.story_group_revisions.update(deleted=deleted)
+    revision.story_character_revisions.update(deleted=kept != 'characters')
+    revision.story_group_revisions.update(deleted=kept != 'groups')
 
-    response = client.get(reverse('preview_revision', kwargs={
-      'model_name': 'issue',
-      'id': unsorted_change.issuerevisions.get().id}))
+    html = _preview_html(client, unsorted_change)
 
-    html = response.content.decode()
-    assert _linked_names(html) == ([], [] if deleted else BY_SORT_NAME[1])
-    assert html.count('Characters:') == (0 if deleted else 1)
+    assert _linked_names(html) == (
+      BY_SORT_NAME[0] if kept == 'characters' else [],
+      BY_SORT_NAME[1] if kept == 'groups' else [])
+    assert html.count('Characters:') == (0 if kept == 'none' else 1)
+
+
+@pytest.mark.django_db
+def test_preview_lists_the_characters_by_the_order_of_the_change(
+        client, cast, unsorted_change):
+    """
+    The preview lists the characters by sort name, then in the order by
+    appearance that the change gives, here the reverse one.
+    """
+    revision = unsorted_change.storyrevisions.get()
+    order = CharacterOrderRevision.objects.create(
+      changeset=unsorted_change, story_revision=revision,
+      type=cast.by_appearance)
+    shown = revision.story_character_revisions.order_by('id')
+    for code, appearance in enumerate(shown):
+        CharacterThroughOrderRevision.objects.create(
+          order=order, story_character=appearance, order_code=code)
+
+    html = _preview_html(client, unsorted_change)
+
+    assert _linked_names(html)[0] == [
+      'Zelda Abbot', 'Alice Young', 'Alice Young', 'Zelda Abbot']
 
 
 @pytest.mark.django_db
