@@ -29,16 +29,6 @@ NAME_TYPES = {
 }
 
 
-def _display_date_year(date):
-    """
-    The year of a Date, '1978?' when it is a guess. A year with an unknown
-    digit, '19??', holds its mark already. Used in the birth and death
-    dates of a creator and in the name of the creator.
-    """
-    guess = date.year_uncertain and '?' not in date.year
-    return '%s?' % date.year if guess else date.year
-
-
 def _display_day(date, table=False):
     if date.year:
         display = '%s ' % _display_date_year(date)
@@ -65,6 +55,16 @@ def _display_day(date, table=False):
         display += 'day? '
 
     return display
+
+
+def _display_date_year(date):
+    """
+    The year of a Date, '1978?' when it is a guess. A year with an unknown
+    digit, '19??', holds its mark already. Used in the birth and death
+    dates of a creator and in the name of the creator.
+    """
+    guess = date.year_uncertain and '?' not in date.year
+    return '%s?' % date.year if guess else date.year
 
 
 def _display_place(self, type, table=False):
