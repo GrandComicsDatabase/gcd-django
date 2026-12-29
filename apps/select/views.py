@@ -910,7 +910,7 @@ def _starts_a_word(field, word):
 
     The first part leaves most rows out before the others are looked at.
     One REGEXP then leaves out the rows without any sign, so that a longer
-    list of signs takes no more time. It does not look for the word: MySQL
+    list of signs takes little more time. It does not look for the word: MySQL
     compares without accents and capitals only outside REGEXP.
     """
     after_a_sign = Q()
