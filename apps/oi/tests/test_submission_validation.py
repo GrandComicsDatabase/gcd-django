@@ -14,9 +14,15 @@ from apps.gcd.models import CreditType, Feature, FeatureNameDetail, \
                             FeatureType, StoryType, CREDIT_TYPES, STORY_TYPES
 from apps.indexer.models import Indexer
 from apps.oi import states
-from apps.oi.models import Changeset, CTYPES, IssueRevision, RevisionLock
+from apps.oi.models import (Changeset, CTYPES, IssueCreditRevision,
+                            IssueRevision, RevisionLock)
+from apps.oi.tests.test_cover_order import _cover
+from apps.oi.tests.test_issue_bulk_edit import _creator_name
+from apps.oi.tests.test_move_series_imps import (
+    _move_series, _reserve_series, _target_publisher, _two_issues_of_a_series)
 from apps.oi.views import (SEND_BACK_TO_INDEXER, approve, disapprove,
-                           submit, validate_changeset_revisions)
+                           submit, validate_changeset_revisions,
+                           validate_revision_for_transition)
 
 
 pytestmark = pytest.mark.django_db
@@ -391,3 +397,182 @@ def test_sweep_submits_a_valid_change(client, any_added_issue, any_indexer,
     submitted, rest = _parts(response)
     assert compare_url in submitted
     assert 'does not pass the edit form' not in response.content.decode()
+
+
+# Data of an approved issue that the rules of the form refuse today, each
+# with its message.
+OLD_DATA = {
+    'credit without description': 'This field is required.',
+    'no key date': 'Dates are present, but the key date is empty.',
+    'page count uncertain only': 'You cannot check page count uncertain '
+                                 'without a page count.',
+}
+
+
+def _give_old_data(issue, old_data):
+    """Give the issue and its approved revision data of before a rule."""
+    if old_data == 'credit without description':
+        approved = issue.revisions.get(changeset__state=states.APPROVED)
+        IssueCreditRevision.objects.create(
+          changeset=approved.changeset, issue_revision=approved,
+          creator=_creator_name('Some Editor'), credit_name='',
+          credit_type_id=CREDIT_TYPES['editing']).commit_to_display()
+        return
+    values = {'key_date': ''} if old_data == 'no key date' else \
+             {'page_count': None, 'page_count_uncertain': True}
+    for records in (type(issue).objects.filter(id=issue.id),
+                    IssueRevision.objects.filter(issue=issue)):
+        records.update(**values)
+    issue.refresh_from_db()
+
+
+def _move(client, indexer, country, issue, with_same_names=True):
+    """The change after the confirm click of a move of the issue's series."""
+    target, _, _ = _target_publisher(issue, country, with_same_names)
+    _, series_revision = _reserve_series(client, indexer, issue.series)
+    return _move_series(client, series_revision, target)
+
+
+def _take_back(client, changeset):
+    """Take the change back from the approval queue, to edit it again."""
+    client.post(reverse('retract', args=[changeset.id]), {'comments': ''})
+    changeset.refresh_from_db()
+    assert changeset.state == states.OPEN
+
+
+def _submit(client, changeset):
+    """Submit the change; the text of the answer."""
+    response = client.post(reverse('submit', args=[changeset.id]),
+                           {'comments': ''})
+    changeset.refresh_from_db()
+    return response.content.decode()
+
+
+@pytest.mark.parametrize('with_same_names', [True, False])
+@pytest.mark.parametrize('old_data', OLD_DATA)
+def test_series_move_accepts_old_data_of_its_issues(
+        client, any_indexer, any_country, any_added_issue, old_data,
+        with_same_names):
+    """
+    A move sets the emblem and the indicia publisher of each issue. What
+    else is in the issues was there before, and does not stop the move.
+    """
+    _two_issues_of_a_series(any_indexer, any_added_issue)
+    _give_old_data(any_added_issue, old_data)
+
+    changeset = _move(client, any_indexer, any_country, any_added_issue,
+                      with_same_names)
+
+    assert changeset.state == states.PENDING
+    assert changeset.imps == 1
+    revision = changeset.issuerevisions.get(issue=any_added_issue)
+    revision.compare_changes()
+    assert {field for field, changed in revision.changed.items()
+            if changed} == {'brand_emblem', 'indicia_publisher'}
+    assert client.get(reverse('compare',
+                              args=[changeset.id])).status_code == 200
+
+
+@pytest.mark.parametrize('own_change', ['note', 'credit'])
+@pytest.mark.parametrize('old_data', OLD_DATA)
+def test_own_change_to_a_moved_issue_is_validated(
+        client, any_indexer, any_country, any_added_issue, old_data,
+        own_change):
+    """An issue that the editor changed as well shows its old errors."""
+    _give_old_data(any_added_issue, old_data)
+    changeset = _move(client, any_indexer, any_country, any_added_issue)
+    _take_back(client, changeset)
+    revision = changeset.issuerevisions.get(issue=any_added_issue)
+    if own_change == 'note':
+        revision.notes = 'A note of the editor'
+        revision.save()
+    else:
+        IssueCreditRevision.objects.create(
+          changeset=changeset, issue_revision=revision,
+          creator=_creator_name('Some Other Editor'),
+          credit_name='associate editor',
+          credit_type_id=CREDIT_TYPES['editing'])
+
+    page = _submit(client, changeset)
+
+    assert changeset.state == states.OPEN
+    assert OLD_DATA[old_data] in page
+
+
+def test_changed_sequence_of_a_series_move_is_validated(
+        client, any_indexer, any_country, any_added_story):
+    """
+    A sequence that differs is validated, also when the comparison names no
+    field: a genre with other capitals is a change without a changed field.
+    """
+    changeset = _move(client, any_indexer, any_country, any_added_story.issue)
+    _take_back(client, changeset)
+    revision = changeset.storyrevisions.get()
+    feature = _add_feature_object(revision, revision.issue.series.language)
+    revision.previous().feature_name.add(feature)
+    revision.genre = revision.genre.upper()
+    revision.save()
+
+    page = _submit(client, changeset)
+
+    assert changeset.state == states.OPEN
+    assert 'Either use the text feature field or the database objects.' \
+           in page
+
+
+def test_new_wrong_cover_order_in_a_series_move_is_refused(
+        client, any_indexer, any_country, any_added_story,
+        story_add_values):
+    """The order of the covers is checked whatever changed in the issue."""
+    changeset = _move(client, any_indexer, any_country, any_added_story.issue)
+    _take_back(client, changeset)
+    _cover(story_add_values, changeset, 2)
+
+    page = _submit(client, changeset)
+
+    assert changeset.state == states.OPEN
+    assert 'The cover must be the first sequence.' in page
+
+
+@pytest.mark.parametrize('change_type', ['issue', 'issue_bulk'])
+def test_new_emblem_outside_a_series_move_is_validated(
+        any_indexer, any_added_issue, change_type):
+    """Only the move of a series sets the emblem without the editor."""
+    _give_old_data(any_added_issue, 'no key date')
+    changeset = Changeset.objects.create(
+      change_type=CTYPES[change_type], indexer=any_indexer,
+      state=states.OPEN)
+    revision = IssueRevision.clone(any_added_issue, changeset=changeset)
+    revision.brand_emblem.clear()
+
+    invalid = validate_changeset_revisions(
+      changeset, _request_for(any_indexer))
+
+    assert invalid == [(revision, [OLD_DATA['no key date']])]
+
+
+@pytest.mark.parametrize('with_same_names', [True, False])
+def test_series_move_makes_no_error_of_its_own(
+        client, any_indexer, any_country, any_added_issue, with_same_names):
+    """
+    Issues without errors have none after the move, whether they have an
+    emblem or the No Publisher's Brand checkbox: what the move sets never
+    needs the validation that it does not get.
+    """
+    _, unbranded = _two_issues_of_a_series(any_indexer, any_added_issue)
+    unbranded.brand_emblem.clear()
+    unbranded.revisions.get().brand_emblem.clear()
+    for records in (type(unbranded).objects.filter(id=unbranded.id),
+                    unbranded.revisions.all()):
+        records.update(no_brand=True)
+
+    changeset = _move(client, any_indexer, any_country, any_added_issue,
+                      with_same_names)
+
+    revisions = changeset.issuerevisions.all()
+    assert len(revisions) == 2
+    for revision in revisions:
+        revision.compare_changes()
+        assert revision.changed['indicia_publisher']
+        assert validate_revision_for_transition(
+          revision, _request_for(any_indexer)) == []
