@@ -40,6 +40,14 @@ class DataSource(GcdData):
                             str(self.source_type.type))
 
 
+class DataSourcesMixin:
+    """For the models whose pages show their data sources."""
+
+    def active_data_sources(self):
+        """Data sources shown on the page, overridden by the preview."""
+        return self.data_source.all()
+
+
 class ExternalSite(models.Model):
     """
     Pre-approved external sites that can be linked to.

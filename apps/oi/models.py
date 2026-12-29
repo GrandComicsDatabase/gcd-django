@@ -9807,9 +9807,8 @@ class ReceivedAwardRevision(Revision):
         return 0
 
 
-class PreviewReceivedAward(ReceivedAward):
-    class Meta:
-        proxy = True
+class PreviewDataSourcesMixin:
+    """For the previews of the objects with data sources."""
 
     def active_data_sources(self):
         """The data sources of the revision, without the removed ones."""
@@ -9818,6 +9817,11 @@ class PreviewReceivedAward(ReceivedAward):
           revision_id=self.revision.id,
           content_type=ContentType.objects.get_for_model(self.revision),
           deleted=False)
+
+
+class PreviewReceivedAward(PreviewDataSourcesMixin, ReceivedAward):
+    class Meta:
+        proxy = True
 
 
 class DataSourceRevisionManager(RevisionManager):
@@ -10739,17 +10743,9 @@ class CreatorSchoolRevision(Revision):
         return 0
 
 
-class PreviewCreatorSchool(CreatorSchool):
+class PreviewCreatorSchool(PreviewDataSourcesMixin, CreatorSchool):
     class Meta:
         proxy = True
-
-    def active_data_sources(self):
-        """The data sources of the revision, without the removed ones."""
-        # sources removed in this changeset are deleted on approval
-        return DataSourceRevision.objects.filter(
-          revision_id=self.revision.id,
-          content_type=ContentType.objects.get_for_model(self.revision),
-          deleted=False)
 
 
 class CreatorDegreeRevision(Revision):
@@ -10836,17 +10832,9 @@ class CreatorDegreeRevision(Revision):
         return 0
 
 
-class PreviewCreatorDegree(CreatorDegree):
+class PreviewCreatorDegree(PreviewDataSourcesMixin, CreatorDegree):
     class Meta:
         proxy = True
-
-    def active_data_sources(self):
-        """The data sources of the revision, without the removed ones."""
-        # sources removed in this changeset are deleted on approval
-        return DataSourceRevision.objects.filter(
-          revision_id=self.revision.id,
-          content_type=ContentType.objects.get_for_model(self.revision),
-          deleted=False)
 
 
 class CreatorMembershipRevision(Revision):
@@ -10951,17 +10939,9 @@ class CreatorMembershipRevision(Revision):
         return 0
 
 
-class PreviewCreatorMembership(CreatorMembership):
+class PreviewCreatorMembership(PreviewDataSourcesMixin, CreatorMembership):
     class Meta:
         proxy = True
-
-    def active_data_sources(self):
-        """The data sources of the revision, without the removed ones."""
-        # sources removed in this changeset are deleted on approval
-        return DataSourceRevision.objects.filter(
-          revision_id=self.revision.id,
-          content_type=ContentType.objects.get_for_model(self.revision),
-          deleted=False)
 
 
 class CreatorArtInfluenceRevision(Revision):
@@ -11043,17 +11023,9 @@ class CreatorArtInfluenceRevision(Revision):
         return 0
 
 
-class PreviewCreatorArtInfluence(CreatorArtInfluence):
+class PreviewCreatorArtInfluence(PreviewDataSourcesMixin, CreatorArtInfluence):
     class Meta:
         proxy = True
-
-    def active_data_sources(self):
-        """The data sources of the revision, without the removed ones."""
-        # sources removed in this changeset are deleted on approval
-        return DataSourceRevision.objects.filter(
-          revision_id=self.revision.id,
-          content_type=ContentType.objects.get_for_model(self.revision),
-          deleted=False)
 
 
 class MultiURLValidator(URLValidator):
@@ -11207,17 +11179,9 @@ class CreatorNonComicWorkRevision(Revision):
         return 0
 
 
-class PreviewCreatorNonComicWork(CreatorNonComicWork):
+class PreviewCreatorNonComicWork(PreviewDataSourcesMixin, CreatorNonComicWork):
     class Meta:
         proxy = True
 
     def display_years(self):
         return self.revision.work_years
-
-    def active_data_sources(self):
-        """The data sources of the revision, without the removed ones."""
-        # sources removed in this changeset are deleted on approval
-        return DataSourceRevision.objects.filter(
-          revision_id=self.revision.id,
-          content_type=ContentType.objects.get_for_model(self.revision),
-          deleted=False)

@@ -8,7 +8,7 @@ from django.contrib.contenttypes.fields import GenericForeignKey, \
 from django.utils.safestring import mark_safe
 from django.utils.html import conditional_escape as esc
 
-from .datasource import SourceType, DataSource
+from .datasource import SourceType, DataSource, DataSourcesMixin
 from .gcddata import GcdData
 from apps.oi import states
 
@@ -37,7 +37,7 @@ class Award(GcdData):
         return str(self.name)
 
 
-class ReceivedAward(GcdData):
+class ReceivedAward(DataSourcesMixin, GcdData):
     """
     record received awards
     """
@@ -59,10 +59,6 @@ class ReceivedAward(GcdData):
     award_year_uncertain = models.BooleanField(default=False)
     notes = models.TextField()
     data_source = models.ManyToManyField(DataSource)
-
-    def active_data_sources(self):
-        """Data sources shown on the page, overridden by the preview."""
-        return self.data_source.all()
 
     def has_dependents(self):
         return self.recipient.pending_deletion()

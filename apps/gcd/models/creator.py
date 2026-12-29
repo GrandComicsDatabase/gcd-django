@@ -12,7 +12,7 @@ import django_tables2 as tables
 
 from .gcddata import GcdData
 from .award import ReceivedAward
-from .datasource import DataSource, ExternalLink
+from .datasource import DataSource, DataSourcesMixin, ExternalLink
 from .image import Image
 from apps.stddata.models import Country, Date, Script
 from .support_tables import TW_COLUMN_ALIGN_RIGHT
@@ -832,7 +832,7 @@ class School(models.Model):
         return str(self.school_name)
 
 
-class CreatorSchool(GcdData):
+class CreatorSchool(DataSourcesMixin, GcdData):
     """
     record the schools creators attended
     """
@@ -854,10 +854,6 @@ class CreatorSchool(GcdData):
     school_year_ended_uncertain = models.BooleanField(default=False)
     notes = models.TextField()
     data_source = models.ManyToManyField(DataSource)
-
-    def active_data_sources(self):
-        """Data sources shown on the page, overridden by the preview."""
-        return self.data_source.all()
 
     def has_dependents(self):
         return self.creator.pending_deletion()
@@ -910,7 +906,7 @@ class Degree(models.Model):
         return str(self.degree_name)
 
 
-class CreatorDegree(GcdData):
+class CreatorDegree(DataSourcesMixin, GcdData):
     """
     record the degrees creators received
     """
@@ -932,10 +928,6 @@ class CreatorDegree(GcdData):
     notes = models.TextField()
     data_source = models.ManyToManyField(DataSource)
 
-    def active_data_sources(self):
-        """Data sources shown on the page, overridden by the preview."""
-        return self.data_source.all()
-
     def has_dependents(self):
         return self.creator.pending_deletion()
 
@@ -953,7 +945,7 @@ class CreatorDegree(GcdData):
                             str(self.degree.degree_name))
 
 
-class CreatorArtInfluence(GcdData):
+class CreatorArtInfluence(DataSourcesMixin, GcdData):
     """
     record the Name of artistic influences for creators
     """
@@ -972,10 +964,6 @@ class CreatorArtInfluence(GcdData):
                                        related_name='influenced_creators')
     notes = models.TextField()
     data_source = models.ManyToManyField(DataSource)
-
-    def active_data_sources(self):
-        """Data sources shown on the page, overridden by the preview."""
-        return self.data_source.all()
 
     # only one of the two will be set
     def influence(self):
@@ -1017,7 +1005,7 @@ class MembershipType(models.Model):
         return str(self.type)
 
 
-class CreatorMembership(GcdData):
+class CreatorMembership(DataSourcesMixin, GcdData):
     """
     record societies and other organizations related to their
     artistic profession that creators held memberships in
@@ -1041,10 +1029,6 @@ class CreatorMembership(GcdData):
     membership_year_ended_uncertain = models.BooleanField(default=False)
     notes = models.TextField()
     data_source = models.ManyToManyField(DataSource)
-
-    def active_data_sources(self):
-        """Data sources shown on the page, overridden by the preview."""
-        return self.data_source.all()
 
     def get_absolute_url(self):
         return urlresolvers.reverse(
@@ -1112,7 +1096,7 @@ class NonComicWorkRole(models.Model):
         return str(self.role_name)
 
 
-class CreatorNonComicWork(GcdData):
+class CreatorNonComicWork(DataSourcesMixin, GcdData):
     """
     record the non-comics work of comics creators
     """
@@ -1134,10 +1118,6 @@ class CreatorNonComicWork(GcdData):
     work_urls = models.TextField()
     data_source = models.ManyToManyField(DataSource)
     notes = models.TextField()
-
-    def active_data_sources(self):
-        """Data sources shown on the page, overridden by the preview."""
-        return self.data_source.all()
 
     def has_dependents(self):
         return self.creator.pending_deletion()
