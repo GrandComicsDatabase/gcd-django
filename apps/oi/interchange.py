@@ -728,15 +728,22 @@ def official_name(model, related):
     return getattr(_owner_object(model, related), OFFICIAL_NAMES[model])
 
 
+def _with_disambiguation(name, owner):
+    """
+    The name as an error shows it, with the disambiguation of its owner.
+    """
+    if getattr(owner, 'disambiguation', ''):
+        return '%s {%s}' % (name, owner.disambiguation)
+    return name
+
+
 def _describe(model, candidate):
     """
     A candidate as an error lists it: name, disambiguation, the language
     of the owner if it has one, and the id.
     """
     owner = _owner_object(model, candidate)
-    text = label_of(model, candidate)
-    if getattr(owner, 'disambiguation', ''):
-        text += ' {%s}' % owner.disambiguation
+    text = _with_disambiguation(label_of(model, candidate), owner)
     details = ['#%d' % candidate.id]
     if 'language' in _field_names(type(owner)):
         details.insert(0, owner.language.code)
@@ -3119,7 +3126,8 @@ class RecordImporter:
     def _credits(self, entries):
         """
         The values of the credits, their creator, credit type and signature
-        resolved.
+        resolved; the signature of another creator is an error, as in the
+        sequence form.
         """
         credits = []
         for entry in entries:
@@ -3131,8 +3139,26 @@ class RecordImporter:
                 values['signature'] = self._resolve(
                   'signature', entry.signature, signature_scope(
                     values['creator'], entry.generic_signature))
+                self._check_signature(values['signature'], values['creator'],
+                                      entry.signature.position)
             credits.append(values)
         return credits
+
+    def _check_signature(self, signature, creator_name, position):
+        """
+        Collects an error at the position if the signature belongs to
+        another creator than the one of the name. One of the two which is
+        not found, None, has its own error.
+        """
+        if signature and creator_name and not signature.is_of(creator_name):
+            owner = signature.creator
+            self.errors.append(NotationError(
+              'invalid',
+              'signature "%s" belongs to the creator %s, not to %s' % (
+                signature.name,
+                _with_disambiguation(owner.gcd_official_name, owner),
+                _with_disambiguation(creator_name.name,
+                                     creator_name.creator)), position))
 
     def _multi(self, values, names, scopes, legacy=False):
         """

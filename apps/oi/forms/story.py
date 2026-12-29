@@ -415,7 +415,7 @@ class StoryCreditRevisionForm(forms.ModelForm):
             )
 
         if cd['signature'] and 'creator' in cd:
-            if cd['signature'].creator != cd['creator'].creator:
+            if not cd['signature'].is_of(cd['creator']):
                 raise forms.ValidationError(
                   ['Creator of selected signature differs from selected '
                    'creator.']

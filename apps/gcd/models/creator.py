@@ -744,6 +744,14 @@ class CreatorSignature(GcdData):
 
     signature = property(_signature)
 
+    def is_of(self, creator_name):
+        """
+        True if the signature belongs to the creator of the creator name. A
+        credit takes only such a signature, in the sequence form and in an
+        upload.
+        """
+        return self.creator_id == creator_name.creator_id
+
     def has_dependents(self):
         if self.credits.filter(deleted=False).exists():
             return True
