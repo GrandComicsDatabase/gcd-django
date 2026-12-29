@@ -41,7 +41,8 @@ LABEL = 'Official Name for Script'
 HELP_TEXT = ("Shown in brackets to visitors who read this script, when "
              "the official name is in another script. At most one name "
              "per script. A creator's only name in a script counts as "
-             "marked.")
+             "marked; ghost, house, joint, studio and misspelled names "
+             "are left out, unless the official name has the same type.")
 SAME_SCRIPT = ("'Official Name for Script' cannot be marked on a name in "
                "the script of the official name.")
 ONE_PER_SCRIPT = ("Only one name per script can be marked with 'Official "
