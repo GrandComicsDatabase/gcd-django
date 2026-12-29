@@ -415,10 +415,12 @@ class CollectionItemFilter(django_filters.FilterSet):
         if not collection.digital_used:
             self.filters.pop('is_digital')
         if publishers is not None:
-            qs = Publisher.objects.filter(id__in=publishers)
+            qs = Publisher.objects.filter(
+              id__in=[*publishers, *self.requested_id('publisher')])
             self.filters['publisher'].queryset = qs
         if series is not None:
-            qs = Series.objects.filter(id__in=series)
+            qs = Series.objects.filter(
+              id__in=[*series, *self.requested_id('series')])
             self.filters['series'].queryset = qs
         if locations is not None and 'location' in self.filters:
             qs = Location.objects.filter(id__in=locations)
@@ -427,6 +429,15 @@ class CollectionItemFilter(django_filters.FilterSet):
            'purchase_location' in self.filters:
             qs = PurchaseLocation.objects.filter(id__in=purchase_locations)
             self.filters['purchase_location'].queryset = qs
+
+    def requested_id(self, name):
+        """
+        The id that the request filters by, in a list. It stays a choice of
+        the filter when the last item with it left the collection, so that
+        the page shows no items instead of all of them with an error.
+        """
+        value = self.data.get(name) or ''
+        return [int(value)] if value.isdecimal() else []
 
     class Meta:
         model = CollectionItem
