@@ -88,6 +88,7 @@ from apps.gcd.models.issue import IssueTable, BrandGroupIssueTable, \
                                   BrandEmblemIssueCoverTable, \
                                   IndiciaPublisherIssueTable, \
                                   IndiciaPublisherIssueCoverTable, \
+                                  IndexStatusPageData, \
                                   IssuePublisherTable, PublisherIssueTable, \
                                   SeriesDetailsIssueTable, \
                                   SeriesIndexStatusTable, VCS_Codes, \
@@ -3058,13 +3059,20 @@ def series_index_status(request, series_id):
     Display a table with the indexing state of each issue of a series.
     """
     series = get_gcd_object(Series, series_id)
-    stories = Q(story__deleted=False)
+    stories = Story.objects.filter(issue=OuterRef('pk'), deleted=False)\
+                           .order_by().values('issue')
 
-    def pages(*types):
-        story_types = Q(story__type__in=types) if types else Q()
-        return Sum('story__page_count', filter=stories & story_types,
-                   default=0)
+    def of_sequences(value, **condition):
+        """
+        Return the aggregate over the sequences of an issue that meet the
+        condition, 0 without any. It is a subquery, since a join would
+        group all sequences of the series for each page of the list.
+        """
+        total = Subquery(stories.filter(**condition).annotate(total=value)
+                         .values('total'))
+        return Coalesce(total, 0, output_field=total.output_field)
 
+    pages = Sum('page_count')
     scans = Image.objects.filter(
       object_id=OuterRef('pk'), deleted=False,
       content_type__app_label='gcd', content_type__model='issue')\
@@ -3091,14 +3099,15 @@ def series_index_status(request, series_id):
     if not show_variants:
         issues = issues.filter(base)
     issues = issues.order_by('sort_code').annotate(
-      indexed_pages=only(base, pages()),
-      comic_pages=only(base, pages(STORY_TYPES['comic story'])),
-      ad_pages=only(base, pages(*AD_TYPES)),
-      unknown_credits=only(own_cover, sum((Count('story', filter=stories & Q(
-        **{'story__%s__startswith' % credit: '?'}))
-        for credit in CREDIT_TYPES), uncertain_credits)),
-      cover_sequence=only(own_cover, Count('story', filter=stories & Q(
-        story__type=STORY_TYPES['cover']))),
+      indexed_pages=only(base, of_sequences(pages)),
+      comic_pages=only(base, of_sequences(
+        pages, type=STORY_TYPES['comic story'])),
+      ad_pages=only(base, of_sequences(pages, type__in=AD_TYPES)),
+      unknown_credits=only(own_cover, uncertain_credits + of_sequences(
+        sum(Count('pk', filter=Q(**{'%s__startswith' % credit: '?'}))
+            for credit in CREDIT_TYPES))),
+      cover_sequence=only(own_cover, of_sequences(
+        Count('pk'), type=STORY_TYPES['cover'])),
       cover_scan=only(own_scan, Exists(Cover.objects.filter(
         issue=OuterRef('pk'), deleted=False))),
       other_scans=Subquery(scans.values('types')))
@@ -3123,7 +3132,7 @@ def series_index_status(request, series_id):
           else 'Show With Variants'),
     }
     template = 'gcd/search/tw_list_sortable.html'
-    table = SeriesIndexStatusTable(issues,
+    table = SeriesIndexStatusTable(IndexStatusPageData(issues),
                                    template_name=TW_SORT_TABLE_TEMPLATE,
                                    order_by=('issue'))
     return generic_sortable_list(request, issues, table, template, context,
