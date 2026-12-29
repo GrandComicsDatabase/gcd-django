@@ -3983,9 +3983,16 @@ def test_an_upload_keeps_every_linked_object_of_a_sequence(
 
 
 @pytest.mark.django_db
-def test_a_wrong_name_in_a_list_is_quoted_with_its_place(importer,
-                                                         credited_story):
-    """The place of a name which does not exist is the one in its list."""
+@pytest.mark.parametrize('name, message', [
+    ('No Arc', 'story arc "No Arc" does not exist'),
+    ('{No Arc}', 'missing name'),
+    ('First Arc {} {}', 'empty anchor')])
+def test_a_wrong_name_in_a_list_is_quoted_with_its_place(
+      importer, credited_story, name, message):
+    """
+    The place of a wrong name is the one in its list: a name which does not
+    exist, a disambiguation without a name or an empty official name.
+    """
     from apps.gcd.models import StoryArc
     StoryArc.objects.create(
       name='First Arc', sort_name='First Arc', description='', notes='',
@@ -3994,14 +4001,14 @@ def test_a_wrong_name_in_a_list_is_quoted_with_its_place(importer,
     rows = _load(content, 'tsv')
     rows[0].append('story_arc')
     rows[1].append('')
-    rows[2].append('First Arc; No Arc')
+    rows[2].append('First Arc; ' + name)
 
     response, issue_revision = _import_into_new_changeset(
       importer, credited_story.issue,
       '\r\n'.join('\t'.join(row) for row in rows[:3]).encode(), 'tsv')
 
-    assert 'at line 3, column story_arc, position 12: story arc "No Arc" ' \
-        'does not exist.' in _page_text(response)
+    assert 'at line 3, column story_arc, position 12: ' + message in \
+        _page_text(response)
 
 
 @pytest.mark.django_db
