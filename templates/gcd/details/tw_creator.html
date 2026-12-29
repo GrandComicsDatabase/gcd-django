@@ -223,11 +223,12 @@
 
 {% block content %}
 <!--Creator's Signatures-->
-{% if creator.active_signatures %}
+{% with signatures=creator.active_signatures %}
+{% if signatures %}
   <hr>
   <h3>Signatures:</h3>
   <ol class="object-page-numbered-list">
-{% for signature in creator.active_signatures %}
+{% for signature in signatures %}
     <li class="break-inside-avoid-column"><a href="{{ signature.get_absolute_url }}">{{ signature.name }}</a>
 {% if signature.signature and not FAKE_IMAGES %}
       <img class="inline" src="{{ signature.signature.thumbnail_url }}">
@@ -238,6 +239,7 @@
 {% endfor %}
   </ol>
 {% endif %}
+{% endwith %}
 
 <!--Creator's Scans-->
 {% if creator.samplescan or creator.portrait %}
@@ -259,11 +261,12 @@
 
 
 <!--Creator's Awards-->
-{% if creator.active_awards %}
+{% with awards=creator.active_awards %}
+{% if awards %}
   <hr>
   <h3>Awards:</h3>
   <ol class="object-page-numbered-list">
-{% for award in creator.active_awards %}
+{% for award in awards %}
     <li class="break-inside-avoid-column">
 {% if award.award_year %}
 {{ award.award_year }}:
@@ -276,12 +279,14 @@
 {% endfor %}
   </ol>
 {% endif %}
+{% endwith %}
 
-{% if creator.active_awards_for_issues %}
+{% with awards=creator.active_awards_for_issues %}
+{% if awards %}
   <hr>
   <h3>Awards for Issues:</h3>
   <ol class="object-page-numbered-list">
-{% for award in creator.active_awards_for_issues %}
+{% for award in awards %}
     <li class="break-inside-avoid-column">
 {% if award.award_year %}
 {{ award.award_year }}:
@@ -295,11 +300,13 @@
 {% endfor %}
   </ol>
 {% endif %}
-{% if creator.active_awards_for_stories %}
+{% endwith %}
+{% with awards=creator.active_awards_for_stories %}
+{% if awards %}
   <hr>
   <h3>Awards for Stories:</h3>
   <ol class="object-page-numbered-list">
-{% for award in creator.active_awards_for_stories %}
+{% for award in awards %}
     <li class="break-inside-avoid-column">
 {% if award.award_year %}
 {{ award.award_year }}:
@@ -313,13 +320,15 @@
 {% endfor %}
   </ol>
 {% endif %}
+{% endwith %}
 
 <!--Creator's Relations-->
-{% if creator.active_relations %}
+{% with relations=creator.active_relations %}
+{% if relations %}
   <hr>
   <h3>Relations:</h3>
   <ol class="object-page-numbered-list">
-  {% for relation in creator.active_relations %}
+  {% for relation in relations %}
     {% with relation_info=relation|pre_process_relation:creator %}
     <li class="break-inside-avoid-column">
       <a href="{% url 'show_creator_relation' creator_relation_id=relation.id %}">{{ relation_info.1 }}</a>
@@ -337,13 +346,15 @@
   {% endfor %}
   </ol>
 {% endif %}
+{% endwith %}
 
 <!--Creator's Schools-->
-{% if creator.active_schools %}
+{% with schools=creator.active_schools %}
+{% if schools %}
   <hr>
   <h3>Schools:</h3>
   <ol class="object-page-numbered-list">
-{% for school in creator.active_schools %}
+{% for school in schools %}
     <li class="break-inside-avoid-column">
       <p><a href="{{ school.get_absolute_url }}">{{ school.school }}</a>
 {% if school.school_year_began %}
@@ -367,13 +378,15 @@
 {% endfor %}
   </ol>
 {% endif %}
+{% endwith %}
 
 <!--Creator's Degree-->
-{% if creator.active_degrees %}
+{% with degrees=creator.active_degrees %}
+{% if degrees %}
   <hr>
   <h3>Degrees:</h3>
   <ol class="object-page-numbered-list">
-{% for degree in creator.active_degrees %}
+{% for degree in degrees %}
     <li>
       <p><a href="{{ degree.get_absolute_url }}">{{ degree.degree }}, {{ degree.school.school_name }}</a>
 {% if degree.degree_year or degree.degree_year_uncertain %}
@@ -387,25 +400,28 @@ in {{ degree.degree_year }}{% if degree.degree_year_uncertain %}?{% endif %}
 {% endfor %}
   </ol>
 {% endif %}
+{% endwith %}
 
 <!--Creator's Art Influences-->
-{% if creator.active_art_influences or creator.active_influenced_creators %}
+{% with art_influences=creator.active_art_influences %}
+{% with influenced_creators=creator.active_influenced_creators %}
+{% if art_influences or influenced_creators %}
   <hr>
   <h3>Art Influences:</h3>
-{% if creator.active_art_influences %}
+{% if art_influences %}
 {{ creator }} stated influences by:
   <ol class="object-page-numbered-list">
-{% for influence in creator.active_art_influences %}
+{% for influence in art_influences %}
     <li>
       <a href="{{ influence.get_absolute_url }}">{% if influence.influence_link %}{{ influence.influence_link }}{% else %}{{ influence.influence_name }}{% endif %}</a>
     </li>
 {% endfor %}
   </ol>
 {% endif %}
-{% if creator.active_influenced_creators %}
+{% if influenced_creators %}
 Influences by {{ creator }} were stated by:
   <ol class="object-page-numbered-list">
-{% for influence in creator.active_influenced_creators %}
+{% for influence in influenced_creators %}
     <li>
       <a href="{{ influence.get_absolute_url }}">{{ influence.creator }}</a>
     </li>
@@ -413,13 +429,16 @@ Influences by {{ creator }} were stated by:
   </ol>
 {% endif %}
 {% endif %}
+{% endwith %}
+{% endwith %}
 
 <!--Creator's Memberships-->
-{% if creator.active_memberships %}
+{% with memberships=creator.active_memberships %}
+{% if memberships %}
   <hr>
   <h3>Memberships:</h3>
   <ol class="object-page-numbered-list">
-{% for membership in creator.active_memberships %}
+{% for membership in memberships %}
     <li>
       <p><a href="{{ membership.get_absolute_url }}">{{ membership.organization_name }}</a>
       <strong>Type</strong>: {{ membership.membership_type.type }}
@@ -434,13 +453,15 @@ Influences by {{ creator }} were stated by:
 {% endfor %}
   </ol>
 {% endif %}
+{% endwith %}
 
 <!--Creator's Noncomic works-->
-{% if creator.active_non_comic_works %}
+{% with non_comic_works=creator.active_non_comic_works %}
+{% if non_comic_works %}
   <hr>
   <h3>Non Comics Works:</h3>
     <ol class="object-page-numbered-list">
-{% for ncw in creator.active_non_comic_works %}
+{% for ncw in non_comic_works %}
     <li class="break-inside-avoid-column">
       <p><strong>Publication Title</strong>: <a href="{{ ncw.get_absolute_url }}">{{ ncw.publication_title }}</a>
       ({{ ncw.work_type.type }}) - <strong>Role:</strong> {{ ncw.work_role.role_name }}
@@ -461,4 +482,5 @@ Influences by {{ creator }} were stated by:
 {% endfor %}
   </ol>
 {% endif %}
+{% endwith %}
 {% endblock content %}

@@ -4,6 +4,7 @@ from unittest import mock
 
 import pytest
 
+from django.apps import apps
 from django.db import transaction
 from haystack import connection_router, connections
 
@@ -22,10 +23,19 @@ def queue():
 
 @pytest.fixture
 def processor():
+    """A processor of the test's own, the only one on the model signals.
+
+    With search on, settings_dev.py makes the app-wide haystack processor
+    an RQueueSignalProcessor too, so each save would queue a second job.
+    It is off for the test and on again after it.
+    """
+    app_processor = apps.get_app_config('haystack').signal_processor
+    app_processor.teardown()
     processor = search_signals.RQueueSignalProcessor(connections,
                                                      connection_router)
     yield processor
     processor.teardown()
+    app_processor.setup()
 
 
 @pytest.fixture
