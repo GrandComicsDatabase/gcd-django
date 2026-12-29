@@ -1,11 +1,14 @@
 """What a migration of text credits leaves behind."""
 import pytest
 
+from django.contrib.auth.models import Permission
+from django.urls import reverse
+
 from apps.gcd.models import CreditType
 from apps.gcd.models.story import CREDIT_TYPES
 from apps.oi import states
 from apps.oi.models import (Changeset, CreatorNameDetailRevision,
-                            CreatorRevision, CTYPES)
+                            CreatorRevision, CTYPES, StoryRevision)
 from apps.stddata.models import Date, Script
 
 
@@ -263,3 +266,147 @@ def test_story_credit_note_is_migrated_as_before(
     assert credit.is_credited == is_credited
     assert credit.credited_as == ''
     assert credit.credit_name == credit_name
+
+
+def _press_migrate(client, revision):
+    """Press the Migrate button of an issue or a sequence of a change."""
+    kind = 'story' if isinstance(revision, StoryRevision) else 'issue'
+    changeset = revision.changeset
+    changeset.change_type = CTYPES['issue']
+    changeset.save()
+    changeset.indexer.user_permissions.add(Permission.objects.get(
+      codename='can_reserve', content_type__app_label='indexer'))
+    client.force_login(changeset.indexer)
+    page = reverse('edit', kwargs={'id': changeset.id})
+    button = reverse('migrate_%s_revision' % kind,
+                     kwargs={'id': revision.id})
+    assert 'action="%s"' % button in client.get(page).content.decode()
+    assert client.post(button).status_code == 302
+    revision.refresh_from_db()
+    assert getattr(revision, '%s_credit_revisions' % kind).exists()
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('rest,name,description', [
+    ('(director de revistas infantiles)', '',
+     'director de revistas infantiles'),
+    ('(ideas and layouts)', '', 'ideas and layouts'),
+    ('(photograph of Some Actor as Some Role)', '',
+     'photograph of Some Actor as Some Role'),
+    ('(secretary [atlas maps])', '', 'secretary [atlas maps]'),
+    ('[atlas maps]', '', '[atlas maps]'),
+    ('[as S. Else]', 'S. Else', ''),
+    ('[as Lucas Else]', 'Lucas Else', ''),
+    ('[as S. Else] (consulting)', 'S. Else', 'consulting'),
+    ('[as S. Else] (ideas and layouts)', 'S. Else', 'ideas and layouts'),
+    ('(consulting) [as S. Else]', 'S. Else', 'consulting'),
+    ('[as S. Else', '', '[as S. Else'),
+    ('as S. Else', '', 'as S. Else'),
+    ('(as S. Else)', '', 'as S. Else'),
+    ('as S. Else]', '', 'as S. Else]'),
+    ('painting [as S. Else]', 'S. Else', 'painting'),
+    ('(painting [as in the original])', '',
+     'painting [as in the original]'),
+    ('(painting [as in the original]) [as S. Else]', 'S. Else',
+     'painting [as in the original]'),
+    ('[as S. Else] (consulting)\nand layouts', 'S. Else',
+     '(consulting)\nand layouts'),
+])
+@pytest.mark.parametrize('field,note', [
+    ('issue editing', 'credited'),
+    ('script', 'credited'),
+    ('script', 'signed'),
+])
+def test_migrate_button_reads_the_text_after_credited_or_signed(
+  any_edit_story_rev, issue_revision, any_indexer, credit_types, client,
+  field, note, rest, name, description):
+    """
+    The square brackets [as X] give the name, the other text stays as the
+    description: Credits and Formatting_Documentation in the GCD wiki.
+    """
+    _creator('Some Person', any_indexer)
+    text = 'Some Person (%s) %s' % (note, rest)
+    if field == 'issue editing':
+        revision, credits = issue_revision, 'issue_credit_revisions'
+        field = 'editing'
+        # an editing credit without a description gets this one
+        description = description or 'editor'
+    else:
+        revision, credits = any_edit_story_rev, 'story_credit_revisions'
+    setattr(revision, field, text)
+    revision.save()
+
+    _press_migrate(client, revision)
+
+    credit = getattr(revision, credits).get()
+    signed = note == 'signed'
+    assert credit.credit_name == description
+    assert credit.is_credited == (not signed)
+    assert credit.credited_as == ('' if signed else name)
+    if revision is any_edit_story_rev:
+        assert credit.is_signed == signed
+        assert credit.signed_as == (name if signed else '')
+    assert getattr(revision, field) == ''
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('field', ['script', 'pencils', 'inks', 'colors',
+                                   'letters', 'editing'])
+def test_migrate_button_keeps_the_description_in_each_sequence_field(
+  any_edit_story_rev, any_indexer, credit_types, client, field):
+    """Credits next to each other keep their own whole description."""
+    _creator('Some Person', any_indexer)
+    _creator('Some Other', any_indexer)
+    setattr(any_edit_story_rev, field,
+            'Some Person (credited) (ideas and layouts); '
+            'Some Other (signed) (ideas and layouts)')
+    any_edit_story_rev.save()
+
+    _press_migrate(client, any_edit_story_rev)
+
+    credits = any_edit_story_rev.story_credit_revisions.order_by('id')
+    assert [(c.creator.name, c.credit_type_id, c.credited_as, c.signed_as,
+             c.credit_name) for c in credits] == [
+      ('Some Person', CREDIT_TYPES[field], '', '', 'ideas and layouts'),
+      ('Some Other', CREDIT_TYPES[field], '', '', 'ideas and layouts')]
+
+
+@pytest.mark.django_db
+def test_signature_after_credited_is_not_the_credited_name(
+  any_edit_story_rev, any_indexer, credit_types, client):
+    """
+    The site shows "(credited) (signed as X)": X is the signature, so it
+    stays in the description and is not saved as the credited name.
+    """
+    _creator('Some Person', any_indexer)
+    any_edit_story_rev.pencils = \
+        'Some Person (credited) (signed as S. Else)'
+    any_edit_story_rev.save()
+
+    _press_migrate(client, any_edit_story_rev)
+
+    credit = any_edit_story_rev.story_credit_revisions.get()
+    assert credit.is_credited
+    assert credit.credited_as == ''
+    assert credit.credit_name == 'signed as S. Else'
+
+
+@pytest.mark.django_db
+def test_signature_in_brackets_keeps_a_second_bracket_text(
+  any_edit_story_rev, any_indexer, credit_types, client):
+    """
+    "[as X]" before "(signed)" is the signature; a second "[as Y]" stays
+    in the description, so that neither is lost.
+    """
+    _creator('Some Person', any_indexer)
+    any_edit_story_rev.pencils = \
+        'Some Person [as P. Alias] (signed) [as S. Else]'
+    any_edit_story_rev.save()
+
+    _press_migrate(client, any_edit_story_rev)
+
+    credit = any_edit_story_rev.story_credit_revisions.get()
+    assert credit.creator.name == 'Some Person'
+    assert credit.is_signed
+    assert credit.signed_as == 'P. Alias'
+    assert credit.credit_name == '[as S. Else]'
