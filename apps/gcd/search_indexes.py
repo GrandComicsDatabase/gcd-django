@@ -561,6 +561,7 @@ class SchoolIndex(ObjectIndex, indexes.SearchIndex, indexes.Indexable):
       document=True, use_template=True,
       template_name='search/indexes/gcd/school_text.txt')
     name = indexes.CharField(model_attr="school_name")
+    sort_name = indexes.CharField(indexed=False)
     facet_model_name = indexes.CharField(faceted=True)
 
     def get_model(self):
@@ -572,6 +573,10 @@ class SchoolIndex(ObjectIndex, indexes.SearchIndex, indexes.Indexable):
 
     def prepare_facet_model_name(self, obj):
         return "school"
+
+    def prepare_sort_name(self, obj):
+        """ The name in small letters, as the other kinds sort by it """
+        return obj.school_name.lower()
 
     def prepare(self, obj):
         self.prepared_data = super(ObjectIndex, self).prepare(obj)

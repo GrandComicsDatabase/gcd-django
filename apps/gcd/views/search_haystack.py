@@ -233,68 +233,43 @@ class PaginatedFacetedSearchView(FacetedSearchView):
             self.sort = ''
         if self.sort:
             # do not use the default sort by relevance
-            if len(self.form.selected_facets) == 0:
-                if self.sort == 'chrono':
-                    self.results = self.results.order_by('year',
-                                                        '-_score')
-                elif self.sort == '-chrono':
-                    self.results = self.results.order_by('-year',
-                                                        '-_score')
+            facets = self.form.selected_facets
+            direction = '-' if self.sort[0] == '-' else ''
+            # Records without a date have the year 9999 in the index, so
+            # newest first they need a key of their own to come last.
+            undated = ('undated',) if direction else ()
+            if len(facets) == 0:
+                if 'chrono' in self.sort:
+                    self.results = self.results.order_by(
+                      *undated, direction + 'year', '-_score',
+                      'django_ct', 'django_id')
+            elif 'facet_model_name_exact:issue' in facets:
+                if 'alpha' in self.sort:
+                    self.results = self.results.order_by(
+                      direction + 'sort_name', 'key_date', 'sort_code',
+                      'django_id')
+                if 'chrono' in self.sort:
+                    self.results = self.results.order_by(
+                      *undated, direction + 'key_date', 'sort_name',
+                      'sort_code', 'django_id')
+            elif 'facet_model_name_exact:story' in facets:
+                if 'alpha' in self.sort:
+                    self.results = self.results.order_by(
+                      direction + 'sort_name', 'key_date', 'sort_code',
+                      'sequence_number', 'django_id')
+                if 'chrono' in self.sort:
+                    self.results = self.results.order_by(
+                      *undated, direction + 'key_date', 'sort_name',
+                      'sort_code', 'sequence_number', 'django_id')
             else:
-                direction = '-' if self.sort[0] == '-' else ''
-                if ('facet_model_name_exact:publisher'
-                    in self.form.selected_facets) or \
-                  ('facet_model_name_exact:indicia publisher'
-                   in self.form.selected_facets) or \
-                  ('facet_model_name_exact:brand group'
-                   in self.form.selected_facets) or \
-                  ('facet_model_name_exact:brand emblem'
-                   in self.form.selected_facets) or \
-                  ('facet_model_name_exact:series'
-                   in self.form.selected_facets) or \
-                  ('facet_model_name_exact:character'
-                   in self.form.selected_facets) or \
-                  ('facet_model_name_exact:feature'
-                   in self.form.selected_facets) or \
-                  ('facet_model_name_exact:story_arc'
-                   in self.form.selected_facets):
-                    if 'alpha' in self.sort:
-                        self.results = self.results.order_by(
-                          direction + 'sort_name', 'year')
-                    if 'chrono' in self.sort:
-                        self.results = self.results.order_by(
-                          direction + 'year', 'sort_name')
-                elif 'facet_model_name_exact:issue' \
-                     in self.form.selected_facets:
-                    if 'alpha' in self.sort:
-                        self.results = self.results.order_by(
-                          direction + 'sort_name', 'key_date', 'sort_code')
-                    if 'chrono' in self.sort:
-                        self.results = self.results.order_by(
-                          direction + 'key_date', 'sort_name', 'sort_code')
-                elif 'facet_model_name_exact:story' \
-                     in self.form.selected_facets:
-                    if 'alpha' in self.sort:
-                        self.results = self.results.order_by(
-                          direction + 'sort_name', 'key_date',
-                          'sort_code', 'sequence_number')
-                    if 'chrono' in self.sort:
-                        self.results = self.results.order_by(
-                          direction + 'key_date', 'sort_name',
-                          'sort_code', 'sequence_number')
-
-                elif self.form.selected_facets[0] in \
-                    ['facet_model_name_exact:creator',
-                     'facet_model_name_exact:creator membership',
-                     'facet_model_name_exact:creator artinfluence',
-                     'facet_model_name_exact:creator award',
-                     'facet_model_name_exact:creator noncomicwork']:
-                    if 'alpha' in self.sort:
-                        self.results = self.results.order_by(
-                          direction + 'sort_name', 'year')
-                    if 'chrono' in self.sort:
-                        self.results = self.results.order_by(
-                          direction + 'year', 'sort_name')
+                # every other kind of record
+                if 'alpha' in self.sort:
+                    self.results = self.results.order_by(
+                      direction + 'sort_name', 'year', 'django_id')
+                if 'chrono' in self.sort:
+                    self.results = self.results.order_by(
+                      *undated, direction + 'year', 'sort_name',
+                      'django_id')
         self.filter_form = form_filter_facets(self.results, filter_fields,
                                               {'language':
                                                get_native_language_name},
