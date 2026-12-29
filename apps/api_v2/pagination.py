@@ -74,6 +74,20 @@ class V2CursorPagination(CursorPagination):
     page_size_query_param = 'page_size'
     max_page_size = 200
 
+    def decode_cursor(self, request):
+        """Return the cursor of the request, refused if it holds no id.
+
+        The framework answers 404 for a cursor that it cannot decode, but
+        it leaves the position, here an ``id``, unchecked for the query.
+        """
+        cursor = super().decode_cursor(request)
+        if cursor is not None and cursor.position is not None:
+            try:
+                int(cursor.position)
+            except ValueError as exc:
+                raise NotFound(self.invalid_cursor_message) from exc
+        return cursor
+
     def get_paginated_response(self, data):
         """Return the usual v2 envelope, without a count."""
         return Response(
