@@ -314,8 +314,8 @@ Cover is moved from {{ cover.issue }}.
   {% endif %}
 {% endif %} <!-- changeset.storyrevisions.count -->
 
-{% with changeset.issuerevisions.all.0 as issue_revision %}
-  {% if issue_revision.issue and not issue_revision.variant_of %}
+{% with changeset.import_issue_revision as issue_revision %}
+  {% if issue_revision %}
 <table class="border border-gray-300 mt-2">
     {% if not changeset.storyrevisions.count %}
   <tr class="max-sm:flex max-sm:flex-col border border-gray-300">

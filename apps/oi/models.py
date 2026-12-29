@@ -724,6 +724,17 @@ class Changeset(models.Model):
         """
         return not self.adds_an_also_known_as()
 
+    def import_issue_revision(self):
+        """
+        The issue revision that the import table of the issue changeset
+        page fills from a file: the newest one of an existing base issue.
+        A variant or an "also known as" record that is added to the change
+        is newer, but the file is for the reserved issue. None when the
+        change has no such issue; the page then shows no table.
+        """
+        return self.issuerevisions.filter(issue__isnull=False,
+                                          variant_of=None).first()
+
     def queue_descriptor(self):
         if self.change_type == CTYPES['issue_add']:
             return '[ADDED]'
