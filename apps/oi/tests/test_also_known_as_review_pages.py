@@ -525,7 +525,10 @@ def test_variant_gets_no_record(client, indexer, catalog):
 
     assert _button_form(_edit_page(client, variant_change)) is None
     url, form = _typed_url(client, catalog.eight, revision)
-    response = client.get(url, _data(form, series_id=catalog.third.id))
+    response = client.get(url, _data(form, series_id=catalog.third.id),
+                          follow=True)
 
     assert _record_form(response) is None
+    assert ('This issue can get no other series name and number in this '
+            'change.') in _text(response)
     assert _no_record_revision(variant_change)
