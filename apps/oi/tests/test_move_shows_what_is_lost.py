@@ -482,15 +482,21 @@ def test_values_which_the_new_series_shows_are_listed(
 
 
 @pytest.mark.django_db
-@pytest.mark.parametrize('values', [
-    {'volume': ''}, {'volume': '7', 'no_volume': True},
-    {'volume': '7', 'display_volume_with_number': True}])
+@pytest.mark.parametrize('flag, values', [
+    ('has_volume', {'volume': '', 'no_volume': False}),
+    ('has_volume', {'volume': '7', 'no_volume': True}),
+    ('has_volume', {'volume': '7', 'no_volume': False,
+                    'display_volume_with_number': True}),
+    ('has_indicia_frequency', {'indicia_frequency': 'monthly',
+                               'no_indicia_frequency': True}),
+    ('has_barcode', {'barcode': '12345', 'no_barcode': True}),
+    ('has_isbn', {'isbn': '12345', 'no_isbn': True})])
 def test_a_value_which_does_not_appear_is_not_listed(
-        client, editor, any_added_issue, values):
+        client, editor, any_added_issue, flag, values):
     """None, one which the issue itself hides, and one which its number
     shows in every series."""
-    _set_flags(any_added_issue.series, has_volume=False)
-    _set_stored_values(any_added_issue, **{'no_volume': False, **values})
+    _set_flags(any_added_issue.series, **{flag: False})
+    _set_stored_values(any_added_issue, **values)
     target = _series(any_added_issue.series)
     revision = _reserve(client, any_added_issue)
 
@@ -501,6 +507,43 @@ def test_a_value_which_does_not_appear_is_not_listed(
     assert 'will become visible' not in page
     assert 'Unlike the old series' not in _compare(client,
                                                    revision.changeset)
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('stored, edited', [('', '7'), ('7', '')])
+def test_an_edit_after_the_move_does_not_appear(
+        client, editor, any_added_issue, stored, edited):
+    """The old series did not hide a value which the editor adds there,
+    and one which the editor removes is not shown."""
+    _set_flags(any_added_issue.series, has_volume=False)
+    _set_stored_values(any_added_issue, volume=stored, no_volume=False)
+    revision = _reserve(client, any_added_issue)
+    _move(client, revision, _series(any_added_issue.series), None)
+    _set_value(revision, 'volume', edited)
+
+    compare = _compare(client, revision.changeset)
+
+    assert 'moved from' in compare
+    assert 'Unlike the old series' not in compare
+
+
+@pytest.mark.django_db
+def test_a_value_removed_before_the_move_is_kept(client, editor,
+                                                 any_added_issue):
+    """The new series does not have the field, so the removal is not
+    saved: the page names the value which stays, not an empty one."""
+    _set_stored_values(any_added_issue, volume='7', no_volume=False)
+    target = _series(any_added_issue.series, has_volume=False)
+    revision = _reserve(client, any_added_issue)
+    _set_value(revision, 'volume', '')
+
+    page = _get(client, _move_url(revision, target))
+    _move(client, revision, target, None)
+    _approve(revision.changeset, editor)
+
+    assert escape('The volume "7" will be kept, but not shown.') in page
+    assert 'will not be saved' not in page
+    assert _stored_value(any_added_issue, 'volume') == '7'
 
 
 @pytest.mark.django_db
