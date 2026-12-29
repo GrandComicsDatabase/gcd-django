@@ -78,6 +78,10 @@ STORY_NOTES = 15
 STORY_KEYWORDS = 16
 FIRST_LINE = 17
 
+NO_TEXT_FILE = 'The file cannot be read as text. Choose a CSV, TSV, JSON ' \
+    'or YAML file; save a spreadsheet, such as an .xlsx or .ods file, as ' \
+    'CSV first.'
+
 
 class ImportFailure(Exception):
     """
@@ -130,13 +134,25 @@ def _file_format(request, default='tsv'):
 def _read_upload(request_file):
     """
     The text of the uploaded file: UTF-8, with or without BOM, else in the
-    encoding which chardet detects.
+    encoding which chardet detects. An ImportFailure for a file which is no
+    text, such as an .xlsx or .ods file chosen by mistake.
     """
     content = b''.join(request_file.chunks())
     try:
-        return content.decode('utf-8-sig')
+        text = content.decode('utf-8-sig')
     except UnicodeDecodeError:
-        return content.decode(chardet.detect(content)['encoding'])
+        encoding = chardet.detect(content)['encoding']
+        if encoding is None:
+            raise ImportFailure(NO_TEXT_FILE)
+        try:
+            text = content.decode(encoding)
+        except (UnicodeDecodeError, LookupError) as error:
+            # a wrong encoding, or one which Python does not have
+            raise ImportFailure(NO_TEXT_FILE) from error
+    # chardet names an encoding for some binary files too, a text has no NUL
+    if '\0' in text:
+        raise ImportFailure(NO_TEXT_FILE)
+    return text
 
 
 def _decode_record(decoder, issue, path, stories, series):
@@ -162,7 +178,10 @@ def _read_flat(text, file_format, sequences_only, series):
     """
     # control characters in cells are escaped, any line break ends a row
     if file_format == 'csv':
-        rows = list(csv.reader(io.StringIO(text, newline='')))
+        try:
+            rows = list(csv.reader(io.StringIO(text, newline='')))
+        except csv.Error as error:
+            raise ImportFailure('Invalid CSV format: %s' % error) from error
     else:
         # only line breaks end a row, the other separators of
         # str.splitlines are text
