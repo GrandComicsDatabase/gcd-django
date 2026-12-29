@@ -622,7 +622,8 @@ def test_a_closed_move_names_only_the_hidden_fields(
     _set_stored_values(issue, volume='7', no_volume=False, title='Name')
     revision = _reserve(client, issue)
     _set_value(revision, 'volume', '8')
-    _move(client, revision, _series(own, has_volume=False), None)
+    target = _series(own, has_volume=False)
+    _move(client, revision, target, None)
     page = _compare(client, revision.changeset)
     for text in ('<li>volume: 7</li>', '<li>volume: 8</li>',
                  '<li>title: Name</li>', 'The change does not save the',
@@ -638,6 +639,11 @@ def test_a_closed_move_names_only_the_hidden_fields(
     _approve(later.changeset, editor)
     assert _stored_value(issue, 'volume') == '9'
     pages.append(_compare(client, revision.changeset))
+    # the issue is in its first series again: a move from there once more
+    again = _reserve(client, issue)
+    _move(client, again, target, None)
+    _approve(again.changeset, editor)
+    pages.append(_compare(client, revision.changeset))
 
     for page in pages:
         assert ' moved from ' in page
@@ -646,6 +652,24 @@ def test_a_closed_move_names_only_the_hidden_fields(
         assert '<li>volume' not in page and '<li>title' not in page
         assert 'does not save' not in page
         assert 'Unlike the old series' not in page
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('end', ['approved', 'discarded'])
+def test_a_closed_move_names_a_value_which_has_no_history(
+        client, editor, any_added_issue, end):
+    """The issue has a volume, but its approved revision has none."""
+    _set_value(any_added_issue, 'volume', '7')
+    assert any_added_issue.revisions.get().volume == ''
+    revision = _reserve(client, any_added_issue)
+    _move(client, revision,
+          _series(any_added_issue.series, has_volume=False), None)
+
+    _close(client, revision.changeset, editor, end)
+
+    assert ('The new series does not show the <span class="comparison_'
+            'highlight">volume</span> of this issue.') in _compare(
+              client, revision.changeset)
 
 
 def _move_without_saving(client, editor, issue, kept, edited):
