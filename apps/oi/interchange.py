@@ -2082,15 +2082,14 @@ def _reserved(name):
 
 def _boolean_fields():
     """
-    The names of the boolean fields of the issue and sequence revisions,
-    and of the credit flags.
+    The names of the boolean fields of the issue and sequence revisions.
     """
     from apps.oi.models import IssueRevision, StoryRevision
     from django.db.models import BooleanField
     return {name for revision_class in (IssueRevision, StoryRevision)
             for name, field in
             revision_class._get_single_value_fields().items()
-            if isinstance(field, BooleanField)} | set(CREDIT_FLAGS.values())
+            if isinstance(field, BooleanField)}
 
 
 def _decimal_text(value):
