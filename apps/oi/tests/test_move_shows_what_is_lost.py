@@ -303,6 +303,29 @@ def test_values_the_new_series_hides_are_listed(
 
 
 @pytest.mark.django_db
+def test_all_indicia_printers_of_the_issue_are_listed(
+        client, editor, any_country, any_added_issue):
+    """An issue can have more than one, each is named."""
+    old_series = any_added_issue.series
+    old_series.has_indicia_printer = True
+    old_series.save()
+    printer = Printer.objects.create(name='Printer', country=any_country)
+    any_added_issue.indicia_printer.set([
+      IndiciaPrinter.objects.create(name=name, country=any_country,
+                                    parent=printer)
+      for name in ('First Printer', 'Second Printer')])
+    target = _series(old_series, has_indicia_printer=False)
+    revision = _reserve(client, any_added_issue)
+    printers = 'First Printer; Second Printer'
+
+    assert escape('The indicia printer "%s" will be kept, but not shown.'
+                  % printers) in _get(client, _move_url(revision, target))
+    _move(client, revision, target, None)
+    assert '<li>indicia printer: %s</li>' % printers in \
+        _compare(client, revision.changeset)
+
+
+@pytest.mark.django_db
 @pytest.mark.parametrize('volume, shown_before', [('', True), ('7', False)])
 def test_what_the_move_does_not_hide_is_not_listed(
         client, editor, any_added_issue, volume, shown_before):
@@ -1355,6 +1378,21 @@ def test_a_variant_is_proposed_after_its_base(client, editor,
 
     page = _get(client, _move_url(revision, target))
     assert _proposed_place(page) == str(other.id)
+
+
+@pytest.mark.django_db
+def test_a_variant_is_proposed_after_a_base_without_other_variants(
+        client, editor, any_added_variant):
+    """After the base itself, not after the last issue of the series."""
+    base = any_added_variant.variant_of
+    target = _series(base.series)
+    revision = _reserve(client, any_added_variant)
+    Issue.objects.filter(id=base.id).update(series=target, sort_code=0)
+    Issue.objects.create(series=target, number='99', sort_code=1)
+
+    page = _get(client, _move_url(revision, target))
+
+    assert _proposed_place(page) == str(base.id)
 
 
 @pytest.mark.django_db
