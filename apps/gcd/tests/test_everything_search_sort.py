@@ -331,3 +331,87 @@ def test_every_kind_of_the_index_has_a_name_to_sort_by():
     assert len(indexes) > 15
     assert [model.__name__ for model, index in indexes.items()
             if 'sort_name' not in index.fields] == []
+
+
+class CountingElasticsearch(SortingElasticsearch):
+    """
+    Keeps the number of its requests, and has a suggestion for a search
+    for the misspelled word 'anythng'.
+    """
+    requests = 0
+
+    def search(self, body=None, index=None, **kwargs):
+        """Returns the answer with the words of the suggestion."""
+        self.requests += 1
+        text = body['suggest']['suggest']['text']
+        options = [{'text': 'anything'}] if text == 'anythng' else []
+        answer = super().search(body, index, **kwargs)
+        answer['suggest'] = {'suggest': [{'text': text,
+                                          'options': options}]}
+        return answer
+
+
+@pytest.fixture
+def ask(make, client, settings, monkeypatch):
+    """
+    A function that searches for the groups of a number of names, and
+    returns the server that answered, the response and all names by A to Z.
+    """
+    settings.USE_ELASTICSEARCH = True
+
+    def response_to(found, **address):
+        """The answer to the misspelled search in 'found' groups."""
+        backend = connections['default'].get_backend()
+        index = connections['default'].get_unified_index().get_index(Group)
+        names = ['Group %03d' % number for number in range(found)]
+        server = CountingElasticsearch([
+          {key: backend._from_python(value) for key, value in
+           index.full_prepare(make['group'](name, 1960)).items()}
+          for name in names])
+        monkeypatch.setattr(backend, 'conn', server)
+        monkeypatch.setattr(backend, 'setup_complete', True)
+        response = client.get(reverse('haystack_search'), {
+          'q': 'anythng', 'sort': 'alpha',
+          'selected_facets': 'facet_model_name_exact:group', **address})
+        return server, response, names
+
+    return response_to
+
+
+def _rows_of_groups(response):
+    """The names of the groups in the rows of a results page."""
+    return re.findall(r'<a href="[^"]+">(Group \d+)',
+                      response.content.decode())
+
+
+@pytest.mark.parametrize(('found', 'page', 'rows'), [
+  (30, 1, slice(0, 30)), (150, 1, slice(0, 100)), (150, 2, slice(100, 150)),
+  (0, 1, slice(0, 0))],
+  ids=('one-page', 'first-page', 'second-page', 'nothing-found'))
+def test_a_results_page_asks_the_search_server_once(ask, found, page, rows):
+    """
+    One request gives the rows, the number of results, the numbers of the
+    filters and the suggestion: with millions of records each one counts.
+    """
+    server, response, names = ask(found, page=page)
+
+    assert response.status_code == 200
+    assert _rows_of_groups(response) == names[rows]
+    content = response.content.decode()
+    assert 'of %d results matching' % found in content
+    assert '<a href="?q=anything">anything</a>' in content
+    assert server.requests == 1
+
+
+@pytest.mark.parametrize(('page', 'status'), [
+  ('0', 404), ('two', 404), ('2', 200), ('3', 404)])
+def test_a_page_past_the_last_one(ask, page, status):
+    """
+    30 results fill one page. The number of the page is checked by 20
+    results, so page 2 shows the last page and page 3 does not exist.
+    """
+    _server, response, names = ask(30, page=page)
+
+    assert response.status_code == status
+    if status == 200:
+        assert _rows_of_groups(response) == names
