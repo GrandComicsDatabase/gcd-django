@@ -4,12 +4,14 @@ import chardet
 
 from datetime import datetime
 from functools import wraps
+from urllib.parse import urlsplit
 
 from django.contrib.auth.decorators import login_required
 from django.contrib import messages
 from django.shortcuts import render, get_object_or_404, redirect
 import django.urls as urlresolvers
-from django.http import HttpResponseRedirect, Http404, HttpResponse
+from django.http import HttpResponseRedirect, Http404, HttpResponse, \
+                        QueryDict
 from django.core.exceptions import PermissionDenied
 from django.conf import settings
 from django.middleware import csrf
@@ -194,10 +196,11 @@ def view_collection(request, collection_id):
                              series=series, locations=locations,
                              purchase_locations=purchase_locations)
     vars['filter'] = f
-    # The letters of the alphabetical bar follow the order without a sort.
     paginator = ResponsePaginator(f.qs, vars=vars,
                                   per_page=get_default_per_page(request),
-                                  alpha=not request.GET.get('sort'))
+                                  # the letters follow the order of names
+                                  alpha=request.GET.get('sort', '') in
+                                  ('', 'issue'))
     page = paginator.paginate(request)
     get_copy = request.GET.copy()
     get_copy.pop('page', None)
@@ -431,6 +434,21 @@ def remove_items_from_collection(items, collection):
     return deleted
 
 
+def sorted_collection_url(request, collection):
+    """
+    The address, on this site, of the sorted page of the collection that
+    sent the request with htmx, with its sort, filters and page; empty when
+    another page or a page without a sort sent it.
+    """
+    shown = urlsplit(request.headers.get('HX-Current-URL', ''))
+    query = QueryDict(shown.query)
+    url = urlresolvers.reverse('view_collection',
+                               kwargs={'collection_id': collection.id})
+    if shown.path != url or not query.get('sort'):
+        return ''
+    return url + '?' + query.urlencode()
+
+
 @login_required
 @htmx_redirect
 def delete_item(request, item_id, collection_id):
@@ -465,7 +483,11 @@ def delete_item(request, item_id, collection_id):
       mark_safe(_("Item <b>%s</b> removed from %s") % (
                   esc(item.issue.full_name()),
                   esc(collection))))
-    if not remove_items_from_collection([item], collection):
+    deleted = remove_items_from_collection([item], collection)
+    sorted_url = sorted_collection_url(request, collection)
+    if sorted_url:
+        return HttpResponseRedirect(sorted_url)
+    if not deleted:
         return HttpResponseRedirect(urlresolvers.reverse(
           'view_item',
           kwargs={'item_id': item.id,

@@ -6,7 +6,7 @@ from decimal import Decimal
 from django.contrib.contenttypes.models import ContentType
 from django.contrib.contenttypes.fields import GenericRelation
 from django.db import models
-from django.db.models import OuterRef, Subquery, Sum, Value
+from django.db.models import Sum, Value
 from django.db.models.functions import NullIf
 from django.utils.safestring import mark_safe
 from django.utils.html import conditional_escape as esc
@@ -1000,8 +1000,9 @@ class CollectionItemCoverTable(IssueCoverTable):
         the time; the id of the item stays the same in a move or a copy.
         """
         links = query_set.model.collections.through.objects.filter(
-          collection_id=self.collection.id, collectionitem_id=OuterRef('pk'))
-        link_id = Subquery(links.values('id')[:1])
+          collection_id=self.collection.id,
+          collectionitem_id=models.OuterRef('pk'))
+        link_id = models.Subquery(links.values('id')[:1])
         return (query_set.order_by(link_id.desc() if is_descending
                                    else link_id.asc()), True)
 
