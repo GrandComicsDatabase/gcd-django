@@ -3,7 +3,8 @@ import pytest
 from django.contrib.auth.models import Permission
 from django.urls import reverse
 
-from apps.gcd.models import Series, Story, StoryType, STORY_TYPES
+from apps.gcd.models import (BiblioEntry, Series, Story, StoryType,
+                             STORY_TYPES)
 from apps.oi import states
 from apps.oi.models import (BiblioEntryRevision, Changeset, CTYPES,
                             IssueRevision, ReprintRevision, StoryRevision)
@@ -66,8 +67,7 @@ def test_copy_of_about_comics_sequence(client, about_comics_story,
     client.post(reverse('confirm_copy_story',
                         kwargs={'issue_revision_id': target_revision.id,
                                 'story_id': about_comics_story.id,
-                                'sequence_number': 0}),
-                {'copy_story_details': 'True'})
+                                'sequence_number': 0}))
 
     assert _copied(target_revision) is has_about_comics
 
@@ -86,3 +86,29 @@ def test_matching_sequence_refuses_about_comics(client, about_comics_story,
                                 'story_id': about_comics_story.id}))
 
     assert not _copied(target_revision)
+
+
+@pytest.mark.django_db
+def test_copy_page_names_the_data_only_this_type_has(client,
+                                                     about_comics_story,
+                                                     target_revision):
+    """The pages, DOI and abstract have no checkbox and are copied."""
+    Series.objects.filter(id=target_revision.series_id).update(
+      has_about_comics=True)
+    BiblioEntry.objects.filter(pk=about_comics_story.pk).update(
+      page_began=3, page_ended=6, doi='10.1000/182', abstract='About it.')
+    url = reverse('confirm_copy_story',
+                  kwargs={'issue_revision_id': target_revision.id,
+                          'story_id': about_comics_story.id,
+                          'sequence_number': 0})
+
+    # an outdated plan of the destination shows the page again
+    page = client.post(url, {'cover_plan': 'outdated'}).content.decode()
+    assert 'The pages, DOI and abstract are always copied too.' in page
+
+    client.post(url, {'copy_shown': 'title'})
+    copy = BiblioEntryRevision.objects.get(
+      changeset=target_revision.changeset)
+    assert copy.title == ''
+    assert (copy.page_began, copy.page_ended) == (3, 6)
+    assert (copy.doi, copy.abstract) == ('10.1000/182', 'About it.')
