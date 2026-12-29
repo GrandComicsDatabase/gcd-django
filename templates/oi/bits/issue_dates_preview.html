@@ -1,10 +1,11 @@
 {% comment %}
 The list of the dates of the new issues, the last row of the add form.
 Each row: the day, the issue on it (none when ticked No issue) and the
-two dates as they will be saved.
+two dates as they will be saved. The page opens at the list only when the
+form above it has no error to show.
 {% endcomment %}
 {% if formset %}
-<tr id="dates-preview">
+<tr{% if dates_open_at_list %} id="dates-preview"{% endif %}>
   <td colspan="2">
     {{ formset.management_form }}
     <input type="hidden" name="dates_basis" value="{{ dates_basis }}">
@@ -22,6 +23,18 @@ two dates as they will be saved.
       year, get the same text and key date.
     </p>
     {% endif %}
+    {% if dates_left_out %}
+    <p>
+      The new list does not have these dates. What you typed for them:
+    </p>
+    <ul class="mb-2">
+      {% for day, texts, skip in dates_left_out %}
+      <li>{{ day|date:"Y-m-d" }}:
+        {% if texts %}{{ texts|join:", " }}{% endif %}
+        {% if skip %}No issue{% endif %}</li>
+      {% endfor %}
+    </ul>
+    {% endif %}
     {{ formset.non_form_errors }}
     <table class="w-full">
       {# td, not th: the th rule of the form would right-align them. #}
@@ -33,14 +46,15 @@ two dates as they will be saved.
         <td class="px-1">Keydate</td>
         <td class="px-1 text-center">No issue</td>
       </tr>
-      {% for row, day, revision in dates_rows %}
+      {% for row, day, issue in dates_rows %}
       <tr>
-        <td class="px-1 align-top">{{ row.day }}{{ day|date:"D Y-m-d" }}</td>
+        <td class="px-1 align-top">{{ row.day }}{{ row.rule_publication_date }}
+          {{ row.rule_key_date }}{{ day|date:"D Y-m-d" }}</td>
         <td class="px-1 align-top">
-          {% if revision %}{{ revision.volume }}{% endif %}
+          {% if issue %}{{ row.volume }}{{ issue.volume }}{% endif %}
         </td>
         <td class="px-1 align-top">
-          {% if revision %}{{ revision.number }}{% endif %}
+          {% if issue %}{{ row.number }}{{ issue.number }}{% endif %}
         </td>
         <td class="px-1 align-top">
           {{ row.non_field_errors }}{{ row.publication_date.errors }}

@@ -1322,9 +1322,18 @@ class IssueDateRowForm(forms.Form):
 
     The day comes from the rule of the add form; the two dates of its
     issue can be corrected; "No issue" leaves the day out.
+
+    The other hidden fields let a posted list be shown again without the
+    rule: the volume and number of the issue of the row, and the two
+    dates as the rule wrote them, which tell a date corrected by hand.
     """
 
     day = forms.CharField(widget=forms.HiddenInput)
+    volume = forms.CharField(required=False, widget=forms.HiddenInput)
+    number = forms.CharField(required=False, widget=forms.HiddenInput)
+    rule_publication_date = forms.CharField(
+        required=False, widget=forms.HiddenInput)
+    rule_key_date = forms.CharField(required=False, widget=forms.HiddenInput)
     publication_date = forms.CharField(
         max_length=255, required=False,
         widget=forms.TextInput(attrs={'class': 'w-full'}))
@@ -1332,6 +1341,11 @@ class IssueDateRowForm(forms.Form):
         required=False,
         validators=IssueRevision._meta.get_field('key_date').validators)
     skip = forms.BooleanField(required=False, label='No issue')
+
+    def is_corrected(self):
+        """Return whether a date of the row is not as the rule wrote it."""
+        return any(self[name].value() != self['rule_' + name].value()
+                   for name in ('publication_date', 'key_date'))
 
     def clean_day(self):
         """Return the day of the row, sent as YYYY-MM-DD."""
