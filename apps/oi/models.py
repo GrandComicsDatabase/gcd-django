@@ -5173,16 +5173,6 @@ class IssueRevision(Revision):
         return self.changeset.storyrevisions.filter(issue=self.source)\
                              .select_related('changeset', 'issue', 'type')
 
-    def _credited_story_revisions(self):
-        """
-        The sequence revisions in order, with their credits: the part that
-        ordered_story_revisions and listed_story_revisions share.
-        """
-        # a deleted sequence can keep the number of another one, the id
-        # makes the order unique
-        return self._story_revisions().order_by('sequence_number', 'id')\
-                   .prefetch_related(*StoryRevision.credit_prefetches())
-
     def ordered_story_revisions(self):
         """
         The sequence revisions in order, with their credits and with what
@@ -5190,17 +5180,25 @@ class IssueRevision(Revision):
         credit; a slice of it reads the credits of the slice only, and a
         count or a sum none.
         """
-        return self._credited_story_revisions().prefetch_related(
-          *StoryRevision.credit_name_prefetches())
+        # a deleted sequence can keep the number of another one, the id
+        # makes the order unique
+        return self._story_revisions().order_by('sequence_number', 'id')\
+                   .prefetch_related(*StoryRevision.credit_prefetches(),
+                                     *StoryRevision.credit_name_prefetches())
 
     def listed_story_revisions(self):
         """
-        The sequence revisions in order, with their credits and the feature
-        names that the edit page shows in its list of them; it shows no
-        creator name there, so it loads none.
+        The sequence revisions in order, with what the edit page shows in
+        its list of them: the feature names, and of each credit only its
+        type and whether it is deleted (show_credit_status), in no order.
         """
-        return self._credited_story_revisions().prefetch_related(
-          'feature_name')
+        credits = StoryCreditRevision.objects.order_by().only(
+          'story_revision', 'credit_type', 'deleted')
+        return self._story_revisions().order_by('sequence_number', 'id')\
+                   .prefetch_related(
+                     models.Prefetch('story_credit_revisions',
+                                     queryset=credits),
+                     'feature_name')
 
     def active_credit_revisions(self):
         """
