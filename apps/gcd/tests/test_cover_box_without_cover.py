@@ -170,3 +170,42 @@ def test_no_empty_link_on_the_second_page(client, issue, records, url_name,
 
     _assert_cover_and_issue_links(first, issue)
     assert _empty(second) == []
+
+
+def _gallery_series_links(client, series):
+    """The links of the page of `series`, which has a cover gallery."""
+    series.has_gallery = True
+    series.save()
+    return _links(client, 'show_series', 'series_id', series)
+
+
+def _gallery_links(links, series):
+    """The texts of the links to the cover gallery in the cover box."""
+    return [link['text'] for link in links
+            if link['href'] == series.get_absolute_url() + 'covers'
+            and link['text'] == 'Cover Gallery']
+
+
+def test_series_without_a_cover_links_to_its_gallery_only(client, issue):
+    """No cover: no picture link, no empty link, the gallery link stays."""
+    links = _gallery_series_links(client, issue.series)
+
+    assert [link for link in links
+            if link['href'].endswith('cover/4/')] == []
+    assert _empty(links) == []
+    assert _gallery_links(links, issue.series) == ['Cover Gallery']
+
+
+def test_series_with_a_cover_links_to_cover_issue_and_gallery(client, issue):
+    """A cover: the picture, the number of its issue and the gallery."""
+    Cover.objects.create(issue=issue)
+
+    links = _gallery_series_links(client, issue.series)
+
+    address = issue.get_absolute_url()
+    assert len([link for link in links if link['images']
+                and link['href'] == address + 'cover/4/']) == 1
+    assert issue.display_number in [link['text'] for link in links
+                                    if link['href'] == address]
+    assert _empty(links) == []
+    assert _gallery_links(links, issue.series) == ['Cover Gallery']
