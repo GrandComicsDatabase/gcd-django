@@ -85,6 +85,21 @@ class ImportFailure(Exception):
     """
 
 
+class _PlainTextLoader(yaml.BaseLoader):
+    """
+    Reads each value and key of a YAML file as the text typed. YAML makes
+    a date of a plain 1947-01-00, which has no day 0, the number 1.1 of
+    1.10 and False of No. Only an empty value, ~ and null are no value, ''.
+    """
+
+
+_PlainTextLoader.add_implicit_resolver(
+  'tag:yaml.org,2002:null', re.compile('^(~|null|Null|NULL|)$'),
+  ['~', 'n', 'N', ''])
+_PlainTextLoader.add_constructor('tag:yaml.org,2002:null',
+                                 lambda loader, node: '')
+
+
 def _handle_import_error(request, return_url, error_text):
     """
     The error page of a failed import: the text escaped, a link back to
@@ -124,6 +139,22 @@ def _read_upload(request_file):
         return content.decode(chardet.detect(content)['encoding'])
 
 
+def _decode_record(decoder, issue, path, stories, series):
+    """
+    The decoded values of an issue, None for None, and of its sequences,
+    each given with its path. In a series only a variant comes with a
+    sequence, its cover: the sequences of any other issue are left out,
+    unchecked.
+    """
+    values = None if issue is None else decoder.decode(
+      issue, ISSUE_FIELDS, ISSUE_CREDIT_FIELDS, path)
+    if series and not values['variant_of']:
+        stories = []
+    return values, [decoder.decode(story, STORY_FIELDS, CREDIT_FIELDS,
+                                   story_path)
+                    for story, story_path in stories]
+
+
 def _read_flat(text, file_format, sequences_only, series):
     """
     The decoded records of a CSV or TSV text, as _read_records returns
@@ -139,11 +170,9 @@ def _read_flat(text, file_format, sequences_only, series):
     legacy = is_legacy_rows(rows)
     decoder = RecordDecoder(flat=True)
     return [
-      (decoder.decode(issue, ISSUE_FIELDS, ISSUE_CREDIT_FIELDS,
-                      'line %d' % line) if issue else None,
-       [decoder.decode(sequence, STORY_FIELDS, CREDIT_FIELDS,
-                       'line %d' % sequence_line)
-        for sequence, sequence_line in sequences],
+      (*_decode_record(decoder, issue, 'line %d' % line,
+                       [(sequence, 'line %d' % sequence_line)
+                        for sequence, sequence_line in sequences], series),
        legacy)
       for issue, line, sequences in read_flat_records(rows, sequences_only,
                                                       series)]
@@ -164,14 +193,14 @@ def _issues_with_paths(data):
     return zip(issues, paths)
 
 
-def _read_structured(text, file_format, sequences_only):
+def _read_structured(text, file_format, sequences_only, series):
     """
     The decoded records of a JSON or YAML text, as _read_records returns
-    them; an issue of format 1.0 is read as GCD read it.
+    them; an issue of format 1.0 is read as legacy_values gives it.
     """
     try:
-        data = yaml.safe_load(text) if file_format == 'yaml' \
-               else json.loads(text)
+        data = yaml.load(text, Loader=_PlainTextLoader) \
+            if file_format == 'yaml' else json.loads(text)
     except (yaml.YAMLError, json.JSONDecodeError) as error:
         raise ImportFailure('Invalid %s format: %s' % (
           file_format.upper(), error))
@@ -192,12 +221,10 @@ def _read_structured(text, file_format, sequences_only):
             raise ImportFailure('%s.%s is not "issue".' % (path, RECORD))
         issue = {name: value for name, value in issue.items()
                  if name != RECORD}
-        values = None if sequences_only else decoder.decode(
-          issue, ISSUE_FIELDS, ISSUE_CREDIT_FIELDS, path)
-        records.append((values, [
-          decoder.decode(story, STORY_FIELDS, CREDIT_FIELDS,
-                         '%s.story_set[%d]' % (path, number))
-          for number, story in enumerate(stories)], legacy))
+        records.append((*_decode_record(
+          decoder, None if sequences_only else issue, path,
+          [(story, '%s.story_set[%d]' % (path, number))
+           for number, story in enumerate(stories)], series), legacy))
     return records
 
 
@@ -206,12 +233,13 @@ def _read_records(request_file, file_format, sequences_only=False,
     """
     Returns the decoded records of the file as a list of the issue values,
     the list of sequence values and whether the issue is of format 1.0.
+    With series, issues to add to a series, only a variant has sequences.
     """
     text = _read_upload(request_file)
     try:
         if file_format in ('csv', 'tsv'):
             return _read_flat(text, file_format, sequences_only, series)
-        return _read_structured(text, file_format, sequences_only)
+        return _read_structured(text, file_format, sequences_only, series)
     except NotationError as error:
         raise ImportFailure(str(error))
 
@@ -334,10 +362,6 @@ def import_issues_to_series(request, series_id):
         records = _read_records(request.FILES['file'],
                                 _file_format(request, default='csv'),
                                 series=True)
-        # issues are added without their sequences, only a variant can come
-        # with its cover
-        records = [(issue, stories if issue['variant_of'] else [], legacy)
-                   for issue, stories, legacy in records]
         bases = [_base_issue(series, issue) if issue['variant_of'] else None
                  for issue, stories, legacy in records]
         for base, (issue, stories, legacy) in zip(bases, records):

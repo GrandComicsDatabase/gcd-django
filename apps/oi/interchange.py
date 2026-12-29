@@ -69,6 +69,7 @@ from decimal import Decimal, InvalidOperation
 from functools import partial, reduce
 
 from django.contrib.contenttypes.models import ContentType
+from django.core.exceptions import ValidationError
 from django.db.models import (IntegerField, Prefetch, Q, Value,
                               prefetch_related_objects)
 
@@ -77,7 +78,7 @@ from apps.gcd.models import (Brand, CharacterNameDetail, CharacterRelation,
                              CreatorSignature, Feature,
                              FeatureLogo, FeatureNameDetail, Group,
                              GroupNameDetail, IndiciaPrinter,
-                             IndiciaPublisher, StoryArc, Universe)
+                             IndiciaPublisher, Issue, StoryArc, Universe)
 from apps.gcd.models.story import CREDIT_TYPES, STORY_TYPES
 from apps.gcd.models.support import GENRES
 
@@ -561,7 +562,7 @@ def parse_ref(tokens, position, empty=False, reserved=RESERVED):
         anchor = anchors[0]
         if anchor and _is(anchor[0], '#'):
             digits = _text(anchor[1:])
-            if not digits.isdigit():
+            if not digits.isdecimal():
                 raise _syntax_error('invalid id', anchor[0][2],
                                     _text(anchor))
             ref.id = int(digits)
@@ -2615,12 +2616,14 @@ class RecordDecoder:
 
     def _boolean(self, value, path):
         """
-        True for 'yes' or true, False for 'no', false or empty, else an
+        True for true or a word of YAML for it ('yes', 'true', 'on'), in
+        any case, False for false, 'no', 'false', 'off' or empty, else an
         'invalid' error.
         """
-        if value in (None, '', 'no', False):
+        word = value.lower() if isinstance(value, str) else value
+        if word in (None, '', 'no', 'false', 'off', False):
             return False
-        if value in (YES, True):
+        if word in (YES, 'true', 'on', True):
             return True
         raise NotationError('invalid', 'expected "yes", "no" or empty',
                             path, str(value))
@@ -2802,18 +2805,21 @@ class RecordDecoder:
 
 def _decimal(value, path):
     """
-    The value as a Decimal, None if empty, an 'invalid' error if it is no
-    number.
+    The page count as a Decimal, None if empty, an 'invalid' error if it is
+    no number or the field, the same for an issue and a sequence, cannot
+    hold it.
     """
     if value in (None, ''):
         return None
+    text = str(_expect(value, (str, int, float), path))
     try:
-        return Decimal(str(_expect(value, (str, int, float), path)))
-    except InvalidOperation:
-        raise NotationError('invalid', 'not a number', path, str(value))
+        return Issue._meta.get_field('page_count').clean(text, None)
+    except ValidationError as error:
+        raise NotationError('invalid', ' '.join(error.messages), path)
 
 
-# Format 1.0, the files of GCD before this record, read as GCD read them.
+# Format 1.0, the files of GCD before this record. legacy_values gives their
+# values as raw values of this record, which are then checked as those.
 # Flat files have no header row and their columns in this order, JSON and
 # YAML the same names, an issue without the key 'record'. Credits, feature
 # and characters are text, 'None' marks a missing value, a title in square
